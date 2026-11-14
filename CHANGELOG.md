@@ -23,6 +23,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **The Docker image runs OpenCode 2.** npm's `opencode-ai` is still the 1.x line, so the image installed OpenCode 1.19, which answers a model it can't reach (an OpenCode Go model without the Go login, say) with "Unexpected server error. Check server logs for details." The image now takes OpenCode 2.3.2 from its GitHub release, checked against its SHA-256, and Tucano already runs 2.x its own way. The reason now reaches Settings › Models, as in "This OpenCode Go model is hosted outside Europe and the United States". Logins made with 1.x carry over: 2.x reads the old `auth.json` in the volume on its first start.
 
+- **ElevenLabs in the connector store.** Agents get speech, transcription, music and the account's voice agents through ElevenLabs' official server. Its line in the store says that generating spends the account's credits; the Tuca's guide adds that an audio link lasts about 2 hours.
+
+- **A Tucano on a server signs in to services that take no app registration.** Some authorization servers (ElevenLabs') don't let an app register itself. Instead they read its description from an https address, a "client ID metadata document". A server with an https `TUCANO_URL` now serves one at `/oauth/client.json`, holding only its name and where sign-ins come back, and signs in with it. A server that offers both ways now gets this one when it registers again. The desktop app has no public address, so it says plainly that such a service connects only from a server, instead of the generic registration error.
+
 ### Fixed
 
 - **Settings tabs answer clicks wherever the page is scrolled.** Once the page scrolled, the tabs and subject jumps parked at the very top, under the strip that drags the window, and on a Mac a click there moved the window instead: the tabs only worked back at the top of the page. They now park just below that strip, which takes the page's background on Settings, and a subject jump lands under them as before.
