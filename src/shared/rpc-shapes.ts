@@ -161,6 +161,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   testEngine: { model: 's' },
   saveSkill: { skill: 'o' },
   localSkills: {},
+  skillFolders: {},
   linkSkill: { source: 's', agents: 'S' },
   importSkill: { name: 's', data: 's' },
   decideSkill: { id: 's', approve: 'b' },
