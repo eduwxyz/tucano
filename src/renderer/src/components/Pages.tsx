@@ -9,7 +9,7 @@ import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
-import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
+import { skillGroup, skillHarnessName } from '../../../shared/skill-groups'
 import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { InHub } from './hub-context'
@@ -33,6 +33,7 @@ import {
   computerOf,
   folderAction,
   lendFolder,
+  skillFolders,
   openExternal,
   stopService,
   addConnector,
@@ -59,6 +60,7 @@ import {
   backupNow,
   openBackups,
   type TelegramInfo,
+  type LocalSkillFolder,
   useStore,
   EFFORTS,
   ENGINES,
@@ -3228,13 +3230,13 @@ function AgentSkills({ agentId, name, children }: { agentId: string; name: strin
               {shown.map((k) => {
                 const on = skillApplies(k, agentId)
                 const only = last(k)
-                const origin = skillOrigin(k.source)
+                const origin = skillHarnessName(k.source)
                 return (
                   <label key={k.id} className="check check--skill" title={only ? L('ui.pages.onlyThisAgentUsesItToHave', { name, hasName: !!name }) : undefined}>
                     <input type="checkbox" checked={on} disabled={only} onChange={(e) => toggle(k, e.target.checked)} />
                     <span>
                       <strong>{k.name}</strong>
-                      {origin && <span className="tag">{L('ui.pages.fromYour')} {origin === 'codex' ? 'Codex' : origin === 'claude' ? 'Claude Code' : 'Hermes'}</span>}
+                      {origin && <span className="tag">{L('ui.pages.fromYour')} {origin}</span>}
                       <span className="muted small">{k.agents.length === 0 ? L('ui.pages.allAgents') : `${k.agents.length} ${k.agents.length === 1 ? L('ui.pages.agent3') : L('ui.pages.agents')}`}</span>
                       <span className="small skill__desc">{k.description}</span>
                     </span>

@@ -36,6 +36,7 @@ import {
   type Conversation,
   type GrantLevel,
   type LocalSkill,
+  type LocalSkillFolder,
   type Memory,
   type MemoryScope,
   type Message,
@@ -1707,6 +1708,7 @@ export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
 export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
 // Several at once, for the same agents: what couldn't come says why.
 export const linkSkills = (sources: string[], agents: string[]): Promise<{ linked: number; failed: { source: string; error: string }[] }> => call('linkSkills', { sources, agents })
+export const skillFolders = (): Promise<LocalSkillFolder[]> => call('skillFolders')
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('ui.store.iCouldntApproveTheSkill') : L('ui.store.iCouldntRefuseTheSkill'), 'decideSkill', { id, approve })
