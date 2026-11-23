@@ -1,7 +1,7 @@
 // What agents make on their computers, in the chat: artifact cards and
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { agentById, amAdmin, amOwner, canSaveArtifact, getState, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
@@ -37,6 +37,23 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
   const canSave = useStore(canSaveArtifact)
   const kept = useSavedArtifacts()[id]
   const { tree } = useDocs()
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [stacked, setStacked] = useState(false)
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const check = (): void => {
+      // More than 3 rows worth of text: drop the actions below, aligned under the subline.
+      const view = el.ownerDocument.defaultView
+      const line = parseFloat(view?.getComputedStyle?.(el)?.lineHeight ?? '')
+      const row = Number.isFinite(line) && line > 0 ? line : 20
+      setStacked(el.offsetHeight > row * 3)
+    }
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [a?.title, a?.name, a?.kind, a?.size])
   if (!a) return null
   const save = canSave && (
     <button className="artifact-card__open" title={a.name} onClick={() => saveArtifact(a)}>
@@ -66,13 +83,23 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
   // On a server, a file no browser shows (a .docx, a .zip) is only good downloaded: the panel would be empty.
   const onlySave = windowless() && a.kind === 'file'
   const show = (): void => (onlySave ? saveArtifact(a) : openPanel({ kind: 'artifact', id }))
+  const actions = (
+    <>
+      {!onlySave && (
+        <button className="artifact-card__open" onClick={show}>
+          {L('Abrir', 'Open')}
+        </button>
+      )}
+      {save}
+    </>
+  )
   return (
-    <div className={`artifact-card ${open ? 'is-open' : ''}`}>
+    <div className={`artifact-card ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
       <button className="artifact-card__main" onClick={show}>
         <span className="artifact-card__icon">
           <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : 'edit'} size={16} />
         </span>
-        <span className="artifact-card__text">
+        <span className="artifact-card__text" ref={textRef}>
           <strong>{a.title}</strong>
           <span className="muted small">
             {KIND_LABEL()[a.kind]} · {a.name} · {bytes(a.size)}
@@ -85,12 +112,7 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
           )}
         </span>
       </button>
-      {!onlySave && (
-        <button className="artifact-card__open" onClick={show}>
-          {L('Abrir', 'Open')}
-        </button>
-      )}
-      {save}
+      <div className="artifact-card__actions">{actions}</div>
     </div>
   )
 }
