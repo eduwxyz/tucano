@@ -14492,6 +14492,7 @@ button.agent-card__now:hover {
 @keyframes bd-typing { 0%, 60%, 100% { opacity: 0.25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
 .bd-shimmer { color: transparent; background: linear-gradient(90deg, var(--text-3) 0%, var(--text-3) 35%, var(--text) 50%, var(--text-3) 65%, var(--text-3) 100%); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; animation: bd-shine 1.8s linear infinite; }
 @keyframes bd-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.bd-made { margin-top: 6px; color: var(--text-3); font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
 .bd-c-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--text-3); font-size: 12px; min-width: 0; }
 .bd-c-foot .where { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bd-dots { display: inline-flex; align-items: center; gap: 4px; }
