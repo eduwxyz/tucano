@@ -1697,7 +1697,7 @@ button.lv-set__row {
   font-size: 16px;
   font-weight: 600;
 }
-.lv-draft__head span {
+.lv-draft__head .grow > span {
   display: block;
   font-size: 13px;
   color: var(--lv-ink-3);
