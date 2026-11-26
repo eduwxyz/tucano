@@ -2,7 +2,7 @@
 // person, what was done, how much the team did each day, and the words the screens use for them.
 // Only what the Tucano really has: nothing here guesses money saved or e-mails sorted.
 import { L, locale } from '../../../../shared/lang'
-import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus } from '../../../../shared/types'
+import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
 import { nextRun } from '../../../../shared/types'
 
 export const DAY = 24 * 60 * 60 * 1000
@@ -15,7 +15,7 @@ export const dayStart = (t: number): number => {
 
 // ---------- what needs me ----------
 
-export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped'
+export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped' | 'skill'
 
 export interface Need {
   key: string
@@ -26,6 +26,7 @@ export interface Need {
   messageId?: string
   approval?: Approval
   memory?: Memory
+  skill?: Skill
   status?: RunStatus
   text: string // the question, the reason, what the agent noticed
   highRisk?: boolean
@@ -43,8 +44,9 @@ export function needsOf(input: {
   team: boolean
   inbox: Inbox
   now: number
+  skills?: Skill[] // proposals from the agents: a way of doing something to keep
 }): Need[] {
-  const { approvals, messages, memories, you, team, inbox, now } = input
+  const { approvals, messages, memories, you, team, inbox, now, skills = [] } = input
   const out: Need[] = []
   const pending = team ? inbox.approvals : approvals.filter((a) => a.state === 'pending')
   for (const a of pending)
@@ -65,6 +67,7 @@ export function needsOf(input: {
   const mine = personScope(you)
   for (const mem of memories)
     if (mem.state === 'pending' && (mem.scope === mine || mem.scope === 'me' || mem.agentId)) out.push({ key: `m:${mem.id}`, kind: 'memory', agentId: mem.agentId, at: mem.createdAt, memory: mem, text: mem.text })
+  for (const k of skills) if (k.state === 'pending' && k.proposedBy) out.push({ key: `k:${k.id}`, kind: 'skill', agentId: k.proposedBy, at: k.updatedAt || k.createdAt, skill: k, text: k.description })
   return out.sort((a, b) => b.at - a.at)
 }
 

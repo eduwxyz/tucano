@@ -99,6 +99,7 @@ export type View =
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
   | { kind: 'feito'; tab?: 'feito' | 'rotinas' } // O que foi feito: the history, and the routines' week
   | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
+  | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
 
 export interface State {
   webhookPort: number
@@ -1011,7 +1012,7 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
 // other: switching lands on Leve's Início, or on Completo's first channel.
-export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos']
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide']
 export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
 export function completoStart(s: Pick<State, 'conversations'>): View {
   const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]

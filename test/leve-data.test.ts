@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Approval, Inbox, Memory, Message, Run } from '../src/shared/types'
 import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
 import { laneOut } from '../src/renderer/src/components/leve/Done'
+import { argLines } from '../src/renderer/src/components/leve/Decide'
+import type { Skill } from '../src/shared/types'
 
 const NOW = new Date(2026, 10, 25, 15, 0).getTime()
 const HOUR = 3_600_000
@@ -33,6 +35,21 @@ describe('what needs the person', () => {
     const mine: Inbox = { approvals: [approval('a9')], questions: [{ id: 'q2' } as Inbox['questions'][number]] }
     const needs = needsOf({ approvals: [approval('a1')], messages, memories: [], you: 'ana', team: true, inbox: mine, now: NOW })
     expect(needs.map((n) => n.key).sort()).toEqual(['a:a9', 'q:q2'])
+  })
+})
+
+describe('a way of doing something an agent proposes', () => {
+  it('asks the person to keep it; one of the person’s own (no proposer) or already active is not asked', () => {
+    const skill = (id: string, extra: Partial<Skill>): Skill => ({ id, name: 'pagar-a-luz', description: 'Como você gosta de pagar a conta de luz', body: '', agents: [], state: 'pending', createdAt: NOW - HOUR, updatedAt: NOW - HOUR, ...extra })
+    const needs = needsOf({ approvals: [], messages: {}, memories: [], you: 'ana', team: false, inbox, now: NOW, skills: [skill('k1', { proposedBy: 'bia' }), skill('k2', {}), skill('k3', { proposedBy: 'bia', state: 'active' })] })
+    expect(needs.map((n) => [n.kind, n.agentId])).toEqual([['skill', 'bia']])
+  })
+})
+
+describe('what an approval carries, in lines', () => {
+  it('keeps short text values and leaves ids and objects out', () => {
+    const lines = argLines({ to: 'escola@colegio.br', subject: 'Passeio do Theo', id: '0b8f6c2e-5a1d-4c33-9f3e-1a2b3c4d5e6f', body: { html: true }, count: 2 })
+    expect(lines.map((l) => l.value)).toEqual(['escola@colegio.br', 'Passeio do Theo', '2'])
   })
 })
 

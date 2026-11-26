@@ -19,8 +19,11 @@ export function useNeeds(): Need[] {
   const inbox = useStore((s) => s.inbox)
   const you = useStore((s) => s.you)
   const team = useStore(teamMode)
+  const admin = useStore(amAdmin)
+  const skills = useStore((s) => s.skills)
   const now = useNow()
-  return useMemo(() => needsOf({ approvals, messages, memories, you, team, inbox, now }), [approvals, messages, memories, you, team, inbox, now])
+  // Keeping a skill is an admin's: a member doesn't get the card.
+  return useMemo(() => needsOf({ approvals, messages, memories, you, team, inbox, now, skills: admin ? skills : [] }), [approvals, messages, memories, you, team, inbox, now, skills, admin])
 }
 
 // What the team finished since `days` ago. The messages the app holds cover the recent work; an

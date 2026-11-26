@@ -1530,3 +1530,78 @@ button.lv-set__row {
     width: auto;
   }
 }
+
+/* ---------- deciding one approval ---------- */
+.lv-decide__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lv-decide__top .lv-back {
+  margin: 0 0 0 -8px;
+}
+.lv-title--sheet {
+  font-size: 28px;
+}
+.lv-decide__browser {
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--lv-line), 0 28px 56px -28px rgba(0, 0, 0, 0.28);
+}
+.lv-decide__what {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+}
+.lv-decide__title {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.lv-decide__lines {
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+}
+.lv-decide__lines > div {
+  display: flex;
+  gap: 16px;
+  padding: 9px 0;
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lv-decide__lines dt {
+  width: 130px;
+  flex: none;
+  color: var(--lv-ink-3);
+  font-size: 14px;
+}
+.lv-decide__lines dd {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lv-decide__lock {
+  justify-content: center;
+  margin-top: -8px;
+}
+.lv-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 18px;
+  background: var(--lv-card);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 26px -16px rgba(0, 0, 0, 0.16);
+}
+.lv-btn--big {
+  height: 46px;
+  padding: 0 24px;
+  border-radius: 23px;
+  font-size: 16px;
+}
+.lv-decide__conv {
+  align-self: center;
+  font-size: 14px;
+}

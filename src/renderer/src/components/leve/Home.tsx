@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { agentNow } from '../../agent-card'
-import { decideApproval, decideMemory, ensureTuca, navigate, sendMessage, useStore } from '../../store'
+import { decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
 import { approvalWhat } from '../Pages'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
@@ -141,12 +141,13 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   let text = need.text
   let actions: ReactNode = null
   let note: ReactNode = null
+  const see = (): void => (need.approval ? navigate({ kind: 'decide', id: need.approval.id }) : open())
   if (need.kind === 'approval' && need.approval) {
     title = approvalWhat(need.approval)
     if (need.highRisk) {
       actions = (
         <>
-          <button className="lv-btn lv-btn--go" onClick={open}>
+          <button className="lv-btn lv-btn--go" onClick={see}>
             {L('Ver e decidir', 'See and decide')}
           </button>
           <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
@@ -165,7 +166,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide('approved')}>
             {L('Pode fazer', 'Go ahead')}
           </button>
-          <button className="lv-btn" onClick={open}>
+          <button className="lv-btn" onClick={see}>
             {L('Ver', 'See')}
           </button>
           <button className="lv-btn lv-btn--quiet" disabled={busy} onClick={() => decide('refused')}>
@@ -191,6 +192,21 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           {L('Guardar', 'Keep')}
         </button>
         <button className="lv-btn lv-btn--quiet" onClick={() => decideMemory(memory.id, false)}>
+          {L('Não precisa', 'No need')}
+        </button>
+      </>
+    )
+  } else if (need.kind === 'skill' && need.skill) {
+    const skill = need.skill
+    title = L(`${name} aprendeu um jeito de fazer`, `${name} learned a way of doing it`)
+    kicker = L('O que sabe fazer', 'What it knows how to do')
+    text = `${skill.name.replace(/-/g, ' ')}: ${skill.description}`
+    actions = (
+      <>
+        <button className="lv-btn lv-btn--go" onClick={() => decideSkill(skill.id, true)}>
+          {L('Guardar pra próxima vez', 'Keep it for next time')}
+        </button>
+        <button className="lv-btn lv-btn--quiet" onClick={() => decideSkill(skill.id, false)}>
           {L('Não precisa', 'No need')}
         </button>
       </>

@@ -19,6 +19,7 @@ import { Requests, LeveConversation } from './Chat'
 import { Done } from './Done'
 import { Files } from './Files'
 import { Colleague } from './Colleague'
+import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
 import { useNeeds } from './hooks'
 
@@ -65,6 +66,8 @@ function LevePage({ view }: { view: View }): ReactNode {
       return <Files tab="sabe" page={view.kind === 'wiki' ? view.title : undefined} />
     case 'agent':
       return <Colleague key={view.id} id={view.id} />
+    case 'decide':
+      return <Decide key={view.id} id={view.id} />
     case 'new-agent':
       return <MakeAgent />
     case 'settings':
@@ -112,7 +115,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }): Rea
 // ---------- the sidebar ----------
 
 const NAV = (): { kind: View['kind']; label: string; icon: IconName; to: View; also: View['kind'][] }[] => [
-  { kind: 'home', label: L('Início', 'Home'), icon: 'board', to: { kind: 'home' }, also: ['approvals'] },
+  { kind: 'home', label: L('Início', 'Home'), icon: 'board', to: { kind: 'home' }, also: ['approvals', 'decide'] },
   { kind: 'pedidos', label: L('Pedidos ao Tuca', 'Requests to Tuca'), icon: 'thread', to: { kind: 'pedidos' }, also: ['conversation'] },
   { kind: 'feito', label: L('O que foi feito', 'What was done'), icon: 'report', to: { kind: 'feito' }, also: ['routines', 'report'] },
   { kind: 'arquivos', label: L('Meus arquivos', 'My files'), icon: 'folder', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }

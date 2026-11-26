@@ -27,6 +27,7 @@ export function viewToHash(view: View): string | undefined {
       if (view.folder && view.doc) return `#/documents/${part(view.folder)}/${part(view.doc)}`
       return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
     case 'tuca':
+    case 'decide':
       return undefined
     default:
       return `#/${view.kind}`
