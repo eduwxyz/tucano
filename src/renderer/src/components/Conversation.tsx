@@ -89,6 +89,7 @@ import { canEditChannel,
   voiceStatus,
   scopePerson,
   amAdmin,
+  isLeve,
   answerQuestion,
   canDecide,
   confirmQuestion,
@@ -1746,6 +1747,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
   // Open while the agent works, so its steps read as they go, unless the person closes it or turned
   // that off in Settings (several agents at once would fill the screen); closed after.
   const stepsOpen = useStore((s) => s.settings.stepsOpen) !== false
+  const leve = useStore(isLeve) // "Ver como fez", without the timings
   const [toggled, setOpen] = useState<boolean | null>(null)
   const working = run.status === 'working'
   // The steer is a pill in the row under this chain: it opens a field under the box, still held by
@@ -1795,9 +1797,9 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
             </span>
           ) : (
             <span className="steps__summary">
-              {run.status === 'done' && failed === 0 && `${L('Pronto', 'Done')} · `}
+              {leve ? `${L('Ver como fez', 'See how it was done')} · ` : run.status === 'done' && failed === 0 && `${L('Pronto', 'Done')} · `}
               {run.steps.length} {L(`passo${run.steps.length === 1 ? '' : 's'}`, `step${run.steps.length === 1 ? '' : 's'}`)}
-              {total > 0 && ` · ${duration(total)}`}
+              {total > 0 && !leve && ` · ${duration(total)}`}
             </span>
           )}
           {failed > 0 && <span className="steps__failed">{failed} {L('com falha', 'failed')}</span>}
@@ -2021,7 +2023,9 @@ function StepRow({ step }: { step: Step }): ReactNode {
 function ReceiptLine({ receipt }: { receipt: NonNullable<NonNullable<Message['run']>['receipt']> }): ReactNode {
   const model = useStore((s) => modelById(s, receipt.model))
   const [open, setOpen] = useState(false)
+  const leve = useStore(isLeve) // the model and tokens are Completo's
   const total = countedTokens(receipt)
+  if (leve) return null
   return (
     <div className="receipt">
       <button className="receipt__line" onClick={() => setOpen(!open)} title={L('Ver recibo', 'See receipt')}>

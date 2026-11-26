@@ -28,6 +28,7 @@ import {
   type ProposalsResult,
   type State,
   amAdmin,
+  isLeve,
   applyOrder,
   applyProposals,
   dismissProposals,
@@ -42,6 +43,7 @@ import {
 import { AgentAvatar, Icon, monthlyLimitText } from './ui'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { describeRoutine } from './Routines'
+import { LeveDraft } from './leve/Draft'
 
 export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('esforço baixo', 'low effort'), medium: L('esforço médio', 'medium effort'), high: L('esforço alto', 'high effort'), xhigh: L('esforço máximo', 'max effort') })
 
@@ -80,7 +82,13 @@ export function draftAgent(d: AgentDraft): Agent {
   return { ...newAgentDraft(), name: d.name, handle: slug(d.name), role: d.role, color: d.color, instructions: d.instructions, modelId: d.modelId, effort: d.effort, web: d.web, grants: d.grants }
 }
 
+// In Leve the same proposal reads as "O combinado com …", without model or connector levels.
 export function AgentProposal({ message }: { message: Message }): ReactNode {
+  const leve = useStore(isLeve)
+  return leve ? <LeveDraft message={message} /> : <FullProposal message={message} />
+}
+
+function FullProposal({ message }: { message: Message }): ReactNode {
   const d = message.run!.agentDraft!
   const use = useContext(UseDraft)
   const connectors = useStore((s) => s.connectors)

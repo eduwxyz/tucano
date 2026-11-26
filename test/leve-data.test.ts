@@ -2,7 +2,7 @@
 // what was done, the counts the numbers draw, and the agenda's lanes. Only what the Tucano has.
 import { describe, expect, it } from 'vitest'
 import type { Approval, Inbox, Memory, Message, Run } from '../src/shared/types'
-import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
+import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, rulesOf, tallyOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
 import { laneOut } from '../src/renderer/src/components/leve/Done'
 import { argLines } from '../src/renderer/src/components/leve/Decide'
 import type { Skill } from '../src/shared/types'
@@ -109,5 +109,31 @@ describe('the routines’ agenda', () => {
       [3, 0, 1],
       [4, 0, 1]
     ])
+  })
+})
+
+describe('the three counts under the numbers', () => {
+  it('splits what the person asked from what a routine did, and counts the times the team needed them', () => {
+    const ask = (id: string, at: number): Message => ({ id, conversationId: 'c1', author: { kind: 'person', id: 'ana' }, text: 'Faz isso', at })
+    const routine = (id: string, at: number): Message => ({ id, conversationId: 'c1', author: { kind: 'routine', id: 'r1' }, text: 'Confere as contas', at })
+    const messages = {
+      c1: [ask('p1', NOW - 5 * HOUR), reply('d1', 'leo', 'done', NOW - 4 * HOUR), routine('r1', NOW - 3 * HOUR), reply('d2', 'leo', 'done', NOW - 2 * HOUR), reply('q1', 'bia', 'waiting_input', NOW - HOUR, 'Qual?', { question: 'Pra quando?' })]
+    }
+    const done = doneOf(messages, [{ id: 'leo' }, { id: 'bia' }], NOW - 24 * HOUR)
+    expect(done.map((d) => [d.id, !!d.routine])).toEqual([
+      ['d2', true],
+      ['d1', false]
+    ])
+    const t = tallyOf(done, [approval('a1'), approval('a2', { createdAt: NOW - 40 * HOUR })], messages, dayStart(NOW), dayStart(NOW) + 24 * HOUR)
+    expect(t).toEqual({ asked: 1, alone: 1, needed: 2 })
+  })
+})
+
+describe('what an agent always asks first', () => {
+  it('says the same as the autonomy levels, and a high risk asks at any level', () => {
+    expect(rulesOf('careful').alone).toHaveLength(1)
+    expect(rulesOf('normal').asks.join(' ')).toMatch(/pagar/)
+    expect(rulesOf('free', true).asks).toHaveLength(2)
+    expect(rulesOf('free', false).asks).toHaveLength(1)
   })
 })

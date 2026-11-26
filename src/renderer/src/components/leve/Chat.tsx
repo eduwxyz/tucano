@@ -2,9 +2,10 @@
 // conversation (no channel bar, members or summary). Any other conversation opened from Leve (an
 // agent's, where a card pointed) opens the same way.
 import { useEffect, useState, type ReactNode } from 'react'
+import { newestDraft } from '../../tuca-screen'
 import { L } from '../../../../shared/lang'
 import { isTeam } from '../../../../shared/types'
-import { markRead, messagesIn, navigate, useStore } from '../../store'
+import { ensureTuca, getState, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -87,6 +88,96 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
       <div className="lv-chat__compose">
         <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} />
       </div>
+    </div>
+  )
+}
+
+// Someone new for the team, made by talking to the Tuca: what you want someone to do, then his
+// proposal as "O combinado com …" (leve/Draft.tsx), changed by talking and started with one click.
+// The same conversation comes back until someone from it joins the team.
+let making: string | undefined
+const IDEAS = (): string[] => [
+  L('Alguém pra cuidar das minhas contas e me avisar antes de vencer', 'Someone to look after my bills and tell me before they’re due'),
+  L('Alguém pra organizar meu e-mail e a minha agenda', 'Someone to sort my email and my calendar'),
+  L('Alguém pra planejar viagens e compras', 'Someone to plan trips and purchases')
+]
+
+export function NewColleague(): ReactNode {
+  const [id, setId] = useState<string | undefined>(() => {
+    const s = getState()
+    if (!making || !s.conversations.some((c) => c.id === making)) return undefined
+    return newestDraft(messagesIn(s, making))?.run?.agentDraft?.state === 'created' ? undefined : making
+  })
+  const [error, setError] = useState('')
+  const [text, setText] = useState('')
+  const tuca = useStore(tucaOf)
+  const messages = useStore((s) => (id ? messagesIn(s, id) : []))
+  const asked = messages.some((m) => m.author.kind === 'person')
+  useEffect(() => {
+    if (id) return
+    ensureTuca(undefined, true)
+      .then((r) => {
+        making = r.conversationId
+        setId(r.conversationId)
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+  }, [id])
+  useEffect(() => {
+    if (id) markRead(id)
+  }, [id, messages.length])
+  const ask = (what: string): void => {
+    const say = what.trim()
+    if (!say || !id) return
+    sendMessage(id, L(`Quero alguém novo no time: ${say}`, `I want someone new on the team: ${say}`))
+    setText('')
+  }
+  return (
+    <div className="lv-chat">
+      <header className="lv-chat__head">
+        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <div className="lv-chat__title">
+          <span>{L('Alguém novo no time', 'Someone new on the team')}</span>
+        </div>
+      </header>
+      <div className="lv-chat__body">
+        {error && <p className="lv-calm">{error}</p>}
+        {id && !asked ? (
+          <div className="lv-new">
+            <TucaMark size={44} />
+            <h1 className="lv-title lv-title--sheet">{L('Quem você quer no time?', 'Who do you want on the team?')}</h1>
+            <p className="lv-lead">{L('Conte o que essa pessoa vai fazer por você. O Tuca monta e mostra o combinado antes de ela começar.', 'Say what they’ll do for you. Tuca puts them together and shows you the deal before they start.')}</p>
+            <form
+              className="lv-ask__box"
+              onSubmit={(e) => {
+                e.preventDefault()
+                ask(text)
+              }}
+            >
+              <label className="sr-only" htmlFor="lv-new-who">
+                {L('O que essa pessoa vai fazer', 'What they’ll do')}
+              </label>
+              <input id="lv-new-who" autoFocus value={text} placeholder={L('Ex.: alguém pra me lembrar dos remédios da minha mãe', 'E.g. someone to remind me of my mom’s medicines')} onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="lv-ask__go" aria-label={L('Enviar', 'Send')} disabled={!text.trim()}>
+                <Icon name="up" size={16} />
+              </button>
+            </form>
+            <div className="lv-chips">
+              {IDEAS().map((idea) => (
+                <button key={idea} className="lv-chip" onClick={() => ask(idea)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          id && <MessageList messages={messages} conversationId={id} />
+        )}
+      </div>
+      {id && asked && (
+        <div className="lv-chat__compose">
+          <Composer conversationId={id} members={tuca ? [tuca] : []} placeholder={L('Ex.: e me avisa também no domingo', 'E.g. and tell me on Sundays too')} />
+        </div>
+      )}
     </div>
   )
 }

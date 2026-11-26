@@ -3,10 +3,12 @@
 // turning it on says first what appears and what stays the same.
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
+import { windowNow } from '../../../../shared/quota-window'
 import { amAdmin, amOwner, navigate, setViewMode, updateSettings, useStore } from '../../store'
 import { LanguagePicker, Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
+import { startWithTuca } from './Home'
 
 function Row({ icon, color, title, sub, right, onClick }: { icon: IconName; color: string; title: string; sub?: string; right?: ReactNode; onClick?: () => void }): ReactNode {
   const body = (
@@ -56,6 +58,11 @@ export function LeveSettings(): ReactNode {
     return () => window.removeEventListener('keydown', esc)
   }, [ask])
   const on = connectors.filter((c) => c.status === 'connected')
+  // How much of the person's AI subscription is used this week, as the subscription itself reports it.
+  const used = [
+    ...(settings.quota?.sevenDay ? [{ label: L('Assinatura do Claude, esta semana', 'Claude subscription, this week'), w: settings.quota.sevenDay }] : []),
+    ...(settings.codexQuota?.windows.filter((w) => w.minutes === 10_080).map((w) => ({ label: L('Assinatura do ChatGPT, esta semana', 'ChatGPT subscription, this week'), w })) ?? [])
+  ].map((u) => ({ label: u.label, pct: Math.round(windowNow(u.w).used * 100) }))
   const theme = settings.theme ?? 'system'
   return (
     <div className="lv-page lv-narrow lv-settings">
@@ -125,7 +132,26 @@ export function LeveSettings(): ReactNode {
 
       {admin && (
         <Group title={L('Plano', 'Plan')}>
-          <Row icon="gauge" color="var(--c-teal)" title={L('Uso deste mês', 'This month’s usage')} onClick={() => navigate({ kind: 'usage' })} />
+          {used.length ? (
+            used.map((u) => (
+              <button key={u.label} className="lv-set__row lv-set__row--use" onClick={() => navigate({ kind: 'usage' })}>
+                <span className="lv-set__icon" style={{ background: 'var(--c-teal)' }}>
+                  <Icon name="gauge" size={15} />
+                </span>
+                <span className="lv-set__text">
+                  <span className="lv-set__use-head">
+                    <span>{u.label}</span>
+                    <span className="lv-muted">{L(`${u.pct}% usado`, `${u.pct}% used`)}</span>
+                  </span>
+                  <span className="lv-use" aria-hidden>
+                    <span style={{ width: `${u.pct}%` }} />
+                  </span>
+                </span>
+              </button>
+            ))
+          ) : (
+            <Row icon="gauge" color="var(--c-teal)" title={L('Uso deste mês', 'This month’s usage')} sub={L('O quanto o time usou da sua assinatura de IA', 'How much of your AI subscription the team used')} onClick={() => navigate({ kind: 'usage' })} />
+          )}
         </Group>
       )}
 
@@ -133,13 +159,16 @@ export function LeveSettings(): ReactNode {
         <Row icon="layers" color="var(--text)" title={L('Mostrar tudo (modo Completo)', 'Show everything (Completo mode)')} sub={L('Canais, ferramentas e os detalhes técnicos', 'Channels, tools and the technical details')} right={<Toggle on={ask} label={L('Mostrar tudo (modo Completo)', 'Show everything (Completo mode)')} onChange={(v) => setAsk(v)} />} />
       </Group>
 
-      {admin && (
-        <div className="lv-set__foot">
+      <div className="lv-set__foot">
+        {admin && (
           <button className="lv-link" onClick={() => updateSettings({ onboarding: { ...settings.onboarding, done: false } })}>
             {L('Rever a introdução', 'See the introduction again')}
           </button>
-        </div>
-      )}
+        )}
+        <button className="lv-link" onClick={() => void startWithTuca(L('Preciso de ajuda com o Tucano: ', 'I need help with Tucano: '))}>
+          {L('Ajuda', 'Help')}
+        </button>
+      </div>
 
       {ask && (
         <div className="lv-sheet" role="presentation" onClick={() => setAsk(false)}>

@@ -3,7 +3,7 @@
 // the memory and the wiki together: what the team knows about the person, then the pages it wrote.
 // A folder, a file or a wiki page opens in Completo's own screen, inside Leve's frame.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { L } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { personScope, type WikiPageInfo } from '../../../../shared/types'
 import { call } from '../../rpc'
 import { addMemory, decideMemory, forgetMemory, navigate, useStore } from '../../store'
@@ -47,13 +47,31 @@ function FilesHome(): ReactNode {
   const { send, sending } = useInboxUpload()
   const pick = useRef<HTMLInputElement>(null)
   const folders = tree ? childFolders(tree, null) : []
+  const [over, setOver] = useState(false)
   const recent = tree
     ? liveDocs(tree)
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, 6)
     : []
+  // A file dropped anywhere on the page goes as "Enviar arquivo" sends it.
   return (
-    <>
+    <div
+      className={`lv-drop ${over ? 'is-over' : ''}`}
+      onDragOver={(e) => {
+        if (![...e.dataTransfer.types].includes('Files')) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        const files = [...e.dataTransfer.files]
+        if (files.length) void send(files)
+      }}
+    >
       <div className="lv-search">
         <form
           className="lv-ask__box grow"
@@ -84,7 +102,7 @@ function FilesHome(): ReactNode {
           }}
         />
       </div>
-      <p className="lv-hint">{L('O Tuca lê o que você enviar e guarda na pasta certa.', 'Tuca reads what you send and keeps it in the right folder.')}</p>
+      <p className="lv-hint">{L('Arraste qualquer arquivo pra cá. O Tuca lê e guarda na pasta certa.', 'Drag any file here. Tuca reads it and keeps it in the right folder.')}</p>
       <section className="lv-sec">
         <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
         {loading && !tree ? (
@@ -124,7 +142,7 @@ function FilesHome(): ReactNode {
           </div>
         </section>
       )}
-    </>
+    </div>
   )
 }
 
@@ -156,7 +174,8 @@ function Knows({ page }: { page?: string }): ReactNode {
   const from = (m: (typeof memories)[number]): string => {
     if (m.origin === 'me') return L('você ensinou', 'you taught')
     const a = agents.find((x) => x.id === m.agentId)
-    return a ? L(`${a.name} aprendeu`, `${a.name} learned`) : L('aprendido nas conversas', 'learned in conversations')
+    const when = new Date(m.confirmedAt || m.createdAt).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
+    return a ? L(`${a.name} aprendeu · ${when}`, `${a.name} learned · ${when}`) : L(`aprendido nas conversas · ${when}`, `learned in conversations · ${when}`)
   }
   return (
     <>

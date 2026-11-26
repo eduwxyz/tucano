@@ -17,7 +17,9 @@ import { AgentAvatar, Icon } from './ui'
 const errorOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const when = (at: number): string => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export function VaultPage({ tab = 'keys' }: { tab?: 'keys' | 'logins' | 'log' }): ReactNode {
+// `loginsOnly`: Leve's "Logins guardados", the site logins alone, without keys or the log.
+export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: 'keys' | 'logins' | 'log'; loginsOnly?: boolean }): ReactNode {
+  const tab = loginsOnly ? 'logins' : asked
   const [keys, setKeys] = useState<VaultKey[] | null>(null)
   const [logins, setLogins] = useState<VaultLogin[] | null>(null)
   const [error, setError] = useState('')
@@ -106,11 +108,15 @@ export function VaultPage({ tab = 'keys' }: { tab?: 'keys' | 'logins' | 'log' })
   )
   return (
     <Page
-      title={L('Cofre', 'Vault')}
-      subtitle={L(
-        'Chaves e logins que os agentes usam sem nunca ver: uma chave pelo nome, só no comando que pede (no que ele imprime, aparece como [cofre:NOME]); um login, digitado pelo app no site exato.',
-        'Keys and logins the agents use without ever seeing them: a key by name, only in the command that asks for it (in what it prints, it shows as [cofre:NAME]); a login, typed by the app on the exact site.'
-      )}
+      title={loginsOnly ? L('Logins guardados', 'Saved logins') : L('Cofre', 'Vault')}
+      subtitle={
+        loginsOnly
+          ? L('Pra o time entrar nos sites sem ver a sua senha: o app digita no site certo, e ninguém do time vê a senha.', 'So the team signs in to sites without seeing your password: the app types it on the right site, and no one on the team sees it.')
+          : L(
+              'Chaves e logins que os agentes usam sem nunca ver: uma chave pelo nome, só no comando que pede (no que ele imprime, aparece como [cofre:NOME]); um login, digitado pelo app no site exato.',
+              'Keys and logins the agents use without ever seeing them: a key by name, only in the command that asks for it (in what it prints, it shows as [cofre:NAME]); a login, typed by the app on the exact site.'
+            )
+      }
       actions={
         tab === 'keys' ? (
           <>
@@ -128,11 +134,13 @@ export function VaultPage({ tab = 'keys' }: { tab?: 'keys' | 'logins' | 'log' })
         ) : undefined
       }
     >
-      <div className="tabs" role="tablist">
-        {tabButton('keys', L('Chaves', 'Keys'))}
-        {tabButton('logins', L('Logins', 'Logins'))}
-        {tabButton('log', L('Registro', 'Log'))}
-      </div>
+      {!loginsOnly && (
+        <div className="tabs" role="tablist">
+          {tabButton('keys', L('Chaves', 'Keys'))}
+          {tabButton('logins', L('Logins', 'Logins'))}
+          {tabButton('log', L('Registro', 'Log'))}
+        </div>
+      )}
       {error && <p className="note note--error">{error}</p>}
       {tab === 'log' ? (
         <UsesLog />

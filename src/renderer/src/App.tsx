@@ -67,11 +67,11 @@ export function App(): ReactNode {
       const s = getState()
       const channels = s.conversations.filter((c) => c.kind === 'channel')
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
-      else if (e.key === 'n' && !e.shiftKey) openDialog({ kind: 'new-channel' })
+      else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
       else if (e.key === '[') goBack()
       else if (e.key === ']') goForward()
-      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1]) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
+      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1] && !isLeve(s)) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
       else return
       e.preventDefault()
     }
@@ -96,6 +96,8 @@ export function App(): ReactNode {
         <CoreDown />
       </>
     )
+  // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
+  if (leve) return <LeveApp />
   if (view.kind === 'tuca')
     return (
       <>
@@ -106,7 +108,6 @@ export function App(): ReactNode {
       </>
     )
 
-  if (leve) return <LeveApp />
 
   return (
     <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>

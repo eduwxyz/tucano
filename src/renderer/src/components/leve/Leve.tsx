@@ -2,10 +2,10 @@
 // routines and files as Completo, without channels, models or tools: a short sidebar (Início,
 // Pedidos ao Tuca, O que foi feito, Meus arquivos, the team, Ajustes) and pages that say things
 // the way a person who isn't technical would.
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { makeWithTuca, navigate, setNav, useStore, type View } from '../../store'
+import { navigate, setNav, useStore, type View } from '../../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from '../ui'
 import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
@@ -15,7 +15,7 @@ import { VaultPage } from '../Vault'
 import { UsagePage } from '../Usage'
 import { ConnectorsPage } from '../Pages'
 import { Home } from './Home'
-import { Requests, LeveConversation } from './Chat'
+import { Requests, LeveConversation, NewColleague } from './Chat'
 import { Done } from './Done'
 import { Files } from './Files'
 import { Colleague } from './Colleague'
@@ -52,7 +52,7 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'conversation':
       return <LeveConversation key={view.id} id={view.id} focus={view.message} />
     case 'feito':
-      return <Done tab={view.tab ?? 'feito'} />
+      return <Done tab={view.tab ?? 'feito'} agent={view.agent} />
     case 'routines':
       return <Done tab="rotinas" />
     case 'report':
@@ -69,13 +69,15 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'decide':
       return <Decide key={view.id} id={view.id} />
     case 'new-agent':
-      return <MakeAgent />
+      return <NewColleague />
+    case 'tuca':
+      return view.making ? <NewColleague /> : <Requests />
     case 'settings':
       return <LeveSettings />
     case 'vault':
       return (
         <Frame title={L('Logins guardados', 'Saved logins')}>
-          <VaultPage tab={view.tab ?? 'logins'} />
+          <VaultPage tab="logins" loginsOnly />
         </Frame>
       )
     case 'usage':
@@ -95,12 +97,6 @@ function LevePage({ view }: { view: View }): ReactNode {
   }
 }
 
-// Someone new for the team: the Tuca makes them, as in Completo.
-function MakeAgent(): ReactNode {
-  useEffect(() => makeWithTuca(), [])
-  return null
-}
-
 // A Completo page inside Leve: a way back to Ajustes over it.
 function Frame({ title, children }: { title: string; children: ReactNode }): ReactNode {
   return (
@@ -115,10 +111,10 @@ function Frame({ title, children }: { title: string; children: ReactNode }): Rea
 // ---------- the sidebar ----------
 
 const NAV = (): { kind: View['kind']; label: string; icon: IconName; to: View; also: View['kind'][] }[] => [
-  { kind: 'home', label: L('Início', 'Home'), icon: 'board', to: { kind: 'home' }, also: ['approvals', 'decide'] },
-  { kind: 'pedidos', label: L('Pedidos ao Tuca', 'Requests to Tuca'), icon: 'thread', to: { kind: 'pedidos' }, also: ['conversation'] },
-  { kind: 'feito', label: L('O que foi feito', 'What was done'), icon: 'report', to: { kind: 'feito' }, also: ['routines', 'report'] },
-  { kind: 'arquivos', label: L('Meus arquivos', 'My files'), icon: 'folder', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }
+  { kind: 'home', label: L('Início', 'Home'), icon: 'home', to: { kind: 'home' }, also: ['approvals', 'decide'] },
+  { kind: 'pedidos', label: L('Pedidos ao Tuca', 'Requests to Tuca'), icon: 'bubble', to: { kind: 'pedidos' }, also: [] },
+  { kind: 'feito', label: L('O que foi feito', 'What was done'), icon: 'lines', to: { kind: 'feito' }, also: ['routines', 'report'] },
+  { kind: 'arquivos', label: L('Meus arquivos', 'My files'), icon: 'doc', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }
 ]
 
 function LeveSidebar(): ReactNode {
@@ -127,7 +123,17 @@ function LeveSidebar(): ReactNode {
   const me = useStore((s) => s.me)
   const place = useStore((s) => s.settings.workspaceLabel || L('Meu Tucano', 'My Tucano'))
   const needs = useNeeds().length
-  const at = (kinds: View['kind'][]): boolean => !!view && kinds.includes(view.kind)
+  // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
+  const whose = useStore((s) => {
+    if (s.view?.kind !== 'conversation') return undefined
+    const id = s.view.id
+    const conv = s.conversations.find((c) => c.id === id)
+    const tuca = s.agents.find((a) => a.kind === 'tuca')
+    if (!conv) return undefined
+    if (tuca && conv.kind === 'dm' && conv.name === tuca.id) return 'pedidos'
+    return conv.members.find((m) => s.agents.some((a) => a.id === m && isTeam(a)))
+  })
+  const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && whose === 'pedidos' && kinds.includes('pedidos')))
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
@@ -144,9 +150,9 @@ function LeveSidebar(): ReactNode {
       ))}
       <div className="lv-side__head">{L('Seu time', 'Your team')}</div>
       {agents.map((a) => (
-        <TeamRow key={a.id} agent={a} on={view?.kind === 'agent' && view.id === a.id} />
+        <TeamRow key={a.id} agent={a} on={(view?.kind === 'agent' && view.id === a.id) || whose === a.id} />
       ))}
-      <button className="lv-nav lv-nav--add" onClick={() => makeWithTuca()}>
+      <button className={`lv-nav lv-nav--add ${at(['new-agent']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
         <span className="lv-add" aria-hidden>
           <Icon name="plus" size={13} />
         </span>
@@ -169,9 +175,8 @@ function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
   return (
     <button className={`lv-nav lv-nav--agent ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => navigate({ kind: 'agent', id: agent.id })}>
       <AgentAvatar agent={agent} size={26} still />
-      <span className="lv-nav__who">
-        <span>{agent.name}</span>
-        {agent.role && <span className="lv-nav__role">{agent.role}</span>}
+      <span className="grow" title={agent.role || undefined}>
+        {agent.name}
       </span>
     </button>
   )
@@ -182,7 +187,7 @@ function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
 export function Back({ to, label }: { to: View; label: string }): ReactNode {
   return (
     <button className="lv-back" onClick={() => navigate(to)}>
-      <Icon name="back" size={15} /> {label}
+      <Icon name="chevronBack" size={15} /> {label}
     </button>
   )
 }

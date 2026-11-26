@@ -137,7 +137,10 @@ export function Intro(): ReactNode {
   // Last: Leve or Completo. Completo lands in #geral with the first message waiting, as always;
   // Leve on its Início, the new agent just arrived.
   const [made, setMade] = useState<{ channelId: string; first: string } | null>(null)
-  const technical = useStore((s) => ENGINE_IDS.some((e) => s.settings.engines[e].installed)) || goal?.id === 'code'
+  // Who arrived with nothing installed (the three plans) stays a Leve person even after the
+  // introduction sets up an AI for them: Completo is recommended for who already had one, or codes.
+  const [startedBare, setStartedBare] = useState(false)
+  const technical = (useStore((s) => ENGINE_IDS.some((e) => s.settings.engines[e].installed)) && !startedBare) || goal?.id === 'code'
   function enter(mode: 'leve' | 'completo'): void {
     if (!made) return
     if (mode === 'completo') setComposerDraft(made.channelId, made.first)
@@ -165,7 +168,7 @@ export function Intro(): ReactNode {
       )}
       <div className="intro__stage" key={step} data-dir={dir}>
         {step === 'welcome' && <Welcome name={name} setName={setName} onNext={() => go('ai')} />}
-        {step === 'ai' && <ConnectAi name={name} onBack={() => go('welcome')} onNext={(m) => (setModels(m), go('goal'))} />}
+        {step === 'ai' && <ConnectAi name={name} onBack={() => go('welcome')} onBare={() => setStartedBare(true)} onNext={(m) => (setModels(m), go('goal'))} />}
         {step === 'goal' && <AskGoal name={name} onPick={pick} onOwn={(t) => pick(goalForText(t))} onManual={() => go('manual')} onBack={() => go('ai')} />}
         {step === 'agent' && goal && <Born agent={agent} goal={goal} patch={(p) => setAgent((a) => ({ ...a, ...p }))} busy={busy} error={error} onCall={() => void call(agent, goal.task)} onAdjust={() => go('adjust')} onBack={() => go('goal')} />}
         {step === 'view' && made && <PickView agent={agent} recommend={technical ? 'completo' : 'leve'} onEnter={enter} />}
@@ -502,7 +505,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                   <ul className="intro-plan__rows">
                     {c.rows.map(([ok, text]) => (
                       <li key={text} className={ok ? '' : 'is-no'}>
-                        <Icon name={ok ? 'check' : 'x'} size={13} /> {text}
+                        {ok ? <Icon name="check" size={13} /> : <span className="intro-plan__no" aria-hidden />} {text}
                       </li>
                     ))}
                   </ul>
@@ -645,7 +648,7 @@ function useSetup(): [SetupState | null, (e: SetupEngine) => void, () => void] {
   return [state, start, cancel]
 }
 
-function ConnectAi({ name, onBack, onNext }: { name: string; onBack: () => void; onNext: (m: { router: string; memory: string }) => void }): ReactNode {
+function ConnectAi({ name, onBack, onBare, onNext }: { name: string; onBack: () => void; onBare?: () => void; onNext: (m: { router: string; memory: string }) => void }): ReactNode {
   const engines = useStore((s) => s.settings.engines)
   const saved = useStore((s) => ({ router: s.settings.routerModel, memory: s.settings.memoryModel }))
   const keep = useStore((s) => s.agents.some(isTeam) || !!s.settings.onboarding?.carried)
@@ -671,6 +674,10 @@ function ConnectAi({ name, onBack, onNext }: { name: string; onBack: () => void;
   // No harness on this computer at all (not even one waiting for its login): before connecting one,
   // the three ways to use the Tucano. Anyone with one installed goes on as always, with a line about Pro.
   const nothing = state === 'none' && !windowless() && ENGINE_IDS.every((e) => !engines[e].installed)
+  useEffect(() => {
+    if (nothing) onBare?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothing])
   const [plan, setPlan] = useState<Plan | null>(null)
 
   if (mode === 'advanced') return <Advanced models={models} setModels={setPicked} onBack={windowless() ? onBack : () => setMode('auto')} onNext={() => models && onNext(models)} />

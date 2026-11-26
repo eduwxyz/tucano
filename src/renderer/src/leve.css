@@ -61,7 +61,7 @@
     --lv-panel-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 60px -20px rgba(0, 0, 0, 0.6);
   }
 }
-.lv button {
+:where(.lv) button {
   font: inherit;
   color: inherit;
 }
@@ -133,26 +133,17 @@
 }
 .lv-nav.is-on {
   background: var(--lv-card);
-  color: var(--lv-ink);
-  font-weight: 600;
+  color: var(--lv-link);
+  font-weight: 500;
   box-shadow: 0 1px 2px rgba(60, 40, 20, 0.08);
 }
 .lv-nav--agent {
-  min-height: 44px;
+  min-height: 48px;
   color: var(--lv-ink);
 }
-.lv-nav__who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-.lv-nav__role {
-  font-size: 12.5px;
-  color: var(--lv-ink-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lv-nav--agent.is-on {
+  color: var(--lv-ink);
+  font-weight: 600;
 }
 .lv-nav--add {
   color: var(--lv-ink-3);
@@ -419,20 +410,62 @@
   gap: 10px 16px;
 }
 .lv-newcomer {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 14px 0 6px;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 7px 16px 7px 7px;
   border: 0;
-  border-radius: 18px;
+  border-radius: 28px;
   background: var(--lv-card);
-  box-shadow: var(--lv-ring);
-  font-size: 13.5px;
+  box-shadow: var(--lv-shadow);
+  text-align: left;
   cursor: pointer;
 }
-.lv-newcomer span span {
+.lv-newcomer__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  margin-right: 10px;
+}
+.lv-newcomer__text strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+.lv-newcomer__text span {
+  font-size: 13px;
   color: var(--lv-ink-3);
+}
+.lv-newcomer > .icon {
+  color: var(--lv-ink-3);
+}
+.lv-hello {
+  display: flex;
+  flex-direction: column;
+}
+.lv-start__go {
+  margin-top: auto;
+  padding-top: 14px;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--lv-link) !important;
+}
+.lv-hint--link {
+  margin: 4px 0 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.lv-hint--link:hover {
+  color: var(--lv-ink-2);
 }
 .lv-ask {
   display: flex;
@@ -638,7 +671,7 @@
   text-align: left;
   cursor: pointer;
 }
-.lv-start span:last-child {
+.lv-start__sub {
   color: var(--lv-ink-3);
   font-size: 14px;
 }
@@ -1084,9 +1117,19 @@
   color: var(--lv-ink);
   font-size: 15px;
 }
-.lv-agenda__days .is-today,
-.lv-agenda__days .is-today b {
+.lv-agenda__days .is-today {
   color: var(--lv-link);
+}
+.lv-agenda__days .is-today b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 13px;
+  background: var(--lv-go);
+  color: #fff;
 }
 .lv-agenda__grid {
   position: relative;
@@ -1210,6 +1253,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.lv-pop__actions .lv-link {
+  white-space: nowrap;
 }
 .lv-quote {
   margin: 0;
@@ -1607,4 +1653,475 @@ button.lv-set__row {
 .lv-decide__conv {
   align-self: center;
   font-size: 14px;
+}
+
+/* ---------- someone new: the Tuca's proposal as "O combinado com …" (leve/Draft.tsx) ---------- */
+.lv-new {
+  max-width: 640px;
+  margin: 8vh auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.lv-new .lv-ask__box {
+  width: 100%;
+  margin-top: 8px;
+}
+.lv-new .lv-chips {
+  justify-content: center;
+}
+.lv-draft {
+  max-width: 640px;
+  margin: 10px 0 4px;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-shadow);
+  overflow: hidden;
+  font-family: var(--lv-font);
+  color: var(--lv-ink);
+}
+.lv-draft.is-settled {
+  opacity: 0.6;
+}
+.lv-draft__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--lv-line);
+}
+.lv-draft__head strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv-draft__head span {
+  display: block;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-draft__rows {
+  margin: 0;
+}
+.lv-draft__rows > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--lv-line);
+  font-size: 14.5px;
+}
+.lv-draft__rows dt {
+  color: var(--lv-ink-3);
+}
+.lv-draft__rows dd {
+  margin: 0;
+  line-height: 1.45;
+}
+.lv-draft__rows dd[title] {
+  cursor: pointer;
+}
+.lv-draft__rows dd.is-open {
+  white-space: pre-wrap;
+}
+.lv-draft__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  background: var(--lv-fill-2);
+}
+.lv-draft__note {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lv-draft__note.lv-good {
+  color: var(--lv-good);
+}
+.lv-draft__error {
+  margin: 0;
+  padding: 10px 18px;
+  color: #b3261e;
+  font-size: 13.5px;
+}
+
+/* the three counts under each of the numbers: asked, alone, needed you */
+.lv-tally {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 2px -16px -14px;
+  border-top: 1px solid var(--lv-line);
+}
+.lv-tally > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px 14px;
+  min-width: 0;
+}
+.lv-tally > div + div {
+  border-left: 1px solid var(--lv-line);
+}
+.lv-tally strong {
+  font-family: var(--lv-round);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.lv-tally span {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--lv-ink-3);
+}
+
+/* the microphone beside the Tuca's field: the conversation's dictation, in a grey circle */
+.lv-ask__voice {
+  display: inline-flex;
+  flex: none;
+}
+.lv-ask__voice .voice-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--lv-fill-2);
+  color: var(--lv-ink-2);
+}
+.lv-ask__note {
+  margin: 6px 4px 0;
+  font-size: 13px;
+}
+
+/* ---------- a team member's card (leve/Colleague.tsx): two columns, the rules beside ---------- */
+.lv-colleague__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  align-items: start;
+}
+.lv-colleague__main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.lv-colleague__main > .lv-sec {
+  gap: 8px;
+}
+.lv-colleague__does {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lv-colleague__does.is-whole {
+  display: block;
+  white-space: pre-wrap;
+}
+.lv-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.lv-group {
+  padding: 0;
+  overflow: hidden;
+}
+.lv-group__title {
+  margin: 0;
+  padding: 14px 18px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lv-ink-3);
+}
+.lv-grow-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 0;
+  border-top: 1px solid var(--lv-line);
+  background: transparent;
+  text-align: left;
+  font-size: 15px;
+  color: var(--lv-ink);
+}
+button.lv-grow-row {
+  cursor: pointer;
+}
+button.lv-grow-row:hover {
+  background: var(--lv-fill-2);
+}
+.lv-grow-row > .icon {
+  color: var(--lv-ink-3);
+}
+.lv-grow-row__side {
+  flex: none;
+  max-width: 45%;
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+  text-align: right;
+}
+.lv-group__empty,
+.lv-group__foot {
+  margin: 0;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--lv-line);
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-colleague__side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lv-rule {
+  --lv-rule-bg: var(--lv-fill-2);
+  --lv-rule-ink: var(--lv-ink);
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--lv-rule-bg);
+  color: var(--lv-rule-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.lv-rule--asks {
+  --lv-rule-bg: #f6e7dc;
+  --lv-rule-ink: #6b2c0f;
+}
+.lv-rule--alone {
+  --lv-rule-bg: #e3efe2;
+  --lv-rule-ink: #1f4a2a;
+}
+:root[data-theme='dark'] .lv-rule--asks {
+  --lv-rule-bg: #3a2519;
+  --lv-rule-ink: #f3cdb5;
+}
+:root[data-theme='dark'] .lv-rule--alone {
+  --lv-rule-bg: #1f3224;
+  --lv-rule-ink: #bfe3c6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .lv-rule--asks {
+    --lv-rule-bg: #3a2519;
+    --lv-rule-ink: #f3cdb5;
+  }
+  :root:not([data-theme='light']) .lv-rule--alone {
+    --lv-rule-bg: #1f3224;
+    --lv-rule-ink: #bfe3c6;
+  }
+}
+.lv-rule h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv-rule ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.lv-rule p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.lv-rule__note {
+  opacity: 0.75;
+}
+.lv-rule__foot {
+  font-size: 12px !important;
+  opacity: 0.8;
+}
+.lv-rule__pick {
+  width: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--lv-card);
+  color: var(--lv-ink);
+}
+.lv-btn--white {
+  background: var(--lv-card);
+  color: var(--lv-ink);
+}
+@media (max-width: 960px) {
+  .lv-colleague__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Completo's autonomy pick inside Leve: the Tucano's orange, not the introduction's lilac */
+.lv .autonomy-pick {
+  --i-lilac: color-mix(in srgb, var(--lv-go) 9%, var(--lv-card));
+  --i-lilac-line: var(--lv-go);
+  --i-lilac-tick: var(--lv-go);
+  --i-lilac-ink: var(--lv-link);
+}
+
+/* files: four folders a row, a page that takes a dropped file, "Esquecer" on hover */
+.lv-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  border-radius: 18px;
+  transition: box-shadow 0.15s ease;
+}
+.lv-drop.is-over {
+  box-shadow: 0 0 0 2px var(--lv-go), 0 0 0 10px color-mix(in srgb, var(--lv-go) 10%, transparent);
+}
+.lv-folders {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .lv-folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.lv-folder strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+.lv-folder .lv-muted {
+  font-size: 13px;
+}
+.lv-fact .lv-link {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.lv-fact:hover .lv-link,
+.lv-fact:focus-within .lv-link {
+  opacity: 1;
+}
+
+/* Ajustes: rows and switches at the iPhone's size */
+.lv-set__row {
+  min-height: 64px;
+  padding: 10px 16px;
+}
+.lv-set .toggle {
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  flex: none;
+}
+.lv-set .toggle::after {
+  width: 26px;
+  height: 26px;
+}
+.lv-set .toggle.is-on {
+  background: var(--lv-go);
+}
+.lv-set .toggle.is-on::after {
+  transform: translateX(20px);
+}
+.lv-set .toggle.is-on:active::after {
+  transform: translateX(20px) scaleX(1.1);
+}
+
+/* a field inside a Leve box: the box shows the focus, not the bare input inside it */
+.lv .lv-ask__box input:focus-visible,
+.lv .lv-teach input:focus-visible {
+  outline: none;
+}
+.lv-ask__box:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lv-go) 55%, transparent), 0 10px 28px -12px rgba(0, 0, 0, 0.14);
+}
+/* the autonomy pick inside the narrow rules card: no tag squeezing the answers */
+.lv-rule__pick .autonomy-pick__tag {
+  display: none;
+}
+.lv-rule__pick .autonomy-pick__row {
+  font-weight: 500;
+}
+.lv-grow-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lv-grow-row__text small {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-set__row--use .lv-set__text {
+  gap: 8px;
+}
+.lv-set__use-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--lv-ink);
+}
+.lv-use {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lv-fill);
+  overflow: hidden;
+}
+.lv-use > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lv-go);
+}
+
+/* the decision page, as in the design: what, the values to the right, why it waits, the buttons left */
+.lv-decide__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+}
+.lv-decide__lines dd {
+  text-align: right;
+}
+.lv-decide__what .lv-quote {
+  margin-top: 8px;
+}
+.lv-why {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f6e7dc;
+  color: #6b2c0f;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+:root[data-theme='dark'] .lv-why {
+  background: #3a2519;
+  color: #f3cdb5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .lv-why {
+    background: #3a2519;
+    color: #f3cdb5;
+  }
+}
+.lv-decide__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }

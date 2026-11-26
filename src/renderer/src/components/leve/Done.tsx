@@ -8,12 +8,11 @@ import { navigate, runRoutine, saveRoutine, toast, useStore } from '../../store'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
-import { DoneRow } from './Home'
+import { DoneRow, startWithTuca } from './Home'
 import { clock, DAY, dayStart, dayTitle, type Done as DoneItem } from './leve-data'
 import { PageHead, Tabs } from './Leve'
-import { makeWithTuca } from '../../store'
 
-export function Done({ tab }: { tab: 'feito' | 'rotinas' }): ReactNode {
+export function Done({ tab, agent }: { tab: 'feito' | 'rotinas'; agent?: string }): ReactNode {
   return (
     <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide' : 'lv-mid'}`}>
       <PageHead
@@ -21,7 +20,7 @@ export function Done({ tab }: { tab: 'feito' | 'rotinas' }): ReactNode {
         lead={L('O trabalho do time: o que já fez e o que vai fazer.', 'The team’s work: what it did and what it will do.')}
         right={
           tab === 'rotinas' ? (
-            <button className="lv-btn lv-btn--go" onClick={() => makeWithTuca()}>
+            <button className="lv-btn lv-btn--go" onClick={() => void startWithTuca(L('Quero uma rotina nova: ', 'I want a new routine: '))}>
               <Icon name="plus" size={14} /> {L('Nova rotina', 'New routine')}
             </button>
           ) : undefined
@@ -35,19 +34,19 @@ export function Done({ tab }: { tab: 'feito' | 'rotinas' }): ReactNode {
         on={tab}
         pick={(t) => navigate({ kind: 'feito', tab: t })}
       />
-      {tab === 'feito' ? <History /> : <Week />}
+      {tab === 'feito' ? <History key={agent ?? ''} agent={agent} /> : <Week />}
     </div>
   )
 }
 
 // ---------- the history ----------
 
-function History(): ReactNode {
+function History({ agent }: { agent?: string }): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const { done, loading } = useDone(35)
   const needs = useNeeds()
   const now = useNow()
-  const [who, setWho] = useState<string | null>(null)
+  const [who, setWho] = useState<string | null>(agent ?? null)
   const weekStart = dayStart(now) - ((new Date(now).getDay() + 6) % 7) * DAY
   const week = done.filter((d) => d.at >= weekStart)
   const ok = week.filter((d) => !d.failed).length
@@ -195,13 +194,13 @@ function Week(): ReactNode {
       <div className="lv-weekbar">
         <span className="lv-weekbar__range">{range}</span>
         <button className="lv-round" aria-label={L('Semana anterior', 'Previous week')} onClick={() => setShift(shift - 1)}>
-          <Icon name="back" size={13} />
+          <Icon name="chevronBack" size={14} />
         </button>
         <button className="lv-btn lv-btn--small" onClick={() => setShift(0)}>
           {L('Hoje', 'Today')}
         </button>
         <button className="lv-round" aria-label={L('Próxima semana', 'Next week')} onClick={() => setShift(shift + 1)}>
-          <Icon name="forward" size={13} />
+          <Icon name="chevron" size={14} />
         </button>
         <span className="grow" />
         {triggered.slice(0, 2).map((r) => (
@@ -279,8 +278,8 @@ function Pop({ block, agents, now, close }: { block: Block; agents: Agent[]; now
       </div>
       <strong className="lv-pop__title">{r.name}</strong>
       <span className="lv-muted">
-        {scheduleWords(r.schedule)}
-        {!off && r.nextAt && r.nextAt > now && dayStart(r.nextAt) === dayStart(now) ? ` · ${L('próxima: hoje,', 'next: today,')} ${clock(r.nextAt)}` : ''}
+        {scheduleWords(r.schedule).replace(/^./, (c) => c.toUpperCase())}
+        {!off && r.nextAt && r.nextAt > now ? ` · ${L('próxima:', 'next:')} ${dayStart(r.nextAt) === dayStart(now) ? L('hoje', 'today') : dayStart(r.nextAt) === dayStart(now) + DAY ? L('amanhã', 'tomorrow') : new Date(r.nextAt).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')}, ${clock(r.nextAt)}` : ''}
       </span>
       <p className="lv-quote">“{r.prompt}”</p>
       <div className="lv-pop__actions">

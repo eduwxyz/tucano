@@ -17555,3 +17555,13 @@ button.agent-card__now:hover {
     flex-direction: column;
   }
 }
+/* what a plan doesn't have: a short dash, not a cross */
+.intro-plan__no {
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  margin: 0 2px 4px 1px;
+  border-radius: 1px;
+  background: currentColor;
+  vertical-align: middle;
+}

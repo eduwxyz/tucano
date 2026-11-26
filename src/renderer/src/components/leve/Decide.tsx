@@ -8,7 +8,6 @@ import { browserAction, browserOf, decideApproval, navigate, useStore } from '..
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { approvalWhat } from '../Pages'
-import { Icon } from '../ui'
 import { Face } from './Home'
 import { Back } from './Leve'
 
@@ -67,8 +66,10 @@ export function Decide({ id }: { id: string }): ReactNode {
         </section>
       )}
       <section className="lv-card lv-decide__what">
-        <strong className="lv-decide__title">{approvalWhat(approval)}</strong>
-        {approval.why && <p className="lv-need__text">{approval.why}</p>}
+        <div className="lv-decide__head">
+          <strong className="lv-decide__title">{approvalWhat(approval)}</strong>
+          <span className="lv-muted">{approval.connectorName}</span>
+        </div>
         {lines.length > 0 && (
           <dl className="lv-decide__lines">
             {lines.map((l) => (
@@ -79,24 +80,25 @@ export function Decide({ id }: { id: string }): ReactNode {
             ))}
           </dl>
         )}
+        {approval.why && <p className="lv-quote">{approval.why}</p>}
       </section>
-      {approval.highRisk && (
-        <p className="lv-lock lv-decide__lock">
-          <Icon name="lock" size={12} /> {L('Pagar, comprar, enviar e apagar é sempre com você. Depois do ok, desfazer só por fora do Tucano.', 'Paying, buying, sending and deleting are always up to you. After the ok, undoing it happens outside Tucano.')}
-        </p>
-      )}
-      <div className="lv-bar-actions">
-        <span className="grow lv-muted">{approval.connectorName}</span>
+      <p className="lv-why">
+        <b>{L('Por que espera você:', 'Why it waits for you:')}</b>{' '}
+        {approval.highRisk
+          ? L(`pagar, comprar, enviar e apagar é sempre com você. ${name} deixa pronto, mas isso só acontece com o seu ok, e depois não dá pra desfazer pelo Tucano.`, `paying, buying, sending and deleting are always up to you. ${name} gets it ready, but it only happens with your ok, and it can’t be undone through Tucano afterwards.`)
+          : L(`${name} pede o seu ok antes de mudar algo fora do Tucano, como vocês combinaram.`, `${name} asks for your ok before changing something outside Tucano, as you agreed.`)}
+      </p>
+      <div className="lv-decide__actions">
+        <button className="lv-btn lv-btn--go lv-btn--big" disabled={busy} onClick={() => decide('approved')}>
+          {L('Pode fazer', 'Go ahead')}
+        </button>
         {inBrowser && (
-          <button className="lv-btn lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show')}>
+          <button className="lv-btn" onClick={() => browserAction(approval.agentId, 'show')}>
             {L('Eu mesmo faço', 'I’ll do it myself')}
           </button>
         )}
-        <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
+        <button className="lv-btn lv-btn--quiet" disabled={busy} onClick={() => decide('refused')}>
           {L('Não', 'No')}
-        </button>
-        <button className="lv-btn lv-btn--go lv-btn--big" disabled={busy} onClick={() => decide('approved')}>
-          {L('Pode fazer', 'Go ahead')}
         </button>
       </div>
       <button className="lv-link lv-decide__conv" onClick={() => navigate({ kind: 'conversation', id: approval.conversationId, message: approval.messageId })}>

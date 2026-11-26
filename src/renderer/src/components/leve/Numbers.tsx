@@ -6,8 +6,8 @@ import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { useStore } from '../../store'
 import { AgentAvatar, agentHex, Icon } from '../ui'
-import { useDone, useNow } from './hooks'
-import { clock, countByDay, dayStart, lastDays, laterToday, leaderOf, monthDays, things, totalOf } from './leve-data'
+import { useDone, useNeeds, useNow } from './hooks'
+import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, tallyOf, things, totalOf } from './leve-data'
 
 type Page = 'week' | 'month' | 'day'
 const PAGES: Page[] = ['week', 'month', 'day']
@@ -65,10 +65,10 @@ export function Numbers(): ReactNode {
         {shown.length > 1 && (
           <>
             <button className="lv-round" aria-label={L('Anterior', 'Previous')} onClick={() => go(-1)}>
-              <Icon name="back" size={13} />
+              <Icon name="chevronBack" size={14} />
             </button>
             <button className="lv-round" aria-label={L('Próximo', 'Next')} onClick={() => go(1)}>
-              <Icon name="forward" size={13} />
+              <Icon name="chevron" size={14} />
             </button>
           </>
         )}
@@ -153,6 +153,31 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
         })}
       </div>
       <Legend agents={agents} per={sum} />
+      <Tally from={pick ?? days[0]!} to={(pick ?? days.at(-1)!) + DAY} />
+    </div>
+  )
+}
+
+// Under each of the numbers: what the person asked, what the team did alone, how often it needed them.
+function Tally({ from, to, today }: { from: number; to: number; today?: boolean }): ReactNode {
+  const { done } = useDone(35)
+  const approvals = useStore((s) => s.approvals)
+  const messages = useStore((s) => s.messages)
+  const waiting = useNeeds().length
+  const t = tallyOf(done, approvals, messages, from, to)
+  const cells = [
+    { n: t.asked, label: t.asked === 1 ? L('pedido seu', 'request of yours') : L('pedidos seus', 'requests of yours') },
+    { n: t.alone, label: t.alone === 1 ? L('tarefa sozinha', 'task on its own') : L('tarefas sozinhas', 'tasks on their own') },
+    today ? { n: waiting, label: L('esperando você', 'waiting for you') } : { n: t.needed, label: t.needed === 1 ? L('vez precisou de você', 'time it needed you') : L('vezes precisou de você', 'times it needed you') }
+  ]
+  return (
+    <div className="lv-tally">
+      {cells.map((c) => (
+        <div key={c.label}>
+          <strong>{c.n}</strong>
+          <span>{c.label}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -200,6 +225,7 @@ function Month({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<ty
         <span className="lv-muted">{L('Quem mais fez no dia', 'Who did the most that day')}</span>
       </div>
       <Legend agents={agents} />
+      <Tally from={days[0]!} to={today + DAY} />
     </div>
   )
 }
@@ -275,6 +301,7 @@ function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
           <span className="lv-mark lv-mark--key is-later" /> {L('rotina mais tarde', 'routine later')}
         </span>
       </div>
+      <Tally from={dayStart(now)} to={dayStart(now) + DAY} today />
     </div>
   )
 }

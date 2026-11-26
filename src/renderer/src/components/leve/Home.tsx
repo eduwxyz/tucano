@@ -1,14 +1,15 @@
 // Leve's Início: what needs me (one card each, with the buttons that settle it), the Tuca to ask
 // anything, what the team did today, who is doing what now, and the team's numbers.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { agentNow } from '../../agent-card'
 import { decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
 import { approvalWhat } from '../Pages'
+import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
-import { ago, clock, dayStart, greeting, longDate, stoppedWords, type Need } from './leve-data'
+import { ago, clock, dayStart, firstLine, greeting, longDate, stoppedWords, type Need } from './leve-data'
 import { Numbers } from './Numbers'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
@@ -17,6 +18,13 @@ export async function askTuca(text: string): Promise<void> {
   if (!say) return
   const { conversationId } = await ensureTuca(undefined, true)
   sendMessage(conversationId, say)
+  navigate({ kind: 'conversation', id: conversationId })
+}
+
+// A new conversation with the Tuca, the field already started: "Quero uma rotina: …".
+export async function startWithTuca(start: string): Promise<void> {
+  const { conversationId } = await ensureTuca(undefined, true)
+  setComposerDraft(conversationId, start)
   navigate({ kind: 'conversation', id: conversationId })
 }
 
@@ -34,14 +42,12 @@ export function Home(): ReactNode {
     <div className="lv-page lv-home">
       <header className="lv-hello">
         <span className="lv-kicker">{longDate(now)}</span>
-        <div className="lv-hello__row">
-          <h1 className="lv-title">{greeting(now, me)}</h1>
-          {fresh && <Newcomer agent={agents.at(-1)!} />}
-        </div>
+        <h1 className="lv-title">{fresh ? L(`Boas-vindas, ${me.trim().split(/\s+/)[0] ?? ''}.`, `Welcome, ${me.trim().split(/\s+/)[0] ?? ''}.`) : greeting(now, me)}</h1>
+        {fresh && <Newcomer agent={agents.at(-1)!} />}
       </header>
-      <Ask />
+      <Ask ideas={!fresh} />
       {fresh ? (
-        <FirstDay agent={agents.at(-1)!} />
+        <FirstDay />
       ) : (
         <div className="lv-home__cols">
           <div className="lv-home__main">
@@ -68,7 +74,7 @@ export function Home(): ReactNode {
               ) : (
                 <div className="lv-list">
                   {today.slice(0, 6).map((d) => (
-                    <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
+                    <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} face={false} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
                   ))}
                 </div>
               )}
@@ -84,9 +90,16 @@ export function Home(): ReactNode {
   )
 }
 
-function Ask(): ReactNode {
+function Ask({ ideas = true }: { ideas?: boolean }): ReactNode {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  const insert = (said: string): void => {
+    setText((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said))
+    field.current?.focus()
+  }
+  const [voice, controls] = useDictation(insert, setNote, 'leve-ask')
   const go = (say: string): void => {
     if (!say.trim() || busy) return
     setBusy(true)
@@ -105,18 +118,28 @@ function Ask(): ReactNode {
         <label className="sr-only" htmlFor="lv-ask">
           {L('Peça ao Tuca', 'Ask Tuca')}
         </label>
-        <input id="lv-ask" value={text} placeholder={L('Peça ao Tuca, do seu jeito', 'Ask Tuca, your way')} onChange={(e) => setText(e.target.value)} />
+        <input id="lv-ask" ref={field} value={text} placeholder={L('Peça ao Tuca, do seu jeito', 'Ask Tuca, your way')} onChange={(e) => setText(e.target.value)} />
+        <span className="lv-ask__voice">
+          <VoiceButton controls={controls} state={voice} />
+        </span>
         <button type="submit" className="lv-ask__go" aria-label={L('Enviar', 'Send')} disabled={!text.trim() || busy}>
           <Icon name="up" size={16} />
         </button>
       </form>
-      <div className="lv-chips">
-        {IDEAS().map((i) => (
-          <button key={i} className="lv-chip" onClick={() => go(i)}>
-            {i}
-          </button>
-        ))}
-      </div>
+      {note && (
+        <p className="lv-muted lv-ask__note" role="status">
+          {note}
+        </p>
+      )}
+      {ideas && (
+        <div className="lv-chips">
+          {IDEAS().map((i) => (
+            <button key={i} className="lv-chip" onClick={() => go(i)}>
+              {i}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -129,6 +152,7 @@ export function Face({ agentId, size = 40 }: { agentId?: string; size?: number }
 
 function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   const name = useStore((s) => s.agents.find((a) => a.id === need.agentId)?.name ?? 'Tuca')
+  const role = useStore((s) => s.agents.find((a) => a.id === need.agentId)?.role ?? '')
   const [busy, setBusy] = useState(false)
   const open = (): void => (need.conversationId ? navigate({ kind: 'conversation', id: need.conversationId, message: need.messageId }) : undefined)
   const decide = (d: 'approved' | 'refused'): void => {
@@ -136,7 +160,8 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     setBusy(true)
     void decideApproval(need.approval.id, d).finally(() => setBusy(false))
   }
-  let kicker = name
+  // Who, and what they look after: "Bia · Contas da casa".
+  const kicker = role ? `${name} · ${role}` : name
   let title = ''
   let text = need.text
   let actions: ReactNode = null
@@ -169,14 +194,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           <button className="lv-btn" onClick={see}>
             {L('Ver', 'See')}
           </button>
-          <button className="lv-btn lv-btn--quiet" disabled={busy} onClick={() => decide('refused')}>
-            {L('Não', 'No')}
-          </button>
         </>
       )
   } else if (need.kind === 'question') {
     title = L(`${name} perguntou`, `${name} asked`)
-    kicker = L('Pergunta', 'Question')
     actions = (
       <button className="lv-btn lv-btn--go" onClick={open}>
         {L('Responder', 'Answer')}
@@ -185,7 +206,6 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   } else if (need.kind === 'memory' && need.memory) {
     const memory = need.memory
     title = need.agentId ? L(`${name} percebeu`, `${name} noticed`) : L('Aprendi isto sobre você', 'I learned this about you')
-    kicker = L('O que o time sabe', 'What the team knows')
     actions = (
       <>
         <button className="lv-btn lv-btn--go" onClick={() => decideMemory(memory.id, true)}>
@@ -199,7 +219,6 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   } else if (need.kind === 'skill' && need.skill) {
     const skill = need.skill
     title = L(`${name} aprendeu um jeito de fazer`, `${name} learned a way of doing it`)
-    kicker = L('O que sabe fazer', 'What it knows how to do')
     text = `${skill.name.replace(/-/g, ' ')}: ${skill.description}`
     actions = (
       <>
@@ -240,12 +259,12 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   )
 }
 
-export function DoneRow({ at, agentId, text, failed, onOpen }: { at: number; agentId: string; text: string; failed?: boolean; onOpen: () => void }): ReactNode {
+export function DoneRow({ at, agentId, text, failed, face = true, onOpen }: { at: number; agentId: string; text: string; failed?: boolean; face?: boolean; onOpen: () => void }): ReactNode {
   const name = useStore((s) => s.agents.find((a) => a.id === agentId)?.name ?? '')
   return (
     <div className="lv-done">
       <span className="lv-done__at">{clock(at)}</span>
-      <Face agentId={agentId} size={20} />
+      {face && <Face agentId={agentId} size={20} />}
       <span className="lv-done__text">
         <strong>{name}</strong> {text}
       </span>
@@ -262,13 +281,21 @@ function TeamNow(): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const messages = useStore((s) => s.messages)
   const routines = useStore((s) => s.routines)
+  const approvals = useStore((s) => s.approvals)
   const all = useMemo(() => Object.values(messages).flat(), [messages])
   const now = useNow()
   if (!agents.length) return null
   const doing = (a: Agent): string => {
     const n = agentNow(a, all)
-    if (n.kind === 'working') return n.doing ? L(`Trabalhando: ${n.doing}`, `Working: ${n.doing}`) : L('Trabalhando agora', 'Working now')
-    if (n.kind === 'waiting') return n.on === 'approval' ? L('Esperando o seu ok', 'Waiting for your ok') : L('Esperando a sua resposta', 'Waiting for your answer')
+    if (n.kind === 'working') {
+      // What it's on, in the words it was asked: the last thing a person said there before it began.
+      const asked = (messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)
+      return asked ? L(`Fazendo: ${firstLine(asked.text, 60)}`, `Doing: ${firstLine(asked.text, 60)}`) : L('Trabalhando agora', 'Working now')
+    }
+    if (n.kind === 'waiting') {
+      const pending = approvals.findLast((p) => p.agentId === a.id && p.state === 'pending')
+      return n.on === 'approval' ? (pending ? L(`Esperando você: ${approvalWhat(pending)}`, `Waiting for you: ${approvalWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')) : L('Esperando a sua resposta', 'Waiting for your answer')
+    }
     if (n.kind === 'limit') return L('No limite do mês', 'At the monthly limit')
     const next = routines.filter((r) => r.agentId === a.id && r.enabled && r.nextAt).sort((x, y) => x.nextAt! - y.nextAt!)[0]
     if (next?.nextAt) return dayStart(next.nextAt) === dayStart(now) ? L(`${next.name}, às ${clock(next.nextAt)}`, `${next.name}, at ${clock(next.nextAt)}`) : L(`Próxima: ${next.name}`, `Next: ${next.name}`)
@@ -297,39 +324,64 @@ function TeamNow(): ReactNode {
 
 // ---------- the first day ----------
 
-// The newest on the team, just arrived, beside the greeting: their card opens with a click.
+// The newest on the team, just arrived, under the greeting: their card opens with a click.
 function Newcomer({ agent }: { agent: Agent }): ReactNode {
   return (
     <button className="lv-newcomer" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
-      <AgentAvatar agent={agent} size={26} still />
-      <span>
+      <AgentAvatar agent={agent} size={36} still />
+      <span className="lv-newcomer__text">
         <strong>{L(`${agent.name} acabou de chegar`, `${agent.name} just arrived`)}</strong>
-        {agent.role && <span> · {agent.role}</span>}
+        {agent.role && <span>{agent.role}</span>}
       </span>
+      <Icon name="chevron" size={13} />
     </button>
   )
 }
 
-function FirstDay({ agent }: { agent: Agent }): ReactNode {
+// The first day: three first requests, each one click from going to the Tuca, and where to connect
+// the e-mail and the calendar the team will want.
+function FirstDay(): ReactNode {
   const starts = [
-    { t: L(`Conhecer ${agent.name}`, `Meet ${agent.name}`), s: L('O que sabe fazer e o que sempre pede antes', 'What it can do and what it always asks first'), go: () => navigate({ kind: 'agent', id: agent.id }), icon: 'user' as const },
-    { t: L('Pedir a primeira coisa', 'Ask for the first thing'), s: L('Do seu jeito, como numa mensagem', 'Your way, like a message'), go: () => document.getElementById('lv-ask')?.focus(), icon: 'thread' as const },
-    { t: L('Ligar o seu e-mail e a sua agenda', 'Connect your e-mail and calendar'), s: L('Pra o time ver o que chega e marcar compromissos', 'So the team sees what arrives and books things'), go: () => navigate({ kind: 'connectors' }), icon: 'plug' as const }
+    {
+      t: L('Organizar a minha caixa de entrada', 'Sort my inbox'),
+      s: L('Separa o que importa do resto e conta o que precisa de resposta.', 'Sets what matters apart and tells what needs an answer.'),
+      ask: L('Organiza a minha caixa de entrada: separa o que importa e me diz o que precisa de resposta.', 'Sort my inbox: set apart what matters and tell me what needs an answer.'),
+      icon: 'mail' as const
+    },
+    {
+      t: L('Me contar a minha semana', 'Tell me my week'),
+      s: L('Junta os compromissos e avisa do que está pra vencer.', 'Gathers the appointments and warns of what’s coming due.'),
+      ask: L('Me conta a minha semana: os compromissos e o que está pra vencer.', 'Tell me my week: the appointments and what’s coming due.'),
+      icon: 'calendar' as const
+    },
+    {
+      t: L('Me lembrar de uma coisa', 'Remind me of something'),
+      s: L('Na hora certa, do jeito que você pedir.', 'At the right time, the way you ask.'),
+      ask: L('Me lembra de uma coisa: ', 'Remind me of something: '),
+      icon: 'clock' as const,
+      draft: true
+    }
   ]
   return (
     <section className="lv-sec">
       <h2 className="lv-h2">{L('Comece por uma destas', 'Start with one of these')}</h2>
       <div className="lv-starts">
         {starts.map((x) => (
-          <button key={x.t} className="lv-card lv-start" onClick={x.go}>
+          <button key={x.t} className="lv-card lv-start" onClick={() => void (x.draft ? startWithTuca(x.ask) : askTuca(x.ask))}>
             <span className="lv-start__icon">
               <Icon name={x.icon} size={18} />
             </span>
             <strong>{x.t}</strong>
-            <span>{x.s}</span>
+            <span className="lv-start__sub">{x.s}</span>
+            <span className="lv-start__go">
+              {L('Começar', 'Start')} <Icon name="forward" size={13} />
+            </span>
           </button>
         ))}
       </div>
+      <button className="lv-hint lv-hint--link" onClick={() => navigate({ kind: 'connectors' })}>
+        <Icon name="plug" size={13} /> {L('Pra o time ver o seu e-mail e a sua agenda, ligue os dois em Ajustes. Leva um minuto.', 'For the team to see your e-mail and calendar, connect them in Settings. It takes a minute.')}
+      </button>
     </section>
   )
 }

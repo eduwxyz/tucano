@@ -87,6 +87,7 @@ export interface Done {
   at: number
   text: string // the reply's first line
   failed: boolean
+  routine?: boolean // done on its own, for a routine, not asked by a person
 }
 
 // The first line of a reply, plain: no markdown marks, no link targets, cut to a sentence or so.
@@ -112,8 +113,11 @@ const ENDED_OK: readonly RunStatus[] = ['done']
 export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 'id' | 'kind'>[], since: number): Done[] {
   const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
   const out: Done[] = []
-  for (const list of Object.values(messages))
+  for (const list of Object.values(messages)) {
+    // Who asked: the last person or routine that spoke in the conversation before the reply.
+    let asker: Message['author']['kind'] | undefined
     for (const m of list) {
+      if (m.author.kind === 'person' || m.author.kind === 'routine') asker = m.author.kind
       if (m.author.kind !== 'agent' || tuca.has(m.author.id) || !m.run) continue
       const at = m.run.endedAt ?? m.at
       if (at < since) continue
@@ -123,8 +127,9 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
       if (ok && m.run.noNews) continue
       const text = firstLine(m.title ? `${m.title}` : m.text)
       if (!text) continue
-      out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed })
+      out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed, ...(asker === 'routine' ? { routine: true } : {}) })
     }
+  }
   return out.sort((a, b) => b.at - a.at)
 }
 
@@ -227,3 +232,37 @@ export function dayTitle(day: number, now: number): string {
 }
 
 export const things = (n: number): string => (n === 1 ? L('1 coisa feita', '1 thing done') : L(`${n} coisas feitas`, `${n} things done`))
+
+// What an agent asks the person first and what it does alone, in plain lists, true to verdict()
+// (the same as autonomyChoiceHint): a high-risk action asks at any level, and with the guard on,
+// what goes out after reading something from outside asks too.
+export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true): { asks: string[]; alone: string[] } {
+  if (level === 'careful')
+    return {
+      asks: [L('Antes de escrever em qualquer serviço', 'Before writing in any service'), L('Antes de enviar ou apagar', 'Before sending or deleting'), L('Antes de clicar no que é arriscado', 'Before a risky click')],
+      alone: [L('Ler e pesquisar', 'Reading and searching')]
+    }
+  if (level === 'normal')
+    return {
+      asks: [L('Antes de enviar ou publicar', 'Before sending or publishing'), L('Antes de pagar ou apagar', 'Before paying or deleting'), L('Antes de clicar no que é arriscado', 'Before a risky click')],
+      alone: [L('Ler, pesquisar e organizar', 'Reading, searching and organizing')]
+    }
+  return {
+    asks: [
+      L('O que é de alto risco, como pagar ou apagar', 'What’s high risk, like paying or deleting'),
+      ...(guard ? [L('Depois de ler algo de fora (um e-mail, uma página), antes de enviar, publicar, pagar ou apagar', 'After reading something from outside (an email, a page), before sending, publishing, paying or deleting')] : [])
+    ],
+    alone: [L('O resto, sem perguntar', 'Everything else, without asking')]
+  }
+}
+
+// The three counts under each of the numbers, between `from` and `to`: what the team did that the
+// person asked, what it did alone (routines), and how many times it needed the person (an approval
+// or a question).
+export function tallyOf(done: Pick<Done, 'at' | 'failed' | 'routine'>[], approvals: Pick<Approval, 'createdAt'>[], messages: Record<string, Message[]>, from: number, to: number): { asked: number; alone: number; needed: number } {
+  const inside = (t: number): boolean => t >= from && t < to
+  const ok = done.filter((d) => !d.failed && inside(d.at))
+  let questions = 0
+  for (const list of Object.values(messages)) for (const m of list) if (m.author.kind === 'agent' && m.run?.question && inside(m.at)) questions++
+  return { asked: ok.filter((d) => !d.routine).length, alone: ok.filter((d) => d.routine).length, needed: approvals.filter((a) => inside(a.createdAt)).length + questions }
+}

@@ -1,7 +1,9 @@
-// A team member's card in Leve: who they are, how much they do alone, what is always allowed
-// (whole kinds of action, the only rules the engine guarantees), what they know how to do (their
-// skills), their routines and what they noted to work better. Nothing about models or tools.
-import type { ReactNode } from 'react'
+// A team member's card in Leve: what they do (in their own instructions' words), the way you like
+// it (what they noted), when they work (their routines), what they know (their skills) and what they
+// use. Beside it, the two lists the Tucano guarantees: what they always ask you first and what they
+// do alone (whole kinds of action, from how much they do on their own plus each "sempre permitir"),
+// and how the month went. Nothing about models or tools.
+import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
 import { amAdmin, navigate, openDm, patchAgent, useStore } from '../../store'
@@ -9,7 +11,10 @@ import { AutonomyPick } from '../AutonomyPick'
 import { toolWords } from '../Conversation'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, Icon } from '../ui'
+import { useDone } from './hooks'
+import { dayStart, firstLine, rulesOf } from './leve-data'
 import { Back } from './Leve'
+import { startWithTuca } from './Home'
 
 export function Colleague({ id }: { id: string }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === id))
@@ -20,6 +25,10 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const settingsLevel = useStore((s) => s.settings.autonomy)
   const guard = useStore((s) => s.settings.outsideGuard ?? true)
   const admin = useStore(amAdmin)
+  const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
+  const { done } = useDone(31)
+  const [whole, setWhole] = useState(false)
+  const [rules, setRules] = useState(false)
   if (!agent)
     return (
       <div className="lv-page lv-narrow">
@@ -27,118 +36,170 @@ export function Colleague({ id }: { id: string }): ReactNode {
         <p className="lv-calm">{L('Essa pessoa não está mais no time.', 'This one is no longer on the team.')}</p>
       </div>
     )
+  const level = autonomyChosen(agent.autonomy, settingsLevel)
+  const { asks, alone } = rulesOf(level, guard)
   const always = agent.autoApprove ?? []
-  const label = (rule: string): string => {
+  const allowed = (rule: string): string => {
     const [cid, ...rest] = rule.split(':')
-    const tool = rest.join(':')
     const name = connectors.find((c) => c.id === cid)?.name
-    return name ? `${toolWords(tool)} · ${name}` : toolWords(tool)
+    const what = toolWords(rest.join(':'))
+    return name ? `${what} · ${name}` : what
   }
+  const paragraphs = agent.instructions.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
+  const does = whole ? agent.instructions.trim() : (paragraphs[0] ?? '')
+  const uses = [
+    ...connectors.flatMap((c) => {
+      const g = agent.grants[c.id] ?? 'none'
+      return g === 'none' ? [] : [{ name: c.name, how: g === 'read_write' ? L('lê e escreve', 'reads and writes') : L('só lê', 'only reads') }]
+    }),
+    ...(agent.web !== false ? [{ name: L('A internet', 'The web'), how: L('pesquisa e lê páginas', 'searches and reads pages') }] : []),
+    ...(agent.browser ? [{ name: L('Um navegador', 'A browser'), how: L('entra nos sites e clica', 'opens sites and clicks') }] : []),
+    ...(agent.computer ? [{ name: L('Um computador', 'A computer'), how: L('roda programas', 'runs programs') }] : [])
+  ]
+  const month = new Date(dayStart(Date.now())).setDate(1)
+  const mine = done.filter((d) => d.agentId === id && d.at >= month && !d.failed)
+  const neededMonth = asked.filter((a) => a.createdAt >= month).length
+  const she = agent.name
   return (
-    <div className="lv-page lv-narrow">
+    <div className="lv-page lv-colleague">
       <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
       <header className="lv-who">
-        <AgentAvatar agent={agent} size={64} />
+        <AgentAvatar agent={agent} size={64} still />
         <div className="grow">
           <h1 className="lv-title">{agent.name}</h1>
           {agent.role && <p className="lv-lead">{agent.role}</p>}
         </div>
         <button className="lv-btn lv-btn--go" onClick={() => void openDm(agent.id)}>
-          {L(`Pedir algo pra ${agent.name}`, `Ask ${agent.name} something`)}
+          {L(`Pedir algo pra ${she}`, `Ask ${she} something`)}
         </button>
       </header>
 
-      <section className="lv-sec" aria-label={L('Quanto faz sozinho', 'How much it does alone')}>
-        {admin ? (
-          <AutonomyPick name={agent.name} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patchAgent(agent.id, { autonomy: storedAutonomy(level, settingsLevel) })} />
-        ) : (
-          <>
-            <h2 className="lv-h2">{L('Quanto faz sozinho', 'How much it does alone')}</h2>
-            <p className="lv-muted">{L('Quem cuida do Tucano decide isso.', 'Whoever runs the Tucano decides this.')}</p>
-          </>
-        )}
-        <p className="lv-lock">
-          <Icon name="lock" size={12} /> {L('Pagar, comprar, enviar e apagar sempre passam por você.', 'Paying, buying, sending and deleting always go through you.')}
-        </p>
-      </section>
+      <div className="lv-colleague__cols">
+        <div className="lv-colleague__main">
+          <section className="lv-sec">
+            <span className="lv-kicker">{L('O que faz', 'What it does')}</span>
+            {does ? (
+              <p className={`lv-colleague__does ${whole ? 'is-whole' : ''}`}>{does}</p>
+            ) : (
+              <p className="lv-calm">{L('Ainda sem uma descrição.', 'No description yet.')}</p>
+            )}
+            <div className="lv-row-actions">
+              {paragraphs.length > 1 && (
+                <button className="lv-link" onClick={() => setWhole(!whole)}>
+                  {whole ? L('Mostrar menos', 'Show less') : L('Ver tudo', 'See all')}
+                </button>
+              )}
+              <button className="lv-btn lv-btn--small" onClick={() => void startWithTuca(L(`Quero mudar o jeito de trabalhar de ${she}: `, `I want to change how ${she} works: `))}>
+                {L('Mudar o jeito de trabalhar', 'Change how it works')}
+              </button>
+            </div>
+          </section>
 
-      <section className="lv-sec">
-        <h2 className="lv-h2">{L('Sempre permitido, sem pedir', 'Always allowed, without asking')}</h2>
-        {always.length === 0 ? (
-          <p className="lv-calm">{L(`Nada ainda. Quando ${agent.name} pedir algo, “Aprovar e sempre permitir” traz pra cá.`, `Nothing yet. When ${agent.name} asks for something, “Approve and always allow” brings it here.`)}</p>
-        ) : (
-          <div className="lv-card lv-rows">
-            {always.map((rule) => (
-              <div key={rule} className="lv-row lv-row--static">
-                <span className="lv-row__text">
-                  <strong>{label(rule)}</strong>
-                </span>
-                {admin && (
-                  <button className="lv-link" onClick={() => patchAgent(agent.id, { autoApprove: always.filter((r) => r !== rule) })}>
-                    {L('Voltar a pedir', 'Ask again')}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+          {notes.length > 0 && (
+            <Group title={L('Do jeito que você gosta', 'The way you like it')} foot={L(`São preferências. ${she} tenta seguir, mas não são garantia como as regras ao lado.`, `These are preferences. ${she} tries to follow them, but they’re not guaranteed like the rules beside.`)}>
+              {notes.map((m) => (
+                <div key={m.id} className="lv-grow-row">
+                  <span className="grow">{m.text}</span>
+                </div>
+              ))}
+            </Group>
+          )}
 
-      <section className="lv-sec">
-        <h2 className="lv-h2">{L('O que sabe fazer', 'What it knows how to do')}</h2>
-        {skills.length === 0 ? (
-          <p className="lv-calm">{L('Quando aprender um jeito seu de fazer algo, pergunta se pode guardar, e aparece aqui.', 'When it learns your way of doing something, it asks to keep it, and it shows up here.')}</p>
-        ) : (
-          <div className="lv-card lv-rows">
-            {skills.map((k) => (
-              <div key={k.id} className="lv-row lv-row--static">
-                <span className="lv-row__text">
-                  <strong>{k.name.replace(/-/g, ' ')}</strong>
-                  <span>{k.description}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="lv-sec">
-        <div className="lv-sec__head">
-          <h2 className="lv-h2">{L('Rotinas', 'Routines')}</h2>
-          <button className="lv-link" onClick={() => navigate({ kind: 'feito', tab: 'rotinas' })}>
-            {L('Ver a semana', 'See the week')}
-          </button>
-        </div>
-        {routines.length === 0 ? (
-          <p className="lv-calm">{L(`Nenhuma. Peça: “${agent.name}, toda segunda faz isso pra mim”.`, `None. Ask: “${agent.name}, do this for me every Monday”.`)}</p>
-        ) : (
-          <div className="lv-card lv-rows">
+          <Group title={L('Quando trabalha', 'When it works')} empty={L(`Quando você pedir. Pra ${she} fazer algo sem você pedir, toda semana: “${she}, toda segunda faz isso pra mim”.`, `When you ask. For ${she} to do something every week, ask: “${she}, do this for me every Monday”.`)}>
             {routines.map((r) => (
-              <button key={r.id} className="lv-row" onClick={() => navigate({ kind: 'conversation', id: r.conversationId })}>
-                <span className="lv-row__text">
-                  <strong>{r.name}</strong>
-                  <span>{r.enabled ? (r.trigger ? L('Quando algo chega', 'When something arrives') : scheduleWords(r.schedule)) : L('Pausada', 'Paused')}</span>
-                </span>
+              <button key={r.id} className="lv-grow-row" onClick={() => navigate({ kind: 'feito', tab: 'rotinas' })}>
+                <span className="grow">{firstLine(r.prompt, 90) || r.name}</span>
+                <span className="lv-grow-row__side">{r.enabled ? (r.trigger ? L('quando algo chega', 'when something arrives') : scheduleWords(r.schedule)) : L('pausada', 'paused')}</span>
                 <Icon name="chevron" size={13} />
               </button>
             ))}
-          </div>
-        )}
-      </section>
+          </Group>
 
-      {notes.length > 0 && (
-        <section className="lv-sec">
-          <h2 className="lv-h2">{L('Do jeito que você gosta', 'The way you like it')}</h2>
-          <p className="lv-muted">{L(`O que ${agent.name} anotou pra trabalhar melhor com você.`, `What ${agent.name} noted to work better with you.`)}</p>
-          <div className="lv-list">
-            {notes.map((m) => (
-              <div key={m.id} className="lv-fact">
-                <span className="grow">{m.text}</span>
+          <Group title={L('O que sabe fazer', 'What it knows how to do')} empty={L('Quando aprender um jeito seu de fazer algo, pergunta se pode guardar, e aparece aqui.', 'When it learns your way of doing something, it asks to keep it, and it shows up here.')}>
+            {skills.map((k) => (
+              <div key={k.id} className="lv-grow-row">
+                <span className="grow lv-grow-row__text">
+                  <span>{k.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
+                  {k.description && <small>{k.description}</small>}
+                </span>
               </div>
             ))}
-          </div>
-        </section>
-      )}
+          </Group>
+
+          <Group title={L('O que usa', 'What it uses')} empty={L('Só o que você mandar na conversa.', 'Only what you send in the conversation.')}>
+            {uses.map((u) => (
+              <div key={u.name} className="lv-grow-row">
+                <span className="grow">{u.name}</span>
+                <span className="lv-grow-row__side">{u.how}</span>
+              </div>
+            ))}
+          </Group>
+        </div>
+
+        <aside className="lv-colleague__side">
+          <section className="lv-rule lv-rule--asks">
+            <h2>{L('Sempre pede pra você', 'Always asks you')}</h2>
+            <ul>
+              {asks.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          </section>
+          <section className="lv-rule lv-rule--alone">
+            <h2>{L('Faz sem pedir', 'Does without asking')}</h2>
+            <ul>
+              {alone.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+              {always.map((rule) => (
+                <li key={rule}>
+                  {allowed(rule)} · <span className="lv-rule__note">{L('você liberou', 'you allowed it')}</span>
+                  {admin && (
+                    <>
+                      {' '}
+                      <button className="lv-link" onClick={() => patchAgent(agent.id, { autoApprove: always.filter((r) => r !== rule) })}>
+                        {L('Voltar a pedir', 'Ask again')}
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {admin && (
+              <button className="lv-btn lv-btn--small lv-btn--white" aria-expanded={rules} onClick={() => setRules(!rules)}>
+                {L('Mudar as regras', 'Change the rules')}
+              </button>
+            )}
+            {rules && admin && (
+              <div className="lv-rule__pick">
+                <AutonomyPick name={she} value={level} guard={guard} compact onPick={(l) => patchAgent(agent.id, { autonomy: storedAutonomy(l, settingsLevel) })} />
+              </div>
+            )}
+            <p className="lv-rule__foot">{L(`Estas duas listas o Tucano garante. ${she} não passa por cima.`, `Tucano guarantees these two lists. ${she} can’t go around them.`)}</p>
+          </section>
+          <section className="lv-rule lv-rule--month">
+            <h2>{L('Este mês', 'This month')}</h2>
+            <p>
+              {mine.length === 0
+                ? L('Nada terminado ainda este mês.', 'Nothing finished yet this month.')
+                : L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de você ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed you ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)}
+            </p>
+            <button className="lv-link" onClick={() => navigate({ kind: 'feito', agent: id })}>
+              {L('Ver tudo o que fez', 'See everything it did')}
+            </button>
+          </section>
+        </aside>
+      </div>
     </div>
+  )
+}
+
+function Group({ title, foot, empty, children }: { title: string; foot?: string; empty?: string; children: ReactNode[] }): ReactNode {
+  return (
+    <section className="lv-card lv-group">
+      <h2 className="lv-group__title">{title}</h2>
+      {children.length ? children : <p className="lv-group__empty">{empty}</p>}
+      {foot && <p className="lv-group__foot">{foot}</p>}
+    </section>
   )
 }
