@@ -17382,3 +17382,176 @@ button.agent-card__now:hover {
 .onb-tc .asked-here {
   display: none;
 }
+
+/* ---------- the introduction: the three plans, the Pro line, Leve or Completo ---------- */
+.intro__center--wide {
+  width: min(780px, 100%);
+}
+.intro-plans {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  margin-top: 6px;
+}
+.intro-plan {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 18px 18px;
+  border-radius: 22px;
+  background: var(--i-card);
+  color: var(--i-ink);
+  box-shadow: var(--i-shadow);
+}
+.intro-plan__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.intro-plan.is-best {
+  box-shadow: 0 0 0 2px var(--i-accent), var(--i-shadow);
+}
+.intro-plan--row {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.intro-plan__tag {
+  position: absolute;
+  top: -11px;
+  left: 18px;
+  padding: 3px 10px;
+  border-radius: 11px;
+  background: var(--i-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.intro-plan__name {
+  font-family: var(--i-display);
+  font-size: 21px;
+  font-weight: 900;
+}
+.intro-plan__price {
+  font-family: var(--i-display);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.intro-plan__price small {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--i-muted);
+}
+.intro-plan__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.intro-plan__rows li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.intro-plan__rows li .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--i-ok);
+}
+.intro-plan__rows li.is-no {
+  color: var(--i-muted);
+}
+.intro-plan__rows li.is-no .icon {
+  color: var(--i-muted);
+}
+.intro-plan .intro-btn {
+  width: 100%;
+  justify-content: center;
+}
+.intro-pro {
+  max-width: 560px;
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--i-muted);
+}
+.intro-pro .intro-link {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.intro-views {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.intro-view {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--i-card);
+  color: var(--i-ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--i-shadow);
+  cursor: pointer;
+}
+.intro-view.is-on {
+  box-shadow: 0 0 0 2px var(--i-accent), var(--i-shadow);
+}
+.intro-view__radio {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--i-dot);
+}
+.intro-view.is-on .intro-view__radio {
+  border: 6px solid var(--i-accent);
+}
+.intro-view__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.intro-view__text > b {
+  font-family: var(--i-display);
+  font-size: 19px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.intro-view__text > span {
+  color: var(--i-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.intro-view__tag {
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: var(--i-accent);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .intro-plans {
+    flex-direction: column;
+  }
+}

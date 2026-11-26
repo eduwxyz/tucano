@@ -68,8 +68,8 @@ import { AgentAvatar, Icon, MeAvatar, TucaMark } from './ui'
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
 
-type Step = 'welcome' | 'ai' | 'goal' | 'agent' | 'adjust' | 'manual'
-const DOT: Record<Step, number> = { welcome: 0, ai: 1, goal: 2, agent: 3, adjust: 3, manual: 3 }
+type Step = 'welcome' | 'ai' | 'goal' | 'agent' | 'adjust' | 'manual' | 'view'
+const DOT: Record<Step, number> = { welcome: 0, ai: 1, goal: 2, agent: 3, adjust: 3, manual: 3, view: 4 }
 
 export function unique(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base
@@ -121,14 +121,9 @@ export function Intro(): ReactNode {
         setCheer(true)
         await new Promise((done) => setTimeout(done, 650))
       }
-      setComposerDraft(channelId, `@${handle} ${task.trim()}`)
-      const o = getState().settings.onboarding
-      updateSettings({
-        workspaceName: name.trim() || settings.workspaceName,
-        ...(models ? { routerModel: models.router, memoryModel: models.memory } : {}),
-        onboarding: { ...o, done: true, channel: channelId, tour: { done: [] } }
-      })
-      navigate({ kind: 'conversation', id: channelId })
+      setMade({ channelId, first: `@${handle} ${task.trim()}` })
+      setCheer(false)
+      go('view')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setCheer(false)
@@ -138,6 +133,23 @@ export function Intro(): ReactNode {
   }
 
   const close = (): void => updateSettings({ onboarding: { ...settings.onboarding, done: true } })
+
+  // Last: Leve or Completo. Completo lands in #geral with the first message waiting, as always;
+  // Leve on its Início, the new agent just arrived.
+  const [made, setMade] = useState<{ channelId: string; first: string } | null>(null)
+  const technical = useStore((s) => ENGINE_IDS.some((e) => s.settings.engines[e].installed)) || goal?.id === 'code'
+  function enter(mode: 'leve' | 'completo'): void {
+    if (!made) return
+    if (mode === 'completo') setComposerDraft(made.channelId, made.first)
+    const o = getState().settings.onboarding
+    updateSettings({
+      workspaceName: name.trim() || settings.workspaceName,
+      ...(models ? { routerModel: models.router, memoryModel: models.memory } : {}),
+      viewMode: mode,
+      onboarding: { ...o, done: true, channel: made.channelId, tour: { done: [] } }
+    })
+    navigate(mode === 'leve' ? { kind: 'home' } : { kind: 'conversation', id: made.channelId })
+  }
 
   if (opening) return <Splash onDone={onOpened} />
   if (step === 'manual')
@@ -156,6 +168,7 @@ export function Intro(): ReactNode {
         {step === 'ai' && <ConnectAi name={name} onBack={() => go('welcome')} onNext={(m) => (setModels(m), go('goal'))} />}
         {step === 'goal' && <AskGoal name={name} onPick={pick} onOwn={(t) => pick(goalForText(t))} onManual={() => go('manual')} onBack={() => go('ai')} />}
         {step === 'agent' && goal && <Born agent={agent} goal={goal} patch={(p) => setAgent((a) => ({ ...a, ...p }))} busy={busy} error={error} onCall={() => void call(agent, goal.task)} onAdjust={() => go('adjust')} onBack={() => go('goal')} />}
+        {step === 'view' && made && <PickView agent={agent} recommend={technical ? 'completo' : 'leve'} onEnter={enter} />}
         {step === 'adjust' && goal && (
           <Adjust
             agent={agent}
@@ -395,6 +408,162 @@ function JoinLink(): ReactNode {
 
 // ---------- 2. the AI ----------
 
+// The Tucano Pro on the site: the same app, on Tucano's cloud. `plano` says which one was picked.
+export const PRO_URL = 'https://tucano.sh/pro/'
+type Plan = 'free' | 'pro' | 'pro-ai'
+
+// Under what was found: discreet, readable, a link to the site. No banner, no nagging later.
+export function ProLine(): ReactNode {
+  return (
+    <p className="intro-pro">
+      {L('Tem muita gente deixando o Tucano na nuvem, trabalhando até com o computador desligado e de qualquer lugar pelo celular.', 'Lots of people keep their Tucano in the cloud, working even with the computer off and from anywhere on the phone.')}{' '}
+      <button className="intro-link" onClick={() => openExternal(PRO_URL)}>
+        {L('Conhecer o Tucano Pro', 'Meet Tucano Pro')} ↗
+      </button>
+    </p>
+  )
+}
+
+// The three ways to use the Tucano, side by side with the same lines: where it stays on, where the
+// AI comes from, the computer off, the phone. Free first; the paid ones open the payment on the site.
+function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | null; setPlan: (p: Plan | null) => void; onBack: () => void }): ReactNode {
+  const cards: { id: Plan; name: string; where: string; price: string; per: string; rows: [boolean, string][]; button: string; best?: boolean }[] = [
+    { id: 'free', name: L('Grátis', 'Free'), where: L('No seu computador', 'On your computer'), price: L('R$ 0', '$0'), per: '', rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [false, L('Só com o computador ligado', 'Only with the computer on')], [true, L('No celular, na mesma rede Wi-Fi', 'On the phone, on the same Wi-Fi')]], button: L('Usar grátis', 'Use for free') },
+    { id: 'pro', name: 'Pro', where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 99', '$19'), per: L('/mês', '/mo'), rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro', 'Get Pro') },
+    { id: 'pro-ai', name: L('Pro + IA', 'Pro + AI'), where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 189', '$36'), per: L('/mês', '/mo'), rows: [[true, L('IA inclusa: não precisa assinar nada', 'AI included: nothing else to subscribe to')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro + IA', 'Get Pro + AI'), best: true }
+  ]
+  const chosen = cards.find((c) => c.id === plan && plan !== 'free')
+  const pay = (id: Plan): void => {
+    if (id === 'free') return setPlan('free')
+    setPlan(id)
+    openExternal(`${PRO_URL}?plano=${id}`)
+  }
+  return (
+    <div className="intro__split">
+      <aside className="intro-side intro-side--teal">
+        <TucaHead />
+        {chosen ? (
+          <>
+            <Bubble>{L('Boa escolha! Abri o pagamento no seu navegador.', 'Good choice! I opened the payment in your browser.')}</Bubble>
+            <Bubble>{L('Depois de pagar, chega no seu e-mail o link do seu Tucano na nuvem. É só colar aqui.', 'After paying, the link to your Tucano in the cloud arrives by e-mail. Just paste it here.')}</Bubble>
+          </>
+        ) : (
+          <>
+            <Bubble>{name ? L(`Oi, ${name}! Dá pra usar o Tucano de três jeitos.`, `Hi, ${name}! There are three ways to use Tucano.`) : L('Oi! Dá pra usar o Tucano de três jeitos.', 'Hi! There are three ways to use Tucano.')}</Bubble>
+            <Bubble>{L('A diferença é onde ele fica ligado e de onde vem a IA. O app e o seu time são os mesmos.', 'The difference is where it stays on and where the AI comes from. The app and your team are the same.')}</Bubble>
+          </>
+        )}
+        <span className="grow" />
+        <p className="intro-side__note">
+          <Icon name="lock" size={20} /> {chosen ? L('O pagamento é feito no site, pelo Stripe. O Tucano não vê o seu cartão.', 'Payment happens on the site, through Stripe. Tucano never sees your card.') : L('Dá pra trocar de plano depois, sem perder nada.', 'You can change plans later without losing anything.')}
+        </p>
+      </aside>
+      <section className="intro__main">
+        <Top at={1} onBack={chosen ? () => setPlan(null) : onBack} />
+        {chosen ? (
+          <div className="intro__center intro__center--tight">
+            <h1 className="intro-h2">{L('Falta só o pagamento', 'Just the payment left')}</h1>
+            <div className="intro-plan intro-plan--row is-best">
+              <span className="intro-plan__head">
+                <b className="intro-plan__name">{chosen.name}</b>
+                <span className="intro-muted">{chosen.where}</span>
+              </span>
+              <span className="intro-plan__price">
+                {chosen.price}
+                <small>{chosen.per}</small>
+              </span>
+            </div>
+            <p className="intro-muted">{L('Já pagou? Cole aqui o link que chegou no seu e-mail:', 'Already paid? Paste the link that arrived in your e-mail:')}</p>
+            <JoinLink />
+            <div className="intro-actions">
+              <button className="intro-btn intro-btn--sm intro-btn--light" onClick={() => openExternal(`${PRO_URL}?plano=${chosen.id}`)}>
+                {L('Abrir o pagamento de novo', 'Open the payment again')}
+              </button>
+              <button className="intro-link" onClick={() => setPlan('free')}>
+                {L('Usar grátis neste computador por enquanto', 'Use it free on this computer for now')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="intro__center intro__center--wide">
+            <h1 className="intro-h2">{L('Como você quer usar o Tucano?', 'How do you want to use Tucano?')}</h1>
+            <div className="intro-plans">
+              {cards.map((c) => (
+                <div key={c.id} className={`intro-plan ${c.best ? 'is-best' : ''}`}>
+                  {c.best && <span className="intro-plan__tag">{L('Mais fácil', 'Easiest')}</span>}
+                  <span className="intro-plan__head">
+                    <b className="intro-plan__name">{c.name}</b>
+                    <span className="intro-muted">{c.where}</span>
+                  </span>
+                  <span className="intro-plan__price">
+                    {c.price}
+                    <small>{c.per}</small>
+                  </span>
+                  <ul className="intro-plan__rows">
+                    {c.rows.map(([ok, text]) => (
+                      <li key={text} className={ok ? '' : 'is-no'}>
+                        <Icon name={ok ? 'check' : 'x'} size={13} /> {text}
+                      </li>
+                    ))}
+                  </ul>
+                  <span className="grow" />
+                  <button className={`intro-btn intro-btn--sm ${c.id === 'free' ? 'intro-btn--light' : ''}`} onClick={() => pay(c.id)}>
+                    {c.button}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="intro-muted">{L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.')}</p>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+// The last step: how the app shows itself. Leve is the day to day without the technical parts;
+// Completo is everything, as Tucano has always been. Either can be changed later in Settings.
+function PickView({ agent, recommend, onEnter }: { agent: Agent; recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo') => void }): ReactNode {
+  const [mode, setMode] = useState<'leve' | 'completo'>(recommend)
+  const options: { id: 'leve' | 'completo'; title: string; text: string }[] = [
+    { id: 'leve', title: 'Leve', text: L('Só o dia a dia: o que precisa de você, o que o time fez, seus arquivos. Sem canais, modelos nem ferramentas.', 'Just the day to day: what needs you, what the team did, your files. No channels, models or tools.') },
+    { id: 'completo', title: L('Completo', 'Complete'), text: L('Tudo: canais, aprovações em lista, as ferramentas e o modelo de cada agente. Como o Tucano sempre foi.', 'Everything: channels, approvals as a list, each agent’s tools and model. As Tucano has always been.') }
+  ]
+  return (
+    <div className="intro__split">
+      <aside className="intro-side intro-side--teal">
+        <TucaHead />
+        <Bubble>{L(`${agent.name} já está no time.`, `${agent.name} is on the team.`)}</Bubble>
+        <Bubble>{L('Última coisa: como você quer ver o Tucano? Dá pra trocar quando quiser, em Ajustes.', 'One last thing: how do you want to see Tucano? You can change it anytime in Settings.')}</Bubble>
+      </aside>
+      <section className="intro__main">
+        <Top at={4} />
+        <div className="intro__center intro__center--tight">
+          <h1 className="intro-h2">{L('Como você quer ver o Tucano?', 'How do you want to see Tucano?')}</h1>
+          <div className="intro-views" role="radiogroup" aria-label={L('Jeito de ver', 'How it looks')}>
+            {options.map((o) => (
+              <button key={o.id} type="button" role="radio" aria-checked={mode === o.id} className={`intro-view ${mode === o.id ? 'is-on' : ''}`} onClick={() => setMode(o.id)}>
+                <span className="intro-view__radio" aria-hidden />
+                <span className="intro-view__text">
+                  <b>
+                    {o.title} {o.id === recommend && <span className="intro-view__tag">{L('Recomendado', 'Recommended')}</span>}
+                  </b>
+                  <span>{o.text}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="intro-actions">
+            <button className="intro-btn" autoFocus onClick={() => onEnter(mode)}>
+              {L('Entrar', 'Enter')}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
 // The harness's own mark on its brand color (engine-logos.ts); its initial where there's no mark (Grok).
 function EngineMark({ engine, size = 44 }: { engine: EngineId; size?: number }): ReactNode {
   const logo = ENGINE_LOGOS[engine]
@@ -499,8 +668,14 @@ function ConnectAi({ name, onBack, onNext }: { name: string; onBack: () => void;
 
   const begin = (e: SetupEngine): void => (setChosen(e), startSetup(e))
   const first = name.trim().split(' ')[0] ?? ''
+  // No harness on this computer at all (not even one waiting for its login): before connecting one,
+  // the three ways to use the Tucano. Anyone with one installed goes on as always, with a line about Pro.
+  const nothing = state === 'none' && !windowless() && ENGINE_IDS.every((e) => !engines[e].installed)
+  const [plan, setPlan] = useState<Plan | null>(null)
 
   if (mode === 'advanced') return <Advanced models={models} setModels={setPicked} onBack={windowless() ? onBack : () => setMode('auto')} onNext={() => models && onNext(models)} />
+
+  if (nothing && !chosen && plan !== 'free') return <PickPlan name={first} plan={plan} setPlan={setPlan} onBack={onBack} />
 
   // Ready, and nothing being set up here: what was found, a click away.
   if (state === 'ready' && !chosen)
@@ -549,6 +724,7 @@ function ConnectAi({ name, onBack, onNext }: { name: string; onBack: () => void;
           <button className="intro-link" onClick={() => setMode('advanced')}>
             {L('Uso OpenRouter, Ollama, chave de API, gateway da empresa ou outro programa', 'I use OpenRouter, Ollama, an API key, a company gateway or another program')}
           </button>
+          {!nothing && !windowless() && <ProLine />}
         </div>
       </section>
     </div>
@@ -839,6 +1015,7 @@ function Found(p: {
             : L('Clique 2 de 3', 'Click 2 of 3')}
         </span>
       </div>
+      {!windowless() && <ProLine />}
     </div>
   )
 }

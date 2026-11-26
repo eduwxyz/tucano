@@ -296,7 +296,7 @@ function Newcomer({ agent }: { agent: Agent }): ReactNode {
 
 function FirstDay({ agent }: { agent: Agent }): ReactNode {
   const starts = [
-    { t: L(`Conhecer ${agent.name}`, `Meet ${agent.name}`), s: L('O que ele sabe fazer e o que sempre pede antes', 'What it can do and what it always asks first'), go: () => navigate({ kind: 'agent', id: agent.id }), icon: 'user' as const },
+    { t: L(`Conhecer ${agent.name}`, `Meet ${agent.name}`), s: L('O que sabe fazer e o que sempre pede antes', 'What it can do and what it always asks first'), go: () => navigate({ kind: 'agent', id: agent.id }), icon: 'user' as const },
     { t: L('Pedir a primeira coisa', 'Ask for the first thing'), s: L('Do seu jeito, como numa mensagem', 'Your way, like a message'), go: () => document.getElementById('lv-ask')?.focus(), icon: 'thread' as const },
     { t: L('Ligar o seu e-mail e a sua agenda', 'Connect your e-mail and calendar'), s: L('Pra o time ver o que chega e marcar compromissos', 'So the team sees what arrives and books things'), go: () => navigate({ kind: 'connectors' }), icon: 'plug' as const }
   ]
