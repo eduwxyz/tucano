@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { L } from '../../shared/lang'
-import { getState, goBack, goForward, navigate, openDialog, setNav, useStore } from './store'
+import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
+import { LeveApp } from './components/leve/Leve'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -38,6 +39,12 @@ export function App(): ReactNode {
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
   const tab = hubTab(view)
+  const leve = useStore(isLeve)
+  // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
+  const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
+  useEffect(() => {
+    if (leveOnly) navigate(completoStart(getState()))
+  }, [leveOnly])
 
   useEffect(() => {
     document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
@@ -98,6 +105,8 @@ export function App(): ReactNode {
         <CoreDown />
       </>
     )
+
+  if (leve) return <LeveApp />
 
   return (
     <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>

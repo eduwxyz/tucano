@@ -1,0 +1,63 @@
+import { useEffect, useMemo, useState } from 'react'
+import { amAdmin, loadExecutions, teamMode, useStore } from '../../store'
+import { DAY, doneOf, firstLine, needsOf, type Done, type Need } from './leve-data'
+
+// The clock, a minute at a time: "há 5 min" and the day line move on their own.
+export function useNow(every = 60_000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), every)
+    return () => clearInterval(t)
+  }, [every])
+  return now
+}
+
+export function useNeeds(): Need[] {
+  const approvals = useStore((s) => s.approvals)
+  const messages = useStore((s) => s.messages)
+  const memories = useStore((s) => s.memories)
+  const inbox = useStore((s) => s.inbox)
+  const you = useStore((s) => s.you)
+  const team = useStore(teamMode)
+  const now = useNow()
+  return useMemo(() => needsOf({ approvals, messages, memories, you, team, inbox, now }), [approvals, messages, memories, you, team, inbox, now])
+}
+
+// What the team finished since `days` ago. The messages the app holds cover the recent work; an
+// admin also gets the older rows from the run list (the same the Execuções screen reads), so the
+// month is whole. Rows already among the messages aren't counted twice.
+export function useDone(days: number): { done: Done[]; loading: boolean } {
+  const messages = useStore((s) => s.messages)
+  const agents = useStore((s) => s.agents)
+  const admin = useStore(amAdmin)
+  const now = useNow(5 * 60_000)
+  const since = now - days * DAY
+  const [older, setOlder] = useState<Done[] | null>(null)
+  useEffect(() => {
+    if (!admin) return setOlder([])
+    let on = true
+    void (async () => {
+      const rows: Done[] = []
+      let before: { beforeAt?: number; beforeId?: string } = {}
+      for (let page = 0; page < 12; page++) {
+        const got = await loadExecutions({ days, ...before }).catch(() => null)
+        if (!got) break
+        for (const r of got.rows) if (r.status === 'done' || r.status === 'failed') rows.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed' })
+        if (!got.next) break
+        before = { beforeAt: got.next.at, beforeId: got.next.id }
+      }
+      if (on) setOlder(rows)
+    })()
+    return () => {
+      on = false
+    }
+  }, [admin, days])
+  const done = useMemo(() => {
+    const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
+    const recent = doneOf(messages, agents, since)
+    const have = new Set(recent.map((d) => d.id))
+    const extra = (older ?? []).filter((d) => !have.has(d.id) && !tuca.has(d.agentId) && d.at >= since && d.text)
+    return [...recent, ...extra].sort((a, b) => b.at - a.at)
+  }, [messages, agents, older, since])
+  return { done, loading: older === null }
+}

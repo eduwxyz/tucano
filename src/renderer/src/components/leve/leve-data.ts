@@ -1,0 +1,226 @@
+// Leve's view of the same data, worked out without React so it can be tested: what needs the
+// person, what was done, how much the team did each day, and the words the screens use for them.
+// Only what the Tucano really has: nothing here guesses money saved or e-mails sorted.
+import { L, locale } from '../../../../shared/lang'
+import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus } from '../../../../shared/types'
+import { nextRun } from '../../../../shared/types'
+
+export const DAY = 24 * 60 * 60 * 1000
+
+export const dayStart = (t: number): number => {
+  const d = new Date(t)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+// ---------- what needs me ----------
+
+export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped'
+
+export interface Need {
+  key: string
+  kind: NeedKind
+  agentId?: string
+  at: number
+  conversationId?: string
+  messageId?: string
+  approval?: Approval
+  memory?: Memory
+  status?: RunStatus
+  text: string // the question, the reason, what the agent noticed
+  highRisk?: boolean
+}
+
+// Replies that stopped and want the person: failed, cut at the limit, cut when the app closed.
+// The last day's only, and only while nothing newer from that agent in that conversation went well.
+const STOPPED: readonly RunStatus[] = ['failed', 'limit_reached', 'interrupted']
+
+export function needsOf(input: {
+  approvals: Approval[]
+  messages: Record<string, Message[]>
+  memories: Memory[]
+  you: string
+  team: boolean
+  inbox: Inbox
+  now: number
+}): Need[] {
+  const { approvals, messages, memories, you, team, inbox, now } = input
+  const out: Need[] = []
+  const pending = team ? inbox.approvals : approvals.filter((a) => a.state === 'pending')
+  for (const a of pending)
+    out.push({ key: `a:${a.id}`, kind: 'approval', agentId: a.agentId, at: a.createdAt, conversationId: a.conversationId, messageId: a.messageId, approval: a, text: a.why, highRisk: a.highRisk })
+  const asked = new Set(inbox.questions.map((q) => q.id))
+  for (const list of Object.values(messages)) {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i]!
+      if (m.author.kind !== 'agent' || !m.run) continue
+      if (m.run.status === 'waiting_input' && (!team || asked.has(m.id)))
+        out.push({ key: `q:${m.id}`, kind: 'question', agentId: m.author.id, at: m.at, conversationId: m.conversationId, messageId: m.id, text: m.run.question || m.text })
+      else if (STOPPED.includes(m.run.status) && now - (m.run.endedAt ?? m.at) < DAY) {
+        const later = list.slice(i + 1).some((n) => n.author.kind === 'agent' && m.author.kind === 'agent' && n.author.id === m.author.id && n.run && (n.run.status === 'done' || n.run.status === 'working'))
+        if (!later) out.push({ key: `s:${m.id}`, kind: 'stopped', agentId: m.author.id, at: m.run.endedAt ?? m.at, conversationId: m.conversationId, messageId: m.id, status: m.run.status, text: '' })
+      }
+    }
+  }
+  const mine = personScope(you)
+  for (const mem of memories)
+    if (mem.state === 'pending' && (mem.scope === mine || mem.scope === 'me' || mem.agentId)) out.push({ key: `m:${mem.id}`, kind: 'memory', agentId: mem.agentId, at: mem.createdAt, memory: mem, text: mem.text })
+  return out.sort((a, b) => b.at - a.at)
+}
+
+// The plain words for a reply that stopped. The technical reason stays behind "Ver".
+export function stoppedWords(status: RunStatus | undefined): string {
+  if (status === 'limit_reached') return L('Chegou no limite do mês e parou no meio.', 'It hit the monthly limit and stopped halfway.')
+  if (status === 'interrupted') return L('O app fechou no meio do trabalho.', 'The app closed in the middle of the work.')
+  return L('Algo deu errado e parou no meio.', 'Something went wrong and it stopped halfway.')
+}
+
+// ---------- what was done ----------
+
+export interface Done {
+  id: string
+  agentId: string
+  conversationId: string
+  at: number
+  text: string // the reply's first line
+  failed: boolean
+}
+
+// The first line of a reply, plain: no markdown marks, no link targets, cut to a sentence or so.
+export function firstLine(text: string, max = 140): string {
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l && !/^```/.test(l)) ?? ''
+  const plain = line
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain
+}
+
+const ENDED_OK: readonly RunStatus[] = ['done']
+
+// What the team finished, newest first, from the messages the app has. The Tuca passes work on:
+// his own replies aren't the team's work.
+export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 'id' | 'kind'>[], since: number): Done[] {
+  const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
+  const out: Done[] = []
+  for (const list of Object.values(messages))
+    for (const m of list) {
+      if (m.author.kind !== 'agent' || tuca.has(m.author.id) || !m.run) continue
+      const at = m.run.endedAt ?? m.at
+      if (at < since) continue
+      const ok = ENDED_OK.includes(m.run.status)
+      const failed = m.run.status === 'failed'
+      if (!ok && !failed) continue
+      if (ok && m.run.noNews) continue
+      const text = firstLine(m.title ? `${m.title}` : m.text)
+      if (!text) continue
+      out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed })
+    }
+  return out.sort((a, b) => b.at - a.at)
+}
+
+// ---------- the numbers ----------
+
+// How many things each agent finished on each day: day start → agent id → count.
+export type DayCounts = Map<number, Map<string, number>>
+
+export function countByDay(done: Pick<Done, 'agentId' | 'at' | 'failed'>[]): DayCounts {
+  const out: DayCounts = new Map()
+  for (const d of done) {
+    if (d.failed) continue
+    const day = dayStart(d.at)
+    const per = out.get(day) ?? new Map<string, number>()
+    per.set(d.agentId, (per.get(d.agentId) ?? 0) + 1)
+    out.set(day, per)
+  }
+  return out
+}
+
+export const totalOf = (per: Map<string, number> | undefined): number => [...(per?.values() ?? [])].reduce((a, b) => a + b, 0)
+
+// The agent who did the most that day (the first one on a tie, in the team's order).
+export function leaderOf(per: Map<string, number> | undefined, order: string[]): string | undefined {
+  let best: string | undefined
+  let most = 0
+  for (const id of order) {
+    const n = per?.get(id) ?? 0
+    if (n > most) (best = id), (most = n)
+  }
+  return best
+}
+
+// The last seven days, oldest first, ending today.
+export function lastDays(now: number, n = 7): number[] {
+  const today = dayStart(now)
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(today)
+    d.setDate(d.getDate() - (n - 1 - i))
+    return d.getTime()
+  })
+}
+
+// The days of this month, as day starts.
+export function monthDays(now: number): number[] {
+  const d = new Date(now)
+  const first = new Date(d.getFullYear(), d.getMonth(), 1)
+  const days: number[] = []
+  for (let x = new Date(first); x.getMonth() === first.getMonth(); x.setDate(x.getDate() + 1)) days.push(x.getTime())
+  return days
+}
+
+// What a routine will still do today, at what time: for the day line.
+export function laterToday(routines: Routine[], now: number): { routine: Routine; at: number }[] {
+  const end = dayStart(now) + DAY
+  const out: { routine: Routine; at: number }[] = []
+  for (const r of routines) {
+    if (!r.enabled || r.trigger) continue
+    let after = now
+    for (let i = 0; i < 6; i++) {
+      const at = nextRun(r.schedule, after)
+      if (!at || at >= end) break
+      out.push({ routine: r, at })
+      after = at + 60_000
+    }
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+
+// ---------- words ----------
+
+export function greeting(now: number, name: string): string {
+  const h = new Date(now).getHours()
+  const first = name.trim().split(/\s+/)[0] ?? ''
+  const hi = h < 12 ? L('Bom dia', 'Good morning') : h < 18 ? L('Boa tarde', 'Good afternoon') : L('Boa noite', 'Good evening')
+  return first ? `${hi}, ${first}.` : `${hi}.`
+}
+
+export const longDate = (t: number): string => {
+  const s = new Date(t).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export const clock = (t: number): string => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+
+export function ago(t: number, now: number): string {
+  const min = Math.max(0, Math.round((now - t) / 60_000))
+  if (min < 1) return L('agora', 'now')
+  if (min < 60) return L(`há ${min} min`, `${min} min ago`)
+  if (dayStart(t) === dayStart(now)) return clock(t)
+  if (dayStart(t) === dayStart(now) - DAY) return L(`ontem, ${clock(t)}`, `yesterday, ${clock(t)}`)
+  return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
+}
+
+export function dayTitle(day: number, now: number): string {
+  if (day === dayStart(now)) return L('Hoje', 'Today')
+  if (day === dayStart(now) - DAY) return L('Ontem', 'Yesterday')
+  const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export const things = (n: number): string => (n === 1 ? L('1 coisa feita', '1 thing done') : L(`${n} coisas feitas`, `${n} things done`))

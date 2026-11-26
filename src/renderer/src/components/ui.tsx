@@ -250,7 +250,10 @@ export const ownColor = (agent: Partial<Pick<Agent, 'customColor'>>): CSSPropert
 export const AVATARS: AvatarDefinition[] = [...examples, ...(gallery as AvatarDefinition[])]
 
 // The eight colors as the drawn avatar takes them (it wants #rrggbb, not a CSS variable).
-const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf0', violet: '#8b5cf6', rose: '#e5557a', amber: '#e3a008', green: '#22a35a', teal: '#14a3a3', graphite: '#5d6470' }
+export const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf0', violet: '#8b5cf6', rose: '#e5557a', amber: '#e3a008', green: '#22a35a', teal: '#14a3a3', graphite: '#5d6470' }
+
+// An agent's color as a value, for what is drawn with it (Leve's numbers).
+export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'customColor'>>): string => agent.customColor ?? HEX[agent.color]
 
 // A drawn avatar. Big ones and busy ones move (busy: thinking); the rest are one still SVG,
 // so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.

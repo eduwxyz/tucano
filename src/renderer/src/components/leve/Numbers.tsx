@@ -1,0 +1,280 @@
+// The team's numbers on Início, three ways the person flips through: the week in bars, the month in
+// squares, the day on a line. Only what the Tucano counts: things finished, by whom, when. It opens
+// where it was left, and the "…" says which ones show. Nothing turns on its own.
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { L, locale } from '../../../../shared/lang'
+import { isTeam, type Agent } from '../../../../shared/types'
+import { useStore } from '../../store'
+import { AgentAvatar, agentHex, Icon } from '../ui'
+import { useDone, useNow } from './hooks'
+import { clock, countByDay, dayStart, lastDays, laterToday, leaderOf, monthDays, things, totalOf } from './leve-data'
+
+type Page = 'week' | 'month' | 'day'
+const PAGES: Page[] = ['week', 'month', 'day']
+const KEY = 'tucano.leve.numbers'
+
+interface Saved {
+  at: Page
+  hide: Page[]
+}
+
+function load(): Saved {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>
+    const hide = Array.isArray(v.hide) ? v.hide.filter((p): p is Page => PAGES.includes(p as Page)) : []
+    return { at: PAGES.includes(v.at as Page) ? (v.at as Page) : 'week', hide: hide.length >= PAGES.length ? [] : hide }
+  } catch {
+    return { at: 'week', hide: [] }
+  }
+}
+
+function keep(v: Saved): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(v))
+  } catch {
+    // a private window: it opens on the week next time
+  }
+}
+
+const TITLE = (p: Page): string => (p === 'week' ? L('A semana', 'The week') : p === 'month' ? new Date().toLocaleDateString(locale(), { month: 'long' }).replace(/^./, (c) => c.toUpperCase()) : L('Hoje', 'Today'))
+const NAME = (p: Page): string => (p === 'week' ? L('A semana em barras', 'The week in bars') : p === 'month' ? L('O mês em quadradinhos', 'The month in squares') : L('A linha do dia', 'The day on a line'))
+
+export function Numbers(): ReactNode {
+  const [saved, setSaved] = useState(load)
+  const [menu, setMenu] = useState(false)
+  const agents = useStore((s) => s.agents.filter(isTeam))
+  const { done } = useDone(35)
+  const now = useNow()
+  const counts = useMemo(() => countByDay(done), [done])
+  const shown = PAGES.filter((p) => !saved.hide.includes(p))
+  const at = shown.includes(saved.at) ? saved.at : shown[0]!
+  const set = (v: Saved): void => (setSaved(v), keep(v))
+  const go = (d: number): void => set({ ...saved, at: shown[(shown.indexOf(at) + d + shown.length) % shown.length]! })
+  const toggle = (p: Page): void => {
+    const hidden = saved.hide.includes(p)
+    if (!hidden && shown.length === 1) return
+    set({ ...saved, hide: hidden ? saved.hide.filter((x) => x !== p) : [...saved.hide, p] })
+  }
+  if (!agents.length) return null
+  return (
+    <section className="lv-sec lv-nums" aria-labelledby="lv-nums">
+      <div className="lv-nums__head">
+        <h2 id="lv-nums" className="lv-h2 grow" aria-live="polite">
+          {TITLE(at)}
+        </h2>
+        {shown.length > 1 && (
+          <>
+            <button className="lv-round" aria-label={L('Anterior', 'Previous')} onClick={() => go(-1)}>
+              <Icon name="back" size={13} />
+            </button>
+            <button className="lv-round" aria-label={L('Próximo', 'Next')} onClick={() => go(1)}>
+              <Icon name="forward" size={13} />
+            </button>
+          </>
+        )}
+        <button className="lv-round" aria-label={L('Escolher o que aparece', 'Choose what shows')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <Icon name="more" size={14} />
+        </button>
+        {menu && (
+          <div className="lv-menu" role="menu" aria-label={L('O que aparece aqui', 'What shows here')}>
+            <span className="lv-menu__head">{L('O que aparece aqui', 'What shows here')}</span>
+            {PAGES.map((p) => {
+              const on = !saved.hide.includes(p)
+              return (
+                <button key={p} role="menuitemcheckbox" aria-checked={on} aria-disabled={on && shown.length === 1} className="lv-menu__item" onClick={() => toggle(p)}>
+                  <span className={`lv-check ${on ? 'is-on' : ''}`}>{on && <Icon name="check" size={11} />}</span>
+                  {NAME(p)}
+                </button>
+              )
+            })}
+            <span className="lv-menu__foot">{L('Abre sempre onde você parou.', 'Always opens where you left it.')}</span>
+          </div>
+        )}
+      </div>
+      <div className="lv-card lv-nums__card">
+        {at === 'week' && <Week agents={agents} counts={counts} now={now} />}
+        {at === 'month' && <Month agents={agents} counts={counts} now={now} />}
+        {at === 'day' && <Day agents={agents} now={now} />}
+      </div>
+      {shown.length > 1 && (
+        <div className="lv-dots" aria-hidden>
+          {shown.map((p) => (
+            <span key={p} className={p === at ? 'is-on' : ''} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Legend({ agents, per }: { agents: Agent[]; per?: (a: Agent) => number }): ReactNode {
+  return (
+    <div className="lv-legend">
+      {agents.map((a) => (
+        <span key={a.id}>
+          <AgentAvatar agent={a} size={14} still />
+          <span>{a.name}</span>
+          {per && <span className="lv-muted">{per(a)}</span>}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
+  const [pick, setPick] = useState<number | null>(null)
+  const days = lastDays(now)
+  const max = Math.max(1, ...days.map((d) => totalOf(counts.get(d))))
+  const sum = (a: Agent): number => (pick === null ? days : [pick]).reduce((n, d) => n + (counts.get(d)?.get(a.id) ?? 0), 0)
+  const total = agents.reduce((n, a) => n + sum(a), 0)
+  return (
+    <div className="lv-num">
+      <div className="lv-num__top">
+        <span className="lv-muted">{pick === null ? L('Últimos 7 dias', 'Last 7 days') : new Date(pick).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' })}</span>
+        <span className="lv-big">
+          {total} <small>{pick === null ? L('coisas feitas pelo time', 'things done by the team') : things(total).replace(/^\d+ /, '')}</small>
+        </span>
+      </div>
+      <div className="lv-bars" role="group" aria-label={L('Coisas feitas por dia. Clique num dia para ver só ele.', 'Things done per day. Click a day to see only it.')}>
+        {days.map((d, i) => {
+          const per = counts.get(d)
+          const label = i === days.length - 1 ? L('hoje', 'today') : new Date(d).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
+          return (
+            <button key={d} className={`lv-bar ${pick !== null && pick !== d ? 'is-dim' : ''}`} aria-pressed={pick === d} aria-label={`${label}: ${things(totalOf(per))}`} onClick={() => setPick(pick === d ? null : d)}>
+              <span className="lv-bar__stack">
+                {agents.map((a) => {
+                  const n = per?.get(a.id) ?? 0
+                  return n ? <span key={a.id} style={{ height: `${(n / max) * 100}%`, background: agentHex(a) }} /> : null
+                })}
+              </span>
+              <span className={`lv-bar__day ${i === days.length - 1 ? 'is-today' : ''}`}>{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      <Legend agents={agents} per={sum} />
+    </div>
+  )
+}
+
+function Month({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
+  const days = monthDays(now)
+  const today = dayStart(now)
+  const order = agents.map((a) => a.id)
+  const total = days.reduce((n, d) => n + totalOf(counts.get(d)), 0)
+  const lead = (d: number): Agent | undefined => agents.find((a) => a.id === leaderOf(counts.get(d), order))
+  const blanks = (new Date(days[0]!).getDay() + 6) % 7 // weeks start on Monday
+  const level = (n: number): number => (n >= 6 ? 1 : n >= 4 ? 0.75 : n >= 2 ? 0.5 : 0.28)
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'narrow' }))
+  return (
+    <div className="lv-num">
+      <div className="lv-num__top">
+        <span className="lv-muted">{L('Feito pelo time no mês', 'Done by the team this month')}</span>
+        <span className="lv-big">
+          {total} <small>{L('coisas', 'things')}</small>
+        </span>
+      </div>
+      <div className="lv-cal" aria-hidden>
+        {weekdays.map((w, i) => (
+          <span key={i} className="lv-cal__wd">
+            {w}
+          </span>
+        ))}
+      </div>
+      <div className="lv-cal" role="img" aria-label={L('O mês, um quadrado por dia. A cor é de quem mais fez no dia; quanto mais forte, mais coisas.', 'The month, a square per day. The color is whoever did the most that day; the stronger, the more things.')}>
+        {Array.from({ length: blanks }, (_, i) => (
+          <span key={`b${i}`} />
+        ))}
+        {days.map((d) => {
+          const n = totalOf(counts.get(d))
+          const who = lead(d)
+          const style: CSSProperties = who && n ? ({ '--lv-c': agentHex(who), '--lv-a': level(n) } as CSSProperties) : {}
+          return (
+            <span key={d} className={`lv-cal__day ${who && n ? 'is-on' : ''} ${d > today ? 'is-later' : ''} ${d === today ? 'is-today' : ''}`} style={style} title={`${new Date(d).getDate()}: ${things(n)}${who ? ` · ${who.name}` : ''}`}>
+              {new Date(d).getDate()}
+            </span>
+          )
+        })}
+      </div>
+      <div className="lv-legend">
+        <span className="lv-muted">{L('Quem mais fez no dia', 'Who did the most that day')}</span>
+      </div>
+      <Legend agents={agents} />
+    </div>
+  )
+}
+
+// Today, 7h to 21h: one lane per agent, a face where they finished something, a ring where they
+// wait on me, an empty face where a routine of theirs will run.
+function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
+  const { done } = useDone(1)
+  const routines = useStore((s) => s.routines)
+  const messages = useStore((s) => s.messages)
+  const start = dayStart(now) + 7 * 3_600_000
+  const span = 14 * 3_600_000
+  const x = (t: number): number => Math.min(100, Math.max(0, ((t - start) / span) * 100))
+  const today = done.filter((d) => d.at >= dayStart(now) && !d.failed)
+  const later = laterToday(routines, now)
+  const waiting = Object.values(messages)
+    .flat()
+    .filter((m) => m.author.kind === 'agent' && (m.run?.status === 'waiting_approval' || m.run?.status === 'waiting_input'))
+  const lanes = agents.slice(0, 5)
+  return (
+    <div className="lv-num">
+      <div className="lv-num__top">
+        <span className="lv-muted">{L('Hoje, até agora', 'Today, so far')}</span>
+        <span className="lv-big">
+          {today.length} <small>{things(today.length).replace(/^\d+ /, '')}</small>
+        </span>
+        {later.length > 0 && <span className="lv-muted lv-num__later">{L(`mais ${later.length} até a noite`, `${later.length} more by tonight`)}</span>}
+      </div>
+      <div className="lv-line" role="img" aria-label={L('A linha do dia, das 7h às 21h, com o que cada um fez e o que vem mais tarde.', 'The day from 7am to 9pm, with what each did and what comes later.')}>
+        <span className="lv-line__now" style={{ left: `${x(now)}%` }}>
+          <span>{L('agora', 'now')}</span>
+        </span>
+        {lanes.map((a) => (
+          <div key={a.id} className="lv-line__lane">
+            <AgentAvatar agent={a} size={18} still />
+            <div className="lv-line__track">
+              <span className="lv-line__past" style={{ width: `${x(now)}%` }} />
+              {today
+                .filter((d) => d.agentId === a.id)
+                .map((d) => (
+                  <span key={d.id} className="lv-mark" style={{ left: `${x(d.at)}%`, background: agentHex(a) }} title={`${clock(d.at)} · ${d.text}`} />
+                ))}
+              {waiting
+                .filter((m) => m.author.kind === 'agent' && m.author.id === a.id)
+                .slice(0, 1)
+                .map((m) => (
+                  <span key={m.id} className="lv-mark is-waiting" style={{ left: `${x(Math.min(now, Math.max(start, m.at)))}%`, background: agentHex(a) }} title={L('Esperando você', 'Waiting for you')} />
+                ))}
+              {later
+                .filter((l) => l.routine.agentId === a.id)
+                .map((l) => (
+                  <span key={`${l.routine.id}${l.at}`} className="lv-mark is-later" style={{ left: `${x(l.at)}%`, borderColor: agentHex(a) }} title={`${clock(l.at)} · ${l.routine.name}`} />
+                ))}
+            </div>
+          </div>
+        ))}
+        <div className="lv-line__axis" aria-hidden>
+          {[8, 12, 16, 20].map((h) => (
+            <span key={h} style={{ left: `${((h - 7) / 14) * 100}%` }}>
+              {h}h
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="lv-legend">
+        <span>
+          <span className="lv-mark lv-mark--key" /> {L('feito', 'done')}
+        </span>
+        <span>
+          <span className="lv-mark lv-mark--key is-waiting" /> {L('esperando você', 'waiting for you')}
+        </span>
+        <span>
+          <span className="lv-mark lv-mark--key is-later" /> {L('rotina mais tarde', 'routine later')}
+        </span>
+      </div>
+    </div>
+  )
+}

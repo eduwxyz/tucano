@@ -35,6 +35,7 @@ import {
   updateTool,
   shareComputer,
   updateSettings,
+  setViewMode,
   setClassifierKey,
   browserAction,
   setTelegramToken,
@@ -3738,6 +3739,20 @@ export function SettingsPage(): ReactNode {
                   {(['system', 'light', 'dark'] as const).map((t) => (
                     <button key={t} type="button" role="radio" aria-checked={(settings.theme ?? 'system') === t} className={(settings.theme ?? 'system') === t ? 'is-active' : ''} onClick={() => updateSettings({ theme: t })}>
                       {t === 'system' ? L('Do sistema', 'System') : t === 'light' ? L('Claro', 'Light') : L('Escuro', 'Dark')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="key-row">
+                <Icon name="eye" />
+                <div className="grow">
+                  <strong>{L('Jeito de ver', 'How it looks')}</strong>
+                  <p className="muted small">{L('O Leve mostra só o dia a dia, sem canais, modelos nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.', 'Leve shows only the day to day, without channels, models or tools. The team, the routines and the files are the same in both.')}</p>
+                </div>
+                <div className="segmented" role="radiogroup" aria-label={L('Jeito de ver', 'How it looks')}>
+                  {(['leve', 'completo'] as const).map((m) => (
+                    <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
+                      {m === 'leve' ? 'Leve' : L('Completo', 'Complete')}
                     </button>
                   ))}
                 </div>

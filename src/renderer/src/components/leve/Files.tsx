@@ -1,0 +1,241 @@
+// Meus arquivos: all that is kept, in two tabs. "Arquivos" is Documentos made plain (a search that
+// also answers questions, the folders, what arrived last and who kept it). "O que o time sabe" is
+// the memory and the wiki together: what the team knows about the person, then the pages it wrote.
+// A folder, a file or a wiki page opens in Completo's own screen, inside Leve's frame.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { L } from '../../../../shared/lang'
+import { personScope, type WikiPageInfo } from '../../../../shared/types'
+import { call } from '../../rpc'
+import { addMemory, decideMemory, forgetMemory, navigate, useStore } from '../../store'
+import { DocumentsView } from '../docs/Documents'
+import { FileBadge } from '../docs/doc-ui'
+import { childFolders, countIn, folderColor, liveDocs, pathText, useActors, useDocs } from '../docs/useDocs'
+import { useInboxUpload, ACCEPT } from '../docs/upload'
+import { WikiView } from '../Wiki'
+import { Icon } from '../ui'
+import { Face } from './Home'
+import { ago } from './leve-data'
+import { useNow } from './hooks'
+import { PageHead, Tabs } from './Leve'
+
+export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }): ReactNode {
+  const view = useStore((s) => s.view)
+  const inside = (view?.kind === 'documents' && (view.folder || view.doc || view.q)) || view?.kind === 'wiki'
+  return (
+    <div className="lv-page lv-mid">
+      <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />
+      <Tabs
+        tabs={[
+          { id: 'arquivos', label: L('Arquivos', 'Files') },
+          { id: 'sabe', label: L('O que o time sabe', 'What the team knows') }
+        ]}
+        on={tab}
+        pick={(t) => navigate({ kind: 'arquivos', tab: t })}
+      />
+      {inside ? <div className="lv-inside">{view?.kind === 'wiki' ? <WikiView /> : <DocumentsView />}</div> : tab === 'arquivos' ? <FilesHome /> : <Knows page={page} />}
+    </div>
+  )
+}
+
+// ---------- the files ----------
+
+function FilesHome(): ReactNode {
+  const { tree, loading } = useDocs()
+  const who = useActors()
+  const now = useNow()
+  const [q, setQ] = useState('')
+  const { send, sending } = useInboxUpload()
+  const pick = useRef<HTMLInputElement>(null)
+  const folders = tree ? childFolders(tree, null) : []
+  const recent = tree
+    ? liveDocs(tree)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 6)
+    : []
+  return (
+    <>
+      <div className="lv-search">
+        <form
+          className="lv-ask__box grow"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (q.trim()) navigate({ kind: 'documents', q: q.trim() })
+          }}
+        >
+          <Icon name="search" size={16} />
+          <label className="sr-only" htmlFor="lv-q">
+            {L('Procurar', 'Search')}
+          </label>
+          <input id="lv-q" value={q} placeholder={L('Procure um arquivo, ou pergunte: “quanto paguei de IPTU?”', 'Find a file, or ask: “how much was the property tax?”')} onChange={(e) => setQ(e.target.value)} />
+        </form>
+        <button className="lv-btn lv-btn--tall" onClick={() => pick.current?.click()} disabled={sending.length > 0}>
+          {sending.length ? L('Enviando…', 'Sending…') : L('Enviar arquivo', 'Send a file')}
+        </button>
+        <input
+          ref={pick}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          hidden
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])]
+            e.target.value = ''
+            if (files.length) void send(files)
+          }}
+        />
+      </div>
+      <p className="lv-hint">{L('O Tuca lê o que você enviar e guarda na pasta certa.', 'Tuca reads what you send and keeps it in the right folder.')}</p>
+      <section className="lv-sec">
+        <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
+        {loading && !tree ? (
+          <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+        ) : folders.length === 0 ? (
+          <p className="lv-calm">{L('Nenhuma pasta ainda. O que o time guardar aparece aqui.', 'No folders yet. What the team keeps shows up here.')}</p>
+        ) : (
+          <div className="lv-folders">
+            {folders.map((f) => (
+              <button key={f.id} className="lv-card lv-folder" onClick={() => navigate({ kind: 'documents', folder: f.id })}>
+                <span className="lv-folder__icon" style={{ color: folderColor(tree!, f.id) }}>
+                  <Icon name="folder" size={18} />
+                </span>
+                <strong>{f.name}</strong>
+                <span className="lv-muted">{L(`${countIn(tree!, f.id)} arquivos`, `${countIn(tree!, f.id)} files`)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+      {recent.length > 0 && (
+        <section className="lv-sec">
+          <h2 className="lv-h2">{L('Chegaram por último', 'Arrived last')}</h2>
+          <div className="lv-list">
+            {recent.map((d) => (
+              <button key={d.id} className="lv-file" onClick={() => navigate({ kind: 'documents', folder: d.folderId, doc: d.id })}>
+                <FileBadge kind={d.kind} size={32} />
+                <span className="lv-file__text">
+                  <strong>{d.name}</strong>
+                  <span className="lv-muted">
+                    {pathText(tree!, d.folderId)} · {L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}
+                  </span>
+                </span>
+                <span className="lv-muted">{ago(d.updatedAt, now)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+// ---------- what the team knows ----------
+
+function Knows({ page }: { page?: string }): ReactNode {
+  const you = useStore((s) => s.you)
+  const memories = useStore((s) => s.memories)
+  const agents = useStore((s) => s.agents)
+  const wikiRev = useStore((s) => s.wikiRev)
+  const now = useNow()
+  const [text, setText] = useState('')
+  const [pages, setPages] = useState<WikiPageInfo[] | null>(null)
+  useEffect(() => {
+    let on = true
+    void call('wiki')
+      .then((w) => on && setPages([...w.pages].sort((a, b) => b.updatedAt - a.updatedAt)))
+      .catch(() => on && setPages([]))
+    return () => {
+      on = false
+    }
+  }, [wikiRev])
+  useEffect(() => {
+    if (page) navigate({ kind: 'wiki', title: page })
+  }, [page])
+  const mine = personScope(you)
+  const about = memories.filter((m) => (m.scope === mine || m.scope === 'me') && m.state === 'active').sort((a, b) => b.confirmedAt - a.confirmedAt)
+  const noticed = memories.filter((m) => m.state === 'pending' && (m.scope === mine || m.scope === 'me'))
+  const from = (m: (typeof memories)[number]): string => {
+    if (m.origin === 'me') return L('você ensinou', 'you taught')
+    const a = agents.find((x) => x.id === m.agentId)
+    return a ? L(`${a.name} aprendeu`, `${a.name} learned`) : L('aprendido nas conversas', 'learned in conversations')
+  }
+  return (
+    <>
+      <p className="lv-lead">{L('O time lê isto antes de fazer qualquer coisa pra você.', 'The team reads this before doing anything for you.')}</p>
+      <section className="lv-sec">
+        <h2 className="lv-h2">{L('Sobre você', 'About you')}</h2>
+        <form
+          className="lv-teach"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!text.trim()) return
+            addMemory('me', text.trim())
+            setText('')
+          }}
+        >
+          <Icon name="plus" size={15} />
+          <label className="sr-only" htmlFor="lv-teach">
+            {L('Ensinar algo sobre você', 'Teach something about you')}
+          </label>
+          <input id="lv-teach" value={text} placeholder={L('Ensinar algo sobre você. Ex.: Prefiro que me liguem só depois das 9h.', 'Teach something about you. E.g. I’d rather be called only after 9am.')} onChange={(e) => setText(e.target.value)} />
+        </form>
+        {noticed.map((m) => (
+          <div key={m.id} className="lv-card lv-noticed">
+            <Face agentId={m.agentId} size={26} />
+            <span className="grow">
+              <span className="lv-muted lv-small">{m.agentId ? L(`${agents.find((a) => a.id === m.agentId)?.name ?? 'O time'} percebeu`, `${agents.find((a) => a.id === m.agentId)?.name ?? 'The team'} noticed`) : L('Aprendi nas conversas', 'Learned in conversations')}</span>
+              <span className="lv-block-text">{m.text}</span>
+            </span>
+            <button className="lv-btn lv-btn--go lv-btn--small" onClick={() => decideMemory(m.id, true)}>
+              {L('Guardar', 'Keep')}
+            </button>
+            <button className="lv-btn lv-btn--quiet lv-btn--small" onClick={() => decideMemory(m.id, false)}>
+              {L('Não', 'No')}
+            </button>
+          </div>
+        ))}
+        <div className="lv-list">
+          {about.length === 0 && <p className="lv-calm">{L('Ainda nada. O que você ensinar, e o que o time aprender nas conversas, aparece aqui.', 'Nothing yet. What you teach, and what the team learns in conversations, shows up here.')}</p>}
+          {about.map((m) => (
+            <div key={m.id} className="lv-fact">
+              <span className="grow">{m.text}</span>
+              <span className="lv-muted lv-small">{from(m)}</span>
+              <button className="lv-link lv-small" onClick={() => forgetMemory(m.id)}>
+                {L('Esquecer', 'Forget')}
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="lv-sec">
+        <div className="lv-sec__head">
+          <h2 className="lv-h2">{L('Páginas', 'Pages')}</h2>
+          <button className="lv-link" onClick={() => navigate({ kind: 'wiki' })}>
+            {L('Nova página', 'New page')}
+          </button>
+        </div>
+        <p className="lv-muted">{L('O time escreve aqui o que descobre nas conversas. Você pode mexer em tudo.', 'The team writes here what it finds out in conversations. You can change anything.')}</p>
+        {pages === null ? (
+          <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+        ) : pages.length === 0 ? (
+          <p className="lv-calm">{L('Nenhuma página ainda.', 'No pages yet.')}</p>
+        ) : (
+          <div className="lv-list">
+            {pages.map((p) => (
+              <button key={p.title} className="lv-file" onClick={() => navigate({ kind: 'wiki', title: p.title })}>
+                <span className="lv-page-icon">
+                  <Icon name="book" size={16} />
+                </span>
+                <span className="lv-file__text">
+                  <strong>{p.title}</strong>
+                  <span className="lv-muted">{p.summary}</span>
+                </span>
+                <span className="lv-muted">{ago(p.updatedAt, now)}</span>
+                <Icon name="chevron" size={13} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  )
+}

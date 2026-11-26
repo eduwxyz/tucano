@@ -1,0 +1,96 @@
+// Leve's view of the data (src/renderer/src/components/leve/leve-data.ts): what needs the person,
+// what was done, the counts the numbers draw, and the agenda's lanes. Only what the Tucano has.
+import { describe, expect, it } from 'vitest'
+import type { Approval, Inbox, Memory, Message, Run } from '../src/shared/types'
+import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
+import { laneOut } from '../src/renderer/src/components/leve/Done'
+
+const NOW = new Date(2026, 10, 25, 15, 0).getTime()
+const HOUR = 3_600_000
+const run = (status: Run['status'], extra: Partial<Run> = {}): Run => ({ status, steps: [], ...extra }) as Run
+const reply = (id: string, agent: string, status: Run['status'], at: number, text = 'Feito.', extra: Partial<Run> = {}): Message => ({ id, conversationId: 'c1', author: { kind: 'agent', id: agent }, text, at, run: run(status, { endedAt: at, ...extra }) })
+const inbox: Inbox = { approvals: [], questions: [] }
+const approval = (id: string, extra: Partial<Approval> = {}): Approval => ({ id, hash: 'h', agentId: 'leo', conversationId: 'c1', messageId: 'm', connectorId: 'mail', connectorName: 'E-mail', tool: 'send', args: {}, why: 'Responder a escola', highRisk: false, state: 'pending', createdAt: NOW - HOUR, expiresAt: NOW + HOUR, ...extra }) as Approval
+
+describe('what needs the person', () => {
+  it('lists pending approvals, questions, replies that stopped and memories to keep, newest first', () => {
+    const messages = {
+      c1: [reply('q1', 'bia', 'waiting_input', NOW - 2 * HOUR, 'Qual o seu prazo?', { question: 'Pra quando você precisa?' }), reply('f1', 'leo', 'failed', NOW - 3 * HOUR)]
+    }
+    const memories: Memory[] = [{ id: 'mem', scope: 'person:ana', text: 'Prefere voo de manhã', state: 'pending', origin: 'agent', agentId: 'juno', messageIds: [], createdAt: NOW - 30 * 60_000, confirmedAt: 0 }]
+    const needs = needsOf({ approvals: [approval('a1'), approval('a2', { state: 'approved' })], messages, memories, you: 'ana', team: false, inbox, now: NOW })
+    expect(needs.map((n) => n.kind)).toEqual(['memory', 'approval', 'question', 'stopped'])
+    expect(needs.find((n) => n.kind === 'question')!.text).toBe('Pra quando você precisa?')
+  })
+
+  it('drops a reply that stopped once the same agent did well after it, and old ones', () => {
+    const messages = { c1: [reply('f1', 'leo', 'failed', NOW - 3 * HOUR), reply('ok', 'leo', 'done', NOW - HOUR), reply('f2', 'bia', 'limit_reached', NOW - 30 * HOUR)] }
+    expect(needsOf({ approvals: [], messages, memories: [], you: 'ana', team: false, inbox, now: NOW })).toEqual([])
+  })
+
+  it('with a team, only what is the person’s to decide or answer', () => {
+    const messages = { c1: [reply('q1', 'bia', 'waiting_input', NOW - HOUR), reply('q2', 'bia', 'waiting_input', NOW - HOUR)] }
+    const mine: Inbox = { approvals: [approval('a9')], questions: [{ id: 'q2' } as Inbox['questions'][number]] }
+    const needs = needsOf({ approvals: [approval('a1')], messages, memories: [], you: 'ana', team: true, inbox: mine, now: NOW })
+    expect(needs.map((n) => n.key).sort()).toEqual(['a:a9', 'q:q2'])
+  })
+})
+
+describe('what was done', () => {
+  it('counts the team’s finished replies, not the Tuca’s, nor routine replies with no news', () => {
+    const messages = {
+      c1: [reply('d1', 'leo', 'done', NOW - HOUR, '**Separei** 41 e-mails.\nDetalhes…'), reply('t1', 'tuca', 'done', NOW - HOUR), reply('n1', 'bia', 'done', NOW - HOUR, 'Nada novo', { noNews: true }), reply('w1', 'bia', 'working', NOW)]
+    }
+    const done = doneOf(messages, [{ id: 'tuca', kind: 'tuca' }, { id: 'leo' }, { id: 'bia' }], NOW - 24 * HOUR)
+    expect(done).toEqual([{ id: 'd1', agentId: 'leo', conversationId: 'c1', at: NOW - HOUR, text: 'Separei 41 e-mails.', failed: false }])
+  })
+
+  it('reads a reply’s first line plain', () => {
+    expect(firstLine('```\ncode\n```\n[Veja aqui](http://x) o *resumo*')).toBe('code')
+    expect(firstLine('# Título\n\ntexto')).toBe('Título')
+    expect(firstLine('a'.repeat(200), 20)).toHaveLength(20)
+  })
+})
+
+describe('the numbers', () => {
+  it('counts per day and agent, without the failed ones, and finds who did the most', () => {
+    const today = dayStart(NOW)
+    const counts = countByDay([
+      { agentId: 'leo', at: NOW, failed: false },
+      { agentId: 'leo', at: NOW - HOUR, failed: false },
+      { agentId: 'bia', at: NOW, failed: false },
+      { agentId: 'bia', at: NOW, failed: true }
+    ])
+    expect(totalOf(counts.get(today))).toBe(3)
+    expect(leaderOf(counts.get(today), ['bia', 'leo'])).toBe('leo')
+  })
+
+  it('has the last seven days ending today and every day of the month', () => {
+    const days = lastDays(NOW)
+    expect(days).toHaveLength(7)
+    expect(days.at(-1)).toBe(dayStart(NOW))
+    expect(monthDays(NOW)).toHaveLength(30) // November
+  })
+
+  it('greets by the time of day with the first name', () => {
+    expect(greeting(new Date(2026, 0, 1, 9).getTime(), 'Carla Menezes')).toMatch(/Carla\.$/)
+  })
+})
+
+describe('the routines’ agenda', () => {
+  it('puts blocks at about the same time on a day side by side', () => {
+    const at = new Date(2026, 10, 26, 9).getTime()
+    const out = laneOut([
+      { day: 3, at },
+      { day: 3, at: at + 10 * 60_000 },
+      { day: 3, at: at + 3 * HOUR },
+      { day: 4, at }
+    ])
+    expect(out.map((b) => [b.day, b.lane, b.lanes])).toEqual([
+      [3, 0, 2],
+      [3, 1, 2],
+      [3, 0, 1],
+      [4, 0, 1]
+    ])
+  })
+})

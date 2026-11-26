@@ -94,6 +94,11 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
+  | { kind: 'home' } // Início: what needs me, what was done, the team now
+  | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
+  | { kind: 'feito'; tab?: 'feito' | 'rotinas' } // O que foi feito: the history, and the routines' week
+  | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
 
 export interface State {
   webhookPort: number
@@ -779,7 +784,7 @@ export async function start(): Promise<void> {
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : undefined
-    const view = s.view ?? there ?? (first ? { kind: 'conversation' as const, id: first.id } : { kind: 'new-agent' as const })
+    const view: View = s.view ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
@@ -1002,6 +1007,19 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
   // optimistic, so typing stays instant; the owner's name given here (the introduction) is the name asked once
   set((s) => ({ ...withSettings(s, { ...s.settings, ...patch }), needsName: patch.workspaceName?.trim() ? false : s.needsName }))
   void fire(L('Não consegui salvar a configuração.', "I couldn't save the setting."), 'updateSettings', { patch })
+}
+
+// Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
+// other: switching lands on Leve's Início, or on Completo's first channel.
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos']
+export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
+export function completoStart(s: Pick<State, 'conversations'>): View {
+  const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]
+  return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }
+}
+export function setViewMode(mode: 'leve' | 'completo'): void {
+  updateSettings({ viewMode: mode })
+  navigate(mode === 'leve' ? { kind: 'home' } : completoStart(state))
 }
 
 export const refreshEngines = (): void => void fire(L('Não consegui conferir os modelos.', "I couldn't check the models."), 'refreshEngines')
