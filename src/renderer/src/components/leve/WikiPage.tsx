@@ -10,41 +10,7 @@ import { ReplyText } from '../Conversation'
 import { WikiView } from '../Wiki'
 import { Icon } from '../ui'
 import { useNow } from './hooks'
-import { ago } from './leve-data'
-
-type Block = { kind: 'row'; label: string; value: string } | { kind: 'text'; text: string }
-interface Section {
-  title?: string
-  blocks: Block[]
-}
-
-// "- **Telefone:** (13) 9…", "Telefone: …" → a row; anything else stays Markdown, a paragraph at a time.
-const ROW = /^(?:[-*]\s+)?\*\*([^*:]{1,40}):?\*\*:?\s+(.+)$|^(?:[-*]\s+)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^:]{0,30}):\s+(.+)$/
-export function sectionsOf(body: string): Section[] {
-  const out: Section[] = [{ blocks: [] }]
-  let text: string[] = []
-  const flush = (): void => {
-    if (text.join('').trim()) out.at(-1)!.blocks.push({ kind: 'text', text: text.join('\n').trim() })
-    text = []
-  }
-  for (const line of body.split('\n')) {
-    const h = /^#{1,3}\s+(.+)$/.exec(line)
-    if (h) {
-      flush()
-      out.push({ title: h[1]!.trim(), blocks: [] })
-      continue
-    }
-    const r = ROW.exec(line.trim())
-    if (r) {
-      flush()
-      out.at(-1)!.blocks.push({ kind: 'row', label: (r[1] ?? r[3])!.trim(), value: (r[2] ?? r[4])!.trim() })
-      continue
-    }
-    text.push(line)
-  }
-  flush()
-  return out.filter((s) => s.title || s.blocks.length)
-}
+import { ago, sectionsOf } from './leve-data'
 
 export function LeveWikiPage({ title }: { title: string }): ReactNode {
   const rev = useStore((s) => s.wikiRev)

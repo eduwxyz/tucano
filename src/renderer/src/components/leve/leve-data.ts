@@ -306,3 +306,39 @@ export function plainTool(name: string, lang: 'pt' | 'en'): string | undefined {
   const thing = [...words.slice(at + 1)].reverse().map((w) => THINGS[w]).find(Boolean) ?? words.slice(0, at).map((w) => THINGS[w]).find(Boolean)
   return thing ? `${verb} ${thing}` : verb
 }
+
+// A wiki page in sections, for Leve's reading view (leve/WikiPage.tsx).
+export type Block = { kind: 'row'; label: string; value: string } | { kind: 'text'; text: string }
+export interface Section {
+  title?: string
+  blocks: Block[]
+}
+
+// "- **Telefone:** (13) 9…", "Telefone: …" → a row; anything else stays Markdown, a paragraph at a time.
+const ROW = /^(?:[-*]\s+)?\*\*([^*:]{1,40}):?\*\*:?\s+(.+)$|^(?:[-*]\s+)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^:]{0,30}):\s+(.+)$/
+export function sectionsOf(body: string): Section[] {
+  const out: Section[] = [{ blocks: [] }]
+  let text: string[] = []
+  const flush = (): void => {
+    if (text.join('').trim()) out.at(-1)!.blocks.push({ kind: 'text', text: text.join('\n').trim() })
+    text = []
+  }
+  for (const line of body.split('\n')) {
+    const h = /^#{1,3}\s+(.+)$/.exec(line)
+    if (h) {
+      flush()
+      out.push({ title: h[1]!.trim(), blocks: [] })
+      continue
+    }
+    const r = ROW.exec(line.trim())
+    if (r) {
+      flush()
+      out.at(-1)!.blocks.push({ kind: 'row', label: (r[1] ?? r[3])!.trim(), value: (r[2] ?? r[4])!.trim() })
+      continue
+    }
+    text.push(line)
+  }
+  flush()
+  return out.filter((s) => s.title || s.blocks.length)
+}
+

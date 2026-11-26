@@ -157,3 +157,16 @@ describe('firstLine', () => {
     expect(firstLine('Rotina agendada (id 1d373032-cf67-4602-99cf-35e6ea2fddd1): todo dia às 8h.')).toBe('Rotina agendada: todo dia às 8h.')
   })
 })
+
+describe('sectionsOf', () => {
+  it('reads label lines as rows under their headings', async () => {
+    const { sectionsOf } = await import('../src/renderer/src/components/leve/leve-data')
+    const s = sectionsOf('Quem é a Helena.\n\n## Contato\n- **Telefone:** (13) 99812-4410\nMora em: Santos\n\n## Bom saber\nGosta de ir cedo, antes do calor.')
+    expect(s.map((x) => x.title)).toEqual([undefined, 'Contato', 'Bom saber'])
+    expect(s[1]!.blocks).toEqual([
+      { kind: 'row', label: 'Telefone', value: '(13) 99812-4410' },
+      { kind: 'row', label: 'Mora em', value: 'Santos' }
+    ])
+    expect(s[2]!.blocks).toEqual([{ kind: 'text', text: 'Gosta de ir cedo, antes do calor.' }])
+  })
+})
