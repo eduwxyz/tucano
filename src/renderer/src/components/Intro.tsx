@@ -488,7 +488,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
             </div>
           </div>
         ) : (
-          <div className="intro__center intro__center--wide">
+          <div className="intro__center intro__center--wide intro__center--plans">
             <h1 className="intro-h2">{L('Como você quer usar o Tucano?', 'How do you want to use Tucano?')}</h1>
             <div className="intro-plans">
               {cards.map((c) => (
@@ -496,7 +496,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                   {c.best && <span className="intro-plan__tag">{L('Mais fácil', 'Easiest')}</span>}
                   <span className="intro-plan__head">
                     <b className="intro-plan__name">{c.name}</b>
-                    <span className="intro-muted">{c.where}</span>
+                    <span className="intro-muted intro-plan__where">{c.where}</span>
                   </span>
                   <span className="intro-plan__price">
                     {c.price}
@@ -505,7 +505,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                   <ul className="intro-plan__rows">
                     {c.rows.map(([ok, text]) => (
                       <li key={text} className={ok ? '' : 'is-no'}>
-                        {ok ? <Icon name="check" size={13} /> : <span className="intro-plan__no" aria-hidden />} {text}
+                        {ok ? <Icon name="check" size={14} /> : <span className="intro-plan__no" aria-hidden />} {text}
                       </li>
                     ))}
                   </ul>
@@ -516,7 +516,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                 </div>
               ))}
             </div>
-            <p className="intro-muted">{L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.')}</p>
+            <p className="intro-muted intro-plans__foot">{L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.')}</p>
           </div>
         )}
       </section>
@@ -679,6 +679,8 @@ function ConnectAi({ name, onBack, onBare, onNext }: { name: string; onBack: () 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nothing])
   const [plan, setPlan] = useState<Plan | null>(null)
+  // Whoever saw the three plans already knows about the Pro: its quiet line is only for who had an AI ready.
+  const [sawPlans] = useState(nothing)
 
   if (mode === 'advanced') return <Advanced models={models} setModels={setPicked} onBack={windowless() ? onBack : () => setMode('auto')} onNext={() => models && onNext(models)} />
 
@@ -695,7 +697,7 @@ function ConnectAi({ name, onBack, onBare, onNext }: { name: string; onBack: () 
         </aside>
         <section className="intro__main">
           <Top at={1} onBack={onBack} />
-          <Found engines={engines} listed={listed} models={models} setModels={setPicked} onSignIn={begin} onNext={(m) => onNext(m)} />
+          <Found engines={engines} listed={listed} models={models} setModels={setPicked} onSignIn={begin} onNext={(m) => onNext(m)} pro={!sawPlans} />
         </section>
       </div>
     )
@@ -731,7 +733,7 @@ function ConnectAi({ name, onBack, onBare, onNext }: { name: string; onBack: () 
           <button className="intro-link" onClick={() => setMode('advanced')}>
             {L('Uso OpenRouter, Ollama, chave de API, gateway da empresa ou outro programa', 'I use OpenRouter, Ollama, an API key, a company gateway or another program')}
           </button>
-          {!nothing && !windowless() && <ProLine />}
+          {!nothing && !sawPlans && !windowless() && <ProLine />}
         </div>
       </section>
     </div>
@@ -920,6 +922,7 @@ function Found(p: {
   setModels: (m: { router: string; memory: string }) => void
   onSignIn: (e: SetupEngine) => void
   onNext: (m: { router: string; memory: string }) => void
+  pro?: boolean // the Pro's quiet line: only for who had an AI ready, never after the three plans
 }): ReactNode {
   const ready = ENGINE_IDS.filter((e) => p.engines[e].loggedIn && !p.engines[e].soon && !p.engines[e].off)
   const signIn = needsSignIn(p.engines).filter((e) => !ready.includes(e))
@@ -1022,7 +1025,7 @@ function Found(p: {
             : L('Clique 2 de 3', 'Click 2 of 3')}
         </span>
       </div>
-      {!windowless() && <ProLine />}
+      {p.pro !== false && !windowless() && <ProLine />}
     </div>
   )
 }

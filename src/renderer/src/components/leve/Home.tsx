@@ -5,7 +5,7 @@ import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { agentNow } from '../../agent-card'
 import { decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
-import { approvalWhat } from '../Pages'
+import { leveWhat, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
@@ -28,6 +28,9 @@ export async function startWithTuca(start: string): Promise<void> {
   navigate({ kind: 'conversation', id: conversationId })
 }
 
+// The kinds that always pass through the person, whatever the level: their lock says so on the card.
+const ALWAYS = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir']
+
 const IDEAS = (): string[] => [L('Organiza a minha semana', 'Plan my week'), L('O que chegou de importante no meu e-mail?', 'What important came into my e-mail?'), L('Me lembra das contas que vencem este mês', 'Remind me of the bills due this month')]
 
 export function Home(): ReactNode {
@@ -39,7 +42,7 @@ export function Home(): ReactNode {
   const today = done.filter((d) => d.at >= dayStart(now))
   const fresh = agents.length > 0 && done.length === 0 && needs.length === 0
   return (
-    <div className="lv-page lv-home">
+    <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
         <span className="lv-kicker">{longDate(now)}</span>
         <h1 className="lv-title">{fresh ? L(`Boas-vindas, ${me.trim().split(/\s+/)[0] ?? ''}.`, `Welcome, ${me.trim().split(/\s+/)[0] ?? ''}.`) : greeting(now, me)}</h1>
@@ -60,14 +63,11 @@ export function Home(): ReactNode {
               </div>
               {needs.length === 0 ? <p className="lv-calm">{L('Nada esperando você agora. O time segue sozinho.', 'Nothing is waiting on you right now. The team carries on.')}</p> : needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)}
             </section>
-            <section className="lv-sec" aria-labelledby="lv-today">
+            <section className="lv-sec lv-today" aria-labelledby="lv-today">
               <div className="lv-sec__head">
                 <h2 id="lv-today" className="lv-h3">
                   {L('Feito hoje', 'Done today')}
                 </h2>
-                <button className="lv-link" onClick={() => navigate({ kind: 'feito' })}>
-                  {L('Ver tudo', 'See all')}
-                </button>
               </div>
               {today.length === 0 ? (
                 <p className="lv-calm">{L('Nada terminado hoje ainda.', 'Nothing finished today yet.')}</p>
@@ -168,7 +168,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   let note: ReactNode = null
   const see = (): void => (need.approval ? navigate({ kind: 'decide', id: need.approval.id }) : open())
   if (need.kind === 'approval' && need.approval) {
-    title = approvalWhat(need.approval)
+    title = leveWhat(need.approval)
+    // "Apagar a tarefa" → "apagar": the buttons and the lock say the verb, as the prototype does.
+    const verb = verbOf(need.approval)
+    const always = need.highRisk || (!!verb && ALWAYS.includes(verb))
     if (need.highRisk) {
       actions = (
         <>
@@ -176,25 +179,26 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
             {L('Ver e decidir', 'See and decide')}
           </button>
           <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
-            {L('Não', 'No')}
+            {verb ? L(`Não ${verb}`, `Don’t ${verb}`) : L('Não', 'No')}
           </button>
         </>
-      )
-      note = (
-        <span className="lv-lock">
-          <Icon name="lock" size={12} /> {L('Isso é sempre com você', 'This is always up to you')}
-        </span>
       )
     } else
       actions = (
         <>
           <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide('approved')}>
-            {L('Pode fazer', 'Go ahead')}
+            {verb ? L(`Pode ${verb}`, `Go ahead`) : L('Pode fazer', 'Go ahead')}
           </button>
           <button className="lv-btn" onClick={see}>
             {L('Ver', 'See')}
           </button>
         </>
+      )
+    if (always)
+      note = (
+        <span className="lv-lock">
+          <Icon name="lock" size={12} /> {verb ? L(`${verb.charAt(0).toUpperCase() + verb.slice(1)} é sempre com você`, `${verb} is always up to you`) : L('Isso é sempre com você', 'This is always up to you')}
+        </span>
       )
   } else if (need.kind === 'question') {
     title = L(`${name} perguntou`, `${name} asked`)
@@ -211,7 +215,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
         <button className="lv-btn lv-btn--go" onClick={() => decideMemory(memory.id, true)}>
           {L('Guardar', 'Keep')}
         </button>
-        <button className="lv-btn lv-btn--quiet" onClick={() => decideMemory(memory.id, false)}>
+        <button className="lv-btn" onClick={() => decideMemory(memory.id, false)}>
           {L('Não precisa', 'No need')}
         </button>
       </>
@@ -225,7 +229,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
         <button className="lv-btn lv-btn--go" onClick={() => decideSkill(skill.id, true)}>
           {L('Guardar pra próxima vez', 'Keep it for next time')}
         </button>
-        <button className="lv-btn lv-btn--quiet" onClick={() => decideSkill(skill.id, false)}>
+        <button className="lv-btn" onClick={() => decideSkill(skill.id, false)}>
           {L('Não precisa', 'No need')}
         </button>
       </>
@@ -294,7 +298,7 @@ function TeamNow(): ReactNode {
     }
     if (n.kind === 'waiting') {
       const pending = approvals.findLast((p) => p.agentId === a.id && p.state === 'pending')
-      return n.on === 'approval' ? (pending ? L(`Esperando você: ${approvalWhat(pending)}`, `Waiting for you: ${approvalWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')) : L('Esperando a sua resposta', 'Waiting for your answer')
+      return n.on === 'approval' ? (pending ? L(`Esperando você: ${leveWhat(pending)}`, `Waiting for you: ${leveWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')) : L('Esperando a sua resposta', 'Waiting for your answer')
     }
     if (n.kind === 'limit') return L('No limite do mês', 'At the monthly limit')
     const next = routines.filter((r) => r.agentId === a.id && r.enabled && r.nextAt).sort((x, y) => x.nextAt! - y.nextAt!)[0]
@@ -328,7 +332,7 @@ function TeamNow(): ReactNode {
 function Newcomer({ agent }: { agent: Agent }): ReactNode {
   return (
     <button className="lv-newcomer" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
-      <AgentAvatar agent={agent} size={36} still />
+      <AgentAvatar agent={agent} size={40} still />
       <span className="lv-newcomer__text">
         <strong>{L(`${agent.name} acabou de chegar`, `${agent.name} just arrived`)}</strong>
         {agent.role && <span>{agent.role}</span>}
@@ -363,7 +367,7 @@ function FirstDay(): ReactNode {
     }
   ]
   return (
-    <section className="lv-sec">
+    <section className="lv-sec lv-first">
       <h2 className="lv-h2">{L('Comece por uma destas', 'Start with one of these')}</h2>
       <div className="lv-starts">
         {starts.map((x) => (
@@ -380,7 +384,7 @@ function FirstDay(): ReactNode {
         ))}
       </div>
       <button className="lv-hint lv-hint--link" onClick={() => navigate({ kind: 'connectors' })}>
-        <Icon name="plug" size={13} /> {L('Pra o time ver o seu e-mail e a sua agenda, ligue os dois em Ajustes. Leva um minuto.', 'For the team to see your e-mail and calendar, connect them in Settings. It takes a minute.')}
+        <Icon name="link" size={13} /> {L('Pra o time ver o seu e-mail e a sua agenda, ligue os dois em Ajustes. Leva um minuto.', 'For the team to see your e-mail and calendar, connect them in Settings. It takes a minute.')}
       </button>
     </section>
   )

@@ -137,3 +137,23 @@ describe('what an agent always asks first', () => {
     expect(rulesOf('free', false).asks).toHaveLength(1)
   })
 })
+
+describe('plainTool', () => {
+  it('names a service action in Portuguese', async () => {
+    const { plainTool } = await import('../src/renderer/src/components/leve/leve-data')
+    expect(plainTool('delete_task', 'pt')).toBe('Apagar a tarefa')
+    expect(plainTool('mcp__gmail__sendEmail', 'pt')).toBe('Enviar o e-mail')
+    expect(plainTool('GMAIL_CREATE_EMAIL_DRAFT', 'pt')).toBe('Criar o rascunho')
+    expect(plainTool('task_delete', 'pt')).toBe('Apagar a tarefa')
+    expect(plainTool('create_order', 'pt')).toBe('Criar o pedido')
+    expect(plainTool('frobnicate', 'pt')).toBeUndefined()
+    expect(plainTool('delete_task', 'en')).toBeUndefined()
+  })
+})
+
+describe('firstLine', () => {
+  it('drops ids meant for machines', async () => {
+    const { firstLine } = await import('../src/renderer/src/components/leve/leve-data')
+    expect(firstLine('Rotina agendada (id 1d373032-cf67-4602-99cf-35e6ea2fddd1): todo dia às 8h.')).toBe('Rotina agendada: todo dia às 8h.')
+  })
+})

@@ -15,7 +15,16 @@ import { ago } from './leve-data'
 import { useNow } from './hooks'
 
 export function Requests(): ReactNode {
-  const list = useStore((s) => tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c), unread: c.unread ?? 0 })))
+  const list = useStore((s) =>
+    tucaConversations(s).map((c) => {
+      // Who took it, and how it stands: the first colleague the Tuca handed it to.
+      const asked = s.delegations.filter((d) => d.originConversationId === c.id)
+      const d = asked.find((x) => x.state === 'open') ?? asked.at(-1)
+      const agent = d ? s.agents.find((a) => a.id === d.to) : undefined
+      const waiting = !!d && d.state === 'open' && (!!d.asking || (!!d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending')))
+      return { id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c), unread: c.unread ?? 0, agent, state: !d ? undefined : waiting ? 'waiting' : d.state === 'open' ? 'doing' : d.state === 'done' ? 'done' : 'stopped' }
+    })
+  )
   const now = useNow()
   const [text, setText] = useState('')
   return (
@@ -43,9 +52,15 @@ export function Requests(): ReactNode {
         <div className="lv-card lv-rows">
           {list.map((c) => (
             <button key={c.id} className="lv-row" onClick={() => navigate({ kind: 'conversation', id: c.id })}>
+              {c.agent ? <AgentAvatar agent={c.agent} size={20} still /> : <TucaMark size={20} />}
               <span className="lv-row__text">
                 <strong>{c.title}</strong>
-                <span>{c.at ? ago(c.at, now) : ''}</span>
+                <span>
+                  {c.agent && c.state === 'doing' && L(`${c.agent.name} está fazendo · `, `${c.agent.name} is on it · `)}
+                  {c.agent && c.state === 'waiting' && <b className="lv-row__wait">{L('Esperando você · ', 'Waiting for you · ')}</b>}
+                  {c.agent && c.state === 'done' && L(`${c.agent.name} fez · `, `${c.agent.name} did it · `)}
+                  {c.at ? ago(c.at, now) : ''}
+                </span>
               </span>
               {c.unread > 0 && <span className="lv-badge">{c.unread}</span>}
               <Icon name="chevron" size={13} />
@@ -64,7 +79,6 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
   const isTuca = useStore((s) => !!conv && conv.kind === 'dm' && conv.name === tucaOf(s)?.id)
   const title = useStore((s) => (conv ? (isTuca ? tucaTitle(s, conv) : conv.kind === 'dm' ? (s.agents.find((a) => conv.members.includes(a.id))?.name ?? conv.name) : conv.name) : ''))
   const members = useStore((s) => s.agents.filter((a) => conv?.members.includes(a.id) && (isTeam(a) || a.kind === 'tuca')))
-  const lead = members.find((a) => a.kind !== 'tuca') ?? tuca
   useEffect(() => markRead(id), [id, messages.length])
   // The Tuca's hello opens every new request; once something was asked, it's only in the way.
   const shown = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
@@ -80,7 +94,6 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
       <header className="lv-chat__head">
         <Back to={isTuca ? { kind: 'pedidos' } : { kind: 'home' }} label={isTuca ? L('Pedidos', 'Requests') : L('Início', 'Home')} />
         <div className="lv-chat__title">
-          {isTuca || !lead ? <TucaMark size={26} /> : <AgentAvatar agent={lead} size={26} still />}
           <span>{title}</span>
         </div>
       </header>

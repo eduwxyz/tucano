@@ -27,7 +27,8 @@ export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
   const navOpen = useStore((s) => s.navOpen)
   return (
-    <div className={`app lv ${navOpen ? 'is-nav-open' : ''}`}>
+    // An approval to decide takes the whole window, as the prototype: nothing else to look at.
+    <div className={`app lv ${navOpen ? 'is-nav-open' : ''} ${view?.kind === 'decide' ? 'is-solo' : ''}`}>
       <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
@@ -139,7 +140,7 @@ function LeveSidebar(): ReactNode {
       </div>
       {NAV().map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
-          <Icon name={n.icon} size={17} />
+          <Icon name={n.icon} size={18} />
           <span className="grow">{n.label}</span>
           {n.kind === 'home' && needs > 0 && <span className="lv-badge">{needs}</span>}
         </button>
@@ -156,11 +157,13 @@ function LeveSidebar(): ReactNode {
       </button>
       <span className="grow" />
       <button className={`lv-nav ${at(['settings', 'vault', 'usage', 'connectors']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'settings' })}>
-        <Icon name="gear" size={17} />
+        <Icon name="sun" size={18} />
         <span>{L('Ajustes', 'Settings')}</span>
       </button>
       <div className="lv-side__me">
-        <MeAvatar initials={me.initials} size={28} />
+        <span className="lv-me" aria-hidden>
+          {me.initials}
+        </span>
         <span>{me.name}</span>
       </div>
     </nav>
@@ -170,9 +173,10 @@ function LeveSidebar(): ReactNode {
 function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
   return (
     <button className={`lv-nav lv-nav--agent ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => navigate({ kind: 'agent', id: agent.id })}>
-      <AgentAvatar agent={agent} size={26} still />
-      <span className="grow" title={agent.role || undefined}>
-        {agent.name}
+      <AgentAvatar agent={agent} size={28} still />
+      <span className="grow lv-nav__who">
+        <b>{agent.name}</b>
+        {agent.role && <small>{agent.role}</small>}
       </span>
     </button>
   )

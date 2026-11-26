@@ -2,7 +2,7 @@
 // week went, five weeks of bars by who did it, then day by day). "Rotinas" is the routines' week as
 // an agenda, like Completo's but simpler: 7h to 21h, each block in the color of who does it.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { L, locale } from '../../../../shared/lang'
+import { L, lang, locale } from '../../../../shared/lang'
 import { isTeam, nextRun, type Agent, type Routine } from '../../../../shared/types'
 import { navigate, runRoutine, saveRoutine, toast, useStore } from '../../store'
 import { scheduleWords } from '../routines-view'
@@ -14,7 +14,7 @@ import { PageHead, Tabs } from './Leve'
 
 export function Done({ tab, agent }: { tab: 'feito' | 'rotinas'; agent?: string }): ReactNode {
   return (
-    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide' : 'lv-mid'}`}>
+    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : 'lv-mid'}`}>
       <PageHead
         title={L('O que foi feito', 'What was done')}
         lead={L('O trabalho do time: o que já fez e o que vai fazer.', 'The team’s work: what it did and what it will do.')}
@@ -86,7 +86,7 @@ function History({ agent }: { agent?: string }): ReactNode {
                     return n ? <span key={a.id} style={{ height: `${(n / max) * 100}%`, background: agentHex(a) }} /> : null
                   })}
                 </span>
-                <span className={`lv-weeks__label ${i === 4 ? 'is-now' : ''}`}>{i === 4 ? L('esta', 'this') : new Date(w).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })}</span>
+                <span className={`lv-weeks__label ${i === 4 ? 'is-now' : ''}`}>{i === 4 ? L('esta', 'this') : `${new Date(w).getDate()}/${new Date(w).getMonth() + 1}`}</span>
               </span>
             )
           })}
@@ -120,11 +120,17 @@ function History({ agent }: { agent?: string }): ReactNode {
   )
 }
 
+// "7h", "8h30": a time the way the prototype's agenda writes it (pt); the clock elsewhere.
+const hours = (t: number): string => {
+  const d = new Date(t)
+  return lang() === 'pt' ? `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}` : clock(t)
+}
+
 // ---------- the routines' week ----------
 
 const H0 = 7
-const H1 = 21
-const ROW = 44
+const H1 = 20
+const ROW = 46
 
 interface Block {
   key: string
@@ -240,7 +246,7 @@ function Week(): ReactNode {
               >
                 <span className="lv-block__top">
                   {agent && <AgentAvatar agent={agent} size={13} still />}
-                  <b>{clock(b.at)}</b>
+                  <b>{hours(b.at)}</b>
                   {b.past && <span aria-hidden>✓</span>}
                 </span>
                 <span className="lv-block__name">{b.routine.name}</span>

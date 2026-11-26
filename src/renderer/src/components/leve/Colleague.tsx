@@ -61,8 +61,9 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const neededMonth = asked.filter((a) => a.createdAt >= month).length
   const she = agent.name
   return (
+    <div className="lv-cornered">
+    <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
     <div className="lv-page lv-colleague">
-      <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
       <header className="lv-who">
         <AgentAvatar agent={agent} size={64} still />
         <div className="grow">
@@ -96,7 +97,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
           </section>
 
           {notes.length > 0 && (
-            <Group title={L('Do jeito que você gosta', 'The way you like it')} foot={L(`São preferências. ${she} tenta seguir, mas não são garantia como as regras ao lado.`, `These are preferences. ${she} tries to follow them, but they’re not guaranteed like the rules beside.`)}>
+            <Group roomy title={L('Do jeito que você gosta', 'The way you like it')} foot={L(`São preferências. ${she} tenta seguir, mas não são garantia como as regras ao lado.`, `These are preferences. ${she} tries to follow them, but they’re not guaranteed like the rules beside.`)}>
               {notes.map((m) => (
                 <div key={m.id} className="lv-grow-row">
                   <span className="grow">{m.text}</span>
@@ -110,7 +111,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
               <button key={r.id} className="lv-grow-row" onClick={() => navigate({ kind: 'feito', tab: 'rotinas' })}>
                 <span className="grow">{firstLine(r.prompt, 90) || r.name}</span>
                 <span className="lv-grow-row__side">{r.enabled ? (r.trigger ? L('quando algo chega', 'when something arrives') : scheduleWords(r.schedule)) : L('pausada', 'paused')}</span>
-                <Icon name="chevron" size={13} />
+                <Icon name="chevron" size={15} />
               </button>
             ))}
           </Group>
@@ -118,20 +119,19 @@ export function Colleague({ id }: { id: string }): ReactNode {
           <Group title={L('O que sabe fazer', 'What it knows how to do')} empty={L('Quando aprender um jeito seu de fazer algo, pergunta se pode guardar, e aparece aqui.', 'When it learns your way of doing something, it asks to keep it, and it shows up here.')}>
             {skills.map((k) => (
               <div key={k.id} className="lv-grow-row">
-                <span className="grow lv-grow-row__text">
-                  <span>{k.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
-                  {k.description && <small>{k.description}</small>}
-                </span>
+                <span className="grow">{k.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
+                {k.description && <span className="lv-grow-row__side lv-grow-row__clip">{k.description}</span>}
               </div>
             ))}
           </Group>
 
           <Group title={L('O que usa', 'What it uses')} empty={L('Só o que você mandar na conversa.', 'Only what you send in the conversation.')}>
             {uses.map((u) => (
-              <div key={u.name} className="lv-grow-row">
+              <button key={u.name} className="lv-grow-row" onClick={() => navigate({ kind: 'connectors' })}>
                 <span className="grow">{u.name}</span>
                 <span className="lv-grow-row__side">{u.how}</span>
-              </div>
+                <Icon name="chevron" size={15} />
+              </button>
             ))}
           </Group>
         </div>
@@ -184,19 +184,21 @@ export function Colleague({ id }: { id: string }): ReactNode {
                 ? L('Nada terminado ainda este mês.', 'Nothing finished yet this month.')
                 : L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de você ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed you ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)}
             </p>
-            <button className="lv-link" onClick={() => navigate({ kind: 'feito', agent: id })}>
+            <button className="lv-link lv-link--under" onClick={() => navigate({ kind: 'feito', agent: id })}>
               {L('Ver tudo o que fez', 'See everything it did')}
             </button>
           </section>
+          <p className="lv-colleague__foot">{L('Inteligência: automática. O Tucano escolhe quanto pensar em cada tarefa.', 'Intelligence: automatic. Tucano picks how much to think for each task.')}</p>
         </aside>
       </div>
+    </div>
     </div>
   )
 }
 
-function Group({ title, foot, empty, children }: { title: string; foot?: string; empty?: string; children: ReactNode[] }): ReactNode {
+function Group({ title, foot, empty, roomy, children }: { title: string; foot?: string; empty?: string; roomy?: boolean; children: ReactNode[] }): ReactNode {
   return (
-    <section className="lv-card lv-group">
+    <section className={`lv-card lv-group ${roomy ? 'is-roomy' : ''}`}>
       <h2 className="lv-group__title">{title}</h2>
       {children.length ? children : <p className="lv-group__empty">{empty}</p>}
       {foot && <p className="lv-group__foot">{foot}</p>}

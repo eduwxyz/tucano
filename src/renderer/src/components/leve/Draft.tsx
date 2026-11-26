@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen } from '../../../../shared/onboarding'
 import { proposalsOf, type Message } from '../../../../shared/types'
-import { askAgent, createFromDraft, messagesIn, navigate, openDm, sendMessage, settleDraft, undoProposal, useStore } from '../../store'
+import { askAgent, createFromDraft, messagesIn, navigate, openDm, sendMessage, undoProposal, useStore } from '../../store'
 import { describeRoutine } from '../Routines'
 import { AgentAvatar, Icon } from '../ui'
 import { rulesOf } from './leve-data'
@@ -123,9 +123,6 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
         ) : (
           <>
             <span className="lv-draft__note">{level === 'free' ? L('O que é de alto risco passa por você antes.', 'What’s high risk goes through you first.') : L('Pagar, comprar, enviar e apagar passam por você antes.', 'Paying, buying, sending and deleting go through you first.')}</span>
-            <button className="lv-link" disabled={busy} onClick={() => settleDraft(message.id)}>
-              {L('Agora não', 'Not now')}
-            </button>
             <button className="lv-btn" disabled={busy} onClick={change}>
               {L('Mudar algo', 'Change something')}
             </button>

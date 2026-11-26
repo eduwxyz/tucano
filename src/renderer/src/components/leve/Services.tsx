@@ -13,6 +13,8 @@ import { Back, PageHead } from './Leve'
 
 type Kind = 'google' | 'microsoft'
 const ENTRY: Record<Kind, string> = { google: 'composio', microsoft: 'outlook' }
+// Ajustes draws them as its other rows: a colored tile with a glyph (prototype: orange mail, blue grid).
+const TILE: Record<Kind, { color: string; icon: 'mail' | 'grid' }> = { google: { color: '#e4631c', icon: 'mail' }, microsoft: { color: '#2a7bd1', icon: 'grid' } }
 const LOGO: Record<Kind, string> = { google: 'gmail', microsoft: 'outlook' }
 const byId = (id: string): CatalogEntry | undefined => CATALOG.find((e) => e.id === id)
 
@@ -32,7 +34,7 @@ function State({ c }: { c: Connector }): ReactNode {
   if (c.status === 'connected')
     return (
       <span className="lv-on">
-        <span className="lv-on__dot" /> {L('ligado', 'connected')}
+        <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
       </span>
     )
   if (c.status === 'needs_auth')
@@ -57,7 +59,9 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
         const c = of(k)
         return (
           <div key={k} className="lv-set__row">
-            <span className="lv-svc__logo">{byId(LOGO[k]) && <CatalogLogo entry={byId(LOGO[k])!} size={30} />}</span>
+            <span className="lv-set__icon" style={{ background: TILE[k].color }}>
+              <Icon name={TILE[k].icon} size={16} />
+            </span>
             <span className="lv-set__text">
               <span>{title(k)}</span>
               <span className="lv-muted lv-small">{sub(k)}</span>
@@ -99,7 +103,7 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
               <State c={c} />
             </div>
           ))}
-      {others === 'count' && admin && rest.length === 0 && (
+      {others === 'list' && admin && rest.length === 0 && (
         <button className="lv-set__row" onClick={() => navigate({ kind: 'connectors' })}>
           <span className="lv-set__icon" style={{ background: 'var(--c-graphite)' }}>
             <Icon name="plus" size={15} />

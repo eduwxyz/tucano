@@ -2,7 +2,7 @@
 // also answers questions, the folders, what arrived last and who kept it). "O que o time sabe" is
 // the memory and the wiki together: what the team knows about the person, then the pages it wrote.
 // A folder, a file or a wiki page opens in Completo's own screen, inside Leve's frame.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { personScope, type WikiPageInfo } from '../../../../shared/types'
 import { call } from '../../rpc'
@@ -22,7 +22,7 @@ export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }
   const view = useStore((s) => s.view)
   const inside = (view?.kind === 'documents' && (view.folder || view.doc || view.q)) || view?.kind === 'wiki'
   return (
-    <div className="lv-page lv-mid">
+    <div className={`lv-page lv-mid ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
       <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />
       <Tabs
         tabs={[
@@ -113,11 +113,13 @@ function FilesHome(): ReactNode {
           <div className="lv-folders">
             {folders.map((f) => (
               <button key={f.id} className="lv-card lv-folder" onClick={() => navigate({ kind: 'documents', folder: f.id })}>
-                <span className="lv-folder__icon" style={{ color: folderColor(tree!, f.id) }}>
+                <span className="lv-folder__icon" style={{ '--fc': folderColor(tree!, f.id) } as CSSProperties}>
                   <Icon name="folder" size={18} />
                 </span>
-                <strong>{f.name}</strong>
-                <span className="lv-muted">{L(`${countIn(tree!, f.id)} arquivos`, `${countIn(tree!, f.id)} files`)}</span>
+                <span className="lv-folder__text">
+                  <strong>{f.name}</strong>
+                  <span>{L(`${countIn(tree!, f.id)} arquivos`, `${countIn(tree!, f.id)} files`)}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -136,7 +138,7 @@ function FilesHome(): ReactNode {
                     {pathText(tree!, d.folderId)} · {L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}
                   </span>
                 </span>
-                <span className="lv-muted">{ago(d.updatedAt, now)}</span>
+                <span className="lv-file__when">{ago(d.updatedAt, now)}</span>
               </button>
             ))}
           </div>
@@ -179,7 +181,6 @@ function Knows({ page }: { page?: string }): ReactNode {
   }
   return (
     <>
-      <p className="lv-lead">{L('O time lê isto antes de fazer qualquer coisa pra você.', 'The team reads this before doing anything for you.')}</p>
       <section className="lv-sec">
         <h2 className="lv-h2">{L('Sobre você', 'About you')}</h2>
         <form
@@ -207,7 +208,7 @@ function Knows({ page }: { page?: string }): ReactNode {
             <button className="lv-btn lv-btn--go lv-btn--small" onClick={() => decideMemory(m.id, true)}>
               {L('Guardar', 'Keep')}
             </button>
-            <button className="lv-btn lv-btn--quiet lv-btn--small" onClick={() => decideMemory(m.id, false)}>
+            <button className="lv-btn lv-btn--small lv-noticed__no" onClick={() => decideMemory(m.id, false)}>
               {L('Não', 'No')}
             </button>
           </div>
@@ -225,14 +226,14 @@ function Knows({ page }: { page?: string }): ReactNode {
           ))}
         </div>
       </section>
-      <section className="lv-sec">
+      <section className="lv-sec lv-pages">
         <div className="lv-sec__head">
           <h2 className="lv-h2">{L('Páginas', 'Pages')}</h2>
           <button className="lv-link" onClick={() => navigate({ kind: 'wiki' })}>
             {L('Nova página', 'New page')}
           </button>
         </div>
-        <p className="lv-muted">{L('O time escreve aqui o que descobre nas conversas. Você pode mexer em tudo.', 'The team writes here what it finds out in conversations. You can change anything.')}</p>
+        <p className="lv-pages__lead">{L('O time escreve aqui o que descobre nas conversas. Você pode mexer em tudo.', 'The team writes here what it finds out in conversations. You can change anything.')}</p>
         {pages === null ? (
           <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
         ) : pages.length === 0 ? (
@@ -248,7 +249,7 @@ function Knows({ page }: { page?: string }): ReactNode {
                   <strong>{p.title}</strong>
                   <span className="lv-muted">{p.summary}</span>
                 </span>
-                <span className="lv-muted">{ago(p.updatedAt, now)}</span>
+                <span className="lv-file__when">{ago(p.updatedAt, now)}</span>
                 <Icon name="chevron" size={13} />
               </button>
             ))}

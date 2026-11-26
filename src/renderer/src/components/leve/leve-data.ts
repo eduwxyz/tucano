@@ -101,6 +101,9 @@ export function firstLine(text: string, max = 140): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[*_`#>]+/g, '')
+    // ids are for machines: "(id 1d37…)", a bare uuid
+    .replace(/\s*\((?:id:?\s*)?[0-9a-f]{8}-[0-9a-f-]{27,}\)/gi, '')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
   return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain
@@ -227,7 +230,7 @@ export function ago(t: number, now: number): string {
 export function dayTitle(day: number, now: number): string {
   if (day === dayStart(now)) return L('Hoje', 'Today')
   if (day === dayStart(now) - DAY) return L('Ontem', 'Yesterday')
-  const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', '') // "Segunda, 23 de novembro"
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
@@ -265,4 +268,41 @@ export function tallyOf(done: Pick<Done, 'at' | 'failed' | 'routine'>[], approva
   let questions = 0
   for (const list of Object.values(messages)) for (const m of list) if (m.author.kind === 'agent' && m.run?.question && inside(m.at)) questions++
   return { asked: ok.filter((d) => !d.routine).length, alone: ok.filter((d) => d.routine).length, needed: approvals.filter((a) => inside(a.createdAt)).length + questions }
+}
+
+// A service's action named in Portuguese, from its tool's English name ("delete_task" → "Apagar a
+// tarefa"): Leve shows what someone wants to do, not the tool. Undefined when the words aren't known
+// (or the app is in English, where the tool's own words already read).
+const VERBS: Record<string, string> = {
+  delete: 'Apagar', remove: 'Apagar', trash: 'Apagar', destroy: 'Apagar',
+  create: 'Criar', add: 'Criar', new: 'Criar', insert: 'Criar',
+  update: 'Mudar', edit: 'Mudar', modify: 'Mudar', patch: 'Mudar', set: 'Mudar', rename: 'Renomear',
+  send: 'Enviar', reply: 'Responder', forward: 'Encaminhar', post: 'Publicar', publish: 'Publicar', share: 'Compartilhar',
+  move: 'Mover', archive: 'Arquivar', cancel: 'Cancelar', schedule: 'Agendar', book: 'Reservar',
+  pay: 'Pagar', buy: 'Comprar', purchase: 'Comprar', order: 'Pedir', transfer: 'Transferir', refund: 'Devolver',
+  upload: 'Subir', write: 'Escrever', complete: 'Concluir', close: 'Fechar', assign: 'Atribuir', invite: 'Convidar', merge: 'Juntar'
+}
+// The thing, with its article.
+const THINGS: Record<string, string> = {
+  task: 'a tarefa', tasks: 'as tarefas', todo: 'a tarefa', issue: 'a tarefa', ticket: 'o chamado',
+  email: 'o e-mail', emails: 'os e-mails', mail: 'o e-mail', message: 'a mensagem', messages: 'as mensagens', draft: 'o rascunho', thread: 'a conversa',
+  event: 'o evento', events: 'os eventos', meeting: 'a reunião', calendar: 'a agenda',
+  file: 'o arquivo', files: 'os arquivos', folder: 'a pasta', document: 'o documento', doc: 'o documento', page: 'a página', sheet: 'a planilha', spreadsheet: 'a planilha', row: 'a linha', rows: 'as linhas',
+  comment: 'o comentário', contact: 'o contato', label: 'a etiqueta', note: 'a nota', record: 'o registro', item: 'o item', list: 'a lista', project: 'o projeto', post: 'a publicação',
+  payment: 'o pagamento', invoice: 'a fatura', bill: 'a conta', order: 'o pedido', subscription: 'a assinatura', customer: 'o cliente', user: 'a pessoa', member: 'a pessoa'
+}
+export function plainTool(name: string, lang: 'pt' | 'en'): string | undefined {
+  if (lang !== 'pt') return undefined
+  const words = name
+    .replace(/^mcp__[^_]+__/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s_\-.]+/)
+    .map((w) => w.toLowerCase())
+    .filter(Boolean)
+  const verb = words.map((w) => VERBS[w]).find(Boolean)
+  if (!verb) return undefined
+  const at = words.findIndex((w) => VERBS[w])
+  // English puts the thing last ("email draft" is a draft): the last one after the verb, else before it.
+  const thing = [...words.slice(at + 1)].reverse().map((w) => THINGS[w]).find(Boolean) ?? words.slice(0, at).map((w) => THINGS[w]).find(Boolean)
+  return thing ? `${verb} ${thing}` : verb
 }

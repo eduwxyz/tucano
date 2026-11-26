@@ -17437,16 +17437,26 @@ button.agent-card__now:hover {
   font-weight: 900;
 }
 .intro-plan__price {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
   font-family: var(--i-display);
   font-size: 30px;
   font-weight: 900;
   letter-spacing: -0.01em;
 }
 .intro-plan__price small {
-  font-family: inherit;
+  font-family: var(--font);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--i-muted);
+}
+.intro__center--plans {
+  gap: 14px;
+}
+.intro-plan__where,
+.intro-plans__foot {
+  font-size: 13px;
 }
 .intro-plan__rows {
   margin: 0;
@@ -17465,7 +17475,7 @@ button.agent-card__now:hover {
 }
 .intro-plan__rows li .icon {
   flex: none;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--i-ok);
 }
 .intro-plan__rows li.is-no {
@@ -17486,6 +17496,7 @@ button.agent-card__now:hover {
   color: var(--i-muted);
 }
 .intro-pro .intro-link {
+  font-size: inherit;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -17508,8 +17519,13 @@ button.agent-card__now:hover {
   box-shadow: var(--i-shadow);
   cursor: pointer;
 }
+.intro-view {
+  position: relative;
+}
+/* chosen: the lilac of "Quanto Lia faz por conta própria", as the canvas asked */
 .intro-view.is-on {
-  box-shadow: 0 0 0 2px var(--i-accent), var(--i-shadow);
+  background: var(--i-lilac);
+  box-shadow: 0 0 0 2px var(--i-lilac-line), var(--i-shadow);
 }
 .intro-view__radio {
   width: 20px;
@@ -17521,7 +17537,7 @@ button.agent-card__now:hover {
   border: 2px solid var(--i-dot);
 }
 .intro-view.is-on .intro-view__radio {
-  border: 6px solid var(--i-accent);
+  border: 6px solid var(--i-lilac-line);
 }
 .intro-view__text {
   display: flex;
@@ -17542,10 +17558,13 @@ button.agent-card__now:hover {
   line-height: 1.45;
 }
 .intro-view__tag {
+  position: absolute;
+  top: 16px;
+  right: 18px;
   padding: 2px 9px;
   border-radius: 10px;
-  background: var(--i-accent);
-  color: #fff;
+  background: var(--i-ink);
+  color: var(--i-lilac);
   font-family: var(--font);
   font-size: 11.5px;
   font-weight: 700;
@@ -17558,8 +17577,8 @@ button.agent-card__now:hover {
 /* what a plan doesn't have: a short dash, not a cross */
 .intro-plan__no {
   display: inline-block;
-  width: 10px;
-  height: 2px;
+  width: 12px;
+  height: 2.5px;
   margin: 0 2px 4px 1px;
   border-radius: 1px;
   background: currentColor;

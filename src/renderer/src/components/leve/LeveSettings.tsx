@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { windowNow } from '../../../../shared/quota-window'
 import { amAdmin, amOwner, navigate, setViewMode, updateSettings, useStore } from '../../store'
-import { LanguagePicker, Toggle } from '../Pages'
+import { Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
 import { startWithTuca } from './Home'
@@ -15,7 +15,7 @@ function Row({ icon, color, title, sub, right, onClick }: { icon: IconName; colo
   const body = (
     <>
       <span className="lv-set__icon" style={{ background: color }}>
-        <Icon name={icon} size={15} />
+        <Icon name={icon} size={16} />
       </span>
       <span className="lv-set__text">
         <span>{title}</span>
@@ -31,6 +31,51 @@ function Row({ icon, color, title, sub, right, onClick }: { icon: IconName; colo
     </button>
   ) : (
     <div className="lv-set__row">{body}</div>
+  )
+}
+
+// What the team calls you: the name and a chevron; a tap turns it into a field, Enter or leaving keeps it.
+function NameRow(): ReactNode {
+  const name = useStore((s) => s.settings.workspaceName)
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(name)
+  const keep = (): void => {
+    setEditing(false)
+    if (text.trim() && text.trim() !== name) updateSettings({ workspaceName: text.trim() })
+    else setText(name)
+  }
+  const body = (
+    <>
+      <span className="lv-set__icon" style={{ background: '#8e8e93' }}>
+        <Icon name="user" size={16} />
+      </span>
+      <span className="lv-set__text">{L('Como o time te chama', 'What the team calls you')}</span>
+    </>
+  )
+  if (editing)
+    return (
+      <div className="lv-set__row">
+        {body}
+        <input
+          className="lv-set__input"
+          autoFocus
+          aria-label={L('Como o time te chama', 'What the team calls you')}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={keep}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') keep()
+            if (e.key === 'Escape') (setText(name), setEditing(false))
+          }}
+        />
+      </div>
+    )
+  return (
+    <button className="lv-set__row" onClick={() => (setText(name), setEditing(true))}>
+      {body}
+      <span className="lv-set__value">{name}</span>
+      <Icon name="chevron" size={13} />
+    </button>
   )
 }
 
@@ -67,24 +112,20 @@ export function LeveSettings(): ReactNode {
     <div className="lv-page lv-narrow lv-settings">
       <PageHead title={L('Ajustes', 'Settings')} />
       <Group title={L('Você', 'You')}>
-        {owner && (
-          <div className="lv-set__row">
-            <span className="lv-set__icon" style={{ background: 'var(--c-graphite)' }}>
-              <Icon name="user" size={15} />
-            </span>
-            <label className="lv-set__text" htmlFor="lv-name">
-              {L('Como o time te chama', 'What the team calls you')}
-            </label>
-            <input id="lv-name" className="lv-set__input" value={settings.workspaceName} onChange={(e) => updateSettings({ workspaceName: e.target.value })} />
-          </div>
-        )}
-        <div className="lv-set__row">
-          <span className="lv-set__icon" style={{ background: 'var(--c-indigo)' }}>
-            <Icon name="globe" size={15} />
+        {owner && <NameRow />}
+        <label className="lv-set__row lv-set__row--pick">
+          <span className="lv-set__icon" style={{ background: '#5a7bd8' }}>
+            <Icon name="globe" size={16} />
           </span>
           <span className="lv-set__text">{L('Idioma', 'Language')}</span>
-          <LanguagePicker />
-        </div>
+          <span className="lv-set__value">{settings.language === 'en' ? 'English' : 'Português'}</span>
+          <Icon name="chevron" size={13} />
+          {/* the system's own menu, over the value: a tap opens it, as an iPhone list does */}
+          <select className="lv-set__native" aria-label={L('Idioma', 'Language')} value={settings.language ?? 'pt'} onChange={(e) => updateSettings({ language: e.target.value as 'pt' | 'en' })}>
+            <option value="pt">Português</option>
+            <option value="en">English</option>
+          </select>
+        </label>
       </Group>
 
       <Group title={L('Serviços ligados', 'Connected services')} note={L('O Google é ligado pela Composio, um serviço parceiro. O que o time lê e envia passa por ela.', 'Google is connected through Composio, a partner service. What the team reads and sends goes through it.')}>
@@ -97,8 +138,8 @@ export function LeveSettings(): ReactNode {
 
       <Group title={L('Aparência', 'Appearance')}>
         <div className="lv-set__row">
-          <span className="lv-set__icon" style={{ background: 'var(--c-amber)' }}>
-            <Icon name="sun" size={15} />
+          <span className="lv-set__icon" style={{ background: '#f0a020' }}>
+            <Icon name="sun" size={16} />
           </span>
           <span className="lv-set__text">{L('Tema', 'Theme')}</span>
           <div className="segmented" role="radiogroup" aria-label={L('Tema', 'Theme')}>
@@ -112,7 +153,7 @@ export function LeveSettings(): ReactNode {
       </Group>
 
       <Group title={L('Segurança', 'Security')}>
-        <Row icon="key" color="var(--c-graphite)" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
+        <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
       </Group>
 
       {admin && (
@@ -120,13 +161,13 @@ export function LeveSettings(): ReactNode {
           {used.length ? (
             used.map((u) => (
               <button key={u.label} className="lv-set__row lv-set__row--use" onClick={() => navigate({ kind: 'usage' })}>
-                <span className="lv-set__icon" style={{ background: 'var(--c-teal)' }}>
-                  <Icon name="gauge" size={15} />
+                <span className="lv-set__icon" style={{ background: '#0f8a86' }}>
+                  <Icon name="chart" size={16} />
                 </span>
                 <span className="lv-set__text">
                   <span className="lv-set__use-head">
                     <span>{u.label}</span>
-                    <span className="lv-muted">{L(`${u.pct}% usado`, `${u.pct}% used`)}</span>
+                    <span className="lv-muted">{u.pct}%</span>
                   </span>
                   <span className="lv-use" aria-hidden>
                     <span style={{ width: `${u.pct}%` }} />
@@ -135,7 +176,7 @@ export function LeveSettings(): ReactNode {
               </button>
             ))
           ) : (
-            <Row icon="gauge" color="var(--c-teal)" title={L('Uso deste mês', 'This month’s usage')} sub={L('O quanto o time usou da sua assinatura de IA', 'How much of your AI subscription the team used')} onClick={() => navigate({ kind: 'usage' })} />
+            <Row icon="chart" color="#0f8a86" title={L('Uso deste mês', 'This month’s usage')} sub={L('O quanto o time usou da sua assinatura de IA', 'How much of your AI subscription the team used')} onClick={() => navigate({ kind: 'usage' })} />
           )}
         </Group>
       )}

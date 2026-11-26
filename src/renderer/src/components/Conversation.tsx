@@ -100,6 +100,7 @@ import { canEditChannel,
 } from '../store'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
+import { LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
@@ -523,6 +524,8 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   )
 }
 
+// Steps worth a card in Leve: what someone at work did, not the Tuca reading the request.
+const shownSteps = (run: Message['run']): boolean => !!run?.steps.some((st) => st.kind !== 'steer')
 const AGENT_PLUGINS = [remarkGfm, remarkMentions, remarkLocalPaths]
 const PLAIN_PLUGINS = [remarkGfm, remarkMentions]
 
@@ -546,6 +549,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
   const attached = useStore((s) => (message.author.kind === 'person' ? attachedTo(s, message.id) : NO_ATTACHED))
   // The browser shows live on the agent's latest message that used it while there is something to watch (store.ts).
   const liveBrowser = useStore((s) => !!agent && liveBrowserOn(s, message))
+  const leve = useStore(isLeve) // Leve draws the same message its own way (leve/Message.tsx)
   // Streamed words wake only this row; while they come, the Markdown is drawn a few times a second,
   // whole again once the reply ends.
   const said = useLiveText(message, message.run?.status === 'working' ? STREAM_MS : 0)
@@ -577,6 +581,87 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
   }
 
   if (message.author.kind === 'routine') return <RoutineMessage message={message} replies={replies} />
+
+  if (leve) {
+    // What came back from handed work: the Tuca brings it in his own words; the card above says who did what.
+    const back = message.run?.delegation
+    if (message.author.kind === 'agent' && back && back.to === message.author.id && message.conversationId !== back.conversationId) return null
+    const words = text ? (
+      <div className="md lvm__text">
+        {agent && message.run?.status !== 'working' ? (
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+        ) : (
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+        )}
+      </div>
+    ) : null
+    if (message.author.kind === 'person' && !other) {
+      // "Alguém novo" asks with a lead-in the Tuca reads; the bubble shows only what the person wrote.
+      const own = text.replace(/^(Quero alguém novo no time|I want someone new on the team): /, '')
+      return (
+        <div className="lvm lvm--me" data-id={message.id}>
+          {own && (
+            <div className="lvm__bubble">
+              <div className="md lvm__text">
+                <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toUpperCase() + own.slice(1))}</MessageMarkdown>
+              </div>
+            </div>
+          )}
+          {attached.length > 0 && (
+            <div className="artifacts artifacts--mine">
+              {attached.map((a) => (
+                <ArtifactCard key={a.id} id={a.id} />
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+    const run = message.run
+    const working = run?.status === 'working'
+    return (
+      <div className={`lvm ${grouped ? 'lvm--grouped' : ''}`} data-id={message.id}>
+        <span className="lvm__face">{!grouped && (agent ? <AgentAvatar agent={agent} size={32} still /> : <MeAvatar initials={other ? initials(other) : 'A'} size={32} />)}</span>
+        <div className="lvm__body">
+          {other && !grouped && <span className="lvm__who">{other}</span>}
+          {working && !handedTo.length && (agent?.kind === 'tuca' || !shownSteps(run) ? !text && <LeveThinking /> : <LeveWork message={message} agent={agent} own />)}
+          {words}
+          {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
+          {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? <ReplacedStepsCard message={message} /> : <AnswersSummary message={message} />)}
+          {approval && <LeveApproval approval={approval} agent={agent} />}
+          {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
+          {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
+          {run && <LeveArranged message={message} />}
+          {run?.artifactIds && (
+            <div className="artifacts">
+              {run.artifactIds.map((aid) => (
+                <ArtifactCard key={aid} id={aid} />
+              ))}
+            </div>
+          )}
+          {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
+          {agent && run?.browser && <BrowserCard agentId={agent.id} big={liveBrowser} />}
+          {run?.status === 'stopped' && <p className="lvm__note">{L('Você parou aqui.', 'You stopped it here.')}</p>}
+          {run?.status === 'interrupted' && <p className="lvm__note">{L('Parou no meio: o app fechou.', 'It stopped halfway: the app closed.')}</p>}
+          {run?.error && <p className="lvm__note lvm__note--bad">{run.error}</p>}
+          {(resumable || retryable) && (
+            <div className="lvm__again">
+              {resumable && (
+                <button className="lv-btn" onClick={() => continueRun(message.id)}>
+                  {L('Continuar', 'Continue')}
+                </button>
+              )}
+              {retryable && (
+                <button className="lv-btn" onClick={() => retryRun(message.id)}>
+                  {L('Tentar de novo', 'Try again')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   // What came back from handed work, where it was asked: a line, not a voice. Whoever did it speaks in
   // its own channel; here only whoever I asked does.
@@ -2859,7 +2944,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           onThread={(rootId) => openThread(rootId)}
         />
       )}
-      {waiting.length > 0 && (
+      {waiting.length > 0 && !plain && (
         <div className="approval-reminder">
           <Icon name="shield" size={13} />
           <span>{waiting.length === 1 ? L('1 aprovação espera a sua decisão', '1 approval needs your decision') : L(`${waiting.length} aprovações esperam a sua decisão`, `${waiting.length} approvals need your decision`)}</span>
