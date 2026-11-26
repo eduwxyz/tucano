@@ -234,7 +234,7 @@ function Week(): ReactNode {
             return (
               <button
                 key={b.key}
-                className={`lv-block ${b.past ? 'is-past' : ''} ${off ? 'is-off' : ''} ${open === b.key ? 'is-open' : ''}`}
+                className={`lv-block ${b.lanes > 1 ? 'is-split' : ''} ${b.past ? 'is-past' : ''} ${off ? 'is-off' : ''} ${open === b.key ? 'is-open' : ''}`}
                 style={{ top: top(b.at) + 2, '--d': b.day, '--i': b.lane, '--n': b.lanes, '--c': agent ? agentHex(agent) : 'var(--lv-ink-3)' } as CSSProperties}
                 aria-label={`${b.routine.name}, ${agent?.name ?? ''}, ${clock(b.at)}${off ? `, ${L('pausada', 'paused')}` : b.past ? `, ${L('já feita', 'done')}` : ''}`}
                 onClick={() => setOpen(open === b.key ? null : b.key)}

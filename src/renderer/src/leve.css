@@ -1167,6 +1167,9 @@
   margin-left: auto;
   font-weight: 700;
 }
+.lv-block.is-split .lv-block__top b {
+  display: none;
+}
 .lv-block__name {
   font-size: 12.5px;
   font-weight: 600;
