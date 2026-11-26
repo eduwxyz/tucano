@@ -115,6 +115,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Team (several people in one Tucano)',
     summary: 'Using the same Tucano with other people: inviting, roles, what belongs to whom, For you, calling a person, who covers for me, routines, Activity, removing someone and the first invite.'
   },
+  leve: {
+    title: 'Leve mode',
+    summary: 'The simple way to see Tucano, without channels, models or tools: what changes, where each thing is and how to go back to Completo.'
+  },
   tuca: {
     title: 'The Tuca',
     summary: 'What the Tuca does with a request, when he asks leave to do it himself, and the conversations with him.'
