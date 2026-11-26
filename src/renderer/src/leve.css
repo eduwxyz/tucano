@@ -3303,3 +3303,119 @@ button.lv-grow-row:hover {
   color: var(--lv-link);
   font-weight: 500;
 }
+/* O que foi feito: a day's title right over its rows, 22px between days */
+.lv-sec.lv-day {
+  gap: 4px;
+}
+.lv-sec.lv-day + .lv-sec.lv-day {
+  margin-top: -4px;
+}
+
+/* ---------- a page of what the team knows (prototype sabe-2) ---------- */
+.lv-page.lv-wiki {
+  max-width: 824px;
+  gap: 26px;
+}
+.lv-wiki__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -14px;
+}
+.lv-wiki__top .lv-back {
+  margin: 0 0 0 -8px;
+}
+.lv-wiki__head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.lv-wiki__tile {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 14px;
+  background: rgba(200, 78, 18, 0.12);
+  color: var(--lv-link);
+  display: grid;
+  place-items: center;
+}
+.lv-wiki__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.lv-wiki__by {
+  margin: 2px 0 0;
+  color: var(--lv-ink-3);
+  font-size: 14px;
+}
+.lv-wiki__sec {
+  display: flex;
+  flex-direction: column;
+}
+.lv-wiki__sec h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lv-wiki__row {
+  display: flex;
+  gap: 16px;
+  padding: 11px 0;
+  box-shadow: inset 0 1px 0 rgba(120, 120, 128, 0.16);
+}
+.lv-wiki__row > span:first-child {
+  width: 130px;
+  flex: none;
+  color: var(--lv-ink-3);
+  font-size: 14px;
+  padding-top: 1px;
+}
+.lv-wiki__row > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.lv-wiki__row p {
+  margin: 0;
+}
+.lv-wiki__text {
+  padding: 4px 0;
+  line-height: 1.55;
+}
+.lv-wiki__text > :first-child {
+  margin-top: 0;
+}
+
+/* a Completo page shown inside Leve (a folder, the logins, the services store): Leve's buttons and fields */
+.lv :is(.lv-inside, .lv-frame__body) .btn {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+  font-family: var(--lv-font);
+  font-weight: 500;
+  box-shadow: none;
+}
+.lv :is(.lv-inside, .lv-frame__body) .btn--primary {
+  background: var(--lv-go);
+  color: #fff;
+  font-weight: 600;
+}
+.lv :is(.lv-inside, .lv-frame__body) .btn--sm {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+}
+.lv :is(.lv-inside, .lv-frame__body) :is(.card, .catalog__card) {
+  border-color: transparent;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+}

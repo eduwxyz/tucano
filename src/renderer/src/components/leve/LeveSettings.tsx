@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { windowNow } from '../../../../shared/quota-window'
-import { amAdmin, amOwner, navigate, setViewMode, updateSettings, useStore } from '../../store'
+import { amAdmin, amOwner, navigate, setViewMode, updateSettings, useStore, vaultLogins } from '../../store'
 import { Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
@@ -94,6 +94,11 @@ export function LeveSettings(): ReactNode {
   const owner = useStore(amOwner)
   const admin = useStore(amAdmin)
   const [ask, setAsk] = useState(false)
+  // How many site logins are kept, for the row's count (the Cofre lists names, never passwords).
+  const [logins, setLogins] = useState(0)
+  useEffect(() => {
+    void vaultLogins().then((l) => setLogins(l.length), () => {})
+  }, [])
   useEffect(() => {
     if (!ask) return
     const esc = (e: KeyboardEvent): void => {
@@ -153,7 +158,7 @@ export function LeveSettings(): ReactNode {
       </Group>
 
       <Group title={L('Segurança', 'Security')}>
-        <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
+        <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} right={logins ? <span className="lv-set__value">{logins}</span> : undefined} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
       </Group>
 
       {admin && (

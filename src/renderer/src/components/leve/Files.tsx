@@ -16,11 +16,14 @@ import { Icon } from '../ui'
 import { Face } from './Home'
 import { ago } from './leve-data'
 import { useNow } from './hooks'
+import { LeveWikiPage } from './WikiPage'
 import { PageHead, Tabs } from './Leve'
 
 export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }): ReactNode {
   const view = useStore((s) => s.view)
   const inside = (view?.kind === 'documents' && (view.folder || view.doc || view.q)) || view?.kind === 'wiki'
+  // A page of the wiki reads as Leve's page; a new one (no title yet) opens the wiki's editor.
+  if (view?.kind === 'wiki' && view.title) return <LeveWikiPage key={view.title} title={view.title} />
   return (
     <div className={`lv-page lv-mid ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
       <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />

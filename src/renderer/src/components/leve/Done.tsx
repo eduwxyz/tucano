@@ -106,7 +106,7 @@ function History({ agent }: { agent?: string }): ReactNode {
         <p className="lv-calm">{loading ? L('Lendo o histórico…', 'Reading the history…') : L('Nada feito nas últimas semanas.', 'Nothing done in the last few weeks.')}</p>
       ) : (
         days.map(([day, items]) => (
-          <section key={day} className="lv-sec">
+          <section key={day} className="lv-sec lv-day">
             <h2 className="lv-h3">{dayTitle(day, now)}</h2>
             <div className="lv-list">
               {items.map((d) => (
