@@ -66,6 +66,8 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
   const members = useStore((s) => s.agents.filter((a) => conv?.members.includes(a.id) && (isTeam(a) || a.kind === 'tuca')))
   const lead = members.find((a) => a.kind !== 'tuca') ?? tuca
   useEffect(() => markRead(id), [id, messages.length])
+  // The Tuca's hello opens every new request; once something was asked, it's only in the way.
+  const shown = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
@@ -83,10 +85,10 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
         </div>
       </header>
       <div className="lv-chat__body">
-        <MessageList messages={messages} conversationId={id} focus={focus} />
+        <MessageList messages={shown} conversationId={id} focus={focus} />
       </div>
       <div className="lv-chat__compose">
-        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} />
+        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} plain />
       </div>
     </div>
   )
@@ -170,12 +172,12 @@ export function NewColleague(): ReactNode {
             </div>
           </div>
         ) : (
-          id && <MessageList messages={messages} conversationId={id} />
+          id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} />
         )}
       </div>
       {id && asked && (
         <div className="lv-chat__compose">
-          <Composer conversationId={id} members={tuca ? [tuca] : []} placeholder={L('Ex.: e me avisa também no domingo', 'E.g. and tell me on Sundays too')} />
+          <Composer conversationId={id} members={tuca ? [tuca] : []} placeholder={L('Ex.: e me avisa também no domingo', 'E.g. and tell me on Sundays too')} plain />
         </div>
       )}
     </div>

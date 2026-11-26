@@ -65,9 +65,14 @@
   font: inherit;
   color: inherit;
 }
-.lv :focus-visible {
+/* The keyboard's ring on what you click. A text field shows its focus on its own border (or its
+   box's, for a field inside one), never as a second outline floating around it. */
+.lv :is(button, a, summary, [role='button'], [role='switch'], [role='radio'], [role='tab'], [tabindex]):focus-visible {
   outline: 2px solid var(--lv-go);
   outline-offset: 2px;
+}
+.lv :is(input, textarea, select):focus-visible {
+  outline: none;
 }
 .lv .grow {
   flex: 1;
@@ -2124,4 +2129,86 @@ button.lv-grow-row:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+/* ---------- the conversation's field, as on Início: one line, the send button at its end ---------- */
+.lv .composer--plain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 7px 7px 7px 4px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-card);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px -12px rgba(0, 0, 0, 0.14);
+}
+:root[data-theme='dark'] .lv .composer--plain {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px -12px rgba(0, 0, 0, 0.5);
+}
+.lv .composer--plain:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lv-go) 55%, transparent), 0 10px 28px -12px rgba(0, 0, 0, 0.14);
+}
+.lv .composer--plain > :not(.composer__field, .composer__bar) {
+  flex-basis: 100%;
+}
+.lv .composer--plain .composer__field {
+  flex: 1;
+  min-width: 0;
+}
+.lv .composer--plain textarea {
+  padding: 9px 8px 9px 12px;
+  font-family: var(--lv-font);
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: normal;
+  color: var(--lv-ink);
+}
+.lv .composer--plain textarea::placeholder {
+  color: var(--lv-ink-3);
+}
+.lv .composer--plain .composer__bar {
+  padding: 0;
+  gap: 2px;
+}
+.lv .composer--plain .composer__hint {
+  display: none;
+}
+.lv .composer--plain .composer__bar > button:not(.composer__send) {
+  color: var(--lv-ink-3);
+}
+.lv .composer--plain .composer__send {
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lv-go);
+  color: #fff;
+  box-shadow: none;
+}
+.lv .composer--plain .composer__send:disabled {
+  opacity: 0.35;
+}
+/* who said it is the face beside it; the time is noise in a request */
+.lv-chat .msg__time {
+  display: none;
+}
+
+/* ---------- serviços ---------- */
+.lv-svc__logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.lv-svc__logo .catalog__logo {
+  border-radius: 8px;
+}
+.lv-svc__logo--big {
+  margin: 0 auto 4px;
+}
+.lv-svc__logo--big .catalog__logo {
+  border-radius: 13px;
+}
+.lv-svc__go {
+  font-weight: 600;
 }

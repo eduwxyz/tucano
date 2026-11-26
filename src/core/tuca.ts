@@ -165,14 +165,45 @@ export function tucaUpToDate(tuca: Agent): Agent | undefined {
 }
 export const tucaRole = (): string => L('Recebe seus pedidos e cuida do time', 'Takes your requests and looks after the team')
 
-// What the Tuca sees besides the team: the guide's pages and the screens he can link to.
-export function helperSection(): string {
-  const screens = Object.entries(SCREENS).map(([slug, s]) => `- [${L('Abrir', 'Open')} ${s.label()}](#abrir/${slug})`)
+// What the Tuca sees besides the team: the guide's pages and the screens he can link to. Someone on
+// Leve (settings.viewMode) has fewer screens and none of the technical words: he's told which ones,
+// and that Google and Microsoft connect from one button there.
+export function helperSection(leve = false): string {
+  const screens = leve
+    ? [
+        `- [${L('Abrir Serviços ligados', 'Open Connected services')}](#abrir/connectors)`,
+        `- [${L('Abrir Ajustes', 'Open Settings')}](#abrir/settings)`,
+        `- [${L('Abrir O que foi feito', 'Open What got done')}](#abrir/report)`,
+        `- [${L('Abrir Rotinas', 'Open Routines')}](#abrir/routines)`,
+        `- [${L('Abrir O que o time sabe', 'Open What the team knows')}](#abrir/memory)`
+      ]
+    : Object.entries(SCREENS).map(([slug, s]) => `- [${L('Abrir', 'Open')} ${s.label()}](#abrir/${slug})`)
   return [
     `${L('## O guia do Tucano (leia com ler_guia)', "## Tucano's guide (read with ler_guia)")}\n${guideIndex()}`,
+    leve && leveSection(),
     `${L('## Telas que dá pra abrir (com um link assim na resposta)', '## Screens you can open (with a link like this in the reply)')}\n${screens.join('\n')}\n- [${L('Abrir o perfil de alguém', "Open someone's profile")}](#abrir/agent/<handle>)`
-  ].join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
+
+const leveSection = (): string =>
+  L(
+    [
+      '## A pessoa vê o Tucano no modo Leve',
+      'Ela vê: Início, Pedidos ao Tuca, O que foi feito (com a aba Rotinas), Meus arquivos (com a aba O que o time sabe), a ficha de cada um do time, Alguém novo e Ajustes. Conectores, Configurações, canais, modelos, ferramentas e skills não existem pra ela.',
+      '- Use só esses nomes. Nada de nome de ferramenta, de servidor ou de passo de configuração (Google Cloud, app próprio, chave, token, MCP), nem quando o guia fala deles: isso é do modo Completo.',
+      '- Pra o time ler e-mail, agenda e documentos: em [Abrir Serviços ligados](#abrir/connectors), **Ligar** no Google (Gmail, Agenda e Documentos, pela Composio, um serviço parceiro) ou na Microsoft (Outlook e Hotmail). É um botão e o login da conta. Diga só isso, em uma ou duas frases, e o que você faz depois que estiver ligado.',
+      '- Os cards dela não têm "Editar antes": pra mudar uma proposta, ela responde na conversa.'
+    ].join('\n'),
+    [
+      '## The person sees Tucano in Leve mode',
+      'They see: Home, Requests to Tuca, What got done (with the Routines tab), My files (with the What the team knows tab), each team member\'s card, Someone new and Settings. Connectors, the technical settings, channels, models, tools and skills don\'t exist for them.',
+      '- Use only those names. No tool names, servers or setup steps (Google Cloud, an app of their own, a key, a token, MCP), not even when the guide mentions them: that is Completo mode.',
+      '- For the team to read email, calendar and documents: in [Open Connected services](#abrir/connectors), **Connect** on Google (Gmail, Calendar and Docs, through Composio, a partner service) or on Microsoft (Outlook and Hotmail). It is one button and signing in to the account. Say only that, in one or two sentences, and what you will do once it is connected.',
+      '- Their cards have no "Edit first": to change a proposal, they reply in the conversation.'
+    ].join('\n')
+  )
 
 export const PROPOR_AGENTE: ToolDef = {
   name: 'propor_agente',

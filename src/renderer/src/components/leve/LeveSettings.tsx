@@ -9,6 +9,7 @@ import { LanguagePicker, Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
 import { startWithTuca } from './Home'
+import { ServiceRows } from './Services'
 
 function Row({ icon, color, title, sub, right, onClick }: { icon: IconName; color: string; title: string; sub?: string; right?: ReactNode; onClick?: () => void }): ReactNode {
   const body = (
@@ -45,7 +46,6 @@ function Group({ title, note, children }: { title: string; note?: string; childr
 
 export function LeveSettings(): ReactNode {
   const settings = useStore((s) => s.settings)
-  const connectors = useStore((s) => s.connectors)
   const owner = useStore(amOwner)
   const admin = useStore(amAdmin)
   const [ask, setAsk] = useState(false)
@@ -57,7 +57,6 @@ export function LeveSettings(): ReactNode {
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [ask])
-  const on = connectors.filter((c) => c.status === 'connected')
   // How much of the person's AI subscription is used this week, as the subscription itself reports it.
   const used = [
     ...(settings.quota?.sevenDay ? [{ label: L('Assinatura do Claude, esta semana', 'Claude subscription, this week'), w: settings.quota.sevenDay }] : []),
@@ -88,22 +87,8 @@ export function LeveSettings(): ReactNode {
         </div>
       </Group>
 
-      <Group title={L('Serviços ligados', 'Connected services')} note={on.length ? L('O que o time lê e faz nesses serviços passa pelo seu ok, como sempre.', 'What the team reads and does in these services goes through your ok, as always.') : undefined}>
-        {on.length === 0 && <Row icon="plug" color="var(--c-graphite)" title={L('Nenhum serviço ligado', 'No service connected')} sub={L('E-mail, agenda, documentos…', 'E-mail, calendar, documents…')} />}
-        {on.map((c) => (
-          <Row
-            key={c.id}
-            icon="plug"
-            color="var(--c-teal)"
-            title={c.name}
-            right={
-              <span className="lv-on">
-                <span className="lv-on__dot" /> {L('ligado', 'connected')}
-              </span>
-            }
-          />
-        ))}
-        {admin && <Row icon="plus" color="var(--accent)" title={L('Ligar um serviço', 'Connect a service')} onClick={() => navigate({ kind: 'connectors' })} />}
+      <Group title={L('Serviços ligados', 'Connected services')} note={L('O Google é ligado pela Composio, um serviço parceiro. O que o time lê e envia passa por ela.', 'Google is connected through Composio, a partner service. What the team reads and sends goes through it.')}>
+        <ServiceRows others="count" />
       </Group>
 
       <Group title={L('Avisos', 'Notifications')}>

@@ -13,7 +13,7 @@ import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { VaultPage } from '../Vault'
 import { UsagePage } from '../Usage'
-import { ConnectorsPage } from '../Pages'
+import { Services } from './Services'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
 import { Done } from './Done'
@@ -87,11 +87,7 @@ function LevePage({ view }: { view: View }): ReactNode {
         </Frame>
       )
     case 'connectors':
-      return (
-        <Frame title={L('Serviços', 'Services')}>
-          <ConnectorsPage />
-        </Frame>
-      )
+      return <Services />
     default:
       return <Home />
   }
