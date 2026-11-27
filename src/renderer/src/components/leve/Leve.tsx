@@ -11,9 +11,9 @@ import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
-import { VaultPage } from '../Vault'
 import { UsagePage } from '../Usage'
 import { Services } from './Services'
+import { LeveLogins } from './Logins'
 import { RoutinePage } from './Routine'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
@@ -46,7 +46,7 @@ export function LeveApp(): ReactNode {
 }
 
 // Each screen of the app, as Leve shows it. Completo's screens that Leve has no face for land
-// on Início; a few (logins, usage, connectors) open inside Leve's frame as they are.
+// on Início; a few (usage, connectors) open inside Leve's frame as they are.
 function LevePage({ view }: { view: View }): ReactNode {
   switch (view.kind) {
     case 'pedidos':
@@ -79,11 +79,7 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'settings':
       return <LeveSettings />
     case 'vault':
-      return (
-        <Frame title={L('Logins guardados', 'Saved logins')}>
-          <VaultPage tab="logins" loginsOnly />
-        </Frame>
-      )
+      return <LeveLogins />
     case 'usage':
       return (
         <Frame title={L('Uso', 'Usage')}>
