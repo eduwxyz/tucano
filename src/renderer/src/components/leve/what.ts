@@ -3,6 +3,7 @@
 import { lang } from '../../../../shared/lang'
 import type { Approval } from '../../../../shared/types'
 import { approvalWhat } from '../Pages'
+import { innerActions, isRunner } from '../../../../shared/composio'
 import { plainTool } from './leve-data'
 
 // What signing in through Composio links, by the app's name: "Ligar o Gmail".
@@ -30,8 +31,15 @@ function accessWords(a: Approval): string | undefined {
   return a.args['nivel'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
 }
 
+// What a Composio runner runs, by its first action's words: "Enviar o e-mail", not "Composio multi execute tool".
+function runnerWords(a: Approval): string | undefined {
+  if (!isRunner(a.tool)) return undefined
+  const first = innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool')
+  return first && first.kind === 'tool' ? plainTool(first.slug, lang()) : undefined
+}
+
 export function leveWhat(a: Approval): string {
-  const link = linkWords(a) ?? accessWords(a)
+  const link = linkWords(a) ?? accessWords(a) ?? runnerWords(a)
   if (link) return link
   const said = approvalWhat(a)
   const tool = a.tool.replace(/^mcp__[^_]+__/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase()
@@ -42,6 +50,8 @@ export function leveWhat(a: Approval): string {
 export function verbOf(a: Approval): string | undefined {
   if (linkWords(a)) return lang() === 'pt' ? 'ligar' : 'connect'
   if (accessWords(a)) return lang() === 'pt' ? 'usar' : 'use'
+  const run = runnerWords(a)
+  if (run) return run.split(' ')[0]!.toLowerCase()
   const said = leveWhat(a)
   const verb = plainTool(a.tool, lang())?.split(' ')[0]
   return verb && said.startsWith(verb) ? verb.toLowerCase() : undefined

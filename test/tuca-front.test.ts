@@ -210,6 +210,20 @@ describe('a request through the Tuca', () => {
     expect(by(tuca.id, 'tuca-dm').at(-1)!.run?.status).toBe('done')
   })
 
+  it('what he delivered stays in his sight: the next message there reads it, nothing goes into a thread', async () => {
+    db.saveAgent(agent('duda', { role: 'Atendimento' }))
+    const r = runner()
+    await r.send('tuca-dm', 'delegue a @duda: responda as avaliações do iFood')
+    await r.idle()
+    await until(() => by(tuca.id, 'tuca-dm').some((m) => m.run?.status === 'done' && m.text.trim().length > 0 && !m.run?.replyTo))
+    await r.idle()
+    expect(by(tuca.id, 'tuca-dm').every((m) => !m.threadId)).toBe(true)
+    await r.send('tuca-dm', 'manda um oi')
+    await r.idle()
+    const next = turns.filter((t) => t.system.includes('Você é Tuca')).at(-1)!
+    expect(`${next.system}\n${next.prompt}`).toContain('Pronto: o time terminou o que pedi.')
+  })
+
   it('going on with a request in the reply that made it is still one request: one line under the message, and he is told to stop', async () => {
     db.saveAgent(agent('nina', { role: 'Conteúdo' }))
     const r = runner(true)

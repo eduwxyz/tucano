@@ -151,6 +151,7 @@ describe('plainTool', () => {
     expect(plainTool('delete_task', 'pt')).toBe('Apagar a tarefa')
     expect(plainTool('mcp__gmail__sendEmail', 'pt')).toBe('Enviar o e-mail')
     expect(plainTool('GMAIL_CREATE_EMAIL_DRAFT', 'pt')).toBe('Criar o rascunho')
+    expect(plainTool('GMAIL_SEND_EMAIL', 'pt')).toBe('Enviar o e-mail')
     expect(plainTool('task_delete', 'pt')).toBe('Apagar a tarefa')
     expect(plainTool('create_order', 'pt')).toBe('Criar o pedido')
     expect(plainTool('frobnicate', 'pt')).toBeUndefined()

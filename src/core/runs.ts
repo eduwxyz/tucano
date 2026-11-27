@@ -4506,8 +4506,12 @@ ${note}`,
 
   // Where what a reply hands on comes back: its own thread; out of one, the thread of the person's message
   // it answers, so the answer lands under what the person asked and not as one more line of the conversation.
+  // In a conversation with the Tuca there is no thread to open: each conversation is one request already,
+  // and an answer kept in a thread would be out of his sight the next time the person writes there.
   private originThread(reply: Pick<Message, 'threadId' | 'conversationId' | 'run'>): string | undefined {
     if (reply.threadId) return reply.threadId
+    const conv = this.deps.db.conversation(reply.conversationId)
+    if (conv?.kind === 'dm' && this.deps.db.agent(conv.name)?.kind === 'tuca') return undefined
     const asked = reply.run?.replyTo ? this.deps.db.message(reply.run.replyTo) : undefined
     return asked && asked.conversationId === reply.conversationId && !asked.threadId && asked.author.kind === 'person' ? asked.id : undefined
   }
