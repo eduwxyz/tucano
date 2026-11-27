@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { windowNow } from '../../../../shared/quota-window'
 import { amAdmin, loadExecutions, teamMode, useStore } from '../../store'
-import { DAY, doneOf, firstLine, needsOf, type Done, type Need } from './leve-data'
+import { DAY, doneOf, firstLine, needsOf, type AiLimit, type Done, type Need, type ServiceTrouble } from './leve-data'
+import { isLeveService, serviceName } from './Services'
 
 // The clock, a minute at a time: "há 5 min" and the day line move on their own.
 export function useNow(every = 60_000): number {
@@ -22,8 +24,26 @@ export function useNeeds(): Need[] {
   const admin = useStore(amAdmin)
   const skills = useStore((s) => s.skills)
   const now = useNow()
+  // Google or Microsoft asking to sign in again: an admin's to fix, and only they can. One that isn't answering
+  // isn't the person's to fix (the team tries again by itself), so it doesn't come here.
+  const servicesKey = useStore((s) =>
+    amAdmin(s) ? JSON.stringify(s.connectors.flatMap((c): ServiceTrouble[] => (c.status === 'needs_auth' && isLeveService(c) ? [{ id: c.id, name: serviceName(c), status: 'needs_auth' }] : []))) : '[]'
+  )
+  // The AI subscription at its limit (the week's or the five hours'): nobody on the team answers until it starts over.
+  const aiKey = useStore((s) => {
+    const full = (w: { utilization: number; resetsAt: number } | undefined): w is { utilization: number; resetsAt: number } => !!w && windowNow(w).used >= 0.98
+    const out: AiLimit[] = []
+    const claude = [s.settings.quota?.sevenDay, s.settings.quota?.fiveHour].filter(full).sort((a, b) => b.resetsAt - a.resetsAt)[0]
+    if (claude) out.push({ who: 'Claude', resetsAt: claude.resetsAt })
+    const codex = (s.settings.codexQuota?.windows ?? []).filter(full).sort((a, b) => b.resetsAt - a.resetsAt)[0]
+    if (codex) out.push({ who: 'ChatGPT', resetsAt: codex.resetsAt })
+    return JSON.stringify(out)
+  })
   // Keeping a skill is an admin's: a member doesn't get the card.
-  return useMemo(() => needsOf({ approvals, messages, memories, you, team, inbox, now, skills: admin ? skills : [] }), [approvals, messages, memories, you, team, inbox, now, skills, admin])
+  return useMemo(
+    () => needsOf({ approvals, messages, memories, you, team, inbox, now, skills: admin ? skills : [], services: JSON.parse(servicesKey) as ServiceTrouble[], ai: JSON.parse(aiKey) as AiLimit[] }),
+    [approvals, messages, memories, you, team, inbox, now, skills, admin, servicesKey, aiKey]
+  )
 }
 
 // What the team finished since `days` ago. The messages the app holds cover the recent work; an

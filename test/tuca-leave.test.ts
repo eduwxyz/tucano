@@ -22,6 +22,7 @@ import { tucaAgent } from '../src/core/tuca'
 import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, withLeaves } from '../src/core/tuca-leave'
 
 const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth', status: 'connected', tools: [] }
+const composio: Connector = { id: 'c-cmp', name: 'Composio', kind: 'remote', url: 'https://connect.composio.dev/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const ask: LeaveAsk = { kind: 'pesquisa de preços', what: 'Pesquisar o preço dos concorrentes.', web: true }
 const leave = (extra: Partial<TucaLeave> = {}): TucaLeave => ({ id: 'l1', person: 'p1', kind: 'pesquisa de preços', what: 'Pesquisar.', web: true, uses: 1, at: 1, ...extra })
 
@@ -265,7 +266,7 @@ describe('the leave, in his conversations', () => {
     events = []
     called = []
     slow = 0
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
     // One whose web and computer were turned off: what he has without asking is only reading, so the card
     // is what these go through (a Tuca as he is born: 'what he has from birth' below).
     tuca = { ...tucaAgent('sonnet', []), web: false, computer: false }
@@ -277,6 +278,8 @@ describe('the leave, in his conversations', () => {
       { name: 'list_issues', description: 'Lists issues', inputSchema: { type: 'object', properties: {} }, cls: 'read' },
       { name: 'create_issue', description: 'Creates an issue', inputSchema: { type: 'object', properties: {} }, cls: 'write' }
     ])
+    db.saveConnector(composio)
+    db.syncTools(composio.id, [{ name: 'COMPOSIO_MANAGE_CONNECTIONS', description: 'Links an account', inputSchema: { type: 'object', properties: {} }, cls: 'sensitive' }])
     gateway = new Gateway()
     await gateway.start()
     const fake = fakeEngine('claude', { delayMs: 1 })
@@ -306,7 +309,7 @@ describe('the leave, in his conversations', () => {
       }
     }
     const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
-    r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
+    r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear, composio], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
     return () => gateway.stop()
   })
 
@@ -333,6 +336,19 @@ describe('the leave, in his conversations', () => {
     await r.send('c1', 'faça você (triagem, +Linear!): Criar as issues.')
     await r.idle()
     expect(asked('c1').run!.leave).toMatchObject({ grants: { 'c-lin': 'read_write' } })
+  })
+
+  it('signing in to a service he reads anyway runs once the person approves it', async () => {
+    await r.send('c1', 'oi')
+    await r.idle()
+    await r.send('c1', 'chame COMPOSIO_MANAGE_CONNECTIONS')
+    await r.idle()
+    const ap = db.approvals().find((a) => a.tool === 'COMPOSIO_MANAGE_CONNECTIONS')!
+    expect(ap.state).toBe('pending')
+    await r.decide(ap.id, 'approved')
+    await r.idle()
+    expect(db.approvals().find((a) => a.id === ap.id)!.outcome).toBeTruthy()
+    expect(db.approvals().find((a) => a.id === ap.id)!.outcome).not.toMatch(/Não executou/) // his reading is his for the call too
   })
 
   it('asks on a card, and with "Pode fazer" works with the web in that conversation only', async () => {

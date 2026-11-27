@@ -27,6 +27,14 @@ const kindOf = (c: Connector): Kind | undefined => {
 }
 
 const title = (k: Kind): string => (k === 'google' ? 'Google' : 'Microsoft')
+
+// A connector by the name the person knows it by: "Google" for Composio, "Microsoft" for Outlook.
+export const serviceName = (c: Connector): string => {
+  const k = kindOf(c)
+  return k ? title(k) : c.name
+}
+// Whether it is one of the services Leve names: Google or Microsoft.
+export const isLeveService = (c: Connector): boolean => !!kindOf(c)
 const connectWord = (k: Kind): string => (k === 'google' ? L('Ligar o Google', 'Connect Google') : L('Ligar a Microsoft', 'Connect Microsoft'))
 const sub = (k: Kind): string => (k === 'google' ? L('E-mail, Agenda e Documentos', 'Email, Calendar and Docs') : L('Outlook e Hotmail', 'Outlook and Hotmail'))
 

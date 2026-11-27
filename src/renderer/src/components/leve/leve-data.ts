@@ -15,7 +15,21 @@ export const dayStart = (t: number): number => {
 
 // ---------- what needs me ----------
 
-export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped' | 'skill'
+export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped' | 'skill' | 'service' | 'ai'
+
+// A service the team can't use until the person signs in again (or that stopped answering), by the name the
+// person knows it by ("Google", not the connector's).
+export interface ServiceTrouble {
+  id: string
+  name: string
+  status: 'needs_auth' | 'error'
+}
+
+// The AI subscription at its limit: whose ("Claude"), and when it starts over.
+export interface AiLimit {
+  who: string
+  resetsAt: number
+}
 
 export interface Need {
   key: string
@@ -27,6 +41,8 @@ export interface Need {
   approval?: Approval
   memory?: Memory
   skill?: Skill
+  service?: ServiceTrouble
+  ai?: AiLimit
   status?: RunStatus
   text: string // the question, the reason, what the agent noticed
   highRisk?: boolean
@@ -45,8 +61,10 @@ export function needsOf(input: {
   inbox: Inbox
   now: number
   skills?: Skill[] // proposals from the agents: a way of doing something to keep
+  services?: ServiceTrouble[] // what an admin has to sign in to again
+  ai?: AiLimit[] // subscriptions at their limit
 }): Need[] {
-  const { approvals, messages, memories, you, team, inbox, now, skills = [] } = input
+  const { approvals, messages, memories, you, team, inbox, now, skills = [], services = [], ai = [] } = input
   const out: Need[] = []
   const pending = team ? inbox.approvals : approvals.filter((a) => a.state === 'pending')
   for (const a of pending)
@@ -68,7 +86,9 @@ export function needsOf(input: {
   for (const mem of memories)
     if (mem.state === 'pending' && (mem.scope === mine || mem.scope === 'me' || mem.agentId)) out.push({ key: `m:${mem.id}`, kind: 'memory', agentId: mem.agentId, at: mem.createdAt, memory: mem, text: mem.text })
   for (const k of skills) if (k.state === 'pending' && k.proposedBy) out.push({ key: `k:${k.id}`, kind: 'skill', agentId: k.proposedBy, at: k.updatedAt || k.createdAt, skill: k, text: k.description })
-  return out.sort((a, b) => b.at - a.at)
+  // What stops the whole team goes first: a service to sign in to again, the AI at its limit.
+  const top = [...services.map((c): Need => ({ key: `c:${c.id}:${c.status}`, kind: 'service', at: now, service: c, text: '' })), ...ai.filter((a) => a.resetsAt > now).map((a): Need => ({ key: `ai:${a.who}`, kind: 'ai', at: now, ai: a, text: '' }))]
+  return [...top, ...out.sort((a, b) => b.at - a.at)]
 }
 
 // The plain words for a reply that stopped. The technical reason stays behind "Ver".

@@ -25,6 +25,13 @@ describe('what needs the person', () => {
     expect(needs.find((n) => n.kind === 'question')!.text).toBe('Pra quando você precisa?')
   })
 
+  it('puts first what stops the whole team: a service to sign in to again, the AI at its limit', () => {
+    const messages = { c1: [reply('q1', 'bia', 'waiting_input', NOW - HOUR)] }
+    const needs = needsOf({ approvals: [], messages, memories: [], you: 'ana', team: false, inbox, now: NOW, services: [{ id: 'cmp', name: 'Google', status: 'needs_auth' }], ai: [{ who: 'Claude', resetsAt: NOW + HOUR }, { who: 'ChatGPT', resetsAt: NOW - 1 }] })
+    expect(needs.map((n) => n.kind)).toEqual(['service', 'ai', 'question']) // a limit already over is gone
+    expect(needs[0]).toMatchObject({ key: 'c:cmp:needs_auth', service: { name: 'Google' } })
+  })
+
   it('drops a reply that stopped once the same agent did well after it, and old ones', () => {
     const messages = { c1: [reply('f1', 'leo', 'failed', NOW - 3 * HOUR), reply('ok', 'leo', 'done', NOW - HOUR), reply('f2', 'bia', 'limit_reached', NOW - 30 * HOUR)] }
     expect(needsOf({ approvals: [], messages, memories: [], you: 'ana', team: false, inbox, now: NOW })).toEqual([])

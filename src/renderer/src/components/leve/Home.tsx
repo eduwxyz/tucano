@@ -4,7 +4,8 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { agentNow } from '../../agent-card'
-import { decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
+import { authorizeConnector, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
+import { resetsIn } from '../../../../shared/quota-window'
 import { leveWhat, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -172,8 +173,8 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     setBusy(true)
     void decideApproval(need.approval.id, d).finally(() => setBusy(false))
   }
-  // Who, and what they look after: "Bia · Contas da casa".
-  const kicker = role ? `${name} · ${role}` : name
+  // Who, and what they look after: "Bia · Contas da casa". A service or the plan stops everyone: said by where it's fixed.
+  const kicker = need.kind === 'service' ? L('Serviços ligados', 'Connected services') : need.kind === 'ai' ? L('Plano', 'Plan') : role ? `${name} · ${role}` : name
   let title = ''
   let text = need.text
   let actions: ReactNode = null
@@ -246,6 +247,38 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
         </button>
       </>
     )
+  } else if (need.kind === 'service' && need.service) {
+    const svc = need.service
+    if (svc.status === 'needs_auth') {
+      title = L(`Precisa entrar de novo no ${svc.name}`, `Sign in to ${svc.name} again`)
+      text = L('Até você entrar, o time não consegue usar o que vem de lá.', 'Until you sign in, the team can’t use what comes from there.')
+      actions = (
+        <>
+          <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => { setBusy(true); authorizeConnector(svc.id); setTimeout(() => setBusy(false), 4000) }}>
+            {L('Entrar de novo', 'Sign in again')}
+          </button>
+          <button className="lv-btn" onClick={() => navigate({ kind: 'connectors' })}>
+            {L('Ver', 'See')}
+          </button>
+        </>
+      )
+    } else {
+      title = L(`${svc.name} não está respondendo`, `${svc.name} isn’t answering`)
+      text = L('O time tenta de novo sozinho. Se continuar assim, vale ligar de novo.', 'The team tries again by itself. If it stays like this, connect it again.')
+      actions = (
+        <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'connectors' })}>
+          {L('Ver', 'See')}
+        </button>
+      )
+    }
+  } else if (need.kind === 'ai' && need.ai) {
+    title = L(`A assinatura do ${need.ai.who} chegou no limite`, `Your ${need.ai.who} subscription hit its limit`)
+    text = L(`O time para até ela voltar, ${resetsIn(need.ai.resetsAt, now)}.`, `The team waits until it’s back, ${resetsIn(need.ai.resetsAt, now)}.`)
+    actions = (
+      <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'settings' })}>
+        {L('Ver o plano', 'See the plan')}
+      </button>
+    )
   } else if (need.kind === 'stopped') {
     title = L(`${name} parou no meio`, `${name} stopped halfway`)
     text = stoppedWords(need.status)
@@ -261,7 +294,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       <div className="lv-need__body">
         <div className="lv-need__meta">
           <span>{kicker}</span>
-          <span>{ago(need.at, now)}</span>
+          {need.kind !== 'service' && need.kind !== 'ai' && <span>{ago(need.at, now)}</span>}
         </div>
         <h3 className="lv-need__title">{title}</h3>
         {text && <p className="lv-need__text">{text}</p>}
