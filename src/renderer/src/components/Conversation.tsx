@@ -625,10 +625,12 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
         <div className="lvm__body">
           {other && !grouped && <span className="lvm__who">{other}</span>}
           {working && !handedTo.length && (agent?.kind === 'tuca' || !shownSteps(run) ? !text && <LeveThinking /> : <LeveWork message={message} agent={agent} own />)}
+          {/* Decided, the line goes first: the reply after it is what came of the yes (or the no). */}
+          {approval && approval.state !== 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {words}
           {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
           {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
-          {approval && <LeveApproval approval={approval} agent={agent} />}
+          {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
           {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
           {run && <LeveArranged message={message} />}
