@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
+import { AnswersSummary } from '../Decisions'
 import { describeRoutine } from '../Routines'
 import { leveWhat, verbOf } from './what'
 import { agentById, decideApproval, forgetMemory, navigate, removeRoutine, repliesOf, stopRun, undoProposal, useStore, type State } from '../../store'
@@ -83,7 +84,9 @@ export function LeveHanded({ refs }: { refs: DelegationRef[] }): ReactNode {
       if (!d || !agent) return []
       const work = workOf(s, at)
       const approval = d.state === 'open' && d.approval ? s.approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined
-      return [{ at, d, agent, work, approval }]
+      // A question of theirs still waiting: its message, so it's answered here, where it was asked from.
+      const asking = d.state === 'open' && d.asking ? (s.messages[d.conversationId] ?? []).find((m) => m.id === d.asking && m.run?.status === 'waiting_input') : undefined
+      return [{ at, d, agent, work, approval, asking }]
     })
   )
   const [open, setOpen] = useState(false)
@@ -149,6 +152,10 @@ export function LeveHanded({ refs }: { refs: DelegationRef[] }): ReactNode {
             </div>
           )}
         </div>
+      )}
+      {/* What a colleague waits on from me shows here, in the conversation I'm in, not only on Início. */}
+      {rows.map((r) =>
+        r.approval ? <LeveApproval key={`a${r.at.id}`} approval={r.approval} agent={r.agent} /> : r.asking ? <AnswersSummary key={`q${r.at.id}`} message={r.asking} /> : null
       )}
     </>
   )

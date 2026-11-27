@@ -22,8 +22,16 @@ function linkWords(a: Approval): string | undefined {
   return pt ? 'Ligar uma conta' : 'Connect an account'
 }
 
+// A colleague asking for a service (pedir_acesso): which one, by the name the person knows, and for what.
+function accessWords(a: Approval): string | undefined {
+  if (a.tool !== 'pedir_acesso') return undefined
+  const name = /composio|google|gmail/i.test(a.connectorName) ? 'Google' : /outlook|microsoft/i.test(a.connectorName) ? 'Microsoft' : a.connectorName
+  const pt = lang() === 'pt'
+  return a.args['nivel'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
+}
+
 export function leveWhat(a: Approval): string {
-  const link = linkWords(a)
+  const link = linkWords(a) ?? accessWords(a)
   if (link) return link
   const said = approvalWhat(a)
   const tool = a.tool.replace(/^mcp__[^_]+__/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase()
@@ -33,6 +41,7 @@ export function leveWhat(a: Approval): string {
 // The verb alone, lower case ("apagar"), for the buttons: Pode apagar, Não apagar.
 export function verbOf(a: Approval): string | undefined {
   if (linkWords(a)) return lang() === 'pt' ? 'ligar' : 'connect'
+  if (accessWords(a)) return lang() === 'pt' ? 'usar' : 'use'
   const said = leveWhat(a)
   const verb = plainTool(a.tool, lang())?.split(' ')[0]
   return verb && said.startsWith(verb) ? verb.toLowerCase() : undefined

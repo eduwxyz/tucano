@@ -119,6 +119,9 @@ describe('what a Composio call runs, and its class', () => {
     expect(callClass(multi, 'https://mcp.example.com/mcp', batch('GMAIL_FETCH_EMAILS'))).toBe('sensitive')
     expect(callClass({ name: 'list_issues', cls: 'read' }, URL_, {})).toBe('read') // any other tool keeps its class
     expect(classifyAction({ kind: 'tool', slug: 'SLACK_LIST_CHANNELS' })).toBe('read')
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENTS_LIST' })).toBe('read') // the verb last
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENTS_MOVE' })).toBe('write')
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENT_CREATE_LIST' })).toBe('write') // a change word anywhere
   })
 })
 
