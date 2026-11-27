@@ -5,7 +5,8 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { CATALOG, catalogInput, entryOf, type CatalogEntry } from '../../../../shared/connector-catalog'
-import { addConnector, amAdmin, authorizeConnector, navigate, useStore, type Connector } from '../../store'
+import { addConnector, amAdmin, authorizeConnector, getState, navigate, setGrant, useStore, type Connector } from '../../store'
+import { isTeam } from '../../../../shared/types'
 import { CatalogLogo, ConnectorTile } from '../ConnectorStore'
 import { ConnectorsPage } from '../Pages'
 import { Icon } from '../ui'
@@ -138,7 +139,11 @@ function ConnectSheet({ kind, onClose }: { kind: Kind; onClose: () => void }): R
     setBusy(true)
     setError('')
     addConnector(catalogInput(entry))
-      .then(onClose)
+      .then((id) => {
+        // "O time passa a ler…": each one on the team reads it from now on. Writing stays a card away.
+        for (const a of getState().agents.filter(isTeam)) if (!a.grants[id]) setGrant(a.id, id, 'read')
+        onClose()
+      })
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
       .finally(() => setBusy(false))
   }

@@ -6,7 +6,7 @@
 // and the live context again only when it changed.
 import { L, lang, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
-import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PROJECTS_DIR, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
+import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PROJECTS_DIR, proposalsOf, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
@@ -521,6 +521,21 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
     return L(`(próximos passos que você propôs num card: ${steps})`, `(next steps you proposed on a card: ${steps})`)
   }
 
+  // The cards an agent proposed and how each stands now: one the person set aside isn't still waiting.
+  const cardsLine = (m: Message): string | false => {
+    if (m.author.kind !== 'agent') return false
+    const state = (st: string | undefined): string =>
+      st === 'applied' || st === 'created' ? L('aplicado', 'applied') : st === 'dismissed' ? L('a pessoa deixou de lado, não insista', 'the person set it aside, don’t insist') : st === 'undone' ? L('desfeito pela pessoa', 'undone by the person') : L('esperando a pessoa', 'waiting for the person')
+    const cards = [
+      ...(m.run?.agentDraft ? [`${L('agente novo', 'new agent')} ${m.run.agentDraft.name} (${state(m.run.agentDraft.state)})`] : []),
+      ...proposalsOf(m.run).map((p) => {
+        const what = p.kind === 'agent' ? L(`mudar ${agents.find((a) => a.id === p.agentId)?.name ?? 'um agente'}`, `change ${agents.find((a) => a.id === p.agentId)?.name ?? 'an agent'}`) : p.kind === 'routine' ? L(`rotina ${p.routine.name}`, `routine ${p.routine.name}`) : p.kind === 'channel' ? `#${p.name}` : L('um time', 'a team')
+        return `${what} (${state(p.state)})`
+      })
+    ]
+    return cards.length > 0 && L(`(cards que você propôs: ${cards.join('; ')})`, `(cards you proposed: ${cards.join('; ')})`)
+  }
+
   // A question asked with ask_user is part of what the agent said.
   const body = (m: Message): string =>
     [
@@ -529,7 +544,8 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
       ...(files?.get(m.id) ?? []).map((n) => L(`[arquivo anexado: ${n}]`, `[attached file: ${n}]`)),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
       questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L(`(pergunta enviada a ${m.run?.askedTo ? personName(m.run.askedTo) : me} pela ferramenta ask_user: ${describeQuestions(questionsOf(m.run))})`, `(question sent to ${m.run?.askedTo ? personName(m.run.askedTo) : me} with the ask_user tool: ${describeQuestions(questionsOf(m.run))})`),
-      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('(a pergunta foi cancelada: ninguém respondeu, siga sem a resposta)', '(the question was cancelled: no one answered, go on without the answer)')
+      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('(a pergunta foi cancelada: ninguém respondeu, siga sem a resposta)', '(the question was cancelled: no one answered, go on without the answer)'),
+      cardsLine(m)
     ]
       .filter(Boolean)
       .join('\n\n')

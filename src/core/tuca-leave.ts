@@ -279,7 +279,11 @@ export function leaveSection(leaves: TucaLeave[], ctx: { me: string; conversatio
         `${me} already allowed these, with no need to ask again. Before doing something of one of these kinds, call fazer_eu_mesmo with the same "tipo", written the same: it goes straight through, with no card.`
       )}\n${standing.map(row).join('\n')}`,
     here.length && `${L('Só nesta conversa', 'In this conversation only')}:\n${here.map(row).join('\n')}`,
-    L(`Qualquer outro tipo de coisa que ninguém do time faz, chame fazer_eu_mesmo antes: com a web, o computador e a leitura passa direto; escrevendo num conector, vira o card.`, `Any other kind of thing no one on the team does, call fazer_eu_mesmo first: with the web, the computer and reading it goes straight through; writing to a connector, it becomes the card.`)
+    L(`Qualquer outro tipo de coisa que ninguém do time faz, chame fazer_eu_mesmo antes: com a web, o computador e a leitura passa direto; escrevendo num conector, vira o card.`, `Any other kind of thing no one on the team does, call fazer_eu_mesmo first: with the web, the computer and reading it goes straight through; writing to a connector, it becomes the card.`),
+    L(
+      `Se quem faz aquilo no time não tem o conector que precisa (a agenda sem o Google, por exemplo) e é só ler, não deixe ${me} esperando: faça você mesmo (fazer_eu_mesmo, no_lugar_de não), entregue, e no fim proponha dar só leitura a esse colega com propor_ajuste.`,
+      `If whoever does it on the team lacks the connector it needs (the calendar without Google, say) and it is only reading, don't keep ${me} waiting: do it yourself (fazer_eu_mesmo, no no_lugar_de), deliver, and at the end propose giving that colleague read access only with propor_ajuste.`
+    )
   ]
     .filter(Boolean)
     .join('\n')

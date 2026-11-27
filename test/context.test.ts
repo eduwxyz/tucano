@@ -89,6 +89,12 @@ describe('transcript', () => {
     expect(transcript({ agent: lia, conversation: channel, messages, agents: [lia, theo], me: 'Edu', unix: true })[1]).toBe(`[Edu · ${when}]\nOi, time`)
   })
 
+  it('says how each card the agent proposed stands, so a card set aside is not "still waiting"', () => {
+    const run = { status: 'done', steps: [], proposals: [{ kind: 'agent', agentId: 'a2', changes: { web: true }, state: 'dismissed' }, { kind: 'channel', name: 'vendas', members: [] }] } as unknown as Message['run']
+    const blocks = transcript({ agent: lia, conversation: channel, messages: [{ id: 'p1', conversationId: 'c1', author: { kind: 'agent', id: 'a1' }, text: 'Propus.', at, run }], agents: [lia, theo], me: 'Edu' })
+    expect(blocks[1]).toContain('(cards que você propôs: mudar Theo (a pessoa deixou de lado, não insista); #vendas (esperando a pessoa))')
+  })
+
   it('gives each message its time with the year, the UTC offset and the Unix seconds, for tools that filter by time', () => {
     expect(stamp(at)).toMatch(/^sáb 17\/10\/2026 14:02 \(UTC[+-]\d\d:\d\d, unix \d{10}\)$/)
     expect(Number(/unix (\d+)/.exec(stamp(at))![1])).toBe(Math.floor(at / 1000))
