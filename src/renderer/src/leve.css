@@ -3495,3 +3495,64 @@ button.lv-grow-row:hover {
   border: 0;
   color: inherit;
 }
+
+/* Início with nothing waiting: one calm card, the same left edge as everything else. */
+.lv-home .lv-sec__head {
+  padding: 0;
+}
+.lv-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--lv-ring-soft);
+}
+.lv-clear__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lv-good) 14%, transparent);
+  color: var(--lv-good);
+}
+.lv-clear__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lv-clear__text b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lv-clear__text span {
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+/* A request already made from the card: the button rests, grey, instead of a faded orange. */
+.lv .lv-btn--go:disabled {
+  background: var(--lv-fill);
+  color: var(--lv-ink-3) !important;
+  opacity: 1;
+}
+
+/* Headings inside a reply read as a message's, not a page's. */
+.lv .lvm__text h1,
+.lv .lvm__text h2 {
+  margin: 14px 0 4px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.lv .lvm__text h3,
+.lv .lvm__text h4 {
+  margin: 12px 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv .lvm__text > :first-child {
+  margin-top: 0;
+}

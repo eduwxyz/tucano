@@ -20,7 +20,9 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === id))
   const connectors = useStore((s) => s.connectors)
   const routines = useStore((s) => s.routines.filter((r) => r.agentId === id))
-  const skills = useStore((s) => s.skills.filter((k) => k.state === 'active' && (k.agents.length === 0 || k.agents.includes(id))))
+  // What this one knows: the skills made for it, and the team's own written for everyone. Not the ones linked
+  // from a Claude Code or Codex folder for every agent (a developer's tooling, not what this colleague does).
+  const skills = useStore((s) => s.skills.filter((k) => k.state === 'active' && (k.agents.includes(id) || (k.agents.length === 0 && !k.source))))
   const notes = useStore((s) => s.memories.filter((m) => m.scope === id && m.state === 'active'))
   const settingsLevel = useStore((s) => s.settings.autonomy)
   const guard = useStore((s) => s.settings.outsideGuard ?? true)

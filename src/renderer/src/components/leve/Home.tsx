@@ -61,7 +61,19 @@ export function Home(): ReactNode {
                 </h2>
                 {needs.length > 0 && <span className="lv-count">{needs.length}</span>}
               </div>
-              {needs.length === 0 ? <p className="lv-calm">{L('Nada esperando você agora. O time segue sozinho.', 'Nothing is waiting on you right now. The team carries on.')}</p> : needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)}
+              {needs.length === 0 ? (
+                <div className="lv-card lv-clear">
+                  <span className="lv-clear__icon" aria-hidden>
+                    <Icon name="check" size={16} />
+                  </span>
+                  <span className="lv-clear__text">
+                    <b>{L('Nada esperando você', 'Nothing waiting on you')}</b>
+                    <span>{L('O time segue sozinho. Quando alguém precisar de você, aparece aqui.', 'The team carries on. When someone needs you, it shows up here.')}</span>
+                  </span>
+                </div>
+              ) : (
+                needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)
+              )}
             </section>
             <section className="lv-sec lv-today" aria-labelledby="lv-today">
               <div className="lv-sec__head">

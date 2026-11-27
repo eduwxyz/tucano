@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen } from '../../../../shared/onboarding'
 import { proposalsOf, type Message } from '../../../../shared/types'
-import { askAgent, createFromDraft, messagesIn, navigate, openDm, sendMessage, undoProposal, useStore } from '../../store'
+import { createFromDraft, messagesIn, navigate, openDm, sendMessage, undoProposal, useStore } from '../../store'
 import { describeRoutine } from '../Routines'
 import { AgentAvatar, Icon } from '../ui'
 import { rulesOf } from './leve-data'
@@ -22,6 +22,10 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The first request, once made here: the button doesn't send it twice, then or after a restart.
+  const [askedNow, setAsked] = useState(false)
+  const askedBefore = useStore((s) => !!created && messagesIn(s, message.conversationId).some((m) => m.author.kind === 'person' && m.at > message.at && (m.text.startsWith(`Pede pro ${created.name}:`) || m.text.startsWith(`Ask ${created.name}:`))))
+  const asked = askedNow || askedBefore
 
   const routines = proposalsOf(message.run).flatMap((p) => (p.kind === 'routine' && (p.needs?.some((n) => n.toLowerCase() === d.name.toLowerCase()) || (!!d.agentId && p.routine.agentId === d.agentId)) ? [p.routine] : []))
   const does = d.instructions.split('\n').find((l) => l.trim())?.trim() ?? ''
@@ -102,8 +106,12 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
                   {L('Ver a ficha', 'See the card')}
                 </button>
                 {d.auto && d.task ? (
-                  <button className="lv-btn lv-btn--go" onClick={() => void askAgent(created.id, d.task!).then((id) => navigate({ kind: 'conversation', id }))}>
-                    {L('Fazer o primeiro pedido', 'Make the first request')}
+                  // Asked here, to the Tuca: he hands it on, and what comes back shows in this conversation under who did it.
+                  <button className="lv-btn lv-btn--go" disabled={asked} onClick={() => {
+                    setAsked(true)
+                    sendMessage(message.conversationId, L(`Pede pro ${created.name}: ${d.task!}`, `Ask ${created.name}: ${d.task!}`))
+                  }}>
+                    {asked ? L('Pedido feito', 'Asked') : L('Fazer o primeiro pedido', 'Make the first request')}
                   </button>
                 ) : (
                   <button className="lv-btn lv-btn--go" onClick={() => void openDm(created.id)}>
