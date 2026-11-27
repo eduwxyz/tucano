@@ -1,6 +1,7 @@
 // The core runs in an Electron utility process: database, engines and runs
 // live here so the window never waits on agent work. The renderer talks to it
 // over a MessagePort handed out by the main process.
+import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
 import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
@@ -2909,6 +2910,16 @@ const api: Handlers = {
     return serverMode && url ? { url } : {}
   },
   finishConnectorAuth: ({ url }) => connectors.finishOAuthFromUrl(url),
+  // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
+  linkApps: async ({ id, apps }) => {
+    const c = connectors.list().find((x) => x.id === id)
+    if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
+    const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
+    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000 })
+    const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
+    if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
+    return appLinks(text, wanted)
+  },
   harnessMcps: async () => (await foundMcps()).map(publicMcp),
   importHarnessMcp: async ({ key }, ctx) => {
     const m = (await foundMcps()).find((x) => x.key === key)

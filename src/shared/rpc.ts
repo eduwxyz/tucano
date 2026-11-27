@@ -117,6 +117,7 @@ export interface Api {
   setOwnApp(p: { provider: AppProvider; clientId: string; clientSecret: string }): Promise<void>
   authorizeConnector(p: { id: string }): Promise<{ url?: string }> // url: on a server, the page to open in the person's browser
   finishConnectorAuth(p: { url: string }): Promise<boolean> // on a server: the address the authorization page ended on
+  linkApps(p: { id: string; apps: string[] }): Promise<{ app: string; url?: string; linked?: boolean }[]> // on Composio: the sign-in link of each app (Gmail, the calendar…), or that it's linked already
   harnessMcps(): Promise<HarnessMcp[]> // the MCP servers set up in Claude Code, Codex and OpenCode
   importHarnessMcp(p: { key: string }): Promise<string> // adds one as a connector; its secrets never pass through the screen
   updateTool(p: { connectorId: string; name: string; patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>> }): void

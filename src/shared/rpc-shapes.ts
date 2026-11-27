@@ -81,6 +81,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setOwnApp: { provider: 's', clientId: 's', clientSecret: 's' },
   authorizeConnector: { id: 's' },
   finishConnectorAuth: { url: 's' },
+  linkApps: { id: 's', apps: 'S' },
   harnessMcps: {},
   importHarnessMcp: { key: 's' },
   updateTool: { connectorId: 's', name: 's', patch: 'o' },

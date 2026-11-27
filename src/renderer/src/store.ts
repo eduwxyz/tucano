@@ -1149,6 +1149,8 @@ export const updateTool = (connectorId: string, name: string, patch: Partial<Pic
   void fire(L('Não consegui salvar a ferramenta.', "I couldn't save the tool."), 'updateTool', { connectorId, name, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
+// On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.
+export const linkApps = (id: string, apps: string[]): Promise<{ app: string; url?: string; linked?: boolean }[]> => call('linkApps', { id, apps })
 // A computer lent to this server: exactly these agents use it (its person decides, even without being an admin).
 export const shareComputer = (connectorId: string, agentIds: string[]): void =>
   void fire(L('Não consegui mudar quem usa o computador.', "I couldn't change who uses the computer."), 'shareComputer', { connectorId, agentIds })

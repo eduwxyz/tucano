@@ -273,6 +273,7 @@ export const NEEDS: Record<Method, Need> = {
   setOwnApp: 'admin',
   authorizeConnector: 'admin',
   finishConnectorAuth: 'admin',
+  linkApps: 'admin',
   harnessMcps: 'admin',
   importHarnessMcp: 'admin',
   updateTool: 'admin',

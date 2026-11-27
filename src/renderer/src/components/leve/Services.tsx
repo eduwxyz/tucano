@@ -2,10 +2,10 @@
 // ("Ligar") after one plain sentence on how it connects, and whatever else is already connected.
 // Google goes through Composio (no app of one's own in Google Cloud); Microsoft through the server
 // that comes inside Tucano. The whole store, with every service, stays one link away.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { CATALOG, catalogInput, entryOf, type CatalogEntry } from '../../../../shared/connector-catalog'
-import { addConnector, amAdmin, authorizeConnector, getState, navigate, setGrant, useStore, type Connector } from '../../store'
+import { addConnector, amAdmin, authorizeConnector, getState, linkApps, navigate, openExternal, setGrant, useStore, type Connector } from '../../store'
 import { isTeam } from '../../../../shared/types'
 import { CatalogLogo, ConnectorTile } from '../ConnectorStore'
 import { ConnectorsPage } from '../Pages'
@@ -60,6 +60,7 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
   const connectors = useStore((s) => s.connectors)
   const admin = useStore(amAdmin)
   const [asking, setAsking] = useState<Kind | null>(null)
+  const [apps, setApps] = useState<string | null>(null) // the Google connector whose apps are being linked
   const of = (k: Kind): Connector | undefined => connectors.find((c) => kindOf(c) === k && c.status === 'connected') ?? connectors.find((c) => kindOf(c) === k)
   const rest = connectors.filter((c) => !kindOf(c))
   return (
@@ -75,7 +76,11 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
               <span>{title(k)}</span>
               <span className="lv-muted lv-small">{sub(k)}</span>
             </span>
-            {c ? (
+            {c && k === 'google' && c.status === 'connected' && admin ? (
+              <button className="lv-on lv-on--go" onClick={() => setApps(c.id)}>
+                <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
+              </button>
+            ) : c ? (
               <State c={c} />
             ) : admin ? (
               <button className="lv-link lv-svc__go" onClick={() => setAsking(k)}>
@@ -125,14 +130,17 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
         </button>
       )}
       {asking && <ConnectSheet kind={asking} onClose={() => setAsking(null)} />}
+      {apps && <ConnectSheet kind="google" linking={apps} onClose={() => setApps(null)} />}
     </>
   )
 }
 
 // One plain sentence on how it connects, then the browser's sign-in.
-function ConnectSheet({ kind, onClose }: { kind: Kind; onClose: () => void }): ReactNode {
+function ConnectSheet({ kind, onClose, linking }: { kind: Kind; onClose: () => void; linking?: string }): ReactNode {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Google, once Composio is signed in: each of its apps, linked from here rather than in the middle of a request.
+  const [made, setMade] = useState<string | undefined>(linking)
   const entry = byId(ENTRY[kind])
   const go = (): void => {
     if (!entry || busy) return
@@ -142,11 +150,13 @@ function ConnectSheet({ kind, onClose }: { kind: Kind; onClose: () => void }): R
       .then((id) => {
         // "O time passa a ler…": each one on the team reads it from now on. Writing stays a card away.
         for (const a of getState().agents.filter(isTeam)) if (!a.grants[id]) setGrant(a.id, id, 'read')
-        onClose()
+        if (kind === 'google') setMade(id)
+        else onClose()
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
       .finally(() => setBusy(false))
   }
+  if (made) return <GoogleApps id={made} onClose={onClose} />
   return (
     <div className="lv-sheet" role="presentation" onClick={onClose}>
       <div className="lv-sheet__box" role="dialog" aria-modal="true" aria-labelledby="lv-svc" onClick={(e) => e.stopPropagation()}>
@@ -212,6 +222,87 @@ export function Services(): ReactNode {
         <button className="lv-link" onClick={() => setAll(true)}>
           {L('Procurar outros serviços', 'Find other services')}
         </button>
+      </div>
+    </div>
+  )
+}
+
+// The Google apps the team uses, each with its own sign-in on Composio: Gmail, the calendar and Drive.
+const APPS: { id: string; name: () => string; what: () => string }[] = [
+  { id: 'gmail', name: () => 'Gmail', what: () => L('Ler e organizar o seu e-mail', 'Read and sort your email') },
+  { id: 'googlecalendar', name: () => L('Agenda', 'Calendar'), what: () => L('Ver e marcar os seus compromissos', 'See and set your appointments') },
+  { id: 'googledrive', name: () => 'Drive', what: () => L('Achar e ler os seus arquivos', 'Find and read your files') }
+]
+type AppState = { app: string; url?: string; linked?: boolean }
+
+function GoogleApps({ id, onClose }: { id: string; onClose: () => void }): ReactNode {
+  const status = useStore((s) => s.connectors.find((c) => c.id === id)?.status)
+  const [list, setList] = useState<AppState[] | null>(null)
+  const [opened, setOpened] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [checking, setChecking] = useState(false)
+  const check = (): void => {
+    setChecking(true)
+    setError('')
+    linkApps(id, APPS.map((a) => a.id))
+      .then(setList)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
+      .finally(() => setChecking(false))
+  }
+  // Once Composio is signed in, the links come by themselves.
+  useEffect(() => {
+    if (status === 'connected' && !list && !checking) check()
+  }, [status])
+  const open = (a: AppState): void => {
+    if (!a.url) return
+    openExternal(a.url)
+    setOpened((o) => [...o, a.app])
+  }
+  const waiting = status !== 'connected'
+  return (
+    <div className="lv-sheet" role="presentation" onClick={onClose}>
+      <div className="lv-sheet__box" role="dialog" aria-modal="true" aria-labelledby="lv-apps" onClick={(e) => e.stopPropagation()}>
+        <h2 id="lv-apps" className="lv-h2">
+          {waiting ? L('Termine de entrar na Composio', 'Finish signing in to Composio') : L('Agora, cada app do Google', 'Now, each Google app')}
+        </h2>
+        <p className="lv-muted">
+          {waiting
+            ? L('O navegador abriu pra você entrar. Quando terminar, volte aqui: os apps do Google aparecem logo abaixo.', 'The browser opened for you to sign in. When you’re done, come back: the Google apps show up right below.')
+            : L('Cada um pede a sua permissão uma vez. Depois disso o time usa sem pedir de novo.', 'Each one asks for your permission once. After that the team uses it without asking again.')}
+        </p>
+        <div className="lv-card lv-apps">
+          {APPS.map((a) => {
+            const st = list?.find((x) => x.app === a.id)
+            return (
+              <div key={a.id} className="lv-set__row">
+                <span className="lv-set__text">
+                  <span>{a.name()}</span>
+                  <span className="lv-muted lv-small">{a.what()}</span>
+                </span>
+                {st?.linked ? (
+                  <span className="lv-on">
+                    <span className="lv-on__dot" /> {L('ligado', 'connected')}
+                  </span>
+                ) : st?.url ? (
+                  <button className={`lv-btn ${opened.includes(a.id) ? '' : 'lv-btn--go'}`} onClick={() => open(st)}>
+                    {opened.includes(a.id) ? L('Abrir de novo', 'Open again') : L('Entrar', 'Sign in')}
+                  </button>
+                ) : (
+                  <span className="lv-muted lv-small">{waiting || checking ? L('esperando…', 'waiting…') : L('sem link', 'no link')}</span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {error && <p className="lv-draft__error">{error}</p>}
+        <div className="lv-sheet__actions">
+          <button className="lv-btn" disabled={waiting || checking} onClick={check}>
+            {checking ? L('Conferindo…', 'Checking…') : L('Conferir', 'Check')}
+          </button>
+          <button className="lv-btn lv-btn--go" onClick={onClose}>
+            {L('Pronto', 'Done')}
+          </button>
+        </div>
       </div>
     </div>
   )

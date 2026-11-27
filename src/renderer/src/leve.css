@@ -3585,3 +3585,25 @@ button.lv-grow-row:hover {
 .lv-change .lv-draft__note svg {
   margin-right: 4px;
 }
+
+/* "ligado" on Google opens its apps: a button that reads as the state. */
+.lv-on--go {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+/* The Google apps, each with its sign-in, inside the sheet. */
+.lv-apps {
+  margin: 16px 0 4px;
+  box-shadow: var(--lv-ring-soft);
+}
+.lv-apps .lv-set__row {
+  min-height: 0;
+  padding: 12px 16px;
+}
+.lv-apps .lv-btn {
+  height: 32px;
+  padding: 0 14px;
+}
