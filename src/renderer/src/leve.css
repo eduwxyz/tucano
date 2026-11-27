@@ -3419,3 +3419,79 @@ button.lv-grow-row:hover {
   background: var(--lv-card);
   box-shadow: var(--lv-ring-soft);
 }
+
+/* A file in the conversation: a tile, its title and kind, and "Abrir" as a pill. */
+.lv .artifact-card--plain {
+  max-width: min(420px, 100%);
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-shadow);
+}
+.lv .artifact-card--plain:hover,
+.lv .artifact-card--plain.is-open {
+  border: 0;
+  box-shadow: var(--lv-shadow), 0 0 0 1.5px var(--lv-ring-soft);
+}
+.lv .artifact-card--plain .artifact-card__main {
+  gap: 12px;
+}
+.lv .artifact-card--plain .artifact-card__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+}
+.lv .artifact-card--plain .artifact-card__text strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lv .artifact-card--plain .artifact-card__text .small {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv .artifact-card--plain .artifact-card__kept {
+  color: var(--lv-ink-3) !important;
+}
+.lv .artifact-card--plain .artifact-card__open {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.lv .artifact-card--plain button.artifact-card__open:hover {
+  text-decoration: none;
+  background: var(--lv-fill-2);
+}
+
+/* An answered question: one quiet line under the reply. */
+.lva-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: var(--lv-ink-3);
+  font-size: 14px;
+}
+.lva-line b {
+  color: var(--lv-ink);
+  font-weight: 600;
+}
+
+/* Code words in a reply read as words: Leve has no code. */
+.lv .lvm__text :not(pre) > code {
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}

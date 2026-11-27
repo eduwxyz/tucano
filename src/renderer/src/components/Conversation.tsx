@@ -100,7 +100,7 @@ import { canEditChannel,
 } from '../store'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
-import { LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
+import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
@@ -627,7 +627,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
           {working && !handedTo.length && (agent?.kind === 'tuca' || !shownSteps(run) ? !text && <LeveThinking /> : <LeveWork message={message} agent={agent} own />)}
           {words}
           {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
-          {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? <ReplacedStepsCard message={message} /> : <AnswersSummary message={message} />)}
+          {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
           {run?.feedbackDraft && <FeedbackDraftCard message={message} />}
@@ -635,7 +635,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
           {run?.artifactIds && (
             <div className="artifacts">
               {run.artifactIds.map((aid) => (
-                <ArtifactCard key={aid} id={aid} />
+                <ArtifactCard key={aid} id={aid} plain />
               ))}
             </div>
           )}

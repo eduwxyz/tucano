@@ -13,6 +13,8 @@ describe('the Tuca for someone on Leve', () => {
     expect(leve).toContain('Composio')
     expect(leve).not.toContain('#abrir/settings/models')
     expect(leve).not.toContain('#abrir/skills')
+    expect(leve).toContain('"colega" (não agente)')
+    expect(leve).toContain('sem `código`')
   })
 
   it('leaves Completo as it was', () => {

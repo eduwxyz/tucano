@@ -5,6 +5,7 @@
 // No step counts, times, models or tokens on the reply itself.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
+import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { describeRoutine } from '../Routines'
 import { leveWhat, verbOf } from './what'
@@ -244,5 +245,29 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
         )}
       </div>
     </div>
+  )
+}
+
+// A question already answered: what was chosen, in one line ("Você respondeu: Pode fazer"). Waiting,
+// the card to answer stays as it is.
+export function LeveAnswered({ message }: { message: Message }): ReactNode {
+  const run = message.run
+  const questions = questionsOf(run)
+  if (!questions.length) return null
+  if (run?.cancelled)
+    return (
+      <p className="lva-line">
+        <Icon name="x" size={13} /> {L('Pergunta deixada de lado', 'Question set aside')}
+      </p>
+    )
+  const said = questions.flatMap((q, i) => {
+    const a = run?.answers?.[i]
+    return a && isAnswered(a) && !a.skipped ? [answerLabel(q, a)] : []
+  })
+  return (
+    <p className="lva-line">
+      <Icon name="check" size={13} /> {said.length ? L('Você respondeu: ', 'You answered: ') : L('Você respondeu na conversa', 'You answered in the conversation')}
+      {said.length > 0 && <b>{said.join(' · ')}</b>}
+    </p>
   )
 }

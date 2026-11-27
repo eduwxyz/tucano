@@ -29,7 +29,8 @@ function showImages(a: Artifact): void {
   openLightbox(images.map((x) => ({ url: artifactUrl(x), title: x.title, artifact: { id: x.id, name: x.name } })), Math.max(0, images.findIndex((x) => x.id === a.id)))
 }
 
-export function ArtifactCard({ id }: { id: string }): ReactNode {
+// `plain` (Leve): what kind of file it is and where it was kept, without the file name and size.
+export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolean }): ReactNode {
   const a = useStore((s) => s.artifacts.find((x) => x.id === id))
   const open = useStore((s) => s.panel?.kind === 'artifact' && s.panel.id === id)
   const canSave = useStore(canSaveArtifact)
@@ -57,15 +58,15 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
   const onlySave = windowless() && a.kind === 'file'
   const show = (): void => (onlySave ? saveArtifact(a) : openPanel({ kind: 'artifact', id }))
   return (
-    <div className={`artifact-card ${open ? 'is-open' : ''}`}>
+    <div className={`artifact-card ${plain ? 'artifact-card--plain' : ''} ${open ? 'is-open' : ''}`}>
       <button className="artifact-card__main" onClick={show}>
         <span className="artifact-card__icon">
-          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : 'edit'} size={16} />
+          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : plain ? 'doc' : 'edit'} size={16} />
         </span>
         <span className="artifact-card__text">
           <strong>{a.title}</strong>
           <span className="muted small">
-            {KIND_LABEL()[a.kind]} · {a.name} · {bytes(a.size)}
+            {plain ? KIND_LABEL()[a.kind] : `${KIND_LABEL()[a.kind]} · ${a.name} · ${bytes(a.size)}`}
           </span>
           {kept && (
             // On its own line: at the end of the line above it was the first thing a narrow chat cut off.
