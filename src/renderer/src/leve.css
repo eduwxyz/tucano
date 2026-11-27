@@ -3697,3 +3697,210 @@ button.lv-grow-row:hover {
   font-size: 13.5px;
   font-weight: 500;
 }
+
+/* ---------- Meus arquivos, inside: a folder, a file, a search ---------- */
+.lv-fold.lv-drop {
+  gap: 24px;
+}
+.lv-fold__head,
+.lv-doc__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lv-fold__head .lv-title,
+.lv-doc__head .lv-title {
+  margin: 0;
+}
+.lv-fold__head .lv-lead,
+.lv-doc__head .lv-lead {
+  margin: 2px 0 0;
+}
+.lv-fold__icon {
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  flex: none;
+  border-radius: 14px;
+}
+.lv-fold__head .lv-btn--tall,
+.lv-doc__head .lv-btn--tall {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  flex: none;
+}
+.lv-fold__empty {
+  padding: 28px 24px;
+  border-radius: 18px;
+  text-align: center;
+}
+.lv-fold__empty p {
+  margin: 0;
+}
+.lv-fold__empty .lv-calm {
+  margin-top: 4px;
+}
+.lv-fold__refused {
+  margin: 0;
+}
+.lv-file.is-sending {
+  cursor: default;
+}
+.lv-file.is-sending .dc-spinner {
+  margin: 0 8px;
+}
+.lv-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.lv-doc__title {
+  font-size: 28px;
+  overflow-wrap: anywhere;
+}
+.lv-doc__paper {
+  padding: 24px 28px;
+  border-radius: 18px;
+  box-shadow: var(--lv-shadow);
+  overflow: hidden;
+}
+.lv-answer {
+  padding: 18px 20px;
+  border-radius: 18px;
+  box-shadow: var(--lv-shadow);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.lv-answer p {
+  margin: 0;
+}
+.lv-answer p + p {
+  margin-top: 10px;
+}
+.lv-answer__from {
+  margin: 18px 0 4px;
+}
+.lv-files__clear {
+  align-self: flex-start;
+  margin-top: -12px;
+}
+
+/* ---------- Logins guardados ---------- */
+.lv-logins {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.lv-logins .lv-head {
+  align-items: center;
+}
+.lv-logins .lv-btn--tall {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  flex: none;
+}
+.lv-logins__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 30px 28px;
+  border-radius: 18px;
+  text-align: center;
+}
+.lv-logins__empty p {
+  margin: 0;
+  max-width: 420px;
+}
+.lv-logins__empty .lv-btn {
+  margin-top: 12px;
+}
+.lv-logins__lock {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  margin-bottom: 6px;
+  background: #8e8e93;
+}
+.lv-logins__faces {
+  display: inline-flex;
+  gap: 4px;
+}
+.lv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+.lv-field input:not([type='checkbox']) {
+  height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-fill-2);
+  box-shadow: inset 0 0 0 1px var(--lv-line);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 15px;
+  outline: 0;
+}
+.lv-field input:not([type='checkbox']):focus {
+  box-shadow: inset 0 0 0 1.5px var(--lv-go);
+}
+.lv-field__bad {
+  color: #c0392b;
+  font-style: normal;
+  font-size: 13px;
+}
+.lv-login {
+  width: 480px;
+}
+.lv-login__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lv-login__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px 0 7px;
+  border-radius: 17px;
+  background: var(--lv-fill-2);
+  box-shadow: inset 0 0 0 1px var(--lv-line);
+  color: var(--lv-ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+.lv-login__chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.lv-login__chip.is-on {
+  background: color-mix(in srgb, var(--lv-go) 12%, var(--lv-card));
+  box-shadow: inset 0 0 0 1.5px var(--lv-go);
+}
+.lv-login__chip:has(input:focus-visible) {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 2px;
+}
+.lv-login__lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lv-ink-3);
+  font-size: 13px;
+}
+.lv-login__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lv-login.lv-sheet__box .lv-h2 {
+  margin-bottom: 0;
+}
