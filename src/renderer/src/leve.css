@@ -3644,3 +3644,15 @@ button.lv-grow-row:hover {
   color: var(--lv-ink-3);
   font-size: 13.5px;
 }
+
+/* "Comprado.": the check that says it's done. */
+.lv-done-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lv-good) 14%, transparent);
+  color: var(--lv-good);
+}

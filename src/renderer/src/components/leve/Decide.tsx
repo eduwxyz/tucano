@@ -4,7 +4,8 @@
 // "always allow": paying, buying, sending and deleting are always the person's.
 import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
-import { browserAction, browserOf, decideApproval, navigate, useStore } from '../../store'
+import { browserAction, browserOf, decideApproval, navigate, sendMessage, useStore } from '../../store'
+import type { Approval } from '../../../../shared/types'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { leveApp, leveArgs, leveWhat, verbOf } from './what'
@@ -61,6 +62,9 @@ export function Decide({ id }: { id: string }): ReactNode {
   const name = useStore((s) => s.agents.find((a) => a.id === approval?.agentId)?.name ?? L('O agente', 'The agent'))
   const browser = useStore((s) => (approval ? browserOf(s, approval.agentId) : undefined))
   const [busy, setBusy] = useState(false)
+  // A step with no way back, once allowed: what happened, said so, and the inverse when there is one.
+  const [done, setDone] = useState<Approval | null>(null)
+  if (done) return <Done approval={done} name={name} />
   if (!approval || approval.state !== 'pending')
     return (
       <div className="lv-solo">
@@ -83,7 +87,9 @@ export function Decide({ id }: { id: string }): ReactNode {
     setBusy(true)
     void decideApproval(approval.id, d).then((ok) => {
       setBusy(false)
-      if (ok) navigate({ kind: 'home' })
+      if (!ok) return
+      if (d === 'approved' && (approval.highRisk || (!!verb && NO_WAY_BACK.includes(verb)))) setDone(approval)
+      else navigate({ kind: 'home' })
     })
   }
   const card = (
@@ -198,3 +204,80 @@ export function Decide({ id }: { id: string }): ReactNode {
   )
 }
 const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
+// Verbs whose step has no way back from Tucano, and how each reads once done.
+const NO_WAY_BACK = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir', 'publicar']
+const PAST: Record<string, [string, string]> = {
+  pagar: ['Pago', 'Paid'],
+  comprar: ['Comprado', 'Bought'],
+  enviar: ['Enviado', 'Sent'],
+  apagar: ['Apagado', 'Deleted'],
+  transferir: ['Transferido', 'Transferred'],
+  publicar: ['Publicado', 'Published']
+}
+
+// After the ok on a step with no way back (prototype "Comprado"): it's done, it can't be undone here, and
+// the inverse as a request of its own when there is one ("Pedir devolução").
+function Done({ approval, name }: { approval: Approval; name: string }): ReactNode {
+  const verb = verbOf(approval)
+  const what = leveWhat(approval)
+  const args = leveArgs(approval)
+  const money = moneyOf(args)
+  const lines = argLines(args).filter((l) => !/^(amount|valor|value|price|preco|preço|total|quantia|currency)$/i.test(l.key))
+  const past = verb && PAST[verb] ? L(PAST[verb][0], PAST[verb][1]) : L('Feito', 'Done')
+  const [asked, setAsked] = useState(false)
+  const giveBack = (): void => {
+    setAsked(true)
+    sendMessage(approval.conversationId, L(`Quero devolver: ${what}${money ? ` (${money})` : ''}. Veja como pedir a devolução e me mostre antes de fazer.`, `I want to return it: ${what}${money ? ` (${money})` : ''}. See how to ask for a return and show me before doing it.`))
+    navigate({ kind: 'conversation', id: approval.conversationId })
+  }
+  return (
+    <div className="lv-solo">
+      <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+      <div className="lv-solo__col">
+        <header className="lv-decide__who">
+          <span className="lv-done-mark" aria-hidden>
+            <Icon name="check" size={26} />
+          </span>
+          <div className="grow">
+            <h1 className="lv-decide__h1">{past}.</h1>
+            <p className="lv-decide__lead">{L(`${name} seguiu com o seu ok.`, `${name} went ahead with your ok.`)}</p>
+          </div>
+        </header>
+        <section className="lv-card lv-decide__what">
+          <div className="lv-decide__head">
+            <h2 className="lv-decide__title">{leveApp(approval) || what}</h2>
+            {money && <span className="lv-decide__money">{money}</span>}
+          </div>
+          {lines.length > 0 && (
+            <dl className="lv-decide__lines">
+              {lines.map((l) => (
+                <div key={l.key}>
+                  <dt>{capital(l.key)}</dt>
+                  <dd>{l.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+        <p className="lv-decide__lockline">
+          <Icon name="lock" size={13} /> {L('Isso não se desfaz pelo Tucano.', 'This can’t be undone from Tucano.')}
+          {verb === 'comprar' ? L(' Se mudar de ideia, dá pra pedir a devolução.', ' If you change your mind, you can ask for a return.') : ''}
+        </p>
+        <div className="lv-decide__actions">
+          <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => navigate({ kind: 'home' })}>
+            {L('Voltar pro Início', 'Back to Home')}
+          </button>
+          {verb === 'comprar' && (
+            <button className="lv-btn lv-btn--tall" disabled={asked} onClick={giveBack}>
+              {L('Pedir devolução', 'Ask for a return')}
+            </button>
+          )}
+          <button className="lv-btn lv-btn--tall lv-btn--no" onClick={() => navigate({ kind: 'conversation', id: approval.conversationId, message: approval.messageId })}>
+            {L('Ver na conversa', 'See in the conversation')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
