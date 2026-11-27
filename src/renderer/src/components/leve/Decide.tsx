@@ -7,10 +7,29 @@ import { L, lang, locale } from '../../../../shared/lang'
 import { browserAction, browserOf, decideApproval, navigate, useStore } from '../../store'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
-import { leveWhat, verbOf } from './what'
+import { leveApp, leveArgs, leveWhat, verbOf } from './what'
 import { Icon } from '../ui'
 import { Face } from './Home'
 import { Back } from './Leve'
+
+// The usual fields by the words people use for them.
+const KEYS = (): Record<string, string> => ({
+  recipient_email: L('Para', 'To'),
+  to: L('Para', 'To'),
+  cc: L('Cópia', 'Cc'),
+  subject: L('Assunto', 'Subject'),
+  body: L('Texto', 'Text'),
+  text: L('Texto', 'Text'),
+  message: L('Mensagem', 'Message'),
+  title: L('Título', 'Title'),
+  summary: L('Título', 'Title'),
+  start_datetime: L('Começa', 'Starts'),
+  start_time: L('Começa', 'Starts'),
+  end_datetime: L('Termina', 'Ends'),
+  end_time: L('Termina', 'Ends'),
+  location: L('Onde', 'Where'),
+  description: L('Descrição', 'Description')
+})
 
 // What the call carries, as a few readable lines: the short text values, not ids or JSON.
 export function argLines(args: Record<string, unknown>, max = 5): { key: string; value: string }[] {
@@ -20,7 +39,7 @@ export function argLines(args: Record<string, unknown>, max = 5): { key: string;
     if (typeof v !== 'string' && typeof v !== 'number') continue
     const value = String(v).trim()
     if (!value || /^[0-9a-f-]{20,}$/i.test(value)) continue
-    out.push({ key: toolWords(k), value: value.length > 160 ? `${value.slice(0, 159)}…` : value })
+    out.push({ key: KEYS()[k.toLowerCase()] ?? toolWords(k), value: value.length > 160 ? `${value.slice(0, 159)}…` : value })
   }
   return out
 }
@@ -52,8 +71,10 @@ export function Decide({ id }: { id: string }): ReactNode {
       </div>
     )
   const inBrowser = approval.connectorId === 'navegador' && !!browser?.url
-  const lines = argLines(approval.args).filter((l) => !/^(amount|valor|value|price|preco|preço|total|quantia|currency)$/i.test(l.key))
-  const money = moneyOf(approval.args)
+  const args = leveArgs(approval)
+  const lines = argLines(args).filter((l) => !/^(amount|valor|value|price|preco|preço|total|quantia|currency)$/i.test(l.key))
+  const money = moneyOf(args)
+  const app = leveApp(approval)
   const what = leveWhat(approval)
   const verb = verbOf(approval)
   const yes = verb ? L(`Pode ${verb}`, 'Go ahead') : L('Pode fazer', 'Go ahead')
@@ -68,7 +89,7 @@ export function Decide({ id }: { id: string }): ReactNode {
   const card = (
     <section className="lv-card lv-decide__what">
       <div className="lv-decide__head">
-        <h2 className="lv-decide__title">{approval.connectorName || what}</h2>
+        <h2 className="lv-decide__title">{app || what}</h2>
         {money && <span className="lv-decide__money">{money}</span>}
       </div>
       {lines.length > 0 && (
@@ -117,7 +138,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           <div className="lv-bar-actions">
             <span className="lv-bar-actions__what">
               <strong>{money ?? what}</strong>
-              <span>{money ? what : approval.connectorName}</span>
+              <span>{money ? what : app}</span>
             </span>
             {inBrowser && (
               <button className="lv-btn lv-btn--tall lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show')}>

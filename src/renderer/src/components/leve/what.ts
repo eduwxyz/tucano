@@ -56,3 +56,22 @@ export function verbOf(a: Approval): string | undefined {
   const verb = plainTool(a.tool, lang())?.split(' ')[0]
   return verb && said.startsWith(verb) ? verb.toLowerCase() : undefined
 }
+
+// What a call carries, as Leve reads it: a Composio runner's first action's own arguments (the e-mail's
+// recipient, subject and text), not the runner's notes (session_id and the like).
+export function leveArgs(a: Approval): Record<string, unknown> {
+  if (!isRunner(a.tool)) return a.args
+  const tools = a.args['tools']
+  const first = Array.isArray(tools) ? (tools[0] as Record<string, unknown> | undefined) : undefined
+  const inner = first?.['arguments'] ?? a.args['arguments']
+  return inner && typeof inner === 'object' && !Array.isArray(inner) ? (inner as Record<string, unknown>) : {}
+}
+
+// The app a call goes to, by the name the person knows: "Gmail", "Google Agenda"; else the connector's.
+const APPS: Record<string, string> = { gmail: 'Gmail', googlecalendar: 'Google Agenda', googledrive: 'Google Drive', googledocs: 'Google Docs', googlesheets: 'Google Planilhas', outlook: 'Outlook' }
+export function leveApp(a: Approval): string {
+  const first = isRunner(a.tool) ? innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool') : undefined
+  const kit = first && first.kind === 'tool' ? first.slug.split('_')[0]!.toLowerCase() : ''
+  if (APPS[kit]) return APPS[kit]!
+  return /composio/i.test(a.connectorName) ? 'Google' : a.connectorName
+}
