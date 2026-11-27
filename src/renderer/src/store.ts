@@ -98,6 +98,7 @@ export type View =
   | { kind: 'home' } // Início: what needs me, what was done, the team now
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
   | { kind: 'feito'; tab?: 'feito' | 'rotinas'; agent?: string } // O que foi feito: the history, and the routines' week
+  | { kind: 'rotina'; id: string } // one routine, in Leve: what it does, when, its last runs
   | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
   | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
 

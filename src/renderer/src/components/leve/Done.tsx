@@ -296,7 +296,7 @@ function Pop({ block, agents, now, close }: { block: Block; agents: Agent[]; now
           {off ? L('Voltar a fazer', 'Resume') : L('Pausar', 'Pause')}
         </button>
         <span className="grow" />
-        <button className="lv-link" onClick={() => navigate({ kind: 'conversation', id: r.conversationId })}>
+        <button className="lv-link" onClick={() => navigate({ kind: 'rotina', id: r.id })}>
           {L('Ver mais', 'See more')}
         </button>
       </div>

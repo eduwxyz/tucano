@@ -14,6 +14,7 @@ import { NameModal } from '../People'
 import { VaultPage } from '../Vault'
 import { UsagePage } from '../Usage'
 import { Services } from './Services'
+import { RoutinePage } from './Routine'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
 import { Done } from './Done'
@@ -56,6 +57,8 @@ function LevePage({ view }: { view: View }): ReactNode {
       return <Done tab={view.tab ?? 'feito'} agent={view.agent} />
     case 'routines':
       return <Done tab="rotinas" />
+    case 'rotina':
+      return <RoutinePage key={view.id} id={view.id} />
     case 'report':
       return <Done tab="feito" />
     case 'arquivos':

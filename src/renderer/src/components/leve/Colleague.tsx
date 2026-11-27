@@ -110,7 +110,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
 
           <Group title={L('Quando trabalha', 'When it works')} empty={L(`Quando você pedir. Pra ${she} fazer algo sem você pedir, toda semana: “${she}, toda segunda faz isso pra mim”.`, `When you ask. For ${she} to do something every week, ask: “${she}, do this for me every Monday”.`)}>
             {routines.map((r) => (
-              <button key={r.id} className="lv-grow-row" onClick={() => navigate({ kind: 'feito', tab: 'rotinas' })}>
+              <button key={r.id} className="lv-grow-row" onClick={() => navigate({ kind: 'rotina', id: r.id })}>
                 <span className="grow">{firstLine(r.prompt, 90) || r.name}</span>
                 <span className="lv-grow-row__side">{r.enabled ? (r.trigger ? L('quando algo chega', 'when something arrives') : scheduleWords(r.schedule)) : L('pausada', 'paused')}</span>
                 <Icon name="chevron" size={15} />
