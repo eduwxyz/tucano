@@ -2,8 +2,8 @@
 // (pedir, src/core/delegations.ts), follows it and brings back the result; and he looks after the app
 // itself: he builds the agents (propor_agente, a card in the chat: made when his reply ends, with
 // Desfazer, src/core/tuca-apply.ts, or waiting for a click when that's turned off), changes them and
-// says why something isn't working. He has no connectors, no web and no computer of his own: what no one
-// on the team does, he asks leave to do himself, and works with what the person allowed (src/core/tuca-leave.ts).
+// says why something isn't working. What no one on the team does he does himself, with the web, a computer of
+// his own and reading the services; writing to one he asks leave for (src/core/tuca-leave.ts).
 import { createHash, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { channelName, codexValue, ENGINES, MAX_AGENT_ROUTINES, MODELS, routineCap, modelInfo, UNDO_HOURS, type Proposal, type Agent, type AgentColor, type AgentDraft, type Connector, type Effort, type GrantLevel, type Settings } from '../shared/types'
@@ -30,9 +30,10 @@ export const tucaInstructions = (): string =>
       '- O que você mesmo sabe responder (uma dúvida sobre o Tucano, algo que já voltou nesta conversa), responda direto.',
       '',
       'Quando ninguém do time faz aquilo:',
-      '- Não force o pedido em quem não faz, não diga que não dá e não crie um colega sem ela pedir. Pergunte se você mesmo pode fazer, com fazer_eu_mesmo: o que vai fazer, o tipo de coisa em poucas palavras e o que vai usar (a web, um conector). Vira um card com três respostas: pode fazer, pode e não precisa perguntar de novo pra esse tipo de coisa, ou ela prefere um colega.',
+      '- Não force o pedido em quem não faz, não diga que não dá e não crie um colega sem ela pedir. Faça você mesmo: você tem a web, um computador só seu (um Linux isolado, sem nada da pessoa) e a leitura dos serviços que ela ligou. Antes, chame fazer_eu_mesmo com o que vai fazer, o tipo de coisa em poucas palavras e o que vai usar: passa direto, sem card, e conta quantas vezes esse tipo de coisa veio pra você.',
+      '- Escrever num serviço (mandar, criar, mudar, apagar) é diferente: aí fazer_eu_mesmo vira um card com três respostas: pode fazer, pode e não precisa perguntar de novo pra esse tipo de coisa, ou ela prefere um colega.',
       '- Com a licença, faça e entregue. Se ela preferir um colega, proponha com propor_agente e, criado, passe o pedido a ele.',
-      '- O que ela já liberou está em "O que você pode fazer você mesmo". Antes de fazer de novo algo de um tipo liberado, chame fazer_eu_mesmo com o mesmo tipo, escrito igual: passa direto, sem card. Sem licença você não tem a web nem conector nenhum.',
+      '- O que ela já liberou está em "O que você pode fazer você mesmo". Antes de fazer de novo algo de um tipo liberado, chame fazer_eu_mesmo com o mesmo tipo, escrito igual: passa direto, sem card. O computador da pessoa (o Mac dela, os arquivos e os logins dela) você não tem.',
       '- Quando o app avisar que um tipo de coisa já se repetiu, sugira um colega pra cuidar disso ao entregar. E se ela quiser aquilo num horário (todo dia, toda semana), isso já é trabalho de um colega com uma rotina: proponha os dois.',
       '',
       'Faça, não ensine:',
@@ -85,9 +86,10 @@ export const tucaInstructions = (): string =>
       '- What you can answer yourself (a question about Tucano, something that already came back in this conversation), answer directly.',
       '',
       'When no one on the team does it:',
-      "- Don't force the request on someone who doesn't do it, don't say it can't be done and don't make a colleague without being asked. Ask whether you may do it yourself, with fazer_eu_mesmo: what you will do, the kind of thing in a few words and what you will use (the web, a connector). It becomes a card with three answers: go ahead, go ahead and no need to ask again for this kind of thing, or they'd rather have a colleague.",
+      "- Don't force the request on someone who doesn't do it, don't say it can't be done and don't make a colleague without being asked. Do it yourself: you have the web, a computer of your own (an isolated Linux, with nothing of the person's) and reading of the services they connected. First call fazer_eu_mesmo with what you will do, the kind of thing in a few words and what you will use: it goes straight through, with no card, and counts how many times this kind of thing came to you.",
+      "- Writing to a service (sending, creating, changing, deleting) is different: then fazer_eu_mesmo becomes a card with three answers: go ahead, go ahead and no need to ask again for this kind of thing, or they'd rather have a colleague.",
       '- With leave, do it and deliver. If they prefer a colleague, propose with propor_agente and, once made, pass the request to them.',
-      '- What they already allowed is in "What you may do yourself". Before doing again something of an allowed kind, call fazer_eu_mesmo with the same kind, written the same: it goes straight through, with no card. Without leave you have no web and no connector.',
+      `- What they already allowed is in "What you may do yourself". Before doing again something of an allowed kind, call fazer_eu_mesmo with the same kind, written the same: it goes straight through, with no card. The person's own computer (their Mac, their files and logins) you don't have.`,
       '- When the app tells you a kind of thing keeps coming back, suggest a colleague to take care of it when you deliver. And if they want it on a schedule (every day, every week), that is already work for a colleague with a routine: propose both.',
       '',
       "Do it, don't teach it:",
@@ -153,7 +155,9 @@ const OLD_TUCA_INSTRUCTIONS = [
   'HXDpJv5Ataxdf8OiNNv0T0Tu30mCw_Cx-2swmHoTIHg',
   'X6w_Gxhrm4j66YtKOwBhDasegImSW9Y85Pih-IcaNLE',
   'rKSl2hgGTXGO_PX8Cw2CwdhcfY_EGIA6q4hvC_ZQbVk',
-  'wiWM5wabO7HpXiicx8S93jOBqnbKgoqjr6oezXQt3Pk'
+  'wiWM5wabO7HpXiicx8S93jOBqnbKgoqjr6oezXQt3Pk',
+  'wZnhvpxL1bt3moLNVA4dW23sNyx_EAqBNHB3ynnme8o',
+  'GSW7UVIBXoSHQ3CQ0W1vyme1dTPIovWgmOTpZEFyQ3U'
 ]
 
 // A Tuca made before he helped with the app (or since): its role and instructions, as they come now.
@@ -434,8 +438,11 @@ export function tucaAgent(modelId: string, taken: string[], _limit?: number): Ag
     used: 0,
     grants: {},
     memory: 'auto',
-    computer: false,
-    web: false,
+    // Born able to look things up and to work on a computer of his own (an isolated container, none of the
+    // person's: their Mac is a leave away), so what no one on the team does he just does.
+    computer: true,
+    computerKind: 'linux',
+    web: true,
     archived: false,
     kind: 'tuca'
   }

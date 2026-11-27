@@ -58,7 +58,7 @@ beforeEach(async () => {
 
 describe('who the Tuca is now', () => {
   it('has no monthly limit of his own, remembers, and says what he does in both languages', () => {
-    expect(tuca).toMatchObject({ limit: 0, memory: 'auto', kind: 'tuca', web: false, grants: {} })
+    expect(tuca).toMatchObject({ limit: 0, memory: 'auto', kind: 'tuca', web: true, computer: true, computerKind: 'linux', grants: {} })
     for (const lang of ['pt', 'en'] as const) {
       setLang(lang)
       expect(tucaInstructions()).toContain(lang === 'pt' ? 'quem recebe os pedidos da pessoa' : "takes the person's requests")
@@ -75,14 +75,30 @@ describe('who the Tuca is now', () => {
     db0.saveAgent({ ...tucaAgent('sonnet', []), id: 't0', limit: 50_000, memory: 'read' })
     db0.saveAgent(agent('duda', { limit: 50_000, memory: 'read' }))
     db0.close()
-    // As a database from before this: its last migration not run yet.
+    // As a database from before this: its last two migrations not run yet.
+    const raw = new DatabaseSync(file)
+    const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
+    raw.exec(`PRAGMA user_version = ${user_version - 2}`)
+    raw.close()
+    const db1 = new Db(file)
+    expect(db1.agent('t0')).toMatchObject({ limit: 0, memory: 'auto' })
+    expect(db1.agent('duda')).toMatchObject({ limit: 50_000, memory: 'read' }) // nobody else's changes
+    db1.close()
+  })
+
+  it('a Tuca from before gets the web and a computer of his own, never the Mac', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'tuca-mig-')), 'test.db')
+    const db0 = new Db(file)
+    db0.saveAgent({ ...tucaAgent('sonnet', []), id: 't0', web: false, computer: false, computerKind: 'mac' })
+    db0.saveAgent(agent('duda', { web: false, computer: false }))
+    db0.close()
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
     raw.exec(`PRAGMA user_version = ${user_version - 1}`)
     raw.close()
     const db1 = new Db(file)
-    expect(db1.agent('t0')).toMatchObject({ limit: 0, memory: 'auto' })
-    expect(db1.agent('duda')).toMatchObject({ limit: 50_000, memory: 'read' }) // nobody else's changes
+    expect(db1.agent('t0')).toMatchObject({ web: true, computer: true, computerKind: 'linux' })
+    expect(db1.agent('duda')).toMatchObject({ web: false, computer: false }) // nobody else's changes
     db1.close()
   })
 })

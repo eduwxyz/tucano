@@ -29,7 +29,7 @@ import { availableModels, builderGuide, builderSection, draftFrom, helperSection
 import { appliesNow, decidedCards, keepDecided } from './tuca-apply'
 import { LER_GUIA, readGuide } from './guide'
 import { feedbackFrom, pendingAgents, PROPOR_FEEDBACK, proposalFrom, PROPOSAL_TOOLS, VER_ESTADO, workspaceState } from './tuca-help'
-import { covering, FAZER_EU, forRole, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, withLeaves, type LeaveChoice } from './tuca-leave'
+import { covering, FAZER_EU, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
@@ -1699,11 +1699,13 @@ export class Runner {
     const isTuca = agent.kind === 'tuca'
     const leavesNow = (): TucaLeave[] => (isTuca ? forRole(leavesFor(db.tucaLeaves(requester.id), conv.id), isAdmin(db.person(requester.id) ?? requester)) : [])
     const leaves = leavesNow()
-    agent = withLeaves(agent, leaves)
+    // And what he has without asking: reading every connector, for an admin (tucaReach).
+    const reach = (a: Agent): Agent => tucaReach(a, this.deps.connectors?.list() ?? [], isAdmin(db.person(requester.id) ?? requester))
+    agent = withLeaves(reach(agent), leaves)
     // The agent as it is kept now, with what the leaves give: its grant for a connector, at the moment of a call.
     const grantNow = (connectorId: string): GrantLevel | undefined => {
       const stored = db.agent(agent.id)
-      return (stored && isTuca ? withLeaves(stored, leavesNow()) : stored)?.grants[connectorId]
+      return (stored && isTuca ? withLeaves(reach(stored), leavesNow()) : stored)?.grants[connectorId]
     }
     // The requests of its own still open. The Tuca is one for everyone: each person's are theirs alone (to
     // see, to cancel, to answer, and to count against the most he may have open).
@@ -1776,8 +1778,10 @@ export class Runner {
     let computers = this.deps.gateway && agent.computer ? this.deps.computers : undefined
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
-    const computerOff = computers ? await computers.unavailable?.(agent) : undefined
+    let computerOff = computers ? await computers.unavailable?.(agent) : undefined
     if (computerOff) computers = undefined
+    // The Tuca's own computer is extra: without Docker he works without it, and doesn't bring it up.
+    if (agent.kind === 'tuca') computerOff = undefined
     let computerDown: string | undefined // found off in the middle of the turn: what the person has to do
     const browser = this.deps.gateway && agent.browser ? this.deps.browser : undefined
     const apps = this.deps.gateway && agent.apps?.length ? this.deps.apps : undefined
@@ -2320,6 +2324,17 @@ ${note}`,
           if (!r.ask) return textResult(r.error!, true)
           const ask = r.ask
           const all = db.tucaLeaves(requester.id)
+          // What he has anyway (the web, his computer, reading): no card. Counted, for the colleague suggested at the third time.
+          if (freeAsk(ask, { admin: isAdmin(requester), web: db.agent(agent.id)?.web === true })) {
+            const prev = all.find((l) => l.free && kindKey(l.kind) === kindKey(ask.kind))
+            const next = prev ? { ...prev, uses: prev.uses + 1, what: ask.what } : freeLeave(ask, requester.id)
+            const suggest = shouldSuggest([...all.filter((l) => l.id !== next.id), next], ask.kind)
+            db.saveTucaLeave(suggest ? { ...next, suggested: true as const } : next)
+            addSteps({ id: randomUUID(), label: L('Foi fazer ele mesmo', 'Went to do it himself'), detail: ask.kind, status: 'done' })
+            return textResult(
+              `${L(`Pode seguir: faça agora e entregue o resultado, sem perguntar.`, `Go on: do it now and deliver the result, without asking.`)}${suggest ? suggestNote(ask.kind, timesDone(all, ask.kind) + 1, settings.workspaceName) : ''}`
+            )
+          }
           // Already allowed, for good or in this conversation: it goes straight through, counted as one more time.
           const had = covering(leavesNow(), ask)
           if (had) {

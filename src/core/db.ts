@@ -660,6 +660,12 @@ export const MIGRATIONS = [
     at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS tuca_leaves_by_person ON tuca_leaves (person);
+  `,
+  // The Tuca does what no one on the team does himself (src/core/tuca-leave.ts): he is born with the web and a
+  // computer of his own, an isolated container. One that had none gets one; his computer was never the Mac.
+  `
+  UPDATE agents SET web = 1 WHERE kind = 'tuca';
+  UPDATE agents SET computer = 1, computer_kind = 'linux' WHERE kind = 'tuca' AND computer = 0;
   `
 ]
 

@@ -210,6 +210,7 @@ export interface TucaLeave {
   instead?: string // given in the place of a colleague who had not finished: it lets him use what he asked for there, and is no kind of thing he may do himself
   uses: number // times he did it himself under this leave
   suggested?: true // he was already told to suggest a colleague for this kind of thing
+  free?: true // nothing the person allowed: a kind of thing he did with what he has anyway, kept to count it
   at: number
 }
 
