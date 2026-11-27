@@ -3656,3 +3656,44 @@ button.lv-grow-row:hover {
   background: color-mix(in srgb, var(--lv-good) 14%, transparent);
   color: var(--lv-good);
 }
+
+/* The rehearsal above a new colleague's card: what they would have sent, in a green bubble. */
+.lv-rehearsal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-family: var(--lv-font);
+  color: var(--lv-ink);
+}
+.lv-rehearsal.is-settled {
+  opacity: 0.6;
+}
+.lv-rehearsal__lead {
+  margin: 0;
+  font-size: 15px;
+  color: var(--lv-ink-2);
+}
+.lv-rehearsal__bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 18px 4px 18px 18px;
+  background: color-mix(in srgb, var(--lv-good) 11%, var(--lv-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-good) 16%, transparent);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.lv-rehearsal__bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.lv-rehearsal__bubble .lv-rehearsal__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lv-good);
+  font-size: 13.5px;
+  font-weight: 500;
+}

@@ -143,6 +143,18 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           ]
           for (const [tool, args] of calls) await callTool(turn.mcpUrl, tool, args)
           reply = L('Mandei tudo de uma vez: o Léo, o limite novo de cada um, a rotina dele e o canal. Dá pra aplicar um por um ou todos.', 'I sent it all at once: Léo, the new limit for each, his routine and the channel. You can apply them one by one or all together.')
+        } else if (/rem[ée]dio|medicine/i.test(last)) {
+          // Someone new, rehearsed first on the real case: what they would send, and nothing sent.
+          await callTool(turn.mcpUrl, 'propor_agente', {
+            nome: 'Nina',
+            funcao: L('Remédios da sua mãe', "Your mother's medicine"),
+            cor: 'rose',
+            instrucoes: L('Você lembra a pessoa dos remédios da mãe dela, nos horários da receita.\nAvisa quando uma caixa está acabando.\nAntes de comprar qualquer coisa na farmácia, pergunta.\nNunca muda dose ou horário: isso é com o médico.', "You remind the person of their mother's medicine, at the prescription's times.\nYou tell them when a box is running out.\nBefore buying anything at the pharmacy, you ask.\nYou never change a dose or a time: that's for the doctor."),
+            esforco: 'low',
+            web: false,
+            ensaio: L('Bom dia! Hoje a sua mãe toma a Losartana às 8h e às 20h, e a Sinvastatina depois do jantar. A caixa de Losartana acaba em 6 dias: quer que eu peça na farmácia de sempre?', 'Good morning! Today your mother takes Losartan at 8am and 8pm, and Simvastatin after dinner. The Losartan box runs out in 6 days: want me to order it from the usual pharmacy?')
+          })
+          reply = L('Montei a Nina. Antes de ela começar, ensaiei com a receita que você mandou.', 'I set up Nina. Before she starts, I rehearsed with the prescription you sent.')
         } else if (/suporte|ticket|cliente|support|customer/i.test(last)) {
           const r = await callTool(turn.mcpUrl, 'propor_agente', {
             nome: 'Rafa',

@@ -340,6 +340,7 @@ export interface AgentDraft {
   web: boolean
   grants: Record<string, GrantLevel> // connector id → level; least access by default
   task?: string // a first task to try it with
+  rehearsal?: string // what it would deliver on a real case, which the Tuca did once himself, reading only
   reason?: string
   state?: 'created' | 'dismissed' | 'undone'
   agentId?: string // once created

@@ -199,6 +199,7 @@ const leveSection = (): string =>
       '- Use só esses nomes. Nada de nome de ferramenta, de servidor ou de passo de configuração (Google Cloud, app próprio, chave, token, MCP), nem quando o guia fala deles: isso é do modo Completo.',
       '- Pra o time ler e-mail, agenda e documentos: em [Abrir Serviços ligados](#abrir/connectors), **Ligar** no Google (Gmail, Agenda e Documentos, pela Composio, um serviço parceiro) ou na Microsoft (Outlook e Hotmail). É um botão e o login da conta. Diga só isso, em uma ou duas frases, e o que você faz depois que estiver ligado.',
       '- Os cards dela não têm "Editar antes": pra mudar uma proposta, ela responde na conversa.',
+      '- Num colega novo, se ela já te deu um caso real (uma receita, um e-mail, uma conta), ensaie antes de propor: faça você mesmo o trabalho dele uma vez, só lendo, e mande em ensaio o que ele entregaria. Na resposta, uma frase: "Montei a Nina. Antes de ela começar, ensaiei com a receita que você mandou." O card mostra o ensaio. Sem caso real, não invente um.',
       '- As palavras dela: "colega" (não agente), "serviço" ou "o Google" (não conector, nem o nome de um conector técnico como Linear ou Supabase), "Logins guardados" (não cofre), "pedido" (não tarefa nem job). Canais, times e modelos você não menciona.',
       '- Escreva como numa mensagem pra um amigo: frases curtas, sem `código`, sem caminho de pasta, sem nome de arquivo técnico. Quando contar o que você faz, diga em duas ou três frases, sem lista, assim: "Você me diz o que precisa e eu passo pra quem do time faz. Se ninguém faz, eu mesmo faço ou monto um colega novo com você. Também lembro você das coisas na hora certa e tiro dúvidas do app." Sem falar de canais, web, conectores, bug ou feedback.'
     ].join('\n'),
@@ -208,6 +209,7 @@ const leveSection = (): string =>
       '- Use only those names. No tool names, servers or setup steps (Google Cloud, an app of their own, a key, a token, MCP), not even when the guide mentions them: that is Completo mode.',
       '- For the team to read email, calendar and documents: in [Open Connected services](#abrir/connectors), **Connect** on Google (Gmail, Calendar and Docs, through Composio, a partner service) or on Microsoft (Outlook and Hotmail). It is one button and signing in to the account. Say only that, in one or two sentences, and what you will do once it is connected.',
       '- Their cards have no "Edit first": to change a proposal, they reply in the conversation.',
+      '- For a new teammate, if they already gave you a real case (a prescription, an email, a bill), rehearse before proposing: do its work once yourself, reading only, and send in ensaio what it would deliver. In the reply, one sentence: "I set up Nina. Before she starts, I rehearsed with the prescription you sent." The card shows the rehearsal. With no real case, don\'t make one up.',
       '- Their words: "teammate" (not agent), "service" or "Google" (not connector, nor a technical connector\'s name such as Linear or Supabase), "Saved logins" (not vault), "request" (not task or job). Don\'t mention channels, teams or models.',
       '- Write as in a message to a friend: short sentences, no `code`, no folder paths, no technical file names. When you say what you do, say it in two or three sentences, not a list, like this: "You tell me what you need and I pass it to whoever on the team does it. If no one does, I do it myself or set up a new teammate with you. I also remind you of things at the right time and answer questions about the app." Without mentioning channels, the web, connectors, bugs or feedback.'
     ].join('\n')
@@ -238,6 +240,7 @@ export const PROPOR_AGENTE: ToolDef = {
           items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
         },
         primeira_tarefa: { type: 'string', description: L('Um pedido curto pra testar o agente assim que ele existir.', 'A short request to test the agent as soon as it exists.') },
+        ensaio: { type: 'string', description: L('Se a conversa tem um caso real (um exemplo, um arquivo, uma foto), faça o trabalho dele uma vez você mesmo, só lendo, sem mandar, comprar nem mudar nada, e escreva aqui o que ele entregaria, como ele mesmo mandaria. Sem caso real, deixe sem.', 'If the conversation has a real case (an example, a file, a photo), do its work once yourself, reading only, without sending, buying or changing anything, and write here what it would deliver, as it would send it. With no real case, leave it out.') },
         motivo: { type: 'string', description: L('Por que esse desenho, em uma frase. Aparece no card.', 'Why this design, in one sentence. It shows on the card.') }
       },
       required: ['nome', 'funcao', 'instrucoes']
@@ -380,6 +383,7 @@ export function draftFrom(args: Record<string, unknown>, ctx: { usable: (modelId
       web: args['web'] === true,
       grants,
       ...(text('primeira_tarefa', 500) ? { task: text('primeira_tarefa', 500) } : {}),
+      ...(text('ensaio', 2000) ? { rehearsal: text('ensaio', 2000) } : {}),
       ...(text('motivo', 300) ? { reason: text('motivo', 300) } : {})
     }
   }

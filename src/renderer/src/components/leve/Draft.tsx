@@ -1,5 +1,6 @@
 // Someone new the Tuca proposes, as Leve shows it: "O combinado com …" in plain rows (what they do,
-// when, what they use, what they always ask first), then "Começar a trabalhar" or "Mudar algo".
+// when, what they use, what they always ask first), then "Começar a trabalhar" or "Mudar algo". Above it,
+// when the Tuca had a real case at hand, the rehearsal: what they would have sent, and that nothing was.
 // No model, effort or connector levels: those stay in Completo.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
@@ -58,7 +59,21 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
   }
 
   const settled = d.state === 'dismissed' || d.state === 'undone' || (replaced && d.state !== 'created')
+  const who = created?.name ?? d.name
   return (
+    <>
+    {d.rehearsal && (
+      // The rehearsal: what they would have delivered on the real case, done once by the Tuca, reading only.
+      <div className={`lv-rehearsal ${settled ? 'is-settled' : ''}`}>
+        <p className="lv-rehearsal__lead">{L(`${who} te mandaria isto:`, `${who} would send you this:`)}</p>
+        <div className="lv-rehearsal__bubble">
+          <p>{d.rehearsal}</p>
+          <p className="lv-rehearsal__note">
+            <Icon name="check" size={14} /> {L('Nada foi enviado. Foi só um ensaio.', 'Nothing was sent. It was only a rehearsal.')}
+          </p>
+        </div>
+      </div>
+    )}
     <div className={`lv-draft ${settled ? 'is-settled' : ''}`}>
       <div className="lv-draft__head">
         <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={40} still />
@@ -141,5 +156,6 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
         )}
       </div>
     </div>
+    </>
   )
 }

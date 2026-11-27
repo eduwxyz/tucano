@@ -161,6 +161,7 @@ function FullProposal({ message }: { message: Message }): ReactNode {
       </div>
       {d.reason && <p className="hint">{d.reason}</p>}
       {d.task && <p className="hint">{L('Primeira tarefa', 'First task')}: “{d.task}”</p>}
+      {d.rehearsal && <p className="hint">{L('Ensaio (nada foi enviado)', 'Rehearsal (nothing was sent)')}: “{d.rehearsal}”</p>}
       {error && <p className="note note--error">{error}</p>}
       <div className="draft-card__actions">
         {d.state === 'created' ? (
