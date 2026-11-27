@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { innerActions, isComposio, MANAGE_CONNECTIONS, MULTI_EXECUTE, perCallTool, PROXY_EXECUTE } from '../src/shared/composio'
+import { checksLinks, innerActions, isComposio, MANAGE_CONNECTIONS, MULTI_EXECUTE, perCallTool, PROXY_EXECUTE } from '../src/shared/composio'
 import type { Agent, Connector, GrantLevel, Settings } from '../src/shared/types'
 import { callClass, classify, classifyAction, runnerAllowed, runnerRules } from '../src/core/policy'
 import { Db } from '../src/core/db'
@@ -233,6 +233,19 @@ describe('a Composio call through the runner', () => {
     await r.decide(ap!.id, 'approved')
     await r.idle()
     expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: link }])
+  })
+
+  it('asking only how the linked accounts are is a read: it runs at once, with no card', async () => {
+    db.saveAgent(agent('read'))
+    const status = { toolkits: [{ name: 'googlecalendar', action: 'list' }] }
+    const r = runner((prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
+    await r.send('d1', 'a agenda está ligada?')
+    await r.idle()
+    expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: status }])
+    expect(db.approvals()).toHaveLength(0)
+    // Linking one, or a list with one to link in it, still asks.
+    expect(checksLinks('https://connect.composio.dev/mcp', MANAGE_CONNECTIONS, { toolkits: [{ name: 'gmail', action: 'list' }, { name: 'googlecalendar' }] })).toBe(false)
+    expect(checksLinks('https://connect.composio.dev/mcp', MANAGE_CONNECTIONS, { toolkits: [] })).toBe(false)
   })
 
   it('a reader still sees no other sensitive Composio tool', async () => {

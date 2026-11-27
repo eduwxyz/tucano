@@ -3556,3 +3556,32 @@ button.lv-grow-row:hover {
 .lv .lvm__text > :first-child {
   margin-top: 0;
 }
+
+/* A change to someone on the team: the rows of what changes, then the new way of working and why. */
+.lv-change__how {
+  margin: 12px 18px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 4.6em;
+  overflow: hidden;
+  cursor: pointer;
+}
+.lv-change__how.is-open {
+  max-height: none;
+}
+.lv-change__why {
+  margin: 0;
+  padding: 12px 18px 14px;
+  color: var(--lv-ink-3);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lv-change .lv-draft__note .lv-icon,
+.lv-change .lv-draft__note svg {
+  margin-right: 4px;
+}

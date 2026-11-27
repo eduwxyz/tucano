@@ -43,6 +43,7 @@ import {
 import { AgentAvatar, Icon, monthlyLimitText } from './ui'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { describeRoutine } from './Routines'
+import { LeveChange } from './leve/Change'
 import { LeveDraft } from './leve/Draft'
 
 export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('esforço baixo', 'low effort'), medium: L('esforço médio', 'medium effort'), high: L('esforço alto', 'high effort'), xhigh: L('esforço máximo', 'max effort') })
@@ -216,6 +217,12 @@ function FullProposal({ message }: { message: Message }): ReactNode {
 // `index`: which of the reply's cards; `proposal`: the card itself, when it comes from elsewhere (the inbox).
 export function ProposalCard({ message, index = 0, proposal }: { message: Message; index?: number; proposal?: Proposal }): ReactNode {
   const p = proposal ?? proposalsOf(message.run)[index]!
+  // Leve says a change to someone on the team its own way: only what changes, in plain words.
+  if (useStore(isLeve) && p.kind === 'agent') return <LeveChange message={message} index={index} proposal={p} />
+  return <ProposalCardFull message={message} index={index} proposal={p} />
+}
+
+function ProposalCardFull({ message, index, proposal: p }: { message: Message; index: number; proposal: Proposal }): ReactNode {
   const agents = useStore((s) => s.agents)
   const connectors = useStore((s) => s.connectors)
   const conversations = useStore((s) => s.conversations)

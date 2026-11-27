@@ -43,7 +43,7 @@ import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig 
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
-import { forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
+import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
 import { agentsFor } from './access-policy'
@@ -3077,7 +3077,7 @@ ${note}`,
         const grant = grantNow(hit.connector.id)
         const perCall = perCallTool(hit.connector.url, hit.tool.name)
         // A reader linking an app's account on Composio: allowed, but it asks every time, whatever the rules.
-        const readerLink = grant === 'read' && linksAccounts(hit.connector.url, hit.tool.name)
+        const readerLink = grant === 'read' && linksAccounts(hit.connector.url, hit.tool.name) && !checksLinks(hit.connector.url, hit.tool.name, args)
         if (!current || !allowed(current, grant, forReaders(hit.connector.url, hit.tool.name))) return textResult(L(`Ferramenta não permitida agora: ${name}`, `Tool not allowed right now: ${name}`), true)
         const detail = `${hit.connector.name} · ${current.name}`
         // A node (a person's computer reached from this server): its connector offers node_bash. Only there do
@@ -3086,7 +3086,8 @@ ${note}`,
         // What runs is exactly what was judged: these arguments, classified here, go to the server (or into the approval) as they are.
         const { [REASON_PARAM]: why, ...callArgs } = args
         // A runner (Composio's) counts as what this call runs; any other tool, as its class.
-        const cls = callClass(current, hit.connector.url, callArgs)
+        // Asking only how the linked accounts are is a read, whatever the tool's class.
+        const cls = checksLinks(hit.connector.url, hit.tool.name, callArgs) ? 'read' : callClass(current, hit.connector.url, callArgs)
         if (!permits(cls, grant) && !readerLink)
           return textResult(
             L(

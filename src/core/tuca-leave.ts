@@ -38,7 +38,7 @@ export const FAZER_EU: ToolDef = {
         no_lugar_de: { type: 'string', description: L('Só quando a parte era de um colega que não terminou: o nome dele, como veio no aviso de que não terminou.', "Only when the part was a colleague's who did not finish: their name, as it came in the notice that they did not finish.") },
         conectores: {
           type: 'array',
-          description: L('Os sistemas que vai usar, da lista "Conectores". Leitura por padrão.', 'The systems you will use, from the "Connectors" list. Read-only by default (nivel "escrita" to write).'),
+          description: L('Os sistemas que vai usar, da lista "Conectores". Leitura por padrão, e a leitura você já tem: buscar, listar, ver a agenda, ler e-mails e documentos é leitura. "escrita" só pra mandar, criar, mudar ou apagar algo.', 'The systems you will use, from the "Connectors" list. Read-only by default, and reading you already have: searching, listing, seeing the calendar, reading email and documents is reading. "escrita" only to send, create, change or delete something.'),
           items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
         }
       },

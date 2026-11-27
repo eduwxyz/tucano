@@ -26,6 +26,9 @@ export const perCallTool = (url: string | undefined, name: string): boolean => i
 // Linking an app's account (Gmail, Calendar…) on Composio's own servers: what even reading needs the first
 // time, so a reader sees it too, and each call asks.
 export const linksAccounts = (url: string | undefined, name: string): boolean => isComposio(url) && name === MANAGE_CONNECTIONS
+// Only asking how the linked accounts are ("action": "list" for every app): reading, so no card for it.
+export const checksLinks = (url: string | undefined, name: string, args: Record<string, unknown>): boolean =>
+  linksAccounts(url, name) && Array.isArray(args['toolkits']) && args['toolkits'].length > 0 && (args['toolkits'] as unknown[]).every((t) => typeof t === 'object' && t !== null && (t as Record<string, unknown>)['action'] === 'list')
 // What a read grant sees besides read tools: the runners, for their read-only calls, and the linking.
 export const forReaders = (url: string | undefined, name: string): boolean => perCallTool(url, name) || linksAccounts(url, name)
 // The same by name only, for the approval card, which shows what a call runs.
