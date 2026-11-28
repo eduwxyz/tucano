@@ -1799,6 +1799,14 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
   const justDone = useJustEnded(working, 1600) && run.status === 'done'
+  // The line beside the steps is a handle. In a long run the toggle is scrolled away above, and the
+  // line is where the eye already is, so a double-click on it folds the steps from there. Then the
+  // block, now one line, is brought into view: otherwise folding looks like the steps vanishing.
+  const box = useRef<HTMLDivElement>(null)
+  const fold = (): void => {
+    setOpen(false)
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }))
+  }
 
   if (run.steps.length === 0 && !working) return null
   const total = run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
@@ -1807,7 +1815,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
 
   return (
     <>
-      <div className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
+      <div ref={box} className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
         <button className="steps__toggle" onClick={() => setOpen(!open)}>
           {working ? (
             <span className="steps__pulse" />
@@ -1868,11 +1876,25 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
           </div>
         )}
         {open && (
-          <ol className="steps__list">
-            {run.steps.map((st) => (
-              <StepRow key={st.id} step={st} />
-            ))}
-          </ol>
+          <div className="steps__body">
+            {/* One click passes (dragging past the line never folds a run); a double-click folds, and
+                so does Enter or Space, whose click carries no count, since a keyboard has no double-click. */}
+            <button
+              type="button"
+              className="steps__rail"
+              aria-label={L('Recolher os passos', 'Fold the steps')}
+              title={L('Clique duas vezes para recolher os passos', 'Double-click to fold the steps')}
+              onClick={(e) => {
+                if (e.detail === 0) fold()
+              }}
+              onDoubleClick={fold}
+            />
+            <ol className="steps__list">
+              {run.steps.map((st) => (
+                <StepRow key={st.id} step={st} />
+              ))}
+            </ol>
+          </div>
         )}
         <Thought message={message} working={working} />
       </div>
