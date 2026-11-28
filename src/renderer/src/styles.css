@@ -719,8 +719,10 @@ h3 {
 .fold-toggle[aria-expanded='true'] svg {
   transform: rotate(90deg);
 }
-/* What's folded goes, except where you are: the row you're in never disappears from under you. */
-.is-folded .nav-item:not(.is-active) {
+/* What's folded goes, except where you are and what waits on you: the row you're in and a row with a
+   question or an approval never disappear from under you. Unread and work in progress stay in the
+   header's badges, so folding still quiets the group. A next-steps card alone is none of these. */
+.is-folded .nav-item:not(.is-active):not(.is-attention) {
   display: none;
 }
 /* A row that shows up (a new one, or its section unfolding) rises into place. */
@@ -1363,6 +1365,33 @@ h3 {
 }
 .msg__body {
   min-width: 0;
+}
+/* The reply's own Markdown on the clipboard, at the foot of a finished reply: a dim glyph with no frame
+   of its own, and the check it turns into for a moment after the press. */
+.msg__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius);
+  color: var(--text-3);
+  cursor: pointer;
+}
+.msg__copy:hover,
+.msg__copy:focus-visible,
+.msg__copy.is-copied {
+  background: var(--bubble);
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .msg__copy {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 /* My messages: a bubble on the right, no avatar or name. */
 .msg--me {
@@ -3214,6 +3243,17 @@ h3 {
   justify-content: flex-end;
   margin-top: 8px;
 }
+/* In the footer it leads the row; on small screens it takes a row of its own. */
+.ask__recommend--foot {
+  flex: none;
+  justify-content: flex-start;
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .ask__recommend--foot {
+    flex: 1 1 100%;
+  }
+}
 /* The Next steps mark in a card's head: an accent pill, quiet enough to sit next to the state. */
 .ask-option__pill {
   flex: none;
@@ -3276,10 +3316,35 @@ h3 {
   font-size: 13.5px;
   color: var(--text);
 }
+.ask__field {
+  position: relative;
+}
 .ask__text {
   width: 100%;
   resize: vertical;
   min-height: 60px;
+  padding-right: 40px; /* the microphone's corner */
+}
+/* Dictation sits in the field's corner, quiet until it's used. */
+.ask__mic {
+  position: absolute;
+  right: 6px; /* over the resize grip, clear of it */
+  bottom: 10px;
+  display: inline-flex;
+}
+.ask__mic .voice-btn:not(.is-recording) {
+  color: var(--text-3);
+}
+.ask__mic .voice-btn:not(.is-recording):hover {
+  color: var(--text);
+}
+.ask__mic .voice-pop {
+  left: auto;
+  right: -8px;
+}
+.ask__mic--inline {
+  position: static;
+  margin: -4px -4px -4px 0;
 }
 .ask__foot {
   display: flex;
@@ -3291,6 +3356,11 @@ h3 {
 }
 .ask__hint {
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 0;
   font-size: 11.5px;
   color: var(--text-3);
 }
@@ -4051,6 +4121,11 @@ body.is-resizing webview {
   .steps__ask-pill__word {
     display: none;
   }
+}
+/* The glyph belongs to the footer line's own height, not to a 32 px button of its own. */
+.msg__meta .msg__copy {
+  min-width: 0;
+  min-height: 0;
 }
 
 /* The message whose thread is open on the side, lit, so the two sides read as one. */
@@ -6352,6 +6427,15 @@ table.csv th {
   padding: 8px 0 8px;
   background: var(--panel);
   -webkit-app-region: no-drag;
+}
+/* Under the page's drag strip, not beneath it: macOS takes a click there as dragging the window,
+   whatever sits on top, so tabs parked at the very top could only be clicked back at the page's top.
+   The strip gets the page's background, so what scrolls by doesn't show above the tabs. */
+.page:has(> .page__drag) .settings-sticky {
+  top: 28px;
+}
+.page:has(> .page__drag):has(.settings-sticky) > .page__drag {
+  background: var(--panel);
 }
 .settings-groups {
   display: flex;
@@ -12695,6 +12779,17 @@ button.agent-card__now:hover {
   align-items: center;
   gap: 5px;
 }
+/* A computer on this Mac, asked on a card: the one access that runs as the person. */
+.proposal__risk {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--warning, #d9480f);
+}
+.proposal__risk .icon {
+  flex: none;
+  margin-top: 2px;
+}
 /* Above the Tuca's chat on the builder screen: "Nova conversa", and its confirmation */
 .onb-tuca__bar {
   display: flex;
@@ -14363,7 +14458,7 @@ button.agent-card__now:hover {
 .bd.flat .bd-wrap { display: flex; flex-direction: column; overflow-x: auto; overflow-y: hidden; padding-bottom: 12px; }
 .bd.flat .bd-cols { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
 .bd.flat .bd-ch { position: static; background: none; }
-.bd.flat .bd-col { align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 12px; }
+.bd.flat .bd-col { align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
 
 /* Who's on a task: overlapping faces. */
 .bd-crew { display: inline-flex; flex: none; }
@@ -14943,7 +15038,7 @@ button.agent-card__now:hover {
 .section.is-folded .agent-sector__head {
   display: none;
 }
-.is-folded .agent-row:not(:has(> .nav-item.is-active)) {
+.is-folded .agent-row:not(:has(> .nav-item.is-active, > .nav-item.is-attention)) {
   display: none;
 }
 .is-folded .agent-sector__more {
@@ -15262,88 +15357,7 @@ button.agent-card__now:hover {
   color: var(--text-2);
 }
 
-/* The week: routines that run several times a day sit in "o dia todo", above the hours, one chip a
-   day with a tick per run. The grid keeps the ones at one time, with room for the name. */
-.cal__strip {
-  flex: none;
-  display: grid;
-  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
-  max-height: 30vh;
-  overflow-y: auto;
-  border-bottom: 1px solid var(--border);
-}
-.cal__strip-label {
-  padding: 9px 10px 0 0;
-  font-size: 10.5px;
-  line-height: 1.2;
-  text-align: right;
-  color: var(--text-3);
-}
-.cal__strip-day {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  min-height: 40px;
-  padding: 5px 3px;
-  border-left: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.cal__strip-day.is-today {
-  background-color: color-mix(in srgb, var(--accent) 3%, transparent);
-}
-.cal__allday {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 4px 6px 5px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--agent) 14%, var(--panel));
-  box-shadow: inset 2.5px 0 0 var(--agent);
-  text-align: left;
-  font-size: 11px;
-  line-height: 1.25;
-  cursor: pointer;
-  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
-  --rise: 3px;
-  animation: rise var(--dur-enter) var(--ease-out) both;
-}
-.cal__allday:hover {
-  transform: translateY(-1px);
-  box-shadow: inset 2.5px 0 0 var(--agent), 0 6px 16px rgba(60, 40, 20, 0.12);
-}
-.cal__allday.is-selected {
-  box-shadow: inset 2.5px 0 0 var(--agent), 0 0 0 2px var(--text);
-}
-/* Off, in the strip: the same grey read as in the hours. */
-.cal__allday.is-off {
-  background: var(--hover);
-  box-shadow: inset 2.5px 0 0 var(--border-strong);
-  filter: grayscale(1);
-  opacity: 0.6;
-}
-.cal__allday.is-off .cal__allday-name {
-  color: var(--text-2);
-  font-weight: 500;
-}
-.cal__allday.is-dim {
-  opacity: 0.25;
-}
-.cal__allday-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: var(--text);
-}
-.cal__ticks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-/* A tick per run: green done, a red square failed, amber waits on me, orange running, dim still to come. */
-.cal__ticks > i,
+/* A mark on a block: green done, a red square failed, amber waiting on me. */
 .cal__mark {
   flex: none;
   width: 5px;
@@ -15351,33 +15365,18 @@ button.agent-card__now:hover {
   border-radius: 50%;
   background: color-mix(in srgb, var(--text-3) 45%, transparent);
 }
-.cal__ticks > .is-ok,
 .cal__mark.is-ok {
   background: var(--ok);
 }
-.cal__ticks > .is-bad,
 .cal__mark.is-bad {
   background: var(--danger);
   border-radius: 1px;
 }
-.cal__ticks > .is-wait,
 .cal__mark.is-wait {
   background: var(--warn);
 }
 .cal-pop__runs button.is-wait {
   background: var(--warn);
-}
-.cal__ticks > .is-live {
-  background: var(--accent);
-  animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
-}
-.cal__ticks > .is-off {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--text-3);
-}
-.cal__mark {
-  width: 6px;
-  height: 6px;
 }
 .cal__ev.cal__ev--two {
   height: 34px;
@@ -15674,9 +15673,7 @@ button.agent-card__now:hover {
   color: var(--text-3);
 }
 @media (prefers-reduced-motion: reduce) {
-  .cal__allday,
   .rt-need__body,
-  .cal__ticks > .is-live,
   .rt-row__next.is-watch > i::after {
     animation: none;
   }

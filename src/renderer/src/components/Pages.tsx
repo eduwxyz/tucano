@@ -4,7 +4,7 @@ import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { InHub } from './hub-context'
 import { DocInboxSections } from './docs/DocInbox'
@@ -3441,27 +3441,24 @@ export function ClassifierUsesCard(): ReactNode {
       {list.length === 0 && <p className="muted small">{L('Adicione um classificador acima para escolher o que ele faz.', 'Add a classifier above to choose what it does.')}</p>}
       {list.length > 0 && (
         <>
-          {CLASSIFIER_JOBS.map((job) => (
-            <Field key={job} label={jobLabel(job)} hint={jobAbout(job)}>
-              <Select
-                value={jobs[job] ?? ''}
-                onChange={(v) => assign(job, v)}
-                options={[{ value: '', label: L('Desligado', 'Off') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
-              />
-            </Field>
-          ))}
-          {CLASSIFIER_JOBS.filter((j) => jobs[j]).map((job) => {
+          {CLASSIFIER_JOBS.map((job) => {
             const c = list.find((x) => x.id === jobs[job])
-            if (!c) return null
             return (
-              <div key={job}>
-                <ClassifierNotice job={job} classifier={c} work={work} />
-                {!settings.classifierKeys?.[c.id] && (
+              <Fragment key={job}>
+                <Field label={jobLabel(job)} hint={jobAbout(job)}>
+                  <Select
+                    value={jobs[job] ?? ''}
+                    onChange={(v) => assign(job, v)}
+                    options={[{ value: '', label: L('Desligado', 'Off') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
+                  />
+                </Field>
+                {c && <ClassifierNotice job={job} classifier={c} work={work} />}
+                {c && !settings.classifierKeys?.[c.id] && (
                   <p className="hint hint--warn">
                     {L(`${jobLabel(job)}: falta a chave de ${c.name}. Até ela entrar, nada vai para ${providerSpec(c.provider).label}.`, `${jobLabel(job)}: ${c.name} has no key yet. Until it does, nothing goes to ${providerSpec(c.provider).label}.`)}
                   </p>
                 )}
-              </div>
+              </Fragment>
             )
           })}
         </>
@@ -4074,6 +4071,29 @@ export function SettingsPage(): ReactNode {
                   <ModelSelect value={settings.routerModel} onChange={(routerModel) => updateSettings({ routerModel })} />
                 </Field>
               )}
+            </Card>
+            {/* One reserve for the whole team, instead of setting it agent by agent. */}
+            <Card
+              title={L('Modelo reserva', 'Reserve model')}
+              lead={L(
+                'Quando o modelo de um agente fica sem limite, a resposta segue neste. Vale pra todos os agentes que não têm um reserva próprio (o da página do agente vence).',
+                "When an agent's model runs out of quota, the reply goes on with this one. It applies to every agent without a reserve of its own (the one on the agent's page wins)."
+              )}
+            >
+              <div className="key-row">
+                <Toggle
+                  label={L('Modelo reserva padrão', 'Default reserve model')}
+                  on={!!settings.defaultFallbackModel}
+                  onChange={(v) => updateSettings({ defaultFallbackModel: v ? (MODELS.find((m) => m.engine !== modelInfo(settings.routerModel)?.engine && settings.engines[m.engine]?.loggedIn)?.id ?? MODELS[0]!.id) : null } as unknown as Partial<typeof settings>)}
+                />
+                <div className="grow">
+                  {settings.defaultFallbackModel ? (
+                    <ModelSelect value={settings.defaultFallbackModel} onChange={(defaultFallbackModel) => updateSettings({ defaultFallbackModel })} />
+                  ) : (
+                    <span className="muted small">{L('Desligado: só os agentes com reserva próprio trocam de modelo.', 'Off: only agents with a reserve of their own switch models.')}</span>
+                  )}
+                </div>
+              </div>
             </Card>
           </SectionAnchor>
         )}
