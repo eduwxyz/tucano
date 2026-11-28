@@ -254,15 +254,6 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
   ]
   return (
     <>
-      {agent.avatar && !agent.picture && (
-        <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
-          {finishes.map(({ finish, label }) => (
-            <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
-              <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
-            </button>
-          ))}
-        </div>
-      )}
       <div className="looks">
         <button type="button" className={`look ${!agent.picture && !agent.avatar ? 'is-active' : ''}`} title={L('Rosto padrão', 'Default face')} onClick={() => patch({ avatar: undefined, picture: undefined })}>
           <AgentAvatar agent={base} size={30} />
@@ -273,6 +264,18 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
           </button>
         ))}
       </div>
+      {agent.avatar && !agent.picture && (
+        <>
+          <span className="field__label">{L('Acabamento', 'Finish')}</span>
+          <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
+            {finishes.map(({ finish, label }) => (
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
+                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row row--center">
         <label className="btn btn--sm">
           {L('Enviar imagem', 'Upload image')}

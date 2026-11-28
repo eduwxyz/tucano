@@ -57,6 +57,21 @@ describe('a drawn avatar’s finish', () => {
     expect(mounted.at(-1)).toMatchObject({ state: 'working', material: 'FUR' })
   })
 
+  it('takes a new finish on an avatar already drawn', async () => {
+    const agent = { name: 'Lia', color: 'sky' as const, avatar: cat }
+    await act(async () => root.render(<AgentAvatar agent={agent} size={64} />))
+    await settle()
+    await act(async () => root.render(<AgentAvatar agent={{ ...agent, avatarFinish: 'glass' }} size={64} />))
+    await settle()
+    expect(mounted.at(-1)).toMatchObject({ material: 'GLASS' })
+  })
+
+  it('wears its finish when small and still too (a list, the Team board)', async () => {
+    await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', avatar: cat, avatarFinish: 'fluffy' }} size={22} />))
+    await settle()
+    expect(mounted.at(-1)).toMatchObject({ material: 'FUR', still: true })
+  })
+
   it('stays flat without a finish', async () => {
     await act(async () => root.render(<AgentAvatar agent={{ name: 'Lia', color: 'sky', avatar: cat }} size={64} />))
     await settle()
