@@ -49,6 +49,7 @@ import { canEditChannel,
   forgetMemory,
   modelById,
   navigate,
+  openExternal,
   openDm,
   openPanel,
   widenPanel,
@@ -100,6 +101,7 @@ import { canEditChannel,
 } from '../store'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
+import { ResultCard } from './ResultCard'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
@@ -629,6 +631,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
           {approval && approval.state !== 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {words}
           {handedTo.length > 0 && <LeveHanded refs={handedTo} />}
+          {run?.result && <ResultCard message={message} />}
           {questionsOf(run).length > 0 && (hasOpenSteps(run) ? <NextStepsCard message={message} agentName={agent?.name} /> : run?.stepsReplaced ? null : run?.status === 'waiting_input' ? <AnswersSummary message={message} /> : <LeveAnswered message={message} />)}
           {approval?.state === 'pending' && <LeveApproval approval={approval} agent={agent} />}
           {(run?.agentDraft || proposalsOf(run).some((p) => p.state !== 'applied')) && <Proposals message={message} />}
@@ -737,6 +740,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
             )}
           </div>
         ) : null}
+        {message.run?.result && <ResultCard message={message} />}
         {attached.length > 0 && (
           <div className="artifacts artifacts--mine">
             {attached.map((a) => (
@@ -2287,6 +2291,26 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         )}
       </h3>
       {approval.why && <p className="approval__why">{approval.why}</p>}
+      {approval.checked && <p className="approval__why">{approval.checked}</p>}
+      {approval.sources?.length ? (
+        <p className="approval__meta">
+          <span>
+            <span className="muted">{L('De onde tirou:', 'Where it got it:')}</span>{' '}
+            {approval.sources.map((src, i) => (
+              <span key={i}>
+                {i > 0 && ', '}
+                {src.link ? (
+                  <button className="link" onClick={() => (/^https?:\/\//i.test(src.link!) ? openExternal(src.link!) : navigate({ kind: 'documents', doc: src.link }))}>
+                    {src.name}
+                  </button>
+                ) : (
+                  src.name
+                )}
+              </span>
+            ))}
+          </span>
+        </p>
+      ) : null}
       <p className="approval__meta">
         <span>
           <span className="muted">{L('Conector:', 'Connector:')}</span> {approval.connectorName}

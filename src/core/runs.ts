@@ -22,6 +22,7 @@ import { extractFile } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, readPage, searchWeb, WEB_TOOLS, type WebResult } from './web-tools'
+import { approvalContext, approvalContextSchema, ENTREGAR_RESULTADO, parseResult, withoutContext } from './result-card'
 import { AGENDAR, CANCELAR, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
 import { LER_SKILL, PROPOR_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
@@ -1882,7 +1883,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -1991,7 +1992,7 @@ export class Runner {
         ...t,
         description: `${t.description}
 ${note}`,
-        inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Se o comando pede aprovação: por que, em uma frase. Aparece pra ${settings.workspaceName} no pedido.`, `If the command asks for approval: why, in one sentence. ${settings.workspaceName} sees it in the request.`) } } }
+        inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Se o comando pede aprovação: por que, em uma frase. Aparece pra ${settings.workspaceName} no pedido.`, `If the command asks for approval: why, in one sentence. ${settings.workspaceName} sees it in the request.`) }, ...approvalContextSchema(settings.workspaceName) } }
       }
     }
     // Images I attached: every message in the transcript says which it had (by name). They go in as
@@ -2025,7 +2026,7 @@ ${note}`,
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
-      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS]),
+      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, ENTREGAR_RESULTADO]),
       ...(accessTool ? [accessTool] : []),
       ...(keyTool ? [keyTool] : []),
       ...(canRemember ? [LEMBRAR] : []),
@@ -2091,7 +2092,7 @@ ${note}`,
           inputSchema: {
             ...schema,
             type: 'object',
-            properties: { ...(schema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Por que você quer fazer isso, em uma frase. Aparece pra ${settings.workspaceName} no pedido de aprovação.`, `Why you want to do this, in one sentence. ${settings.workspaceName} sees it in the approval request.`) } }
+            properties: { ...(schema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Por que você quer fazer isso, em uma frase. Aparece pra ${settings.workspaceName} no pedido de aprovação.`, `Why you want to do this, in one sentence. ${settings.workspaceName} sees it in the approval request.`) }, ...approvalContextSchema(settings.workspaceName) }
           }
         }
       })
@@ -2244,6 +2245,19 @@ ${note}`,
             L(
               `Pedido [${codeOf(d)}] entregue a ${to.name} ${inPlace(channel)}${before ? ', na mesma thread' : ''}: ele já começou. A resposta volta pra você e você é chamado. Não espere nem confira. Se há outra parte pra outro agente, peça agora; senão, encerre sua resposta agora com uma frase curta dizendo a quem pediu, sem chamar mais nenhuma ferramenta: não confirme nem repita o pedido, e não pergunte nada só pra encerrar. ${settings.workspaceName} vê embaixo da mensagem a quem você pediu e como está (a sua frase fica recolhida), e você fala quando o trabalho voltar.`,
               `Request [${codeOf(d)}] delivered to ${to.name} ${inPlace(channel)}${before ? ', in the same thread' : ''}: they have started. The answer comes back to you and you are called. Do not wait or check. If another part goes to another agent, ask now; otherwise end your reply now with one short sentence saying whom you asked, calling no other tool: do not confirm or repeat the request, and do not ask anything just to end. ${settings.workspaceName} sees under the message whom you asked and how it stands (your sentence stays folded away), and you speak when the work comes back.`
+            )
+          )
+        }
+
+        if (name === ENTREGAR_RESULTADO.name) {
+          const parsed = parseResult(args)
+          if ('error' in parsed) return textResult(parsed.error, true)
+          msg.run = { ...msg.run!, result: parsed }
+          addSteps({ id: randomUUID(), label: L('Entregou o resultado', 'Handed over the result'), detail: parsed.title, status: 'done' })
+          return textResult(
+            L(
+              'O cartão está embaixo da sua resposta. Encerre agora com no máximo uma frase, sem repetir o que está nele.',
+              'The card is under your reply. End now with one sentence at most, without repeating what is on it.'
             )
           )
         }
@@ -2708,7 +2722,8 @@ ${note}`,
           // A command that waits for me: the exact one goes into a request; approved, the app runs it (decide()).
           const askToRun = (command: string, title: string, detail: string, highRisk: boolean, note?: string): CallToolResult => {
             if (question || approval) return textResult(L('Já existe um pedido esperando decisão nesta mensagem. Encerre agora.', 'There is already a request waiting for a decision in this message. End now.'), true)
-            const { [REASON_PARAM]: why, ...callArgs } = args
+            const why = args[REASON_PARAM]
+            const callArgs = withoutContext(args, REASON_PARAM)
             approval = {
               id: randomUUID(),
               hash: approvalHash(COMPUTADOR, 'bash', callArgs),
@@ -2724,7 +2739,8 @@ ${note}`,
               state: 'pending',
               createdAt: Date.now(),
               expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
-              requestedBy: requester.id
+              requestedBy: requester.id,
+              ...approvalContext(args)
             }
             db.createApproval(approval)
             emit({ type: 'approval', approval })
@@ -3084,7 +3100,8 @@ ${note}`,
         // node_approved and node_bash mean the node's; a third party's tool with the same name keeps its class.
         const isNode = db.tools(hit.connector.id).some((t) => t.name === NODE_BASH)
         // What runs is exactly what was judged: these arguments, classified here, go to the server (or into the approval) as they are.
-        const { [REASON_PARAM]: why, ...callArgs } = args
+        const why = args[REASON_PARAM]
+        const callArgs = withoutContext(args, REASON_PARAM)
         // A runner (Composio's) counts as what this call runs; any other tool, as its class.
         // Asking only how the linked accounts are is a read, whatever the tool's class.
         const cls = checksLinks(hit.connector.url, hit.tool.name, callArgs) ? 'read' : callClass(current, hit.connector.url, callArgs)
@@ -3140,7 +3157,8 @@ ${note}`,
             createdAt: Date.now(),
             expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
             requestedBy: requester.id,
-            ...(behalf ? { behalf } : {})
+            ...(behalf ? { behalf } : {}),
+            ...approvalContext(args)
           }
           db.createApproval(approval)
           emit({ type: 'approval', approval })
@@ -3277,7 +3295,7 @@ ${note}`,
             return { ...r, content: [...r.content, { type: 'text', text: said.join('\n\n') }] }
           }
           const r = withSteers(this.withNotes(handedId, await runTool(name, args)))
-          const { [REASON_PARAM]: _why, ...callArgs } = args
+          const callArgs = withoutContext(args, REASON_PARAM)
           const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
           failing = r.isError ? failing + 1 : 0
           if (n >= REPEAT_STOP) halt('loop')
@@ -3531,7 +3549,7 @@ ${note}`,
 
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
-    const base = { endedAt, ...attempt, depth: opts.depth, work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), job: jobId, ...spanOn }
     if (control.reason === 'stopped') {
       save({ run: { ...base, ...again, status: 'stopped', steps: closeThinking('error', L('Parado', 'Stopped')) } })
     } else if (control.reason === 'loop' || control.reason === 'errors' || control.reason === 'stall' || control.reason === 'sleeping') {

@@ -17584,3 +17584,63 @@ button.agent-card__now:hover {
   background: currentColor;
   vertical-align: middle;
 }
+
+/* What a reply settled, as a card under it (components/ResultCard.tsx) */
+.rcard {
+  width: 100%;
+  max-width: 560px;
+  margin: 10px 0 4px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.rcard__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__title {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.rcard__badge {
+  flex: none;
+  font-size: 13px;
+  color: var(--ok);
+}
+.rcard__rows {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rcard__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__rows > div:last-child {
+  border-bottom: 0;
+}
+.rcard__rows dt {
+  flex: none;
+  color: var(--text-2);
+}
+.rcard__rows dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.rcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

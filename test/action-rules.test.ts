@@ -169,6 +169,15 @@ describe('commands on the computer', () => {
     expect(seen.turns.at(-1)?.prompt).toContain('recusou rodar `git push --force`: "ainda não revisei"')
   })
 
+  it('a command that asks keeps the note and the sources out of the command and of its hash', async () => {
+    const r = runner(() => ({ tool: 'bash', args: { command: 'git push', _motivo: 'subir', _conferi: 'Os testes passaram.', _fontes: [{ nome: 'O log dos testes' }] } }))
+    await r.send('d1', 'faça o push')
+    await r.idle()
+    const [ap] = db.approvals()
+    expect(ap).toMatchObject({ args: { command: 'git push' }, checked: 'Os testes passaram.', sources: [{ name: 'O log dos testes' }] })
+    expect(Object.keys(ap!.args)).toEqual(['command'])
+  })
+
   it('a command with nothing that matters runs right away', async () => {
     const r = runner(runs('git status && npm test'))
     await r.send('d1', 'faça os testes')
@@ -296,6 +305,19 @@ describe('connector tools', () => {
     await r.send('d1', 'apaga a tarefa 2')
     await r.idle()
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: 'delete_task' })
+  })
+  it('an approval keeps what the agent checked and where it got it from, apart from what runs', async () => {
+    const said = { _motivo: 'já foi feita', _conferi: 'Entregue ontem; nada depende dela.', _fontes: [{ nome: 'A lista de tarefas' }, { nome: 'A página', link: 'https://example.com/t/2' }, { nome: 'Um arquivo', link: 'file:///etc/passwd' }] }
+    const r = runner((turn) => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, ...said } } : null))
+    await r.send('d1', 'apaga a tarefa 2')
+    await r.idle()
+    const schema = seen.tools[0]!.find((t) => t.name === 'tarefas__delete_task')!.inputSchema
+    expect(Object.keys(schema.properties ?? {})).toEqual(expect.arrayContaining(['_motivo', '_conferi', '_fontes']))
+    const [ap] = db.approvals()
+    expect(ap).toMatchObject({ state: 'pending', tool: 'delete_task', args: { id: 2 }, why: 'já foi feita', checked: 'Entregue ontem; nada depende dela.' })
+    // A link that isn't a page or a document's id is dropped; the source stays as a name.
+    expect(ap!.sources).toEqual([{ name: 'A lista de tarefas' }, { name: 'A página', link: 'https://example.com/t/2' }, { name: 'Um arquivo' }])
+    expect(Object.keys(ap!.args)).toEqual(['id'])
   })
 })
 

@@ -4,8 +4,8 @@
 // "always allow": paying, buying, sending and deleting are always the person's.
 import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
-import { browserAction, browserOf, decideApproval, navigate, sendMessage, useStore } from '../../store'
-import type { Approval } from '../../../../shared/types'
+import { browserAction, browserOf, decideApproval, navigate, openExternal, sendMessage, useStore } from '../../store'
+import type { Approval, ApprovalSource } from '../../../../shared/types'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { leveApp, leveArgs, leveWhat, verbOf } from './what'
@@ -108,7 +108,9 @@ export function Decide({ id }: { id: string }): ReactNode {
           ))}
         </dl>
       )}
-      {approval.why && <p className="lv-quote">{approval.why}</p>}
+      {/* What it checked, in its words, and where it got that from (prototype "aprovar-v2"). Without a note, the why. */}
+      {(approval.checked || approval.why) && <p className="lv-quote">{approval.checked || approval.why}</p>}
+      {approval.sources?.length ? <Sources sources={approval.sources} /> : null}
     </section>
   )
 
@@ -171,7 +173,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
             <h1 className="lv-decide__h1">{L(`${name} quer ${what.charAt(0).toLowerCase()}${what.slice(1)}`, `${name} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`)}</h1>
-            <p className="lv-decide__lead">{L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
+            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
           </div>
         </header>
         {inBrowser && (
@@ -204,6 +206,28 @@ export function Decide({ id }: { id: string }): ReactNode {
   )
 }
 const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
+// "De onde tirei": each source a chip; one with a page opens it in the browser, one with a document opens it
+// in Meus arquivos, and one without a link is its name only.
+function Sources({ sources }: { sources: ApprovalSource[] }): ReactNode {
+  const open = (link: string): void => (/^https?:\/\//i.test(link) ? openExternal(link) : navigate({ kind: 'documents', doc: link }))
+  return (
+    <p className="lv-sources">
+      <span className="lv-sources__lead">{L('De onde tirei:', 'Where I got it:')}</span>
+      {sources.map((s, i) =>
+        s.link ? (
+          <button key={i} className="lv-sources__chip is-link" title={/^https?:/i.test(s.link) ? s.link : undefined} onClick={() => open(s.link!)}>
+            {s.name}
+          </button>
+        ) : (
+          <span key={i} className="lv-sources__chip">
+            {s.name}
+          </span>
+        )
+      )}
+    </p>
+  )
+}
 
 // Verbs whose step has no way back from Tucano, and how each reads once done.
 const NO_WAY_BACK = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir', 'publicar']

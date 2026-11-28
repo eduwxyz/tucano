@@ -3904,3 +3904,78 @@ button.lv-grow-row:hover {
 .lv-login.lv-sheet__box .lv-h2 {
   margin-bottom: 0;
 }
+
+/* De onde tirei: where the agent got what an approval rests on */
+.lv-sources {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.lv-sources__lead {
+  color: var(--lv-ink-2);
+  margin-right: 2px;
+}
+.lv-sources__chip {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--lv-fill-2);
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 14px;
+}
+.lv-sources__chip.is-link {
+  color: var(--lv-link);
+  cursor: pointer;
+}
+.lv-sources__chip.is-link:hover {
+  background: var(--lv-chip);
+}
+
+/* The result card, as Leve draws it (prototype "pedido": Consulta marcada) */
+.lv .rcard {
+  max-width: none;
+  margin: 4px 0;
+  padding: 20px 24px 24px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-shadow);
+}
+.lv .rcard__head {
+  border-bottom: 1px solid var(--lv-line);
+}
+.lv .rcard__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--lv-ink);
+}
+.lv .rcard__badge {
+  font-size: 14px;
+  color: var(--lv-good);
+}
+.lv .rcard__rows > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--lv-line);
+  font-size: 15px;
+}
+.lv .rcard__rows > div:last-child {
+  border-bottom: 0;
+}
+.lv .rcard__rows dt {
+  color: var(--lv-ink-2);
+}
+.lv .rcard__rows dd {
+  color: var(--lv-ink);
+}
+.lv .rcard__rows > div:first-child dd {
+  font-weight: 600;
+}
+.lv .rcard__actions {
+  gap: 10px;
+  margin-top: 14px;
+}
