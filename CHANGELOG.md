@@ -4,6 +4,18 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** um personagem desenhado ganha **acabamento**: **Liso** (como sempre), **Felpudo** (pelo de verdade) ou **Vidro**, escolhido na Aparência do agente, cada opção mostrada no próprio personagem. O acabamento vai junto ao exportar o time.
+> - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha (no lugar dos olhos "lendo") e um olhar feliz logo depois.
+
+### Added
+
+- **A drawn avatar's finish.** Open Bot Avatar 0.5 brings materials, and an agent's drawn character can now wear one: **Flat** (as before), **Fluffy** (a coat of fur with the eyes set into it) or **Glass**, picked under the look on the agent's page, each option drawn on the character itself. The finish is kept with the agent (`avatar_finish`, only beside a drawn avatar that passes its check) and travels in a team export. Fur and glass load only the first time one is drawn, so the app doesn't carry them until someone picks them, and both draw on one shared WebGL canvas, falling back to flat without WebGL2.
+
+### Changed
+
+- **Open Bot Avatar 0.1.1 → 0.5.2.** A drawn avatar moves through its states: `working` while its agent works (where it read before) and a happy mood right after; the rest is as it was (still pictures for small ones, the pointer followed by the big ones).
+
 ## [0.2.54] - 2026-11-28
 
 > **Em português:**
