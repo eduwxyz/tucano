@@ -119,6 +119,9 @@ export const NEEDS: Record<Method, Need> = {
   voiceStatus: 'anyone',
   transcribe: 'anyone',
   cancelTranscribe: 'anyone',
+  setVideoKey: 'admin', // the key is the workspace's, and videos attached afterwards go to Google
+  videoStatus: 'anyone',
+  videoRetry: 'anyone',
   editSummary: 'anyone',
   summarizeNow: 'anyone',
   editThreadSummary: 'anyone',

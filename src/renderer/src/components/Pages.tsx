@@ -114,6 +114,7 @@ import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
 import { useWorkspaceList } from './Workspaces'
 import { SettingsGroups, SettingsJumps, SettingsResults, SettingsSubject, SettingsSubjectTitle, glideTo } from './SettingsLayout'
+import { VideoSettings } from './VideoSettings'
 import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, settingsTabAliases, settingsTabStructure, type SettingsPageId, type SettingsSection, type SettingsSectionId } from '../settings-structure'
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
@@ -3769,6 +3770,7 @@ export function SettingsPage(): ReactNode {
         )}
 
         {on('geral') && admin && <SectionAnchor id="app-dictation" sections={structure}><VoiceCard /></SectionAnchor>}
+        {on('geral') && <SectionAnchor id="app-video" sections={structure}><VideoSettings /></SectionAnchor>}
 
         {on('geral') && (
           <SectionAnchor id="app-conversation" sections={structure}>

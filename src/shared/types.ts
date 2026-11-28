@@ -602,6 +602,7 @@ export interface Settings {
   classifiers?: ClassifierConfig[] // Settings › Classifiers: the model pairs that answer typed questions, one key each
   classifierJobs?: Partial<Record<ClassifierJob, string>> // which classifier serves each job; a job left out is off
   classifierKeys?: Record<string, boolean> // computed: which classifiers have a key saved (never the key itself)
+  videoGemini?: boolean // computed: a Gemini key for videos is saved (never the key itself); it decides who watches a video and how big it can be
   // An address in OpenAI's format the agents run on with no harness: its base URL and the models picked
   // from what it lists. The key is a secret (ENDPOINT_SECRET); `hasKey` only says one is saved.
   endpoint?: EndpointSettings

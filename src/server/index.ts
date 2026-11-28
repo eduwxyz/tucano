@@ -785,10 +785,19 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     connect,
     pickFolder: (o) => pickFolder(o),
     // A file from this computer up to the server; where it landed there.
-    upload: (file, purpose) =>
-      fetch('./upload?name=' + encodeURIComponent(file.name) + (purpose === 'message' ? '&for=message' : ''), { method: 'POST', body: file }).then((r) =>
-        r.ok ? r.json().then((j) => j.path) : Promise.reject(new Error(r.status === 413 ? 'O arquivo passa de 1 GB. / The file is over 1 GB.' : 'Não consegui enviar o arquivo. / Could not send the file.'))
-      ),
+    upload: (file, purpose, onProgress) =>
+      new Promise((ok, fail) => {
+        // XMLHttpRequest, not fetch: only it says how much of a big file has gone up (a video can be a gigabyte).
+        const req = new XMLHttpRequest()
+        req.open('POST', './upload?name=' + encodeURIComponent(file.name) + (purpose === 'message' ? '&for=message' : ''))
+        if (onProgress) req.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)) }
+        req.onload = () => {
+          if (req.status < 200 || req.status >= 300) return fail(new Error(req.status === 413 ? 'O arquivo passa de 1 GB. / The file is over 1 GB.' : 'Não consegui enviar o arquivo. / Could not send the file.'))
+          try { ok(JSON.parse(req.responseText).path) } catch (e) { fail(new Error('Não consegui enviar o arquivo. / Could not send the file.')) }
+        }
+        req.onerror = () => fail(new Error('Não consegui enviar o arquivo. / Could not send the file.'))
+        req.send(file)
+      }),
     onNavigate: (cb) => (toConversation = cb),
     onNavigatePage: (cb) => (toPage = cb),
     viewing: (id) => {

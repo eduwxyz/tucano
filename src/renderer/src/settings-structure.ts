@@ -32,6 +32,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
     { id: 'app-appearance', page: 'geral', label: L('Aparência', 'Appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'language'], scope: 'mixed', visible: true },
     { id: 'app-notifications', page: 'geral', label: L('Notificações', 'Notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', label: L('Ditado', 'Dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
+    { id: 'app-video', page: 'geral', label: L('Vídeo', 'Video'), icon: 'play', color: 'var(--c-violet)', keys: ['videoGemini'], scope: 'workspace', visible: true },
     { id: 'app-conversation', page: 'geral', label: L('Conversas', 'Conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
     { id: 'agents-permissions', page: 'agentes', label: L('Autonomia', 'Autonomy'), icon: 'shield', color: 'var(--accent)', keys: ['autonomy', 'actionRules', 'outsideGuard'], scope: 'workspace', visible: admin },
     { id: 'agents-replies', page: 'agentes', label: L('Respostas', 'Replies'), icon: 'send', color: 'var(--c-sky)', keys: ['repliesAtOnce'], scope: 'workspace', visible: admin },
@@ -65,7 +66,7 @@ export type SettingsPageId = SettingsSection['page']
 // The groups in the order they sit at the top of the page, with their subjects in reading order:
 // what most people change first, what can't be undone last.
 const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
-  geral: ['workspace-context', 'app-appearance', 'app-notifications', 'app-dictation', 'app-conversation'],
+  geral: ['workspace-context', 'app-appearance', 'app-notifications', 'app-dictation', 'app-video', 'app-conversation'],
   agentes: ['agents-permissions', 'agents-replies', 'agents-limits', 'agents-routines', 'agents-tuca', 'agents-browser'],
   modelos: ['models-agents', 'models-runtimes', 'models-accounts', 'models-classifiers', 'models-router', 'knowledge-memory'],
   conexoes: ['connections-phone', 'connections-servers', 'connections-traces', 'harnesses-keys'],
@@ -105,6 +106,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'app-appearance': [L('Tema claro ou escuro', 'Light or dark theme'), L('Idioma', 'Language')],
     'app-notifications': [L('Sons', 'Sounds'), L('Testar uma notificação', 'Test a notification')],
     'app-dictation': [L('Modelo do ditado', 'Dictation model'), L('Microfone', 'Microphone'), L('Detectar o idioma', 'Detect the language'), 'whisper'],
+    'app-video': [L('Anexar vídeo', 'Attach a video'), L('Chave do Gemini', 'Gemini key'), L('Vídeos grandes', 'Big videos'), L('Gravação de tela', 'Screen recording')],
     'app-conversation': [L('Mostrar os passos do agente', 'Show the agent’s steps'), L('O que o modelo pensa', "Show reasoning"), L('Raciocínio', 'Reasoning'), L('Pesquisas', 'Surveys'), L('Enviar feedback', 'Send feedback')],
     'agents-permissions': [L('Aprovações', 'Approvals'), L('Cuidadoso, normal ou sem travas', 'Careful, normal or no locks'), L('Ajustar ação por ação', 'Adjust action by action'), L('Pedir antes depois de ler algo de fora', 'Ask first after reading something from outside')],
     'agents-replies': [L('Respostas ao mesmo tempo numa conversa', "Concurrent replies per conversation"), L('Em paralelo', 'Parallel'), L('Fila', 'Queue'), L('Uma por vez', 'One at a time'), L('Ao mesmo tempo', 'At once')],

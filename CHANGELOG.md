@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** o agente **entende um vídeo anexado** na mensagem: o que aparece (cenas, com horário) e o que é dito. No computador vai até **100 MB**; com uma chave do **Gemini** conectada em Configurações › Vídeo, até **1 GB**. Se o agente quiser olhar um trecho de perto, usa a ferramenta `ver_video`.
+
+### Added
+
+- **Agents understand a video attached to a message.** Drop or paste a video (mp4, m4v, mov or webm) in the composer and the agent receives a sheet of frames with their times, plus what is said with timestamps. On this computer it is prepared without sending anything out, up to 100 MB: Chromium's own decoder takes the frames and the soundtrack, and the voice model from dictation transcribes it. With a Gemini key connected in Settings › Video, Gemini watches it instead (up to 1 GB) and writes a timeline; if Gemini fails and the file is small enough, it falls back to the computer. The message shows a card with the progress and a Try again button. The `ver_video` tool lets the agent look at a video again, up to three full frames of a stretch (`de`, `ate` in seconds), or, with Gemini connected, ask a question about it (`pergunta`).
+
 ## [0.2.54] - 2026-11-28
 
 > **Em português:**

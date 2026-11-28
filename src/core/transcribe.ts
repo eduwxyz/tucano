@@ -8,12 +8,13 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, ren
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { L } from '../shared/lang'
+import type { VideoLine } from '../shared/video'
 import type { VoiceModelId, VoiceSettings, VoiceStatus } from '../shared/types'
 import { encodeWav } from '../shared/wav'
 import { executableNames, isWin, killTree } from './platform'
 
 export const MAX_AUDIO_BASE64 = 30_000_000 // about 15 minutes of 16 kHz mono
-const TIMEOUT_MS = 5 * 60_000
+const DICTATION_TIMEOUT_MS = 5 * 60_000
 
 // The two the app offers. Pinned by size and SHA-256: a download that doesn't match is thrown away.
 export const VOICE_MODELS: Record<VoiceModelId, { file: string; bytes: number; sha256: string }> = {
@@ -146,6 +147,23 @@ export const cleanTranscript = (out: string): string =>
     .filter((l) => l && !NOT_SPEECH.test(l))
     .join(' ')
 
+// A transcript with its clock, one line per stretch of speech: "[00:00:00.000 --> 00:00:06.520]  text".
+// Hours are optional in older builds. Non-speech markers ([BLANK_AUDIO], (music)) are dropped, and
+// nothing is merged: the caller decides how to group.
+const STAMPED = /^\s*\[(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)\s*-->\s*(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)\]\s*(.*?)\s*$/
+const seconds = (h: string | undefined, m: string, s: string): number => Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s.replace(',', '.'))
+export function parseWhisperLines(stdout: string): VideoLine[] {
+  const lines: VideoLine[] = []
+  for (const raw of stdout.split('\n')) {
+    const m = STAMPED.exec(raw)
+    if (!m) continue
+    const text = (m[7] ?? '').replace(SOUND, ' ').replace(/\s+/g, ' ').trim()
+    if (!text || NOT_SPEECH.test(text)) continue
+    lines.push({ from: seconds(m[1], m[2]!, m[3]!), to: seconds(m[4], m[5]!, m[6]!), text })
+  }
+  return lines
+}
+
 // The first run of whisper on a Mac builds its GPU programs, which takes a while (14 s here);
 // the system keeps them after that. Done once with a second of silence, right after the model
 // arrives, so the person's first dictation is as quick as the rest.
@@ -165,10 +183,18 @@ export class Transcriber {
     try {
       const file = join(dir, 'audio.wav')
       writeFileSync(file, Buffer.from(base64, 'base64'), { mode: 0o600 })
-      return cleanTranscript(await this.run(id, status.bin, ['-m', status.model, '-f', file, '-nt', '-np', '-l', language ?? 'auto']))
+      return cleanTranscript(await this.run(id, status.bin, ['-m', status.model, '-f', file, '-nt', '-np', '-l', language ?? 'auto'], DICTATION_TIMEOUT_MS))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  }
+
+  // A video's soundtrack, already a 16 kHz WAV on disk: timestamps kept (no -nt) and -pp so a long
+  // one can show how far it is. Cancelled through cancel(id) like a dictation.
+  async transcribeFile(id: string, wavPath: string, status: VoiceStatus, opts: { language?: string; timeoutMs: number; onProgress?: (pct: number) => void }): Promise<VideoLine[]> {
+    if (!status.bin || !status.model) throw new Error(L('O ditado ainda não está ativado. Veja em Configurações › Geral.', "Dictation isn't turned on yet. See Settings › General."))
+    const args = ['-m', status.model, '-f', wavPath, '-np', '-l', opts.language ?? 'auto', ...(opts.onProgress ? ['-pp'] : [])]
+    return parseWhisperLines(await this.run(id, status.bin, args, opts.timeoutMs, opts.onProgress))
   }
 
   cancel(id: string): void {
@@ -178,16 +204,23 @@ export class Transcriber {
     if (r.proc.pid) killTree(r.proc.pid)
   }
 
-  private run(id: string, bin: string, args: string[]): Promise<string> {
+  private run(id: string, bin: string, args: string[], timeoutMs: number, onProgress?: (pct: number) => void): Promise<string> {
     return new Promise((resolve, reject) => {
       const proc = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: !isWin })
+      // Decoded by the stream, not by chunk: a chunk can end in the middle of an accented letter.
+      proc.stdout.setEncoding('utf8')
+      proc.stderr.setEncoding('utf8')
       const entry = { proc, cancelled: false }
       this.running.set(id, entry)
-      const timer = setTimeout(() => this.cancel(id), TIMEOUT_MS)
+      const timer = setTimeout(() => this.cancel(id), timeoutMs)
       let out = ''
       let err = ''
-      proc.stdout.on('data', (d: Buffer) => (out += d.toString()))
-      proc.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-500)))
+      proc.stdout.on('data', (d: string) => (out += d))
+      proc.stderr.on('data', (text: string) => {
+        err = (err + text).slice(-500)
+        // whisper prints "progress =  42%" on stderr with -pp
+        if (onProgress) for (const m of text.matchAll(/progress =\s*(\d+)%/g)) onProgress(Number(m[1]))
+      })
       proc.on('error', (e) => done(e))
       proc.on('close', (code) => done(code === 0 && !entry.cancelled ? undefined : new Error(entry.cancelled ? L('Cancelado.', 'Cancelled.') : L(`O whisper-cli falhou: ${err.trim().split('\n').at(-1) ?? code}`, `whisper-cli failed: ${err.trim().split('\n').at(-1) ?? code}`))))
       const done = (e?: Error): void => {

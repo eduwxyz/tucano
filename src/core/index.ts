@@ -80,7 +80,10 @@ import { COFRE, pageOrigin } from '../shared/vault'
 import { Browser, browserTools, CHAT_ONLY_BROWSER_TOOLS, type BrowserHost } from './browser'
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
-import { ChromeBrowsers, hasChrome } from './chrome'
+import { CHROME, ChromeBrowsers, hasChrome } from './chrome'
+import { VideoLocal } from './video-local'
+import { VideoService, videoUploads } from './video'
+import { VIDEO_SECRET } from '../shared/video'
 import { checkFolder, Computers, folderName, lentWhereTheyAre, type Shooter } from './computer'
 import { Memories } from './memory'
 import { Titles } from './titles'
@@ -407,6 +410,7 @@ const settings = (): Settings => {
     classifiers,
     classifierJobs: classifierJobsOf(stored),
     classifierKeys: Object.fromEntries(classifiers.map((c) => [c.id, classifierKeySaved(c)])),
+    videoGemini: db.getSecret(VIDEO_SECRET) !== undefined,
     engines: withChoice({ ...engines, endpoint: endpointStatus(s.endpoint) }, s.harnesses),
     ...(s.endpoint ? { endpoint: { ...s.endpoint, hasKey: db.getSecret(ENDPOINT_SECRET) !== undefined } } : {}),
     jevKey: classifiers.some((c) => c.provider === 'typesafe' && classifierKeySaved(c)),
@@ -943,6 +947,19 @@ function localReach(messageId: string): LocalReach | undefined {
 }
 
 const secrets = new Secrets(db, fake ? plainCipher : mainCipher(process.parentPort))
+// Videos I attach (src/core/video.ts): taken apart by this computer's own Chromium (a server's Chrome),
+// or watched by Gemini once a key is saved; what is said is heard by dictation's whisper.
+const video = new VideoService({
+  dataDir,
+  db,
+  emit,
+  secrets,
+  serverMode,
+  local: new VideoLocal({ serverMode, chrome: hasChrome() ? CHROME : undefined }),
+  transcriber,
+  voice: dictation,
+  listenIn: () => (settings().voice?.detect ? undefined : settings().language)
+})
 // The person's own apps, through agent-desktop (none on a server: no screen there).
 // Off a Mac it needs the installed apps to know each one's program.
 const desktopApps = new DesktopApps(undefined, {
@@ -1305,6 +1322,7 @@ const runner = new Runner({
   wiki,
   docs,
   wikiCurator: curator,
+  video,
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
   // Approvals and questions reach the phone with their buttons, through toPhone; a finished reply stays on the Mac.
@@ -2134,6 +2152,10 @@ const titleUnavailable = (title: string): string => L(`Não dá pra usar o títu
 // How the wiki's history names someone: the owner by the workspace's name, as before.
 const nameOf = (ctx: Ctx): string => (ctx.person.role === 'owner' ? settings().workspaceName : ctx.person.name) || L('Você', 'You')
 const emitPeople = (): void => emit({ type: 'people', people: db.people(), former: db.formerPeople() })
+const seesArtifact = (ctx: Ctx, id: string): boolean => {
+  const a = db.artifact(id)
+  return !!a && people.canSeeConversation(ctx.person, db.conversation(a.conversationId)) && people.artifactVisible(ctx.person, a)
+}
 
 // Documentos errors reach the person as a plain sentence, never a disk path (Docs.cleanError).
 const viaDocs = <T>(run: () => T): T => { try { return run() } catch (e) { throw new Error(docs.cleanError(e)) } }
@@ -2207,10 +2229,12 @@ const api: Handlers = {
     return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)])
   },
 
-  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
+  sendMessage: ({ conversationId, text, images, files, videos, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
+    // A video by its path on this computer only from this computer's own window, as with any local file.
+    const clips = videoUploads(videos, !serverMode && !ctx.device && ctx.person.role === 'owner')
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
-    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(clips.length ? { videos: clips } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -2797,6 +2821,16 @@ const api: Handlers = {
     if (!k) stopRoutingOn(c.id)
     emit({ type: 'settings', settings: settings() })
   },
+  // The Gemini key for videos, checked with Google before it's saved; null removes it.
+  setVideoKey: async ({ key }) => {
+    await video.setKey(key)
+    emit({ type: 'settings', settings: settings() })
+  },
+  // An attached video's card, for whoever sees its message.
+  videoStatus: ({ id }, ctx) => (seesArtifact(ctx, id) ? video.status(id) : null),
+  videoRetry: ({ id }, ctx) => {
+    if (seesArtifact(ctx, id)) video.retry(id)
+  },
 
   // The models a harness offers, besides the app's list for a plan: what OpenCode
   // and Pi list, or what the gateway in Claude Code's or Codex's config lists.
@@ -2856,7 +2890,7 @@ const api: Handlers = {
   },
   cancelTranscribe: ({ id }) => transcriber.cancel(id),
 
-  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
+  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, videoGemini: _computedVideo, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)

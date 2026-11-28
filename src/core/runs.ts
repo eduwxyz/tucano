@@ -19,6 +19,9 @@ import { artifactKind, COMPUTER_TOOL_NAMES, computerTools, folderToLend, stepFor
 import type { Vault } from './vault'
 import { COFRE, keyNameError, loginOrigin, PEDIR_CHAVE } from '../shared/vault'
 import { extractFile } from './wiki-extract'
+import type { VideoService } from './video'
+import { VER_VIDEO_NAME, verVideo, videoCall, videoNames, videoTurn } from './video-tool'
+import { MAX_VIDEOS_PER_MESSAGE, type VideoUpload } from '../shared/video'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, readPage, searchWeb, WEB_TOOLS, type WebResult } from './web-tools'
@@ -344,6 +347,7 @@ export interface RunnerDeps {
   docs?: Docs // Documentos, for the agents' document tools; without it, agents have none
   wikiCurator?: { afterReply(conversationId: string): void } // reads the conversation after a reply, to keep what lasts
   timers?: { wait(ms: number, signal?: AbortSignal): Promise<void>; now(): number } // how the app waits on a pending result; tests pass a fake clock
+  video?: VideoService // videos I attach, prepared for the agents (src/core/video.ts); without it, a video goes in as a plain file
   feedbackOn?: () => boolean // feedback to the people who make Tucano can be sent from here (core/feedback.ts); without it, the Tuca can't write one
 }
 
@@ -652,13 +656,14 @@ export class Runner {
   // `answers`: the question this answers, from the inbox or the decisions card (its asker answers,
   // wherever the person writes from). The caller checked that they may answer it.
   // `id`: the message's, chosen by the caller (src/core/mcp.ts waits on its replies); `via`: a harness sent it over MCP.
-  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string } = {}): Promise<void> {
+  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; videos?: VideoUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string } = {}): Promise<void> {
     const { db, emit } = this.deps
     const conv = db.conversation(conversationId)
     // "/objetivo …" from before: every message now runs until it's done, so it reads as the message itself.
     const typed = withoutGoal(text.trim())
     const pictures = this.deps.dataDir ? images.filter((i) => IMAGE_MIMES.includes(i.mime)).slice(0, MAX_IMAGES_PER_MESSAGE) : []
     const docs = this.deps.dataDir ? (opts.files ?? []).filter((f) => typeof f?.name === 'string' && typeof f.data === 'string' && f.data.length > 0).slice(0, MAX_FILES_PER_MESSAGE) : []
+    const clips = this.deps.dataDir && this.deps.video ? (opts.videos ?? []).filter((v) => typeof v?.name === 'string').slice(0, MAX_VIDEOS_PER_MESSAGE) : []
     if (!conv) return
     const writer = (by ? db.person(by) : undefined) ?? db.owner()
     // Threads are one level deep: replying to a reply goes in its thread. A root that isn't
@@ -685,7 +690,7 @@ export class Runner {
     // written in the field. Only by whoever answers the question: anyone else's message is just theirs.
     const fromCard = asked ? formatAnswers(questionsOf(asked.run), asked.run?.answers) : ''
     const body = [fromCard, typed].filter(Boolean).join('\n\n')
-    if (!body && pictures.length === 0 && docs.length === 0) return
+    if (!body && pictures.length === 0 && docs.length === 0 && clips.length === 0) return
 
     // A steer is not a prompt. It is the person's direction for the reply running in this very place
     // (its own thread, never another one's), and only that reply carries it: handed over at its next
@@ -694,7 +699,7 @@ export class Runner {
     // before any message of mine exists: nothing of a steer ever shows up in the channel or the DM as
     // something to answer. With no reply running there — or with a picture or a file, which a tool
     // result can't carry — there is nothing to steer, and the text goes on as a prompt like any other.
-    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, text: typed }, opts.steerTo))
+    if (opts.mode === 'steer' && typed && !asked && pictures.length === 0 && docs.length === 0 && clips.length === 0 && this.steerIn(conv.id, thread, { who: writer.name, text: typed }, opts.steerTo))
       return
 
     const mine: Message = { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
@@ -702,7 +707,7 @@ export class Runner {
     // only where the conversation answers in threads; elsewhere the answers follow in the conversation.
     const replyIn = thread ?? (conv.threads ? mine.id : undefined)
     for (const img of pictures) this.keepImage(mine, img)
-    const reading = docs.map((f) => this.keepFile(mine, f))
+    const reading = [...docs.map((f) => this.keepFile(mine, f, writer)), ...clips.map((v) => this.deps.video!.keep(mine, v, writer))]
     db.saveMessage(mine)
     emit({ type: 'message', message: mine })
     const calledPeople = this.callPeople(conv, mine, writer.name, writer.id, typed) // what they wrote: an option's label never calls anyone
@@ -747,7 +752,7 @@ export class Runner {
       }
       // The message keeps the answers for the agent; the card, which shows them, says which one it is (and
       // what it had beyond them), so the conversation shows them once. With images, it shows whole.
-      const link = fromCard && pictures.length === 0 && docs.length === 0 ? { answerMessage: mine.id, ...(typed ? { answerTyped: typed } : {}) } : {}
+      const link = fromCard && pictures.length === 0 && docs.length === 0 && clips.length === 0 ? { answerMessage: mine.id, ...(typed ? { answerTyped: typed } : {}) } : {}
       const { stepsOpen, ...askedRun } = asked.run!
       this.update(asked, { run: { ...askedRun, status: 'done', ...(q || stepsOpen ? { answeredBy: writer.id } : {}), ...(typed ? { answeredInText: true as const } : {}), ...link } })
       // A question on handed work that a person answered right there: whoever asked for the work has nothing left to answer.
@@ -978,7 +983,9 @@ export class Runner {
 
   // A file I attached that isn't an image, kept with my message; what it says is read once, here,
   // and kept beside it for the agents (or why it couldn't be read, which they tell me).
-  private async keepFile(message: Message, file: FileUpload): Promise<void> {
+  private async keepFile(message: Message, file: FileUpload, sender: Person): Promise<void> {
+    // A video that came as bytes (pasted) is prepared like any attached video, not read as text.
+    if (this.deps.video && artifactKind(file.name) === 'video') return this.deps.video.keep(message, { name: file.name, data: file.data }, sender)
     const data = Buffer.from(file.data, 'base64')
     if (data.length === 0 || data.length > MAX_FILE_BYTES) return
     const id = randomUUID()
@@ -1893,7 +1900,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, VER_VIDEO_NAME, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -2018,7 +2025,7 @@ ${note}`,
     const fresh = attached.filter((a) => unanswered.has(a.messageId))
     const canSeeImages = !!this.deps.gateway && attached.length > 0
     // Files I attached, the same way: their text goes in until this agent has answered them; then by name.
-    const filed = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind !== 'image' && a.conversationId === conv.id && ids.has(a.messageId)) : []
+    const filed = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind !== 'image' && !(this.deps.video && a.kind === 'video') && a.conversationId === conv.id && ids.has(a.messageId)) : []
     const fileNames = new Map<string, string[]>()
     for (const a of filed) fileNames.set(a.messageId, [...(fileNames.get(a.messageId) ?? []), a.name])
     const fileText = (a: Artifact): { text: string } | { error: string } => {
@@ -2029,6 +2036,9 @@ ${note}`,
       }
     }
     const canReadFiles = !!this.deps.gateway && filed.length > 0
+    // Videos I attached, the same way: their index and contact sheet until answered (videoTurn); then by name.
+    const watched = this.deps.dataDir && this.deps.video ? db.artifacts().filter((a) => a.agentId === '' && a.kind === 'video' && a.conversationId === conv.id && ids.has(a.messageId)) : []
+    const canSeeVideos = !!this.deps.gateway && watched.length > 0
     // On an endpoint there's no harness to search the web: the app's own search and page read, for an agent with Web on.
     const ownWeb = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
     // The app's own tools stay in the prompt; the connectors' wait behind tool search (ALWAYS_LOAD).
@@ -2044,6 +2054,7 @@ ${note}`,
       ...(canSeekThreads ? [BUSCAR_THREADS, LER_THREAD] : []),
       ...(canSeeImages ? [VER_IMAGEM] : []),
       ...(canReadFiles ? [LER_ANEXO] : []),
+      ...(canSeeVideos ? [verVideo({ gemini: this.deps.video!.hasKey() })] : []),
       ...(proposes ? [PROPOR_AGENTE, PROPOR_TIME, ...PROPOSAL_TOOLS()] : []),
       ...(helps ? [LER_GUIA, VER_ESTADO, ...(leaveAsks ? [FAZER_EU] : []), ...(this.deps.feedbackOn?.() ? [PROPOR_FEEDBACK] : [])] : []),
       ...(team.length ? DELEGATION_TOOLS : []),
@@ -2539,6 +2550,12 @@ ${note}`,
           if (!found || !data) return textResult(L(`Não achei a imagem "${nome}" nesta conversa. Use o nome como aparece em [imagem anexada: nome]: ${attached.map((a) => a.name).join(', ')}.`, `I couldn't find the image "${nome}" in this conversation. Use the name as in [attached image: name]: ${attached.map((a) => a.name).join(', ')}.`), true)
           addSteps({ id: randomUUID(), label: L('Viu uma imagem anexada', 'Looked at an attached image'), detail: found.name, status: 'done' })
           return { content: [{ type: 'image', data: data.toString('base64'), mimeType: mimeOf(found.name) }, { type: 'text', text: L(`${found.name}, anexada antes nesta conversa.`, `${found.name}, attached earlier in this conversation.`) }] }
+        }
+
+        if (name === VER_VIDEO_NAME && canSeeVideos) {
+          const { result, step } = await videoCall(this.deps.video!, watched, args)
+          if (step) addSteps({ id: randomUUID(), ...step })
+          return result
         }
 
         if (name === LER_ANEXO.name && canReadFiles) {
@@ -3353,10 +3370,11 @@ ${note}`,
     }
     const system = systemPrompt(promptOpts)
     const live = liveContext(promptOpts)
-    const { blocks, blockOf } = transcriptBlocks({ agent, conversation: conv, messages: history, agents: db.agents(), me: settings.workspaceName, people: named, routineOwner: scheduledBy, task, summary, images: names, thread, before: above, files: fileNames, searchable: canSeekThreads, unix: exposed.size > 0, live, ...(anchor && history.some((m) => m.id === anchor.id) ? { answering: anchor } : {}) })
-    const images: TurnImage[] = fresh
+    const { blocks, blockOf } = transcriptBlocks({ agent, conversation: conv, messages: history, agents: db.agents(), me: settings.workspaceName, people: named, routineOwner: scheduledBy, task, summary, images: names, thread, before: above, files: fileNames, videos: videoNames(watched), searchable: canSeekThreads, unix: exposed.size > 0, live, ...(anchor && history.some((m) => m.id === anchor.id) ? { answering: anchor } : {}) })
+    const clipped = this.deps.video ? videoTurn(this.deps.video, watched, unanswered) : { texts: [], sheets: [] }
+    const images: TurnImage[] = [...fresh.map((a) => ({ messageId: a.messageId, path: join(this.deps.dataDir!, 'artifacts', a.id, a.name), mime: mimeOf(a.name) })), ...clipped.sheets]
       .slice(-MAX_TURN_IMAGES)
-      .flatMap((a) => (blockOf.has(a.messageId) ? [{ block: blockOf.get(a.messageId)!, path: join(this.deps.dataDir!, 'artifacts', a.id, a.name), mime: mimeOf(a.name) }] : []))
+      .flatMap((p) => (blockOf.has(p.messageId) ? [{ block: blockOf.get(p.messageId)!, path: p.path, mime: p.mime }] : []))
     // The text of the files not answered yet goes after its message's block, in what is sent only:
     // the blocks a kept session compares stay as they are. The newest first, while there's room.
     const withFiles = [...blocks]
@@ -3368,6 +3386,10 @@ ${note}`,
       const part = 'error' in read ? L(`[arquivo anexado: ${a.name}. Não deu pra ler o texto dele: ${read.error}]`, `[attached file: ${a.name}. Its text couldn't be read: ${read.error}]`) : fileChunk(a.name, read.text, 0, Math.min(FILE_TEXT_INLINE, room))
       room -= part.length
       withFiles[at] = `${withFiles[at]}\n\n${part}`
+    }
+    for (const { messageId, text } of clipped.texts) {
+      const at = blockOf.get(messageId)
+      if (at !== undefined) withFiles[at] = `${withFiles[at]}\n\n${text}`
     }
 
     // A kept session: the reply goes on from this agent's last one here (this conversation, or this

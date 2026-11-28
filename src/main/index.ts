@@ -14,6 +14,7 @@ import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
+import { closeVideoPage, openVideoPage } from './video-page'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
@@ -198,6 +199,8 @@ type CoreRequest =
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
   | { type: 'icons'; id: string; paths: string[] }
+  | { type: 'video-page'; id: string; url: string; timeoutMs: number }
+  | { type: 'video-page-close'; url: string }
   | { type: 'browser'; id: string; agentId: string; op: BrowserOp; args?: Record<string, unknown> }
 
 // The app's page: the dev server while developing, the built index.html otherwise.
@@ -412,6 +415,17 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       (png) => child.postMessage({ type: 'screenshot-result', id: msg.id, data: png.toString('base64') }),
       (e: unknown) => child.postMessage({ type: 'screenshot-result', id: msg.id, error: e instanceof Error ? e.message : String(e) })
     )
+  } else if (msg.type === 'video-page') {
+    void openVideoPage(msg.url, msg.timeoutMs).then((ok) => {
+      // The core may have died while the page was open: then there is no one left to tell.
+      try {
+        child.postMessage({ type: 'video-page-closed', id: msg.id, ok })
+      } catch {
+        // The child is gone; nothing to answer.
+      }
+    })
+  } else if (msg.type === 'video-page-close') {
+    closeVideoPage(msg.url)
   }
 }
 

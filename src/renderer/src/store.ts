@@ -9,6 +9,7 @@ import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
 import type { CoreEvent, Method, Params } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
+import type { VideoStatus, VideoUpload } from '../../shared/video'
 import {
   artifactUrl,
   asSaid,
@@ -125,6 +126,7 @@ export interface State {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  videos: Record<string, VideoStatus> // an attached video's preparation, by artifact id: from the artifact event, or asked for once when its card first draws
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
@@ -219,6 +221,7 @@ let state: State = {
   approvals: [],
   memories: [],
   artifacts: [],
+  videos: {},
   computers: [],
   browsers: [],
   routines: [],
@@ -670,7 +673,7 @@ function apply(e: CoreEvent): void {
       case 'memory_removed':
         return { ...s, memories: s.memories.filter((m) => m.id !== e.id) }
       case 'artifact':
-        return { ...s, artifacts: upsert(s.artifacts, e.artifact) }
+        return { ...s, artifacts: upsert(s.artifacts, e.artifact), ...(e.video ? { videos: { ...s.videos, [e.artifact.id]: e.video } } : {}) }
       case 'computer': {
         const others = s.computers.filter((c) => c.agentId !== e.computer.agentId)
         return { ...s, computers: [...others, e.computer] }
@@ -1115,9 +1118,9 @@ export async function openDm(agentId: string): Promise<void> {
 }
 
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
-export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
+export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = [], videos: VideoUpload[] = []): Promise<string> {
   const id = await call('openDm', { agentId })
-  sendMessage(id, text, images, undefined, files)
+  sendMessage(id, text, images, undefined, files, undefined, undefined, videos)
   return id
 }
 
@@ -1163,11 +1166,11 @@ export const markRead = (id: string): void => { void call('markRead', { conversa
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
 let openNext: { conversationId: string; until: number } | null = null
 // `threadId`: a reply in the thread that message started. `mode` 'steer': from a running reply's own pill, for it (`steerTo`).
-export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): void => {
-  if (!(text.trim() || images.length || files.length)) return
+export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string, videos: VideoUpload[] = []): void => {
+  if (!(text.trim() || images.length || files.length || videos.length)) return
   const threads = !threadId && state.conversations.find((c) => c.id === conversationId)?.threads
   openNext = threads ? { conversationId, until: Date.now() + 15_000 } : null
-  void fire(L('Não consegui enviar a mensagem.', "I couldn't send the message."), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+  void fire(L('Não consegui enviar a mensagem.', "I couldn't send the message."), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(videos.length ? { videos } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
 }
 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
@@ -1316,6 +1319,33 @@ export const setJevKey = (key: string | null): Promise<void> => call('setJevKey'
 // An address in OpenAI's format the agents run on with no harness: tried (what it lists), then saved.
 export const probeEndpoint = (baseUrl: string, key?: string): Promise<{ models: string[]; error?: string }> => call('probeEndpoint', { baseUrl, ...(key ? { key } : {}) })
 export const setEndpoint = (baseUrl: string, models: string[], key?: string | null): Promise<void> => call('setEndpoint', { baseUrl, models, ...(key !== undefined ? { key } : {}) })
+// The Gemini key for videos: the core checks it with Google before keeping it. Settings are set here
+// as well as by the core's event, so the section flips the moment it is saved, with no reload.
+export const setVideoKey = (key: string | null): Promise<void> =>
+  call('setVideoKey', { key }).then(() => set((s) => withSettings(s, { ...s.settings, videoGemini: !!key?.trim() })))
+// Prepares an attached video again; its card shows the new try at once, before the core says so.
+// If the core refuses, the card goes back to what it showed, so it never sits on "Preparando…" for good.
+export const videoRetry = (id: string): void => {
+  const before = state.videos[id]
+  set((s) => ({ ...s, videos: { ...s.videos, [id]: { phase: 'copying' } } }))
+  void call('videoRetry', { id }).catch((e: unknown) => {
+    set((s) => {
+      const { [id]: _now, ...rest } = s.videos
+      return { ...s, videos: before ? { ...rest, [id]: before } : rest }
+    })
+    if (!state.coreDown) toast(`${L('Não consegui tentar de novo.', "I couldn't try again.")} ${e instanceof Error && e.message ? e.message : L('Tente de novo.', 'Try again.')}`)
+  })
+}
+// A card that has no status yet (a video from before this window opened) asks the core once.
+const askedVideos = new Set<string>()
+export const loadVideoStatus = (id: string): void => {
+  if (askedVideos.has(id) || state.videos[id]) return
+  askedVideos.add(id)
+  void call('videoStatus', { id }).then(
+    (video) => video && set((s) => (s.videos[id] ? s : { ...s, videos: { ...s.videos, [id]: video } })),
+    () => askedVideos.delete(id)
+  )
+}
 export const setClassifierKey = (id: string, key: string | null): Promise<void> => call('setClassifierKey', { id, key })
 export const engineModels = (engine: EngineId): Promise<{ models: string[]; labels?: Record<string, { label: string; hint?: string }>; error?: string }> => call('engineModels', { engine })
 export const testEngine = (model: string): Promise<{ ok: boolean; message: string; seconds?: number }> => call('testEngine', { model })

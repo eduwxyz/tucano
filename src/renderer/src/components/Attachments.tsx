@@ -5,7 +5,11 @@ import { withMessage } from '../../../shared/attach'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IMAGE_MIMES, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, MAX_IMAGES_PER_MESSAGE, type FileUpload, type ImageUpload } from '../../../shared/types'
+import { isVideoName, type VideoUpload } from '../../../shared/video'
+import { amAdmin, getState } from '../store'
+import { bytes } from './FileViewer'
 import { Icon } from './ui'
+import { openSettingsAt, prepareVideo, videoLimit, type VideoChip, type VideoNote } from './VideoAttach'
 
 // Images go to the models as they are when small; big ones are scaled down
 // (longest side MAX_SIDE) and re-encoded, so any screenshot or photo fits.
@@ -13,8 +17,9 @@ export const MAX_SIDE = 2000
 export const MAX_RAW = 3_700_000 // base64 under the models' 5 MB
 
 // An image (with what shows it) or, in the app, any other file: `url` empty, its text goes to the agents.
-export type Attached = ImageUpload & { url: string; size?: number }
-export const isFile = (a: Attached): boolean => !a.url
+// A video has `video` too: it is no file whose text goes along, but one the core reads from where it is.
+export type Attached = ImageUpload & { url: string; size?: number; video?: VideoChip }
+export const isFile = (a: Attached): boolean => !a.url && !a.video
 
 export const dataUrlOf = (blob: Blob): Promise<string> =>
   new Promise((ok, fail) => {
@@ -70,7 +75,7 @@ export const touchScreen = (): boolean => typeof matchMedia === 'function' && ma
 // picture of it too: that pastes as the text, not as an image the person never meant to send.
 // A file copied in Finder or Explorer comes with its name as the text, and still attaches.
 export function pastedFiles(files: File[], text: string, server: boolean): File[] {
-  const usable = files.filter((f) => server || f.type.startsWith('image/'))
+  const usable = files.filter((f) => server || f.type.startsWith('image/') || isVideoName(f.name))
   const typed = text.trim()
   if (!usable.length || !typed) return usable
   const names = new Set(files.map((f) => f.name))
@@ -78,10 +83,12 @@ export function pastedFiles(files: File[], text: string, server: boolean): File[
 }
 
 // What goes to sendMessage: pictures as they are, files by name and content.
-export function uploadsOf(items: Attached[]): { images: ImageUpload[]; files: FileUpload[] } {
+export function uploadsOf(items: Attached[]): { images: ImageUpload[]; files: FileUpload[]; videos: VideoUpload[] } {
   return {
-    images: items.filter((a) => !isFile(a)).map(({ name, mime, data }) => ({ name, mime, data })),
-    files: items.filter(isFile).map(({ name, data }) => ({ name, data }))
+    images: items.filter((a) => a.url).map(({ name, mime, data }) => ({ name, mime, data })),
+    files: items.filter(isFile).map(({ name, data }) => ({ name, data })),
+    // Only a video the core can already read: one still going up waits (the send button does too).
+    videos: items.flatMap((a) => (a.video?.upload ? [a.video.upload] : []))
   }
 }
 
@@ -90,11 +97,42 @@ export function uploadsOf(items: Attached[]): { images: ImageUpload[]; files: Fi
 export function useAttachments(focus: () => void, onText: (update: (text: string) => string) => void, initial: Attached[] = []) {
   const [items, setItems] = useState<Attached[]>(initial)
   const [note, setNote] = useState('')
+  const [videoNote, setVideoNote] = useState<VideoNote | null>(null)
   const [uploading, setUploading] = useState(false)
   const held = useRef(items)
   held.current = items
+  const chips = useRef(0)
+  // The chip appears the moment the file is picked; the limits are checked first, so a refused video
+  // never shows as one. A second video takes the first one's place, as the last one picked does.
+  const addVideo = useCallback(
+    async (file: File, more: boolean): Promise<void> => {
+      const ctx = { gemini: !!getState().settings.videoGemini, admin: amAdmin(getState()), server: !!window.tucano?.upload }
+      const refused = videoLimit(file, ctx)
+      if (refused) return setVideoNote(refused)
+      const id = ++chips.current
+      const name = file.name || L('vídeo', 'video')
+      const chip: Attached = { name, mime: file.type || 'video/mp4', data: '', url: '', size: file.size, video: { id, name, upload: null, ...(ctx.server ? { pct: 0 } : {}) } }
+      setVideoNote(more || held.current.some((a) => a.video) ? { text: L('Só um vídeo por mensagem. Ficou o último.', 'One video per message. I kept the latest.'), connect: false } : null)
+      setItems((cur) => [...cur.filter((a) => !a.video), chip])
+      focus()
+      const done = await prepareVideo(file, { ...ctx, onProgress: (pct) => setItems((cur) => cur.map((a) => (a.video?.id === id ? { ...a, video: { ...a.video, pct } } : a))) })
+      if (chips.current !== id) return // replaced by another video while this one went up
+      if ('note' in done) {
+        // A chip the person already took off has nothing for its error to be about: no note for it.
+        const shown = held.current.some((a) => a.video?.id === id)
+        setItems((cur) => cur.filter((a) => a.video?.id !== id))
+        if (shown) setVideoNote(done.note)
+        return
+      }
+      setItems((cur) => cur.map((a) => (a.video?.id === id ? { ...a, video: { ...a.video, upload: done.upload, pct: undefined } } : a)))
+    },
+    [focus]
+  )
   const add = useCallback(
-    async (all: File[]): Promise<void> => {
+    async (picked: File[]): Promise<void> => {
+      const videos = picked.filter((f) => isVideoName(f.name))
+      const all = picked.filter((f) => !isVideoName(f.name))
+      if (videos.length) void addVideo(videos.at(-1)!, videos.length > 1)
       if (!all.length) return
       // On a server too, a file goes with the message, and its text to the agents. Only one too big for
       // that (or for what a browser's request holds) goes up to the server (~/Enviados) and the message
@@ -130,9 +168,34 @@ export function useAttachments(focus: () => void, onText: (update: (text: string
       setNote([...errors, over].filter(Boolean).join(' '))
       focus()
     },
-    [focus, onText]
+    [focus, onText, addVideo]
   )
-  return { items, setItems, note, setNote, add, uploading }
+  // Sending waits for a video still going up; a note is gone with the message that was sent.
+  const going = uploading || items.some((a) => a.video && !a.video.upload)
+  const clearNote = useCallback((text: string): void => {
+    setNote(text)
+    if (!text) setVideoNote(null)
+  }, [])
+  return { items, setItems, note, setNote: clearNote, add, uploading: going, videoNote, dismissVideoNote: () => setVideoNote(null) }
+}
+
+// Why a video wasn't taken (too big, one at a time), over the field: it can be put away, it has at
+// most one button, and it never keeps the text from being sent.
+export function VideoNoteLine({ note, onDismiss }: { note: VideoNote | null; onDismiss: () => void }): ReactNode {
+  if (!note) return null
+  return (
+    <div className="video-note" role="status" aria-live="polite">
+      <span className="video-note__text">{note.text}</span>
+      {note.connect && (
+        <button type="button" className="btn btn--sm" onClick={() => (onDismiss(), openSettingsAt('app-video'))}>
+          {L('Conectar o Gemini', 'Connect Gemini')}
+        </button>
+      )}
+      <button type="button" className="icon-btn" title={L('Fechar o aviso', 'Close this note')} aria-label={L('Fechar o aviso', 'Close this note')} onClick={onDismiss}>
+        <Icon name="x" size={12} />
+      </button>
+    </div>
+  )
 }
 
 // A file dragged over the window shows the overlay, and one dropped where `claim` says comes to
@@ -218,7 +281,28 @@ export function AttachedList({ items, onRemove }: { items: Attached[]; onRemove:
   return (
     <div className="composer__images">
       {items.map((img, i) =>
-        isFile(img) ? (
+        img.video ? (
+          <div key={i} className="composer__file composer__video" title={img.name}>
+            <Icon name="play" size={13} />
+            <span className="composer__file-name">{img.name}</span>
+            {img.video.upload ? (
+              <span className="composer__video-size">{bytes(img.size ?? 0)}</span>
+            ) : (
+              <>
+                <span className="sr-only" role="status" aria-live="polite">{L('Enviando vídeo…', 'Sending video…')}</span>
+                <span className="composer__video-size" aria-hidden>
+                  {img.video.pct === undefined ? L('Lendo…', 'Reading…') : L(`Enviando vídeo… ${img.video.pct}%`, `Sending video… ${img.video.pct}%`)}
+                </span>
+                <span className="composer__video-bar" role="progressbar" aria-label={L('Enviando vídeo', 'Sending video')} aria-valuemin={0} aria-valuemax={100} {...(img.video.pct === undefined ? {} : { 'aria-valuenow': img.video.pct })}>
+                  <i style={{ width: `${img.video.pct ?? 100}%` }} className={img.video.pct === undefined ? 'is-indeterminate' : ''} />
+                </span>
+              </>
+            )}
+            <button type="button" className="composer__file-x" title={L('Tirar', 'Remove')} aria-label={L('Tirar', 'Remove')} onClick={() => onRemove(i)}>
+              <Icon name="x" size={11} />
+            </button>
+          </div>
+        ) : isFile(img) ? (
           <div key={i} className="composer__file" title={img.name}>
             <Icon name="clip" size={13} />
             <span className="composer__file-name">{img.name}</span>

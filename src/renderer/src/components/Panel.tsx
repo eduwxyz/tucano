@@ -10,6 +10,7 @@ import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
+import { VideoCard } from './VideoCard'
 import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
 const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
@@ -80,6 +81,8 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
         </span>
       </div>
     )
+  // A video the person attached shows how far its preparation is; one an agent made is a plain card.
+  if (a.kind === 'video' && !a.agentId) return <VideoCard a={a} open={open} save={save} />
   // On a server, a file no browser shows (a .docx, a .zip) is only good downloaded: the panel would be empty.
   const onlySave = windowless() && a.kind === 'file'
   const show = (): void => (onlySave ? saveArtifact(a) : openPanel({ kind: 'artifact', id }))
