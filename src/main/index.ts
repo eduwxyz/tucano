@@ -803,7 +803,7 @@ ipcMain.handle('image:fromClipboard', async (event) => {
 // A picture a reply links to on this computer, signed for the window by the core (src/core/local-paths).
 const localImagePath = (url: string): string | null => {
   try {
-    return verifyLocalUrl(localKey, new URL(url))
+    return verifyLocalUrl(localKey, new URL(url))?.path ?? null
   } catch {
     return null
   }
