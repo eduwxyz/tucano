@@ -251,6 +251,7 @@ export interface Run {
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
   receipt?: Receipt
   approvalId?: string
+  readService?: true // the Tuca read someone's service (an email, a file) in this reply: his commands after it wait for an ok
   outside?: boolean // it read something from outside (a connector's answer, a page, an app, the web, a trigger's event): what goes out after asks first, with the guard on
   error?: string // what happened and what to do, for people (src/shared/errors.ts)
   errorDetail?: string // the raw text behind it (a CLI's stderr), shown folded
@@ -1449,6 +1450,8 @@ export interface ExecutionRow {
   ms?: number
   tokens?: number // counted; unset when it ended before reporting usage
   tools: number
+  routine?: true // a routine's run: what the team did alone (Leve counts it apart)
+  noWork?: true // it stopped to ask (an ok, a question) or had nothing new: Leve doesn't count it as work done
 }
 
 // A step as Execuções shows it: what ran, how long and how it ended, without what the agent said or got back.
@@ -1463,6 +1466,7 @@ export interface ToolStat {
 }
 
 export const EXECUTION_DAYS: readonly number[] = [1, 7, 30] // the periods Execuções offers
+export const EXECUTION_MAX_DAYS = 35 // Leve's five weeks read further back than Execuções offers
 
 // Settings › Connections › Traces, as an admin's page sees it. Headers are never sent back: only whether some are saved.
 export interface TracesView {

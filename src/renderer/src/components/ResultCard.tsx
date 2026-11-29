@@ -14,7 +14,7 @@ export function ResultCard({ message }: { message: Message }): ReactNode {
   if (!r) return null
   const go = (action: string): void => {
     setSent(action)
-    sendMessage(message.conversationId, action)
+    sendMessage(message.conversationId, action, [], message.threadId)
   }
   const button = (primary: boolean): string => (leve ? `lv-btn ${primary ? 'lv-btn--go' : ''} lv-btn--tall` : `btn ${primary ? 'btn--primary' : ''} btn--sm`)
   return (

@@ -15,6 +15,7 @@ import { L } from '../shared/lang'
 import type { Answer, Decision } from '../shared/questions'
 import type { Agent, Connector, GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { nodeOf } from '../shared/node-link'
 
 export const SUGGEST_AT = 3 // times the same kind of thing came to him before he suggests a colleague for it
 const WHAT_MAX = 140 // the question is read at a glance (MAX_QUESTION_LENGTH), with its opening
@@ -209,10 +210,11 @@ export const suggestNote = (kind: string, times: number, me: string): string =>
 
 // What the Tuca has without asking: reading every connector, while the person he works for is an admin
 // (who gives connectors at all). The web and his own computer are on him from birth. Only for the reply.
-export function tucaReach(agent: Agent, connectors: Pick<Connector, 'id'>[], admin: boolean): Agent {
+export function tucaReach(agent: Agent, connectors: Pick<Connector, 'id' | 'url'>[], admin: boolean): Agent {
   if (agent.kind !== 'tuca' || !admin) return agent
   const grants: Record<string, GrantLevel> = { ...agent.grants }
-  for (const c of connectors) grants[c.id] ??= 'read'
+  // Not a computer someone lent to this server: its person picks which agents reach it, and never the Tuca.
+  for (const c of connectors) if (!nodeOf(c.url)) grants[c.id] ??= 'read'
   return { ...agent, grants }
 }
 

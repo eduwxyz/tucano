@@ -19,7 +19,8 @@ import { Gateway } from '../src/core/gateway'
 import { People } from '../src/core/people'
 import { Runner } from '../src/core/runs'
 import { tucaAgent } from '../src/core/tuca'
-import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, withLeaves } from '../src/core/tuca-leave'
+import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, tucaReach, withLeaves } from '../src/core/tuca-leave'
+import { nodeUrl } from '../src/shared/node-link'
 
 const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const composio: Connector = { id: 'c-cmp', name: 'Composio', kind: 'remote', url: 'https://connect.composio.dev/mcp', auth: 'oauth', status: 'connected', tools: [] }
@@ -643,5 +644,15 @@ describe('the leave, in his conversations', () => {
     await r.idle()
     expect(turns.at(-1)!.tools).not.toContain('fazer_eu_mesmo')
     expect(turns.at(-1)!.tools).toContain('pedir_acesso')
+  })
+})
+
+describe('what he reads without asking', () => {
+  it('is every service, but never a computer someone lent to the server', () => {
+    const lent: Connector = { id: 'c-node', name: 'Mac da Bia', kind: 'remote', url: nodeUrl('mac-bia', 'bia'), auth: 'none', status: 'connected', tools: [] } as unknown as Connector
+    const reach = tucaReach(tucaAgent('sonnet', []), [linear, lent], true)
+    expect(reach.grants).toMatchObject({ 'c-lin': 'read' })
+    expect(reach.grants['c-node']).toBeUndefined()
+    expect(tucaReach(tucaAgent('sonnet', []), [linear], false).grants['c-lin']).toBeUndefined()
   })
 })

@@ -12,7 +12,8 @@ import { requesterDecides } from '../../../../shared/actions'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
-import { leveApp, leveArgs, leveWhat, verbOf } from './what'
+import { asksKey, leveApp, leveArgs, leveWhat, noWayBack, verbOf } from './what'
+import { KeyRequestCard } from '../Vault'
 import { Icon } from '../ui'
 import { Face } from './Home'
 import { Back } from './Leve'
@@ -159,6 +160,23 @@ export function Decide({ id }: { id: string }): ReactNode {
         </div>
       </div>
     )
+  // A key or a login: given on the Cofre's own card, never with a yes.
+  if (asksKey(approval))
+    return (
+      <div className="lv-solo">
+        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <div className="lv-solo__col">
+          <header className="lv-decide__who">
+            <Face agentId={approval.agentId} size={52} />
+            <div className="grow">
+              <h1 className="lv-decide__h1">{typeof approval.args['nome'] === 'string' ? L(`${name} precisa de uma chave`, `${name} needs a key`) : L(`${name} precisa de um login`, `${name} needs a login`)}</h1>
+              <p className="lv-decide__lead">{L('Cole aqui: fica guardado no Tucano, e ninguém do time vê o que você colar.', 'Paste it here: it is kept in Tucano, and no one on the team sees what you paste.')}</p>
+            </div>
+          </header>
+          <KeyRequestCard approval={approval} />
+        </div>
+      </div>
+    )
   const inBrowser = approval.connectorId === 'navegador' && !!browser?.url
   const money = moneyOf(leveArgs(approval))
   const app = leveApp(approval)
@@ -171,7 +189,7 @@ export function Decide({ id }: { id: string }): ReactNode {
     void decideApproval(approval.id, d).then((ok) => {
       setBusy(false)
       if (!ok) return
-      if (d === 'approved' && (approval.highRisk || (!!verb && NO_WAY_BACK.includes(verb)))) setDone(approval)
+      if (d === 'approved' && (noWayBack(approval) || (!!verb && NO_WAY_BACK.includes(verb)))) setDone(approval)
       else navigate({ kind: 'home' })
     })
   }
@@ -272,8 +290,8 @@ export function Decide({ id }: { id: string }): ReactNode {
         ) : (
           <p className="lv-why">
             <strong>{L('Por que espera você:', 'Why it waits for you:')}</strong>{' '}
-            {verb && ['pagar', 'comprar', 'enviar', 'apagar', 'transferir'].includes(verb)
-              ? L(`${verb} é sempre com você. ${name} confere e deixa pronto, mas isso só acontece com o seu ok.`, `that is always up to you. ${name} checks it and gets it ready, but it only happens with your ok.`)
+            {(verb && ['pagar', 'comprar', 'enviar', 'apagar', 'transferir'].includes(verb)) || noWayBack(approval)
+              ? L(`${verb ?? 'isso'} é sempre com você. ${name} confere e deixa pronto, mas isso só acontece com o seu ok.`, `that is always up to you. ${name} checks it and gets it ready, but it only happens with your ok.`)
               : L(`${name} pede o seu ok antes de mudar algo fora do Tucano, como vocês combinaram.`, `${name} asks for your ok before changing something outside Tucano, as you agreed.`)}
           </p>
         )}
@@ -333,7 +351,10 @@ const PAST: Record<string, [string, string]> = {
 
 // After the ok on a step with no way back (prototype "Comprado"): it's done, it can't be undone here, and
 // the inverse as a request of its own when there is one ("Pedir devolução").
-function Done({ approval, name }: { approval: Approval; name: string }): ReactNode {
+function Done({ approval: decided, name }: { approval: Approval; name: string }): ReactNode {
+  // The ok is kept at once; the call runs after it. What it says waits for how that ended.
+  const approval = useStore((s) => s.approvals.find((a) => a.id === decided.id)) ?? decided
+  const ended = approval.result ?? (approval.outcome ? 'done' : undefined)
   const verb = verbOf(approval)
   const what = leveWhat(approval)
   const args = leveArgs(approval)
@@ -351,12 +372,26 @@ function Done({ approval, name }: { approval: Approval; name: string }): ReactNo
       <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
       <div className="lv-solo__col">
         <header className="lv-decide__who">
-          <span className="lv-done-mark" aria-hidden>
-            <Icon name="check" size={26} />
+          <span className={`lv-done-mark ${ended && ended !== 'done' ? 'is-bad' : ''}`} aria-hidden>
+            <Icon name={ended && ended !== 'done' ? 'x' : 'check'} size={26} />
           </span>
           <div className="grow">
-            <h1 className="lv-decide__h1">{past}.</h1>
-            <p className="lv-decide__lead">{L(`${name} seguiu com o seu ok.`, `${name} went ahead with your ok.`)}</p>
+            {!ended ? (
+              <>
+                <h1 className="lv-decide__h1">{L('Fazendo agora…', 'Doing it now…')}</h1>
+                <p className="lv-decide__lead">{L(`${name} recebeu o seu ok e está fazendo.`, `${name} got your ok and is doing it.`)}</p>
+              </>
+            ) : ended === 'done' ? (
+              <>
+                <h1 className="lv-decide__h1">{past}.</h1>
+                <p className="lv-decide__lead">{L(`${name} seguiu com o seu ok.`, `${name} went ahead with your ok.`)}</p>
+              </>
+            ) : (
+              <>
+                <h1 className="lv-decide__h1">{L('Não deu certo.', 'It didn’t work.')}</h1>
+                <p className="lv-decide__lead">{approval.outcome || L(`${name} tentou, mas não conseguiu. Veja na conversa o que aconteceu.`, `${name} tried, but couldn’t. See what happened in the conversation.`)}</p>
+              </>
+            )}
           </div>
         </header>
         <section className="lv-card lv-decide__what">

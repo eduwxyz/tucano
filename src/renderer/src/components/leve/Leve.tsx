@@ -32,6 +32,7 @@ import { QuestionPage } from './team/Question'
 import { PersonFace, personLine } from './team/bits'
 import { talksUnread } from './team/talk-data'
 import { lastSaid } from '../../tuca-conversations'
+import { LevePlace, usePlaceName } from './Place'
 
 export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
@@ -175,7 +176,7 @@ function LeveSidebar(): ReactNode {
   const you = useStore((s) => s.you)
   const count = useStore((s) => s.people.length)
   const unread = useStore(talksUnread)
-  const place = useStore((s) => s.settings.workspaceLabel || L('Meu Tucano', 'My Tucano'))
+  const place = usePlaceName()
   const needs = useNeeds().length
   // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
   const whose = useStore((s) => {
@@ -195,13 +196,7 @@ function LeveSidebar(): ReactNode {
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
-      <div className="lv-side__place">
-        <span className="lv-side__mark">{team ? markOf(place) : place.trim().charAt(0).toUpperCase() || 'T'}</span>
-        <span className="lv-side__name">
-          {place}
-          {team && count > 1 && <small>{L(`${count} pessoas`, `${count} people`)}</small>}
-        </span>
-      </div>
+      <LevePlace name={place} mark={team ? markOf(place) : place.trim().charAt(0).toUpperCase() || 'T'} sub={team && count > 1 ? <small>{L(`${count} pessoas`, `${count} people`)}</small> : undefined} />
       {nav.map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />

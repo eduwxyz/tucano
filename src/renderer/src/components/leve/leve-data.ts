@@ -5,6 +5,7 @@ import { L, locale } from '../../../../shared/lang'
 import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
 import { nextRun } from '../../../../shared/types'
 import type { InboxDoc } from '../../../../shared/docs'
+import type { ActionKind, ActionRules } from '../../../../shared/actions'
 
 export const DAY = 24 * 60 * 60 * 1000
 
@@ -311,23 +312,38 @@ export const things = (n: number): string => (n === 1 ? L('1 coisa feita', '1 th
 // What an agent asks the person first and what it does alone, in plain lists, true to verdict()
 // (the same as autonomyChoiceHint): a high-risk action asks at any level, and with the guard on,
 // what goes out after reading something from outside asks too.
-export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true): { asks: string[]; alone: string[] } {
+const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
+// The two lists on a colleague's card, true to what the core does (verdict in src/shared/actions.ts): the level's
+// defaults, with the rules set for a kind of action (the colleague's own, else the Tucano's) over them. A kind turned
+// off is said apart (`never`).
+const KIND_VERBS: [ActionKind, string, string][] = [
+  ['send', 'enviar', 'sending'],
+  ['publish', 'publicar', 'publishing'],
+  ['pay', 'pagar', 'paying'],
+  ['delete', 'apagar', 'deleting']
+]
+export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rules: ActionRules = {}): { asks: string[]; alone: string[]; never: string[] } {
+  const base = (k: ActionKind): 'ask' | 'auto' => (level === 'free' ? (k === 'pay' || k === 'delete' ? 'ask' : 'auto') : 'ask')
+  const mode = (k: ActionKind): 'ask' | 'auto' | 'off' => rules[k] ?? base(k)
+  const or = (words: string[], and: string): string => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '')
+  const asking = KIND_VERBS.filter(([k]) => mode(k) === 'ask')
+  const before = asking.length ? [L(`Antes de ${or(asking.map(([, pt]) => pt), 'ou')}`, `Before ${or(asking.map(([, , en]) => en), 'or')}`)] : []
+  const risky = (rules.browser ?? 'ask') === 'ask' ? [L('Antes de clicar no que é arriscado', 'Before a risky click')] : []
+  const freed = KIND_VERBS.filter(([k]) => rules[k] === 'auto' && base(k) === 'ask')
+  const own = freed.length ? [L(`${capital(or(freed.map(([, pt]) => pt), 'e'))}, sem pedir`, `${capital(or(freed.map(([, , en]) => en), 'and'))}, without asking`)] : []
+  const off = KIND_VERBS.filter(([k]) => mode(k) === 'off')
+  const never = off.length ? [L(`Nunca: ${or(off.map(([, pt]) => pt), 'nem')}`, `Never: ${or(off.map(([, , en]) => en), 'nor')}`)] : []
   if (level === 'careful')
-    return {
-      asks: [L('Antes de escrever em qualquer serviço', 'Before writing in any service'), L('Antes de enviar ou apagar', 'Before sending or deleting'), L('Antes de clicar no que é arriscado', 'Before a risky click')],
-      alone: [L('Ler e pesquisar', 'Reading and searching')]
-    }
-  if (level === 'normal')
-    return {
-      asks: [L('Antes de enviar ou publicar', 'Before sending or publishing'), L('Antes de pagar ou apagar', 'Before paying or deleting'), L('Antes de clicar no que é arriscado', 'Before a risky click')],
-      alone: [L('Ler, pesquisar e organizar', 'Reading, searching and organizing')]
-    }
+    return { asks: [L('Antes de escrever em qualquer serviço', 'Before writing in any service'), ...before, ...risky], alone: [L('Ler e pesquisar', 'Reading and searching'), ...own], never }
+  if (level === 'normal') return { asks: [...before, ...risky], alone: [L('Ler, pesquisar e organizar', 'Reading, searching and organizing'), ...own], never }
   return {
     asks: [
-      L('O que é de alto risco, como pagar ou apagar', 'What’s high risk, like paying or deleting'),
+      ...before,
       ...(guard ? [L('Depois de ler algo de fora (um e-mail, uma página), antes de enviar, publicar, pagar ou apagar', 'After reading something from outside (an email, a page), before sending, publishing, paying or deleting')] : [])
     ],
-    alone: [L('O resto, sem perguntar', 'Everything else, without asking')]
+    alone: [L('O resto, sem perguntar', 'Everything else, without asking')],
+    never
   }
 }
 

@@ -30,7 +30,9 @@ const toRow = (db: Db, r: Outcome): ExecutionRow => {
     tools: steps.filter((s) => s.tool).length,
     model: receipt?.model,
     tokens: receipt && countedTokens(receipt),
-    ms: durationOf(r)
+    ms: durationOf(r),
+    ...(m.run!.routineAsk ? { routine: true as const } : {}),
+    ...(m.run!.approvalId || m.run!.question || m.run!.noNews ? { noWork: true as const } : {})
   }
 }
 
