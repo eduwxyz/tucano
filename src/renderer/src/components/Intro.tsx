@@ -416,6 +416,10 @@ export const PRO_URL = 'https://tucano.sh/pro/'
 type Plan = 'free' | 'pro' | 'pro-ai'
 // Pro + AI isn't sold yet: its card stays out of the introduction until the site takes the payment for it.
 const PRO_AI_ON_SALE = false
+// Pro is joined by invite for now: the site has a waitlist, and the invite brings the link to pay. Until it sells
+// straight away, its card says that instead of opening a payment there isn't.
+const PRO_ON_SALE = false
+const PRO_WAITLIST = `${PRO_URL}#lista`
 
 // Under what was found: discreet, readable, a link to the site. No banner, no nagging later.
 export function ProLine(): ReactNode {
@@ -434,7 +438,7 @@ export function ProLine(): ReactNode {
 function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | null; setPlan: (p: Plan | null) => void; onBack: () => void }): ReactNode {
   const every: { id: Plan; name: string; where: string; price: string; per: string; rows: [boolean, string][]; button: string; best?: boolean }[] = [
     { id: 'free', name: L('Grátis', 'Free'), where: L('No seu computador', 'On your computer'), price: L('R$ 0', '$0'), per: '', rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [false, L('Só com o computador ligado', 'Only with the computer on')], [true, L('No celular, na mesma rede Wi-Fi', 'On the phone, on the same Wi-Fi')]], button: L('Usar grátis', 'Use for free') },
-    { id: 'pro', name: 'Pro', where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 99', '$19'), per: L('/mês', '/mo'), rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro', 'Get Pro') },
+    { id: 'pro', name: 'Pro', where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 99', '$19'), per: L('/mês', '/mo'), rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: PRO_ON_SALE ? L('Assinar o Pro', 'Get Pro') : L('Entrar na lista do Pro', 'Join the Pro waitlist') },
     { id: 'pro-ai', name: L('Pro + IA', 'Pro + AI'), where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 189', '$36'), per: L('/mês', '/mo'), rows: [[true, L('IA inclusa: não precisa assinar nada', 'AI included: nothing else to subscribe to')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro + IA', 'Get Pro + AI'), best: true }
   ]
   const cards = every.filter((c) => c.id !== 'pro-ai' || PRO_AI_ON_SALE)
@@ -443,7 +447,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
   const pay = (id: Plan): void => {
     if (id === 'free') return setPlan('free')
     setPlan(id)
-    openExternal(`${PRO_URL}?plano=${id}`)
+    openExternal(PRO_ON_SALE ? `${PRO_URL}?plano=${id}` : PRO_WAITLIST)
   }
   return (
     <div className="intro__split">
@@ -451,8 +455,17 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
         <TucaHead />
         {chosen ? (
           <>
-            <Bubble>{L('Boa escolha! Abri o pagamento no seu navegador.', 'Good choice! I opened the payment in your browser.')}</Bubble>
-            <Bubble>{L('Depois de pagar, chega no seu e-mail o link do seu Tucano na nuvem. É só colar aqui.', 'After paying, the link to your Tucano in the cloud arrives by e-mail. Just paste it here.')}</Bubble>
+            {PRO_ON_SALE ? (
+              <>
+                <Bubble>{L('Boa escolha! Abri o pagamento no seu navegador.', 'Good choice! I opened the payment in your browser.')}</Bubble>
+                <Bubble>{L('Depois de pagar, chega no seu e-mail o link do seu Tucano na nuvem. É só colar aqui.', 'After paying, the link to your Tucano in the cloud arrives by e-mail. Just paste it here.')}</Bubble>
+              </>
+            ) : (
+              <>
+                <Bubble>{L('Boa escolha! Abri a página do Pro no seu navegador.', 'Good choice! I opened the Pro page in your browser.')}</Bubble>
+                <Bubble>{L('Entre na lista por lá. Quando chegar a sua vez, o convite traz o link pra assinar e, depois, o do seu Tucano na nuvem. É só colar aqui.', 'Join the list there. When your turn comes, the invite brings the link to subscribe and then the one to your Tucano in the cloud. Just paste it here.')}</Bubble>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -469,7 +482,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
         <Top at={1} onBack={chosen ? () => setPlan(null) : onBack} />
         {chosen ? (
           <div className="intro__center intro__center--tight">
-            <h1 className="intro-h2">{L('Falta só o pagamento', 'Just the payment left')}</h1>
+            <h1 className="intro-h2">{PRO_ON_SALE ? L('Falta só o pagamento', 'Just the payment left') : L('Falta entrar na lista', 'Just join the list')}</h1>
             <div className="intro-plan intro-plan--row is-best">
               <span className="intro-plan__head">
                 <b className="intro-plan__name">{chosen.name}</b>
@@ -480,11 +493,11 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                 <small>{chosen.per}</small>
               </span>
             </div>
-            <p className="intro-muted">{L('Já pagou? Cole aqui o link que chegou no seu e-mail:', 'Already paid? Paste the link that arrived in your e-mail:')}</p>
+            <p className="intro-muted">{PRO_ON_SALE ? L('Já pagou? Cole aqui o link que chegou no seu e-mail:', 'Already paid? Paste the link that arrived in your e-mail:') : L('Já assinou pelo convite? Cole aqui o link do seu Tucano na nuvem:', 'Already subscribed from the invite? Paste the link to your Tucano in the cloud:')}</p>
             <JoinLink />
             <div className="intro-actions">
-              <button className="intro-btn intro-btn--sm intro-btn--light" onClick={() => openExternal(`${PRO_URL}?plano=${chosen.id}`)}>
-                {L('Abrir o pagamento de novo', 'Open the payment again')}
+              <button className="intro-btn intro-btn--sm intro-btn--light" onClick={() => openExternal(PRO_ON_SALE ? `${PRO_URL}?plano=${chosen.id}` : PRO_WAITLIST)}>
+                {PRO_ON_SALE ? L('Abrir o pagamento de novo', 'Open the payment again') : L('Abrir a página do Pro de novo', 'Open the Pro page again')}
               </button>
               <button className="intro-link" onClick={() => setPlan('free')}>
                 {L('Usar grátis neste computador por enquanto', 'Use it free on this computer for now')}
@@ -520,7 +533,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                 </div>
               ))}
             </div>
-            <p className="intro-muted intro-plans__foot">{cards.length === 3 ? L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.') : L('O Pro é cobrado por mês e dá pra cancelar quando quiser.', 'Pro is billed monthly and you can cancel anytime.')}</p>
+            <p className="intro-muted intro-plans__foot">{cards.length === 3 ? L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.') : PRO_ON_SALE ? L('O Pro é cobrado por mês e dá pra cancelar quando quiser.', 'Pro is billed monthly and you can cancel anytime.') : L('O Pro entra por convite: você entra na lista e, quando chegar a sua vez, assina. É cobrado por mês e dá pra cancelar quando quiser.', 'Pro comes by invite: you join the list and subscribe when your turn comes. It is billed monthly and you can cancel anytime.')}</p>
           </div>
         )}
       </section>

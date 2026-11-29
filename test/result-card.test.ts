@@ -93,8 +93,8 @@ describe('the card on a reply', () => {
   afterEach(async () => {
     await gateway.stop()
   })
-  const run = async (args: Record<string, unknown>): Promise<void> => {
-    const r = new Runner({ db, engines: { claude: scripted(args), ...others }, settings: async () => base, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway })
+  const run = async (args: Record<string, unknown>, viewMode?: 'leve' | 'completo'): Promise<void> => {
+    const r = new Runner({ db, engines: { claude: scripted(args), ...others }, settings: async () => ({ ...base, ...(viewMode ? { viewMode } : {}) }), emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway })
     await r.send('d1', 'marca a consulta da minha mãe')
     await r.idle()
   }
@@ -104,6 +104,14 @@ describe('the card on a reply', () => {
     await run(consulta)
     expect(reply()?.run).toMatchObject({ status: 'done', result: { title: 'Consulta marcada', actions: ['Avisar minha mãe no WhatsApp', 'Trocar o horário', 'Cancelar'] } })
     expect(reply()?.run?.steps.map((s) => s.label)).toContain('Entregou o resultado')
+  })
+
+  it('ends the reply in one sentence in Leve, and as usual in Completo', async () => {
+    await run(consulta, 'leve')
+    expect(JSON.stringify(results[0])).toContain('Encerre agora com no máximo uma frase')
+    results = []
+    await run(consulta)
+    expect(JSON.stringify(results[0])).toContain('Termine a resposta como faria normalmente')
   })
 
   it('a card it can not read is an error the agent sees, and nothing goes on the reply', async () => {

@@ -168,8 +168,12 @@ export function firstLine(text: string, max = 140): string {
 
 const ENDED_OK: readonly RunStatus[] = ['done']
 
-// What the team finished, newest first, from the messages the app has. The Tuca passes work on:
-// his own replies aren't the team's work.
+// The Tuca passes work on, and his replies about it aren't work. What he did himself is: a result he handed
+// over as a card, a reminder he set, something he went to do himself (fazer_eu_mesmo).
+const HIMSELF = new Set(['Foi fazer ele mesmo', 'Went to do it himself'])
+export const tucaDidIt = (run: Message['run']): boolean => !!run && !run.delegations?.length && (!!run.result || !!run.routineIds?.length || run.steps.some((s) => HIMSELF.has(s.label)))
+
+// What the team finished, newest first, from the messages the app has, the Tuca's own work among it.
 export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 'id' | 'kind'>[], since: number): Done[] {
   const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
   const out: Done[] = []
@@ -183,7 +187,7 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
     const waiting = new Map<string, { asker: Message['author'] | undefined; answeredBy?: string }>()
     for (const m of list) {
       if (m.author.kind === 'person' || m.author.kind === 'routine') last = m
-      if (m.author.kind !== 'agent' || tuca.has(m.author.id) || !m.run) continue
+      if (m.author.kind !== 'agent' || !m.run || (tuca.has(m.author.id) && !tucaDidIt(m.run))) continue
       const named = m.run.replyTo ? byId.get(m.run.replyTo) : undefined
       const from = named && (named.author.kind === 'person' || named.author.kind === 'routine') ? named.author : last?.author
       const held = waiting.get(m.author.id)

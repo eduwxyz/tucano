@@ -95,6 +95,19 @@ describe('what was done', () => {
     expect(doneOf(messages, [{ id: 'leo' }, { id: 'bia' }], NOW - 24 * HOUR).map((d) => d.id).sort()).toEqual(['a', 'did'])
   })
 
+  it('counts what the Tuca did himself, never what he passed on or relayed', () => {
+    const card = { title: 'Passaporte do Theo', rows: [{ label: 'Taxa', value: 'R$ 257,25' }] }
+    const messages = {
+      c1: [
+        reply('card', 'tuca', 'done', NOW - 3 * HOUR, 'Pesquisei eu mesmo.', { result: card }),
+        reply('remind', 'tuca', 'done', NOW - 2 * HOUR, 'Agendei o lembrete.', { routineIds: ['r1'] }),
+        reply('passed', 'tuca', 'done', NOW - HOUR, 'Passei pra Lia.', { delegations: [{ id: 'd1' }] as never }),
+        reply('relay', 'tuca', 'done', NOW - HOUR, 'Sua semana, montada pela Lia.')
+      ]
+    }
+    expect(doneOf(messages, [{ id: 'tuca', kind: 'tuca' }], NOW - 24 * HOUR).map((d) => d.id).sort()).toEqual(['card', 'remind'])
+  })
+
   it('reads a reply’s first line plain', () => {
     expect(firstLine('```\ncode\n```\n[Veja aqui](http://x) o *resumo*')).toBe('code')
     expect(firstLine('# Título\n\ntexto')).toBe('Título')
