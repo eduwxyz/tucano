@@ -548,8 +548,16 @@ export class People {
   // someone they cover for), a DM's question waiting on their yes, or one past its deadline that
   // they had asked for. A question from a DM that isn't theirs comes without where it was asked.
   // Work handed down the tree that is open, or ended in the last day, in channels this person sees.
+  // An agent carrying on in its DM with whoever asked (a private hand-off) is known where it was asked too: whoever
+  // reads that conversation and not the DM gets only that it is being worked on, by whom, for whom, and how it
+  // ended. Nothing of what was asked or said there, no question, no approval and no result go with it.
   delegations(person: Person, now = Date.now()): Delegation[] {
-    return this.db.liveDelegations(now - 86_400_000).filter((d) => this.canSeeConversation(person, this.conversationOf(d.conversationId)))
+    return this.db.liveDelegations(now - 86_400_000).flatMap((d) => {
+      if (this.canSeeConversation(person, this.conversationOf(d.conversationId))) return [d]
+      if (!d.private || !this.canSeeConversation(person, this.conversationOf(d.originConversationId))) return []
+      const bare: Delegation = { id: d.id, from: d.from, to: d.to, conversationId: d.conversationId, rootId: d.rootId, originConversationId: d.originConversationId, ...(d.originThreadId ? { originThreadId: d.originThreadId } : {}), originMessageId: d.originMessageId, requestedBy: d.requestedBy, text: '', state: d.state, private: true, createdAt: d.createdAt, ...(d.endedAt ? { endedAt: d.endedAt } : {}) }
+      return [bare]
+    })
   }
 
   inbox(person: Person, now = Date.now()): Inbox {

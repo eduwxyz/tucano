@@ -329,6 +329,33 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
     expect(seen.turns).toHaveLength(3) // the channel's, the DM's, and the DM's again once she decided
   })
 
+  it('whoever reads the channel and not that DM is sent only who works for whom and how it stands: nothing asked or said there', async () => {
+    const r = runner(handsOff((turn) => (turn.prompt.includes('aprovou') ? { say: SECRET } : { calls: [{ tool: 'contas__delete_note', args: { id: 2, _motivo: 'duplicada' } }], say: 'Pedi pra apagar.' })))
+    db.createConversation({ id: 'fechado', kind: 'channel', name: 'fechado', members: ['a1'], people: [{ id: 'ana', since: 1 }, { id: 'carla', since: 1 }], createdBy: 'carla' })
+    await r.send('fechado', '@lia apaga a nota 2 da minha conta', [], undefined, 'ana')
+    await r.idle()
+    const people = new People(db)
+    const open = delegation()!
+    expect(open).toMatchObject({ state: 'open', private: true, text: 'ler a caixa de entrada e resumir', conversationId: 'dm-ana', originConversationId: 'fechado' })
+    // Ana, whose DM it is, gets the request as it is.
+    expect(people.delegations(db.person('ana')!)).toEqual([open])
+    // Carla reads the channel (an admin, and the agent's owner) and not Ana's DM: the line, and no more.
+    const bare = { id: open.id, from: 'a1', to: 'a1', conversationId: 'dm-ana', rootId: open.rootId, originConversationId: 'fechado', originThreadId: open.originThreadId, originMessageId: open.originMessageId, requestedBy: 'ana', text: '', state: 'open', private: true, createdAt: open.createdAt }
+    expect(people.delegations(db.person('carla')!)).toEqual([bare])
+    // The same on its way to her window as an event.
+    expect(people.eventFor({ type: 'delegations', delegations: [open] }, db.person('carla')!)).toEqual({ type: 'delegations', delegations: [bare] })
+    // Bia reads neither: nothing.
+    expect(people.delegations(db.person('bia')!)).toEqual([])
+    // Ended: how, and when; still none of its words, nor the reply it ended with.
+    await r.decide(db.approvals()[0]!.id, 'approved', undefined, false, 'ana')
+    await r.idle()
+    const done = delegation()!
+    expect(done).toMatchObject({ state: 'done', result: expect.any(String) })
+    const [ended] = people.delegations(db.person('carla')!)
+    expect(ended).toEqual({ ...bare, state: 'done', endedAt: done.endedAt })
+    expect(JSON.stringify(ended)).not.toMatch(/SEGREDO|caixa de entrada/)
+  })
+
   it('a question there is asked of that person, in the DM, and never goes up to the channel', async () => {
     const r = runner(handsOff((turn) => (turn.prompt.includes('a de trabalho') ? { say: SECRET } : { calls: [{ tool: 'ask_user', args: { questions: [{ question: 'Qual das caixas?', kind: 'text' }] } }], say: 'Preciso saber qual.' })))
     await r.send('geral', '@lia veja meu e-mail', [], undefined, 'ana')

@@ -27,6 +27,7 @@ import {
   type ComputerInfo,
   type Connector,
   type ConnectorInput,
+  type ConnectorScope,
   type ConnectorTool,
   type HarnessMcp,
   type Conversation,
@@ -1189,6 +1190,23 @@ export const authorizeConnector = (id: string): void =>
     (e: unknown) => state.coreDown || toast(`${L('Não consegui abrir a autorização.', "I couldn't open the authorization.")} ${e instanceof Error ? e.message : ''}`.trim())
   )
 export const finishConnectorAuth = (url: string): Promise<boolean> => call('finishConnectorAuth', { url })
+// Whose a connector's account is: the team's, or each person's (an admin's choice; the core says why it can't be).
+export const setConnectorScope = (id: string, scope: ConnectorScope): Promise<void> => call('setConnectorScope', { id, scope })
+// My own account on a connector that is each person's. On a server its sign-in page comes back to be opened
+// here and pasted back, as the team's does. `approval`: the card the agent asked for it with.
+export const connectMyAccount = (id: string, approval?: string): Promise<void> =>
+  call('connectMyAccount', { id, ...(approval ? { approval } : {}) }).then((r) => {
+    if (r.url) openDialog({ kind: 'oauth', id, url: r.url })
+  })
+export const setMyConnectorToken = (id: string, token: string, approval?: string): Promise<void> => call('setMyConnectorToken', { id, token, ...(approval ? { approval } : {}) })
+export const disconnectMyAccount = (id: string): Promise<void> => call('disconnectMyAccount', { id })
+// A connector each person connects for themselves, and whether the reader's own account on it is connected.
+// A server that runs here (stdio) only starts when the account is used: at rest it is connected all the same.
+export const isPersonal = (c: Pick<Connector, 'scope'>): boolean => c.scope === 'person'
+// Whose each connector's account is only shows with several people here (or once one is each person's already):
+// alone, on a desktop or on a server, every connector is the team's and nothing on screen says so.
+export const sharesConnectors = (s: Pick<State, 'people' | 'connectors'>): boolean => s.people.length > 1 || s.connectors.some(isPersonal)
+export const myAccountOn = (c: Pick<Connector, 'mine' | 'kind'>): boolean => !!c.mine && (c.mine.status === 'connected' || (c.kind === 'stdio' && c.mine.status === 'disconnected'))
 export const harnessMcps = (): Promise<HarnessMcp[]> => call('harnessMcps')
 export const importHarnessMcp = (key: string): Promise<string> => call('importHarnessMcp', { key })
 

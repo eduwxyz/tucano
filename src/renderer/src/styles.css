@@ -1866,6 +1866,10 @@ h3 {
   color: var(--text-2);
   background: var(--panel-2, rgba(127, 127, 127, 0.12));
 }
+/* Whose account a call ran on, when it was a person's own: words, not a key's name. */
+.step__account {
+  font-family: inherit;
+}
 .step__ms {
   margin-left: auto;
   flex-shrink: 0;
@@ -10410,6 +10414,54 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 }
 .catalog__card .btn {
   flex: none;
+}
+/* With people, what's added reads in two groups (the team's, each person's): a line under each says what its accounts mean. */
+.catalog__foot {
+  margin: 8px 0 0;
+}
+/* On a card that is each person's: the reader's own account, where the team's card has its arrow. */
+.catalog__mine {
+  flex: none;
+}
+/* My own account on a connector that is each person's: how it is, connecting it and taking it off. */
+.my-account {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.my-account__line,
+.my-account__token {
+  gap: 8px;
+}
+/* A connector's page: whose its account is, who connected theirs, and the reader's own. */
+.connector-whose {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.connector-whose p {
+  margin: 0;
+}
+.connector-whose__block {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.connector-whose__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The card asking a person to connect their own account: the connector's tile by its name. */
+.connect-account__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---------- an agent's profile card ---------- */
