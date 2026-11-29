@@ -2276,11 +2276,12 @@ ${note}`,
           if ('error' in parsed) return textResult(parsed.error, true)
           msg.run = { ...msg.run!, result: parsed }
           addSteps({ id: randomUUID(), label: L('Entregou o resultado', 'Handed over the result'), detail: parsed.title, status: 'done' })
+          // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
+          const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
           return textResult(
-            L(
-              'O cartão está embaixo da sua resposta. Encerre agora com no máximo uma frase, sem repetir o que está nele.',
-              'The card is under your reply. End now with one sentence at most, without repeating what is on it.'
-            )
+            leveNow
+              ? L('O cartão está embaixo da sua resposta. Encerre agora com no máximo uma frase, sem repetir o que está nele.', 'The card is under your reply. End now with one sentence at most, without repeating what is on it.')
+              : L('O cartão está embaixo da sua resposta. Termine a resposta como faria normalmente, sem repetir linha por linha o que está nele.', 'The card is under your reply. Finish your reply as you normally would, without repeating line by line what is on it.')
           )
         }
 

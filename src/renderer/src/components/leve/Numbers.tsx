@@ -43,10 +43,13 @@ const NAME = (p: Page): string => (p === 'week' ? L('A semana em barras', 'The w
 export function Numbers(): ReactNode {
   const [saved, setSaved] = useState(load)
   const [menu, setMenu] = useState(false)
-  const agents = useStore((s) => s.agents.filter(isTeam))
+  const team = useStore((s) => s.agents.filter(isTeam))
+  const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
   const { done } = useDone(35)
   const now = useNow()
   const counts = useMemo(() => countByDay(done), [done])
+  // The Tuca has a lane of his own once he did something himself in these weeks.
+  const agents = tuca && done.some((d) => d.agentId === tuca.id) ? [...team, tuca] : team
   const shown = PAGES.filter((p) => !saved.hide.includes(p))
   const at = shown.includes(saved.at) ? saved.at : shown[0]!
   const set = (v: Saved): void => (setSaved(v), keep(v))
