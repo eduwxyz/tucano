@@ -10,6 +10,7 @@ import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
+import { VideoAttachmentCard } from './VideoPreview'
 import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
 const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
@@ -94,11 +95,13 @@ export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolea
       {save}
     </>
   )
+  if (a.kind === 'video')
+    return <VideoAttachmentCard src={artifactUrl(a)} title={a.title} name={a.name} sizeLabel={bytes(a.size)} actions={actions} />
   return (
     <div className={`artifact-card ${plain ? 'artifact-card--plain' : ''} ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
       <button className="artifact-card__main" onClick={show}>
         <span className="artifact-card__icon">
-          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : plain ? 'doc' : 'edit'} size={16} />
+          <Icon name={a.kind === 'html' ? 'globe' : plain ? 'doc' : 'edit'} size={16} />
         </span>
         <span className="artifact-card__text" ref={textRef}>
           <strong>{a.title}</strong>
