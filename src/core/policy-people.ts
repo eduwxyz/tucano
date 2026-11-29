@@ -144,6 +144,9 @@ export const NEEDS: Record<Method, Need> = {
   // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
   vaultKeys: 'anyone',
   vaultUses: 'anyone',
+  protonPass: 'anyone',
+  saveProtonPass: 'anyone',
+  checkProtonPass: 'anyone',
   saveVaultKey: 'anyone',
   removeVaultKey: 'anyone',
   setVaultKeyAgent: 'anyone',

@@ -957,7 +957,7 @@ const desktopApps = new DesktopApps(undefined, {
   installed: async () => (await shelfNow()).map(({ bundleId, ...a }) => ({ ...a, ...(bundleId ? { id: bundleId } : {}) }))
 })
 
-const vault = new Vault({ db, secrets })
+const vault = new Vault({ db, secrets, protonEnabled: () => settings().protonPass !== false })
 // The logins saved on an agent's page before the Cofre: moved into it once, as the team's.
 bg(vault.moveOldLogins(), 'moveOldLogins')
 const browser = new Browser({
@@ -3023,6 +3023,9 @@ const api: Handlers = {
   // Values never come back: a key reads as its name, its agents and its last characters. A person's own
   // keys stay out of the activity log, which the admins read.
   vaultKeys: (_, ctx) => vault.list(ctx.person),
+  protonPass: async () => await vault.proton(),
+  saveProtonPass: async ({ input }, ctx) => await vault.saveProton(asker(ctx), input),
+  checkProtonPass: async () => await vault.protonCheck(),
   vaultUses: (_, ctx) => {
     const mine = new Set([...vault.list(ctx.person), ...vault.logins(ctx.person)].map((k) => k.id))
     const team = new Set([...db.vaultKeys(), ...db.vaultLogins()].filter((k) => k.owner).map((k) => k.id)) // anyone's own: never someone else's to see

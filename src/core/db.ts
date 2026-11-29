@@ -665,11 +665,15 @@ export const MIGRATIONS = [
   `
 ]
 
+// Proton Pass columns come from COLUMNS alone. A migration here would run again on a database whose
+// user_version was rewound after the columns already existed, and fail on the duplicate column name.
 // Columns checked by name on every start, after MIGRATIONS ([table, column, type]): one a build of
 // another branch already added (approvals by rule did) is left as it is instead of failing the start.
 // How far each agent goes on its own: a rule per kind of action, its level, the outside-content guard
 // (src/shared/actions.ts). Empty: Settings decide, which out of the box is how Tucano always worked.
 const COLUMNS: [string, string, string][] = [
+  ['vault_keys', 'source', 'TEXT'],
+  ['vault_keys', 'proton_item', 'TEXT'],
   ['agents', 'action_rules', "TEXT NOT NULL DEFAULT '{}'"],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
@@ -2067,6 +2071,7 @@ export class Db {
       approve: r['approve'] === 1,
       hint: str(r['hint']),
       ...(r['note'] ? { note: str(r['note']) } : {}),
+      ...(r['source'] === 'proton' ? { source: 'proton' as const, protonItem: str(r['proton_item']) } : {}),
       ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
       createdAt: Number(r['created_at']),
       updatedAt: Number(r['updated_at']),
@@ -2086,10 +2091,10 @@ export class Db {
   saveVaultKey(k: VaultKey): void {
     this.db
       .prepare(
-        `INSERT INTO vault_keys (id, name, owner, agents, approve, hint, note, created_by, created_at, updated_at, used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET name = excluded.name, agents = excluded.agents, approve = excluded.approve, hint = excluded.hint, note = excluded.note, updated_at = excluded.updated_at`
+        `INSERT INTO vault_keys (id, name, owner, agents, approve, hint, note, source, proton_item, created_by, created_at, updated_at, used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, agents = excluded.agents, approve = excluded.approve, hint = excluded.hint, note = excluded.note, source = excluded.source, proton_item = excluded.proton_item, updated_at = excluded.updated_at`
       )
-      .run(k.id, k.name, k.owner ?? '', JSON.stringify(k.agents), k.approve ? 1 : 0, k.hint, k.note ?? null, k.createdBy ?? null, k.createdAt, k.updatedAt, k.usedAt ?? null)
+      .run(k.id, k.name, k.owner ?? '', JSON.stringify(k.agents), k.approve ? 1 : 0, k.hint, k.note ?? null, k.source ?? null, k.protonItem ?? null, k.createdBy ?? null, k.createdAt, k.updatedAt, k.usedAt ?? null)
   }
 
   removeVaultKey(id: string): void {

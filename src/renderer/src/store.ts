@@ -1,4 +1,4 @@
-import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
+import type { EnvPair, KeyRequestAnswer, ProtonPassConnection, ProtonPassInput, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
 import { useCallback, useRef, useSyncExternalStore } from 'react'
@@ -1282,6 +1282,9 @@ export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear'
 // The Cofre (src/core/vault.ts): keys by name, never their values.
 export const vaultKeys = (): Promise<VaultKey[]> => call('vaultKeys')
 export const vaultUses = (): Promise<VaultUse[]> => call('vaultUses')
+export const protonPass = (): Promise<ProtonPassConnection | undefined> => call('protonPass')
+export const saveProtonPass = (input: ProtonPassInput): Promise<ProtonPassConnection> => call('saveProtonPass', { input })
+export const checkProtonPass = (): Promise<ProtonPassConnection | undefined> => call('checkProtonPass')
 export const saveVaultKey = (key: VaultKeyInput): Promise<VaultKey> => call('saveVaultKey', { key })
 export const removeVaultKey = (id: string): Promise<void> => call('removeVaultKey', { id })
 export const setVaultKeyAgent = (id: string, agentId: string, on: boolean): Promise<VaultKey> => call('setVaultKeyAgent', { id, agentId, on })
