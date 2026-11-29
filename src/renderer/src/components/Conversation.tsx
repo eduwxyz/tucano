@@ -259,8 +259,14 @@ export function ConversationView({ id }: { id: string }): ReactNode {
               </AgentCardButton>
             ) : (
               <button className="topbar__name" title={L('Configurações do canal', 'Channel settings')} onClick={() => openDialog({ kind: 'settings', id })}>
-                <Icon name="hash" />
+                <Icon name={conv.pair ? 'user' : conv.people ? 'lock' : 'hash'} />
                 <h1>{title}</h1>
+              </button>
+            )}
+            {conv.pair && <span className="tag">{L('Só vocês leem', 'Only the two of you read it')}</span>}
+            {conv.kind === 'channel' && !conv.pair && conv.people && (
+              <button className="tag" title={L('Só essas pessoas leem este canal', 'Only these people read this channel')} onClick={() => openDialog({ kind: 'channel-people', id })}>
+                <Icon name="lock" size={12} /> {conv.people.length} {L(conv.people.length === 1 ? 'pessoa' : 'pessoas', conv.people.length === 1 ? 'person' : 'people')}
               </button>
             )}
             {dmAgent?.role && (
@@ -277,7 +283,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             {conv.topic && <span className="topbar__topic">{conv.topic}</span>}
           </div>
           <div className="topbar__actions">
-            {conv.kind === 'channel' && (
+            {conv.kind === 'channel' && !conv.pair && (
               <div className="stack" title={L('Agentes no canal', 'Agents in the channel')}>
                 {members.map((a) => (
                   <AgentCardButton key={a.id} agentId={a.id} below className="stack__item" title={a.name}>
@@ -310,7 +316,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
 
         {showSummary && <SummaryPanel conv={conv} messages={timeline} onClose={() => setShowSummary(false)} />}
 
-        <MessageList messages={timeline} replies={replies} older={older} conversationId={id} empty={conv.kind === 'channel' && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
+        <MessageList messages={timeline} replies={replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
         {gone ? (
           <p className="composer-off muted small">{L(`${gone.name} foi excluído. A conversa fica aqui pra ler.`, `${gone.name} was deleted. The conversation remains available to read.`)}</p>
         ) : (

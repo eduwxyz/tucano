@@ -166,7 +166,7 @@ export interface Toast {
   leaving?: boolean // fading out
 }
 
-export type Dialog = { kind: 'members' | 'settings'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
@@ -895,6 +895,8 @@ export const docsWaitingCount = (s: Pick<State, 'inbox'>): number => (s.inbox.do
 export const inboxCount = (s: Pick<State, 'inbox'>): number => s.inbox.approvals.length + s.inbox.questions.length + (s.inbox.proposals?.length ?? 0) + (s.inbox.documents?.length ?? 0) + (s.inbox.docDates?.length ?? 0)
 
 export function conversationTitle(s: State, c: Conversation): string {
+  // Between two people, it is called by the other one's name.
+  if (c.pair) return personName(s, pairOther(s, c) ?? '')
   if (c.kind === 'channel') return c.name
   return agentById(s, c.name)?.name ?? L('Agente', 'Agent')
 }
@@ -1033,7 +1035,7 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'conversas', 'time', 'pessoas', 'espera', 'pergunta', 'rotina']
 export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
 export function completoStart(s: Pick<State, 'conversations'>): View {
-  const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]
+  const first = s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived) ?? s.conversations[0]
   return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }
 }
 export function setViewMode(mode: 'leve' | 'completo'): void {

@@ -1475,6 +1475,8 @@ export class Db {
     // conversation between two); never to themself, so alone it counts nothing.
     const writer = message.author.kind === 'person' ? message.author.id : undefined
     if (message.author.kind !== 'agent' && message.author.kind !== 'routine' && !writer) return false
+    // Alone there (one person in the Tucano, or a channel only they read): nothing is written, as before people.
+    if (writer && !this.readers(message.conversationId).some((p) => p !== writer)) return false
     const phase = message.run?.status ?? 'message'
     if (phase !== 'message' && !['working', 'done', 'failed', 'limit_reached', 'waiting_input', 'waiting_approval'].includes(phase)) return false
     return this.tx(() => {

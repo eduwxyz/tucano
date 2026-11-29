@@ -779,7 +779,9 @@ process.parentPort.on('message', (e) => {
   // A server's invite page: the name of whom a restoring invite brings back, to fill in.
   if (r?.type === 'invite-info') {
     const name = people.inviteName(r.code)
-    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: name ? { name } : {} })
+    // The company's name, for the page's badge: only its label, which the invite's link already says is there.
+    const team = settings().workspaceLabel?.trim()
+    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
   }
   // A server's /join: an invite's code and a name become a person with a key.
   if (r?.type === 'join') {

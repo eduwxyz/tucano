@@ -370,9 +370,9 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
 // An invite that brings someone back comes with their name filled in (they can still change it).
 // An app asks for JSON (accept: application/json): whose Tucano it is, and that name.
 async function invitePageFor(req: IncomingMessage, res: ServerResponse, code: string): Promise<void> {
-  const info = code ? await ask<{ name?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
+  const info = code ? await ask<{ name?: string; team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
   if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...(info?.name ? { name: info.name } : {}) })
-  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}) }))
+  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}), ...(info?.team ? { team: info.team } : {}) }))
 }
 
 const wantsJson = (req: IncomingMessage): boolean => /application\/json/.test(String(req.headers['accept'] ?? ''))

@@ -12,6 +12,9 @@ import {
   openTuca,
   isTeam,
   deleteConversation,
+  openPair,
+  personName,
+  restoreChannel,
   goBack,
   goForward,
   markRead,
@@ -305,7 +308,10 @@ export function Sidebar(): ReactNode {
   const fresh = (p: SidebarPart): (() => void) | undefined => (parts.fresh(p) ? () => parts.seen(p) : undefined)
   const pending = useStore((s) => (teamMode(s) ? inboxCount(s) : pendingApprovals(s).length + docsWaitingCount(s)))
   const agentOf = (id: string): Agent | undefined => agents.find((a) => a.id === id)
-  const channels = conversations.filter((c) => c.kind === 'channel')
+  // A conversation between two people isn't a channel to list, and one set aside is out of the way.
+  const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
+  const pairs = conversations.filter((c) => c.pair)
+  const setAside = conversations.filter((c) => c.kind === 'channel' && !c.pair && c.archived)
   const dms = conversations.filter((c) => c.kind === 'dm' && agentOf(c.name)?.kind !== 'tuca')
   // Each agent's DM with me: what its row opens, and where its unread, working and waiting come from.
   const dmOf = new Map<string, Conversation>()
@@ -385,7 +391,7 @@ export function Sidebar(): ReactNode {
   })
   const channelRow = (c: (typeof channels)[number]): ReactNode => (
     <div key={c.id} className={`channel-row${sortClass(channelSort, c.id)}`} {...channelSort.rowProps(c.id)} onContextMenu={(e) => open(e, channelMenu(c))}>
-      <ChannelItem id={c.id} name={c.name} unread={c.unread} />
+      <ChannelItem id={c.id} name={c.name} unread={c.unread} closed={!!c.people} />
     </div>
   )
   // The wiki's curator reads every conversation; one can be kept out (a personal DM, say).
@@ -404,6 +410,7 @@ export function Sidebar(): ReactNode {
   const channelMenu = (c: (typeof channels)[number]): MenuItem[] => [
     ...(canEditChannel({ people, you }, c) ? [{ label: L('Adicionar ou remover agentes…', 'Add or remove agents…'), icon: 'users' as const, onClick: () => openDialog({ kind: 'members', id: c.id }) }] : []),
     { label: L('Configurações do canal…', 'Channel settings…'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: c.id }) },
+    ...(team && (canEditChannel({ people, you }, c) || c.people) ? [{ label: L('Quem lê este canal…', 'Who reads this channel…'), icon: 'lock' as const, onClick: () => openDialog({ kind: 'channel-people', id: c.id }) }] : []),
     ...(c.unread ? [{ label: L('Marcar como lido', 'Mark as read'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
     ...(canEditChannel({ people, you }, c) ? [wikiItem(c.id, c.wikiCapture !== false), proactiveItem(c.id, c.proactive !== false)] : []),
     ...channelMenuRest(c)
@@ -610,6 +617,33 @@ export function Sidebar(): ReactNode {
           ))}
         </Section>
 
+        {/* Conversations between two people (only the two of them read each), and the channels I set aside. */}
+        {team && (pairs.length > 0 || people.length > 1) && (
+          <Section
+            id="people-talks"
+            label={L('Pessoas', 'People')}
+            unread={unreadIn(pairs)}
+            waiting={false}
+            action={
+              <button className="icon-btn icon-btn--sm" title={L('Conversar com uma pessoa', 'Talk to a person')} aria-label={L('Conversar com uma pessoa', 'Talk to a person')} onClick={(e) => open(e, people.filter((p) => p.id !== you).map((p): MenuItem => ({ label: p.name, icon: 'user', onClick: () => void openPair(p.id) })))}>
+                <Icon name="plus" size={14} />
+              </button>
+            }
+          >
+            {pairs.map((c) => (
+              <div key={c.id} className="channel-row">
+                <ChannelItem id={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, c.people?.find((p) => p.id !== you)?.id ?? '')} unread={c.unread} person />
+              </div>
+            ))}
+            {setAside.map((c) => (
+              <button key={c.id} className="nav-item nav-item--quiet" title={L('Guardado: clique pra trazer de volta', 'Set aside: click to bring it back')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
+                <Icon name="archive" />
+                <span className="nav-item__label">{c.name}</span>
+              </button>
+            ))}
+          </Section>
+        )}
+
         {/* One list: an agent's row opens its DM; its page is behind the gear (or the right click). */}
         <Section
           id="agents"
@@ -707,7 +741,7 @@ function WaitingPill({ count, title }: { count: number; title: string }): ReactN
   )
 }
 
-const ChannelItem = memo(function ChannelItem({ id, name, unread }: { id: string; name: string; unread?: number }): ReactNode {
+const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
@@ -715,7 +749,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread }: { id: string
   const attention = !!waiting
   return (
     <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
-      <Icon name="hash" />
+      <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}

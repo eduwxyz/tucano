@@ -23,7 +23,7 @@ function Box({ state }: { state: 'on' | 'part' | 'off' }): ReactNode {
 // `who`: the person's first name; unset in an invite (nobody yet).
 export function AccessChoice({ value, onChange, who }: { value: PersonAccess; onChange: (a: PersonAccess) => void; who?: string }): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
-  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
+  const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel' && !c.people)) // a closed one is read by whoever is in it, whatever is picked here
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const picked = value.mode === 'picked'
   const heads = headsOf(agents)
@@ -191,7 +191,7 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
 // "Editar acesso": one choice, one Save.
 export function PersonAccessDialog({ person, onClose }: { person: Person; onClose: () => void }): ReactNode {
   const agentIds = useStore((s) => s.agents.filter(isTeam).map((a) => a.id)).join(',')
-  const channelIds = useStore((s) => s.conversations.filter((c) => c.kind === 'channel').map((c) => c.id)).join(',')
+  const channelIds = useStore((s) => s.conversations.filter((c) => c.kind === 'channel' && !c.people).map((c) => c.id)).join(',')
   const start = cleanAccess(person.access ?? EVERYTHING, agentIds ? agentIds.split(',') : [], channelIds ? channelIds.split(',') : [])
   const [draft, setDraft] = useState<PersonAccess>(start)
   const [error, setError] = useState('')
