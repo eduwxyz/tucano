@@ -1,10 +1,9 @@
 // Leve's view of the data (src/renderer/src/components/leve/leve-data.ts): what needs the person,
-// what was done, the counts the numbers draw, and the agenda's lanes. Only what the Tucano has.
+// what was done, the counts the numbers draw. Only what the Tucano has.
 import { describe, expect, it } from 'vitest'
 import type { Approval, Inbox, Memory, Message, Run } from '../src/shared/types'
 import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, rulesOf, tallyOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
 import { asksKey, leveArgs, noWayBack } from '../src/renderer/src/components/leve/what'
-import { laneOut } from '../src/renderer/src/components/leve/Done'
 import { argLines } from '../src/renderer/src/components/leve/Decide'
 import type { Skill } from '../src/shared/types'
 
@@ -137,24 +136,6 @@ describe('the numbers', () => {
 
   it('greets by the time of day with the first name', () => {
     expect(greeting(new Date(2026, 0, 1, 9).getTime(), 'Carla Menezes')).toMatch(/Carla\.$/)
-  })
-})
-
-describe('the routines’ agenda', () => {
-  it('puts blocks at about the same time on a day side by side', () => {
-    const at = new Date(2026, 10, 26, 9).getTime()
-    const out = laneOut([
-      { day: 3, at },
-      { day: 3, at: at + 10 * 60_000 },
-      { day: 3, at: at + 3 * HOUR },
-      { day: 4, at }
-    ])
-    expect(out.map((b) => [b.day, b.lane, b.lanes])).toEqual([
-      [3, 0, 2],
-      [3, 1, 2],
-      [3, 0, 1],
-      [4, 0, 1]
-    ])
   })
 })
 
