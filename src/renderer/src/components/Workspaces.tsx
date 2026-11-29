@@ -64,7 +64,8 @@ function connectorsHint(s: State): string {
 // The workspace's name at the top of the sidebar opens this menu: the workspaces (switch, create,
 // manage), pausing the agents, the theme, and the missions when they were hidden. Conectores and
 // Configurações sit at the sidebar's foot (SidebarFoot), where people look for them.
-export function WorkspaceMenu(): ReactNode {
+// `leve`: in Leve's sidebar, where there is no top of the sidebar to pick the parts of.
+export function WorkspaceMenu({ leve }: { leve?: boolean } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const platform = useStore((s) => s.platform)
   const paused = useStore((s) => !!s.settings.paused)
@@ -209,9 +210,9 @@ export function WorkspaceMenu(): ReactNode {
             <span className="grow">{L('Mostrar as missões', 'Show the missions')}</span>
           </button>
         )}
-        <div className="menu__sep" role="separator" />
-        <div className="workspace-picker__head"><span className="ws-menu__label">{L('Na barra', 'In the sidebar')}</span></div>
-        {available.map((item) => {
+        {!leve && <div className="menu__sep" role="separator" />}
+        {!leve && <div className="workspace-picker__head"><span className="ws-menu__label">{L('Na barra', 'In the sidebar')}</span></div>}
+        {!leve && available.map((item) => {
           const on = !hidden.includes(item)
           return (
             <button key={item} className="menu__item ws-menu__part" role="menuitemcheckbox" aria-checked={on} onClick={() => setHidden(item, on, true)}>
