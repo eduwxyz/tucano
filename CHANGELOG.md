@@ -10,7 +10,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o **Leve pra times**. Com mais pessoas no mesmo Tucano: **Conversas** (uma conversa com uma pessoa, que só vocês dois leem, e grupos de pessoas e colegas), **Respostas** a uma mensagem, **Todo o time** por área, **Pessoas** (chamar, o que cada um vê, quem responde por quem, tirar) e, no Início, de quem é cada pedido e o que espera outra pessoa.
 > - **Novo:** um canal pode ser **fechado**: só as pessoas marcadas leem, nem o dono nem os admins se não estiverem nele. No Completo, **Quem lê este canal…** no menu do canal, e **Pessoas** na barra lateral pra conversar com alguém do time.
 > - **Novo:** por tipo de ação, um agente pode deixar o ok com **quem pediu**. Pagar continua sempre com o dono do agente.
-> - **Corrigido:** num canal com várias pessoas, depois de um ok o agente continua o trabalho pra **quem pediu**, e não pra quem escreveu por último no canal.
+> - **Corrigido:** num canal com várias pessoas, depois de um ok o agente continua o trabalho pra **quem pediu**, e não pra quem escreveu por último no canal. Ele também passa a dizer de quem é o ok (de quem cuida dele, quando quem pediu não pode dar) e a contar o resultado a quem pediu.
+> - **Mudou:** num canal fechado e numa conversa entre duas pessoas, o agente sabe quem lê o que se escreve ali.
 > - **Mudou:** o Tuca faz o que ninguém do time faz, sem perguntar antes: nasce com a web e um computador só dele, e lê os serviços ligados. Escrever num serviço continua pedindo o seu ok.
 > - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha e um olhar feliz quando termina.
 
@@ -27,12 +28,14 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **An agent knows who reads a closed channel.** Its prompt names the people of a closed channel, and says a conversation between two people is one (not a channel called `pair-…`): before, it could tell someone who was there that they "aren't in this conversation".
 - **Tuca does what no one on the team does, without asking first.** He is born with the web and a computer of his own (an isolated container, with nothing of yours; without Docker he works without it and doesn't bring it up), and reads every service an admin connected. Tucas made before get the web and the computer too. Writing to a service (sending, creating, changing, deleting) is still asked on a card, as is doing the part of a colleague who didn't finish. Your Mac, files and logins stay out of his reach. He still suggests a colleague the third time the same kind of thing comes to him.
 - **Open Bot Avatar 0.1.1 → 0.5.2.** A drawn avatar moves through its states: `working` while its agent works (0.5's `thinking` swaps the body for three dots, so it isn't used) and a happy look as the work ends; the rest is as it was (still pictures for small ones, the pointer followed by the big ones).
 
 ### Fixed
 
 - **An approval decided in a channel with several people goes on for whoever asked.** Once the ok was given, the agent's next reply took whoever had written last in the channel as the person it worked for: a question it asked went to them, what it asked an ok for next carried their name, and it read with their access. It now goes on for the person who asked. A routine's approval is unchanged.
+- **An agent says whose ok it waits for.** With several people, an agent that asked for an approval was told the person it works for would decide, and ended its reply with "after your ok" to someone who could not give it. It is now told when the ok belongs to whoever looks after it, says so, and, once someone else decides, tells the result to the person who asked. The same for a request for access to a connector.
 - **Signing OpenCode in to a provider on a server.** OpenCode 2 lists its free models with no sign-in at all, so Tucano took it as signed in: Settings › Models showed no **Sign in**, and a sign-in started anyway ended its terminal within seconds, before the provider could be picked or its key pasted. OpenCode (and Pi, Cline, Hermes, which sign in to providers too) now has **Add a provider**, and that sign-in ends when a new model shows up or the CLI finishes on its own. A model of a provider OpenCode has no sign-in for ("Model unavailable: opencode-go/…") now says so and offers the sign-in.
 
 ## [0.2.54] - 2026-11-28

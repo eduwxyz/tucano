@@ -49,7 +49,7 @@ import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentioned
 import { can, isAdmin } from './policy-people'
 import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted, sharedAccess } from '../shared/access'
-import { kindLabel, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
+import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
@@ -1756,6 +1756,23 @@ export class Runner {
     // Who wrote each message, by name: those who left too (what they wrote is still theirs, not the owner's).
     const named = promptPeople(db, { workspaceName: ownerName }, true)
     const approvers = (): string[] => [...new Set([...deciders(db, agent.id), requester.id])]
+    // Whose ok a call waits for, as the agent is told. With several people, the person it works for can't always
+    // give it: the ok is of whoever looks after the agent (or the Tucano), unless the agent leaves that kind of
+    // action to whoever asked. Told otherwise, its last sentence promises the wrong person's ok.
+    const okWho = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { name: string; pt: string; en: string } => {
+      const keeper = agentOwner(db, agent.id) ?? db.owner() // an agent with no one's name on it is the Tucano owner's
+      const theirs = keeper.id === requester.id || deciders(db, agent.id).includes(requester.id) || requesterDecides(db.agent(agent.id), call)
+      if (theirs) return { name: settings.workspaceName, pt: '', en: '' }
+      return {
+        name: keeper.name,
+        pt: `Esse ok não é de ${settings.workspaceName}: é de ${keeper.name}, que cuida de você. Diga isso na sua frase. `,
+        en: `This ok is not ${settings.workspaceName}'s to give: it is ${keeper.name}'s, who looks after you. Say so in your sentence. `
+      }
+    }
+    const okFrom = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { pt: string; en: string } => {
+      const w = okWho(call)
+      return { pt: `${w.pt}Quando ${w.name} decidir`, en: `${w.en}When ${w.name} decides` }
+    }
     // A routine's run: its approvals say whose routine (or which channel's) they're for.
     const routineAsk = opts.routine ? [...history].reverse().find((m) => m.author.kind === 'routine') : undefined
     const routineOf = routineAsk?.author.kind === 'routine' ? db.routine(routineAsk.author.id) : undefined
@@ -2777,8 +2794,8 @@ ${note}`,
             this.deps.notify?.(title, approval.why || command.slice(0, 120), conv.id, 'approval')
             return textResult(
               L(
-                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe a saída numa nova mensagem.`,
-                `Approval request created, with the exact command. The command has NOT run yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the output in a new message.`
+                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe a saída numa nova mensagem.`,
+                `Approval request created, with the exact command. The command has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the output in a new message.`
               )
             )
           }
@@ -2943,8 +2960,8 @@ ${note}`,
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
             return textResult(
               L(
-                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3022,8 +3039,8 @@ ${note}`,
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
             return textResult(
               L(
-                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-                `Approval request created. The action has NOT happened yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created. The action has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3108,8 +3125,8 @@ ${note}`,
           notifyApproval(L(`${agent.name} pede acesso ao ${c.name}`, `${agent.name} asks for access to ${c.name}`), why || (nivel === 'read' ? L('Pra ler.', 'To read.') : L('Pra ler e escrever.', 'To read and write.')))
           return textResult(
             L(
-              `Pedido de acesso enviado. Encerre sua resposta agora dizendo em uma frase o que pediu e por quê. Se ${settings.workspaceName} liberar, você continua numa nova mensagem.`,
-              `Access request sent. End your reply now saying in one sentence what you asked for and why. If ${settings.workspaceName} grants it, you go on in a new message.`
+              `Pedido de acesso enviado. Encerre sua resposta agora dizendo em uma frase o que pediu e por quê. ${okWho(approval).pt}Se ${okWho(approval).name} liberar, você continua numa nova mensagem.`,
+              `Access request sent. End your reply now saying in one sentence what you asked for and why. ${okWho(approval).en}If ${okWho(approval).name} grants it, you go on in a new message.`
             )
           )
         }
@@ -3197,8 +3214,8 @@ ${note}`,
           notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`)
           return textResult(
             L(
-              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-              `Approval request created. The action has NOT run yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+              `Approval request created. The action has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
             ) + askedBecause(judgedNow)
           )
         }
@@ -4022,6 +4039,9 @@ ${note}`,
     }
     // Decided while the agent is still replying: this one starts when that reply ends.
     const behalf = conv && msg ? this.askedIt(ap, conv, msg) : undefined
+    // Decided by someone other than whoever asked: the result is told to the person who asked.
+    if (behalf && decider && behalf.id !== decider)
+      task += L(` O pedido era de ${behalf.name}: é a ${behalf.name} que você conta o resultado, dizendo que ${me} decidiu.`, ` The request was ${behalf.name}'s: tell ${behalf.name} the result, saying that ${me} decided.`)
     if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(behalf ? { for: behalf } : {}) }, { urgent: true })
   }
 

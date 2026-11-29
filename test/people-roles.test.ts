@@ -325,6 +325,8 @@ describe('questions, mentions and memory between people', () => {
     await runner.idle()
     const q = db.openQuestions().at(-1)
     expect(q).toMatchObject({ askedTo: carl.id, requestedBy: carl.id })
+    // Ana decided, Carl asked: the agent is told whom the result is for.
+    expect(turns.some((t) => t.prompt.includes('O pedido era de Carl: é a Carl que você conta o resultado'))).toBe(true)
 
     // A routine's stays as it was: no person is put in its place.
     db.saveMessage({ id: 'r', conversationId: 'ch', author: { kind: 'routine', id: 'none' }, text: 'a pergunta da semana', at: Date.now() + 5 })
