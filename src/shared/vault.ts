@@ -94,15 +94,15 @@ export interface KeyRequestAnswer {
 export const VAULT_REF = 'cofre:' // a connector's variable that points to a team key: cofre:STRIPE_KEY
 
 // A Proton Pass connection: the AI access token is kept in the encrypted secret store as JSON, and
-// only this metadata comes back to a page. `items` is the set of Proton items the token may read;
-// each of them is a separate Cofre entry with its own agent grants.
+// only this metadata comes back to a page. `availableItems` are titles the CLI listed for the
+// saved vault; each Cofre entry still needs its own grant to read one.
 export type ProtonPassState = 'connected' | 'not-connected' | 'cli-missing' | 'expired'
 export interface ProtonPassConnection {
   id: string
   enabled: boolean
   vault: string
   field: string
-  items: string[]
+  availableItems: string[]
   agents: string[]
   hint: string
   state: ProtonPassState
@@ -112,7 +112,6 @@ export interface ProtonPassInput {
   token?: string // left out keeps the one saved; never returned to a page
   vault?: string
   field?: string
-  items?: string[]
   agents?: string[]
   enabled?: boolean
 }
