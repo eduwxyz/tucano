@@ -30,7 +30,7 @@ export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: 
       ? L('O trabalho do time na empresa: o que já fez, o que faz sozinho e quem mexeu no quê.', 'The team’s work in the company: what it did, what it does on its own and who changed what.')
       : L('O trabalho do time na empresa: o que já fez e o que faz sozinho.', 'The team’s work in the company: what it did and what it does on its own.')
   return (
-    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : 'lv-mid'}`}>
+    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : ''}`}>
       <PageHead
         title={L('O que foi feito', 'What was done')}
         lead={lead}

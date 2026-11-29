@@ -64,7 +64,7 @@ export function Home(): ReactNode {
   }
   const fresh = agents.length > 0 && done.length === 0 && needs.length === 0 && waiting.pending.length + waiting.decided.length === 0
   return (
-    <div className={`lv-page lv-mid lv-home ${fresh ? 'is-first' : ''}`}>
+    <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
         <span className="lv-kicker">{longDate(now)}</span>
         <h1 className="lv-title">{fresh ? L(`Boas-vindas, ${me.trim().split(/\s+/)[0] ?? ''}.`, `Welcome, ${me.trim().split(/\s+/)[0] ?? ''}.`) : greeting(now, me)}</h1>
