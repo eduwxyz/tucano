@@ -60,6 +60,8 @@ export function verbOf(a: Approval): string | undefined {
 // What a call carries, as Leve reads it: a Composio runner's first action's own arguments (the e-mail's
 // recipient, subject and text), not the runner's notes (session_id and the like).
 export function leveArgs(a: Approval): Record<string, unknown> {
+  // A colleague asking for a service: the title already says which one and what for ("pra ler e mudar").
+  if (a.tool === 'pedir_acesso') return {}
   if (!isRunner(a.tool)) return a.args
   const tools = a.args['tools']
   const first = Array.isArray(tools) ? (tools[0] as Record<string, unknown> | undefined) : undefined
