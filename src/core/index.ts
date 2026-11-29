@@ -3112,10 +3112,15 @@ const api: Handlers = {
     const a = db.approval(id)
     if (!a) return
     if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('Esse pedido não existe mais.', 'That request no longer exists.'))
-    must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
-    if (!people.canDecide(ctx.person, a)) throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+    // Whoever looks after the agent (with the admins and whoever covers for them); or, for a kind of action the
+    // agent leaves to whoever asked, the person who asked. "Always allow" stays with the first.
+    const keeps = can(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+    if (!people.canDecide(ctx.person, a)) {
+      must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+      throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+    }
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('Cole a chave no card, ou libere uma do Cofre.', 'Paste the key in the card, or give one from the Vault.'))
-    bg(runner.decide(id, decision, reason?.trim() || undefined, always, ctx.person.id), 'decideApproval')
+    bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
   },
 
   // "About me" ('me', from screens of before people) is the person's own scope; no one writes in another's.

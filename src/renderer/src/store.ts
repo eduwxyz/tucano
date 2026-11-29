@@ -69,6 +69,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
@@ -880,9 +881,12 @@ export const channelTitle = (c: Pick<Conversation, 'name' | 'label'>): string =>
 export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length > 1 || windowless()
 export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
-export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'>): boolean => {
+// A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).
+export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy'>>): boolean => {
   if (amAdmin(s)) return true
-  const owner = personById(s, s.agents.find((x) => x.id === a.agentId)?.owner)
+  const agent = s.agents.find((x) => x.id === a.agentId)
+  if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
+  const owner = personById(s, agent?.owner)
   return !!owner && (owner.id === s.you || covers(owner, personById(s, s.you)))
 }
 // How many things wait on me (approvals I decide, questions, cards members sent).

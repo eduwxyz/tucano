@@ -177,6 +177,27 @@ const words = (name: string): string[] =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
 
+// The kinds of action whose ok the person who asked may give themselves, when the agent's own page says so
+// (Agent.askRequester). Paying is never one of them: that ok is always whoever looks after the agent's.
+export const REQUESTER_KINDS: readonly ActionKind[] = ACTION_KINDS.filter((k) => k !== 'pay')
+export const cleanAskRequester = (v: unknown): ActionKind[] => (Array.isArray(v) ? REQUESTER_KINDS.filter((k) => v.includes(k)) : [])
+
+// What kinds of action an approval is about, from what it carries: a command on a computer, a click in the
+// agent's browser or in an app, or a connector's tool by its name.
+export function approvalKinds(a: { connectorId: string; tool: string; args: Record<string, unknown> }): ActionKind[] {
+  if (a.connectorId === COMPUTADOR || a.tool === 'node_bash') return shellActions(String(a.args['command'] ?? ''))
+  if (a.connectorId === 'navegador') return ['browser']
+  if (a.connectorId === 'apps') return ['apps']
+  return toolActions(a.tool)
+}
+
+// Whether the person who asked may decide this approval themselves: every kind of action in it is one the agent
+// leaves to whoever asks.
+export function requesterDecides(agent: { askRequester?: ActionKind[] } | undefined, a: { connectorId: string; tool: string; args: Record<string, unknown> }): boolean {
+  const kinds = approvalKinds(a)
+  return kinds.length > 0 && !kinds.includes('pay') && kinds.every((k) => !!agent?.askRequester?.includes(k))
+}
+
 // What a connector tool that changes something does, by its name. Read tools have no kind.
 export function toolActions(name: string): ActionKind[] {
   const w = new Set(words(name))
