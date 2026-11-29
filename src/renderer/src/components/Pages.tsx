@@ -119,7 +119,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, type Approval } from '../../../shared/types'
+import { ACCESS_REQUEST, type Approval, type AvatarFinish } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -244,9 +244,15 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
 // of the person's own (scaled down here). One at a time.
-export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'>; patch: (p: Partial<Agent>) => void }): ReactNode {
+export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'> & Partial<Pick<Agent, 'avatarFinish'>>; patch: (p: Partial<Agent>) => void }): ReactNode {
   const [error, setError] = useState('')
   const base = { name: agent.name || '?', color: agent.color, customColor: agent.customColor }
+  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { label: L('Liso', 'Flat') },
+    { finish: 'fluffy', label: L('Felpudo', 'Fluffy') },
+    { finish: 'glass', label: L('Vidro', 'Glass') }
+  ]
   return (
     <>
       <div className="looks">
@@ -259,6 +265,18 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
           </button>
         ))}
       </div>
+      {agent.avatar && !agent.picture && (
+        <>
+          <span className="field__label">{L('Acabamento', 'Finish')}</span>
+          <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
+            {finishes.map(({ finish, label }) => (
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
+                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row row--center">
         <label className="btn btn--sm">
           {L('Enviar imagem', 'Upload image')}
@@ -3624,6 +3642,7 @@ function SettingsSearchField({ value, onChange }: { value: string; onChange: (va
 export function SettingsPage(): ReactNode {
   const settings = useStore((s) => s.settings)
   const packaged = useStore((s) => s.packaged)
+  const platform = useStore((s) => s.platform)
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
   const work = onGateway(settings)
@@ -3754,6 +3773,17 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
+              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
+                <div className="key-row">
+                  <Icon name="eye" />
+                  <div className="grow">
+                    <strong>{L('Só na barra de menus', 'Menu bar only')}</strong>
+                    <p className="muted small">{L('Tira o Tucano do Dock. O tucano na barra de menus mostra e esconde a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. The toucan in the menu bar shows and hides the window; right-click it for your servers, Show in Dock and Quit.')}</p>
+                  </div>
+                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
+                </div>
+              )}
               {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
               {!admin && (
                 <div className="field">

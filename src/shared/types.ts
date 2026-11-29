@@ -10,6 +10,9 @@ import type { PageSigns } from './wall'
 import { L, lang, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
+// A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
+export type AvatarFinish = 'fluffy' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint'
@@ -68,6 +71,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
+  avatarFinish?: AvatarFinish // the drawn character's finish: fur or glass; unset: flat, as it always was
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string
@@ -629,6 +633,7 @@ export interface Settings {
   language: Lang // the app's, and the language agents answer in
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
+  menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
   autoContinue?: boolean // a reply that paused at its cap while it was getting somewhere, or that the app cut when it closed, goes on by itself (default on)
   runStallMinutes?: number // without any sign of life; default RUN_STALL_MINUTES
@@ -654,6 +659,7 @@ export interface Settings {
   }
   folded?: string[] // the ids of what I folded in the sidebar
   sidebarHidden?: string[] // what I took out of the top of the sidebar (sidebar-top.ts TOP_ITEMS); unset: none
+  lastImageFolder?: string // the folder the last picture was saved to, so the next one goes there in one click
   navOrder?: string[] // my order for the items at the top of the sidebar (sidebar-top.ts TOP_ITEMS); unset: as they come
   agentOrder?: string[] // my order for the agents in the sidebar, by agent id, kept within each sector; unset: as they come
   sectorOrder?: string[] // my order for the sidebar's sectors, by the head's id ('none' for agents in no sector); unset: as they come

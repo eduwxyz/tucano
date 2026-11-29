@@ -19,7 +19,8 @@ describe('the team as a file', () => {
     const a = fresh()
     a.saveConnector({ id: 'lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth' })
     a.saveAgent(agent('s', 'staff', { grants: { lin: 'read' } }))
-    a.saveAgent(agent('p', 'pm', { role: 'Produto', computer: false, customColor: '#ff00aa', picture: 'data:image/webp;base64,AAAA', avatar: examples[0] }))
+    a.saveAgent(agent('p', 'pm', { role: 'Produto', computer: false, customColor: '#ff00aa', picture: 'data:image/webp;base64,AAAA', avatar: examples[0], avatarFinish: 'fluffy' }))
+    expect(a.agents().find((x) => x.handle === 'pm')!.avatarFinish).toBe('fluffy')
     a.createConversation({ id: 'c1', kind: 'channel', name: 'simula-oab', members: ['s', 'p'] })
     a.saveSkill({ id: 'k', name: 'testes-do-core', description: 'Ao rodar testes', body: 'swift test', agents: ['s'], state: 'active', createdAt: 1, updatedAt: 1 })
     a.saveRoutine({ id: 'r', name: 'Issues novas', agentId: 'p', conversationId: 'c1', prompt: 'Planeje.', schedule: { days: [], time: '' }, trigger: { kind: 'poll', connectorId: 'lin', tool: 'list_issues', args: { label: 'agente' }, everyMinutes: 5 }, enabled: true, createdAt: 1 })
@@ -34,9 +35,9 @@ describe('the team as a file', () => {
     expect(importTeam(b, md, 2_000_000)).toBe('Importei 2 agentes, 1 skill, 1 canal, 1 rotina (desligadas).')
     const staff = b.agents().find((x) => x.handle === 'staff')!
     expect(staff).toMatchObject({ modelId: 'opus', grants: { lin2: 'read' }, computer: false })
-    // The drawn avatar and the color travel; the picture stays on its computer.
+    // The drawn avatar, its finish and the color travel; the picture stays on its computer.
     const pm = b.agents().find((x) => x.handle === 'pm')!
-    expect(pm).toMatchObject({ customColor: '#ff00aa', avatar: { id: examples[0]!.id } })
+    expect(pm).toMatchObject({ customColor: '#ff00aa', avatar: { id: examples[0]!.id }, avatarFinish: 'fluffy' })
     expect(pm.picture).toBeUndefined()
     expect(b.skills()[0]).toMatchObject({ name: 'testes-do-core', agents: [staff.id] })
     expect(b.routines()[0]).toMatchObject({ enabled: false, trigger: { kind: 'poll', connectorId: 'lin2' } })

@@ -29,6 +29,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   language: { kind: ['pt', 'en'], max: 10 },
   viewMode: { kind: ['leve', 'completo'], max: 20, nullable: true },
   openAtLogin: { kind: 'boolean', max: 10, nullable: true },
+  menuBarOnly: { kind: 'boolean', max: 10, nullable: true },
   runBudgetPct: { kind: 'number', max: 30, nullable: true },
   autoContinue: { kind: 'boolean', max: 10, nullable: true },
   runStallMinutes: { kind: 'number', max: 30, nullable: true },
@@ -52,6 +53,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   showThinking: { kind: 'boolean', max: 10, nullable: true },
   seenVersion: { kind: 'string', max: 100, nullable: true },
   surveys: { kind: 'boolean', max: 10, nullable: true },
+  lastImageFolder: { kind: 'string', max: 4_096, nullable: true },
   tucaApplyNow: { kind: 'boolean', max: 10, nullable: true }
 }
 

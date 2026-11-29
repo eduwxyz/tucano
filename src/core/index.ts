@@ -299,7 +299,8 @@ const loginTerminal = new LoginTerminal({
     engineCheck.setAccounts(Object.fromEntries(accountLogins))
     emit({ type: 'settings', settings: settings() })
     return accountLogins.get(account)?.loggedIn === true
-  }
+  },
+  models: (e, account) => (account ? undefined : listed[e])
 })
 
 // The same steps with the test engines: no network, no CLI; the harness is "signed in" at the end.
@@ -655,6 +656,7 @@ type ToMain =
   | { type: 'person-removed'; id: string }
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
+  | { type: 'dock'; hide: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -662,13 +664,14 @@ const toMain = (msg: ToMain): void =>
 // The menu is the main process's: it follows the language picked here.
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
+if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
@@ -678,6 +681,11 @@ process.parentPort.on('message', (e) => {
     } catch (error) {
       process.parentPort.postMessage({ type: 'workspace-paused', error: error instanceof Error ? error.message : String(error) })
     }
+    return
+  }
+  // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
+  if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
+    api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
     return
   }
   if (r?.type === 'workspace-theme' && isTheme(r.theme)) {
@@ -2895,6 +2903,7 @@ const api: Handlers = {
     if (!serverMode && patch.theme !== undefined) toMain({ type: 'theme', theme: patch.theme })
     if (patch.paused !== undefined) runner.setPaused(patch.paused)
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
+    if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })
@@ -3571,8 +3580,10 @@ const api: Handlers = {
     // On a server, for a page or a phone that can show it: the sign-in in a terminal of the server's.
     const shown = screen && engines[engine].installed ? loginTerminal.start(engine) : undefined
     if (shown) return { opened: true, command: ENGINES[engine].login, screen: shown }
-    // The sign-in happens in a terminal: check again until it lands, wherever the person is.
-    watchEngine(engine, (s) => s.loggedIn)
+    // The sign-in happens in a terminal: check again until it lands, wherever the person is. A harness
+    // that already lists models is getting one more provider: it lands as a model that wasn't there.
+    const had = new Set(engines[engine].loggedIn ? (listed[engine] ?? []) : [])
+    watchEngine(engine, (s) => s.loggedIn && (!had.size || (listed[engine] ?? []).some((m) => !had.has(m))))
     return openLogin(engine, engine === 'codex' ? { HOME: codexHome, CODEX_HOME: join(codexHome, '.codex'), ...asdfEnv(engines.codex.path) } : engine === 'cline' ? clineLoginEnv(clineLogin) : {})
   },
 

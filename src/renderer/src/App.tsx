@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
 import { Lightbox } from './components/Lightbox'
+import { ImageMenu } from './components/ImageMenu'
 import { AgentPage, ApprovalsPage, ConnectorsPage, SettingsPage } from './components/Pages'
 import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
@@ -149,6 +150,7 @@ export function App(): ReactNode {
       <NameModal />
       <WhatsNew />
       <Lightbox />
+      <ImageMenu />
       <Toasts />
       <CoreDown />
     </div>

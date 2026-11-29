@@ -26,6 +26,7 @@ interface TeamFile {
     color: AgentColor
     customColor?: string
     avatar?: Agent['avatar'] // the drawn one; a picture stays on its computer
+    avatarFinish?: Agent['avatarFinish'] // the drawn one's finish (fur or glass)
     instructions: string
     model: string
     effort: Effort
@@ -65,6 +66,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
       color: a.color,
       ...(a.customColor ? { customColor: a.customColor } : {}),
       ...(a.avatar ? { avatar: a.avatar } : {}),
+      ...(a.avatar && a.avatarFinish ? { avatarFinish: a.avatarFinish } : {}),
       instructions: a.instructions,
       model: a.modelId,
       effort: a.effort,
@@ -154,6 +156,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       color: a.color ?? 'sky',
       customColor: a.customColor,
       avatar: a.avatar,
+      avatarFinish: a.avatarFinish, // cleanLook keeps it only with a drawn avatar that passes its check
       instructions: a.instructions ?? '',
       modelId: modelInfo(a.model)?.id ? a.model : 'sonnet',
       effort: a.effort ?? 'medium',

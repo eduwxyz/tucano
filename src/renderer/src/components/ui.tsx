@@ -4,6 +4,7 @@ import { examples, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type AvatarOptions, type MountedAvatar } from 'open-bot-avatar/dom'
 import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { Agent, AgentColor } from '../store'
+import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
 
 const PATHS: Record<string, ReactNode> = {
@@ -270,29 +271,55 @@ export const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf
 // An agent's color as a value, for what is drawn with it (Leve's numbers).
 export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'customColor'>>): string => agent.customColor ?? HEX[agent.color]
 
-// A drawn avatar. Big ones and busy ones move (busy: thinking); the rest are one still SVG,
-// so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
-function DrawnAvatar({ definition, color, size, busy, happy, still }: { definition: AvatarDefinition; color: string; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
+// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps fur and glass out
+// of the app until someone picks them. Each draws on one WebGL canvas shared by every avatar that wears it,
+// and falls back to flat without WebGL2.
+type Material = NonNullable<AvatarOptions['material']>
+const FINISHES: Record<AvatarFinish, () => Promise<Material>> = {
+  fluffy: () => import('open-bot-avatar/materials/fluffy').then((m) => m.fluffy),
+  glass: () => import('open-bot-avatar/materials/glass').then((m) => m.glass)
+}
+const loaded: Partial<Record<AvatarFinish, Material>> = {}
+function useMaterial(finish?: AvatarFinish): Material {
+  const [material, setMaterial] = useState<Material>(() => (finish && loaded[finish]) || 'flat')
+  useEffect(() => {
+    const ready = finish ? loaded[finish] : 'flat'
+    if (ready) {
+      setMaterial(ready)
+      return
+    }
+    let live = true
+    FINISHES[finish!]().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
+    return () => void (live = false)
+  }, [finish])
+  return material
+}
+
+// A drawn avatar. Big ones and busy ones move (busy: working, then a happy look); the rest are one still
+// picture, so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
+function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: AvatarFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<MountedAvatar | null>(null)
-  const options: AvatarOptions = { definition, color, mood: busy ? 'thinking' : happy ? 'happy' : 'idle', still: (still || size < 40) && !busy && !happy, followPointer: size >= 64, label: '' }
+  const material = useMaterial(finish)
+  const options: AvatarOptions = { definition, color, material, state: busy ? 'working' : 'idle', mood: happy ? 'happy' : 'neutral', still: (still || size < 40) && !busy && !happy, followPointer: size >= 64, label: '' }
   useEffect(() => {
     avatar.current = mountAvatar(host.current!, options)
     return () => avatar.current?.destroy()
   }, [])
-  useEffect(() => avatar.current?.update(options), [definition, color, options.mood, options.still, options.followPointer])
+  useEffect(() => avatar.current?.update(options), [definition, color, material, options.state, options.mood, options.still, options.followPointer])
   return <span ref={host} className="avatar__drawn" />
 }
 
-// busy: the eyes read, left to right, while the agent works. Otherwise they blink now and then.
-// Right after the work ends, one happy squint. A picture wins over a drawn avatar, and both over the face.
-export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
+// busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
+// Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
+// avatar, and both over the face.
+export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
   const happy = useJustEnded(!!busy, 600)
   if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} />
   if (!agent.picture && agent.avatar)
     return (
       <span className="avatar avatar--drawn" style={{ width: size, height: size }}>
-        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} size={size} busy={busy} happy={happy} still={still} />
+        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} finish={agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
         <span className="sr-only">{agent.name}</span>
       </span>
     )
