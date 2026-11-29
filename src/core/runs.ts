@@ -120,6 +120,11 @@ const cutOf = (status: RunStatus): string =>
 // can't here (no file tools), so it calls again and again and answers without the data.
 export const MAX_RESULT_BYTES = 40_000
 const REASON_PARAM = '_reason'
+// Why an agent asked, for the Proton Pass audit log. Only the reason goes out, never a token.
+const vaultReason = (args: Record<string, unknown>): string => {
+  const why = args[REASON_PARAM] ?? args['_motivo'] ?? args['motivo']
+  return typeof why === 'string' ? why.trim().slice(0, 300) : ''
+}
 const OVER_CALLS_GRACE = 3 // calls refused past the budget before the turn is cut
 const BUDGET_OVERRUN = 1.3 // past the budget by this much without wrapping up, the turn is cut
 const USAGE_ALERT = 0.8
@@ -3184,7 +3189,7 @@ ${note}`,
           let env: Record<string, string> | undefined
           if (picked.keys.length) {
             try {
-              env = await vault!.open(picked.keys, { agentId: agent.id, conversationId: conv.id, messageId: msg.id, personId: requester.id, via: name === 'start_service' ? 'service' : 'bash' })
+              env = await vault!.open(picked.keys, { agentId: agent.id, conversationId: conv.id, messageId: msg.id, personId: requester.id, via: name === 'start_service' ? 'service' : 'bash', reason: vaultReason(args) })
             } catch (e) {
               const why = e instanceof Error ? e.message : String(e)
               addSteps({ id: randomUUID(), label: L('core.runs.didntRun'), detail: L('core.runs.vaultKeyWhy', { why }), status: 'error' })

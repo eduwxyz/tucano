@@ -13,6 +13,8 @@ export interface VaultKey {
   agents: string[] // the agents that may use it; empty: none yet
   approve: boolean // each use waits for a person's approval
   hint: string // "••••a1b2", or "1Password" for an op:// reference
+  source?: 'proton' // the value comes from Proton Pass on each read, never from this store
+  protonItem?: string // the Proton Pass item title this entry stands for
   note?: string
   createdBy?: string
   createdAt: number
@@ -29,6 +31,8 @@ export interface VaultKeyInput {
   agents: string[]
   approve: boolean
   note?: string
+  source?: 'proton'
+  protonItem?: string
 }
 
 // A line of an .env, to save as a key.
@@ -88,6 +92,32 @@ export interface KeyRequestAnswer {
 }
 
 export const VAULT_REF = 'cofre:' // a connector's variable that points to a team key: cofre:STRIPE_KEY
+
+// A Proton Pass connection: the AI access token is kept in the encrypted secret store as JSON, and
+// only this metadata comes back to a page. `items` is the set of Proton items the token may read;
+// each of them is a separate Cofre entry with its own agent grants.
+export type ProtonPassState = 'connected' | 'not-connected' | 'cli-missing' | 'expired'
+export interface ProtonPassConnection {
+  id: string
+  enabled: boolean
+  vault: string
+  item: string
+  field: string
+  items: string[]
+  agents: string[]
+  hint: string
+  state: ProtonPassState
+  updatedAt: number
+}
+export interface ProtonPassInput {
+  token?: string // left out keeps the one saved; never returned to a page
+  vault?: string
+  item?: string
+  field?: string
+  items?: string[]
+  agents?: string[]
+  enabled?: boolean
+}
 
 const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/
 // Names the shell itself lives on: given another value, the command stops working as a command.

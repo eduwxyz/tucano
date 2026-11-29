@@ -20,7 +20,7 @@ import type { AccountState } from './account'
 import type { SocialLinks } from './social'
 import type { StoreAccount, StoreEntry, StoreLang, StorePublication, StoreSubmission } from './store-data'
 import type { StoreAdded, StoreReview } from './store-plan'
-import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
+import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse, ProtonPassConnection, ProtonPassInput } from './vault'
 
 export interface Snapshot {
   storeCatalog?: StoreEntry[]
@@ -194,6 +194,9 @@ export interface Api {
   stopService(p: { agentId: string; name: string }): void
   vaultKeys(): VaultKey[] // the Cofre's keys this person sees: the team's and their own, never a value
   vaultUses(): VaultUse[] // the latest uses of those keys
+  protonPass(): Promise<ProtonPassConnection | undefined> // connection metadata, never the token
+  saveProtonPass(p: { input: ProtonPassInput }): Promise<ProtonPassConnection> // token goes to the encrypted secret store
+  checkProtonPass(): Promise<ProtonPassConnection | undefined> // state after a short CLI check
   saveVaultKey(p: { key: VaultKeyInput }): Promise<VaultKey> // value left out keeps the saved one
   removeVaultKey(p: { id: string }): Promise<void>
   setVaultKeyAgent(p: { id: string; agentId: string; on: boolean }): VaultKey // gives a key to an agent, or takes it back
