@@ -15,6 +15,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Mudou:** o Tuca faz o que ninguém do time faz, sem perguntar antes: nasce com a web e um computador só dele, e lê os serviços ligados. Escrever num serviço continua pedindo o seu ok.
 > - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha e um olhar feliz quando termina.
 > - **Mudou:** no Claude Code e no Codex, uma conversa que cresce não recomeça mais do zero aos 60 mil tokens: ela segue até 150 mil e aí o próprio harness resume a conversa, logo depois da resposta, enquanto você lê, sem esquecer o que o agente viu nas ferramentas. E, quando o app abre de novo, as conversas da última hora seguem de onde estavam, em vez de mandar tudo outra vez.
+> - **Mudou:** no Leve, os blocos das barras de **A semana** (e das semanas em O que foi feito) ficaram **retos**, sem cantos arredondados: empilhados, os cantos redondos cansavam a vista.
 
 ### Added
 
@@ -29,6 +30,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- **Leve's stacked bars have straight corners.** Each agent's block in the week's bars (Home › A semana) and in the weeks of What was done had rounded corners; stacked many high, they read as a pile of pills and were tiring to look at. The blocks are now plain rectangles, with the same colors and the same gap between them.
 - **An agent knows who reads a closed channel.** Its prompt names the people of a closed channel, and says a conversation between two people is one (not a channel called `pair-…`): before, it could tell someone who was there that they "aren't in this conversation".
 - **Tuca does what no one on the team does, without asking first.** He is born with the web and a computer of his own (an isolated container, with nothing of yours; without Docker he works without it and doesn't bring it up), and reads every service an admin connected. Tucas made before get the web and the computer too. Writing to a service (sending, creating, changing, deleting) is still asked on a card, as is doing the part of a colleague who didn't finish. Your Mac, files and logins stay out of his reach. He still suggests a colleague the third time the same kind of thing comes to him.
 - **A long conversation is summed up instead of started over (Claude Code, Codex).** A kept session that grew past 60k tokens used to be dropped, and the next reply started from the app's own summary and window, with nothing cached and nothing of what the agent had seen through its tools. Now it goes on up to 150k (`SESSION_COMPACT_AT`), and past that the harness compacts it in place (`/compact` in Claude Code, `thread/compact/start` in Codex) right after the reply that took it there, while the cache is warm and before anyone waits on it; the next reply here waits for that if it comes first. When that couldn't happen, the next reply compacts it at its start and shows **Summed up the conversation to make room**, with the sizes. Engines that can't compact start over at 60k as before.
