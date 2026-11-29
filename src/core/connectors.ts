@@ -382,6 +382,7 @@ export class ConnectorManager {
   private oauthStates = new Map<string, { connectorId: string; transport: StreamableHTTPClientTransport }>()
   private authUrls = new Map<string, string>() // a connector's last authorization page
   private loopbackOnly = new Set<string>() // connectors whose authorization page turned the server's own address away
+  private byDocument = new Set<string>() // connectors whose server registers no app and reads this Tucano's description instead
   private doneStates = new Set<string>() // finished already (the callback got there first): not an expired one
   private closing = false // the app is quitting: nothing reconnects
   // Renewals under way or just done, by token endpoint and refresh token. A server that rotates refresh tokens
@@ -679,6 +680,12 @@ export class ConnectorManager {
         // Asked with a short wait: a silent server would otherwise leave the connector "connecting".
         const brief: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(5_000) })
         const byAddress = c.url ? await readsClientDocuments(c.url, brief).catch(() => false) : false
+        // Only now, with the registration refused: a server that takes both (Linear, Notion) keeps registering,
+        // so a Tucano on an https address nobody outside reaches still signs in to those.
+        if (byAddress && !own && !this.byDocument.has(id) && this.deps.clientMetadataUrl?.()) {
+          this.byDocument.add(id)
+          return this.doConnect(id, interactive)
+        }
         this.setStatus(
           id,
           'error',
@@ -1027,9 +1034,9 @@ export class ConnectorManager {
       get clientMetadata(): OAuthClientMetadata {
         return tucanoClientMetadata(redirectUrl)
       },
-      // The SDK uses it only with a server that says it reads such documents and only for a redirect
-      // the document lists (this server's own); every other server keeps registering as before.
-      clientMetadataUrl: own || redirectUrl !== this.deps.oauthCallbackUrl() ? undefined : this.deps.clientMetadataUrl?.(),
+      // Only for a server that turned the registration away and reads such documents (doConnect), and only
+      // for a redirect the document lists (this server's own); every other server keeps registering as before.
+      clientMetadataUrl: own || !this.byDocument.has(id) || redirectUrl !== this.deps.oauthCallbackUrl() ? undefined : this.deps.clientMetadataUrl?.(),
       state: () => {
         state = randomBytes(16).toString('hex')
         return state
