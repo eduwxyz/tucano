@@ -64,8 +64,10 @@ function connectorsHint(s: State): string {
 // The workspace's name at the top of the sidebar opens this menu: the workspaces (switch, create,
 // manage), pausing the agents, the theme, and the missions when they were hidden. Conectores and
 // Configurações sit at the sidebar's foot (SidebarFoot), where people look for them.
-// `leve`: in Leve's sidebar, where there is no top of the sidebar to pick the parts of.
-export function WorkspaceMenu({ leve }: { leve?: boolean } = {}): ReactNode {
+// `leve`: Leve's sidebar, where the workspace and the person are one card. `face` goes on the
+// workspace's mark, `who` under its name, and `me` opens the menu (it is handed what closes it).
+// "Na barra" stays out there: Leve has no top of the sidebar to pick the parts of.
+export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode } } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const platform = useStore((s) => s.platform)
   const paused = useStore((s) => !!s.settings.paused)
@@ -123,7 +125,17 @@ export function WorkspaceMenu({ leve }: { leve?: boolean } = {}): ReactNode {
     <div className="workspace-picker ws-menu" ref={root}>
       <button ref={button} className="workspace-picker__button" title={name} aria-label={L(`${name}: workspaces e ajustes`, `${name}: workspaces and settings`)} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />
-        {onServer ? (
+        {leve ? (
+          <>
+            <span className="workspace__face">{leve.face}</span>
+            <span className="workspace__text">
+              <span className="workspace__name">{name}</span>
+              <span className="workspace__where">
+                {onServer && <Icon name="globe" size={11} />} {leve.who}
+              </span>
+            </span>
+          </>
+        ) : onServer ? (
           <span className="workspace__text">
             <span className="workspace__name">{name}</span>
             <span className="workspace__where"><Icon name="globe" size={11} /> {L('no servidor', 'on the server')}</span>
@@ -145,6 +157,8 @@ export function WorkspaceMenu({ leve }: { leve?: boolean } = {}): ReactNode {
           items[next]?.focus()
         }
       }}>
+        {leve && leve.me(() => setOpen(false))}
+        {leve && <div className="menu__sep" role="separator" />}
         {/* The workspaces, where this window can switch them (not in a browser on a server). */}
         {api && <>
           <div className="workspace-picker__head">

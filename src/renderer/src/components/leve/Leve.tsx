@@ -185,24 +185,26 @@ function LeveSidebar(): ReactNode {
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
-      {/* The top is Completo's: the workspace and its menu (the other workspaces and servers, pausing
-          the team, the theme), then who I am. Only "Na barra" is left out: it picks Completo's rows. */}
+      {/* One card for where I am and who I am: the workspace's mark with my face on it, its name, and
+          me under it. It opens Completo's own menu (the other workspaces and the servers, pausing the
+          team, the theme), which here starts with my own line. */}
       <div className="lv-side__top">
-        <WorkspaceMenu leve />
+        <WorkspaceMenu
+          leve={{
+            face: team && you ? <PersonFace id={you} name={me.name} size={20} /> : <span className="lv-me">{me.initials}</span>,
+            who: team && myself ? `${me.name} · ${personLine(myself)}` : me.name,
+            me: (close) => (
+              <button className="menu__item lv-side__mine" role="menuitem" onClick={() => (close(), navigate({ kind: 'settings' }))}>
+                {team && you ? <PersonFace id={you} name={me.name} size={26} /> : <span className="lv-me">{me.initials}</span>}
+                <span className="grow lv-side__who">
+                  {me.name}
+                  <small>{L('Seu nome e os seus ajustes', 'Your name and your settings')}</small>
+                </span>
+              </button>
+            )
+          }}
+        />
       </div>
-      <button className="lv-side__me" title={L('Seu nome e os seus ajustes', 'Your name and your settings')} onClick={() => navigate({ kind: 'settings' })}>
-        {team && you ? (
-          <PersonFace id={you} name={me.name} size={30} />
-        ) : (
-          <span className="lv-me" aria-hidden>
-            {me.initials}
-          </span>
-        )}
-        <span className="lv-side__who">
-          {me.name}
-          {team && myself && <small>{personLine(myself)}</small>}
-        </span>
-      </button>
       {nav.map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />
