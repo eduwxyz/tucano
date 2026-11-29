@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
+import { setLang } from '../src/shared/lang'
 import { PERSONAL_SETTINGS } from '../src/core/policy-people'
-import { settingsStructure, settingsTabAliases, settingsTabStructure } from '../src/renderer/src/settings-structure'
+import { searchSettings, settingsStructure, settingsTabAliases, settingsTabStructure } from '../src/renderer/src/settings-structure'
 import { inspectSettingsPlacement } from '../scripts/lib/settings-placement.mjs'
 
 const all = { admin: true, owner: true, team: true, servers: true }
@@ -116,5 +117,16 @@ describe('placement validation rejects a control without a home', () => {
     expect(unlisted.failures).toContain('Section has no tab in tabSections: app-missing')
     const unknown = fixture(section('app-appearance', "'breakingBad'"), 'const a = <Card section="app-appearance" />')
     expect(unknown.failures).toContain('app-appearance owns breakingBad, which Settings does not declare')
+  })
+})
+
+describe('the Proton Pass section after Browser', () => {
+  it('finds Browser and Proton Pass in the Agents order, with both cards visible', () => {
+    setLang('en')
+    const both = settingsStructure({ ...all, protonPass: true })
+    const visible = settingsTabStructure('agentes', both).filter(section => section.visible).map(section => section.id)
+    expect(visible.slice(-2)).toEqual(['agents-browser', 'agents-proton-pass'])
+    expect([...new Set(searchSettings(both, 'Browser').map(hit => hit.section.id))]).toEqual(['agents-browser'])
+    expect([...new Set(searchSettings(both, 'Proton Pass').map(hit => hit.section.id))]).toEqual(['agents-proton-pass'])
   })
 })
