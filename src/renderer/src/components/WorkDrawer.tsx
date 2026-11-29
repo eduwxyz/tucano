@@ -3,6 +3,8 @@ import { L } from '../../../shared/lang'
 import type { Message } from '../../../shared/types'
 import { allWorkingIds, messagesIn, stopRun, useStore } from '../store'
 import { Icon, duration } from './ui'
+import { MarkdownSnippet } from './MarkdownPreview'
+import { normalizedFirstLine } from '../composer-markdown'
 
 // What the drawer keeps about one conversation while the app is open: whether it is open, and the
 // replies that ended here. Those stay as rows, marked with how they ended, until someone takes them
@@ -80,10 +82,8 @@ export function WorkDrawer({
     setArmed(key)
   }
   const disarm = (): void => setArmed(null)
-  const oneLine = (text: string, max: number): string => {
-    const flat = text.replace(/\s+/g, ' ').trim()
-    return flat.length > max ? `${flat.slice(0, max)}…` : flat
-  }
+  const oneLine = (text: string, max: number): string => normalizedFirstLine(text, max)
+
   // Which thread a row belongs to: the message that started it, in its own words. Nothing outside
   // threads has one, and those rows open a thread of their own.
   const threadRoot = (m: Message): Message | undefined => (m.threadId ? messages.find((x) => x.id === m.threadId) : undefined)
@@ -150,7 +150,7 @@ export function WorkDrawer({
             <div className="work-row" key={m.id}>
               <button type="button" className="work-row__go" onClick={() => onJump?.(m.id, m.threadId)} title={L('Ir para esta resposta', 'Go to this reply')}>
                 <span className="work-row__dot" aria-hidden />
-                <span className="work-row__text">{asked(m)}</span>
+                <span className="work-row__text"><MarkdownSnippet text={asked(m)} /></span>
               </button>
               <span className="work-row__meta">{duration(Math.max(0, now - m.at))}</span>
               <button type="button"
@@ -184,7 +184,7 @@ export function WorkDrawer({
                       <span className={`work-row__state work-row__state--${how.tone}`} title={how.said}>
                         <Icon name={how.icon} size={11} />
                       </span>
-                      <span className="work-row__text">{asked(m)}</span>
+                      <span className="work-row__text"><MarkdownSnippet text={asked(m)} /></span>
                     </button>
                     <span className="work-row__meta">{how.said}</span>
                     <button type="button"
