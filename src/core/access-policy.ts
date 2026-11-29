@@ -90,6 +90,16 @@ export function pairAgents(db: Db, c: Pick<Conversation, 'people'>): Agent[] {
   return two.reduce((left, p) => agentsFor(p, left), all)
 }
 
+// A conversation between two people, named for whoever reads it: the other person's name, as its label and its
+// name. A screen that knows pairs names it itself; one that doesn't (the phone app, which shows a channel's name)
+// shows that instead of its "pair-…" slug. What the core keeps is the slug: this is only what goes out.
+export function pairLabelFor<T extends Partial<Pick<Conversation, 'pair' | 'people' | 'label' | 'name'>>>(db: Db, viewerId: string, c: T): T {
+  if (!c.pair) return c
+  const other = c.people?.find((p) => p.id !== viewerId)?.id
+  const name = other ? (db.person(other) ?? db.removedPerson(other))?.name : undefined
+  return name ? { ...c, label: name, name } : c
+}
+
 // A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided
 // elsewhere). A conversation between two people has no agents of its own: what it shows as members is who may be
 // called in there.

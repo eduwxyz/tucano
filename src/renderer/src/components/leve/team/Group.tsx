@@ -506,6 +506,8 @@ function GroupPeople({ conv, onClose }: { conv: Conversation; onClose: () => voi
         </div>
       </div>
       <p className="lvt-sheet__hint">{everyone ? L('Toda a empresa lê o que for dito aqui.', 'The whole company reads what is said here.') : L('Quem você tirar deixa de ler o grupo na hora. Quem entrar lê tudo o que já foi dito.', 'Whoever you take out stops reading the group at once. Whoever comes in reads everything already said.')}</p>
+      {/* Said plainly: an ok goes to whoever looks after the colleague, who sees what will be done to decide it. */}
+      {!everyone && <p className="lvt-sheet__hint">{L('Os pedidos de ok dos colegas daqui vão pra quem cuida deles, mesmo de fora do grupo: essa pessoa vê o que vai ser feito, pra poder decidir.', 'The colleagues’ requests for an ok go to whoever looks after them, even from outside the group: that person sees what will be done, to decide it.')}</p>}
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>

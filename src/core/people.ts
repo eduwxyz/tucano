@@ -12,7 +12,7 @@ import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
-import { agentsFor, assertAgentVisible, peopleFor, viewedConversations, withinAccess } from './access-policy'
+import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
 import { cleanAccess, covers, EVERYTHING, restricted, seesAgent } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
@@ -377,7 +377,7 @@ export class People {
       case 'conversation': {
         if (!this.canSeeConversation(person, event.conversation)) return undefined
         const mine = this.db.conversation(event.conversation.id, person.id)
-        const [conversation] = viewedConversations(this.db, person, [event.conversation])
+        const [conversation] = viewedConversations(this.db, person, [pairLabelFor(this.db, person.id, event.conversation)])
         return { type: 'conversation', conversation: { ...conversation!, unread: mine?.unread ?? 0 } }
       }
       case 'artifact':
@@ -616,7 +616,7 @@ export class People {
 
   // The snapshot as this person gets it: no one else's DMs, their messages or their memories.
   snapshotFor(person: Person, base: Omit<Snapshot, 'people' | 'former' | 'you' | 'needsName' | 'conversations' | 'inbox' | 'delegations' | 'leaves'>, opts: { server?: boolean } = {}): Snapshot {
-    const conversations = viewedConversations(this.db, person, this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)))
+    const conversations = viewedConversations(this.db, person, this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)).map((c) => pairLabelFor(this.db, person.id, c)))
     const seen = new Set(conversations.map((c) => c.id))
     const theirs = base.messages.filter((m) => seen.has(m.conversationId))
     const messages = theirs.filter((m) => this.visibleAt(person, m))

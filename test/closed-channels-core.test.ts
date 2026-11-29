@@ -150,6 +150,10 @@ describe('a conversation between two people', () => {
     expect(await carla.call<string>('openPair', { personId: ids.bruno })).toBe(pair)
     const c = (await conv(bruno, pair))!
     expect(c.pair).toBe(true)
+    // Each reads it named for the other: an app that doesn't know pairs shows that, not "pair-…".
+    expect(c.label).toBe('Carla')
+    expect(c.name).toBe('Carla')
+    expect((await conv(carla, pair))!.label).toBe('Bruno')
     expect(c.people!.map((p) => p.id).sort()).toEqual([ids.bruno, ids.carla].sort())
     expect(await conv(ana, pair)).toBeUndefined()
     expect(await fails(ana.call('sendMessage', { conversationId: pair, text: 'oi' }))).not.toBe('')

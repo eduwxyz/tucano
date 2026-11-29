@@ -223,7 +223,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
     <Modal title={L(`Quem lê #${conv.name}`, `Who reads #${conv.name}`)} onClose={onClose}>
       <p className="muted small modal__lead">
         {conv.people
-          ? L('Só as pessoas marcadas leem este canal. O dono e os admins também não, se não estiverem nele.', "Only the people picked read this channel. Not the owner or the admins either, unless they are in it.")
+          ? L('Só as pessoas marcadas leem este canal. O dono e os admins também não, se não estiverem nele. Os pedidos de aprovação dos agentes daqui vão pra quem decide por eles, mesmo de fora.', "Only the people picked read this channel. Not the owner or the admins either, unless they are in it. The agents' approval requests here go to whoever decides for them, even from outside.")
           : L('Todo o time lê este canal. Marque pessoas pra fechar: só elas passam a ler.', 'The whole team reads this channel. Pick people to close it: only they read it from then on.')}
       </p>
       <div className="member-list">
