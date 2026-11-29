@@ -765,7 +765,7 @@ export async function start(): Promise<void> {
     const id = state.view?.kind === 'conversation' ? state.view.id : null
     if (id !== viewing) {
       window.tucano.viewing((viewing = id))
-      if (id && state.ready) void call('markRead', { conversationId: id })
+      if (id && state.ready) markRead(id)
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
@@ -1209,7 +1209,8 @@ export const setTopic = (id: string, topic: string): Promise<void> => call('setT
 export const setThreads = (conversationId: string, on: boolean): Promise<void> => call('setThreads', { conversationId, on })
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
-export const markRead = (id: string): void => { void call('markRead', { conversationId: id }) }
+// A conversation just left (or set aside) may still be on screen for a moment: nothing to mark then.
+export const markRead = (id: string): void => { void call('markRead', { conversationId: id }).catch(() => undefined) }
 
 // A message sent outside threads, in a conversation that answers in them: its thread opens when it
 // comes back from the core (a while at most, so one that never does doesn't open a later one).

@@ -2392,6 +2392,13 @@ export class Db {
   }
 
   // A person's own display preferences (the owner's are the settings themselves).
+  // How a person sees the Tucano, Leve or Completo: the owner's is a setting, anyone else's a preference.
+  viewModeOf(id: string): Settings['viewMode'] {
+    const raw = id === this.ownerId() ? (this.db.prepare("SELECT value FROM settings WHERE key = 'viewMode'").get() as { value: string } | undefined)?.value : undefined
+    const mode = raw ? (JSON.parse(raw) as unknown) : this.prefs(id).viewMode
+    return mode === 'leve' || mode === 'completo' ? mode : undefined
+  }
+
   prefs(id: string): Partial<Settings> {
     const r = this.db.prepare('SELECT prefs FROM people WHERE id = ?').get(id) as Row | undefined
     try {

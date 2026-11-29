@@ -130,6 +130,15 @@ describe('the core, with several people', () => {
     expect(made.data.team).toBeUndefined()
   })
 
+  it('starts someone new in the view of whoever invited them', async () => {
+    const before = await join('member', 'Eva')
+    expect((await core.connect(before.id).call<{ settings: { viewMode?: string } }>('snapshot')).settings.viewMode).toBeUndefined()
+    await ana.call('updateSettings', { patch: { viewMode: 'leve' } })
+    const after = await join('member', 'Fabi')
+    expect((await core.connect(after.id).call<{ settings: { viewMode?: string } }>('snapshot')).settings.viewMode).toBe('leve')
+    await ana.call('updateSettings', { patch: { viewMode: 'completo' } })
+  })
+
   it('lets whoever closes a channel whose maker left look after it', async () => {
     const dani = core.connect(ids.dani)
     const v = await dani.call<string>('createChannel', { name: 'vendas' })

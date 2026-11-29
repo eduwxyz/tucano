@@ -714,7 +714,9 @@ export class People {
       if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about: invite.about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
       // Someone new gets their own short welcome first (who invited them, the team, the deal).
-      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } } })
+      // They start seeing the Tucano as whoever invited them does (Leve or Completo); they can switch in their settings.
+      const view = this.db.viewModeOf(invite.createdBy)
+      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } }, ...(view === 'leve' ? { viewMode: view } : {}) })
       const key = newKey()
       this.db.addPersonKey(hashSecret(key), id, 'convite')
       this.db.addActivity({ personId: id, kind: back ? 'person.restored' : 'person.joined', target: id, detail: { role: invite.role, invitedBy: invite.createdBy }, at: now })
