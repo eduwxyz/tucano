@@ -55,12 +55,14 @@ it('draws pasted Markdown in the editable composer while the field keeps its sou
   expect(mirror.querySelector('strong')?.textContent).toBe('bold')
   expect(mirror.querySelector('em')?.textContent).toBe('italic')
   expect([...mirror.querySelectorAll('.md-preview--h1, .md-preview--h2, .md-preview--h3')].map((h) => h.textContent?.trim())).toEqual(['Heading one', 'Heading two', 'Heading three'])
+  expect(mirror.textContent).toBe(`${area.value}\n`)
 
   await fill('| A | B |\n| --- | --- |\n| **x** | y |\n\n```\nfirst code line\nsecond code line\n```')
   expect(mirror.querySelector('table')).toBeNull()
   expect(mirror.querySelector('pre')).toBeNull()
   expect(mirror.querySelectorAll('.md-preview--row').length).toBeGreaterThan(1)
   expect(mirror.querySelector('.md-preview--code')?.textContent).toContain('first code line')
+  expect(mirror.textContent).toBe(`${area.value}\n`)
 })
 
 it('renders Markdown from the drawer row’s normalized first line', async () => {
@@ -92,6 +94,6 @@ it('keeps block Markdown out of the drawer’s one-line row', async () => {
   const head = document.querySelector('.work-drawer__head') as HTMLButtonElement
   if (head.getAttribute('aria-expanded') === 'false') await act(async () => head.click())
   const row = document.querySelector('.work-row__text')!
-  expect(row.textContent).toBe('Drawer heading')
+  expect(row.textContent).toBe('# Drawer heading')
   expect(row.querySelector('h1, table, pre')).toBeNull()
 })
