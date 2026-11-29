@@ -185,10 +185,10 @@ function LeveSidebar(): ReactNode {
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
-      {/* The top is Completo's: the workspace and its menu (the other workspaces and servers, pausing
-          the team, the theme), then who I am. */}
+      {/* The top is Completo's: the workspace and its whole menu (the other workspaces and servers,
+          pausing the team, the theme, what Completo's sidebar shows), then who I am. */}
       <div className="lv-side__top">
-        <WorkspaceMenu leve />
+        <WorkspaceMenu />
       </div>
       <button className="lv-side__me" title={L('Seu nome e os seus ajustes', 'Your name and your settings')} onClick={() => navigate({ kind: 'settings' })}>
         {team && you ? (
