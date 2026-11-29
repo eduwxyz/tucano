@@ -239,6 +239,18 @@ describe('Codex app-server process', () => {
     expect(methods.indexOf('thread/compact/start')).toBeLessThan(methods.lastIndexOf('turn/start'))
   }, 20_000)
 
+  it('compacts a kept thread between turns, and its next turn goes on in it', async () => {
+    const e = make()
+    expect(await e.compact!('s1')).toBeUndefined() // no such session yet
+    const first = reply(await collect(e.run(turn('s1', false, 'primeira'))))
+    expect(await e.compact!('s1')).toEqual({ after: 6000 })
+    const two = reply(await collect(e.run(turn('s1', true, 'segunda'))))
+    expect(field(two, 'thread')).toBe(field(first, 'thread'))
+    expect(field(two, 'pid')).toBe(field(first, 'pid'))
+    expect(two).toMatch(/turn=2/)
+    expect(requests().filter((r) => r.method === 'thread/compact/start')).toHaveLength(1)
+  }, 20_000)
+
   it('goes on with a thread after the app starts again, while the thread is on disk', async () => {
     const e = make()
     const first = reply(await collect(e.run(turn('s1', false))))

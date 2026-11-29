@@ -8,16 +8,22 @@
 // between, or its last reply didn't end well. The live context (memories, the wiki, routines…) is the
 // exception: changed, it goes again with what's new.
 //
-// Grown past what a fresh start would cost, it is compacted in place when its engine can (the
-// harness sums up its own history and goes on, with what it learned from the tools it called), and
-// starts over from the app's summary and window when it can't.
+// Where its engine can compact it (the harness sums up its own history and goes on, with what it
+// learned from the tools it called), a session goes on up to SESSION_COMPACT_AT and is compacted past
+// it: right after the reply that took it there, while the cache is warm and before anyone waits on
+// it, or at the start of the next reply when that didn't happen. Where it can't, it starts over from
+// the app's summary and window once it grows past what a fresh start would cost.
 //
 // Kept in the database too (`store`), so the app starting again goes on with the sessions still
 // within the prompt cache instead of sending every conversation whole once more.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 export const SESSION_TTL_MS = 55 * 60_000 // the prompt cache lasts an hour: past it, resuming costs what starting over does
-export const SESSION_MAX_CONTEXT = 60_000 // tokens; past it, the next reply compacts it first, or starts over from the summary and the window
+export const SESSION_MAX_CONTEXT = 60_000 // tokens; past it, a session its engine can't compact starts over from the summary and the window
+// Tokens; past it, a session its engine can compact is. Each reply reads the session again on every
+// model call (often 20 of them), so it is kept well under the window; and each compaction loses some
+// detail, so not much lower either (Claude Code itself compacts on its own no lower than 100k).
+export const SESSION_COMPACT_AT = 150_000
 export const MAX_SESSIONS = 100
 
 // A message as the transcript shows it: its id and its block.
@@ -86,6 +92,7 @@ export class Sessions {
       now?: () => number
       ttlMs?: number
       maxContext?: number
+      compactAt?: number
       store?: SessionStore
     }
   ) {
@@ -181,6 +188,20 @@ export class Sessions {
     return this.entries.has(key)
   }
 
+  // A session that grew past SESSION_COMPACT_AT in the reply that just ended: to compact now.
+  needsCompact(key: string, id: string): boolean {
+    const e = this.entries.get(key)
+    return !!e && e.id === id && !this.busy.has(key) && e.context > (this.opts.compactAt ?? SESSION_COMPACT_AT)
+  }
+
+  // Compacted outside a reply: its size now (unknown: as small as it gets, so it isn't compacted again).
+  compacted(key: string, id: string, context?: number): void {
+    const e = this.entries.get(key)
+    if (!e || e.id !== id) return
+    e.context = context ?? 0
+    this.save(key, e)
+  }
+
   // The session a reply here would go on from, if it's still good for that (as far as time goes).
   idOf(key: string): string | undefined {
     const e = this.entries.get(key)
@@ -192,8 +213,8 @@ export class Sessions {
   private since(e: Entry, input: { config: string; shown: Shown[]; compacts?: boolean }): { send: string[]; compact: boolean } | undefined {
     if (e.config !== input.config) return undefined
     if (this.now() - e.usedAt > (this.opts.ttlMs ?? SESSION_TTL_MS)) return undefined
-    const compact = e.context > (this.opts.maxContext ?? SESSION_MAX_CONTEXT)
-    if (compact && !input.compacts) return undefined
+    if (!input.compacts && e.context > (this.opts.maxContext ?? SESSION_MAX_CONTEXT)) return undefined
+    const compact = !!input.compacts && e.context > (this.opts.compactAt ?? SESSION_COMPACT_AT)
     const send: string[] = []
     const shownIds = new Set<string>()
     for (const s of input.shown) {

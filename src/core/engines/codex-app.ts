@@ -708,6 +708,25 @@ export class CodexApp {
     }
   }
 
+  // Right after a reply: the kept thread compacted where it is loaded (or loaded again to be), and
+  // left waiting for its next turn as a reply leaves it.
+  async compactKept(bin: string, sessionId: string, launch: (shape: Pick<TurnShape, 'account'>) => Promise<Launch>): Promise<{ after?: number } | undefined> {
+    const k = this.kept.get(sessionId)
+    if (!k?.shape) return undefined
+    await k.busy
+    if (this.kept.get(sessionId) !== k) return undefined
+    if (await this.load(bin, k, await launch(k.shape))) return undefined
+    const host = k.host
+    if (!host) return undefined
+    if (k.timer) clearTimeout(k.timer)
+    k.timer = undefined
+    let after: number | undefined
+    for await (const ev of this.compact(host, k.threadId, new AbortController().signal, (p) => (k.busy = p))) if (ev.type === 'compacted') after = ev.after
+    await k.busy
+    if (this.kept.get(sessionId) === k && k.host === host && host.server.alive) this.park(k)
+    return after === undefined ? undefined : { after }
+  }
+
   // What the next start needs to go on with a kept thread, and taking that back: only while the
   // thread is still on disk.
   saved(sessionId: string): { threadId: string; home: string; account?: string } | undefined {

@@ -63,6 +63,10 @@ export interface Engine {
   // Takes `session.compact`: a kept session that grew too big is summed up in place by the harness
   // and goes on, instead of being dropped for a fresh start from the app's own summary and window.
   compacts?: boolean
+  // The same between turns: right after a reply, a kept session compacted in its open process (or
+  // one started to resume it). Its size before and after when the harness says; undefined when it
+  // couldn't (gone, busy, failed), and the next reply compacts it first instead.
+  compact?(sessionId: string): Promise<{ before?: number; after?: number } | undefined>
   // What it needs to go on with a kept session after the app restarts (JSON), and taking that back
   // at the next start: false when the session can't go on any more (its file is gone).
   saved?(sessionId: string): unknown

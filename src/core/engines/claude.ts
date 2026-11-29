@@ -357,6 +357,36 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
         }
       }
     },
+    // Right after a reply, in the process kept open for the next one (or one started to resume it).
+    async compact(id) {
+      const path = bin()
+      const shape = shapes.get(id)
+      if (!path || !shape) return undefined
+      const p = await provider()
+      const key = keptKey(path, shape, id, p)
+      let k = kept.get(id)
+      if (k?.cli.busy) return undefined // a turn got there first
+      if (k && (k.key !== key || !k.cli.alive)) {
+        close(id)
+        k = undefined
+      }
+      if (k?.timer) clearTimeout(k.timer)
+      if (!k) {
+        k = { cli: new LiveCli({ bin: path, args: claudeArgs({ ...shape, session: { id, resume: true } }, p.apiKeyHelper), cwd: shape.cwd, env: claudeEnv(p, shape.account, shape.mcpUrl) }), key, usedAt: Date.now() }
+        kept.set(id, k)
+      }
+      const current = k
+      let sizes: { before?: number; after?: number } | undefined
+      try {
+        for await (const ev of compacted(current.cli, { id, resume: true }, new AbortController().signal)) if (ev.type === 'compacted') sizes = { before: ev.before, after: ev.after }
+      } finally {
+        if (kept.get(id) === current) {
+          if (current.cli.alive) park(id, current)
+          else close(id)
+        }
+      }
+      return sizes
+    },
     warm(turn) {
       const path = bin()
       if (!path) return

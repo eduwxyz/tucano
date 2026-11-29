@@ -12,7 +12,7 @@ import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, EngineEvent, Turn } from '../src/core/engines/types'
 import { Gateway, textResult, type ToolDef } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
-import { SESSION_MAX_CONTEXT, SESSION_TTL_MS, sessionConfig, Sessions, type SessionStore, type Shown, type StoredSession } from '../src/core/sessions'
+import { SESSION_COMPACT_AT, SESSION_MAX_CONTEXT, SESSION_TTL_MS, sessionConfig, Sessions, type SessionStore, type Shown, type StoredSession } from '../src/core/sessions'
 
 const ready = { installed: true, loggedIn: true }
 const isWin = process.platform === 'win32'
@@ -100,17 +100,35 @@ describe('Sessions', () => {
     expect(s.begin('k', { config: cfg, shown: msgs('m1', 'm2') })?.resume).toBe(false)
   })
 
-  it('goes on past that size where its engine compacts it first, and only once', () => {
+  it('goes on past that size where its engine compacts, and asks for the compaction only past its own mark', () => {
     const s = store()
     const p = s.begin('k', { config: cfg, shown: msgs('m1') })!
     s.end('k', p, { ok: true, config: cfg, shown: msgs('m1'), reply: 'r1', context: SESSION_MAX_CONTEXT + 1 })
-    const next = s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2')], compacts: true })!
-    expect(next).toEqual({ id: p.id, token: p.token, resume: true, send: ['m2'], live: false, compact: true })
+    expect(s.needsCompact('k', p.id)).toBe(false)
+    const mid = s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2')], compacts: true })!
+    expect(mid).toEqual({ id: p.id, token: p.token, resume: true, send: ['m2'], live: false })
+    s.end('k', mid, { ok: true, config: cfg, shown: msgs('m1', 'm2'), reply: 'r1b', context: SESSION_COMPACT_AT + 1 })
+    expect(s.needsCompact('k', p.id)).toBe(true)
+    const next = s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2'), { id: 'r1b', block: 'x' }], task: true, compacts: true })!
+    expect(next).toEqual({ id: p.id, token: p.token, resume: true, send: [], live: false, compact: true })
     s.end('k', next, { ok: true, config: cfg, shown: msgs('m1', 'm2'), reply: 'r2', context: 9_000 }) // its size after the compaction
     const after = s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2'), { id: 'r2', block: 'x' }, ...msgs('m3')], compacts: true })!
     expect(after).toMatchObject({ id: p.id, resume: true, send: ['m3'] })
     expect(after.compact).toBeUndefined()
     expect(forgot).toEqual([])
+  })
+
+  it('takes the size a compaction between replies left, so the next reply goes on as it is', () => {
+    const s = store()
+    const p = s.begin('k', { config: cfg, shown: msgs('m1') })!
+    s.end('k', p, { ok: true, config: cfg, shown: msgs('m1'), reply: 'r1', context: SESSION_COMPACT_AT + 1 })
+    s.compacted('k', 'another-session', 1_000) // not this one: nothing changes
+    expect(s.needsCompact('k', p.id)).toBe(true)
+    s.compacted('k', p.id, 12_000)
+    expect(s.needsCompact('k', p.id)).toBe(false)
+    const next = s.begin('k', { config: cfg, shown: [...msgs('m1'), { id: 'r1', block: 'x' }, ...msgs('m2')], compacts: true })!
+    expect(next).toMatchObject({ id: p.id, resume: true, send: ['m2'] })
+    expect(next.compact).toBeUndefined()
   })
 
   describe('kept in the database', () => {
@@ -247,11 +265,17 @@ describe('a reply with a kept session', () => {
 
   // An engine like Claude Code: it keeps sessions, compacts one when asked to, and takes back after
   // a restart the sessions it still knows. Every reply ends at `context` tokens.
-  const compacting = (opts: { context: number; known?: Set<string> }): Engine => {
+  // `between`: how a compaction right after a reply goes (by default it works and leaves 9k).
+  const compacted: string[] = []
+  const compacting = (opts: { context: number; known?: Set<string>; between?: () => Promise<{ before?: number; after?: number } | undefined> }): Engine => {
     const base = fakeEngine('claude', { delayMs: 1, sessions: true, released })
     return {
       ...base,
       compacts: true,
+      compact: async (id) => {
+        compacted.push(id)
+        return opts.between ? opts.between() : { before: 160_000, after: 9_000 }
+      },
       saved: (id) => ({ file: `${id}.jsonl` }),
       restore: (id, state) => !!opts.known?.has(id) && (state as { file?: string } | undefined)?.file === `${id}.jsonl`,
       async *run(t) {
@@ -266,12 +290,37 @@ describe('a reply with a kept session', () => {
     return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ks-work-')) })
   }
 
-  it('has a session grown too big compacted before the next reply, and the reply says so', async () => {
+  it('has a session grown too big compacted right after its reply, and the next one goes on from it', async () => {
+    compacted.length = 0
+    const r = runnerWith(compacting({ context: SESSION_COMPACT_AT + 1 }))
+    await r.send('d1', 'oi')
+    await r.idle() // the compaction too
+    expect(compacted).toEqual([turns[0]!.session!.id])
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true })
+    expect(turns[1]!.blocks).toHaveLength(1)
+  })
+
+  it('does not compact a session under the mark, and starts over past the old one only where its engine cannot compact', async () => {
+    compacted.length = 0
     const r = runnerWith(compacting({ context: SESSION_MAX_CONTEXT + 1 }))
     await r.send('d1', 'oi')
     await r.idle()
     await r.send('d1', 'e agora?')
     await r.idle()
+    expect(compacted).toEqual([])
+    expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true })
+  })
+
+  it('compacts at the start of the next reply when it could not right after, and the reply says so', async () => {
+    compacted.length = 0
+    const r = runnerWith(compacting({ context: SESSION_COMPACT_AT + 1, between: async () => undefined }))
+    await r.send('d1', 'oi')
+    await r.idle()
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    expect(compacted).toHaveLength(2) // after each reply; the first one failed
     expect(turns[1]!.session).toEqual({ id: turns[0]!.session!.id, resume: true, keep: true, compact: true })
     expect(turns[1]!.blocks).toHaveLength(1) // only the new message: the session holds the rest
     expect(agentMessages()[1]!.run!.steps.find((s) => s.label === 'Resumiu a conversa pra caber')).toMatchObject({ detail: '70 mil → 9 mil tokens', status: 'done' })
@@ -579,6 +628,18 @@ describe('a Claude Code process kept open', () => {
     expect(events.filter((e) => e.type === 'compacted')).toEqual([{ type: 'compacted', before: 70000, after: 9000 }])
     expect(events.filter((e) => e.type === 'done')).toHaveLength(1) // the compaction's own empty result stays inside
     const second = textOf(events)
+    expect(second.split(' ')[0]).toBe(first.split(' ')[0]) // the same process
+    expect(second).toMatch(/turn=2/)
+    engine.dispose!()
+  }, 30_000)
+
+  it('compacts a kept session between turns in the process left open, which takes the next turn', async () => {
+    const engine = claudeEngine(() => bin, async () => ({ env: {} }))
+    const turn = (resume: boolean): Turn => ({ model: 'haiku', effort: 'low', system: 'x', prompt: 'oi', cwd: dir, account: cfg, signal: new AbortController().signal, session: { id: 's1', resume, keep: true } })
+    expect(await engine.compact!('s1')).toBeUndefined() // no turn yet: nothing to compact
+    const first = textOf(await collect(engine.run(turn(false))))
+    expect(await engine.compact!('s1')).toEqual({ before: 70000, after: 9000 })
+    const second = textOf(await collect(engine.run(turn(true))))
     expect(second.split(' ')[0]).toBe(first.split(' ')[0]) // the same process
     expect(second).toMatch(/turn=2/)
     engine.dispose!()

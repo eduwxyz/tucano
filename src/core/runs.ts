@@ -525,6 +525,8 @@ export class Runner {
   private jobs = new Map<string, Job>()
   // What a teammate delivered (or was asked) while a request was being worked on, for its next step: by request.
   private notes = new Map<string, string[]>()
+  // Kept sessions being compacted after their reply, by session key.
+  private compacting = new Map<string, Promise<void>>()
 
   constructor(private deps: RunnerDeps) {
     this.sessions = new Sessions({
@@ -1228,7 +1230,26 @@ export class Runner {
   }
 
   private isIdle(): boolean {
-    return this.active === 0 && this.queue.length === 0 && this.routing === 0 && this.convWaiting.size === 0
+    return this.active === 0 && this.queue.length === 0 && this.routing === 0 && this.convWaiting.size === 0 && this.compacting.size === 0
+  }
+
+  // A kept session that grew past SESSION_COMPACT_AT, compacted by its engine right after the reply,
+  // while the person reads it: the next reply here waits for it (see `execute`) instead of doing it
+  // first. Failing, it is left as it was, and that reply compacts it at its start.
+  private compactLater(key: string, id: string, engine: Engine): void {
+    if (!engine.compact || this.compacting.has(key) || !this.sessions.needsCompact(key, id)) return
+    const job = (async () => {
+      try {
+        const r = await engine.compact!(id)
+        if (r) this.sessions.compacted(key, id, r.after)
+      } catch (e) {
+        console.error('[sessions] compact', e)
+      }
+    })().finally(() => {
+      this.compacting.delete(key)
+      this.checkIdle()
+    })
+    this.compacting.set(key, job)
   }
 
   private checkIdle(): void {
@@ -3477,6 +3498,7 @@ ${note}`,
     const config = sessionConfig({ engine: engineId, model: modelName, effort: agent.effort, account: account?.id ?? '', web: agent.web !== false, system, tools: toolDefs.map(({ _meta: _m, ...t }) => t), gateway: !!this.deps.gateway })
     const shown: Shown[] = [...blockOf].map(([id, i]) => ({ id, block: blocks[i]! }))
     const writing = history.some((m) => m.author.kind === 'agent' && m.run?.status === 'working')
+    await this.compacting.get(sessionKey) // its session being compacted after the last reply
     let plan = engines[engineId].sessions && !writing ? this.sessions.begin(sessionKey, { config, shown, live, restart: !!opts.existing, task: !!task, compacts: !!engines[engineId].compacts }) : undefined
     let lost: SessionPlan | undefined // given up on in the middle (the reserve took the reply)
     // An engine whose daemon holds the MCP connection between turns keeps the URL it was given
@@ -3614,7 +3636,10 @@ ${note}`,
       session?.close()
       unhold?.()
       if (lost) this.sessions.end(sessionKey, lost, { ok: false, config, shown, live })
-      if (plan) this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
+      if (plan) {
+        this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
+        this.compactLater(sessionKey, plan.id, engines[engineId])
+      }
       this.controllers.delete(msg.id)
       this.steerLeftovers(control, msg)
     }

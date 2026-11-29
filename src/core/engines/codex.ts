@@ -319,6 +319,10 @@ export function codexEngine(
       return !!path && !notIsolated.size && usable(path)
     },
     compacts: true, // a session is a thread of the app-server's, which compacts it in place
+    async compact(id) {
+      const path = bin()
+      return path ? app.compactKept(path, id, appLaunch) : undefined
+    },
     saved: (id) => app.saved(id),
     restore: (id, state) => app.restore(id, state),
     async *run(turn) {
