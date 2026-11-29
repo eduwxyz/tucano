@@ -69,6 +69,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
@@ -101,6 +102,12 @@ export type View =
   | { kind: 'rotina'; id: string } // one routine, in Leve: what it does, when, its last runs
   | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
   | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
+  // Leve with a team (more people in the same Tucano):
+  | { kind: 'conversas'; saved?: boolean } // Conversas: people and groups in one list (saved: the groups set aside)
+  | { kind: 'time' } // Todo o time: every colleague, by area
+  | { kind: 'pessoas'; id?: string } // Pessoas: who is here, what each one sees (id: the person open)
+  | { kind: 'espera'; id: string } // an approval I asked for that waits on someone else
+  | { kind: 'pergunta'; id: string } // a colleague's question for me, on its own
 
 export interface State {
   webhookPort: number
@@ -159,7 +166,7 @@ export interface Toast {
   leaving?: boolean // fading out
 }
 
-export type Dialog = { kind: 'members' | 'settings'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
@@ -758,7 +765,7 @@ export async function start(): Promise<void> {
     const id = state.view?.kind === 'conversation' ? state.view.id : null
     if (id !== viewing) {
       window.tucano.viewing((viewing = id))
-      if (id && state.ready) void call('markRead', { conversationId: id })
+      if (id && state.ready) markRead(id)
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
@@ -860,16 +867,26 @@ export const amAdmin = (s: Pick<State, 'people' | 'you'>): boolean => {
 }
 export const amOwner = (s: Pick<State, 'people' | 'you'>): boolean => (youPerson(s)?.role ?? 'owner') === 'owner'
 // A channel's name, topic and agents: whoever made it (the owner, for one from before) and the admins.
-export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
-  c.kind === 'channel' && (amAdmin(s) || (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === s.you)
+// A closed one (only its people read it) is its keeper's alone; a conversation between two people has nothing to change.
+export const keepsChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
+  c.kind === 'channel' && (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === (s.you || s.people.find((p) => p.role === 'owner')?.id)
+export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy' | 'people' | 'pair'>): boolean =>
+  c.kind === 'channel' && !c.pair && (keepsChannel(s, c) || (!c.people && amAdmin(s)))
+// A conversation between two people: the other one.
+export const pairOther = (s: Pick<State, 'people' | 'you'> & { former?: State['former'] }, c: Pick<Conversation, 'people'>): string | undefined => c.people?.find((p) => p.id !== s.you)?.id
+// What a channel is called where people read it: its name as it was typed, or its #name.
+export const channelTitle = (c: Pick<Conversation, 'name' | 'label'>): string => c.label || c.name
 // A Tucano with a team: more than one person, or a server (where people come in). A desktop alone
 // shows nothing of people, as always.
 export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length > 1 || windowless()
 export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
-export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'>): boolean => {
+// A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).
+export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy'>>): boolean => {
   if (amAdmin(s)) return true
-  const owner = personById(s, s.agents.find((x) => x.id === a.agentId)?.owner)
+  const agent = s.agents.find((x) => x.id === a.agentId)
+  if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
+  const owner = personById(s, agent?.owner)
   return !!owner && (owner.id === s.you || covers(owner, personById(s, s.you)))
 }
 // How many things wait on me (approvals I decide, questions, cards members sent).
@@ -878,6 +895,8 @@ export const docsWaitingCount = (s: Pick<State, 'inbox'>): number => (s.inbox.do
 export const inboxCount = (s: Pick<State, 'inbox'>): number => s.inbox.approvals.length + s.inbox.questions.length + (s.inbox.proposals?.length ?? 0) + (s.inbox.documents?.length ?? 0) + (s.inbox.docDates?.length ?? 0)
 
 export function conversationTitle(s: State, c: Conversation): string {
+  // Between two people, it is called by the other one's name.
+  if (c.pair) return personName(s, pairOther(s, c) ?? '')
   if (c.kind === 'channel') return c.name
   return agentById(s, c.name)?.name ?? L('Agente', 'Agent')
 }
@@ -1013,10 +1032,10 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
 // other: switching lands on Leve's Início, or on Completo's first channel.
-export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'rotina']
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'conversas', 'time', 'pessoas', 'espera', 'pergunta', 'rotina']
 export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
 export function completoStart(s: Pick<State, 'conversations'>): View {
-  const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]
+  const first = s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived) ?? s.conversations[0]
   return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }
 }
 export function setViewMode(mode: 'leve' | 'completo'): void {
@@ -1171,7 +1190,18 @@ export const finishConnectorAuth = (url: string): Promise<boolean> => call('fini
 export const harnessMcps = (): Promise<HarnessMcp[]> => call('harnessMcps')
 export const importHarnessMcp = (key: string): Promise<string> => call('importHarnessMcp', { key })
 
-export const renameChannel = (id: string, name: string): Promise<void> => call('renameChannel', { id, name })
+export const renameChannel = (id: string, name: string, label?: string): Promise<void> => call('renameChannel', { id, name, ...(label !== undefined ? { label } : {}) })
+// A group, as Leve makes one: its name as typed, what it is about, who reads it (none: everyone) and its agents.
+export const createGroup = (p: { label: string; topic?: string; people?: string[]; agentIds?: string[] }): Promise<string> => call('createChannel', { name: '', ...p })
+export const setChannelPeople = (id: string, people: string[] | null): Promise<void> => call('setChannelPeople', { id, people })
+export const leaveChannel = (id: string, to?: string): Promise<void> => call('leaveChannel', { id, ...(to ? { to } : {}) })
+export const passChannel = (id: string, to: string): Promise<void> => call('passChannel', { id, to })
+export const restoreChannel = (id: string): Promise<void> => call('restoreChannel', { id })
+// My conversation with a person, opened.
+export async function openPair(personId: string): Promise<void> {
+  const id = await call('openPair', { personId })
+  navigate({ kind: 'conversation', id })
+}
 export const archiveAgent = (id: string, archived: boolean): Promise<void> => call('archiveAgent', { id, archived })
 export const deleteAgent = (id: string): Promise<void> => call('deleteAgent', { id })
 export const setTopic = (id: string, topic: string): Promise<void> => call('setTopic', { id, topic })
@@ -1179,7 +1209,8 @@ export const setTopic = (id: string, topic: string): Promise<void> => call('setT
 export const setThreads = (conversationId: string, on: boolean): Promise<void> => call('setThreads', { conversationId, on })
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
-export const markRead = (id: string): void => { void call('markRead', { conversationId: id }) }
+// A conversation just left (or set aside) may still be on screen for a moment: nothing to mark then.
+export const markRead = (id: string): void => { void call('markRead', { conversationId: id }).catch(() => undefined) }
 
 // A message sent outside threads, in a conversation that answers in them: its thread opens when it
 // comes back from the core (a while at most, so one that never does doesn't open a later one).

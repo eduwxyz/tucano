@@ -4,7 +4,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { navigate, useStore } from '../../store'
+import { canDecide, navigate, teamMode, useStore } from '../../store'
 import { windowNow } from '../../../../shared/quota-window'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
@@ -185,11 +185,19 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
 
 // Under each of the numbers: what the person asked, what the team did alone, how often it needed them.
 function Tally({ from, to, today }: { from: number; to: number; today?: boolean }): ReactNode {
-  const { done } = useDone(35)
-  const approvals = useStore((s) => s.approvals)
+  const { done: all } = useDone(35)
+  const team = useStore(teamMode)
+  const you = useStore((s) => s.you)
+  const approvals = useStore((s) => (teamMode(s) ? s.approvals.filter((a) => canDecide(s, a)) : s.approvals))
   const messages = useStore((s) => s.messages)
   const waiting = useNeeds().length
-  const t = tallyOf(done, approvals, messages, from, to)
+  // With a team, "seus" is this person's: their requests, the oks theirs to give, the questions asked to them.
+  const done = team ? all.filter((d) => d.routine || d.by === you) : all
+  const mine = useMemo(
+    () => (team ? Object.fromEntries(Object.entries(messages).map(([id, list]) => [id, list.filter((m) => !m.run?.question || (m.run.askedTo ?? you) === you)])) : messages),
+    [team, messages, you]
+  )
+  const t = tallyOf(done, approvals, mine, from, to)
   const cells = [
     { n: t.asked, label: t.asked === 1 ? L('pedido seu', 'request of yours') : L('pedidos seus', 'requests of yours') },
     { n: t.alone, label: t.alone === 1 ? L('tarefa sozinha', 'task on its own') : L('tarefas sozinhas', 'tasks on their own') },

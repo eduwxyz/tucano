@@ -1,0 +1,597 @@
+/* Leve with a team: people (see leve-team.css for the tokens and the shared pieces). Pessoas for whoever
+   looks after the Tucano and for whoever works here, the "Você" card, and the sheets to invite and remove. */
+
+.lv-page.lvt-ppl {
+  gap: 24px;
+}
+.lv-page.lvt-ppl--mine {
+  max-width: 824px;
+}
+.lvt-ppl .lv-head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+/* ---------- pills: one of a few (a filter, a mode), and one that turns on and off ---------- */
+.lvt-pchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lvt-ppill {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.lvt-ppill.is-on {
+  background: var(--lv-ink);
+  color: var(--lv-card);
+  font-weight: 600;
+}
+.lvt-pchip {
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1.5px dashed var(--lv-dash);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--lv-ink-3);
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.lvt-pchip--face {
+  padding-left: 7px;
+}
+.lvt-pchip--tall {
+  height: 40px;
+  padding-right: 14px;
+  border-radius: 20px;
+  color: var(--lv-ink-2);
+}
+.lvt-pchip.is-on {
+  border: 1.5px solid var(--lv-ink);
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  font-weight: 600;
+}
+.lvt-ptag {
+  flex: none;
+  font-size: 13px;
+  color: var(--lv-ink-2);
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--lv-chip);
+  white-space: nowrap;
+}
+
+/* ---------- the search, the filters, the invites waiting ---------- */
+.lvt-ppl__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lvt-ppl__search {
+  flex: 1 1 260px;
+  max-width: 360px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+  color: var(--lv-ink-3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-ppl__search:focus-within {
+  box-shadow: 0 0 0 1.5px var(--lv-go);
+}
+.lvt-ppl__search input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--lv-ink);
+}
+.lvt-ppl__count {
+  flex: 1 1 200px;
+  padding: 0 4px;
+}
+.lvt-ppl__count span {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--lv-ink-3);
+}
+.lvt-ppl--mine .lvt-ppl__search {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+.lvt-pinv {
+  border-radius: 18px;
+  background: var(--lvt-calm-bg);
+  color: var(--lvt-calm-ink);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvt-pinv h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lvt-pinv p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  opacity: 0.86;
+}
+.lvt-pinv__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.lvt-pinv__row + .lvt-pinv__row {
+  box-shadow: inset 0 1px 0 var(--lvt-blue-bg);
+}
+.lvt-pinv__row > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.lvt-pinv__row strong {
+  font-weight: 600;
+}
+.lvt-pinv__row button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--lv-card);
+  color: var(--lvt-calm-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ---------- the list, and the person picked beside it ---------- */
+.lvt-ppl__cols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}
+.lvt-ppl__list {
+  overflow: hidden;
+  box-shadow: var(--lv-ring);
+  display: flex;
+  flex-direction: column;
+}
+.lvt-ppl__cols > .lvt-ppl__list {
+  flex: 1 1 400px;
+  min-width: 0;
+}
+.lvt-prow {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 9px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lvt-prow + .lvt-prow {
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lvt-prow:not(.lvt-prow--static):hover {
+  background: var(--lv-fill-2);
+}
+.lvt-prow.is-on,
+.lvt-prow.is-on:hover {
+  background: color-mix(in srgb, var(--lv-go) 7%, transparent);
+}
+.lvt-prow > .icon {
+  flex: none;
+  color: var(--lv-ink-4);
+}
+.lvt-prow--static {
+  min-height: 60px;
+  padding: 8px 16px;
+  cursor: default;
+}
+.lvt-prow__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-prow__text strong {
+  font-weight: 600;
+}
+.lvt-prow__text span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-ppl__none {
+  margin: 0;
+  padding: 20px 16px;
+  color: var(--lv-ink-3);
+}
+.lvt-ppl__foot {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-pdetail {
+  flex: 1 1 380px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+/* Beside a long list the person picked stays in sight, and scrolls on its own when it is taller than the window. */
+@media (min-width: 1140px) {
+  .lvt-pdetail {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 52px);
+    overflow-y: auto;
+  }
+}
+.lvt-pdetail__head,
+.lvt-pyou__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lvt-pdetail__who,
+.lvt-pyou__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.lvt-pdetail__who strong,
+.lvt-pyou__who strong {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.lvt-pdetail__who span,
+.lvt-pyou__who span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-proles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lvt-prole {
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--lv-chip);
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.lvt-prole strong {
+  font-weight: 600;
+}
+.lvt-prole span {
+  font-size: 13px;
+  opacity: 0.82;
+}
+.lvt-prole.is-on {
+  background: var(--lv-ink);
+  color: var(--lv-card);
+  cursor: default;
+}
+.lvt-prole:disabled:not(.is-on) {
+  opacity: 0.45;
+  cursor: default;
+}
+.lvt-psees {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lvt-psees__set {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lvt-psees__set > span,
+.lvt-psees__note {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-psees__note strong {
+  font-weight: 600;
+  color: var(--lv-ink-2);
+}
+.lvt-plocked {
+  color: var(--lv-warm-2);
+}
+.lvt-pcare {
+  height: 36px;
+  padding: 0 12px 0 7px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-chip);
+  color: var(--lv-ink);
+  font: inherit;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.lvt-pdetail__save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lvt-pdetail__foot {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lv-line);
+}
+.lvt-premove {
+  height: 36px;
+  padding: 0 14px;
+  margin-left: -14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--lvt-bad);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lvt-premove:hover {
+  background: color-mix(in srgb, var(--lvt-bad) 8%, transparent);
+}
+.lv-btn.lvt-pbad {
+  background: var(--lvt-bad);
+  color: var(--lv-card) !important;
+  font-weight: 600 !important;
+}
+
+/* ---------- the "Você" card ---------- */
+.lvt-pyou {
+  box-sizing: border-box;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.lvt-pyou__rows {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+.lvt-pyou__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--lv-line);
+}
+.lvt-pyou__row > span:first-child {
+  flex: 0 0 150px;
+  color: var(--lv-ink-2);
+}
+.lvt-pyou__row > span:last-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.lvt-pyou__note,
+.lvt-pyou__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-pyou__note {
+  margin-top: -8px;
+}
+.lvt-pyou__cover {
+  padding-top: 18px;
+  border-top: 1px solid var(--lv-line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lvt-pyou__cover--bare {
+  padding-top: 0;
+  border-top: 0;
+}
+.lvt-pyou__cover-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lvt-pyou__cover-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lvt-pyou__cover-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lv-ink-2);
+}
+.lvt-pyou__when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.lvt-pyou__when .lv-field > span {
+  font-weight: 600;
+  color: var(--lv-warm-3);
+}
+.lvt-pyou__when .lv-btn {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 22px;
+}
+.lvt-pyou__set {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--lvt-calm-bg);
+  color: var(--lvt-calm-ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lvt-pyou__set-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lvt-pyou__set-text strong {
+  font-weight: 600;
+}
+.lvt-pyou__set-text span {
+  font-size: 14px;
+  opacity: 0.86;
+}
+.lvt-pyou__back {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-card);
+  color: var(--lvt-calm-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lvt-pyou__back:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- the sheets: an invite and its link, before the first invite, removing someone ---------- */
+.lvt-pready {
+  margin: -8px 0 0;
+  color: var(--lv-ink-2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-pready__check {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--lv-good) 14%, transparent);
+  color: var(--lv-good);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lvt-plink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: var(--lv-chip);
+}
+.lvt-plink input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--lv-ink);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+}
+.lvt-plink button {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--lv-card);
+  box-shadow: 0 0 0 1px var(--lv-line);
+  color: var(--lv-ink);
+  font: inherit;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.lvt-point__icon--good,
+.lvt-point__icon--blue,
+.lvt-point__icon--go {
+  color: var(--lv-card);
+}
+.lvt-point__icon--good {
+  background: var(--lv-good);
+}
+.lvt-point__icon--blue {
+  background: var(--lvt-blue);
+}
+.lvt-point__icon--go {
+  background: var(--lv-go);
+}
+.lvt-point__link {
+  align-self: flex-start;
+  height: 32px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .lvt-pyou__row > span:first-child {
+    flex-basis: 100%;
+  }
+}

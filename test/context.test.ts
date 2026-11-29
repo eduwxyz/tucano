@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mentioned, stamp, systemPrompt, transcript } from '../src/core/context'
-import type { Agent, Conversation, Message } from '../src/shared/types'
+import type { Agent, Conversation, Message, Person } from '../src/shared/types'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
   id,
@@ -66,6 +66,27 @@ describe('systemPrompt', () => {
     expect(s).not.toContain('## Sobre')
     expect(s).not.toContain('## Suas instruções')
     expect(s).toContain('conversa direta (DM) com Edu')
+  })
+})
+
+describe('who reads the conversation', () => {
+  const person = (id: string, name: string): Person => ({ id, name, role: 'member', about: '' })
+  const people = [person('p1', 'Edu'), person('p2', 'Bia'), person('p3', 'Carl')]
+  const base = { agent: lia, settings: { workspaceName: 'Edu', context: '' }, peers: [], people }
+
+  it('a closed channel names the people who read it', () => {
+    const s = systemPrompt({ ...base, conversation: { ...channel, people: [{ id: 'p2', since: 1 }, { id: 'p3', since: 2 }] } })
+    expect(s).toContain('Você está no canal #engenharia. É um canal fechado: só estas pessoas leem o que se escreve aqui: Bia, Carl.')
+  })
+
+  it('a conversation between two people is said as one, not as a channel', () => {
+    const s = systemPrompt({ ...base, conversation: { id: 'x', kind: 'channel', name: 'pair-p2-p3', members: [], pair: true, people: [{ id: 'p2', since: 1 }, { id: 'p3', since: 1 }] } })
+    expect(s).toContain('Você foi chamado numa conversa entre duas pessoas, Bia, Carl. Só as duas leem o que se escreve aqui.')
+    expect(s).not.toContain('pair-p2-p3')
+  })
+
+  it('an open channel says nothing of it', () => {
+    expect(systemPrompt({ ...base, conversation: channel })).not.toContain('canal fechado')
   })
 })
 

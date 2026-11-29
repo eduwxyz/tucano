@@ -370,9 +370,15 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
 // An invite that brings someone back comes with their name filled in (they can still change it).
 // An app asks for JSON (accept: application/json): whose Tucano it is, and that name.
 async function invitePageFor(req: IncomingMessage, res: ServerResponse, code: string): Promise<void> {
-  const info = code ? await ask<{ name?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
+  const info = code ? await ask<{ name?: string; team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
   if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...(info?.name ? { name: info.name } : {}) })
-  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}) }))
+  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}), ...(info?.team ? { team: info.team } : {}) }))
+}
+
+// The company's name for the invite page shown again with an error: only a code that still stands gets one.
+const teamOf = async (code: string): Promise<{ team?: string }> => {
+  const info = code ? await ask<{ team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
+  return info?.team ? { team: info.team } : {}
 }
 
 const wantsJson = (req: IncomingMessage): boolean => /application\/json/.test(String(req.headers['accept'] ?? ''))
@@ -393,14 +399,14 @@ async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): 
   }
   if (!fields.name.trim()) {
     if (app) return json(res, 400, { error: 'Diga seu nome. · Tell us your name.' })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, error: 'Diga seu nome. · Tell us your name.' }), 400)
+    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, error: 'Diga seu nome. · Tell us your name.', ...(await teamOf(fields.code)) }), 400)
   }
   const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name })
   if (!out?.key) {
     doors.fail('join', ip)
     const error = out?.error ?? 'O Tucano não respondeu. Tente de novo. · Tucano didn’t answer. Try again.'
     if (app) return json(res, 400, { error })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, name: fields.name, error }), 400)
+    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, name: fields.name, error, ...(await teamOf(fields.code)) }), 400)
   }
   if (app) return json(res, 200, { key: out.key })
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''

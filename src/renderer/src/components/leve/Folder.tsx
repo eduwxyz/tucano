@@ -1,11 +1,12 @@
 // Meus arquivos, inside: one folder, one file and a search, as Leve shows them. The same files and
 // folders as Documentos, without its access levels, rules editor, versions or menus: what is in a
 // folder and who kept it, the file itself with Baixar, and a search that answers when asked a question.
+// With a team, a folder says who sees it, and whoever looks after the Tucano gets "Quem entra" on it.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { docUrl, type Doc, type DocFolder, type DocHit, type DocsTree } from '../../../../shared/docs'
 import { call } from '../../rpc'
-import { navigate, useStore } from '../../store'
+import { navigate, teamMode, useStore } from '../../store'
 import { FileViewer } from '../FileViewer'
 import { message } from '../Invite'
 import { askable, useAsk } from '../docs/DocAsk'
@@ -18,16 +19,22 @@ import { Icon } from '../ui'
 import { useNow } from './hooks'
 import { ago } from './leve-data'
 import { Back } from './Leve'
+import { FolderAccessSheet } from './team/FolderAccess'
+import { FolderCard, FolderWhoChip, useFolderWho, useMayShare } from './team/FolderCard'
 
 const files = (n: number): string => (n === 1 ? L('1 arquivo', '1 file') : L(`${n} arquivos`, `${n} files`))
+
+// The way back to the files page, by the name it has: "Meus arquivos" alone, "Arquivos" with a team.
+const useFilesName = (): string => (useStore(teamMode) ? L('Arquivos', 'Files') : L('Meus arquivos', 'My files'))
 
 // A folder or a file, from the view; gone or not seen any more: back to Meus arquivos, with a word.
 export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: string }): ReactNode {
   const { tree, loading, error, retry } = useDocs()
+  const home = useFilesName()
   if (!tree)
     return (
       <div className="lv-page lv-mid">
-        <Back to={{ kind: 'arquivos' }} label={L('Meus arquivos', 'My files')} />
+        <Back to={{ kind: 'arquivos' }} label={home} />
         {loading ? (
           <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
         ) : (
@@ -47,7 +54,7 @@ export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: strin
   if (folder && !docId) return <LeveFolder key={folder.id} tree={tree} folder={folder} />
   return (
     <div className="lv-page lv-mid">
-      <Back to={{ kind: 'arquivos' }} label={L('Meus arquivos', 'My files')} />
+      <Back to={{ kind: 'arquivos' }} label={home} />
       <p className="lv-calm">{L('Esse arquivo ou pasta não está mais aqui, ou você não tem acesso a ele.', "That file or folder isn't here anymore, or you don't have access to it.")}</p>
     </div>
   )
@@ -65,6 +72,11 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
   const inside = childFolders(tree, folder.id)
   const docs = docsIn(tree, folder.id)
   const may = mayEdit(tree, folder.id)
+  const home = useFilesName()
+  const team = useStore(teamMode)
+  const seenBy = useFolderWho(tree)
+  const mayShare = useMayShare(tree)
+  const [sharing, setSharing] = useState<DocFolder | null>(null)
   // Sent here, they stay here: the folder was chosen, so the Tuca doesn't sort them.
   const send = (list: File[]): void => {
     if (list.length) void upload.send(folder.id, folder.name, list)
@@ -86,7 +98,7 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
         if (may) send([...e.dataTransfer.files])
       }}
     >
-      <Back to={parent ? { kind: 'documents', folder: parent.id } : { kind: 'arquivos' }} label={parent?.name ?? L('Meus arquivos', 'My files')} />
+      <Back to={parent ? { kind: 'documents', folder: parent.id } : { kind: 'arquivos' }} label={parent?.name ?? home} />
       <header className="lv-fold__head">
         <span className="lv-folder__icon lv-fold__icon" style={{ '--fc': folderColor(tree, folder.id) } as CSSProperties}>
           <Icon name="folder" size={22} />
@@ -94,7 +106,18 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
         <div className="grow">
           <h1 className="lv-title">{folder.name}</h1>
           <p className="lv-lead">{folder.rule.trim() || files(countIn(tree, folder.id))}</p>
+          {team && (
+            <p className="lvt-fold__who">
+              <FolderWhoChip who={seenBy(folder.id)} name={folder.name} />
+              {seenBy(folder.id).approval && <span>{L('Pede aprovação: o que um colega guarda aqui espera um sim.', 'Asks for approval: what a colleague keeps here waits for a yes.')}</span>}
+            </p>
+          )}
         </div>
+        {team && mayShare(folder.id) && (
+          <button className="lv-btn lv-btn--tall" onClick={() => setSharing(folder)}>
+            <Icon name="lock" size={14} /> {L('Quem entra', 'Who gets in')}
+          </button>
+        )}
         {may && (
           <button className="lv-btn lv-btn--tall" disabled={upload.sending.length > 0} onClick={() => pick.current?.click()}>
             {upload.sending.length ? L('Enviando…', 'Sending…') : L('Enviar arquivo', 'Send a file')}
@@ -124,19 +147,27 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
       {inside.length > 0 && (
         <section className="lv-sec">
           <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
-          <div className="lv-folders">
-            {inside.map((f) => (
-              <button key={f.id} className="lv-card lv-folder" onClick={() => navigate({ kind: 'documents', folder: f.id })}>
-                <span className="lv-folder__icon" style={{ '--fc': folderColor(tree, f.id) } as CSSProperties}>
-                  <Icon name="folder" size={18} />
-                </span>
-                <span className="lv-folder__text">
-                  <strong>{f.name}</strong>
-                  <span>{files(countIn(tree, f.id))}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+          {team ? (
+            <div className="lvt-folders">
+              {inside.map((f) => (
+                <FolderCard key={f.id} tree={tree} folder={f} who={seenBy(f.id)} onAccess={mayShare(f.id) ? () => setSharing(f) : undefined} />
+              ))}
+            </div>
+          ) : (
+            <div className="lv-folders">
+              {inside.map((f) => (
+                <button key={f.id} className="lv-card lv-folder" onClick={() => navigate({ kind: 'documents', folder: f.id })}>
+                  <span className="lv-folder__icon" style={{ '--fc': folderColor(tree, f.id) } as CSSProperties}>
+                    <Icon name="folder" size={18} />
+                  </span>
+                  <span className="lv-folder__text">
+                    <strong>{f.name}</strong>
+                    <span>{files(countIn(tree, f.id))}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       )}
       <section className="lv-sec">
@@ -170,6 +201,7 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
           </div>
         )}
       </section>
+      {sharing && <FolderAccessSheet folder={sharing} folders={tree.folders} onClose={() => setSharing(null)} />}
     </div>
   )
 }

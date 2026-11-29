@@ -60,10 +60,15 @@ export interface GitHubAccess {
 export function systemPrompt(opts: PromptOpts): string {
   const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, browser, browserLogins, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
+  // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
+  // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
+  const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''
   const where =
     conversation.kind === 'dm'
       ? L(`Você está numa conversa direta (DM) com ${me}.`, `You're in a direct conversation (DM) with ${me}.`)
-      : `${L(`Você está no canal #${conversation.name}.`, `You're in the #${conversation.name} channel.`)}${peers.length ? ` ${L('Outros agentes aqui', 'Other agents here')}: ${peers.map((p) => `${p.name} (@${p.handle}${p.role ? `, ${p.role}` : ''})`).join('; ')}.` : ''}`
+      : conversation.pair && here
+        ? L(`Você foi chamado numa conversa entre duas pessoas, ${here}. Só as duas leem o que se escreve aqui.`, `You were called into a conversation between two people, ${here}. Only the two of them read what is written here.`)
+      : `${L(`Você está no canal #${conversation.name}.`, `You're in the #${conversation.name} channel.`)}${here ? ` ${L(`É um canal fechado: só estas pessoas leem o que se escreve aqui: ${here}.`, `It is a closed channel: only these people read what is written here: ${here}.`)}` : ''}${peers.length ? ` ${L('Outros agentes aqui', 'Other agents here')}: ${peers.map((p) => `${p.name} (@${p.handle}${p.role ? `, ${p.role}` : ''})`).join('; ')}.` : ''}`
 
   return [
     L(

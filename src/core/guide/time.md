@@ -13,6 +13,8 @@ Em **Configurações › Pessoas**, **Convidar**: escolha o papel e o que a pess
 
 Quem cria um canal ou um agente fica dono dele. Só o dono do canal e os admins mudam nome, tema e agentes do canal.
 
+Canal fechado, conversa entre duas pessoas e quem dá o ok de cada ação: página **canais-fechados**.
+
 ## O que é de cada um
 - **Mensagens diretas** com um agente: só a pessoa lê, nem o dono do Tucano.
 - **Memória**: o que se aprende numa DM fica nas DMs daquela pessoa; nos canais entra só o que foi dito no canal.

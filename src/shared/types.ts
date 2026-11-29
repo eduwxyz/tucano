@@ -1,7 +1,7 @@
 // Domain types shared by the core (utility process) and the renderer.
 import type { UplinkStatus } from './node-link'
 import type { AvatarDefinition } from 'open-bot-avatar'
-import type { ActionRules, Autonomy } from './actions'
+import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
@@ -93,6 +93,7 @@ export interface Agent {
   web?: boolean // searches the web and reads pages with the CLI's own tools (spec §16); on unless false
   browser?: boolean // drives a browser of its own: opens, clicks, types (spec §24); off unless true
   apps?: AgentApp[] // the person's own apps it may use (Notes, Mail…), each to read or to read and change
+  askRequester?: ActionKind[] // kinds of action whose ok the person who asked gives themselves; the rest (and paying, always) waits for whoever looks after the agent
   autoApprove?: string[] // "connectorId:tool" sensitive tools approved for good ("sempre permitir"), never high-risk ones
   actionRules?: ActionRules // what it does about a commit, a push, a PR…: over settings.actionRules, kind by kind; unset kinds follow them
   autonomy?: Autonomy // how far it goes on its own (src/shared/actions.ts); unset: Settings' level
@@ -145,9 +146,27 @@ export interface Conversation {
   createdBy?: string // a channel's maker: they (and admins) rename it, change its topic and its agents
   proactive?: boolean // false: no agent is called in here on its own, only who is mentioned or picked; on unless false
   title?: string // a conversation with the Tuca: what it is about, in a few words (the person has several, one per request)
+  label?: string // a channel's name as it was typed ("Feira de dezembro"): what Leve shows; `name` stays the #slug
+  people?: ChannelPerson[] // a closed channel: only these people read it (the owner and admins too, unless they are in it), oldest first; unset: everyone's
+  pair?: boolean // a conversation between two people (its `people`), and no one else: no name, no agents of its own, no one added
+  archived?: boolean // set aside by its last person: out of the lists, nothing runs in it, and only they bring it back
+  keptAt?: number // when a closed channel last got a new keeper (someone left, or passed it on): they are told once
   createdAt?: number
   lastAt?: number // when something was last said there, as the core knew when it sent this
 }
+
+// One of a closed channel's people, and since when.
+export interface ChannelPerson {
+  id: string
+  since: number
+}
+
+// A channel only its people read. Its maker (`createdBy`) looks after it: they alone put people in, take them out and
+// change its settings, and it is never left with no one (src/core/people.ts).
+export const closed = (c: Pick<Conversation, 'kind' | 'people'> | undefined): boolean => !!c && c.kind === 'channel' && !!c.people
+export const inChannel = (c: Pick<Conversation, 'people'>, personId: string): boolean => !!c.people?.some((p) => p.id === personId)
+// A pair's name is its two people, sorted: one conversation per two people.
+export const pairName = (a: string, b: string): string => `pair-${[a, b].sort().join('-')}`
 
 // "Lançamento do App" → "lancamento-do-app": lowercase, no accents, hyphens.
 export const channelName = (s: string): string =>

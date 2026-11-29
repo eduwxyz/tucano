@@ -3,10 +3,12 @@
 // use. Beside it, the two lists the Tucano guarantees: what they always ask you first and what they
 // do alone (whole kinds of action, from how much they do on their own plus each "sempre permitir"),
 // and how the month went. Nothing about models or tools.
+// With a team (more than one person), the card also says where the colleague is (their area), who looks
+// after them, and whose ok each kind of action waits for (team/KeeperCards.tsx), in place of the two lists.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
-import { amAdmin, navigate, openDm, patchAgent, useStore } from '../../store'
+import { amAdmin, navigate, openDm, patchAgent, teamMode, useStore, type View } from '../../store'
 import { AutonomyPick } from '../AutonomyPick'
 import { toolWords } from '../Conversation'
 import { scheduleWords } from '../routines-view'
@@ -15,6 +17,8 @@ import { useDone } from './hooks'
 import { dayStart, firstLine, rulesOf } from './leve-data'
 import { Back } from './Leve'
 import { startWithTuca } from './Home'
+import { KeeperCard, OkRulesCard } from './team/KeeperCards'
+import { whereLine } from './team/org-data'
 
 export function Colleague({ id }: { id: string }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === id))
@@ -28,6 +32,10 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const guard = useStore((s) => s.settings.outsideGuard ?? true)
   const globalRules = useStore((s) => s.settings.actionRules)
   const admin = useStore(amAdmin)
+  // With a team: the way back is the whole team, and the card says who looks after this one.
+  const team = useStore(teamMode)
+  const everyone = useStore((s) => s.agents)
+  const back: { to: View; label: string } = team ? { to: { kind: 'time' }, label: L('Todo o time', 'The whole team') } : { to: { kind: 'home' }, label: L('Início', 'Home') }
   const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
   const { done } = useDone(31)
   const [whole, setWhole] = useState(false)
@@ -35,7 +43,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
   if (!agent)
     return (
       <div className="lv-page lv-narrow">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={back.to} label={back.label} />
         <p className="lv-calm">{L('Essa pessoa não está mais no time.', 'This one is no longer on the team.')}</p>
       </div>
     )
@@ -65,15 +73,31 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const mine = done.filter((d) => d.agentId === id && d.at >= month && !d.failed)
   const neededMonth = asked.filter((a) => a.createdAt >= month).length
   const she = agent.name
+  // Under the name: what they do and, with a team, their area ("Financeiro, lidera a área").
+  const lead = team ? whereLine(everyone, agent) : agent.role
+  // What was allowed for good from a card ("sempre permitir"), each with the way to ask again.
+  const allowedRows = always.map((rule) => (
+    <li key={rule}>
+      {allowed(rule)} · <span className="lv-rule__note">{team ? L('liberado pra sempre', 'allowed for good') : L('você liberou', 'you allowed it')}</span>
+      {admin && (
+        <>
+          {' '}
+          <button className="lv-link" onClick={() => patchAgent(agent.id, { autoApprove: always.filter((r) => r !== rule) })}>
+            {L('Voltar a pedir', 'Ask again')}
+          </button>
+        </>
+      )}
+    </li>
+  ))
   return (
     <div className="lv-cornered">
-    <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
-    <div className="lv-page lv-colleague">
+    <Back to={back.to} label={back.label} />
+    <div className={`lv-page lv-colleague ${team ? 'lvt-colleague' : ''}`}>
       <header className="lv-who">
         <AgentAvatar agent={agent} size={64} still />
         <div className="grow">
           <h1 className="lv-title">{agent.name}</h1>
-          {agent.role && <p className="lv-lead">{agent.role}</p>}
+          {lead && <p className="lv-lead">{lead}</p>}
         </div>
         <button className="lv-btn lv-btn--go" onClick={() => void openDm(agent.id)}>
           {L(`Pedir algo pra ${she}`, `Ask ${she} something`)}
@@ -142,6 +166,20 @@ export function Colleague({ id }: { id: string }): ReactNode {
         </div>
 
         <aside className="lv-colleague__side">
+          {team ? (
+            <>
+              <KeeperCard agent={agent} />
+              <OkRulesCard agent={agent} />
+              {always.length > 0 && (
+                <section className="lv-rule lv-rule--alone">
+                  <h2>{L('Faz sem pedir', 'Does without asking')}</h2>
+                  <ul>{allowedRows}</ul>
+                </section>
+              )}
+              <p className="lv-colleague__foot">{L('Quem pediu sempre acompanha: o pedido aparece no Início de quem pediu, esperando o ok.', 'Whoever asked always follows it: the request shows on their Home, waiting for the ok.')}</p>
+            </>
+          ) : (
+          <>
           <section className="lv-rule lv-rule--asks">
             <h2>{L('Sempre pede pra você', 'Always asks you')}</h2>
             <ul>
@@ -161,19 +199,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
               {alone.map((a) => (
                 <li key={a}>{a}</li>
               ))}
-              {always.map((rule) => (
-                <li key={rule}>
-                  {allowed(rule)} · <span className="lv-rule__note">{L('você liberou', 'you allowed it')}</span>
-                  {admin && (
-                    <>
-                      {' '}
-                      <button className="lv-link" onClick={() => patchAgent(agent.id, { autoApprove: always.filter((r) => r !== rule) })}>
-                        {L('Voltar a pedir', 'Ask again')}
-                      </button>
-                    </>
-                  )}
-                </li>
-              ))}
+              {allowedRows}
             </ul>
             {admin && (
               <button className="lv-btn lv-btn--small lv-btn--white" aria-expanded={rules} onClick={() => setRules(!rules)}>
@@ -187,12 +213,16 @@ export function Colleague({ id }: { id: string }): ReactNode {
             )}
             <p className="lv-rule__foot">{L(`Estas duas listas o Tucano garante. ${she} não passa por cima.`, `Tucano guarantees these two lists. ${she} can’t go around them.`)}</p>
           </section>
+          </>
+          )}
           <section className="lv-rule lv-rule--month">
             <h2>{L('Este mês', 'This month')}</h2>
             <p>
               {mine.length === 0
                 ? L('Nada terminado ainda este mês.', 'Nothing finished yet this month.')
-                : L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de você ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed you ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)}
+                : team
+                  ? L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de um ok ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed an ok ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)
+                  : L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de você ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed you ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)}
             </p>
             <button className="lv-link lv-link--under" onClick={() => navigate({ kind: 'feito', agent: id })}>
               {L('Ver tudo o que fez', 'See everything it did')}

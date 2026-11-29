@@ -29,6 +29,9 @@ Cada coisa que espera você vira um cartão no Início:
 
 No primeiro dia, o Início mostra quem acabou de chegar e **Comece por uma destas**: três primeiros pedidos pro Tuca.
 
+## Com um time
+Com mais pessoas no mesmo Tucano, o Leve ganha Conversas, Todo o time e Pessoas: página **leve-time**.
+
 ## Quando dá errado
 - Não acho canais, modelos ou ferramentas: estão no Completo. **Ajustes › Jeito de ver**.
 - Os números estão vazios: só contam trabalho terminado; aparecem depois do primeiro pedido.

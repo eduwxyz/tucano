@@ -301,6 +301,28 @@ describe('connector tools', () => {
     expect(tasks().map((t) => t.id)).toEqual([1, 2, 3])
   })
 
+  it('tells the agent whose ok it waits for: whoever looks after it, when the person who asked cannot give it', async () => {
+    const people = new People(db)
+    const joined = people.join(people.createInvite(db.owner(), { role: 'member' }).code, 'Bia')
+    if (!('person' in joined)) throw new Error(joined.error)
+    db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
+    const r = runner(deletes)
+    await r.send('ch', '@lia apaga a tarefa 2', [], undefined, joined.person.id)
+    await r.idle()
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', requestedBy: joined.person.id })
+    const told = JSON.stringify(seen.results[0])
+    expect(told).toContain(`Esse ok não é de Bia: é de ${db.owner().name}, que cuida de você.`)
+    expect(told).toContain(`Quando ${db.owner().name} decidir`)
+
+    // A kind of action the agent leaves to whoever asked is theirs to give.
+    db.saveAgent({ ...db.agent('a1')!, askRequester: ['delete'] })
+    await r.decide(db.approvals()[0]!.id, 'refused')
+    await r.idle()
+    await r.send('ch', '@lia apaga a tarefa 3', [], undefined, joined.person.id)
+    await r.idle()
+    expect(JSON.stringify(seen.results.at(-1))).toContain('Quando Bia decidir')
+  })
+
   it('on careful, a delete still asks', async () => {
     const r = runner(deletes)
     await r.send('d1', 'apaga a tarefa 2')

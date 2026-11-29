@@ -2,11 +2,14 @@
 // also answers questions, the folders, what arrived last and who kept it). "O que o time sabe" is
 // the memory and the wiki together: what the team knows about the person, then the pages it wrote.
 // A folder, a file or a search opens as Leve's page (Folder.tsx); a wiki page too (WikiPage.tsx).
+// With a team the page is "Arquivos": what waits for my yes comes first, each folder says who sees it,
+// and whoever looks after the Tucano makes folders and picks who gets into each one.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
+import type { DocFolder } from '../../../../shared/docs'
 import { personScope, type WikiPageInfo } from '../../../../shared/types'
 import { call } from '../../rpc'
-import { addMemory, decideMemory, forgetMemory, navigate, useStore } from '../../store'
+import { addMemory, amAdmin, decideMemory, forgetMemory, navigate, personName, teamMode, useStore } from '../../store'
 import { FileBadge } from '../docs/doc-ui'
 import { childFolders, countIn, folderColor, liveDocs, pathText, useActors, useDocs } from '../docs/useDocs'
 import { useInboxUpload, ACCEPT } from '../docs/upload'
@@ -18,9 +21,14 @@ import { useNow } from './hooks'
 import { LeveWikiPage } from './WikiPage'
 import { LeveDocs, LeveSearch } from './Folder'
 import { PageHead, Tabs } from './Leve'
+import { firstName } from './team/bits'
+import { FolderAccessSheet, FolderNewSheet } from './team/FolderAccess'
+import { FolderCard, useFolderWho, useMayShare } from './team/FolderCard'
+import { SharedWaiting } from './team/SharedWaiting'
 
 export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }): ReactNode {
   const view = useStore((s) => s.view)
+  const team = useStore(teamMode)
   const inside = view?.kind === 'wiki'
   // A page of the wiki reads as Leve's page; a new one (no title yet) opens the wiki's editor.
   if (view?.kind === 'wiki' && view.title) return <LeveWikiPage key={view.title} title={view.title} />
@@ -28,7 +36,11 @@ export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }
   const q = view?.kind === 'documents' ? view.q?.trim() : undefined
   return (
     <div className={`lv-page lv-mid ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
-      <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />
+      {team ? (
+        <PageHead title={L('Arquivos', 'Files')} lead={L('Tudo que está guardado na empresa. Cada pasta diz quem vê.', 'All that is kept in the company. Each folder says who sees it.')} />
+      ) : (
+        <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />
+      )}
       <Tabs
         tabs={[
           { id: 'arquivos', label: L('Arquivos', 'Files') },
@@ -62,6 +74,15 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
   const pick = useRef<HTMLInputElement>(null)
   const folders = tree ? childFolders(tree, null) : []
   const [over, setOver] = useState(false)
+  // With a team: who sees each folder, and, for whoever looks after the Tucano, a new folder and who gets in.
+  const team = useStore(teamMode)
+  const admin = useStore(amAdmin)
+  const you = useStore((s) => s.you)
+  const names = useStore((s) => ({ you: s.you, me: s.me, people: s.people, former: s.former }))
+  const seenBy = useFolderWho(tree)
+  const mayShare = useMayShare(tree)
+  const [naming, setNaming] = useState(false)
+  const [sharing, setSharing] = useState<DocFolder | null>(null)
   const recent = tree
     ? liveDocs(tree)
         .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -100,9 +121,14 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
           </label>
           <input id="lv-q" value={q} placeholder={L('Procure um arquivo, ou pergunte: “quanto paguei de IPTU?”', 'Find a file, or ask: “how much was the property tax?”')} onChange={(e) => setQ(e.target.value)} />
         </form>
-        <button className="lv-btn lv-btn--tall" onClick={() => pick.current?.click()} disabled={sending.length > 0}>
+        <button className={`lv-btn lv-btn--tall ${team ? 'lv-btn--go' : ''}`} onClick={() => pick.current?.click()} disabled={sending.length > 0}>
           {sending.length ? L('Enviando…', 'Sending…') : L('Enviar arquivo', 'Send a file')}
         </button>
+        {team && admin && (
+          <button className="lv-btn lv-btn--tall" onClick={() => setNaming(true)}>
+            {L('Nova pasta', 'New folder')}
+          </button>
+        )}
         <input
           ref={pick}
           type="file"
@@ -126,12 +152,22 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
       ) : (
         <>
           <p className="lv-hint">{L('Arraste qualquer arquivo pra cá. O Tuca lê e guarda na pasta certa.', 'Drag any file here. Tuca reads it and keeps it in the right folder.')}</p>
+          {team && <SharedWaiting />}
           <section className="lv-sec">
             <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
             {loading && !tree ? (
               <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
             ) : folders.length === 0 ? (
               <p className="lv-calm">{L('Nenhuma pasta ainda. O que o time guardar aparece aqui.', 'No folders yet. What the team keeps shows up here.')}</p>
+            ) : team ? (
+              <>
+                <div className="lvt-folders">
+                  {folders.map((f) => (
+                    <FolderCard key={f.id} tree={tree!} folder={f} who={seenBy(f.id)} onAccess={mayShare(f.id) ? () => setSharing(f) : undefined} />
+                  ))}
+                </div>
+                {folders.some((f) => mayShare(f.id)) && <p className="lvt-folders__hint">{L('Clique no cadeado de uma pasta pra escolher quem entra nela.', 'Click a folder’s lock to pick who gets into it.')}</p>}
+              </>
             ) : (
               <div className="lv-folders">
                 {folders.map((f) => (
@@ -159,8 +195,11 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
                       <strong>{d.name}</strong>
                       <span className="lv-muted">
                         {pathText(tree!, d.folderId)} · {L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}
+                        {team && d.origin.askedBy && (d.origin.askedBy === you ? L(', a seu pedido', ', at your request') : L(`, a pedido de ${firstName(personName(names, d.origin.askedBy))}`, `, asked by ${firstName(personName(names, d.origin.askedBy))}`))}
                       </span>
                     </span>
+                    {team && d.status === 'review' && <span className="lvt-file-tag">{L('Esperando aprovação', 'Waiting for approval')}</span>}
+                    {team && d.status === 'draft' && <span className="lvt-file-tag lvt-file-tag--quiet">{L('Rascunho', 'Draft')}</span>}
                     <span className="lv-file__when">{ago(d.updatedAt, now)}</span>
                   </button>
                 ))}
@@ -169,6 +208,16 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
           )}
         </>
       )}
+      {naming && (
+        <FolderNewSheet
+          onClose={() => setNaming(false)}
+          onMade={(f) => {
+            setNaming(false)
+            setSharing(f)
+          }}
+        />
+      )}
+      {sharing && tree && <FolderAccessSheet folder={sharing} folders={tree.folders.some((f) => f.id === sharing.id) ? tree.folders : [...tree.folders, sharing]} onClose={() => setSharing(null)} />}
     </div>
   )
 }

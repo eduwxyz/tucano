@@ -315,6 +315,30 @@ describe('questions, mentions and memory between people', () => {
 
   const lia = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
 
+  it('an approval decided in a channel goes on for whoever asked, not for whoever wrote there last', async () => {
+    db.saveMessage({ id: 'ask', conversationId: 'ch', author: { kind: 'person', id: carl.id }, text: '@lia abra o chamado', at: 1 })
+    db.saveMessage({ id: 'x', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'pedi', at: 2, run: { status: 'waiting_approval', steps: [], replyTo: 'ask' } })
+    db.saveMessage({ id: 'other', conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 3 })
+    // A busy channel since: more than the agent reads at once, none of it Carl's.
+    for (let i = 0; i < 40; i++) db.saveMessage({ id: `busy${i}`, conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 10 + i })
+    db.createApproval(approval('p1', 'ch', carl.id))
+    // The fake engine asks a question when the task says so: the question is the requester's to answer.
+    await runner.decide('p1', 'refused', 'pergunte o prazo antes', false, ana.id)
+    await runner.idle()
+    const q = db.openQuestions().at(-1)
+    expect(q).toMatchObject({ askedTo: carl.id, requestedBy: carl.id })
+    // Ana decided, Carl asked: the agent is told whom the result is for.
+    expect(turns.some((t) => t.prompt.includes('O pedido era de Carl: é a Carl que você conta o resultado'))).toBe(true)
+
+    // A routine's stays as it was: no person is put in its place.
+    db.saveMessage({ id: 'r', conversationId: 'ch', author: { kind: 'routine', id: 'none' }, text: 'a pergunta da semana', at: Date.now() + 5 })
+    db.saveMessage({ id: 'y', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'pedi', at: Date.now() + 6, run: { status: 'waiting_approval', steps: [] } })
+    db.createApproval({ ...approval('p2', 'ch', carl.id), hash: 'h2', messageId: 'y' })
+    await runner.decide('p2', 'refused', 'pergunte o prazo antes', false, ana.id)
+    await runner.idle()
+    expect(db.openQuestions().filter((x) => x.id !== q!.id).map((x) => x.requestedBy)).not.toContain(carl.id)
+  })
+
   it('in a channel, a question to Bia waits for her: someone else writing there does not answer it', async () => {
     await runner.send('ch', '@lia pergunte a Bia', [], undefined, ana.id)
     await runner.idle()

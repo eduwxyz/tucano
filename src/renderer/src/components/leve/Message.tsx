@@ -10,7 +10,9 @@ import { proposalsOf, type Agent, type Approval, type DelegationRef, type Messag
 import { AnswersSummary } from '../Decisions'
 import { describeRoutine } from '../Routines'
 import { asksKey, leveWhat, noWayBack, verbOf } from './what'
-import { agentById, decideApproval, forgetMemory, navigate, removeRoutine, repliesOf, stopRun, undoProposal, useStore, type State } from '../../store'
+import { agentById, canDecide, decideApproval, forgetMemory, navigate, personName, removeRoutine, repliesOf, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { firstName } from './team/bits'
+import { keeperOf } from './team/home-data'
 import { AgentAvatar, Icon } from '../ui'
 import { clock, firstLine } from './leve-data'
 
@@ -222,11 +224,41 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
     void decideApproval(approval.id, d).finally(() => setBusy(false))
   }
   const see = (): void => navigate({ kind: 'decide', id: approval.id })
+  // With a team, the ok may be someone else's: who gave it is said by name, and one that isn't mine to give
+  // shows who it waits for instead of buttons that would do nothing.
+  const other = useStore((s) => (teamMode(s) && approval.decidedBy && approval.decidedBy !== s.you ? firstName(personName(s, approval.decidedBy)) : ''))
+  const mine = useStore((s) => !teamMode(s) || canDecide(s, approval))
+  const keeper = useStore((s) => (teamMode(s) ? keeperOf(s, approval.agentId) : undefined))
+  const asked = useStore((s) => approval.requestedBy === s.you)
   if (approval.state !== 'pending')
     return (
       <p className="lvm__decided">
-        <Icon name={approval.state === 'approved' ? 'check' : 'x'} size={13} /> {approval.state === 'approved' ? L(`Você deixou: ${leveWhat(approval)}`, `You allowed it: ${leveWhat(approval)}`) : L(`Você não deixou: ${leveWhat(approval)}`, `You said no: ${leveWhat(approval)}`)}
+        <Icon name={approval.state === 'approved' ? 'check' : 'x'} size={13} />{' '}
+        {approval.state === 'approved'
+          ? other
+            ? L(`${other} deixou: ${leveWhat(approval)}`, `${other} allowed it: ${leveWhat(approval)}`)
+            : L(`Você deixou: ${leveWhat(approval)}`, `You allowed it: ${leveWhat(approval)}`)
+          : other
+            ? L(`${other} não deixou: ${leveWhat(approval)}`, `${other} said no: ${leveWhat(approval)}`)
+            : L(`Você não deixou: ${leveWhat(approval)}`, `You said no: ${leveWhat(approval)}`)}
       </p>
+    )
+  if (!mine)
+    return (
+      <div className="lvq">
+        <div className="lvq__text">
+          <span className="lvq__kicker">{L(`${agent?.name ?? 'Alguém do time'} parou antes de continuar`, `${agent?.name ?? 'Someone on the team'} stopped before going on`)}</span>
+          <strong>{leveWhat(approval)}</strong>
+          <span className="lvq__why">{keeper ? L(`Esperando o ok de ${firstName(keeper.name)}.`, `Waiting for ${firstName(keeper.name)}’s ok.`) : L('Esperando o ok de quem cuida do Tucano.', 'Waiting for the ok of whoever looks after Tucano.')}</span>
+        </div>
+        {asked && (
+          <div className="lvq__actions">
+            <button className="lv-btn" onClick={() => navigate({ kind: 'espera', id: approval.id })}>
+              {L('Ver', 'See')}
+            </button>
+          </div>
+        )}
+      </div>
     )
   return (
     <div className="lvq">

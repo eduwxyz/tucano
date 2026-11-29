@@ -115,6 +115,14 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Team (several people in one Tucano)',
     summary: 'Using the same Tucano with other people: inviting, roles, what belongs to whom, For you, calling a person, who covers for me, routines, Activity, removing someone and the first invite.'
   },
+  'leve-time': {
+    title: 'Leve with a team',
+    summary: 'Leve when more people share the same Tucano: Conversations (people and groups), Replies, who looks after a group, each person\'s Home, The whole team, People, who did what and who gets into each folder.'
+  },
+  'canais-fechados': {
+    title: 'Closed channels, a conversation between two people, and whose ok it is',
+    summary: 'With a team: the channel only the people picked read, who looks after it and what happens when they leave, the conversation between two people, and whose ok each kind of action of an agent waits for.'
+  },
   leve: {
     title: 'Leve mode',
     summary: 'The simple way to see Tucano, without channels, models or tools: what changes, where each thing is and how to go back to Completo.'

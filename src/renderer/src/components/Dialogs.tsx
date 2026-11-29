@@ -3,8 +3,8 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { agentById, amAdmin, archiveAgent, canEditChannel, deleteAgent, isTeam, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
-import { AgentAvatar, Icon, type IconName } from './ui'
+import { agentById, amAdmin, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
@@ -99,6 +99,7 @@ function DialogBody(): ReactNode {
   if (dialog?.kind === 'new-channel') return <SettingsDialog onClose={() => getState().dialog?.kind === 'new-channel' && close()} />
   if (!dialog || !conv) return null
   if (dialog.kind === 'members') return <MembersDialog id={conv.id} name={conv.name} members={conv.members} onClose={close} />
+  if (dialog.kind === 'channel-people') return <ChannelPeopleDialog conv={conv} onClose={close} />
   return <SettingsDialog conv={conv} onClose={close} />
 }
 
@@ -191,6 +192,103 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
 }
 
 // Who is in the channel: a row per agent, on or off, saved together.
+// Who reads a channel: everyone, or only the people picked (the owner and the admins too, unless they are in
+// it). Whoever looks after it changes this; anyone in a closed one may leave, and its keeper says who looks
+// after it next. The same rules Leve's groups have (components/leve/team/Group.tsx).
+function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: () => void }): ReactNode {
+  const people = useStore((s) => s.people)
+  const you = useStore((s) => s.you)
+  const mayEdit = useStore((s) => canEditChannel(s, conv))
+  const keeper = useStore((s) => keepsChannel(s, conv))
+  const keptBy = conv.createdBy ?? people.find((p) => p.role === 'owner')?.id
+  const others = people.filter((p) => p.id !== you)
+  const inIt = conv.people?.map((p) => p.id) ?? []
+  const [everyone, setEveryone] = useState(!conv.people)
+  const [picked, setPicked] = useState<string[]>(inIt.filter((p) => p !== you))
+  const [next, setNext] = useState(conv.people?.find((p) => p.id !== you)?.id ?? '')
+  const [error, setError] = useState<string | null>(null)
+  // What was said to its people stays theirs: a closed channel that had someone else never opens again.
+  const locked = !!conv.people && conv.people.length > 1
+  const toggle = (id: string): void => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  const fail = (e: unknown): void => setError(message(e))
+  // Whoever saves it stays in it: closing someone else's open channel doesn't shut them out of it.
+  const save = (): void => void setChannelPeople(conv.id, everyone ? null : [you, ...picked]).then(onClose, fail)
+  const rest = inIt.filter((p) => p !== you)
+  const leave = (): void =>
+    void leaveChannel(conv.id, keeper && rest.length ? next : undefined).then(() => {
+      onClose()
+      if (rest.length) navigate(completoStart(getState()))
+    }, fail)
+  return (
+    <Modal title={L(`Quem lê #${conv.name}`, `Who reads #${conv.name}`)} onClose={onClose}>
+      <p className="muted small modal__lead">
+        {conv.people
+          ? L('Só as pessoas marcadas leem este canal. O dono e os admins também não, se não estiverem nele. Os pedidos de aprovação dos agentes daqui vão pra quem decide por eles, mesmo de fora.', "Only the people picked read this channel. Not the owner or the admins either, unless they are in it. The agents' approval requests here go to whoever decides for them, even from outside.")
+          : L('Todo o time lê este canal. Marque pessoas pra fechar: só elas passam a ler.', 'The whole team reads this channel. Pick people to close it: only they read it from then on.')}
+      </p>
+      <div className="member-list">
+        {mayEdit && (
+          <button className={`member ${everyone ? 'is-on' : ''}`} disabled={locked} onClick={() => setEveryone(!everyone)}>
+            <Icon name="users" size={18} />
+            <span className="member__text grow">
+              <strong>{L('Todo o time', 'The whole team')}</strong>
+              {locked && <span className="muted small">{L('Um canal fechado que já teve outras pessoas não abre de novo. Crie um novo.', "A closed channel that had other people in it doesn't open again. Make a new one.")}</span>}
+            </span>
+            <span className="member__check">{everyone && <Icon name="check" size={13} />}</span>
+          </button>
+        )}
+        {(mayEdit ? others : people.filter((p) => inIt.includes(p.id))).map((p) => {
+          const on = mayEdit ? everyone || picked.includes(p.id) : true
+          return (
+            <button key={p.id} className={`member ${on ? 'is-on' : ''}`} disabled={!mayEdit || everyone} onClick={() => toggle(p.id)}>
+              <MeAvatar initials={initials(p.name)} size={28} />
+              <span className="member__text grow">
+                <strong>{p.id === you ? L('Você', 'You') : p.name}</strong>
+                <span className="muted small">{[roleLabel(p.role), conv.people && p.id === keptBy ? L('cuida do canal', 'looks after the channel') : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="member__check">{on && <Icon name="check" size={13} />}</span>
+            </button>
+          )
+        })}
+      </div>
+      {conv.people && inIt.includes(you) && (
+        <div className="field">
+          {keeper && rest.length > 0 && (
+            <label className="field">
+              <span className="muted small">{L('Pra sair, escolha quem fica cuidando do canal:', 'To leave, pick who looks after the channel:')}</span>
+              <select value={next} onChange={(e) => setNext(e.target.value)}>
+                {rest.map((p) => (
+                  <option key={p} value={p}>
+                    {people.find((x) => x.id === p)?.name ?? p}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {rest.length === 0 && <span className="muted small">{L('Só você está aqui: sair guarda o canal, sem apagar nada. Só você traz de volta.', "Only you are here: leaving sets the channel aside, deleting nothing. Only you bring it back.")}</span>}
+        </div>
+      )}
+      {error && <p className="field__error">{error}</p>}
+      <footer className="modal__foot">
+        {conv.people && inIt.includes(you) && (
+          <button className="btn btn--ghost btn--sm" style={{ color: 'var(--danger)' }} onClick={leave}>
+            {rest.length ? L('Sair do canal', 'Leave the channel') : L('Guardar o canal', 'Set the channel aside')}
+          </button>
+        )}
+        <span className="grow" />
+        <button className="btn btn--ghost btn--sm" onClick={onClose}>
+          {mayEdit ? L('Cancelar', 'Cancel') : L('Fechar', 'Close')}
+        </button>
+        {mayEdit && (
+          <button className="btn btn--primary btn--sm" onClick={save}>
+            {L('Salvar', 'Save')}
+          </button>
+        )}
+      </footer>
+    </Modal>
+  )
+}
+
 function MembersDialog({ id, name, members, onClose }: { id: string; name: string; members: string[]; onClose: () => void }): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const [picked, setPicked] = useState<string[]>(members)
@@ -405,7 +503,7 @@ const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] =>
 function hits(s: State): Hit[] {
   const agents = s.agents.filter(isTeam)
   return [
-    ...s.conversations.filter((c) => c.kind === 'channel').map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('canal', 'channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
+    ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('canal', 'channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
     ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('conversa', 'conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
     ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L(`${a.name}: configurar`, `${a.name}: settings`), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
     ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('tela', 'page'), icon: p.icon, go: () => navigate(p.view) })),

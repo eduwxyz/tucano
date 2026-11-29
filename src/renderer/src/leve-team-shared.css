@@ -1,0 +1,548 @@
+/* Leve with a team: shared (see leve-team.css for the tokens and the shared pieces). */
+/* What belongs to everyone: the history with who asked, the routines by whose they are, the team's log,
+   the files with who gets into each folder, and Ajustes split between "Você" and "Da empresa". */
+
+/* ---------- pieces these pages share ---------- */
+/* a section's title with a line under it */
+.lvt-sec-text {
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lvt-sec-text p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+.lvt-sec-none {
+  padding: 0 4px;
+}
+/* "Só quem cuida do Tucano": a quiet tag with a lock */
+.lvt-only {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--lv-chip);
+  font-size: 13px;
+  color: var(--lv-ink-2);
+  white-space: nowrap;
+}
+/* a white card of rows, a hairline between them */
+.lv-card.lvt-rows {
+  overflow: hidden;
+  box-shadow: var(--lv-ring);
+}
+.lvt-rows__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 64px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+.lvt-rows__row + .lvt-rows__row {
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lvt-rows__row--watch {
+  min-height: 68px;
+}
+.lvt-rows__go {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+.lvt-rows__go > .icon:last-child,
+.lvt-rows__go > svg:last-child {
+  flex: none;
+  color: var(--lv-ink-4);
+}
+.lvt-rows__noface {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 30%;
+  background: var(--lv-fill);
+}
+.lvt-rows__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-rows__text strong {
+  font-weight: 600;
+}
+.lvt-rows__text > span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-rows__tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  height: auto;
+  font-size: 12px;
+  font-weight: 500;
+}
+.lvt-rows__group {
+  color: var(--lvt-blue);
+  font-weight: 600;
+}
+/* a switch with its words: "Me avise", "Pedir aprovação nesta pasta" */
+.lvt-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--lv-ink-2);
+  cursor: pointer;
+}
+.lv .lvt-switch .toggle {
+  width: 46px;
+  height: 28px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--lv-dot);
+}
+.lv .lvt-switch .toggle::after {
+  width: 24px;
+  height: 24px;
+}
+.lv .lvt-switch .toggle.is-on {
+  background: var(--lv-good);
+}
+.lv .lvt-switch .toggle.is-on::after {
+  transform: translateX(18px);
+}
+.lv .lvt-switch .toggle.is-on:active::after {
+  transform: translateX(18px) scaleX(1.1);
+}
+
+/* ---------- O que foi feito: who asked, under each line ---------- */
+.lv-done.lvt-done {
+  min-height: 62px;
+}
+.lvt-done__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-done__for {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-done__for.is-person {
+  color: var(--lvt-blue);
+  font-weight: 600;
+}
+
+/* ---------- Quem fez o quê ---------- */
+.lvt-log {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lvt-log__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-log__lead {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--lv-ink-2);
+}
+.lvt-rows__row.lvt-log__row {
+  flex-wrap: nowrap;
+  min-height: 60px;
+  padding: 8px 16px;
+}
+.lvt-log__app {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--lv-fill);
+  color: var(--lv-ink-3);
+  display: inline-grid;
+  place-items: center;
+}
+.lvt-log__text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  color: var(--lv-warm-2);
+}
+.lvt-log__text strong {
+  color: var(--lv-ink);
+  font-weight: 600;
+}
+.lvt-log__when {
+  flex: none;
+  font-size: 13px;
+  color: var(--lv-warm-3);
+  font-variant-numeric: tabular-nums;
+}
+.lvt-log__more {
+  align-self: center;
+}
+
+/* ---------- Arquivos ---------- */
+/* waiting for my yes */
+.lv-card.lvt-wait {
+  padding: 16px 18px 16px 16px;
+  display: flex;
+  gap: 14px;
+}
+.lvt-wait__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lvt-wait__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-wait__for {
+  color: var(--lvt-blue);
+  font-weight: 600;
+}
+.lvt-wait__name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.lvt-wait__text {
+  margin: 0;
+  color: var(--lv-ink-2);
+}
+.lvt-wait__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.lvt-wait__open {
+  height: 36px;
+  padding: 0 8px;
+  font-weight: 500;
+}
+.lvt-wait__ask {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.lvt-wait__ask textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-fill-2);
+  box-shadow: inset 0 0 0 1px var(--lv-line);
+  color: var(--lv-ink);
+  font: inherit;
+  resize: vertical;
+}
+.lvt-wait__ask textarea:focus {
+  box-shadow: inset 0 0 0 1.5px var(--lv-go);
+}
+/* the folders, each saying who sees it */
+.lvt-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.lvt-folders__hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-card.lvt-fcard {
+  padding: 16px;
+  box-shadow: var(--lv-ring);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.lvt-fcard__open {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.lvt-fcard__open .lv-folder__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+.lvt-fcard__open strong {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lvt-fcard__note {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--lv-chip);
+  color: var(--lv-warm-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.lvt-who > .icon,
+.lvt-who > svg {
+  flex: none;
+}
+.lvt-who--go {
+  cursor: pointer;
+}
+.lvt-who--go:hover {
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+}
+/* on a folder's own page, under its name */
+.lvt-fold__who {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+/* where a file stands, on its line */
+.lvt-file-tag {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lvt-why-ink);
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--lvt-why-bg);
+  white-space: nowrap;
+}
+.lvt-file-tag--quiet {
+  color: var(--lv-ink-3);
+  background: var(--lv-chip);
+}
+
+/* ---------- Quem entra em <pasta> ---------- */
+.lv-sheet__box.lvt-sheet:has(.lvt-acc) {
+  width: 620px;
+  gap: 20px;
+}
+.lvt-acc__follow {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--lv-fill-2);
+  font-size: 13.5px;
+  color: var(--lv-ink-2);
+}
+.lvt-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lvt-acc__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lv-warm-3);
+}
+.lvt-acc__list {
+  border-radius: 14px;
+  background: var(--lv-fill-2);
+  overflow: hidden;
+}
+.lvt-acc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px 6px 12px;
+  box-sizing: border-box;
+}
+.lvt-acc__row + .lvt-acc__row {
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lvt-acc__all {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
+  background: var(--lvt-blue-bg);
+  color: var(--lvt-blue);
+}
+.lvt-acc__who {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  color: var(--lv-ink);
+}
+.lvt-acc__who strong {
+  font-weight: 600;
+}
+.lvt-acc__who > span {
+  font-size: 12.5px;
+  color: var(--lv-ink-3);
+}
+.lvt-acc__hint {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+/* one of three */
+.lvt-seg {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--lv-fill);
+}
+.lvt-seg button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lvt-seg button.is-on {
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  font-weight: 600;
+  box-shadow: var(--lv-nav-on-shadow);
+}
+.lvt-seg button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lvt-acc__approval {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--lv-fill-2);
+}
+.lvt-acc__approval .lvt-acc__who {
+  line-height: 1.3;
+}
+.lvt-acc__approval .lvt-acc__who > span {
+  font-size: 13.5px;
+  color: var(--lv-ink-2);
+}
+.lvt-acc__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lvt-acc__out {
+  flex: 1 1 260px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-acc__foot .lv-btn--tall {
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 22px;
+}
+
+/* ---------- Ajustes ---------- */
+.lvt-set__head {
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-set__head .lvt-sec-text {
+  flex: 1 1 280px;
+}
+/* the devices' sheet */
+.lvt-dev__icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  display: inline-grid;
+  place-items: center;
+}
+.lvt-dev__this {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--lvt-blue-bg);
+  color: var(--lvt-blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lvt-acc__row .lv-btn--small {
+  margin-right: 4px;
+}
+
+@media (max-width: 760px) {
+  .lvt-folders {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lvt-rows__row.lvt-log__row {
+    flex-wrap: wrap;
+  }
+}

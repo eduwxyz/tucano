@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, CACHE_READ_WEIGHT, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { ACCESS_REQUEST, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
 import { BUSCAR_THREADS, clock, HISTORY_LIMIT, LER_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
 import { BUSCAR_MEMORIAS, contextWindow, LEMBRAR, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -47,9 +47,9 @@ import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permi
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
-import { agentsFor } from './access-policy'
+import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted, sharedAccess } from '../shared/access'
-import { kindLabel, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
+import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
@@ -709,7 +709,13 @@ export class Runner {
     const calledPeople = this.callPeople(conv, mine, writer.name, writer.id, typed) // what they wrote: an option's label never calls anyone
     if (confirmed !== undefined && q) return this.confirm(q.id, confirmed, writer)
 
-    const members = this.members(conv)
+    // A conversation between two people has no agents of its own: either of them calls one in with @, among
+    // the ones both may ask. What they write to each other is told to the other, as a message is.
+    const members = conv.pair ? this.pairAgents(conv) : this.members(conv)
+    if (conv.pair && !calledPeople.length) {
+      const other = conv.people?.find((p) => p.id !== writer.id && db.person(p.id))
+      if (other) this.deps.notify?.(writer.name, snip(typed, 140), conv.id, undefined, thread, [other.id])
+    }
     const may = agentsFor(writer, members) // a restricted member never calls an agent they can't see, by name or through the router
     let responders = mentioned(typed, may).slice(0, MAX_MENTIONS) // what I wrote: an option's label never calls anyone
 
@@ -777,6 +783,8 @@ export class Runner {
       ? { agent: granted.agent, task: leaveTask(granted.ask, granted.choice, { me: granted.person === db.ownerId() ? (await this.deps.settings()).workspaceName : (db.person(granted.person)?.name ?? writer.name), connectors: this.deps.connectors?.list() ?? [], ...(granted.suggest ? { suggest: granted.suggest } : {}) }) }
       : undefined
 
+    // Between two people, a message that calls no agent is just theirs: no one answers, nothing is said about it.
+    if (conv.pair && responders.length === 0) return
     if (members.length === 0) {
       this.post(conv.id, replyIn, L('Ninguém está neste canal ainda. Adicione agentes na página de cada um (Canais) e mande de novo.', "No one is in this channel yet. Add agents on each one's page (Channels) and send it again."))
       return
@@ -1213,6 +1221,11 @@ export class Runner {
 
   private members(conv: Conversation): Agent[] {
     return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived)
+  }
+
+  // Who may be called into a conversation between two people (src/core/access-policy.ts).
+  private pairAgents(conv: Conversation): Agent[] {
+    return pairAgents(this.deps.db, conv)
   }
 
   // The question waiting for me where I write: in a thread, that thread's; outside, one outside threads.
@@ -1743,6 +1756,25 @@ export class Runner {
     // Who wrote each message, by name: those who left too (what they wrote is still theirs, not the owner's).
     const named = promptPeople(db, { workspaceName: ownerName }, true)
     const approvers = (): string[] => [...new Set([...deciders(db, agent.id), requester.id])]
+    // Whose ok a call waits for, as the agent is told. With several people, the person it works for can't always
+    // give it: the ok is of whoever looks after the agent (or the Tucano), unless the agent leaves that kind of
+    // action to whoever asked. Told otherwise, its last sentence promises the wrong person's ok.
+    const okWho = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { name: string; pt: string; en: string } => {
+      // A command or a click on a lent computer is its person's alone to allow (People.canDecide).
+      const lender = computerOwner(db, call.connectorId)
+      const keeper = (lender ? db.person(lender) : agentOwner(db, agent.id)) ?? db.owner() // an agent with no one's name on it is the Tucano owner's
+      const theirs = keeper.id === requester.id || (!lender && (deciders(db, agent.id).includes(requester.id) || requesterDecides(db.agent(agent.id), call)))
+      if (theirs) return { name: settings.workspaceName, pt: '', en: '' }
+      return {
+        name: keeper.name,
+        pt: lender ? `Esse ok não é de ${settings.workspaceName}: é de ${keeper.name}, que emprestou esse computador. Diga isso na sua frase. ` : `Esse ok não é de ${settings.workspaceName}: é de ${keeper.name}, que cuida de você. Diga isso na sua frase. `,
+        en: lender ? `This ok is not ${settings.workspaceName}'s to give: it is ${keeper.name}'s, who lent that computer. Say so in your sentence. ` : `This ok is not ${settings.workspaceName}'s to give: it is ${keeper.name}'s, who looks after you. Say so in your sentence. `
+      }
+    }
+    const okFrom = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { pt: string; en: string } => {
+      const w = okWho(call)
+      return { pt: `${w.pt}Quando ${w.name} decidir`, en: `${w.en}When ${w.name} decides` }
+    }
     // A routine's run: its approvals say whose routine (or which channel's) they're for.
     const routineAsk = opts.routine ? [...history].reverse().find((m) => m.author.kind === 'routine') : undefined
     const routineOf = routineAsk?.author.kind === 'routine' ? db.routine(routineAsk.author.id) : undefined
@@ -2155,9 +2187,10 @@ ${note}`,
           const q = questionHeadline(questions)
           askedTo = target
           if (target.id !== requester.id) {
-            // Someone else: in a DM, its person says yes first; then only the question reaches them.
+            // Someone else: in a DM, its person says yes first; then only the question reaches them. The same in
+            // a closed channel or a conversation between two people, for someone who doesn't read it.
             const dm = dmOwner(conv, db.ownerId())
-            confirming = !!dm && dm !== target.id
+            confirming = (!!dm && dm !== target.id) || (!!conv.people && !inChannel(conv, target.id))
             addSteps({ id: randomUUID(), label: L(`Perguntou a ${target.name}`, `Asked ${target.name}`), detail: q, status: 'done' })
             return textResult(
               confirming
@@ -2215,16 +2248,17 @@ ${note}`,
           if (before?.state !== 'open' && myOpen().length >= MAX_OPEN_DELEGATIONS) return textResult(L(`Você já tem ${MAX_OPEN_DELEGATIONS} pedidos em aberto, o máximo. Espere algum voltar, ou cancele um com cancelar_pedido.`, `You already have ${MAX_OPEN_DELEGATIONS} open requests, the most allowed. Wait for one to come back, or cancel one with cancelar_pedido.`), true)
           let d: Delegation
           let channel: Conversation
-          // A request never ends up more visible than where it was asked: from a DM, with other people in
-          // the workspace, it stays in a DM, unless the person named the channel (#engenharia) themselves.
+          // A request never ends up more visible than where it was asked: from a DM, a closed channel or a
+          // conversation between two people, with other people in the workspace, it stays in a DM, unless the
+          // person named the channel (#engenharia) themselves.
           const said = msg.run?.replyTo ? db.message(msg.run.replyTo)?.text ?? '' : ''
           const saidChannel = (c: Conversation): boolean => said.toLowerCase().split(/[^\p{L}\p{N}#_-]+/u).includes(`#${(c.name ?? '').toLowerCase()}`)
-          const fromDm = conv.kind === 'dm' && db.people().length > 1
+          const fromDm = (conv.kind === 'dm' || !!conv.people) && db.people().length > 1
           if (before) {
             const there = db.conversation(before.conversationId)
             if (!there || !db.message(before.rootId) || !sees.canSeeConversation(requester, there)) return textResult(L(`A thread do pedido [${codeOf(before)}] não existe mais. Peça de novo, sem "continuar".`, `Request [${codeOf(before)}]'s thread is gone. Ask again, without "continuar".`), true)
             // The same rule on a follow-up: one asked before in a channel doesn't take what is said in a DM there.
-            if (fromDm && there.kind !== 'dm' && !saidChannel(there)) return textResult(L(`O pedido [${codeOf(before)}] está em ${placeOf(there)}, e esta conversa é uma DM: continuar levaria o que foi dito aqui pra lá. Peça de novo, sem "continuar" (fica numa DM), ou só continue se ${settings.workspaceName} escrever o nome do canal.`, `Request [${codeOf(before)}] is in ${placeOf(there)}, and this conversation is a DM: continuing would take what was said here there. Ask again, without "continuar" (it stays in a DM), or continue only if ${settings.workspaceName} writes the channel's name.`), true)
+            if (fromDm && there.kind !== 'dm' && there.id !== conv.id && !saidChannel(there)) return textResult(L(`O pedido [${codeOf(before)}] está em ${placeOf(there)}, e esta conversa é uma DM: continuar levaria o que foi dito aqui pra lá. Peça de novo, sem "continuar" (fica numa DM), ou só continue se ${settings.workspaceName} escrever o nome do canal.`, `Request [${codeOf(before)}] is in ${placeOf(there)}, and this conversation is a DM: continuing would take what was said here there. Ask again, without "continuar" (it stays in a DM), or continue only if ${settings.workspaceName} writes the channel's name.`), true)
             channel = there
             d = before.state === 'open' ? this.addTo(before, agent, to, channel, ask) : this.reopen(before, agent, to, channel, ask, msg, requester, settings.workspaceName)
           } else {
@@ -2773,8 +2807,8 @@ ${note}`,
             this.deps.notify?.(title, approval.why || command.slice(0, 120), conv.id, 'approval')
             return textResult(
               L(
-                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe a saída numa nova mensagem.`,
-                `Approval request created, with the exact command. The command has NOT run yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the output in a new message.`
+                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe a saída numa nova mensagem.`,
+                `Approval request created, with the exact command. The command has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the output in a new message.`
               )
             )
           }
@@ -2941,8 +2975,8 @@ ${note}`,
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
             return textResult(
               L(
-                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3020,8 +3054,8 @@ ${note}`,
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
             return textResult(
               L(
-                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-                `Approval request created. The action has NOT happened yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created. The action has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3106,8 +3140,8 @@ ${note}`,
           notifyApproval(L(`${agent.name} pede acesso ao ${c.name}`, `${agent.name} asks for access to ${c.name}`), why || (nivel === 'read' ? L('Pra ler.', 'To read.') : L('Pra ler e escrever.', 'To read and write.')))
           return textResult(
             L(
-              `Pedido de acesso enviado. Encerre sua resposta agora dizendo em uma frase o que pediu e por quê. Se ${settings.workspaceName} liberar, você continua numa nova mensagem.`,
-              `Access request sent. End your reply now saying in one sentence what you asked for and why. If ${settings.workspaceName} grants it, you go on in a new message.`
+              `Pedido de acesso enviado. Encerre sua resposta agora dizendo em uma frase o que pediu e por quê. ${okWho(approval).pt}Se ${okWho(approval).name} liberar, você continua numa nova mensagem.`,
+              `Access request sent. End your reply now saying in one sentence what you asked for and why. ${okWho(approval).en}If ${okWho(approval).name} grants it, you go on in a new message.`
             )
           )
         }
@@ -3195,8 +3229,8 @@ ${note}`,
           notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`)
           return textResult(
             L(
-              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. Quando ${settings.workspaceName} decidir, você recebe o resultado numa nova mensagem.`,
-              `Approval request created. The action has NOT run yet. End your reply now saying in one sentence what you asked for. When ${settings.workspaceName} decides, you get the result in a new message.`
+              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+              `Approval request created. The action has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
             ) + askedBecause(judgedNow)
           )
         }
@@ -4023,7 +4057,26 @@ ${note}`,
       })
     }
     // Decided while the agent is still replying: this one starts when that reply ends.
-    if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId }, { urgent: true })
+    const behalf = conv && msg ? this.askedIt(ap, conv, msg) : undefined
+    // Decided by someone other than whoever asked: the result is told to the person who asked.
+    if (behalf && decider && behalf.id !== decider)
+      task += L(` O pedido era de ${behalf.name}: é a ${behalf.name} que você conta o resultado, dizendo que ${me} decidiu.`, ` The request was ${behalf.name}'s: tell ${behalf.name} the result, saying that ${me} decided.`)
+    if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(behalf ? { for: behalf } : {}) }, { urgent: true })
+  }
+
+  // Whom the work goes on for once an approval is decided, in a channel with people: whoever asked for it, not
+  // whoever wrote there last. Read from the conversation, another person's message since would take the request
+  // over (their name on what comes next, their access on what the agent reads). A routine's stays as it was.
+  private askedIt(ap: Approval, conv: Conversation, msg: Message): Person | undefined {
+    const { db } = this.deps
+    const asker = conv.kind === 'channel' && ap.requestedBy ? db.person(ap.requestedBy) : undefined
+    if (!asker) return undefined
+    // What came before the reply that asked, where it was: its thread (with the message that started it), or the
+    // conversation's top level. Read up to that reply, so a busy channel since then doesn't push the request out.
+    const root = msg.threadId ? db.message(msg.threadId) : undefined
+    const before = [...(root ? [root] : []), ...db.recentMessages(conv.id, HISTORY_LIMIT, msg.threadId ?? null, msg.at + 1)].filter((m) => m.at <= msg.at && m.id !== msg.id)
+    const last = before.findLast((m) => (m.author.kind === 'person' && m.author.id === asker.id) || m.author.kind === 'routine')
+    return last?.author.kind === 'person' ? asker : undefined
   }
 
   // ---------- questions to people ----------
