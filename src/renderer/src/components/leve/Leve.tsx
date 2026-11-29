@@ -23,6 +23,7 @@ import { Colleague } from './Colleague'
 import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
 import { useNeeds } from './hooks'
+import { LevePlace, usePlaceName } from './Place'
 
 export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
@@ -117,7 +118,7 @@ function LeveSidebar(): ReactNode {
   const view = useStore((s) => s.view)
   const agents = useStore((s) => s.agents.filter(isTeam))
   const me = useStore((s) => s.me)
-  const place = useStore((s) => s.settings.workspaceLabel || L('Meu Tucano', 'My Tucano'))
+  const place = usePlaceName()
   const needs = useNeeds().length
   // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
   const whose = useStore((s) => {
@@ -133,10 +134,7 @@ function LeveSidebar(): ReactNode {
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
-      <div className="lv-side__place">
-        <span className="lv-side__mark">{place.trim().charAt(0).toUpperCase() || 'T'}</span>
-        <span className="lv-side__name">{place}</span>
-      </div>
+      <LevePlace name={place} mark={place.trim().charAt(0).toUpperCase() || 'T'} />
       {NAV().map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />
