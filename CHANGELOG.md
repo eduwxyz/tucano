@@ -10,6 +10,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Novo:** o **Leve pra times**. Com mais pessoas no mesmo Tucano: **Conversas** (uma conversa com uma pessoa, que só vocês dois leem, e grupos de pessoas e colegas), **Respostas** a uma mensagem, **Todo o time** por área, **Pessoas** (chamar, o que cada um vê, quem responde por quem, tirar) e, no Início, de quem é cada pedido e o que espera outra pessoa.
 > - **Novo:** um canal pode ser **fechado**: só as pessoas marcadas leem, nem o dono nem os admins se não estiverem nele. No Completo, **Quem lê este canal…** no menu do canal, e **Pessoas** na barra lateral pra conversar com alguém do time.
 > - **Novo:** por tipo de ação, um agente pode deixar o ok com **quem pediu**. Pagar continua sempre com o dono do agente.
+> - **Corrigido:** num canal com várias pessoas, depois de um ok o agente continua o trabalho pra **quem pediu**, e não pra quem escreveu por último no canal.
 > - **Mudou:** o Tuca faz o que ninguém do time faz, sem perguntar antes: nasce com a web e um computador só dele, e lê os serviços ligados. Escrever num serviço continua pedindo o seu ok.
 > - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha e um olhar feliz quando termina.
 
@@ -31,6 +32,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **An approval decided in a channel with several people goes on for whoever asked.** Once the ok was given, the agent's next reply took whoever had written last in the channel as the person it worked for: a question it asked went to them, what it asked an ok for next carried their name, and it read with their access. It now goes on for the person who asked. A routine's approval is unchanged.
 - **Signing OpenCode in to a provider on a server.** OpenCode 2 lists its free models with no sign-in at all, so Tucano took it as signed in: Settings › Models showed no **Sign in**, and a sign-in started anyway ended its terminal within seconds, before the provider could be picked or its key pasted. OpenCode (and Pi, Cline, Hermes, which sign in to providers too) now has **Add a provider**, and that sign-in ends when a new model shows up or the CLI finishes on its own. A model of a provider OpenCode has no sign-in for ("Model unavailable: opencode-go/…") now says so and offers the sign-in.
 
 ## [0.2.54] - 2026-11-28

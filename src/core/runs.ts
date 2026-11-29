@@ -4021,7 +4021,20 @@ ${note}`,
       })
     }
     // Decided while the agent is still replying: this one starts when that reply ends.
-    if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId }, { urgent: true })
+    const behalf = conv && msg ? this.askedIt(ap, conv, msg) : undefined
+    if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(behalf ? { for: behalf } : {}) }, { urgent: true })
+  }
+
+  // Whom the work goes on for once an approval is decided, in a channel with people: whoever asked for it, not
+  // whoever wrote there last. Read from the conversation, another person's message since would take the request
+  // over (their name on what comes next, their access on what the agent reads). A routine's stays as it was.
+  private askedIt(ap: Approval, conv: Conversation, msg: Message): Person | undefined {
+    const { db } = this.deps
+    const asker = conv.kind === 'channel' && ap.requestedBy ? db.person(ap.requestedBy) : undefined
+    if (!asker) return undefined
+    const before = db.recentMessages(conv.id, HISTORY_LIMIT, msg.threadId).filter((m) => m.at <= msg.at && m.id !== msg.id)
+    const last = before.findLast((m) => (m.author.kind === 'person' && m.author.id === asker.id) || m.author.kind === 'routine')
+    return last?.author.kind === 'person' ? asker : undefined
   }
 
   // ---------- questions to people ----------
