@@ -101,7 +101,6 @@ export interface ProtonPassConnection {
   id: string
   enabled: boolean
   vault: string
-  item: string
   field: string
   items: string[]
   agents: string[]
@@ -112,7 +111,6 @@ export interface ProtonPassConnection {
 export interface ProtonPassInput {
   token?: string // left out keeps the one saved; never returned to a page
   vault?: string
-  item?: string
   field?: string
   items?: string[]
   agents?: string[]
