@@ -257,9 +257,15 @@ export function ConversationView({ id }: { id: string }): ReactNode {
                 <AgentAvatar agent={dmAgent} size={22} />
                 <h1>{title}</h1>
               </AgentCardButton>
+            ) : conv.pair ? (
+              // A conversation between two people has nothing to set: no name, topic or agents of its own.
+              <span className="topbar__name">
+                <Icon name="user" />
+                <h1>{title}</h1>
+              </span>
             ) : (
               <button className="topbar__name" title={L('Configurações do canal', 'Channel settings')} onClick={() => openDialog({ kind: 'settings', id })}>
-                <Icon name={conv.pair ? 'user' : conv.people ? 'lock' : 'hash'} />
+                <Icon name={conv.people ? 'lock' : 'hash'} />
                 <h1>{title}</h1>
               </button>
             )}
@@ -596,7 +602,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   const liveBrowser = useStore((s) => !!agent && liveBrowserOn(s, message))
   const leve = useStore(isLeve) // Leve draws the same message its own way (leve/Message.tsx)
   // Among people (a group, or two of them), Leve says who each message is from, and whose request an answer is for.
-  const among = useStore((s) => leve && s.conversations.find((c) => c.id === message.conversationId)?.kind === 'channel')
+  const among = useStore((s) => leve && teamMode(s) && s.conversations.find((c) => c.id === message.conversationId)?.kind === 'channel')
   const askedBy = useStore((s) => {
     if (!among || message.author.kind !== 'agent' || !message.run?.replyTo) return undefined
     const asked = messageById(s, message.run.replyTo, message.conversationId)
@@ -2866,6 +2872,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const agents = useStore((s) => s.agents)
   const allAgents = useStore((s) => s.agents.filter(isTeam))
   const isDm = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.kind === 'dm')
+  // A closed channel or a conversation between two people: only its people can be called there.
+  const readers = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.people?.map((p) => p.id).join(' '))
   const team = useStore(teamMode)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
@@ -3008,7 +3016,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     ? members.filter((a) => a.handle.startsWith(mention.query.toLowerCase()) || a.name.toLowerCase().startsWith(mention.query.toLowerCase()))
     : []
   // With a team, the people too (not in a DM: no one else reads it), by the handle the core knows them by.
-  const personOptions = mention && !isDm && team ? peopleHandles(people).filter((x) => x.person.id !== you && x.handle.startsWith(fold(mention.query))) : []
+  const personOptions = mention && !isDm && team ? peopleHandles(people).filter((x) => x.person.id !== you && (readers === undefined || readers.split(' ').includes(x.person.id)) && x.handle.startsWith(fold(mention.query))) : []
   const options: { key: string; handle: string; agent?: Agent; person?: Person }[] = [...agentOptions.map((a) => ({ key: a.id, handle: a.handle, agent: a })), ...personOptions.map((x) => ({ key: x.person.id, handle: x.handle, person: x.person }))]
   const outsiders = mention ? allAgents.filter((a) => !members.includes(a) && a.handle.startsWith(mention.query.toLowerCase())) : []
 

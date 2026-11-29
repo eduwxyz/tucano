@@ -211,7 +211,8 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
   const locked = !!conv.people && conv.people.length > 1
   const toggle = (id: string): void => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
   const fail = (e: unknown): void => setError(message(e))
-  const save = (): void => void setChannelPeople(conv.id, everyone ? null : picked).then(onClose, fail)
+  // Whoever saves it stays in it: closing someone else's open channel doesn't shut them out of it.
+  const save = (): void => void setChannelPeople(conv.id, everyone ? null : [you, ...picked]).then(onClose, fail)
   const rest = inIt.filter((p) => p !== you)
   const leave = (): void =>
     void leaveChannel(conv.id, keeper && rest.length ? next : undefined).then(() => {

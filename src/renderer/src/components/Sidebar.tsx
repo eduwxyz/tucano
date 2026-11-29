@@ -424,7 +424,8 @@ export function Sidebar(): ReactNode {
     ...arranged.groups.filter((g) => !g.channels.includes(c)).map((g): MenuItem => ({ label: L(`Mover para ${g.name}`, `Move to ${g.name}`), onClick: () => saveLayout(moveChannel(channels, layout, c.id, { group: g.id })) })),
     ...(arranged.groups.some((g) => g.channels.includes(c)) ? [{ label: L('Tirar do grupo', 'Take out of the group'), onClick: () => saveLayout(moveChannel(channels, layout, c.id, {})) }] : []),
     { label: L('Novo grupo com este canal', 'New group with this channel'), icon: 'plus', onClick: () => newGroup(c.id) },
-    ...(admin ? channelDelete(c) : [])
+    // An open channel is the admins' to delete; a closed one, whoever looks after it (the core's rule).
+    ...((c.people ? canEditChannel({ people, you }, c) : admin) ? channelDelete(c) : [])
   ]
   const channelDelete = (c: (typeof channels)[number]): MenuItem[] => [
     'separator',

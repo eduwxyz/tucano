@@ -2,6 +2,7 @@
 // people), worked out from what the store already holds. Pure, no React.
 import { L } from '../../../../../shared/lang'
 import type { Agent, Conversation, Message, Person } from '../../../../../shared/types'
+import { seesChannel } from '../../../../../shared/access'
 
 type S = { conversations: Conversation[]; messages: Record<string, Message[]>; people: Person[]; you: string; agents: Agent[] }
 
@@ -57,8 +58,10 @@ export function groupCount(c: Pick<Conversation, 'people' | 'members'>): string 
 }
 
 // The people whose faces a group shows: its own, or the first of everyone when it is the whole company's.
-export function groupPeople(c: Pick<Conversation, 'people'>, people: Pick<Person, 'id'>[], max = 4): string[] {
-  return (c.people ? c.people.map((p) => p.id) : people.map((p) => p.id)).slice(0, max)
+// An open group is read by everyone who may see it: someone restricted to other groups isn't there (as far as
+// this person can tell: who sees what is known only to whoever looks after the Tucano).
+export function groupPeople(c: Pick<Conversation, 'id' | 'people'>, people: Pick<Person, 'id' | 'role' | 'access'>[], max = Infinity): string[] {
+  return (c.people ? c.people.map((p) => p.id) : people.filter((p) => seesChannel(p, c.id)).map((p) => p.id)).slice(0, max)
 }
 
 // A group's own colour, for its tile: its first colleague's, or one of a few by its id.

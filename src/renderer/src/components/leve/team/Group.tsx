@@ -40,7 +40,7 @@ import { Toggle } from '../../Pages'
 import { Back } from '../Leve'
 import { Choice, Pick, PersonFace, Sheet, firstName, othersOf, personLine } from './bits'
 import { NewGroup } from './Talks'
-import { longestIn } from './talk-data'
+import { groupPeople, longestIn } from './talk-data'
 
 type SheetKind = 'settings' | 'people' | 'leave' | 'pass' | 'group' | null
 
@@ -68,7 +68,7 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const members = state.agents.filter((a) => conv.members.includes(a.id) && isTeam(a))
   const keeper = keepsChannel(state, conv)
   const mayEdit = canEditChannel(state, conv)
-  const people = conv.people ? conv.people.map((p) => p.id) : state.people.map((p) => p.id)
+  const people = groupPeople(conv, state.people)
   const title = conv.pair ? (other ? personName(state, other) : L('Alguém', 'Someone')) : channelTitle(conv)
   const threadHere = thread && messageById(state, thread, id) ? thread : undefined
   const hint = conv.pair
@@ -469,7 +469,8 @@ function GroupPeople({ conv, onClose }: { conv: Conversation; onClose: () => voi
     const jobs: Promise<void>[] = []
     const was = conv.people ? conv.people.map((p) => p.id).filter((p) => p !== state.you) : null
     const next = everyone ? null : people
-    if (JSON.stringify(was ? [...was].sort() : null) !== JSON.stringify(next ? [...next].sort() : null)) jobs.push(setChannelPeople(conv.id, next))
+    // Whoever saves it stays in it: closing someone else's open group doesn't shut them out of it.
+    if (JSON.stringify(was ? [...was].sort() : null) !== JSON.stringify(next ? [...next].sort() : null)) jobs.push(setChannelPeople(conv.id, next && [state.you, ...next]))
     if (JSON.stringify([...conv.members].sort()) !== JSON.stringify([...agents].sort())) jobs.push(setChannelMembers(conv.id, agents))
     Promise.all(jobs)
       .then(onClose)

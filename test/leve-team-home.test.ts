@@ -6,6 +6,7 @@ import type { Agent, Approval, Conversation, Inbox, Message, Person, Routine, Ru
 import type { InboxDoc } from '../src/shared/docs'
 import { askOf, doneOf, needsOf } from '../src/renderer/src/components/leve/leve-data'
 import { askedToday, callsOf, coveringFor, decidedForMe, doneForMe, forLine, isPaying, keeperOf, otherThan, sinceWords, untilWords, waitingOn, whenWords, whyMine } from '../src/renderer/src/components/leve/team/home-data'
+import { groupPeople } from '../src/renderer/src/components/leve/team/talk-data'
 
 const NOW = new Date(2026, 10, 28, 15, 0).getTime() // a Saturday
 const MIN = 60_000
@@ -233,5 +234,19 @@ describe('the words', () => {
     expect(whenWords(NOW - 5 * DAY, NOW)).toMatch(/^em 23\/11 às /)
     expect(untilWords(new Date(2026, 11, 4, 18, 0).getTime(), NOW)).toBe('sexta, 4/12')
     expect(untilWords(NOW + DAY, NOW)).toBe('amanhã')
+  })
+})
+
+describe('who reads a group', () => {
+  it('is its people when closed, and everyone who may see it when open', () => {
+    const everyone = [
+      { id: 'ana', role: 'owner' as const },
+      { id: 'bia', role: 'member' as const },
+      { id: 'dani', role: 'member' as const, access: { mode: 'picked' as const, sectors: [], agents: [], channels: ['fin'] } }
+    ]
+    expect(groupPeople({ id: 'vendas' }, everyone)).toEqual(['ana', 'bia'])
+    expect(groupPeople({ id: 'fin' }, everyone)).toEqual(['ana', 'bia', 'dani'])
+    expect(groupPeople({ id: 'g', people: [{ id: 'bia', since: 1 }] }, everyone)).toEqual(['bia'])
+    expect(groupPeople({ id: 'vendas' }, everyone, 1)).toEqual(['ana'])
   })
 })

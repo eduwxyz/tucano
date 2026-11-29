@@ -60,7 +60,8 @@ const SOLO: View['kind'][] = ['decide', 'espera', 'pergunta']
 // A conversation between people (a group, or two of them) has its own face; one with a colleague or the
 // Tuca is a request.
 function Talk({ id, focus }: { id: string; focus?: string }): ReactNode {
-  const between = useStore((s) => s.conversations.find((c) => c.id === id)?.kind === 'channel')
+  // Alone, a channel (a seeded or imported one) is a request as before: groups are a team's.
+  const between = useStore((s) => teamMode(s) && s.conversations.find((c) => c.id === id)?.kind === 'channel')
   return between ? <GroupTalk id={id} focus={focus} /> : <LeveConversation id={id} focus={focus} />
 }
 
@@ -184,7 +185,7 @@ function LeveSidebar(): ReactNode {
     const tuca = s.agents.find((a) => a.kind === 'tuca')
     if (!conv) return undefined
     if (tuca && conv.kind === 'dm' && conv.name === tuca.id) return 'pedidos'
-    if (conv.kind === 'channel') return 'conversas'
+    if (conv.kind === 'channel' && teamMode(s)) return 'conversas'
     return conv.members.find((m) => s.agents.some((a) => a.id === m && isTeam(a)))
   })
   const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && (whose === 'pedidos' || whose === 'conversas') && kinds.includes(whose)))

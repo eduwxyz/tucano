@@ -153,7 +153,7 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
                     {said(c)}
                     <span className="lvt-talk__who">
                       <span className="lvt-stack">
-                        {groupPeople(c, state.people).map((p) => (
+                        {groupPeople(c, state.people, 4).map((p) => (
                           <PersonFace key={p} id={p} size={24} />
                         ))}
                       </span>
