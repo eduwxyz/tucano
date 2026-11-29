@@ -2,6 +2,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { cleanAskRequester, cleanRules, isAutonomy } from '../shared/actions'
 import { cleanAccess } from '../shared/access'
 import type { VaultKey, VaultLogin, VaultUse } from '../shared/vault'
+import type { StoredSession } from './sessions'
 import { MAX_MONTHLY_LIMIT, safeLimit } from '../shared/limits'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
@@ -681,6 +682,15 @@ export const MIGRATIONS = [
     PRIMARY KEY (conversation_id, person_id)
   );
   CREATE INDEX IF NOT EXISTS conversation_people_by_person ON conversation_people (person_id);
+  `,
+  // The agents' kept sessions (src/core/sessions.ts), so the app starting again goes on with them
+  // instead of sending each conversation whole: by agent, conversation and thread, as JSON.
+  `
+  CREATE TABLE IF NOT EXISTS kept_sessions (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    used_at INTEGER NOT NULL
+  );
   `
 ]
 
@@ -869,6 +879,7 @@ export class Db {
           DELETE FROM jobs;
           DELETE FROM tasks;
           DELETE FROM activity;
+          DELETE FROM kept_sessions;
         `)
         target.keepOnly(parts)
         if (!parts.wiki) target.db.prepare("DELETE FROM settings WHERE key = 'wikiDir'").run() // its own, empty
@@ -1744,6 +1755,26 @@ export class Db {
       })
     }
     return ids
+  }
+
+  // ---------- kept sessions ----------
+
+  keptSessions(): StoredSession[] {
+    return (this.db.prepare('SELECT data FROM kept_sessions').all() as { data: string }[]).flatMap((r) => {
+      try {
+        return [JSON.parse(r.data) as StoredSession]
+      } catch {
+        return []
+      }
+    })
+  }
+
+  putKeptSession(s: StoredSession): void {
+    this.db.prepare('INSERT INTO kept_sessions (key, data, used_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data, used_at = excluded.used_at').run(s.key, JSON.stringify(s), s.usedAt)
+  }
+
+  removeKeptSession(key: string): void {
+    this.db.prepare('DELETE FROM kept_sessions WHERE key = ?').run(key)
   }
 
   // ---------- receipts ----------

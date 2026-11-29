@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { lastLines, LiveCli, num, parseJson, runCli, type Parser } from './cli'
@@ -147,6 +147,10 @@ export function claudeParser(): Parser {
           if (c['name'] === 'WebSearch') out.push({ type: 'web', action: 'search', detail: String(input['query'] ?? '') })
           else if (c['name'] === 'WebFetch') out.push({ type: 'web', action: 'fetch', detail: String(input['url'] ?? '') })
         }
+      } else if (ev['type'] === 'system' && ev['subtype'] === 'compact_boundary') {
+        // Its history summed up, by /compact or on its own near the window's end.
+        const m = (ev['compact_metadata'] ?? {}) as Record<string, unknown>
+        out.push({ type: 'compacted', ...(typeof m['pre_tokens'] === 'number' ? { before: m['pre_tokens'] } : {}), ...(typeof m['post_tokens'] === 'number' ? { after: m['post_tokens'] } : {}) })
       } else if (ev['type'] === 'rate_limit_event') {
         const w = ((ev['rate_limit_info'] as Record<string, unknown> | undefined)?.['unifiedWindows'] ?? {}) as Record<string, Record<string, unknown> | undefined>
         const win = (k: string): { utilization: number; resetsAt: number } | undefined =>
@@ -204,6 +208,17 @@ export const claudeProjectDir = (configDir: string, cwd: string): string => {
   return join(configDir, 'projects', `${name.slice(0, 200)}-${Math.abs(hash).toString(36)}`)
 }
 const configDirOf = (account?: string): string => account || process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude')
+
+// A kept session that grew too big, summed up by Claude Code itself before the turn: /compact is
+// one more message to the same process, answered with a compact_boundary and an empty result. Only
+// what it says of the sizes comes out (its result reports no usage); a compaction that fails leaves
+// the session as it was, and the turn goes on with it.
+async function* compacted(cli: LiveCli, session: NonNullable<Turn['session']>, signal: AbortSignal): AsyncIterable<EngineEvent> {
+  for await (const ev of cli.turn(claudeInput({ prompt: '/compact', session }), claudeParser(), signal)) {
+    if (ev.type === 'compacted') yield ev
+    else if (ev.type === 'error') console.error('[claude] compact', ev.message)
+  }
+}
 
 // A process kept open after a reply waits this long for the next one, and only this many wait at
 // once (each holds about 140 MB): past either, it closes, and the next reply resumes the session
@@ -269,6 +284,18 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
   return {
     id: 'claude',
     sessions: true,
+    compacts: true,
+    // Its file: the next start resumes it from there, while the file is still there.
+    saved(id) {
+      const file = files.get(id)
+      return file ? { file } : undefined
+    },
+    restore(id, state) {
+      const file = (state as { file?: unknown } | undefined)?.file
+      if (typeof file !== 'string' || !SESSION_ID.test(id) || !existsSync(file)) return false
+      files.set(id, file)
+      return true
+    },
     async *run(turn) {
       const path = bin()
       if (!path) {
@@ -314,6 +341,10 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
       const current = k
       let ended = false // a whole turn, with its result
       try {
+        if (session.resume && session.compact) {
+          yield* compacted(current.cli, session, turn.signal)
+          if (turn.signal.aborted) return
+        }
         for await (const ev of current.cli.turn(claudeInput(turn), claudeParser(), turn.signal)) {
           if (ev.type === 'done') ended = true
           yield ev
@@ -325,6 +356,36 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
           else close(session.id)
         }
       }
+    },
+    // Right after a reply, in the process kept open for the next one (or one started to resume it).
+    async compact(id) {
+      const path = bin()
+      const shape = shapes.get(id)
+      if (!path || !shape) return undefined
+      const p = await provider()
+      const key = keptKey(path, shape, id, p)
+      let k = kept.get(id)
+      if (k?.cli.busy) return undefined // a turn got there first
+      if (k && (k.key !== key || !k.cli.alive)) {
+        close(id)
+        k = undefined
+      }
+      if (k?.timer) clearTimeout(k.timer)
+      if (!k) {
+        k = { cli: new LiveCli({ bin: path, args: claudeArgs({ ...shape, session: { id, resume: true } }, p.apiKeyHelper), cwd: shape.cwd, env: claudeEnv(p, shape.account, shape.mcpUrl) }), key, usedAt: Date.now() }
+        kept.set(id, k)
+      }
+      const current = k
+      let sizes: { before?: number; after?: number } | undefined
+      try {
+        for await (const ev of compacted(current.cli, { id, resume: true }, new AbortController().signal)) if (ev.type === 'compacted') sizes = { before: ev.before, after: ev.after }
+      } finally {
+        if (kept.get(id) === current) {
+          if (current.cli.alive) park(id, current)
+          else close(id)
+        }
+      }
+      return sizes
     },
     warm(turn) {
       const path = bin()
