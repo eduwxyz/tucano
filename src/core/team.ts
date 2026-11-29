@@ -51,7 +51,7 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
   const handle = (id: string): string | undefined => agents.find((a) => a.id === id)?.handle
   const connectors = db.connectors()
   const connectorName = (id: string): string | undefined => connectors.find((c) => c.id === id)?.name
-  const channels = db.conversations().filter((c) => c.kind === 'channel')
+  const channels = db.conversations().filter((c) => c.kind === 'channel' && !c.people) // a closed channel is its people's: it never leaves in a team file
   const where = (convId: string): string => {
     const c = db.conversation(convId)
     return c?.kind === 'channel' ? `#${c.name}` : 'dm'
@@ -194,7 +194,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
   }
 
   for (const c of data.channels ?? []) {
-    const existing = db.conversations().find((x) => x.kind === 'channel' && x.name === c.name)
+    const existing = db.conversations().find((x) => x.kind === 'channel' && x.name === c.name && !x.people)
     const members = c.members.flatMap((h) => byHandle(h) ?? [])
     if (existing) {
       for (const id of members) if (!existing.members.includes(id)) db.setAgentChannels(id, [...db.conversations().filter((x) => x.kind === 'channel' && x.members.includes(id)).map((x) => x.id), existing.id])

@@ -51,7 +51,8 @@ import {
   type SkillVersion,
   type ThreadSummary,
   type ToolClass,
-  type Trigger
+  type Trigger,
+  type ChannelPerson
 } from '../shared/types'
 import { stricter } from '../shared/classify'
 import type { Job } from './jobs'
@@ -669,6 +670,17 @@ export const MIGRATIONS = [
   `
   UPDATE agents SET web = 1 WHERE kind = 'tuca';
   UPDATE agents SET computer = 1, computer_kind = 'linux' WHERE kind = 'tuca' AND computer = 0;
+  `,
+  // A closed channel's people (src/shared/types.ts `closed`): who reads it, and since when. The one there the
+  // longest takes it over when whoever looks after it is removed.
+  `
+  CREATE TABLE IF NOT EXISTS conversation_people (
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL,
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY (conversation_id, person_id)
+  );
+  CREATE INDEX IF NOT EXISTS conversation_people_by_person ON conversation_people (person_id);
   `
 ]
 
@@ -734,7 +746,13 @@ const COLUMNS: [string, string, string][] = [
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
   // A drawn avatar's finish, open-bot-avatar's material: 'fluffy' or 'glass'; empty: flat (AvatarFinish).
-  ['agents', 'avatar_finish', 'TEXT']
+  ['agents', 'avatar_finish', 'TEXT'],
+  // A channel's name as it was typed; closed (1): only its people read it; pair (1): a conversation between two
+  // people; archived (1): set aside by its last person (src/shared/types.ts Conversation).
+  ['conversations', 'label', 'TEXT'],
+  ['conversations', 'closed', 'INTEGER'],
+  ['conversations', 'pair', 'INTEGER'],
+  ['conversations', 'archived', 'INTEGER']
 ]
 
 
@@ -1116,10 +1134,22 @@ export class Db {
       )
       .all(personId) as Row[]
     const members = this.db.prepare('SELECT conversation_id, agent_id FROM members').all() as { conversation_id: string; agent_id: string }[]
-    return rows.map((r) => this.toConversation(r, members.filter((m) => m.conversation_id === r['id']).map((m) => m.agent_id)))
+    const people = this.db.prepare('SELECT conversation_id, person_id, joined_at FROM conversation_people ORDER BY joined_at, rowid').all() as { conversation_id: string; person_id: string; joined_at: number }[]
+    return rows.map((r) =>
+      this.toConversation(
+        r,
+        members.filter((m) => m.conversation_id === r['id']).map((m) => m.agent_id),
+        people.filter((p) => p.conversation_id === r['id']).map((p) => ({ id: p.person_id, since: Number(p.joined_at) }))
+      )
+    )
   }
 
-  private toConversation(r: Row, members: string[]): Conversation {
+  // A closed channel's people, oldest first.
+  channelPeople(conversationId: string): ChannelPerson[] {
+    return (this.db.prepare('SELECT person_id, joined_at FROM conversation_people WHERE conversation_id = ? ORDER BY joined_at, rowid').all(conversationId) as Row[]).map((r) => ({ id: str(r['person_id']), since: Number(r['joined_at']) }))
+  }
+
+  private toConversation(r: Row, members: string[], people: ChannelPerson[] = []): Conversation {
     return {
       id: str(r['id']),
       kind: str(r['kind']) as Conversation['kind'],
@@ -1135,6 +1165,10 @@ export class Db {
       ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
+      ...(r['label'] ? { label: str(r['label']) } : {}),
+      ...(r['closed'] === 1 ? { people } : {}),
+      ...(r['pair'] === 1 ? { pair: true } : {}),
+      ...(r['archived'] === 1 ? { archived: true } : {}),
       createdAt: Number(r['created_at']),
       ...(r['last_at'] ? { lastAt: Number(r['last_at']) } : {}),
       unread: Number(r['unread'])
@@ -1158,13 +1192,25 @@ export class Db {
       .get(personId, id) as Row | undefined
     if (!r) return undefined
     const members = (this.db.prepare('SELECT agent_id FROM members WHERE conversation_id = ? ORDER BY rowid').all(id) as { agent_id: string }[]).map((m) => m.agent_id)
-    return this.toConversation(r, members)
+    return this.toConversation(r, members, r['closed'] === 1 ? this.channelPeople(id) : [])
   }
 
-  // Only whose a conversation is, for checks on every event (no counts, no members).
-  conversationOwner(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner'> | undefined {
-    const r = this.db.prepare('SELECT id, kind, name, owner FROM conversations WHERE id = ?').get(id) as Row | undefined
-    return r && { id: str(r['id']), kind: str(r['kind']) as Conversation['kind'], name: str(r['name']), ...(r['owner'] ? { owner: str(r['owner']) } : {}) }
+  // Only whose a conversation is, for checks on every event (no counts, no members): a DM's person, a closed
+  // channel's people.
+  conversationOwner(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair' | 'archived' | 'createdBy'> | undefined {
+    const r = this.db.prepare('SELECT id, kind, name, owner, closed, pair, archived, created_by FROM conversations WHERE id = ?').get(id) as Row | undefined
+    return (
+      r && {
+        id: str(r['id']),
+        kind: str(r['kind']) as Conversation['kind'],
+        name: str(r['name']),
+        ...(r['owner'] ? { owner: str(r['owner']) } : {}),
+        ...(r['closed'] === 1 ? { people: this.channelPeople(id) } : {}),
+        ...(r['pair'] === 1 ? { pair: true } : {}),
+        ...(r['archived'] === 1 ? { archived: true } : {}),
+        ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {})
+      }
+    )
   }
 
   // The conversation a message is in, without reading the message.
@@ -1179,9 +1225,72 @@ export class Db {
       const owner = c.kind === 'dm' ? (c.owner ?? this.ownerId()) : null
       // A channel is whoever made it (the owner when the code doesn't say).
       const by = c.kind === 'channel' ? (c.createdBy ?? this.ownerId()) : null
-      this.db.prepare('INSERT INTO conversations (id, kind, name, topic, threads, owner, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(c.id, c.kind, c.name, c.topic ?? null, c.threads ? 1 : null, owner, by, Date.now())
+      const now = Date.now()
+      // A closed channel always has whoever looks after it among its people.
+      const people = c.kind === 'channel' && c.people ? [...new Set([by!, ...c.people.map((p) => p.id)])] : undefined
+      this.db
+        .prepare('INSERT INTO conversations (id, kind, name, topic, threads, owner, created_by, label, closed, pair, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(c.id, c.kind, c.name, c.topic ?? null, c.threads ? 1 : null, owner, by, c.label?.trim() || null, people ? 1 : null, people && c.pair ? 1 : null, now)
       for (const m of c.members) this.db.prepare('INSERT INTO members (conversation_id, agent_id) VALUES (?, ?)').run(c.id, m)
+      for (const p of people ?? []) this.db.prepare('INSERT INTO conversation_people (conversation_id, person_id, joined_at) VALUES (?, ?, ?)').run(c.id, p, now)
     })
+  }
+
+  // Exactly these people in a channel, which closes it (only they read it); none opens it to everyone. Whoever
+  // was there keeps their date.
+  setChannelPeople(id: string, personIds: string[] | null, now = Date.now()): void {
+    this.tx(() => {
+      if (!personIds) {
+        this.db.prepare('DELETE FROM conversation_people WHERE conversation_id = ?').run(id)
+        this.db.prepare('UPDATE conversations SET closed = NULL WHERE id = ?').run(id)
+        return
+      }
+      const want = new Set(personIds)
+      for (const p of this.channelPeople(id)) if (!want.has(p.id)) this.db.prepare('DELETE FROM conversation_people WHERE conversation_id = ? AND person_id = ?').run(id, p.id)
+      for (const p of want) this.db.prepare('INSERT OR IGNORE INTO conversation_people (conversation_id, person_id, joined_at) VALUES (?, ?, ?)').run(id, p, now)
+      this.db.prepare('UPDATE conversations SET closed = 1 WHERE id = ?').run(id)
+    })
+  }
+
+  // A person stops being told of a conversation's routines (they no longer read it).
+  unwatchIn(conversationId: string, personId: string): void {
+    this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ? AND routine_id IN (SELECT id FROM routines WHERE conversation_id = ?)').run(personId, conversationId)
+  }
+
+  // Who looks after a channel.
+  setChannelKeeper(id: string, personId: string): void {
+    this.db.prepare("UPDATE conversations SET created_by = ? WHERE id = ? AND kind = 'channel'").run(personId, id)
+  }
+
+  // Set aside: out of the lists, with its routines off until it comes back (as they were, then; the caller
+  // schedules the ones on, returned here).
+  setArchived(id: string, on: boolean): string[] {
+    return this.tx(() => {
+      this.db.prepare('UPDATE conversations SET archived = ? WHERE id = ?').run(on ? 1 : null, id)
+      if (on) {
+        this.db.prepare('UPDATE routines SET held = enabled, enabled = 0, next_at = NULL WHERE conversation_id = ? AND held IS NULL').run(id)
+        return []
+      }
+      const back = (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND held = 1').all(id) as Row[]).map((r) => str(r['id']))
+      this.db.prepare('UPDATE routines SET enabled = COALESCE(held, enabled), held = NULL WHERE conversation_id = ? AND held IS NOT NULL').run(id)
+      return back
+    })
+  }
+
+  setLabel(id: string, label: string | undefined): void {
+    this.db.prepare('UPDATE conversations SET label = ? WHERE id = ?').run(label?.trim() || null, id)
+  }
+
+  // The closed channels a person is in, with whether they look after each.
+  channelsOf(personId: string): { id: string; keeper: boolean; pair: boolean }[] {
+    return (
+      this.db.prepare('SELECT c.id, c.created_by, c.pair FROM conversation_people p JOIN conversations c ON c.id = p.conversation_id WHERE p.person_id = ?').all(personId) as Row[]
+    ).map((r) => ({ id: str(r['id']), keeper: r['created_by'] === personId, pair: r['pair'] === 1 }))
+  }
+
+  // Whether anyone but this person ever wrote in a conversation: what was said there was said to its people.
+  othersWrote(conversationId: string, personId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM messages WHERE conversation_id = ? AND author_kind = 'person' AND author_id IS NOT NULL AND author_id <> ? LIMIT 1").get(conversationId, personId)
   }
 
   // What a conversation with the Tuca is about; '' takes it away.
@@ -1296,11 +1405,14 @@ export class Db {
   }
 
   // Puts the agent in exactly these channels (DMs are untouched).
-  setAgentChannels(agentId: string, channelIds: string[]): string[] {
+  // A closed channel is left as it is unless `closedToo` says this one may change (its keeper's doing): whoever
+  // saves an agent doesn't see the closed channels they aren't in, and must not take it out of them.
+  setAgentChannels(agentId: string, channelIds: string[], closedToo: (c: Conversation) => boolean = () => false): string[] {
     const changed: string[] = []
     this.tx(() => {
       for (const c of this.conversations()) {
-        if (c.kind !== 'channel') continue
+        if (c.kind !== 'channel' || c.pair) continue
+        if (c.people && !closedToo(c)) continue
         const has = c.members.includes(agentId)
         const want = channelIds.includes(c.id)
         if (has === want) continue
@@ -1336,7 +1448,7 @@ export class Db {
     const c = this.conversationOwner(conversationId)
     if (!c) return []
     const all = (this.db.prepare('SELECT id FROM people WHERE removed_at IS NULL').all() as Row[]).map((r) => str(r['id']))
-    if (c.kind !== 'dm') return all
+    if (c.kind !== 'dm') return c.people ? all.filter((id) => c.people!.some((p) => p.id === id)) : all
     const dm = c.owner ?? this.ownerId()
     return all.includes(dm) ? [dm] : []
   }
@@ -1347,7 +1459,10 @@ export class Db {
   // who reads the conversation and isn't looking at it. `viewing`: the owner's open conversation
   // (a desktop), or each person's.
   recordActivity(message: Message, viewing: string | null | Map<string, string | null>): boolean {
-    if (message.author.kind !== 'agent' && message.author.kind !== 'routine') return false
+    // What a person writes is news to the others who read it there (a channel with more people, a
+    // conversation between two); never to themself, so alone it counts nothing.
+    const writer = message.author.kind === 'person' ? message.author.id : undefined
+    if (message.author.kind !== 'agent' && message.author.kind !== 'routine' && !writer) return false
     const phase = message.run?.status ?? 'message'
     if (phase !== 'message' && !['working', 'done', 'failed', 'limit_reached', 'waiting_input', 'waiting_approval'].includes(phase)) return false
     return this.tx(() => {
@@ -1356,6 +1471,7 @@ export class Db {
       const owner = this.ownerId()
       let more = false
       for (const p of this.readers(message.conversationId)) {
+        if (p === writer) continue
         const open = viewing instanceof Map ? viewing.get(p) : p === owner ? viewing : null
         if (open === message.conversationId) continue
         if (phase !== 'working' && phase !== 'message' && this.unread(message.conversationId, p) > 0) continue
@@ -2512,7 +2628,7 @@ export class Db {
   // What a removed person owned of the team's goes to the Tucano owner: their agents, and their
   // routines outside their DMs. The ones in their DMs are theirs, kept with the DMs: off while
   // they're away (no one else reads there), as they were if they come back. Returns what changed.
-  handOver(personId: string): { agents: string[]; routines: string[] } {
+  handOver(personId: string): { agents: string[]; routines: string[]; channels: { id: string; to: string }[] } {
     return this.tx(() => {
       const owner = this.ownerId()
       const agents = (this.db.prepare('SELECT id FROM agents WHERE owner = ?').all(personId) as Row[]).map((r) => str(r['id']))
@@ -2523,8 +2639,30 @@ export class Db {
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
-      return { agents, routines }
+      return { agents, routines, channels: this.leaveChannels(personId) }
     })
+  }
+
+  // A removed person's closed channels. One they looked after goes to whoever has been in it the longest, and
+  // they leave it; one where they were the only person stays theirs, set aside, and goes with their DMs (or comes
+  // back with them); from the others they just leave. A pair stays as it is, read by the one who is left.
+  // Returns the channels that changed hands, and the ones set aside.
+  private leaveChannels(personId: string): { id: string; to: string }[] {
+    const passed: { id: string; to: string }[] = []
+    for (const c of this.channelsOf(personId)) {
+      if (c.pair) continue
+      const others = this.channelPeople(c.id).filter((p) => p.id !== personId)
+      if (!others.length) {
+        this.setArchived(c.id, true)
+        continue
+      }
+      this.db.prepare('DELETE FROM conversation_people WHERE conversation_id = ? AND person_id = ?').run(c.id, personId)
+      if (c.keeper) {
+        this.setChannelKeeper(c.id, others[0]!.id)
+        passed.push({ id: c.id, to: others[0]!.id })
+      }
+    }
+    return passed
   }
 
   // The people removed before `before` whose DMs and memories are still kept.
@@ -2539,6 +2677,12 @@ export class Db {
   purgePerson(personId: string, now = Date.now()): { dms: string[]; routines: { id: string; conversationId: string }[]; artifacts: { id: string; name: string }[] } {
     return this.tx(() => {
       const dms = (this.db.prepare("SELECT id FROM conversations WHERE kind = 'dm' AND owner = ?").all(personId) as Row[]).map((r) => str(r['id']))
+      // A closed channel where they are the only person left is theirs alone, as a DM is: it goes too. A pair
+      // stays while the other person is there, without them in it.
+      for (const c of this.channelsOf(personId)) {
+        const others = this.channelPeople(c.id).filter((p) => p.id !== personId && this.person(p.id))
+        if (!others.length) dms.push(c.id)
+      }
       const inDms = `(${dms.map(() => '?').join(', ') || "''"})`
       const artifacts = (this.db.prepare(`SELECT id, name FROM artifacts WHERE conversation_id IN ${inDms}`).all(...dms) as Row[]).map((r) => ({ id: str(r['id']), name: str(r['name']) }))
       const routines = (this.db.prepare(`SELECT id, conversation_id FROM routines WHERE conversation_id IN ${inDms}`).all(...dms) as Row[]).map((r) => ({ id: str(r['id']), conversationId: str(r['conversation_id']) }))

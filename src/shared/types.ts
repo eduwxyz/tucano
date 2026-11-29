@@ -145,9 +145,26 @@ export interface Conversation {
   createdBy?: string // a channel's maker: they (and admins) rename it, change its topic and its agents
   proactive?: boolean // false: no agent is called in here on its own, only who is mentioned or picked; on unless false
   title?: string // a conversation with the Tuca: what it is about, in a few words (the person has several, one per request)
+  label?: string // a channel's name as it was typed ("Feira de dezembro"): what Leve shows; `name` stays the #slug
+  people?: ChannelPerson[] // a closed channel: only these people read it (the owner and admins too, unless they are in it), oldest first; unset: everyone's
+  pair?: boolean // a conversation between two people (its `people`), and no one else: no name, no agents of its own, no one added
+  archived?: boolean // set aside by its last person: out of the lists, nothing runs in it, and only they bring it back
   createdAt?: number
   lastAt?: number // when something was last said there, as the core knew when it sent this
 }
+
+// One of a closed channel's people, and since when.
+export interface ChannelPerson {
+  id: string
+  since: number
+}
+
+// A channel only its people read. Its maker (`createdBy`) looks after it: they alone put people in, take them out and
+// change its settings, and it is never left with no one (src/core/people.ts).
+export const closed = (c: Pick<Conversation, 'kind' | 'people'> | undefined): boolean => !!c && c.kind === 'channel' && !!c.people
+export const inChannel = (c: Pick<Conversation, 'people'>, personId: string): boolean => !!c.people?.some((p) => p.id === personId)
+// A pair's name is its two people, sorted: one conversation per two people.
+export const pairName = (a: string, b: string): string => `pair-${[a, b].sort().join('-')}`
 
 // "Lançamento do App" → "lancamento-do-app": lowercase, no accents, hyphens.
 export const channelName = (s: string): string =>

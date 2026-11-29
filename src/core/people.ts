@@ -140,10 +140,13 @@ export function routineDetail(db: Db, r: Pick<Routine, 'name' | 'conversationId'
   return !r || !c || c.kind === 'dm' ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
 }
 
-// A channel's name, topic and agents: whoever made it and the admins; everyone else just talks there.
-export function mayEditChannel(person: Person, c: Pick<Conversation, 'kind' | 'createdBy'> | undefined, ownerId: string): boolean {
-  if (!c || c.kind !== 'channel') return false
-  return isAdmin(person) || (c.createdBy ?? ownerId) === person.id
+// A channel's name, topic, agents and people: whoever looks after it (its maker, or whom it was passed to) and,
+// in one open to everyone, the admins; everyone else just talks there. A closed one is its keeper's alone: an
+// admin who isn't in it doesn't even see it. A conversation between two people has nothing to change.
+export function mayEditChannel(person: Person, c: Pick<Conversation, 'kind' | 'createdBy' | 'people' | 'pair'> | undefined, ownerId: string): boolean {
+  if (!c || c.kind !== 'channel' || c.pair) return false
+  if ((c.createdBy ?? ownerId) === person.id) return true
+  return !c.people && isAdmin(person)
 }
 export const channelEditError = (): string => L('Só quem criou o canal ou um admin muda o nome, o tema, os agentes e as configurações dele.', "Only whoever created the channel or an admin changes its name, topic, agents and settings.")
 
@@ -295,7 +298,7 @@ export class People {
     return Object.fromEntries(Object.entries(patch).filter(([k]) => !isPersonalSetting(k))) as Partial<T>
   }
 
-  canSeeConversation(person: Person, c: (Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'id' | 'name'>>) | undefined): boolean {
+  canSeeConversation(person: Person, c: (Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'id' | 'name' | 'people'>>) | undefined): boolean {
     if (!c) return false
     const dm = dmOwner(c, this.db.ownerId())
     return (dm === undefined || dm === person.id) && withinAccess(this.db, person, c)
@@ -336,16 +339,17 @@ export class People {
     return this.canSeeConversation(person, c) ? undefined : L('Essa conversa é de outra pessoa.', 'That conversation belongs to someone else.')
   }
 
-  private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner'> | undefined {
+  private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
     return this.db.conversationOwner(id)
   }
 
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
-  // channel too. One from a DM never goes past its deciders and requester.
+  // channel too. One from a DM, or from a conversation between two people, never goes past its
+  // deciders and requester.
   canSeeApproval(person: Person, a: Approval): boolean {
     if (a.requestedBy === person.id || deciders(this.db, a.agentId).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
-    return !!c && c.kind !== 'dm' && this.canSeeConversation(person, c)
+    return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
   }
 
   // A person's memories ("about me") are theirs; an agent's notes are everyone's, but one made in a
@@ -748,7 +752,7 @@ export class People {
 
   // Their access ends now: keys go (open connections are the caller's to close). Their agents and
   // routines go to the owner; their DMs and memories wait KEEP_REMOVED_DAYS for a re-invite.
-  remove(by: Person, id: string, now = Date.now()): { person: Person; agents: string[]; routines: string[] } {
+  remove(by: Person, id: string, now = Date.now()): { person: Person; agents: string[]; routines: string[]; channels: { id: string; to: string }[] } {
     const p = this.db.person(id)
     if (!p) throw new Error(L('Essa pessoa não está mais aqui.', 'That person is no longer here.'))
     if (p.role === 'owner') throw new Error(L('O dono do Tucano não pode ser removido.', "The Tucano's owner can't be removed."))
@@ -769,7 +773,7 @@ export class People {
   // DMs, memories, own routines). What they made for the team (agents, a channel's routines) goes
   // to the owner, as when someone is removed; what they said in channels stays the channel's. The
   // owner can't leave their own Tucano.
-  leave(by: Person, now = Date.now()): { agents: string[]; routines: string[]; purged: Purged } {
+  leave(by: Person, now = Date.now()): { agents: string[]; routines: string[]; channels: { id: string; to: string }[]; purged: Purged } {
     if (by.role === 'owner') throw new Error(L('O dono não sai do próprio Tucano. Pra apagar tudo, desligue o servidor e apague a pasta de dados dele.', "The owner can't leave their own Tucano. To delete everything, stop the server and delete its data folder."))
     const out = this.db.tx(() => {
       this.db.removePerson(by.id)

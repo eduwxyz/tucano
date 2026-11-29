@@ -96,6 +96,11 @@ export const NEEDS: Record<Method, Need> = {
   continueJob: 'anyone',
   createChannel: 'anyone',
   renameChannel: 'anyone',
+  setChannelPeople: 'anyone',
+  leaveChannel: 'anyone',
+  passChannel: 'anyone',
+  restoreChannel: 'anyone',
+  openPair: 'anyone',
   setTopic: 'anyone',
   setChannelMembers: 'anyone',
   deleteConversation: 'target', // one's DM; a channel, admins

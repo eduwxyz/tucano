@@ -55,8 +55,15 @@ export interface Api {
   continueJob(p: { messageId: string }): void // the note where a job stopped on its brakes: its work goes on (src/core/jobs.ts)
   setAgentModels(p: { agentIds: string[]; modelId: string }): number
   saveAgent(p: { agent: Agent; channelIds: string[] }): void
-  createChannel(p: { name: string; threads?: boolean }): string
-  renameChannel(p: { id: string; name: string }): void // throws a message when the name is taken
+  // label: the name as it was typed (the #slug comes from it, made free when taken); people: a closed channel,
+  // read only by them and by whoever makes it; agentIds: the agents it starts with.
+  createChannel(p: { name: string; threads?: boolean; label?: string; topic?: string; people?: string[]; agentIds?: string[] }): string
+  renameChannel(p: { id: string; name: string; label?: string }): void // throws a message when the name is taken
+  setChannelPeople(p: { id: string; people: string[] | null }): void // exactly these people (its keeper always stays), which closes it; null opens it to everyone, while no one else was ever in it
+  leaveChannel(p: { id: string; to?: string }): void // out of a closed channel; its keeper names who looks after it next (`to`); its only person sets it aside instead
+  passChannel(p: { id: string; to: string }): void // a closed channel's keeper hands it to another of its people
+  restoreChannel(p: { id: string }): void // a channel set aside comes back, with its routines as they were
+  openPair(p: { personId: string }): string // my conversation with this person, made when there is none: only the two of us read it
   archiveAgent(p: { id: string; archived: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void

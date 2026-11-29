@@ -25,9 +25,11 @@ export function assertAgentVisible(db: Db, person: Who, agentId: string): void {
   if (!agent || !seesAgent(person, db.agents(), agentId)) throw new Error(hiddenAgentError())
 }
 
-// Whether a conversation is within this person's access: a channel they were given, a DM with an
-// agent they see. (Whose a DM is, stays with dmOwner.) Not asked for someone who sees everything.
-export function withinAccess(db: Db, person: Who, c: Pick<Conversation, 'kind'> & Partial<Pick<Conversation, 'id' | 'name'>>): boolean {
+// Whether a conversation is within this person's access: a closed channel they are in (and no one else, the
+// owner and admins included); an open channel they were given; a DM with an agent they see. (Whose a DM is,
+// stays with dmOwner.) An open channel and a DM aren't asked for someone who sees everything.
+export function withinAccess(db: Db, person: Who & Pick<Person, 'id'>, c: Pick<Conversation, 'kind'> & Partial<Pick<Conversation, 'id' | 'name' | 'people'>>): boolean {
+  if (c.kind !== 'dm' && c.people) return c.people.some((p) => p.id === person.id)
   if (!restricted(person)) return true
   if (c.kind === 'dm') return !!c.name && seesAgent(person, db.agents(), c.name)
   return !!c.id && seesChannel(person, c.id)
@@ -67,6 +69,9 @@ export function assertReplyVisible(db: Db, person: Who, messageId: string): void
 // A routine whose person (its owner) can no longer see its agent, or the channel it posts in: it doesn't run.
 export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conversationId'>): boolean {
   const owner = r.owner ? db.person(r.owner) : undefined
+  // A person's own routine in a closed channel they are no longer in.
+  const where = owner ? db.conversationOwner(r.conversationId) : undefined
+  if (owner && where?.kind === 'channel' && where.people && !where.people.some((p) => p.id === owner.id)) return true
   if (!restricted(owner)) return false
   if (!seesAgent(owner, db.agents(), r.agentId)) return true
   const c = db.conversation(r.conversationId)
@@ -85,7 +90,7 @@ export function viewedConversations<T extends Pick<Conversation, 'kind' | 'membe
 
 // Changing a channel (its name, topic, agents): only one this person still sees, even one they made.
 // Read again: the same request may have just given it to them (a channel card makes one, then fills it).
-export function assertChannelVisible(db: Db, person: Person, c: Pick<Conversation, 'id' | 'kind'>): void {
+export function assertChannelVisible(db: Db, person: Person, c: Pick<Conversation, 'id' | 'kind'> & Partial<Pick<Conversation, 'people'>>): void {
   const now = db.person(person.id) ?? person
   if (!withinAccess(db, now, c)) throw new Error(L('Esse canal não está disponível pra você.', "That channel isn't available to you."))
 }

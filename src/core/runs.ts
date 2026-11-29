@@ -709,7 +709,13 @@ export class Runner {
     const calledPeople = this.callPeople(conv, mine, writer.name, writer.id, typed) // what they wrote: an option's label never calls anyone
     if (confirmed !== undefined && q) return this.confirm(q.id, confirmed, writer)
 
-    const members = this.members(conv)
+    // A conversation between two people has no agents of its own: either of them calls one in with @, among
+    // the ones both may ask. What they write to each other is told to the other, as a message is.
+    const members = conv.pair ? this.pairAgents(conv) : this.members(conv)
+    if (conv.pair && !calledPeople.length) {
+      const other = conv.people?.find((p) => p.id !== writer.id && db.person(p.id))
+      if (other) this.deps.notify?.(writer.name, snip(typed, 140), conv.id, undefined, thread, [other.id])
+    }
     const may = agentsFor(writer, members) // a restricted member never calls an agent they can't see, by name or through the router
     let responders = mentioned(typed, may).slice(0, MAX_MENTIONS) // what I wrote: an option's label never calls anyone
 
@@ -777,6 +783,8 @@ export class Runner {
       ? { agent: granted.agent, task: leaveTask(granted.ask, granted.choice, { me: granted.person === db.ownerId() ? (await this.deps.settings()).workspaceName : (db.person(granted.person)?.name ?? writer.name), connectors: this.deps.connectors?.list() ?? [], ...(granted.suggest ? { suggest: granted.suggest } : {}) }) }
       : undefined
 
+    // Between two people, a message that calls no agent is just theirs: no one answers, nothing is said about it.
+    if (conv.pair && responders.length === 0) return
     if (members.length === 0) {
       this.post(conv.id, replyIn, L('Ninguém está neste canal ainda. Adicione agentes na página de cada um (Canais) e mande de novo.', "No one is in this channel yet. Add agents on each one's page (Channels) and send it again."))
       return
@@ -1213,6 +1221,15 @@ export class Runner {
 
   private members(conv: Conversation): Agent[] {
     return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived)
+  }
+
+  // Who may be called into a conversation between two people: the agents both of them see (never the Tuca, who
+  // is each person's own).
+  private pairAgents(conv: Conversation): Agent[] {
+    const { db } = this.deps
+    const all = db.agents().filter((a) => !a.archived && a.kind !== 'tuca')
+    const two = (conv.people ?? []).map((p) => db.person(p.id)).filter((p): p is Person => !!p)
+    return two.reduce((left, p) => agentsFor(p, left), all)
   }
 
   // The question waiting for me where I write: in a thread, that thread's; outside, one outside threads.

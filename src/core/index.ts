@@ -16,10 +16,10 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted } from '../shared/access'
-import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds } from './access-policy'
+import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
@@ -635,7 +635,10 @@ const notifyAll = (title: string, shortText: string, conversationId?: string, fu
 function notifyTo(conversationId: string | undefined, to: string[] | undefined): string[] | undefined {
   const c = conversationId ? db.conversationOwner(conversationId) : undefined
   const dm = c && dmOwner(c, db.ownerId())
-  return dm ? (to ?? [dm]) : to
+  if (dm) return to ?? [dm]
+  // A closed channel's news is its people's: never past them, whoever it was meant for.
+  if (c?.people) return to ? to.filter((id) => inChannel(c, id)) : c.people.map((p) => p.id)
+  return to
 }
 
 // Asks the main process to do what only it can: open the browser or a folder, show a notification.
@@ -1490,6 +1493,42 @@ function emitConversations(ids?: string[]): void {
   for (const c of db.conversations()) if (!ids || ids.includes(c.id)) emit({ type: 'conversation', conversation: c })
 }
 
+// Whether a channel has this #name already (another one than `except`).
+const takenBy = (name: string, except?: string): boolean => db.conversations().some((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+// A #name no channel has: the one asked, or it with a number.
+function freeChannelName(name: string, except?: string): string {
+  if (!name) return name
+  let free = name
+  for (let n = 2; takenBy(free, except); n++) free = `${name.slice(0, 56)}-${n}`
+  return free
+}
+// The #name a person asked for by hand. Taken by a channel they see: that is said. Taken only by closed channels
+// they aren't in: it gets a number without a word (that those exist is not theirs to know).
+function askedChannelName(ctx: Ctx, name: string, except?: string): string {
+  const clash = db.conversations().filter((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+  if (clash.some((c) => people.canSeeConversation(ctx.person, c))) throw new Error(L(`Já existe o canal #${name}.`, `There's already a #${name} channel.`))
+  return clash.length ? freeChannelName(name, except) : name
+}
+const personNamed = (id: string): string => db.person(id)?.name ?? L('outra pessoa', 'someone else')
+// A line of the Tucano's own in a conversation ("Agora quem cuida deste grupo é a Júlia").
+function systemLine(conversationId: string, text: string): void {
+  const m: Message = { id: randomUUID(), conversationId, author: { kind: 'system' }, text, at: Date.now() }
+  db.saveMessage(m)
+  emit({ type: 'message', message: m })
+}
+// A closed channel gets a new keeper: said in the channel, and told to them.
+function keepChannel(id: string, to: string, line: string): void {
+  db.setChannelKeeper(id, to)
+  systemLine(id, line)
+  const c = db.conversation(id)
+  notifyAll(L('Agora você cuida de um grupo', 'You look after a group now'), L(`${c?.label ?? `#${c?.name}`}: você põe e tira gente e muda os ajustes.`, `${c?.label ?? `#${c?.name}`}: you add and remove people and change its settings.`), id, undefined, { to: [to] })
+}
+// Someone no longer reads a channel: their open pages drop it, with what was theirs alone there.
+function leftChannel(id: string, personId: string): void {
+  db.unwatchIn(id, personId)
+  emit({ type: 'conversation_removed', id, for: personId })
+}
+
 const demoPath = join(process.cwd(), 'scripts', 'demo-mcp-server.mjs')
 
 // The Tuca, made once (the introduction, or the first start after it) and kept
@@ -1844,7 +1883,7 @@ function applyNow(messageId: string, personId: string): void {
 // routines and its pending approvals go.
 function dropConversation(ctx: Ctx, c: Conversation): void {
   const id = c.id
-  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? { name: c.name } : undefined)
+  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? (c.people ? { closed: true } : { name: c.name }) : undefined)
   for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.conversationId === id) runner.stop(m.id)
   for (const r of db.routines()) if (r.conversationId === id) routines.remove(r.id)
   for (const a of db.approvals()) if (a.conversationId === id && a.state === 'pending' && db.decideApproval(a.id, 'expired', L('O canal foi excluído.', 'The channel was deleted.'))) emit({ type: 'approval', approval: db.approvals().find((x) => x.id === a.id)! })
@@ -2218,6 +2257,7 @@ const api: Handlers = {
 
   sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
+    if (db.conversationOwner(conversationId)?.archived) throw new Error(L('Este grupo está guardado. Traga ele de volta pra escrever aqui.', 'This group is set aside. Bring it back to write here.'))
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
     bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
   },
@@ -2309,7 +2349,7 @@ const api: Handlers = {
     if (mac(before) && !mac(clean)) bg(computers.mac.stopAll(clean.id).then(() => computers.refresh(clean)), 'saveAgent')
     if (mac(clean) && !mac(before)) bg(computers.refresh(clean), 'saveAgent')
     if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // its logins stay, for when it's turned back on
-    const changed = db.setAgentChannels(clean.id, channelIds)
+    const changed = db.setAgentChannels(clean.id, channelIds, (c) => mayEditChannel(ctx.person, c, db.ownerId()))
     emit({ type: 'agent', agent: db.agent(clean.id)! })
     emitConversations(changed)
     record(ctx, before ? 'agent.updated' : 'agent.created', clean.id, { name: clean.name })
@@ -2356,16 +2396,89 @@ const api: Handlers = {
     for (const a of [id, ...reports]) emit({ type: 'agent', agent: db.agent(a)! })
     emitConversations(channels)
   },
-  renameChannel: ({ id, name }, ctx) => {
+  renameChannel: ({ id, name, label }, ctx) => {
     const conv = db.conversation(id)
     if (conv?.kind !== 'channel') return
     if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
     assertChannelVisible(db, ctx.person, conv)
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean && c.id !== id)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+    const typed = label?.trim()
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked, id) : askedChannelName(ctx, asked, id)
     db.renameConversation(id, clean)
+    if (label !== undefined) db.setLabel(id, typed)
     emitConversations([id])
+  },
+  // Who reads a channel: exactly these people (whoever looks after it always stays), or everyone again.
+  setChannelPeople: ({ id, people: who }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    assertChannelVisible(db, ctx.person, conv)
+    const keeper = conv.createdBy ?? db.ownerId()
+    if (who === null) {
+      if (!conv.people) return
+      // What was said there was said to its people: it doesn't become everyone's afterwards.
+      if (conv.people.length > 1 || db.othersWrote(id, keeper)) throw new Error(L('Um grupo fechado que já teve outras pessoas não vira de toda a empresa. Crie um grupo novo, aberto a todos.', "A closed group that had other people in it can't be opened to the whole company. Make a new one, open to everyone."))
+      db.setChannelPeople(id, null)
+      emitConversations([id])
+      return
+    }
+    const known = new Set(db.people().map((p) => p.id))
+    const next = [...new Set([keeper, ...who.filter((p) => known.has(p))])]
+    // Whoever read it and is left out drops it now, as they would one that was deleted.
+    const before = conv.people ? conv.people.map((p) => p.id) : [...known]
+    db.setChannelPeople(id, next)
+    for (const p of before) if (!next.includes(p)) leftChannel(id, p)
+    emitConversations([id])
+    emit({ type: 'inbox' })
+  },
+  // Out of a closed channel. Whoever looks after it says who does next; its only person sets it aside.
+  leaveChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people || !inChannel(conv, ctx.person.id)) throw new Error(L('Só dá pra sair de um grupo fechado em que você está.', "You can only leave a closed group you're in."))
+    const others = conv.people.filter((p) => p.id !== ctx.person.id)
+    if (!others.length) {
+      db.setArchived(id, true)
+      for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+      emitConversations([id])
+      return
+    }
+    if ((conv.createdBy ?? db.ownerId()) === ctx.person.id) {
+      if (!to || !others.some((p) => p.id === to)) throw new Error(L('Antes de sair, escolha quem fica cuidando do grupo.', 'Before leaving, pick who looks after the group.'))
+      keepChannel(id, to, L(`${ctx.person.name} saiu do grupo. Agora quem cuida dele é ${personNamed(to)}.`, `${ctx.person.name} left the group. ${personNamed(to)} looks after it now.`))
+    }
+    db.setChannelPeople(id, others.map((p) => p.id))
+    leftChannel(id, ctx.person.id)
+    emitConversations([id])
+  },
+  passChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    if (to === ctx.person.id || !inChannel(conv, to)) throw new Error(L('Escolha uma pessoa que está no grupo.', "Pick someone who's in the group."))
+    keepChannel(id, to, L(`Agora quem cuida deste grupo é ${personNamed(to)}.`, `${personNamed(to)} looks after this group now.`))
+    emitConversations([id])
+  },
+  restoreChannel: ({ id }, ctx) => {
+    const conv = db.conversation(id)
+    if (!conv?.archived || !inChannel(conv, ctx.person.id)) return
+    routines.resume(db.setArchived(id, false))
+    for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+    emitConversations([id])
+  },
+  // A conversation between two people: one per pair, and only the two of them read it (the owner and the
+  // admins don't). No agent lives there; either of them calls one in with @.
+  openPair: ({ personId }, ctx) => {
+    const other = db.person(personId)
+    if (!other || other.id === ctx.person.id) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    const name = pairName(ctx.person.id, other.id)
+    const has = db.conversations().find((c) => c.kind === 'channel' && c.pair && c.name === name)
+    if (has) return has.id
+    const id = randomUUID()
+    db.createConversation({ id, kind: 'channel', name, members: [], createdBy: ctx.person.id, people: [{ id: ctx.person.id, since: 0 }, { id: other.id, since: 0 }], pair: true })
+    emitConversations([id])
+    return id
   },
   setTopic: ({ id, topic }, ctx) => {
     const conv = db.conversation(id)
@@ -2410,19 +2523,30 @@ const api: Handlers = {
     const c = db.conversation(id)
     if (!c) return
     reach(ctx, id)
-    if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
+    // An open channel is the admins' to delete; a closed one, its keeper's (no admin outside it sees it). A
+    // conversation between two people is neither's to delete: it is the other's too.
+    if (c.kind === 'channel' && c.pair) throw new Error(L('Uma conversa entre duas pessoas não é apagada: ela também é da outra pessoa.', "A conversation between two people isn't deleted: it is the other person's too."))
+    if (c.kind === 'channel' && c.people) {
+      if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
+    } else if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
     dropConversation(ctx, c)
   },
 
-  createChannel: ({ name, threads }, ctx) => {
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+  createChannel: ({ name, threads, label, topic, people: who, agentIds }, ctx) => {
+    const typed = label?.trim()
+    // With a name as it was typed, the #slug is made free without asking: nobody picked it.
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked) : askedChannelName(ctx, asked)
     const id = randomUUID()
-    db.createConversation({ id, kind: 'channel', name: clean, members: [], createdBy: ctx.person.id, ...(threads ? { threads } : {}) })
+    const known = new Set(db.people().map((p) => p.id))
+    const people = who ? [...new Set([ctx.person.id, ...who.filter((p) => known.has(p))])].map((p) => ({ id: p, since: 0 })) : undefined
+    const agents = new Set(agentsFor(ctx.person, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
+    db.createConversation({ id, kind: 'channel', name: clean, members: (agentIds ?? []).filter((a) => agents.has(a)), createdBy: ctx.person.id, ...(threads ? { threads } : {}), ...(typed ? { label: typed } : {}), ...(topic?.trim() ? { topic: topic.trim() } : {}), ...(people ? { people } : {}) })
     grantOwnChannel(db, ctx.person, id)
     emitConversations([id])
-    record(ctx, 'channel.created', id, { name: clean })
+    // A closed channel's name is its people's: the team's log says only that one was made.
+    record(ctx, 'channel.created', id, people ? { closed: true } : { name: clean })
     return id
   },
 
@@ -3506,12 +3630,16 @@ const api: Handlers = {
   // Access ends now: keys, open connections, the server's remembered sign-ins. Their agents and
   // routines go to the owner; their DMs and memories wait 30 days for a re-invite (the daily sweep).
   removePerson: ({ id }, ctx) => {
-    const { agents, routines: given } = people.remove(ctx.person, id)
+    const gone = db.formerPeople().find((p) => p.id === id)?.name ?? db.person(id)?.name ?? ''
+    const { agents, routines: given, channels } = people.remove(ctx.person, id)
     hub.closeFor(id)
     viewing.delete(id)
     toMain({ type: 'person-removed', id })
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    // A closed channel they looked after is its oldest person's now: said there, and told to them.
+    for (const c of channels) keepChannel(c.id, c.to, L(`${gone || 'Quem cuidava deste grupo'} saiu da empresa. Agora quem cuida dele é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${gone || 'Whoever looked after this group'} left the company. ${personNamed(c.to)}, who has been here the longest, looks after it now.`))
+    emitConversations()
     emitPeople()
     emit({ type: 'inbox' })
   },
@@ -3536,10 +3664,12 @@ const api: Handlers = {
   // the answer, so the app hears that it worked.
   leave: (_, ctx) => {
     const id = ctx.person.id
-    const { agents, routines: given, purged: gone } = people.leave(ctx.person)
+    const { agents, routines: given, channels, purged: gone } = people.leave(ctx.person)
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    for (const c of channels) keepChannel(c.id, c.to, L(`${ctx.person.name} saiu da empresa. Agora quem cuida deste grupo é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${ctx.person.name} left the company. ${personNamed(c.to)}, who has been here the longest, looks after this group now.`))
+    emitConversations()
     setTimeout(() => {
       hub.closeFor(id)
       viewing.delete(id)
