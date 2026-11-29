@@ -3623,6 +3623,7 @@ function SettingsSearchField({ value, onChange }: { value: string; onChange: (va
 export function SettingsPage(): ReactNode {
   const settings = useStore((s) => s.settings)
   const packaged = useStore((s) => s.packaged)
+  const platform = useStore((s) => s.platform)
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
   const work = onGateway(settings)
@@ -3739,6 +3740,17 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
+              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
+                <div className="key-row">
+                  <Icon name="eye" />
+                  <div className="grow">
+                    <strong>{L('Só na barra de menus', 'Menu bar only')}</strong>
+                    <p className="muted small">{L('Tira o Tucano do Dock. O tucano na barra de menus mostra e esconde a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. The toucan in the menu bar shows and hides the window; right-click it for your servers, Show in Dock and Quit.')}</p>
+                  </div>
+                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
+                </div>
+              )}
               {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
               {!admin && (
                 <div className="field">
