@@ -25,12 +25,12 @@ describe('the normalized first line', () => {
 })
 
 
-describe('the drawer’s one-line normalization', () => {
-  it('flattens headings, tables and fences into a plain first line', () => {
-    expect(normalizedDrawerLine('# Drawer heading\nsecond line')).toBe('Drawer heading')
-    expect(normalizedDrawerLine('| A | B |\n| --- | --- |\n| x | y |')).toBe('A B')
-    expect(normalizedDrawerLine('```\nfirst code line\nsecond code line\n```')).toBe('first code line')
-    expect(normalizedDrawerLine('~~~')).toBe('')
+describe('the drawer’s source-preserving first line', () => {
+  it('keeps the markers the composer source shows on its first line', () => {
+    expect(normalizedDrawerLine('# Drawer heading\nsecond line')).toBe('# Drawer heading')
+    expect(normalizedDrawerLine('| A | B |\n| --- | --- |\n| x | y |')).toBe('| A | B |')
+    expect(normalizedDrawerLine('```\nfirst code line\nsecond code line\n```')).toBe('```')
+    expect(normalizedDrawerLine('~~~')).toBe('~~~')
   })
 
   it('keeps inline emphasis for the drawer renderer', () => {
