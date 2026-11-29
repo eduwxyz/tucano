@@ -8,12 +8,13 @@ Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, N
 
 let state = 'connected'
 let enabled = true
+let availableItems = ['DB password', 'API key']
 const save = vi.fn(async (_input: unknown) => ({ hint: '••••89ab' }))
 const updateSettings = vi.fn()
 vi.mock('../src/renderer/src/store', () => ({
   useStore: (select: (s: unknown) => unknown) => select({ settings: { protonPass: enabled } }),
   updateSettings: (patch: unknown) => updateSettings(patch),
-  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', items: ['DB password'], hint: '••••89ab', state, updatedAt: 1 }),
+  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', availableItems, hint: '••••89ab', state, updatedAt: 1 }),
   saveProtonPass: (input: unknown) => save(input)
 }))
 vi.mock('../src/renderer/src/components/Pages', () => ({
@@ -36,7 +37,7 @@ const type = async (input: Element, value: string): Promise<void> => {
   await act(async () => { setter!.call(input, value); input.dispatchEvent(new window.Event('input', { bubbles: true })) })
 }
 
-beforeEach(() => { state = 'connected'; enabled = true; save.mockClear(); updateSettings.mockClear(); setLang('en') })
+beforeEach(() => { state = 'connected'; enabled = true; availableItems = ['DB password', 'API key']; save.mockClear(); updateSettings.mockClear(); setLang('en') })
 
 it('shows the switch, the masked token and the connection state in English', async () => {
   await render()
@@ -79,26 +80,59 @@ it('writes the Portuguese state text too', async () => {
   await act(async () => root.unmount())
 })
 
-it('removes the dead example field and names granted titles in English', async () => {
+it('shows the CLI item titles as read-only copy in English', async () => {
   setLang('en')
   await render()
   await act(async () => {})
   const page = text()
   expect(page).not.toContain('Example item')
-  expect(page).not.toContain('Each item granted in the Vault becomes a separate entry.')
-  expect(page).toContain('Items granted to the token')
-  expect(page).toContain('Use the exact titles you allowed in Proton Pass. Separate titles with commas. Anything outside this list is not read.')
-  expect([...document.querySelectorAll('label')].some((el) => (el.textContent ?? '').includes('Items granted to the token'))).toBe(true)
+  expect(page).toContain('Items in this vault')
+  expect(page).toContain('Listed by pass-cli. Cofre reads only the ones you grant to an agent.')
+  expect(page).toContain('DB password')
+  expect(page).toContain('API key')
+  expect(document.querySelector('input[placeholder="DB password, API key"]')).toBeNull()
   await act(async () => root.unmount())
 })
 
-it('writes the granted-title label and hint in Portuguese', async () => {
+it('writes the read-only item copy in Portuguese', async () => {
   setLang('pt')
   await render()
   await act(async () => {})
   const page = text()
   expect(page).not.toContain('Item de exemplo')
-  expect(page).toContain('Itens liberados para o token')
-  expect(page).toContain('Use os títulos exatos que você liberou no Proton Pass. Separe os títulos por vírgula. Fora dessa lista, nada é lido.')
+  expect(page).toContain('Itens disponíveis para o Cofre')
+  expect(page).toContain('Listados pelo pass-cli. O Cofre lê só os que você liberar para um agente.')
+  await act(async () => root.unmount())
+})
+
+it('shows an empty state when the CLI returned no titles', async () => {
+  availableItems = []
+  setLang('en')
+  await render()
+  await act(async () => {})
+  expect(text()).toContain('No items listed by pass-cli for this vault.')
+  await act(async () => root.unmount())
+})
+
+it('has no approved-items input or comma hint in English', async () => {
+  setLang('en')
+  await render()
+  await act(async () => {})
+  const page = text()
+  expect(page).not.toContain('Items granted to the token')
+  expect(page).not.toContain('Itens liberados para o token')
+  expect(page).not.toContain('Separate titles with commas')
+  expect(document.querySelector('input[placeholder="DB password, API key"]')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it('has no approved-items input or comma hint in Portuguese', async () => {
+  setLang('pt')
+  await render()
+  await act(async () => {})
+  const page = text()
+  expect(page).not.toContain('Itens liberados para o token')
+  expect(page).not.toContain('Separe os títulos por vírgula')
+  expect(document.querySelector('input[placeholder="DB password, API key"]')).toBeNull()
   await act(async () => root.unmount())
 })

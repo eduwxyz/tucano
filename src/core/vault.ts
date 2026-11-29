@@ -26,7 +26,7 @@ import type { Secrets } from './secrets'
 const exec = promisify(execFile)
 const secretKey = (id: string): string => `vault:${id}`
 const protonSecret = 'proton-pass:connection' // one connection, its token inside the encrypted secret store
-type ProtonRecord = { id: string; token: string; vault: string; field: string; items: string[]; agents: string[]; enabled: boolean; updatedAt: number }
+type ProtonRecord = { id: string; token: string; vault: string; field: string; agents: string[]; enabled: boolean; updatedAt: number }
 export const protonNotConnected = (): string => L('Proton Pass não conectado. Conecte de novo em Configurações › Agentes.', 'Proton Pass not connected. Connect it again in Settings › Agents.')
 const existsAbsolute = (command: string): boolean => command === 'pass-cli' || (command.includes('/') || command.includes('\\') ? existsSync(command) : true)
 const loginSecret = (id: string): string => `vault-login:${id}`
@@ -304,8 +304,8 @@ export class Vault {
     }
   }
 
-  private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
-    const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', field: 'password', items: [], agents: [], enabled: true, updatedAt: 0 }
+  private async view(record?: ProtonRecord, availableItems: string[] = []): Promise<ProtonPassConnection | undefined> {
+    const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', field: 'password', agents: [], enabled: true, updatedAt: 0 }
     const missing = !existsAbsolute(this.cli().command)
     const state: ProtonPassState = missing ? 'cli-missing' : !r.token || r.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
     return {
@@ -313,7 +313,7 @@ export class Vault {
       enabled: r.enabled !== false,
       vault: r.vault ?? 'Personal',
       field: r.field ?? 'password',
-      items: r.items ?? [],
+      availableItems,
       agents: r.agents ?? [],
       hint: keyHint(r.token),
       state,
@@ -332,7 +332,6 @@ export class Vault {
       token,
       vault: (input.vault ?? before?.vault ?? 'Personal').trim() || 'Personal',
       field: (input.field ?? before?.field ?? 'password').trim() || 'password',
-      items: [...new Set((input.items ?? before?.items ?? []).map((s) => s.trim()).filter(Boolean))],
       agents: input.agents ?? before?.agents ?? [],
       enabled: input.enabled ?? before?.enabled ?? true,
       updatedAt: this.now()
@@ -352,17 +351,38 @@ export class Vault {
     if (!record?.token) return this.view(record)
     if (!existsAbsolute(this.cli().command)) return this.view(record)
     try {
-      await this.protonCli(record, ['info'], 'Checking the Proton Pass connection', 'check')
+      return await this.view(record, await this.protonItems(record))
     } catch {
       return { ...(await this.view(record))!, state: 'expired' }
     }
-    return this.view(record)
+  }
+
+  // The list command gives titles only; it never asks for field values. Parse the documented `items`
+  // array and keep nothing else from its output.
+  private async protonItems(record: ProtonRecord): Promise<string[]> {
+    const out = await this.protonCli(record, ['item', 'list', '--vault-name', record.vault, '--output', 'json'], 'Listing Proton Pass items', 'check')
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(out)
+    } catch {
+      throw new Error(protonNotConnected())
+    }
+    const list = (parsed as { items?: unknown } | null)?.items
+    if (!Array.isArray(list)) throw new Error(protonNotConnected())
+    const titles = (list as unknown[])
+      .map((entry: unknown) => (entry && typeof entry === 'object' && 'title' in entry ? (entry as { title?: unknown }).title : undefined))
+      .filter((title): title is string => typeof title === 'string')
+      .map((title) => title.trim())
+      .filter(Boolean)
+    return [...new Set(titles)]
   }
 
   private async readProton(k: VaultKey, use: { agentId: string; reason?: string }): Promise<string> {
     const record = await this.protonRaw()
     const item = k.protonItem ?? k.name
-    if (!record?.token || record.enabled === false || this.deps.protonEnabled?.() === false || !record.items.includes(item) || (record.agents.length && !record.agents.includes(use.agentId))) throw new Error(protonNotConnected())
+    if (!record?.token || record.enabled === false || this.deps.protonEnabled?.() === false || (record.agents.length && !record.agents.includes(use.agentId))) throw new Error(protonNotConnected())
+    const available = await this.protonItems(record)
+    if (!available.includes(item)) throw new Error(protonNotConnected())
     return this.protonCli(record, ['item', 'view', '--vault-name', record.vault, '--item-title', item, '--field', record.field], use.reason ?? '', use.agentId)
   }
 

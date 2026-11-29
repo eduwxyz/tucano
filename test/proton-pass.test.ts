@@ -34,6 +34,13 @@ if (e.PROTON_PASS_FAKE_MODE === 'expired' || process.argv.includes('expired-item
   console.error('fake: token expired')
   process.exit(2)
 }
+if (process.argv[2] === 'item' && process.argv[3] === 'list') {
+  process.stdout.write(JSON.stringify({ items: [
+    { title: 'DB password', folder_id: 'f1' },
+    { title: 'API key', folder_id: 'f2' }
+  ], folders: [] }))
+  process.exit(0)
+}
 process.stdout.write('${SECRET}')
 `
 const agent = (id: string): Agent => ({ id, name: id, handle: id, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1000, used: 0, grants: {}, memory: 'auto', computer: true, archived: false })
@@ -65,7 +72,7 @@ function fixture(options: { expired?: boolean; missing?: boolean } = {}) {
 
 async function connectedFixture(options: { expired?: boolean; missing?: boolean } = {}) {
   const f = fixture(options)
-  await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password'], agents: ['lia'] })
+  await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', agents: ['lia'] })
   await f.vault.save(owner, { name: 'PROTON_DB', value: 'pass://placeholder', source: 'proton', protonItem: 'DB password', agents: ['lia'], approve: false })
   return f
 }
@@ -147,20 +154,19 @@ describe('the Proton Pass settings card', () => {
 describe('the Proton Pass connection shape', () => {
   it('leaves the dead single-item field out of saved connection metadata', async () => {
     const f = await connectedFixture()
-    const saved = await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password'], agents: ['lia'] })
+    const saved = await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', agents: ['lia'] })
     expect(saved).not.toHaveProperty('item')
-    expect(Object.keys(saved)).toEqual(expect.arrayContaining(['field', 'items']))
+    expect(Object.keys(saved)).toEqual(expect.arrayContaining(['field', 'availableItems']))
     const shown = await f.vault.proton()
     expect(shown).not.toHaveProperty('item')
-    expect(shown?.items).toEqual(['DB password'])
+    expect(shown?.availableItems).toEqual([])
     expect(shown?.field).toBe('password')
   })
 
   it('reads a title from protonItem and from a Vault key name', async () => {
     const f = await connectedFixture()
-    await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password', 'API_KEY'], agents: ['lia'] })
-    await f.vault.save(owner, { name: 'API_KEY', value: 'pass://placeholder', source: 'proton', agents: ['lia'], approve: false })
-    for (const [key, title] of [['PROTON_DB', 'DB password'], ['API_KEY', 'API_KEY']] as const) {
+    await f.vault.save(owner, { name: 'API_KEY', value: 'pass://placeholder', source: 'proton', protonItem: 'API key', agents: ['lia'], approve: false })
+    for (const [key, title] of [['PROTON_DB', 'DB password'], ['API_KEY', 'API key']] as const) {
       const picked = f.vault.pick('lia', [key], 'owner')
       if ('error' in picked) throw new Error(picked.error)
       await f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: `Read ${title}` })
@@ -170,13 +176,15 @@ describe('the Proton Pass connection shape', () => {
     }
   })
 
-  it('refuses a title outside the allowed items before starting the CLI', async () => {
+  it('refuses a title the CLI does not list before viewing it', async () => {
     const f = await connectedFixture()
     await f.vault.save(owner, { name: 'BLOCKED', value: 'pass://placeholder', source: 'proton', protonItem: 'Not granted', agents: ['lia'], approve: false })
     const picked = f.vault.pick('lia', ['BLOCKED'], 'owner')
     if ('error' in picked) throw new Error(picked.error)
     await expect(within(f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: 'read blocked item' }))).rejects.toThrow(/Proton Pass not connected/)
-    expect(existsSync(f.observed)).toBe(false)
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv.slice(0, 4)).toEqual(['item', 'list', '--vault-name', 'Personal'])
+    expect(seen.argv.includes('view')).toBe(false)
   })
 
   it('keeps the token and the read secret out of connection metadata and pages', async () => {
@@ -186,6 +194,7 @@ describe('the Proton Pass connection shape', () => {
     expect(shown).not.toContain(TOKEN)
     expect(shown).not.toContain(SECRET)
     expect(shown).not.toContain('"item"')
+    expect(shown).not.toContain('"items"')
     const picked = f.vault.pick('lia', ['PROTON_DB'], 'owner')
     if ('error' in picked) throw new Error(picked.error)
     await f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: 'read for proof' })
@@ -216,4 +225,42 @@ it('reopens a database rewound past the removed Proton column migration', () => 
   expect(afterColumns).toContain('proton_item')
   expect((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(version)
   after.close()
+})
+
+describe('CLI-provided Proton Pass items', () => {
+  it('asks the CLI for item titles on a connection check', async () => {
+    const f = await connectedFixture()
+    const connection = await f.vault.protonCheck()
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv).toEqual(['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
+    expect(connection?.availableItems).toEqual(['DB password', 'API key'])
+    expect(JSON.stringify(connection)).not.toContain('folder_id')
+    expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
+  })
+
+  it('reads a Vault key whose title is in the CLI list and refuses one that is gone', async () => {
+    const f = await connectedFixture()
+    await f.vault.save(owner, { name: 'API_KEY', value: 'pass://placeholder', source: 'proton', protonItem: 'API key', agents: ['lia'], approve: false })
+    const ok = f.vault.pick('lia', ['API_KEY'], 'owner')
+    if ('error' in ok) throw new Error(ok.error)
+    const env = await f.vault.open(ok.keys, { agentId: 'lia', via: 'bash', reason: 'read an available item' })
+    expect(env.API_KEY).toBe(SECRET)
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv).toEqual(expect.arrayContaining(['item', 'view', '--item-title', 'API key', '--field', 'password']))
+    expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
+    await f.vault.save(owner, { name: 'OLD', value: 'pass://placeholder', source: 'proton', protonItem: 'Old title', agents: ['lia'], approve: false })
+    const blocked = f.vault.pick('lia', ['OLD'], 'owner')
+    if ('error' in blocked) throw new Error(blocked.error)
+    await expect(within(f.vault.open(blocked.keys, { agentId: 'lia', via: 'bash', reason: 'read a missing item' }))).rejects.toThrow(/Proton Pass not connected/)
+  })
+
+  it('does not persist a saved item list and never asks the CLI for hidden fields', async () => {
+    const f = await connectedFixture()
+    const raw = f.db.secretKeys('').map((k) => f.db.getSecret(k)).join('')
+    expect(raw).not.toContain('"items"')
+    await f.vault.protonCheck()
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv).toEqual(['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
+    expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
+  })
 })
