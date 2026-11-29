@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **Signing OpenCode in to a provider on a server.** OpenCode 2 lists its free models with no sign-in at all, so Tucano took it as signed in: Settings › Models showed no **Sign in**, and a sign-in started anyway ended its terminal within seconds, before the provider could be picked or its key pasted. OpenCode (and Pi, Cline, Hermes, which sign in to providers too) now has **Add a provider**, and that sign-in ends when a new model shows up or the CLI finishes on its own. A model of a provider OpenCode has no sign-in for ("Model unavailable: opencode-go/…") now says so and offers the sign-in.
+
 ## [0.2.54] - 2026-11-28
 
 > **Em português:**

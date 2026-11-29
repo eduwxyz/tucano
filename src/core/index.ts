@@ -298,7 +298,8 @@ const loginTerminal = new LoginTerminal({
     engineCheck.setAccounts(Object.fromEntries(accountLogins))
     emit({ type: 'settings', settings: settings() })
     return accountLogins.get(account)?.loggedIn === true
-  }
+  },
+  models: (e, account) => (account ? undefined : listed[e])
 })
 
 // The same steps with the test engines: no network, no CLI; the harness is "signed in" at the end.
@@ -3560,8 +3561,10 @@ const api: Handlers = {
     // On a server, for a page or a phone that can show it: the sign-in in a terminal of the server's.
     const shown = screen && engines[engine].installed ? loginTerminal.start(engine) : undefined
     if (shown) return { opened: true, command: ENGINES[engine].login, screen: shown }
-    // The sign-in happens in a terminal: check again until it lands, wherever the person is.
-    watchEngine(engine, (s) => s.loggedIn)
+    // The sign-in happens in a terminal: check again until it lands, wherever the person is. A harness
+    // that already lists models is getting one more provider: it lands as a model that wasn't there.
+    const had = new Set(engines[engine].loggedIn ? (listed[engine] ?? []) : [])
+    watchEngine(engine, (s) => s.loggedIn && (!had.size || (listed[engine] ?? []).some((m) => !had.has(m))))
     return openLogin(engine, engine === 'codex' ? { HOME: codexHome, CODEX_HOME: join(codexHome, '.codex'), ...asdfEnv(engines.codex.path) } : engine === 'cline' ? clineLoginEnv(clineLogin) : {})
   },
 
