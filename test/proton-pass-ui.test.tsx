@@ -13,7 +13,7 @@ const updateSettings = vi.fn()
 vi.mock('../src/renderer/src/store', () => ({
   useStore: (select: (s: unknown) => unknown) => select({ settings: { protonPass: enabled } }),
   updateSettings: (patch: unknown) => updateSettings(patch),
-  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', item: 'DB password', items: ['DB password'], hint: '••••89ab', state, updatedAt: 1 }),
+  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', items: ['DB password'], hint: '••••89ab', state, updatedAt: 1 }),
   saveProtonPass: (input: unknown) => save(input)
 }))
 vi.mock('../src/renderer/src/components/Pages', () => ({
@@ -76,5 +76,29 @@ it('writes the Portuguese state text too', async () => {
   await render()
   await act(async () => {})
   expect(text()).toContain('Proton Pass não conectado')
+  await act(async () => root.unmount())
+})
+
+it('removes the dead example field and names granted titles in English', async () => {
+  setLang('en')
+  await render()
+  await act(async () => {})
+  const page = text()
+  expect(page).not.toContain('Example item')
+  expect(page).not.toContain('Each item granted in the Vault becomes a separate entry.')
+  expect(page).toContain('Items granted to the token')
+  expect(page).toContain('Use the exact titles you allowed in Proton Pass. Separate titles with commas. Anything outside this list is not read.')
+  expect([...document.querySelectorAll('label')].some((el) => (el.textContent ?? '').includes('Items granted to the token'))).toBe(true)
+  await act(async () => root.unmount())
+})
+
+it('writes the granted-title label and hint in Portuguese', async () => {
+  setLang('pt')
+  await render()
+  await act(async () => {})
+  const page = text()
+  expect(page).not.toContain('Item de exemplo')
+  expect(page).toContain('Itens liberados para o token')
+  expect(page).toContain('Use os títulos exatos que você liberou no Proton Pass. Separe os títulos por vírgula. Fora dessa lista, nada é lido.')
   await act(async () => root.unmount())
 })

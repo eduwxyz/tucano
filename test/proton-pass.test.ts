@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 setLang('en')
@@ -64,7 +65,7 @@ function fixture(options: { expired?: boolean; missing?: boolean } = {}) {
 
 async function connectedFixture(options: { expired?: boolean; missing?: boolean } = {}) {
   const f = fixture(options)
-  await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', item: 'DB password', items: ['DB password'], agents: ['lia'] })
+  await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password'], agents: ['lia'] })
   await f.vault.save(owner, { name: 'PROTON_DB', value: 'pass://placeholder', source: 'proton', protonItem: 'DB password', agents: ['lia'], approve: false })
   return f
 }
@@ -141,4 +142,78 @@ describe('the Proton Pass settings card', () => {
     expect(ids).toContain('agents-proton-pass')
     expect(ids.indexOf('agents-proton-pass')).toBeLessThan(ids.indexOf('agents-browser'))
   })
+})
+
+describe('the Proton Pass connection shape', () => {
+  it('leaves the dead single-item field out of saved connection metadata', async () => {
+    const f = await connectedFixture()
+    const saved = await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password'], agents: ['lia'] })
+    expect(saved).not.toHaveProperty('item')
+    expect(Object.keys(saved)).toEqual(expect.arrayContaining(['field', 'items']))
+    const shown = await f.vault.proton()
+    expect(shown).not.toHaveProperty('item')
+    expect(shown?.items).toEqual(['DB password'])
+    expect(shown?.field).toBe('password')
+  })
+
+  it('reads a title from protonItem and from a Vault key name', async () => {
+    const f = await connectedFixture()
+    await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', items: ['DB password', 'API_KEY'], agents: ['lia'] })
+    await f.vault.save(owner, { name: 'API_KEY', value: 'pass://placeholder', source: 'proton', agents: ['lia'], approve: false })
+    for (const [key, title] of [['PROTON_DB', 'DB password'], ['API_KEY', 'API_KEY']] as const) {
+      const picked = f.vault.pick('lia', [key], 'owner')
+      if ('error' in picked) throw new Error(picked.error)
+      await f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: `Read ${title}` })
+      const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+      expect(seen.argv).toEqual(expect.arrayContaining(['item', 'view', '--item-title', title, '--field', 'password']))
+      expect(seen.argv.join(' ')).not.toContain(TOKEN)
+    }
+  })
+
+  it('refuses a title outside the allowed items before starting the CLI', async () => {
+    const f = await connectedFixture()
+    await f.vault.save(owner, { name: 'BLOCKED', value: 'pass://placeholder', source: 'proton', protonItem: 'Not granted', agents: ['lia'], approve: false })
+    const picked = f.vault.pick('lia', ['BLOCKED'], 'owner')
+    if ('error' in picked) throw new Error(picked.error)
+    await expect(within(f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: 'read blocked item' }))).rejects.toThrow(/Proton Pass not connected/)
+    expect(existsSync(f.observed)).toBe(false)
+  })
+
+  it('keeps the token and the read secret out of connection metadata and pages', async () => {
+    const f = await connectedFixture()
+    const connection = await f.vault.proton()
+    const shown = JSON.stringify(connection)
+    expect(shown).not.toContain(TOKEN)
+    expect(shown).not.toContain(SECRET)
+    expect(shown).not.toContain('"item"')
+    const picked = f.vault.pick('lia', ['PROTON_DB'], 'owner')
+    if ('error' in picked) throw new Error(picked.error)
+    await f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: 'read for proof' })
+    const stored = JSON.stringify({ keys: f.db.vaultKeys(), uses: f.db.vaultUses(), secrets: f.db.secretKeys('').map((k) => f.db.getSecret(k)) })
+    expect(stored).not.toContain(SECRET)
+    expect(f.db.vaultKeys().every((k) => !JSON.stringify(k).includes(TOKEN))).toBe(true)
+  })
+})
+
+it('reopens a database rewound past the removed Proton column migration', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'tucano-proton-migration-')), 'test.db')
+  const fresh = new Db(file)
+  fresh.close()
+  const raw = new DatabaseSync(file)
+  const version = (raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+  const columns = (raw.prepare('PRAGMA table_info(vault_keys)').all() as { name: string }[]).map((c) => c.name)
+  expect(columns).toContain('source')
+  expect(columns).toContain('proton_item')
+  raw.exec(`PRAGMA user_version = ${version - 1}`)
+  raw.close()
+  expect(() => {
+    const reopened = new Db(file)
+    reopened.close()
+  }).not.toThrow()
+  const after = new DatabaseSync(file)
+  const afterColumns = (after.prepare('PRAGMA table_info(vault_keys)').all() as { name: string }[]).map((c) => c.name)
+  expect(afterColumns).toContain('source')
+  expect(afterColumns).toContain('proton_item')
+  expect((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(version)
+  after.close()
 })

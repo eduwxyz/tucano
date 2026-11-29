@@ -662,14 +662,11 @@ export const MIGRATIONS = [
     at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS tuca_leaves_by_person ON tuca_leaves (person);
-  `,
-  // Proton Pass entries in the Cofre: their value comes from the CLI on each read, not from the store.
-  `
-  ALTER TABLE vault_keys ADD COLUMN source TEXT;
-  ALTER TABLE vault_keys ADD COLUMN proton_item TEXT;
   `
 ]
 
+// Proton Pass columns come from COLUMNS alone. A migration here would run again on a database whose
+// user_version was rewound after the columns already existed, and fail on the duplicate column name.
 // Columns checked by name on every start, after MIGRATIONS ([table, column, type]): one a build of
 // another branch already added (approvals by rule did) is left as it is instead of failing the start.
 // How far each agent goes on its own: a rule per kind of action, its level, the outside-content guard

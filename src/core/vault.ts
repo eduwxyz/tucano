@@ -26,7 +26,7 @@ import type { Secrets } from './secrets'
 const exec = promisify(execFile)
 const secretKey = (id: string): string => `vault:${id}`
 const protonSecret = 'proton-pass:connection' // one connection, its token inside the encrypted secret store
-type ProtonRecord = { id: string; token: string; vault: string; item: string; field: string; items: string[]; agents: string[]; enabled: boolean; updatedAt: number }
+type ProtonRecord = { id: string; token: string; vault: string; field: string; items: string[]; agents: string[]; enabled: boolean; updatedAt: number }
 export const protonNotConnected = (): string => L('Proton Pass não conectado. Conecte de novo em Configurações › Agentes.', 'Proton Pass not connected. Connect it again in Settings › Agents.')
 const existsAbsolute = (command: string): boolean => command === 'pass-cli' || (command.includes('/') || command.includes('\\') ? existsSync(command) : true)
 const loginSecret = (id: string): string => `vault-login:${id}`
@@ -305,14 +305,13 @@ export class Vault {
   }
 
   private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
-    const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', item: '', field: 'password', items: [], agents: [], enabled: true, updatedAt: 0 }
+    const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', field: 'password', items: [], agents: [], enabled: true, updatedAt: 0 }
     const missing = !existsAbsolute(this.cli().command)
     const state: ProtonPassState = missing ? 'cli-missing' : !r.token || r.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
     return {
       id: r.id,
       enabled: r.enabled !== false,
       vault: r.vault ?? 'Personal',
-      item: r.item ?? '',
       field: r.field ?? 'password',
       items: r.items ?? [],
       agents: r.agents ?? [],
@@ -332,7 +331,6 @@ export class Vault {
       id: before?.id ?? randomUUID(),
       token,
       vault: (input.vault ?? before?.vault ?? 'Personal').trim() || 'Personal',
-      item: (input.item ?? before?.item ?? '').trim(),
       field: (input.field ?? before?.field ?? 'password').trim() || 'password',
       items: [...new Set((input.items ?? before?.items ?? []).map((s) => s.trim()).filter(Boolean))],
       agents: input.agents ?? before?.agents ?? [],

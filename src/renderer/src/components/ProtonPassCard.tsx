@@ -20,7 +20,6 @@ export function ProtonPassCard(): ReactNode {
   const [connection, setConnection] = useState<Awaited<ReturnType<typeof protonPass>>>()
   const [token, setToken] = useState('')
   const [vault, setVault] = useState('')
-  const [item, setItem] = useState('')
   const [items, setItems] = useState('')
   const [error, setError] = useState('')
   const tokenRef = useRef<HTMLInputElement>(null)
@@ -37,7 +36,6 @@ export function ProtonPassCard(): ReactNode {
       const saved = await saveProtonPass({
         ...(typed ? { token: typed } : {}),
         ...(vault.trim() ? { vault: vault.trim() } : {}),
-        ...(item.trim() ? { item: item.trim() } : {}),
         ...(items.trim() ? { items: items.split(',').map((s) => s.trim()).filter(Boolean) } : {})
       })
       setConnection(saved)
@@ -90,11 +88,8 @@ export function ProtonPassCard(): ReactNode {
         <Field label={L('Cofre do Proton Pass', 'Proton Pass vault')}>
           <input value={vault} onChange={(e) => setVault(e.target.value)} placeholder="Personal" aria-label={L('Cofre do Proton Pass', 'Proton Pass vault')} />
         </Field>
-        <Field label={L('Item de exemplo', 'Example item')} hint={L('Cada item liberado no Cofre vira uma entrada separada.', 'Each item granted in the Vault becomes a separate entry.')}>
-          <input value={item} onChange={(e) => setItem(e.target.value)} placeholder={L('Título do item', 'Item title')} aria-label={L('Item de exemplo do Proton Pass', 'Example Proton Pass item')} />
-        </Field>
-        <Field label={L('Itens permitidos pelo token', 'Items allowed by the token')} hint={L('Separados por vírgula; o que não estiver aqui não é lido.', 'Comma separated; anything outside this list is not read.')}>
-          <input value={items} onChange={(e) => setItems(e.target.value)} placeholder="DB password, API key" aria-label={L('Itens permitidos pelo token', 'Items allowed by the token')} />
+        <Field label={L('Itens liberados para o token', 'Items granted to the token')} hint={L('Use os títulos exatos que você liberou no Proton Pass. Separe os títulos por vírgula. Fora dessa lista, nada é lido.', 'Use the exact titles you allowed in Proton Pass. Separate titles with commas. Anything outside this list is not read.')}>
+          <input value={items} onChange={(e) => setItems(e.target.value)} placeholder="DB password, API key" aria-label={L('Itens liberados para o token', 'Items granted to the token')} />
         </Field>
         {error && <p className="field__error" role="status">{error}</p>}
         <div className="row row--end">
