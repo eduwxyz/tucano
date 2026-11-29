@@ -270,6 +270,13 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
         ) : st.installed ? (
           <span className="tag tag--warn">{L('falta entrar', 'not signed in')}</span>
         ) : null}
+        {/* A harness that signs in to providers lists models already (OpenCode 2 its free ones, with no
+            sign-in), so Entrar never shows: this adds one more, OpenCode Go or a key of the person's. */}
+        {st.installed && st.route === 'providers' && !st.soon && (
+          <button className="btn btn--sm" title={L(`Abre um terminal com: ${ENGINES[engine].login}`, `Opens a terminal with: ${ENGINES[engine].login}`)} onClick={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))}>
+            {L('Adicionar provedor', 'Add a provider')}
+          </button>
+        )}
         {picked && ready && (
           <button className="btn btn--sm" onClick={() => setTesting(!testing)}>
             {L('Testar', 'Test')}
@@ -294,7 +301,7 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
           </button>
         )}
       </div>
-      {manual && !st.loggedIn && (
+      {manual && (!st.loggedIn || st.route === 'providers') && (
         <div className="harness__body">
           <span className="hint">{L('Não deu pra abrir um terminal daqui. Pra entrar, cole isto no seu terminal:', "A terminal couldn't be opened from here. To sign in, paste this in your terminal:")}</span>
           <code className="harness__cmd">{manual}</code>
