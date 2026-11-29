@@ -1469,6 +1469,7 @@ export function GuestWelcome(): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const me = people.find((p) => p.id === you)
   const owner = people.find((p) => p.role === 'owner')
+  const leve = settings.viewMode === 'leve'
   const by = settings.onboarding?.guest?.by ?? owner?.name ?? ''
   const team = settings.workspaceLabel?.trim() || (owner ? L(`O time de ${owner.name}`, `${owner.name}’s team`) : L('O time', 'The team'))
   const others = people.filter((p) => p.id !== you)
@@ -1560,9 +1561,20 @@ export function GuestWelcome(): ReactNode {
               </div>
               <div className="intro-deal">
                 <b>{L('O combinado', 'The deal')}</b>
-                <span>{owner && owner.id !== you ? L(`O que você fala direto com um agente só você lê. Nem ${owner.name}.`, `What you say directly to an agent only you read. Not even ${owner.name}.`) : L('O que você fala direto com um agente só você lê.', 'What you say directly to an agent only you read.')}</span>
-                <span>{L('Nos canais, o time todo vê.', 'In channels, the whole team sees.')}</span>
-                <span>{L('Os agentes pedem o ok de quem decide antes do que o time combinou.', 'Agents ask whoever decides before what the team agreed on.')}</span>
+                {/* In Leve (the one who invited them uses it), the same deal in Leve's words: colleagues and groups. */}
+                {leve ? (
+                  <>
+                    <span>{owner && owner.id !== you ? L(`O que você pede direto a um colega ou ao Tuca só você lê. Nem ${owner.name}.`, `What you ask a colleague or Tuca directly only you read. Not even ${owner.name}.`) : L('O que você pede direto a um colega ou ao Tuca só você lê.', 'What you ask a colleague or Tuca directly only you read.')}</span>
+                    <span>{L('Num grupo, quem participa lê.', 'In a group, whoever is in it reads it.')}</span>
+                    <span>{L('Os colegas pedem o ok de quem cuida antes do que o time combinou.', 'Colleagues ask whoever looks after them before what the team agreed on.')}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{owner && owner.id !== you ? L(`O que você fala direto com um agente só você lê. Nem ${owner.name}.`, `What you say directly to an agent only you read. Not even ${owner.name}.`) : L('O que você fala direto com um agente só você lê.', 'What you say directly to an agent only you read.')}</span>
+                    <span>{L('Nos canais, o time todo vê.', 'In channels, the whole team sees.')}</span>
+                    <span>{L('Os agentes pedem o ok de quem decide antes do que o time combinou.', 'Agents ask whoever decides before what the team agreed on.')}</span>
+                  </>
+                )}
               </div>
               {error && (
                 <p className="intro-note intro-note--bad" role="alert">
