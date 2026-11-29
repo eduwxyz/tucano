@@ -404,7 +404,7 @@ describe('accounts in a reply', () => {
     expect(seen.tools[0]).toContain('time__whoami')
     const prompt = promptOf(seen.turns[0]!)
     expect(prompt).toMatch(/Contas/)
-    expect(prompt).toMatch(/Serviços ligados/)
+    expect(prompt).toMatch(/pedir_conta/) // a card in the conversation, not a trip to another screen
     expect(prompt).toMatch(/senha/) // never ask for a password
     expect(server.calls).toEqual([])
   })

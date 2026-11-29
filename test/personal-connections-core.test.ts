@@ -202,4 +202,38 @@ describe('B. with people', () => {
     expect(stored().accounts.some((a) => a.person === dani.id)).toBe(false)
     expect(stored().secrets.some((k) => k.includes(`:person:${dani.id}:`))).toBe(false)
   })
+
+  it('a connect request’s card is answered by its own person connecting: no one else names it, and a yes by hand connects nothing', async () => {
+    // As pedir_conta leaves them (test/personal-connections-flow.test.ts): Carla's, each waiting on her account.
+    const raw = new DatabaseSync(join(core.dataDir, 'tucano.db'))
+    const add = raw.prepare("INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, state, created_at, expires_at, requested_by, account) VALUES (?, 'h', 'gone', 'gone', 'gone', ?, 'Contas', 'ligar_conta', '{}', 'pending', ?, ?, ?, ?)")
+    add.run('req-token', shared, Date.now(), Date.now() + 3_600_000, carlaId, carlaId)
+    add.run('req-sign-in', signIn, Date.now(), Date.now() + 3_600_000, carlaId, carlaId)
+    raw.close()
+    const state = (id: string): string => {
+      const db = new DatabaseSync(join(core.dataDir, 'tucano.db'), { readOnly: true })
+      try {
+        return (db.prepare('SELECT state FROM approvals WHERE id = ?').get(id) as { state: string }).state
+      } finally {
+        db.close()
+      }
+    }
+    // Someone else's request, or one for another connector: refused before anything is connected.
+    expect(await err(ana.call('setMyConnectorToken', { id: shared, token: 'at-ana', approval: 'req-token' }))).not.toBe('ok')
+    expect(stored().accounts).not.toContainEqual({ connector: shared, person: anaId })
+    expect(await err(carla.call('setMyConnectorToken', { id: shared, token: 'at-carla', approval: 'req-sign-in' }))).not.toBe('ok')
+    expect(await err(carla.call('connectMyAccount', { id: signIn, approval: 'req-token' }))).not.toBe('ok')
+    expect(stored().accounts.some((a) => a.person === carlaId)).toBe(false)
+    expect(await err(carla.call('decideApproval', { id: 'req-token', decision: 'approved' }))).not.toBe('ok')
+    expect(state('req-token')).toBe('pending')
+    // Her token, pasted in the card.
+    await carla.call('setMyConnectorToken', { id: shared, token: 'at-carla', approval: 'req-token' })
+    await expect.poll(() => state('req-token')).toBe('approved')
+    expect(state('req-sign-in')).toBe('pending')
+    // A sign-in: the card starts it, and the request is settled when she finishes it.
+    const { url } = await carla.call<{ url?: string }>('connectMyAccount', { id: signIn, approval: 'req-sign-in' })
+    expect(state('req-sign-in')).toBe('pending')
+    expect(await carla.call('finishConnectorAuth', { url: `http://127.0.0.1:1/oauth/callback?code=carla&state=${new URL(url!).searchParams.get('state')!}` })).toBe(true)
+    await expect.poll(() => state('req-sign-in')).toBe('approved')
+  })
 })

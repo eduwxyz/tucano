@@ -16,7 +16,7 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -2109,6 +2109,14 @@ const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
 // Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
 // Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
 const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
+// The card of pedir_conta a person connects their account from names its request: theirs, still waiting, and for
+// that connector. Anything else is refused before an account is connected in its name.
+function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
+  if (!approval) return
+  const a = db.approval(approval)
+  if (!a || a.tool !== LIGAR_CONTA || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+}
+
 const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void => {
   const all = ctx?.via ? { ...detail, via: ctx.via } : detail
   void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
@@ -3075,11 +3083,20 @@ const api: Handlers = {
     if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
   },
   // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
-  connectMyAccount: async ({ id }, ctx) => {
+  // `approval`: the card of pedir_conta it was clicked on, which has to be the caller's own, still waiting, for
+  // this connector. Named or not, every request of theirs waiting on that account is settled when it connects
+  // (runner.accountConnected, told by the connector manager); the call here covers one that was connected already.
+  connectMyAccount: async ({ id, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
     const url = await connectors.connectAccount(id, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
     return serverMode && url ? { url } : {}
   },
-  setMyConnectorToken: ({ id, token }, ctx) => connectors.setToken(id, token, ctx.person.id),
+  setMyConnectorToken: async ({ id, token, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    await connectors.setToken(id, token, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+  },
   disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
@@ -3151,6 +3168,8 @@ const api: Handlers = {
       throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
     }
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('Cole a chave no card, ou libere uma do Cofre.', 'Paste the key in the card, or give one from the Vault.'))
+    // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
+    if (a.tool === LIGAR_CONTA && decision === 'approved') throw new UserError(L('Ligue a sua conta no card.', 'Connect your account in the card.'))
     bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
   },
 

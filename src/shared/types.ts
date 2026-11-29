@@ -304,6 +304,8 @@ export interface DelegationRef {
   rootId: string
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
+  private?: true // the agent going on by itself in its DM with `person` (seguir_na_dm): whoever can't open that DM sees only that
+  person?: string
 }
 
 // A to-do on the board (Quadro): written before it starts, by one person, for an agent. Starting it posts it
@@ -349,6 +351,9 @@ export interface Delegation {
   told?: boolean // whoever asked has heard how it ended
   lateTold?: boolean // whoever asked has heard it's past its deadline
   approval?: string // the approval its work last stopped on, shown with the request where it was asked from
+  // The agent going on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+  // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
+  private?: true
   createdAt: number
   endedAt?: number
 }
@@ -1021,6 +1026,16 @@ export type ApprovalResult = 'done' | 'error' | 'not_run'
 
 // The approval an agent asks with pedir_acesso: a grant, not a tool call.
 export const ACCESS_REQUEST = 'pedir_acesso'
+
+// An agent asking a person to connect their own account on a connector that is each person's (pedir_conta):
+// an approval on that connector whose tool is LIGAR_CONTA and whose `account` is that person. No one says yes
+// to it: it is settled when their account there connects, or refused ("not now") by them.
+export const PEDIR_CONTA = 'pedir_conta'
+export const LIGAR_CONTA = 'ligar_conta'
+
+// The tool an agent carries on with in its DM with whoever asked, from a conversation other people read, when
+// what was asked needs that person's own account. It leaves a private request (Delegation.private).
+export const SEGUIR_NA_DM = 'seguir_na_dm'
 
 // A result an agent hands over as a card (entregar_resultado, src/core/result-card.ts): what was settled,
 // in a few lines a person reads at a glance, and what they might want next. A click on one of those

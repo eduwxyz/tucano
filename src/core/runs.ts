@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { ACCESS_REQUEST, LIGAR_CONTA, PEDIR_CONTA, SEGUIR_NA_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
 import { BUSCAR_THREADS, clock, HISTORY_LIMIT, LER_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
 import { BUSCAR_MEMORIAS, contextWindow, LEMBRAR, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -54,7 +54,7 @@ import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from '
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
-import { askMessage, askTask, byCode, wantsDm, inPlace, placeOf, CANCELAR_PEDIDO, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, PEDIR, RESPONDER_PEDIDO, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
+import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCELAR_PEDIDO, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, PEDIR, RESPONDER_PEDIDO, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
 import type { Delegation, DelegationRef } from '../shared/types'
 import type { Requester } from '../shared/doc-access'
@@ -62,7 +62,7 @@ import { canContinue, WORKLESS_LABELS } from '../shared/run-progress'
 import { countAsk, jobTurn, MAX_CHIMES, newJob, resumeJob, stopNote, withoutGoal, type Job } from './jobs'
 import { passes } from '../shared/errors'
 
-const refOf = (d: Delegation): DelegationRef => ({ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}) })
+const refOf = (d: Delegation): DelegationRef => ({ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}), ...(d.private ? { private: true as const, person: d.requestedBy } : {}) })
 // The thread a request is worked in: its own, or the one it was asked inside.
 const workThread = (d: Pick<Delegation, 'rootId' | 'threadId'>): string => d.threadId ?? d.rootId
 
@@ -355,7 +355,13 @@ export interface Connectors {
   call(id: string, name: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; person?: string }): Promise<CallToolResult>
   // A person's own account on such a connector: how its connection is, or nothing when they connected none.
   accountStatus?(id: string, personId: string): { status: Connector['status']; error?: string } | undefined
+  // Told each time a person's own account connects: what waited on it (pedir_conta) goes on then.
+  onAccount?(listener: (connectorId: string, personId: string) => void): void
 }
+
+// A connection whose tools an agent may count on. Dropped for a moment, they stay: the next call connects again.
+// An error that needs the person (a refused token, a sign-in to finish) takes them away.
+const connectionUp = (status: Connector['status']): boolean => status === 'connected' || status === 'disconnected' || status === 'connecting'
 
 // `account`: the person whose own account the tool runs on, when the connector is each person's.
 type Exposed = { connector: Connector; tool: ConnectorTool & { inputSchema: Record<string, unknown> }; account?: string }
@@ -554,6 +560,7 @@ export class Runner {
     })
     // Left by an earlier run of the app, under the usual login and each account's.
     this.cleanTranscripts()
+    deps.connectors?.onAccount?.((connectorId, personId) => void this.accountConnected(connectorId, personId).catch((e) => console.error('[runner] accountConnected', e)))
     setInterval(() => this.sessions.sweep(), 10 * 60_000).unref()
   }
 
@@ -1861,7 +1868,9 @@ export class Runner {
     // The tree no longer fences anyone in: any agent may ask any other (anyoneOf), nearest first.
     const team = this.deps.gateway ? agentsFor(requester, anyoneOf(db.agents(), agent.id)) : [] // a restricted person's agent hands work only to what they see
     const handed = this.handedIn(msg)
-    const boss = handed ? db.agent(handed.from) : undefined
+    // Not on work it handed itself, in its DM with whoever asked (seguir_na_dm): there the person reads the
+    // reply, and what it asks is asked of them.
+    const boss = handed && !handed.private ? db.agent(handed.from) : undefined
     const delegated: DelegationRef[] = [] // each request this reply made or went on with, once: what the person sees under it
     let asks = 0 // how many times it asked in this reply, follow-ups too: what the cap counts
     const followed = new Set<string>() // requests it went on with in this reply: one follow-up each, the rest is noise
@@ -1981,7 +1990,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, PEDIR_CONTA, SEGUIR_NA_DM, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -1998,12 +2007,11 @@ export class Runner {
       const n = nodeOf(c.url)
       return !!n && (n.owner ?? db.ownerId()) !== computerFor
     }
-    // Dropped for a moment, its tools stay: the next call connects again. An error that needs the person
-    // (a refused token, a sign-in to finish) takes them away.
-    const up = (status: Connector['status']): boolean => status === 'connected' || status === 'disconnected' || status === 'connecting'
+    const up = connectionUp
     // The connectors that are each person's and give this reply nothing, for the prompt: `mine`, the person hasn't
     // connected their account (or it needs them again); `others`, the conversation isn't theirs alone.
     const ownAccounts: { mine: string[]; others: string[] } = { mine: [], others: [] }
+    const unlinked: Connector[] = [] // `mine`, as connectors: what pedir_conta may ask the person to connect
     for (const c of this.deps.connectors?.list() ?? []) {
       if (notYours(c)) continue
       let account: string | undefined
@@ -2013,6 +2021,7 @@ export class Runner {
         const theirs = accountOf ? this.deps.connectors?.accountStatus?.(c.id, accountOf) : undefined
         if (!theirs || !up(theirs.status)) {
           ;(accountOf ? ownAccounts.mine : ownAccounts.others).push(c.name)
+          if (accountOf) unlinked.push(c)
           continue
         }
         account = accountOf
@@ -2066,6 +2075,46 @@ export class Runner {
             }
           }
         : undefined
+    // pedir_conta: the person this reply is for hasn't connected their own account on a connector this agent is
+    // granted (their DM). It asks in a card of the chat, where they connect it; nothing is said yes to: the
+    // request is settled when the account connects (accountConnected), and the work goes on then.
+    const accountTool: ToolDef | undefined =
+      this.deps.gateway && accountOf && unlinked.length
+        ? {
+            name: PEDIR_CONTA,
+            description: L(
+              `Pede a ${settings.workspaceName} pra ligar a própria conta num serviço que é de cada pessoa e que ${settings.workspaceName} ainda não ligou (ou onde precisa entrar de novo), quando a tarefa precisa dele. Vira um card nesta conversa: ${settings.workspaceName} liga a conta ali, pelo app, sem nada passar por você. Nunca peça senha, código ou token na conversa. Assim que a conta ligar, você continua sozinho numa nova mensagem, com as ferramentas dela.`,
+              `Asks ${settings.workspaceName} to connect their own account on a service that is each person's and that ${settings.workspaceName} hasn't connected yet (or has to sign in to again), when the task needs it. It becomes a card in this conversation: ${settings.workspaceName} connects the account there, in the app, with nothing going through you. Never ask for a password, a code or a token in the conversation. As soon as the account connects, you go on by yourself in a new message, with its tools.`
+            ),
+            inputSchema: {
+              type: 'object',
+              properties: {
+                conector: { type: 'string', enum: unlinked.map((c) => c.name) },
+                motivo: { type: 'string', description: L('Pra que, em uma frase.', 'What for, in one sentence.') }
+              },
+              required: ['conector', 'motivo']
+            }
+          }
+        : undefined
+    // seguir_na_dm: what was asked where other people read needs the own account of whoever asked. The agent
+    // carries on in its DM with them, as a request it hands itself, and only a fixed line comes back (settlePrivate).
+    // Only for someone named (a routine of the team's is no one's) who sees this agent; never from work that is
+    // already such a hand-off, so it can't go round; and not the Tuca, who talks only in each person's own conversations.
+    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && ownAccounts.others.length > 0 && computerFor === requester.id && agentsFor(requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
+    const followTool: ToolDef | undefined = follows
+      ? {
+          name: SEGUIR_NA_DM,
+          description: L(
+            `Continua o que ${settings.workspaceName} pediu na sua conversa direta com ${settings.workspaceName}, quando o pedido precisa de um serviço que é de cada pessoa (${ownAccounts.others.join(', ')}): aqui outras pessoas leem, então a conta de ${settings.workspaceName} não é usada. Lá você trabalha com a conta de ${settings.workspaceName}, pergunta e pede aprovação só a ${settings.workspaceName}, e entrega o resultado lá. Aqui fica só uma linha dizendo que terminou: nada do que você ler lá volta pra cá. Depois de chamar, encerre com uma frase curta dizendo que segue com ${settings.workspaceName} na conversa direta de vocês.`,
+            `Carries on with what ${settings.workspaceName} asked in your direct conversation with ${settings.workspaceName}, when the request needs a service that is each person's (${ownAccounts.others.join(', ')}): other people read this conversation, so ${settings.workspaceName}'s account isn't used here. There you work on ${settings.workspaceName}'s account, ask and get approval from ${settings.workspaceName} alone, and deliver the result there. Only a line saying it is done stays here: nothing you read there comes back here. After calling it, end with one short sentence saying you go on with ${settings.workspaceName} in your direct conversation.`
+          ),
+          inputSchema: {
+            type: 'object',
+            properties: { pedido: { type: 'string', maxLength: 6_000, description: L('O que fazer, inteiro: é com isto que você começa lá.', 'What to do, whole: it is what you start with there.') } },
+            required: ['pedido']
+          }
+        }
+      : undefined
     // bash and start_service, told which keys of the Cofre this agent may use here (src/core/vault.ts):
     // their names, never their values. Without any, the tools stay as they were.
     const usableKeys = computers && this.deps.vault ? this.deps.vault.usable(agent.id, requester.id) : []
@@ -2142,6 +2191,8 @@ ${note}`,
       ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, ENTREGAR_RESULTADO]),
       ...(accessTool ? [accessTool] : []),
       ...(keyTool ? [keyTool] : []),
+      ...(accountTool ? [accountTool] : []),
+      ...(followTool ? [followTool] : []),
       ...(canRemember ? [LEMBRAR] : []),
       ...(canSearch ? [BUSCAR_MEMORIAS] : []),
       ...(canSeekThreads ? [BUSCAR_THREADS, LER_THREAD] : []),
@@ -2364,6 +2415,40 @@ ${note}`,
             L(
               `Pedido [${codeOf(d)}] entregue a ${to.name} ${inPlace(channel)}${before ? ', na mesma thread' : ''}: ele já começou. A resposta volta pra você e você é chamado. Não espere nem confira. Se há outra parte pra outro agente, peça agora; senão, encerre sua resposta agora com uma frase curta dizendo a quem pediu, sem chamar mais nenhuma ferramenta: não confirme nem repita o pedido, e não pergunte nada só pra encerrar. ${settings.workspaceName} vê embaixo da mensagem a quem você pediu e como está (a sua frase fica recolhida), e você fala quando o trabalho voltar.`,
               `Request [${codeOf(d)}] delivered to ${to.name} ${inPlace(channel)}${before ? ', in the same thread' : ''}: they have started. The answer comes back to you and you are called. Do not wait or check. If another part goes to another agent, ask now; otherwise end your reply now with one short sentence saying whom you asked, calling no other tool: do not confirm or repeat the request, and do not ask anything just to end. ${settings.workspaceName} sees under the message whom you asked and how it stands (your sentence stays folded away), and you speak when the work comes back.`
+            )
+          )
+        }
+
+        if (name === SEGUIR_NA_DM && followTool) {
+          const ask = parseAsk(args)
+          if ('error' in ask) return textResult(ask.error, true)
+          const me = settings.workspaceName
+          // As they are now: someone who stopped seeing this agent meanwhile has no conversation with it to go on in.
+          const person = db.person(requester.id)
+          if (!person || !agentsFor(person, db.agents()).some((a) => a.id === agent.id)) return textResult(L(`${me} não alcança você no Tucano: não há conversa direta de vocês onde seguir. Diga isso em uma frase e encerre.`, `${me} doesn't reach you in this Tucano: there is no direct conversation of yours to go on in. Say so in one sentence and end.`), true)
+          if (this.paused) return textResult(L('Os agentes estão pausados: nada começa agora.', 'The agents are paused: nothing starts now.'), true)
+          if (job.state === 'stopped') return textResult(L('Este trabalho parou nos freios (nada andava): nada começa até alguém clicar em Continuar. Encerre dizendo onde parou.', 'This work stopped on its brakes (nothing was moving): nothing starts until someone clicks Continue. End saying where it stopped.'), true)
+          // One at a time from the same place, for the same person: a second would be the same work twice.
+          const origin = this.originThread(msg)
+          if (db.delegationsFrom(agent.id, conv.id, origin).some((d) => d.private && d.state === 'open' && d.requestedBy === requester.id))
+            return textResult(L(`Você já está seguindo com isso na sua conversa direta com ${me}. Não chame de novo: encerre agora com uma frase curta.`, `You are already going on with this in your direct conversation with ${me}. Do not call it again: end now with one short sentence.`), true)
+          if (myOpen().length >= MAX_OPEN_DELEGATIONS) return textResult(L(`Você já tem ${MAX_OPEN_DELEGATIONS} pedidos em aberto, o máximo. Espere algum voltar, ou cancele um com cancelar_pedido.`, `You already have ${MAX_OPEN_DELEGATIONS} open requests, the most allowed. Wait for one to come back, or cancel one with cancelar_pedido.`), true)
+          const d = this.delegate(agent, agent, this.dmWith(agent.id, requester.id), { text: ask.text }, msg, requester, me, true)
+          delegated.push(refOf(d))
+          msg.run = { ...msg.run!, delegations: [...delegated] }
+          if (countAsk(job, agent.id, ask.text) === 1) handedOn++
+          this.saveJob(job)
+          // As with any request: the reply moves under what the person asked, where the line of this one shows.
+          if (!msg.threadId && origin) {
+            db.moveToThread(msg.id, origin)
+            msg.threadId = origin
+            save({ threadId: origin })
+          }
+          addSteps({ id: randomUUID(), label: L(`Seguiu na conversa com ${me}`, `Went on in the conversation with ${me}`), detail: snip(ask.text, 120), status: 'done' })
+          return textResult(
+            L(
+              `Combinado: isso continua na sua conversa direta com ${me}, onde a conta de ${me} vale, e lá você já começou. Encerre sua resposta aqui agora com uma frase curta dizendo que segue com ${me} na conversa direta de vocês, sem chamar mais nenhuma ferramenta. Nada do que você achar lá volta pra cá: quando terminar, o app deixa aqui só uma linha dizendo que está pronto.`,
+              `Settled: this goes on in your direct conversation with ${me}, where ${me}'s account is used, and you have started there. End your reply here now with one short sentence saying you go on with ${me} in your direct conversation, calling no other tool. Nothing you find there comes back here: when you finish, the app leaves only a line here saying it is done.`
             )
           )
         }
@@ -3172,6 +3257,49 @@ ${note}`,
           )
         }
 
+        if (name === PEDIR_CONTA && accountTool && accountOf) {
+          const me = settings.workspaceName
+          const c = unlinked.find((x) => x.name === args['conector'])
+          if (!c) return textResult(L('Esse conector não está entre os que falta ligar. Use um da lista.', "That connector isn't among the ones left to connect. Use one from the list."), true)
+          // Connected since this reply started: its tools only come with a new reply.
+          if (this.accountLinked(c.id, accountOf)) return textResult(L(`${me} já ligou a conta do ${c.name}, depois de esta resposta começar: as ferramentas dela só vêm numa resposta nova. Diga em uma frase que a conta está ligada e que é só ${me} responder aqui pra você seguir, e encerre.`, `${me} has connected their ${c.name} account, after this reply started: its tools only come with a new reply. Say in one sentence that the account is connected and that ${me} just has to answer here for you to go on, and end.`))
+          // One card per person and connector: asked again while it waits, it is the same request.
+          if (db.approvals().some((a) => a.state === 'pending' && a.tool === LIGAR_CONTA && a.connectorId === c.id && a.account === accountOf && a.agentId === agent.id))
+            return textResult(L(`Você já pediu isso: o card pra ${me} ligar a conta do ${c.name} está nesta conversa, esperando. Não peça de novo nem explique como ligar: diga em uma frase que é só ligar a conta no card, e encerre. Você continua sozinho quando a conta ligar.`, `You already asked for this: the card for ${me} to connect their ${c.name} account is in this conversation, waiting. Do not ask again or explain how to connect: say in one sentence that connecting the account in the card is all it takes, and end. You go on by yourself when the account connects.`))
+          if (questions || approval) return textResult(L('Já existe um pedido esperando decisão nesta mensagem. Encerre agora.', 'There is already a request waiting for a decision in this message. End now.'), true)
+          approval = {
+            id: randomUUID(),
+            hash: approvalHash(c.id, LIGAR_CONTA, { person: accountOf }),
+            agentId: agent.id,
+            conversationId: conv.id,
+            messageId: msg.id,
+            connectorId: c.id,
+            connectorName: c.name,
+            tool: LIGAR_CONTA,
+            args: {},
+            why: typeof args['motivo'] === 'string' ? args['motivo'].trim() : '',
+            highRisk: false,
+            state: 'pending',
+            createdAt: Date.now(),
+            expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
+            requestedBy: requester.id,
+            ...(behalf ? { behalf } : {}),
+            // Theirs alone to see and to answer, as a call on their account is.
+            account: accountOf
+          }
+          db.createApproval(approval)
+          emit({ type: 'approval', approval })
+          msg.run = { ...msg.run!, approvalId: approval.id }
+          addSteps({ id: randomUUID(), label: L('Pediu pra ligar a conta', 'Asked to connect the account'), detail: c.name, status: 'done' })
+          notifyApproval(L(`${agent.name} pede pra você ligar a sua conta do ${c.name}`, `${agent.name} asks you to connect your ${c.name} account`), approval.why || L('Ligue no card da conversa.', 'Connect it in the card in the conversation.'), accountOf)
+          return textResult(
+            L(
+              `Pedido enviado: um card nesta conversa, onde ${me} liga a própria conta do ${c.name}. Encerre sua resposta agora dizendo em uma frase o que pediu e por quê, sem pedir senha nem explicar o passo a passo. Assim que a conta ligar, você continua sozinho numa nova mensagem.`,
+              `Request sent: a card in this conversation, where ${me} connects their own ${c.name} account. End your reply now saying in one sentence what you asked for and why, without asking for a password or explaining the steps. As soon as the account connects, you go on by yourself in a new message.`
+            )
+          )
+        }
+
         if (name === ACCESS_REQUEST && accessTool) {
           const c = this.deps.connectors?.list().find((x) => x.name === args['conector'])
           const nivel = args['nivel'] === 'read_write' ? 'read_write' : 'read'
@@ -3487,7 +3615,7 @@ ${note}`,
       browserLogins: browser?.loginSites?.(agent.id, requester.id),
       apps: apps ? agent.apps : undefined,
       offline: (this.deps.connectors?.list() ?? []).filter((c) => (c.status === 'error' || c.status === 'needs_auth') && (agent.grants[c.id] ?? 'none') !== 'none').map((c) => c.name),
-      ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts } : {}),
+      ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts: { ...ownAccounts, ...(accountTool ? { ask: true } : {}), ...(followTool ? { follow: true } : {}) } } : {}),
       macFolder: computers?.mac && agent.computerKind === 'mac' ? computers.mac.cwd(agent) : undefined,
       web: agent.web !== false,
       routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
@@ -3499,7 +3627,7 @@ ${note}`,
       github,
       people,
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
-      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: isTuca ? myOpen() : db.openDelegations(), ended: db.delegationsFrom(agent.id, conv.id, this.originThread(msg)), me: settings.workspaceName }) : undefined,
+      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: (isTuca ? myOpen() : db.openDelegations()).filter((d) => !d.private), ended: db.delegationsFrom(agent.id, conv.id, this.originThread(msg)).filter((d) => !d.private), me: settings.workspaceName }) : undefined,
       builder: proposes
         ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
         : undefined,
@@ -3746,7 +3874,8 @@ ${note}`,
       const waiting = approval && db.approval(approval.id)?.state === 'pending'
       // The question is kept before the message says it waits: whoever hears of one finds it.
       // On handed work, a question to whoever it's for goes up to the agent that asked for it instead.
-      const up = question && handedNow && askedTo.id === requester.id ? handedNow : undefined
+      // Not on work it handed itself in its DM with whoever asked: that person is right there to answer.
+      const up = question && handedNow && !handedNow.private && askedTo.id === requester.id ? handedNow : undefined
       if (question && !up) this.asked(agent, msg, question, askedTo, requester, confirming, settings)
       // Streamed text keeps every model call of the turn; the final result may hold only the last one.
       const text = msg.text.trim() ? msg.text.trim() : result.text.trim() ? result.text : (narration ?? '') // said it all before its last tool
@@ -3778,7 +3907,8 @@ ${note}`,
       if (question && up) this.askedUp(up, agent, msg, question)
       // Handed work that stopped at an approval: what else was asked from there may be told now, and
       // whoever asked hears that this one answered as far as it goes (tellAsker brings what it wrote).
-      if (approval && handedNow) {
+      // Not a private hand-off's: what it waits on is its person's alone, and nothing of it goes back.
+      if (approval && handedNow && !handedNow.private) {
         // Shown with the request where it was asked from, so the person approves it from there too.
         this.keep({ ...handedNow, approval: approval.id })
         this.tellAsker(handedNow.from, handedNow.originConversationId, handedNow.originThreadId)
@@ -3880,6 +4010,8 @@ ${note}`,
     // for good: the rule would be the agent's, for everyone it works for.
     if (ap?.account && decision !== 'expired' && decider !== ap.account) return
     if (ap?.account) always = false
+    // A request to connect an account (pedir_conta) is never said yes to: only the account itself, connected, settles it.
+    if (ap?.tool === LIGAR_CONTA && decision === 'approved' && !(ap.account && this.accountLinked(ap.connectorId, ap.account))) return
     if (!ap || ap.state !== 'pending' || !db.decideApproval(id, decision, reason, decider)) return
     // Everyone who sees the card learns it's decided (and by whom) now, not after the call it allowed.
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -4053,6 +4185,22 @@ ${note}`,
           `${me} ${decision === 'refused' ? `didn't give ${what}${reason ? `: "${reason}"` : ''}` : `didn't answer the request for ${what}`}. Go on without it, if you can, or say what's missing.`
         )
       }
+    } else if (ap.tool === LIGAR_CONTA) {
+      // A person asked to connect their own account: it is connected (accountConnected), or they said not now.
+      if (decision === 'approved') {
+        ok = true
+        outcome = L('Conta ligada.', 'Account connected.')
+        task = L(
+          `${me} ligou a conta do ${ap.connectorName}. As ferramentas dele já estão com você, na conta de ${me}. Continue o que ${me} pediu, de onde parou.`,
+          `${me} connected their ${ap.connectorName} account. Its tools are yours now, on ${me}'s account. Go on with what ${me} asked, from where you left off.`
+        )
+      } else {
+        outcome = decision === 'refused' ? L('A conta não foi ligada.', 'The account was not connected.') : expired
+        task = L(
+          `${me} não ligou a conta do ${ap.connectorName}${decision === 'refused' ? (reason ? `: "${reason}"` : ' agora') : ': o pedido expirou sem resposta'}. Responda o que der sem ela e diga o que fica faltando. Não peça de novo nesta resposta.`,
+          `${me} did not connect their ${ap.connectorName} account${decision === 'refused' ? (reason ? `: "${reason}"` : ' for now') : ': the request expired with no answer'}. Answer what you can without it and say what is left. Do not ask again in this reply.`
+        )
+      }
     } else if (ap.tool === ACCESS_REQUEST) {
       // A grant, not a tool call: approving gives the agent that level on the connector.
       const nivel = ap.args['nivel'] === 'read_write' ? 'read_write' : 'read'
@@ -4121,7 +4269,7 @@ ${note}`,
     // or a key is just given, and an app's action is only let through here (the agent makes it on
     // its next turn), so none of those may ever read "completed".
     const letThrough = ok && (ap.connectorId === APPS || (ap.tool === NODE_APPROVED && ap.args['kind'] === 'apps'))
-    const noCall = ap.tool === ACCESS_REQUEST || ap.connectorId === COFRE || letThrough
+    const noCall = ap.tool === ACCESS_REQUEST || ap.tool === LIGAR_CONTA || ap.connectorId === COFRE || letThrough
     if (!noCall) db.setApprovalResult(id, ok ? 'done' : attempted ? 'error' : 'not_run')
     db.setApprovalOutcome(id, outcome)
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -4130,7 +4278,8 @@ ${note}`,
     const live = this.controllers.get(ap.messageId)?.msg
     const msg = live ?? db.message(ap.messageId)
     if (msg?.run) {
-      const label = decision === 'approved' ? L('Aprovado', 'Approved') : decision === 'refused' ? L('Recusado', 'Refused') : L('Expirou', 'Expired')
+      const connects = ap.tool === LIGAR_CONTA // nothing was approved or refused: an account was connected, or not for now
+      const label = decision === 'approved' ? (connects ? L('Conta ligada', 'Account connected') : L('Aprovado', 'Approved')) : decision === 'refused' ? (connects ? L('Agora não', 'Not now') : L('Recusado', 'Refused')) : L('Expirou', 'Expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
       const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) }
       if (live) {
@@ -4150,6 +4299,25 @@ ${note}`,
     if (behalf && decider && behalf.id !== decider)
       task += L(` O pedido era de ${behalf.name}: é a ${behalf.name} que você conta o resultado, dizendo que ${me} decidiu.`, ` The request was ${behalf.name}'s: tell ${behalf.name} the result, saying that ${me} decided.`)
     if (agent && conv && !agent.archived) void this.startReply(agent, conv, { depth: 1, task, work: msg?.run?.work, threadId: msg?.threadId, ...(behalf ? { for: behalf } : {}) }, { urgent: true })
+  }
+
+  // A person's own account on a connector that is each person's, connected right now.
+  private accountLinked(connectorId: string, personId: string): boolean {
+    return this.deps.db.connector(connectorId)?.scope === 'person' && this.deps.connectors?.accountStatus?.(connectorId, personId)?.status === 'connected'
+  }
+
+  // A person's own account connected (from a card, from the Connectors page, or back by itself): every request
+  // that waited on it (pedir_conta, whichever agent asked) is settled in their name, and each agent goes on.
+  async accountConnected(connectorId: string, personId: string): Promise<void> {
+    const waiting = this.deps.db.approvals().filter((a) => a.state === 'pending' && a.tool === LIGAR_CONTA && a.connectorId === connectorId && a.account === personId)
+    if (!waiting.length) return
+    this.routing++ // not idle until each one's reply is on its way
+    try {
+      for (const a of waiting) await this.decide(a.id, 'approved', undefined, false, personId)
+    } finally {
+      this.routing--
+      this.checkIdle()
+    }
   }
 
   // Whom the work goes on for once an approval is decided, in a channel with people: whoever asked for it, not
@@ -4719,15 +4887,17 @@ ${note}`,
     return asked && asked.conversationId === reply.conversationId && !asked.threadId && asked.author.kind === 'person' ? asked.id : undefined
   }
 
-  private delegate(from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string): Delegation {
+  // `priv`: the agent handing the work to itself, in its DM with whoever asked (seguir_na_dm).
+  private delegate(from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string, priv = false): Delegation {
     const id = randomUUID()
     const rootId = randomUUID()
     // Asked from inside a thread, of someone in the same conversation: it stays in that thread, so
     // everything on the subject reads in one place. Elsewhere it opens a thread of its own.
     const inside = channel.id === reply.conversationId ? (reply.threadId ?? this.originThread(reply)) : undefined
-    const root = this.say(from.id, channel.id, inside, askMessage(to, ask), { id, to: to.id, conversationId: channel.id, rootId, ...(inside ? { threadId: inside } : {}) }, rootId)
+    const said = priv ? followMessage(fromPlace(this.deps.db.conversation(reply.conversationId)), ask.text) : askMessage(to, ask)
+    const root = this.say(from.id, channel.id, inside, said, { id, to: to.id, conversationId: channel.id, rootId, ...(inside ? { threadId: inside } : {}), ...(priv ? { private: true as const, person: requester.id } : {}) }, rootId)
     const origin = this.originThread(reply)
-    const d: Delegation = { id, from: from.id, to: to.id, conversationId: channel.id, rootId: root.id, ...(inside ? { threadId: inside } : {}), originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', createdAt: Date.now() }
+    const d: Delegation = { id, from: from.id, to: to.id, conversationId: channel.id, rootId: root.id, ...(inside ? { threadId: inside } : {}), originConversationId: reply.conversationId, ...(origin ? { originThreadId: origin } : {}), originMessageId: reply.id, requestedBy: requester.id, text: ask.text, ...(ask.done ? { done: ask.done } : {}), ...(ask.dueAt ? { dueAt: ask.dueAt } : {}), state: 'open', ...(priv ? { private: true as const } : {}), createdAt: Date.now() }
     this.keep(d)
     this.startAsked(d, from, to, channel, ask.done, me)
     return d
@@ -4758,6 +4928,9 @@ ${note}`,
   // The one asked starts on it, in the request's thread, told whose it is and where its answer goes.
   private startAsked(d: Delegation, from: Agent, to: Agent, channel: Conversation, done: string | undefined, me: string, again = false): void {
     const threadId = workThread(d)
+    // Its own hand-off to its DM with whoever asked: told where it came from and that nothing goes back. With a
+    // job of its own, so what stops this work, and the note that leaves, stay in this conversation.
+    if (d.private) return void this.startReply(to, channel, { depth: 1, threadId, task: followTask(me, fromPlace(this.deps.db.conversation(d.originConversationId))), handed: d.id })
     const agents = this.deps.db.agents()
     const kind = askKind(agents, from.id, to.id)
     const job = this.jobOf(this.deps.db.message(d.originMessageId)?.run?.job)
@@ -4771,7 +4944,8 @@ ${note}`,
   private askContextOf(d: Delegation, job: Job | undefined, me: string): AskContext {
     const { db } = this.deps
     const name = (id: string): string => db.agent(id)?.name ?? L('agente removido', 'removed agent')
-    const all = db.delegationsFrom(d.from, d.originConversationId, d.originThreadId).filter((x) => x.createdAt >= (job?.createdAt ?? 0))
+    // Never a private hand-off: what it delivered is its person's alone, and no part of the team's.
+    const all = db.delegationsFrom(d.from, d.originConversationId, d.originThreadId).filter((x) => !x.private && x.createdAt >= (job?.createdAt ?? 0))
     const delivered = all.flatMap((x) => {
       const end = x.id !== d.id && x.state === 'done' && x.result ? db.message(x.result) : undefined
       return end?.text.trim() ? [{ to: name(x.to), text: end.text }] : []
@@ -4785,6 +4959,7 @@ ${note}`,
 
   // How a request ended: `last` is the reply it ended with (the answer, or the one that failed or was stopped).
   private settle(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
+    if (d.private) return this.settlePrivate(d, state, last)
     // Nothing is posted where it was asked: whoever asked hears how it ended (its task carries the answer)
     // and says it to the person; the line under the asker's message shows it ended.
     this.keep({ ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, ...(last ? { result: last.id } : {}) })
@@ -4794,6 +4969,37 @@ ${note}`,
       for (const x of this.deps.db.delegationsFrom(d.from, d.originConversationId, d.originThreadId)) if (x.id !== d.id && x.state === 'open') this.noteFor(x.id, teammateNote('done', who, last.text))
     }
     this.tellAsker(d.from, d.originConversationId, d.originThreadId)
+  }
+
+  // A private hand-off (seguir_na_dm) ends where it was worked, in the agent's DM with whoever asked: nothing it
+  // wrote goes back. No one is run again with it, no teammate hears of it, nothing is summed up. Where it was asked
+  // from gets one fixed line in the agent's name, and only the person it was for is told, with a way to the result.
+  private settlePrivate(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {
+    const { db } = this.deps
+    this.keep({ ...d, state, endedAt: Date.now(), asking: undefined, askingTold: false, told: true, ...(last ? { result: last.id } : {}) })
+    // No reply of the asker comes to end the work it was part of: it ends here, with its last part.
+    const asked = this.jobOf(db.message(d.originMessageId)?.run?.job)
+    if (asked && !db.delegationsFrom(d.from, d.originConversationId, d.originThreadId).some((x) => x.state === 'open')) this.endJob(asked)
+    const own = this.jobOf(last?.run?.job)
+    if (own && own.id !== asked?.id) this.endJob(own)
+    const agent = db.agent(d.from)
+    const person = db.people({ removed: true }).find((p) => p.id === d.requestedBy)
+    this.routing++ // not idle until the line is where it was asked
+    void this.deps
+      .settings()
+      .then((settings) => {
+        const name = !person || person.id === db.ownerId() ? settings.workspaceName : person.name
+        if (agent && db.conversation(d.originConversationId))
+          this.say(d.from, d.originConversationId, d.originThreadId, state === 'done' ? L(`Pronto. O resultado está na minha conversa com ${name}.`, `Done. The result is in my conversation with ${name}.`) : L(`Não consegui terminar. Os detalhes estão na minha conversa com ${name}.`, `I could not finish. The details are in my conversation with ${name}.`), refOf(d))
+        // Not when they stopped it themselves.
+        if (agent && person && state !== 'cancelled')
+          this.deps.notify?.(state === 'done' ? L(`${agent.name} terminou`, `${agent.name} is done`) : L(`${agent.name} parou`, `${agent.name} stopped`), (last && outcome(last)) || L('Respondeu na conversa.', 'Replied in the conversation.'), d.conversationId, 'done', workThread(d), [person.id])
+      })
+      .catch((e) => console.error('[runner] settlePrivate', e))
+      .finally(() => {
+        this.routing--
+        this.checkIdle()
+      })
   }
 
   // A question left on handed work: it shows where the work was asked from, and whoever asked gets the turn.
@@ -4820,7 +5026,8 @@ ${note}`,
       const agent = db.agent(from)
       const conv = db.conversation(conversationId)
       if (!agent || agent.archived || !conv || this.paused) return
-      const all = db.delegationsFrom(from, conversationId, threadId)
+      // Never a private hand-off: nothing of it comes back here (settlePrivate), and nothing here waits for it.
+      const all = db.delegationsFrom(from, conversationId, threadId).filter((d) => !d.private)
       const place = (d: Delegation): { d: Delegation; to: string; channel: string } => ({ d, to: db.agent(d.to)?.name ?? L('agente removido', 'removed agent'), channel: placeOf(db.conversation(d.conversationId)) })
       const returned: Returned[] = all.flatMap((d): Returned[] => {
         if (d.state !== 'open') {
