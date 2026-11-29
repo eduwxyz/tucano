@@ -116,7 +116,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'agents-limits': [L('ui.settingsStructure.limitPerAgent'), L('ui.settingsStructure.limitPerReply'), L('ui.settingsStructure.tokensPerMonth'), L('ui.settingsStructure.treatAsStuck'), L('ui.settingsStructure.approvalsExpire'), L('ui.settingsStructure.keepGoingOnItsOwn')],
     'agents-routines': [L('ui.settingsStructure.openWhenTheComputerStarts'), L('ui.settingsStructure.quietHours')],
     'agents-tuca': [L('ui.settingsStructure.applyTucasChangesRightAway'), L('ui.settingsStructure.undo')],
-    'agents-proton-pass': ['Proton Pass', L('Token de acesso de IA', 'AI access token'), L('Cofre', 'Vault')],
+    'agents-proton-pass': ['Proton Pass', L('ui.settingsStructure.protonPassToken'), L('ui.settingsStructure.protonPassVault')],
     'agents-browser': [L('ui.settingsStructure.agentsBrowser'), 'Jev', 'TypeSafe'],
     'models-agents': [L('ui.settingsStructure.eachAgentsModel'), L('ui.settingsStructure.changeModelsForSeveralAgents')],
     'models-runtimes': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', L('ui.settingsStructure.endpoint')],
