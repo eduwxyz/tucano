@@ -305,20 +305,20 @@ export class Vault {
   }
 
   private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
-    if (!record) return undefined
+    const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', item: '', field: 'password', items: [], agents: [], enabled: true, updatedAt: 0 }
     const missing = !existsAbsolute(this.cli().command)
-    const state: ProtonPassState = missing ? 'cli-missing' : !record.token || record.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
+    const state: ProtonPassState = missing ? 'cli-missing' : !r.token || r.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
     return {
-      id: record.id,
-      enabled: record.enabled !== false,
-      vault: record.vault ?? 'Personal',
-      item: record.item ?? '',
-      field: record.field ?? 'password',
-      items: record.items ?? [],
-      agents: record.agents ?? [],
-      hint: keyHint(record.token),
+      id: r.id,
+      enabled: r.enabled !== false,
+      vault: r.vault ?? 'Personal',
+      item: r.item ?? '',
+      field: r.field ?? 'password',
+      items: r.items ?? [],
+      agents: r.agents ?? [],
+      hint: keyHint(r.token),
       state,
-      updatedAt: record.updatedAt
+      updatedAt: r.updatedAt
     }
   }
 
