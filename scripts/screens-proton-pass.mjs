@@ -127,8 +127,8 @@ export default async function story(t) {
   session = await open(data, 'fake')
   await check('switch-and-token-save', async () => {
     const card = session.win.locator('[data-settings-section="agents-proton-pass"]')
-    const toggle = card.locator('input[type="checkbox"]').first()
-    if (!(await toggle.isChecked())) await toggle.click()
+    const toggle = card.getByRole('switch').first()
+    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
     await card.locator('input[type="password"]').first().fill(TOKEN)
     await card.locator('input[placeholder="Personal"]').first().fill('Personal')
     await card.locator('input[placeholder="Item title"]').first().fill('DB password')
@@ -172,10 +172,10 @@ export default async function story(t) {
     frames.push(await capture(session, `04-connected-${width}x${height}`, `Connected state at ${width}x${height}`))
   }
   await check('keyboard-focus-and-narrow-layout', async () => {
-    await session.win.locator('[data-settings-section="agents-proton-pass"] input[type="checkbox"]').first().focus()
+    await session.win.locator('[data-settings-section="agents-proton-pass"] [role="switch"]').first().focus()
     await settle(session.win, 200)
     const s = await state(session)
-    assert.equal(s.active, 'INPUT')
+    assert.equal(s.active, 'BUTTON')
     assert.ok(s.overflow <= 0, `horizontal overflow ${s.overflow}`)
     return { active: s.active, overflow: s.overflow, viewport: session.size }
   })
