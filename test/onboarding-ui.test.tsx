@@ -182,13 +182,16 @@ describe('the first run', () => {
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
   })
 
-  it('nothing installed: the three plans side by side; a paid one opens the payment and takes the cloud link', async () => {
+  it('nothing installed: the plans side by side; the paid one opens the payment and takes the cloud link', async () => {
     await render(<Intro />)
     await click(/^Começar$/)
     expect(text()).toContain('Como você quer usar o Tucano?')
-    for (const plan of ['Grátis', 'Pro', 'Pro + IA', 'R$ 0', 'R$ 99', 'R$ 189', 'IA inclusa', 'Só com o computador ligado', 'Mais fácil']) expect(text()).toContain(plan)
-    await click(/^Assinar o Pro \+ IA$/)
-    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/?plano=pro-ai')
+    expect(text()).toContain('de dois jeitos')
+    for (const plan of ['Grátis', 'Pro', 'R$ 0', 'R$ 99', 'Só com o computador ligado', 'Trabalha com o computador desligado']) expect(text()).toContain(plan)
+    // Pro + AI isn't sold yet: no card for it, and nothing that opens its payment.
+    for (const gone of ['Pro + IA', 'R$ 189', 'IA inclusa']) expect(text()).not.toContain(gone)
+    await click(/^Assinar o Pro$/)
+    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/?plano=pro')
     expect(text()).toContain('Falta só o pagamento')
     expect(text()).toContain('Cole aqui o link que chegou no seu e-mail')
     await click(/Usar grátis neste computador por enquanto/)
