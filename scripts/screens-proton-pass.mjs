@@ -3,7 +3,7 @@
 //   node scripts/screens.mjs proton-pass --out C:/tmp/frames/proton-pass/pr
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT, close, measure, openApp, runErrors, runInfo, settle, shot, until, writeFrames } from './screens/lib.mjs'
@@ -32,7 +32,7 @@ const check = async (name, fn) => {
     const message = error instanceof Error ? error.message : String(error)
     rows.push({ name, ok: false, error: message })
     console.error(`FAIL ${name}: ${message}`)
-    return null
+    throw error
   }
 }
 
@@ -97,6 +97,9 @@ const state = async (session) => session.win.evaluate(() => {
     nextTop: top(addons),
     nextId: addons?.getAttribute('data-settings-section') ?? null,
     labels,
+    fields,
+    exampleLabels,
+    allowed,
     text: proton?.textContent ?? '',
     installLink: !!proton?.querySelector('a[href="https://protonpass.github.io/pass-cli/"]'),
     secretVisible: (document.body.innerText ?? '').includes('FAKE_SECRET_FROM_PASS_CLI_987654'),
@@ -164,10 +167,12 @@ export default async function story(t) {
     const card = session.win.locator('[data-settings-section="agents-proton-pass"]')
     await card.getByRole('button', { name: /Check connection/ }).click()
     await settle(session.win, 700)
+    const observedPath = join(data, 'observed.json')
+    for (let i = 0; i < 10 && !existsSync(observedPath); i++) await settle(session.win, 300)
     const s = await state(session)
     assert.match(s.text, /Connected/i)
     assert.ok(!s.text.includes(TOKEN), 'token shown after check')
-    const observed = JSON.parse(readFileSync(join(data, 'observed.json'), 'utf8'))
+    const observed = JSON.parse(readFileSync(observedPath, 'utf8'))
     assert.ok(observed.tokenFingerprint && observed.tokenLength === TOKEN.length, 'token was not injected into the CLI environment')
     assert.ok(observed.sessionDir.includes('check'), 'session dir is not isolated for the check')
     assert.ok(observed.reason.length > 0, 'no request reason in the CLI environment')
