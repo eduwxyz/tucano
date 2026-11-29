@@ -10423,6 +10423,23 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .catalog__mine {
   flex: none;
 }
+/* Its count ("0 de 12 pessoas conectaram") reads whole: in a narrow card the reader's own account goes under it. */
+.catalog__card--person {
+  flex-wrap: wrap;
+}
+.catalog__card--person .catalog__text {
+  flex: 1 1 auto;
+}
+.catalog__card--person .catalog__text .catalog__state {
+  white-space: normal;
+}
+.catalog__card--person .catalog__more {
+  overflow: visible;
+}
+.catalog__card--person > .btn,
+.catalog__card--person > .catalog__mine {
+  margin-left: auto;
+}
 /* My own account on a connector that is each person's: how it is, connecting it and taking it off. */
 .my-account {
   display: grid;

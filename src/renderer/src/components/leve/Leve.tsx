@@ -12,7 +12,7 @@ import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { UsagePage } from '../Usage'
-import { Services } from './Services'
+import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
 import { RoutinePage } from './Routine'
 import { Home } from './Home'
@@ -118,7 +118,7 @@ function LevePage({ view }: { view: View }): ReactNode {
         </Frame>
       )
     case 'connectors':
-      return <Services />
+      return <ServicesPage mine={view.mine} />
     default:
       return <Home />
   }

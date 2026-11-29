@@ -2528,9 +2528,15 @@ function ConnectorWhose({ c }: { c: Connector }): ReactNode {
                 ))}
               </div>
             )}
+            {/* Who is missing is named only while they are few: a long list of who did nothing says little. */}
             <p className="muted small">
-              {missing.length > 0 && `${L(missing.length === 1 ? 'Falta' : 'Faltam', 'Still to connect:')} ${names(missing.map((p) => p.name))}. `}
-              {L('O agente pede a conexão a cada um quando precisar. Você vê quem conectou, nunca a conta.', 'The agent asks each one to connect when it needs to. You see who connected, never the account.')}
+              {done.length === 0
+                ? `${L('Ninguém conectou ainda.', 'No one connected yet.')} `
+                : missing.length > 5
+                  ? `${L(`Faltam ${missing.length} pessoas.`, `${missing.length} people still to connect.`)} `
+                  : missing.length > 0 && `${L(missing.length === 1 ? 'Falta' : 'Faltam', 'Still to connect:')} ${names(missing.map((p) => p.name))}. `}
+              {L('O agente pede a conexão a cada um quando precisar.', 'The agent asks each one to connect when it needs to.')}
+              {done.length > 0 && ` ${L('Você vê quem conectou, nunca a conta.', 'You see who connected, never the account.')}`}
             </p>
           </div>
           <div className="connector-whose__block">

@@ -1,7 +1,7 @@
 // What an approval asks, as Leve says it: the app's own words for its special actions (a key, a
 // command, a click), else the service's action in plain Portuguese ("Apagar a tarefa"), else the tool's words.
 import { lang } from '../../../../shared/lang'
-import type { Approval } from '../../../../shared/types'
+import { LIGAR_CONTA, type Approval } from '../../../../shared/types'
 import { approvalWhat } from '../Pages'
 import { innerActions, isRunner } from '../../../../shared/composio'
 import { toolActions, type ActionKind } from '../../../../shared/actions'
@@ -25,10 +25,28 @@ function linkWords(a: Approval): string | undefined {
   return pt ? 'Ligar uma conta' : 'Connect an account'
 }
 
+// A service by the name the person knows it by, from its connector's: "Google", "Microsoft", else its own.
+export const leveService = (connectorName: string): string => (/composio|google|gmail/i.test(connectorName) ? 'Google' : /outlook|microsoft/i.test(connectorName) ? 'Microsoft' : connectorName)
+// The reader's own account on a service, as each sentence needs it: "seu Google" ('your'), "o seu Google" ('the'),
+// "do seu Google" ('of': "precisa do seu Google") and "o meu Google" ('my', on the buttons). "A Microsoft" is the one feminine.
+export function ownService(name: string, form: 'your' | 'the' | 'of' | 'my'): string {
+  if (lang() !== 'pt') return form === 'my' ? `my ${name}` : `your ${name}`
+  const f = name === 'Microsoft'
+  const words = { your: f ? 'sua' : 'seu', the: f ? 'a sua' : 'o seu', of: f ? 'da sua' : 'do seu', my: f ? 'a minha' : 'o meu' }
+  return `${words[form]} ${name}`
+}
+
+// A colleague asking the person to connect their own account (pedir_conta): linked on its own card, never with a yes.
+export const asksAccount = (a: Pick<Approval, 'tool'>): boolean => a.tool === LIGAR_CONTA
+function accountWords(a: Approval): string | undefined {
+  if (!asksAccount(a)) return undefined
+  return `${lang() === 'pt' ? 'Ligar' : 'Connect'} ${ownService(leveService(a.connectorName), 'the')}`
+}
+
 // A colleague asking for a service (pedir_acesso): which one, by the name the person knows, and for what.
 function accessWords(a: Approval): string | undefined {
   if (a.tool !== 'pedir_acesso') return undefined
-  const name = /composio|google|gmail/i.test(a.connectorName) ? 'Google' : /outlook|microsoft/i.test(a.connectorName) ? 'Microsoft' : a.connectorName
+  const name = leveService(a.connectorName)
   const pt = lang() === 'pt'
   return a.args['nivel'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
 }
@@ -41,7 +59,7 @@ function runnerWords(a: Approval): string | undefined {
 }
 
 export function leveWhat(a: Approval): string {
-  const link = linkWords(a) ?? accessWords(a) ?? runnerWords(a)
+  const link = linkWords(a) ?? accountWords(a) ?? accessWords(a) ?? runnerWords(a)
   if (link) return link
   const said = approvalWhat(a)
   const tool = a.tool.replace(/^mcp__[^_]+__/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase()
@@ -50,7 +68,7 @@ export function leveWhat(a: Approval): string {
 
 // The verb alone, lower case ("apagar"), for the buttons: Pode apagar, Não apagar.
 export function verbOf(a: Approval): string | undefined {
-  if (linkWords(a)) return lang() === 'pt' ? 'ligar' : 'connect'
+  if (linkWords(a) || asksAccount(a)) return lang() === 'pt' ? 'ligar' : 'connect'
   if (accessWords(a)) return lang() === 'pt' ? 'usar' : 'use'
   const run = runnerWords(a)
   if (run) return run.split(' ')[0]!.toLowerCase()
@@ -63,7 +81,7 @@ export function verbOf(a: Approval): string | undefined {
 // recipient, subject and text), not the runner's notes (session_id and the like).
 export function leveArgs(a: Approval): Record<string, unknown> {
   // A colleague asking for a service: the title already says which one and what for ("pra ler e mudar").
-  if (a.tool === 'pedir_acesso') return {}
+  if (a.tool === 'pedir_acesso' || asksAccount(a)) return {}
   if (!isRunner(a.tool)) return a.args
   const tools = a.args['tools']
   const first = Array.isArray(tools) ? (tools[0] as Record<string, unknown> | undefined) : undefined

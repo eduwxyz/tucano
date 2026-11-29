@@ -350,11 +350,11 @@ export const connectedCount = (c: Pick<Connector, 'people'>, everyone: number): 
   return L(`${n} de ${everyone} ${everyone === 1 ? 'pessoa conectou' : 'pessoas conectaram'}`, `${n} of ${everyone} ${everyone === 1 ? 'person' : 'people'} connected`)
 }
 
-const usesToken = (c: Pick<Connector, 'kind' | 'auth'>): boolean => c.kind === 'remote' && c.auth === 'token'
+export const usesToken = (c: Pick<Connector, 'kind' | 'auth'>): boolean => c.kind === 'remote' && c.auth === 'token'
 
 // What a person does with their own account: connect it (through the browser, or with a token) and take it
 // off. `approval`: the card an agent asked for it with, which the core settles when the account connects.
-function useMyAccount(id: string, approval?: string): { busy: boolean; error: string; connect: () => Promise<boolean>; saveToken: (token: string) => Promise<boolean>; disconnect: () => Promise<boolean> } {
+export function useMyAccount(id: string, approval?: string): { busy: boolean; error: string; connect: () => Promise<boolean>; saveToken: (token: string) => Promise<boolean>; disconnect: () => Promise<boolean> } {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const run = (work: () => Promise<void>): Promise<boolean> => {
@@ -427,7 +427,7 @@ function PersonalCard({ c, everyone, onManage }: { c: Connector; everyone: numbe
   const state = myAccountState(c)
   const fresh = c.tools.filter((t) => t.isNew).length
   return (
-    <div className="catalog__card is-mine" role="button" tabIndex={0} onClick={() => onManage(c.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}>
+    <div className="catalog__card catalog__card--person is-mine" role="button" tabIndex={0} onClick={() => onManage(c.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}>
       <ConnectorTile c={c} />
       <span className="catalog__text">
         <strong>{c.name}</strong>

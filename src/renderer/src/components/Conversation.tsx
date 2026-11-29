@@ -653,8 +653,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 
   if (leve) {
     // What came back from handed work: the Tuca brings it in his own words; the card above says who did what.
+    // (The word that a private hand-off ended is the colleague's own fixed line, and all the group gets of it: it shows.)
     const back = message.run?.delegation
-    if (message.author.kind === 'agent' && back && back.to === message.author.id && message.conversationId !== back.conversationId) return null
+    if (message.author.kind === 'agent' && back && !back.private && back.to === message.author.id && message.conversationId !== back.conversationId) return null
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (

@@ -4,6 +4,7 @@
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
+import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
@@ -480,7 +481,11 @@ export class People {
     const own = account ? { mine: { status: account.status, ...(account.error ? { error: person.role === 'owner' ? account.error : maskSecrets(account.error) } : {}) } } : {}
     const who = c.scope === 'person' && isAdmin(person) ? { people: this.db.connectorAccounts(c.id) } : {}
     if (person.role === 'owner') return { ...team, ...own, ...who }
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...own }
+    // A service of the store that each person connects goes to them with the store's own address (a constant, never
+    // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
+    const known = c.scope === 'person' ? entryOf(c) : undefined
+    const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
     return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 

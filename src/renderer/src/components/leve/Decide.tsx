@@ -4,6 +4,7 @@
 // "always allow": paying, buying, sending and deleting are always the person's.
 // With a team, an approval someone else asked for also shows their own words, why it waits for me (I look
 // after the colleague, answer for whoever does, or look after the Tucano) and a way to ask them about it.
+// An ok on the person's own account (a service each person links) is theirs alone: it says so, and names no one else.
 import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
 import { browserAction, browserOf, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
@@ -12,7 +13,8 @@ import { requesterDecides } from '../../../../shared/actions'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
-import { asksKey, leveApp, leveArgs, leveWhat, noWayBack, verbOf } from './what'
+import { asksAccount, asksKey, leveApp, leveArgs, leveWhat, noWayBack, verbOf } from './what'
+import { ConnectPage } from './Connect'
 import { KeyRequestCard } from '../Vault'
 import { Icon } from '../ui'
 import { Face } from './Home'
@@ -150,6 +152,8 @@ export function Decide({ id }: { id: string }): ReactNode {
   const [busy, setBusy] = useState(false)
   // A step with no way back, once allowed: what happened, said so, and the inverse when there is one.
   const [done, setDone] = useState<Approval | null>(null)
+  // The person's own account on a service, asked for by a colleague: linked on its page, never allowed with a yes.
+  if (approval && asksAccount(approval)) return <ConnectPage approval={approval} />
   if (done) return <Done approval={done} name={name} />
   if (!approval || approval.state !== 'pending')
     return (
@@ -194,6 +198,14 @@ export function Decide({ id }: { id: string }): ReactNode {
     })
   }
   const card = <ApprovalCard approval={approval} />
+  // An action on my own account: mine alone to allow, whoever looks after the colleague or the Tucano.
+  const own = !!approval.account
+  const ownWhy = (
+    <p className="lv-why">
+      <strong>{L('Só você decide:', 'Only you decide:')}</strong>{' '}
+      {L(`é uma ação na sua conta. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is an action on your account. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)}
+    </p>
+  )
   const asked = asker ? <Asked person={asker} ask={ask} now={now} /> : null
   const askThem = asker ? (
     <button className="lv-btn lv-btn--tall" onClick={() => talkTo(asker.id)}>
@@ -201,7 +213,7 @@ export function Decide({ id }: { id: string }): ReactNode {
     </button>
   ) : null
   // Whoever asked sees it on their Início; and who else could decide it, said without naming anyone's part twice.
-  const after = asker ? (
+  const after = own ? null : asker ? (
     <span className="lvt-h-quiet">
       {L(`${firstName(asker.name)} vê no Início o que você decidir.`, `${firstName(asker.name)} sees on Home what you decide.`)}{' '}
       {why?.why === 'admin' && keeper
@@ -237,6 +249,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           ) : (
             card
           )}
+          {own && ownWhy}
           <p className="lv-decide__lockline">
             <Icon name="lock" size={13} />
             {verb ? L(`${capital(verb)} é sempre com você. Depois do ok, desfazer só por fora do Tucano.`, `${capital(verb)} is always up to you. After your ok, undoing it is only outside Tucano.`) : L('Isso é sempre com você. Depois do ok, desfazer só por fora do Tucano.', 'This is always up to you. After your ok, undoing it is only outside Tucano.')}
@@ -273,7 +286,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
             <h1 className="lv-decide__h1">{L(`${name} quer ${what.charAt(0).toLowerCase()}${what.slice(1)}`, `${name} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`)}</h1>
-            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
+            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : own ? L('Na sua conta. Precisa do seu ok pra seguir.', 'On your account. It needs your ok to go on.') : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
           </div>
         </header>
         {asked}
@@ -283,7 +296,9 @@ export function Decide({ id }: { id: string }): ReactNode {
           </section>
         )}
         {card}
-        {asker && why ? (
+        {own ? (
+          ownWhy
+        ) : asker && why ? (
           <p className="lv-why lvt-h-why">
             <strong>{L('Por que espera você:', 'Why it waits for you:')}</strong> {whyWords(why, isPaying(approval), name, keeper, now)}
           </p>

@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { windowNow } from '../../../../shared/quota-window'
-import { amAdmin, amOwner, navigate, setMyName, setViewMode, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
+import { amAdmin, amOwner, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
 import { message as errorText } from '../Invite'
 import { Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
@@ -158,6 +158,25 @@ function UsageRows(): ReactNode {
   )
 }
 
+// With more people here: the services each person links for themselves, the reader's own. One row, for everyone:
+// someone who only works here has no other way to their accounts.
+function AccountsRow(): ReactNode {
+  const shared = useStore(sharesConnectors)
+  const mine = useStore((s) => s.connectors.filter(isPersonal))
+  if (!shared) return null
+  const on = mine.filter(myAccountOn).length
+  return (
+    <Row
+      icon="plug"
+      color="#2a7bd1"
+      title={L('Suas contas', 'Your accounts')}
+      sub={L('O que você ligou pros colegas usarem por você', 'What you linked for the colleagues to use for you')}
+      right={mine.length ? <span className="lv-set__value">{L(`${on} de ${mine.length}`, `${on} of ${mine.length}`)}</span> : undefined}
+      onClick={() => navigate({ kind: 'connectors', mine: true })}
+    />
+  )
+}
+
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }): ReactNode {
   return (
     <section className="lv-set">
@@ -189,6 +208,7 @@ function SoloSettings(): ReactNode {
       <Group title={L('Você', 'You')}>
         {owner && <NameRow />}
         <LanguageRow />
+        <AccountsRow />
       </Group>
 
       <Group title={L('Serviços ligados', 'Connected services')} note={L('O Google é ligado pela Composio, um serviço parceiro. O que o time lê e envia passa por ela.', 'Google is connected through Composio, a partner service. What the team reads and sends goes through it.')}>
@@ -353,7 +373,8 @@ function TeamSettings(): ReactNode {
   const you = useStore((s) => s.you)
   const name = useStore((s) => youPerson(s)?.name ?? s.me.name)
   const place = useStore((s) => s.settings.workspaceLabel ?? '')
-  const services = useStore((s) => s.connectors.filter((c) => c.status === 'connected').length)
+  // One that is each person's has no account of its own to be linked or not: added, it counts.
+  const services = useStore((s) => s.connectors.filter((c) => isPersonal(c) || c.status === 'connected').length)
   const [ask, setAsk] = useState(false)
   const [showDevices, setShowDevices] = useState(false)
   const { devices, reload } = useDevices()
@@ -382,6 +403,7 @@ function TeamSettings(): ReactNode {
           right={devices?.length ? <span className="lv-set__value">{devices.length}</span> : undefined}
           onClick={() => setShowDevices(true)}
         />
+        <AccountsRow />
         {!admin && <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Os seus, pra o time entrar nos sites sem ver a sua senha', 'Yours, so the team signs in to sites without seeing your password')} right={logins?.mine ? <span className="lv-set__value">{logins.mine}</span> : undefined} onClick={openLogins} />}
         <Row icon="layers" color="var(--text)" title={L('Jeito de ver', 'How it looks')} sub={L('Leve, sem as partes técnicas', 'Leve, without the technical parts')} right={<span className="lv-set__value">Leve</span>} onClick={() => setAsk(true)} />
       </TeamGroup>
