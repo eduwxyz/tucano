@@ -1,23 +1,39 @@
 // O que foi feito: the team's work in two tabs. "O que foi feito" is the history (a line on how the
 // week went, five weeks of bars by who did it, then day by day). "Rotinas" is the routines' week as
 // an agenda, like Completo's but simpler: 7h to 21h, each block in the color of who does it.
+// With a team: the history is filtered by who asked and by area, and says under each line who asked for
+// it; the routines are listed by whose they are; and whoever looks after the Tucano gets a third tab,
+// "Quem fez o quê" (the team's log).
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
 import { isTeam, nextRun, type Agent, type Routine } from '../../../../shared/types'
-import { navigate, runRoutine, saveRoutine, toast, useStore } from '../../store'
+import { amAdmin, channelTitle, navigate, personName, runRoutine, saveRoutine, teamMode, toast, useStore } from '../../store'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
-import { DoneRow, startWithTuca } from './Home'
+import { DoneRow, Face, startWithTuca } from './Home'
 import { clock, DAY, dayStart, dayTitle, type Done as DoneItem } from './leve-data'
 import { PageHead, Tabs } from './Leve'
+import { ActivityLog } from './team/ActivityLog'
+import { ActivityRoutines } from './team/ActivityRoutines'
+import { areasOf, askedLine, askersOf, filterDone, type AskedLine, type Asker, type DoneFilter } from './team/shared-data'
 
-export function Done({ tab, agent }: { tab: 'feito' | 'rotinas'; agent?: string }): ReactNode {
+export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: string }): ReactNode {
+  const team = useStore(teamMode)
+  const admin = useStore(amAdmin)
+  // The third tab has no address of its own: it is open while this page is.
+  const [log, setLog] = useState(false)
+  const tab = team && admin && log ? 'quem' : route
+  const lead = !team
+    ? L('O trabalho do time: o que já fez e o que vai fazer.', 'The team’s work: what it did and what it will do.')
+    : admin
+      ? L('O trabalho do time na empresa: o que já fez, o que faz sozinho e quem mexeu no quê.', 'The team’s work in the company: what it did, what it does on its own and who changed what.')
+      : L('O trabalho do time na empresa: o que já fez e o que faz sozinho.', 'The team’s work in the company: what it did and what it does on its own.')
   return (
     <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : 'lv-mid'}`}>
       <PageHead
         title={L('O que foi feito', 'What was done')}
-        lead={L('O trabalho do time: o que já fez e o que vai fazer.', 'The team’s work: what it did and what it will do.')}
+        lead={lead}
         right={
           tab === 'rotinas' ? (
             <button className="lv-btn lv-btn--go" onClick={() => void startWithTuca(L('Quero uma rotina nova: ', 'I want a new routine: '))}>
@@ -26,15 +42,28 @@ export function Done({ tab, agent }: { tab: 'feito' | 'rotinas'; agent?: string 
           ) : undefined
         }
       />
-      <Tabs
+      <Tabs<'feito' | 'rotinas' | 'quem'>
         tabs={[
           { id: 'feito', label: L('O que foi feito', 'What was done') },
-          { id: 'rotinas', label: L('Rotinas', 'Routines') }
+          { id: 'rotinas', label: L('Rotinas', 'Routines') },
+          ...(team && admin ? [{ id: 'quem' as const, label: L('Quem fez o quê', 'Who did what') }] : [])
         ]}
         on={tab}
-        pick={(t) => navigate({ kind: 'feito', tab: t })}
+        pick={(t) => {
+          setLog(t === 'quem')
+          if (t !== 'quem') navigate({ kind: 'feito', tab: t })
+        }}
       />
-      {tab === 'feito' ? <History key={agent ?? ''} agent={agent} /> : <Week />}
+      {tab === 'quem' ? (
+        <ActivityLog />
+      ) : tab === 'feito' ? (
+        <History key={agent ?? ''} agent={agent} />
+      ) : (
+        <>
+          <Week />
+          {team && <ActivityRoutines />}
+        </>
+      )}
     </div>
   )
 }
@@ -47,18 +76,40 @@ function History({ agent }: { agent?: string }): ReactNode {
   const needs = useNeeds()
   const now = useNow()
   const [who, setWho] = useState<string | null>(agent ?? null)
+  // With a team: whose request it was and which area did it, instead of one chip per colleague.
+  const team = useStore(teamMode)
+  const you = useStore((s) => s.you)
+  const me = useStore((s) => s.me)
+  const people = useStore((s) => s.people)
+  const former = useStore((s) => s.former)
+  const messages = useStore((s) => s.messages)
+  const routines = useStore((s) => s.routines)
+  const conversations = useStore((s) => s.conversations)
+  const [filter, setFilter] = useState<DoneFilter>(agent ? `colega:${agent}` : 'todos')
+  const askers = useMemo(() => (team ? askersOf(messages) : new Map<string, Asker>()), [team, messages])
+  const areas = useMemo(() => (team ? areasOf(agents) : []), [team, agents])
+  const asked = (id: string): AskedLine | undefined =>
+    askedLine(askers.get(id), {
+      you,
+      name: (p) => personName({ you, me, people, former }, p),
+      routines,
+      group: (c) => {
+        const conv = conversations.find((x) => x.id === c)
+        return conv ? channelTitle(conv) : undefined
+      }
+    })
   const weekStart = dayStart(now) - ((new Date(now).getDay() + 6) % 7) * DAY
   const week = done.filter((d) => d.at >= weekStart)
   const ok = week.filter((d) => !d.failed).length
   const bad = week.filter((d) => d.failed).length
   const weeks = Array.from({ length: 5 }, (_, i) => weekStart - (4 - i) * 7 * DAY)
   const max = Math.max(1, ...weeks.map((w) => done.filter((d) => !d.failed && d.at >= w && d.at < w + 7 * DAY).length))
-  const shown = who ? done.filter((d) => d.agentId === who) : done
+  const shown = team ? filterDone(done, filter, { you, askers, areas }) : who ? done.filter((d) => d.agentId === who) : done
   const days = useMemo(() => {
     const by = new Map<number, DoneItem[]>()
     for (const d of shown) by.set(dayStart(d.at), [...(by.get(dayStart(d.at)) ?? []), d])
     return [...by.entries()].sort((a, b) => b[0] - a[0])
-  }, [shown])
+  }, [done, team, filter, who, askers, areas])
   const line = ok === 0 ? L('Semana começando: nada terminado ainda.', 'The week is starting: nothing finished yet.') : bad === 0 ? L('Semana boa:', 'A good week:') : L('Semana com tropeços:', 'A week with a few stumbles:')
   return (
     <>
@@ -92,31 +143,77 @@ function History({ agent }: { agent?: string }): ReactNode {
           })}
         </div>
       </section>
-      <div className="lv-chips" role="group" aria-label={L('Quem fez', 'Who did it')}>
-        <button className={`lv-chip ${who === null ? 'is-on' : ''}`} aria-pressed={who === null} onClick={() => setWho(null)}>
-          {L('Todos', 'Everyone')}
-        </button>
-        {agents.map((a) => (
-          <button key={a.id} className={`lv-chip ${who === a.id ? 'is-on' : ''}`} aria-pressed={who === a.id} onClick={() => setWho(a.id)}>
-            <span className="lv-chip__dot" style={{ background: agentHex(a) }} /> {a.name}
+      {team ? (
+        <div className="lv-chips" role="group" aria-label={L('Mostrar', 'Show')}>
+          {(
+            [
+              { id: 'todos', label: L('Todos', 'Everything') },
+              { id: 'meus', label: L('Meus pedidos', 'My requests') },
+              ...areas.map((a) => ({ id: `area:${a.id}`, label: a.name })),
+              // Arriving from a colleague's page, the history is theirs until another pill is picked.
+              ...agents.filter((a) => filter === `colega:${a.id}`).map((a) => ({ id: `colega:${a.id}`, label: a.name }))
+            ] as { id: DoneFilter; label: string }[]
+          ).map((f) => (
+            <button key={f.id} className={`lv-chip ${filter === f.id ? 'is-on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="lv-chips" role="group" aria-label={L('Quem fez', 'Who did it')}>
+          <button className={`lv-chip ${who === null ? 'is-on' : ''}`} aria-pressed={who === null} onClick={() => setWho(null)}>
+            {L('Todos', 'Everyone')}
           </button>
-        ))}
-      </div>
+          {agents.map((a) => (
+            <button key={a.id} className={`lv-chip ${who === a.id ? 'is-on' : ''}`} aria-pressed={who === a.id} onClick={() => setWho(a.id)}>
+              <span className="lv-chip__dot" style={{ background: agentHex(a) }} /> {a.name}
+            </button>
+          ))}
+        </div>
+      )}
       {days.length === 0 ? (
-        <p className="lv-calm">{loading ? L('Lendo o histórico…', 'Reading the history…') : L('Nada feito nas últimas semanas.', 'Nothing done in the last few weeks.')}</p>
+        <p className="lv-calm">
+          {loading ? L('Lendo o histórico…', 'Reading the history…') : team && filter !== 'todos' && done.length > 0 ? L('Nada por aqui nas últimas semanas.', 'Nothing here in the last few weeks.') : L('Nada feito nas últimas semanas.', 'Nothing done in the last few weeks.')}
+        </p>
       ) : (
         days.map(([day, items]) => (
           <section key={day} className="lv-sec lv-day">
             <h2 className="lv-h3">{dayTitle(day, now)}</h2>
             <div className="lv-list">
-              {items.map((d) => (
-                <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
-              ))}
+              {items.map((d) =>
+                team ? (
+                  <AskedRow key={d.id} done={d} asked={asked(d.id)} />
+                ) : (
+                  <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
+                )
+              )}
             </div>
           </section>
         ))
       )}
     </>
+  )
+}
+
+// A line of the history with a team: under what was done, who asked for it ("pedido de Júlia" in blue)
+// or the routine it came from.
+function AskedRow({ done: d, asked }: { done: DoneItem; asked?: AskedLine }): ReactNode {
+  const name = useStore((s) => s.agents.find((a) => a.id === d.agentId)?.name ?? '')
+  return (
+    <div className="lv-done lvt-done">
+      <span className="lv-done__at">{clock(d.at)}</span>
+      <Face agentId={d.agentId} size={28} />
+      <span className="lv-done__text lvt-done__text">
+        <span>
+          <strong>{name}</strong> {d.text}
+        </span>
+        {asked && <span className={`lvt-done__for ${asked.person ? 'is-person' : ''}`}>{asked.text}</span>}
+      </span>
+      {d.failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
+      <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })}>
+        {L('Ver', 'See')}
+      </button>
+    </div>
   )
 }
 

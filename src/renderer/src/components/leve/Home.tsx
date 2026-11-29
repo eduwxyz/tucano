@@ -1,17 +1,23 @@
 // Leve's Início: what needs me (one card each, with the buttons that settle it), the Tuca to ask
 // anything, what the team did today, who is doing what now, and the team's numbers.
+// With a team (more than one person), the same page says whose request each thing is, what of mine waits
+// on someone else, who called me in a group, who asked today, and who I answer for.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
-import { isTeam, type Agent } from '../../../../shared/types'
-import { agentNow } from '../../agent-card'
-import { authorizeConnector, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
+import { isTeam, type Agent, type Approval } from '../../../../shared/types'
+import { parseActor } from '../../../../shared/docs'
+import { agentNow, type AgentNow } from '../../agent-card'
+import { amAdmin, authorizeConnector, canDecide, channelTitle, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
-import { leveWhat, verbOf } from './what'
+import { leveArgs, leveWhat, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
-import { useDone, useNeeds, useNow } from './hooks'
+import { useDone, useNeeds, useNow, useWaiting } from './hooks'
 import { ago, clock, dayStart, firstLine, greeting, longDate, stoppedWords, type Need } from './leve-data'
 import { Numbers } from './Numbers'
+import { moneyOf, talkTo } from './Decide'
+import { PersonFace, firstName } from './team/bits'
+import { askedToday, coveringFor, doneForMe, forLine, isPaying, keeperOf, otherThan, requestsWords, sinceWords, untilWords, whyMine } from './team/home-data'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
 export async function askTuca(text: string): Promise<void> {
@@ -40,8 +46,23 @@ export function Home(): ReactNode {
   const now = useNow()
   const needs = useNeeds()
   const { done } = useDone(1)
-  const today = done.filter((d) => d.at >= dayStart(now))
-  const fresh = agents.length > 0 && done.length === 0 && needs.length === 0
+  // With a team: whoever looks after the Tucano reads what the whole company did (and can keep to their own
+  // requests); everyone else, what was done for them.
+  const team = useStore(teamMode)
+  const admin = useStore(amAdmin)
+  const you = useStore((s) => s.you)
+  const routines = useStore((s) => s.routines)
+  const conversations = useStore((s) => s.conversations)
+  const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
+  const waiting = useWaiting()
+  const [onlyMine, setOnlyMine] = useState(false)
+  const all = done.filter((d) => d.at >= dayStart(now))
+  const today = team && (!admin || onlyMine) ? all.filter((d) => doneForMe(d, you, routines)) : all
+  const forWhom = (d: (typeof done)[number]): string | undefined => {
+    if (!team || (!admin && d.by === you)) return undefined
+    return forLine(d, { you, routines, conversations }, (id) => firstName(personName(names, id)))
+  }
+  const fresh = agents.length > 0 && done.length === 0 && needs.length === 0 && waiting.pending.length + waiting.decided.length === 0
   return (
     <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
@@ -76,18 +97,29 @@ export function Home(): ReactNode {
                 needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)
               )}
             </section>
+            {team && <WaitingOthers pending={waiting.pending} decided={waiting.decided} now={now} />}
             <section className="lv-sec lv-today" aria-labelledby="lv-today">
-              <div className="lv-sec__head">
+              <div className={`lv-sec__head ${team && admin ? 'lvt-h-today__head' : ''}`}>
                 <h2 id="lv-today" className="lv-h3">
-                  {L('Feito hoje', 'Done today')}
+                  {!team ? L('Feito hoje', 'Done today') : admin ? L('Feito hoje na empresa', 'Done today in the company') : L('Feito hoje pra você', 'Done today for you')}
                 </h2>
+                {team && admin && (
+                  <div className="lvt-h-filter" role="group" aria-label={L('Filtrar', 'Filter')}>
+                    <button type="button" aria-pressed={!onlyMine} onClick={() => setOnlyMine(false)}>
+                      {L('Todos', 'All')}
+                    </button>
+                    <button type="button" aria-pressed={onlyMine} onClick={() => setOnlyMine(true)}>
+                      {L('Meus pedidos', 'My requests')}
+                    </button>
+                  </div>
+                )}
               </div>
               {today.length === 0 ? (
                 <p className="lv-calm">{L('Nada terminado hoje ainda.', 'Nothing finished today yet.')}</p>
               ) : (
                 <div className="lv-list">
                   {today.slice(0, 6).map((d) => (
-                    <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} face={false} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
+                    <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} face={false} sub={forWhom(d)} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
                   ))}
                 </div>
               )}
@@ -95,6 +127,8 @@ export function Home(): ReactNode {
           </div>
           <aside className="lv-home__side">
             <TeamNow />
+            {team && admin && <AskedToday now={now} />}
+            {team && <Covering now={now} />}
             <Numbers />
           </aside>
         </div>
@@ -167,6 +201,15 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   const name = useStore((s) => s.agents.find((a) => a.id === need.agentId)?.name ?? 'Tuca')
   const role = useStore((s) => s.agents.find((a) => a.id === need.agentId)?.role ?? '')
   const [busy, setBusy] = useState(false)
+  // With a team: whose request it is (when not mine), why it is mine to decide, who called me and where.
+  const team = useStore(teamMode)
+  const you = useStore((s) => s.you)
+  const asker = useStore((s) => (teamMode(s) ? personById(s, otherThan(need.approval?.requestedBy ?? need.question?.requestedBy, s.you)) : undefined))
+  const why = useStore((s) => (teamMode(s) && need.approval ? whyMine(s, need.approval) : undefined))
+  const caller = useStore((s) => (need.call ? firstName(personName(s, need.call.by)) : ''))
+  const group = useStore((s) => (need.call ? s.conversations.find((c) => c.id === need.call!.conversationId) : undefined))
+  const saver = need.file ? parseActor(need.file.doc.updatedBy) : undefined
+  const saverName = useStore((s) => (saver?.kind === 'agent' ? (s.agents.find((a) => a.id === saver.id)?.name ?? '') : saver?.kind === 'person' ? firstName(personName(s, saver.id)) : ''))
   const open = (): void => (need.conversationId ? navigate({ kind: 'conversation', id: need.conversationId, message: need.messageId }) : undefined)
   const decide = (d: 'approved' | 'refused'): void => {
     if (!need.approval) return
@@ -174,7 +217,19 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     void decideApproval(need.approval.id, d).finally(() => setBusy(false))
   }
   // Who, and what they look after: "Bia · Contas da casa". A service or the plan stops everyone: said by where it's fixed.
-  const kicker = need.kind === 'service' ? L('Serviços ligados', 'Connected services') : need.kind === 'ai' ? L('Plano', 'Plan') : role ? `${name} · ${role}` : name
+  const folderName = need.file?.folderPath.at(-1)
+  const kicker =
+    need.kind === 'service'
+      ? L('Serviços ligados', 'Connected services')
+      : need.kind === 'ai'
+        ? L('Plano', 'Plan')
+        : need.kind === 'call'
+          ? L(`Grupo ${group ? channelTitle(group) : ''}`, `Group ${group ? channelTitle(group) : ''}`).trim()
+          : need.kind === 'file'
+            ? [saverName, L('Arquivos', 'Files'), folderName ? L(`pasta ${folderName}`, `folder ${folderName}`) : ''].filter(Boolean).join(' · ')
+            : role
+              ? `${name} · ${role}`
+              : name
   let title = ''
   let text = need.text
   let actions: ReactNode = null
@@ -185,7 +240,19 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     // "Apagar a tarefa" → "apagar": the buttons and the lock say the verb, as the prototype does.
     const verb = verbOf(need.approval)
     const always = need.highRisk || (!!verb && ALWAYS.includes(verb))
-    if (need.highRisk) {
+    if (asker) {
+      // Someone else's request: their words and the reason are on the page, so the card goes there first.
+      actions = (
+        <>
+          <button className="lv-btn lv-btn--go" onClick={see}>
+            {L('Ver e decidir', 'See and decide')}
+          </button>
+          <button className="lv-btn" onClick={() => talkTo(asker.id)}>
+            {L(`Perguntar pra ${firstName(asker.name)}`, `Ask ${firstName(asker.name)}`)}
+          </button>
+        </>
+      )
+    } else if (need.highRisk) {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" onClick={see}>
@@ -207,7 +274,25 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           </button>
         </>
       )
-    if (always)
+    if (team && isPaying(need.approval))
+      note = (
+        <span className="lv-lock">
+          <Icon name="lock" size={12} /> {L(`Pagar é com quem cuida de ${name}`, `Paying is up to whoever looks after ${name}`)}
+        </span>
+      )
+    else if (team && why && (asker || why.why === 'asker'))
+      note = (
+        <span className="lv-lock">
+          {why.why === 'asker'
+            ? L('Você pediu, você decide', 'You asked, you decide')
+            : why.why === 'cover'
+              ? L(`Você responde por ${firstName(why.of.name)}`, `You answer for ${firstName(why.of.name)}`)
+              : why.why === 'admin'
+                ? L('Você cuida do Tucano', 'You look after Tucano')
+                : L(`Você cuida de ${name}`, `You look after ${name}`)}
+        </span>
+      )
+    else if (always)
       note = (
         <span className="lv-lock">
           <Icon name="lock" size={12} /> {verb ? L(`${verb.charAt(0).toUpperCase() + verb.slice(1)} é sempre com você`, `${verb} is always up to you`) : L('Isso é sempre com você', 'This is always up to you')}
@@ -215,9 +300,32 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       )
   } else if (need.kind === 'question') {
     title = L(`${name} perguntou`, `${name} asked`)
+    // Asked because of someone else's request, or where I don't read: it has a page of its own.
+    const q = need.question
+    const own = !!q && q.confirm !== 'pending' && (q.requestedBy !== you || !q.conversationId)
     actions = (
-      <button className="lv-btn lv-btn--go" onClick={open}>
+      <button className="lv-btn lv-btn--go" onClick={() => (own ? navigate({ kind: 'pergunta', id: q.id }) : open())}>
         {L('Responder', 'Answer')}
+      </button>
+    )
+  } else if (need.kind === 'call' && need.call) {
+    const call = need.call
+    title = L(`${caller} chamou você`, `${caller} called you`)
+    text = `“${firstLine(call.text, 200)}”`
+    actions = (
+      <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'conversation', id: call.conversationId, message: call.messageId })}>
+        {L('Abrir o grupo', 'Open the group')}
+      </button>
+    )
+  } else if (need.kind === 'file' && need.file) {
+    const { doc, folderPath } = need.file
+    const folder = folderPath.at(-1)
+    title = doc.name
+    const where = folder ? L(` na pasta ${folder}`, ` in the folder ${folder}`) : ''
+    text = saverName ? L(`${saverName} guardou${where} e espera o seu sim.`, `${saverName} saved it${where} and waits for your yes.`) : L(`Guardado${where}, espera o seu sim.`, `Saved${where}, it waits for your yes.`)
+    actions = (
+      <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id })}>
+        {L('Abrir o arquivo', 'Open the file')}
       </button>
     )
   } else if (need.kind === 'memory' && need.memory) {
@@ -290,10 +398,28 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   }
   return (
     <article className="lv-card lv-need">
-      <Face agentId={need.agentId} size={40} />
+      {need.call ? (
+        <PersonFace id={need.call.by} size={40} />
+      ) : saver?.kind === 'person' ? (
+        <PersonFace id={saver.id} size={40} />
+      ) : need.kind === 'file' && saver?.kind !== 'agent' ? (
+        <span className="lvt-h-filetile" aria-hidden>
+          <Icon name="doc" size={20} />
+        </span>
+      ) : (
+        <Face agentId={saver?.kind === 'agent' ? saver.id : need.agentId} size={40} />
+      )}
       <div className="lv-need__body">
         <div className="lv-need__meta">
-          <span>{kicker}</span>
+          <span>
+            {kicker}
+            {asker && (
+              <>
+                {' · '}
+                <span className="lvt-h-from">{L(`pedido de ${firstName(asker.name)}`, `${firstName(asker.name)}’s request`)}</span>
+              </>
+            )}
+          </span>
           {need.kind !== 'service' && need.kind !== 'ai' && <span>{ago(need.at, now)}</span>}
         </div>
         <h3 className="lv-need__title">{title}</h3>
@@ -308,14 +434,26 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   )
 }
 
-export function DoneRow({ at, agentId, text, failed, face = true, onOpen }: { at: number; agentId: string; text: string; failed?: boolean; face?: boolean; onOpen: () => void }): ReactNode {
+// `sub`: with a team, what it was for, under the line ("pedido de …", "rotina do grupo …").
+export function DoneRow({ at, agentId, text, failed, face = true, sub, onOpen }: { at: number; agentId: string; text: string; failed?: boolean; face?: boolean; sub?: string | undefined; onOpen: () => void }): ReactNode {
   const name = useStore((s) => s.agents.find((a) => a.id === agentId)?.name ?? '')
   return (
-    <div className="lv-done">
+    <div className={`lv-done ${sub ? 'lvt-h-done--for' : ''}`}>
       <span className="lv-done__at">{clock(at)}</span>
       {face && <Face agentId={agentId} size={20} />}
       <span className="lv-done__text">
-        <strong>{name}</strong> {text}
+        {sub ? (
+          <>
+            <span>
+              <strong>{name}</strong> {text}
+            </span>
+            <span className="lvt-h-done__for">{sub}</span>
+          </>
+        ) : (
+          <>
+            <strong>{name}</strong> {text}
+          </>
+        )}
       </span>
       {failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
       <button className="lv-btn lv-btn--small" onClick={onOpen}>
@@ -326,48 +464,188 @@ export function DoneRow({ at, agentId, text, failed, face = true, onOpen }: { at
 }
 
 // Each one of the team, and what they're on now: working, waiting on me, or the next routine.
+// With a team: for whom they work, who they wait on when it isn't me, and the way to the whole team.
+const TEAM_ROWS = 6
 function TeamNow(): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
+  const everyone = useStore((s) => s.agents)
   const messages = useStore((s) => s.messages)
   const routines = useStore((s) => s.routines)
   const approvals = useStore((s) => s.approvals)
+  const team = useStore(teamMode)
+  const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
   const all = useMemo(() => Object.values(messages).flat(), [messages])
   const now = useNow()
   if (!agents.length) return null
-  const doing = (a: Agent): string => {
-    const n = agentNow(a, all)
+  const first = (id: string): string => firstName(personName(names, id))
+  const doing = (a: Agent, n: AgentNow): string => {
     if (n.kind === 'working') {
       // What it's on, in the words it was asked: the last thing a person said there before it began.
       const asked = (messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)
-      return asked ? L(`Fazendo: ${firstLine(asked.text, 60)}`, `Doing: ${firstLine(asked.text, 60)}`) : L('Trabalhando agora', 'Working now')
+      if (!asked) return L('Trabalhando agora', 'Working now')
+      if (!team || asked.author.kind !== 'person') return L(`Fazendo: ${firstLine(asked.text, 60)}`, `Doing: ${firstLine(asked.text, 60)}`)
+      return asked.author.id === names.you ? L(`Pra você: ${firstLine(asked.text, 60)}`, `For you: ${firstLine(asked.text, 60)}`) : L(`Pra ${first(asked.author.id)}: ${firstLine(asked.text, 60)}`, `For ${first(asked.author.id)}: ${firstLine(asked.text, 60)}`)
     }
     if (n.kind === 'waiting') {
       const pending = approvals.findLast((p) => p.agentId === a.id && p.state === 'pending')
-      return n.on === 'approval' ? (pending ? L(`Esperando você: ${leveWhat(pending)}`, `Waiting for you: ${leveWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')) : L('Esperando a sua resposta', 'Waiting for your answer')
+      if (n.on === 'approval') {
+        // With a team, an ok that isn't mine to give waits on whoever looks after the colleague.
+        if (team && pending && !canDecide({ people: names.people, agents: everyone, you: names.you }, pending)) {
+          const keeper = keeperOf({ agents: everyone, people: names.people }, a.id)
+          return keeper ? L(`Esperando ${first(keeper.id)}: ${leveWhat(pending)}`, `Waiting for ${first(keeper.id)}: ${leveWhat(pending)}`) : L('Esperando um ok', 'Waiting for an ok')
+        }
+        return pending ? L(`Esperando você: ${leveWhat(pending)}`, `Waiting for you: ${leveWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')
+      }
+      if (team && n.askedTo && n.askedTo !== names.you) return L(`Esperando a resposta de ${first(n.askedTo)}`, `Waiting for ${first(n.askedTo)}’s answer`)
+      return L('Esperando a sua resposta', 'Waiting for your answer')
     }
     if (n.kind === 'limit') return L('No limite do mês', 'At the monthly limit')
     const next = routines.filter((r) => r.agentId === a.id && r.enabled && r.nextAt).sort((x, y) => x.nextAt! - y.nextAt!)[0]
     if (next?.nextAt) return dayStart(next.nextAt) === dayStart(now) ? L(`${next.name}, às ${clock(next.nextAt)}`, `${next.name}, at ${clock(next.nextAt)}`) : L(`Próxima: ${next.name}`, `Next: ${next.name}`)
     return L('Livre', 'Free')
   }
+  const rows = agents.map((a) => ({ a, n: agentNow(a, all) }))
+  // With a team the card holds a few: whoever is at work or waiting first, the rest behind "Ver todo o time".
+  const rank = (n: AgentNow): number => (n.kind === 'working' ? 0 : n.kind === 'waiting' ? 1 : 2)
+  const shown = team ? [...rows].sort((x, y) => rank(x.n) - rank(y.n)).slice(0, TEAM_ROWS) : rows
   return (
     <section className="lv-sec" aria-labelledby="lv-now">
       <h2 id="lv-now" className="lv-h2">
         {L('O time agora', 'The team now')}
       </h2>
       <div className="lv-card lv-rows">
-        {agents.map((a) => (
+        {shown.map(({ a, n }) => (
           <button key={a.id} className="lv-row" onClick={() => navigate({ kind: 'agent', id: a.id })}>
             <AgentAvatar agent={a} size={28} still />
             <span className="lv-row__text">
               <strong>{a.name}</strong>
-              <span>{doing(a)}</span>
+              <span>{doing(a, n)}</span>
             </span>
             <Icon name="chevron" size={13} />
           </button>
         ))}
+        {team && (
+          <button className="lvt-h-more" onClick={() => navigate({ kind: 'time' })}>
+            {L('Ver todo o time', 'See the whole team')}
+            <span>{agents.length === 1 ? L('1 colega', '1 colleague') : L(`${agents.length} colegas`, `${agents.length} colleagues`)}</span>
+          </button>
+        )}
       </div>
     </section>
+  )
+}
+
+// ---------- with a team ----------
+
+const approvalTitle = (a: Approval): string => {
+  const money = moneyOf(leveArgs(a))
+  return money ? `${leveWhat(a)}: ${money}` : leveWhat(a)
+}
+
+// What I asked for that someone else has to allow: with whom it is and since when; and what they already
+// decided today, so their answer shows where the wait was.
+function WaitingOthers({ pending, decided, now }: { pending: Approval[]; decided: Approval[]; now: number }): ReactNode {
+  const agents = useStore((s) => s.agents)
+  const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
+  if (pending.length + decided.length === 0) return null
+  const first = (id: string): string => firstName(personName(names, id))
+  const see = (a: Approval): ReactNode => (
+    <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'espera', id: a.id })}>
+      {L('Ver', 'See')}
+    </button>
+  )
+  return (
+    <section className="lv-sec" aria-labelledby="lvt-h-waiting">
+      <div className="lv-sec__head">
+        <h2 id="lvt-h-waiting" className="lv-h2">
+          {pending.length ? L('Esperando outra pessoa', 'Waiting on someone else') : L('Decidido hoje nos seus pedidos', 'Decided today on your requests')}
+        </h2>
+        {pending.length > 0 && <span className="lv-count">{pending.length}</span>}
+      </div>
+      {pending.map((a) => {
+        const keeper = keeperOf({ agents, people: names.people }, a.agentId)
+        return (
+          <div key={a.id} className="lv-card lvt-h-wait">
+            <Face agentId={a.agentId} size={32} />
+            <span className="lvt-h-wait__text">
+              <strong>{approvalTitle(a)}</strong>
+              <span>
+                {L('Seu pedido, ', 'Your request, ')}
+                <span className="lvt-h-from">{keeper ? L(`com ${first(keeper.id)}`, `with ${first(keeper.id)}`) : L('com quem cuida do Tucano', 'with whoever looks after Tucano')}</span>
+                {`, ${sinceWords(a.createdAt, now)}.`}
+              </span>
+            </span>
+            {see(a)}
+          </div>
+        )
+      })}
+      {decided.map((a) => (
+        <div key={a.id} className="lv-card lvt-h-wait lvt-h-wait--decided">
+          <Face agentId={a.agentId} size={32} />
+          <span className="lvt-h-wait__text">
+            <strong>{approvalTitle(a)}</strong>
+            <span>
+              <span className="lvt-h-from">{a.state === 'approved' ? L(`${first(a.decidedBy!)} deu o ok`, `${first(a.decidedBy!)} gave the ok`) : L(`${first(a.decidedBy!)} não deu o ok`, `${first(a.decidedBy!)} did not give the ok`)}</span>
+              {a.decidedAt ? `, ${clock(a.decidedAt)}.` : '.'}
+            </span>
+          </span>
+          {see(a)}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+// Who asked the colleagues for something today, for whoever looks after the Tucano: only where they read.
+function AskedToday({ now }: { now: number }): ReactNode {
+  const messages = useStore((s) => s.messages)
+  const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
+  const rows = useMemo(() => askedToday(messages, now), [messages, now])
+  const count = names.people.length
+  return (
+    <section className="lv-sec" aria-labelledby="lvt-h-asked-today">
+      <h2 id="lvt-h-asked-today" className="lv-h2">
+        {L('Quem pediu hoje', 'Who asked today')}
+      </h2>
+      <div className="lv-card lv-rows lvt-h-asked-today">
+        {rows.length === 0 && <p className="lvt-h-asked-today__none">{L('Ninguém pediu nada hoje ainda.', 'No one asked for anything today yet.')}</p>}
+        {rows.slice(0, 5).map((r) => (
+          <div key={r.id} className="lvt-h-asked-today__row">
+            <PersonFace id={r.id} name={personName(names, r.id)} size={28} />
+            <span className="lvt-h-asked-today__name">{r.id === names.you ? L('Você', 'You') : firstName(personName(names, r.id))}</span>
+            <span className="lvt-h-asked-today__n">{requestsWords(r.count)}</span>
+          </div>
+        ))}
+        <button className="lvt-h-more" onClick={() => navigate({ kind: 'pessoas' })}>
+          {L('Ver todas', 'See everyone')}
+          <span>{count === 1 ? L('1 pessoa', '1 person') : L(`${count} pessoas`, `${count} people`)}</span>
+        </button>
+      </div>
+    </section>
+  )
+}
+
+// The people who left their questions and their oks with me, and until when.
+function Covering({ now }: { now: number }): ReactNode {
+  const people = useStore((s) => s.people)
+  const you = useStore((s) => s.you)
+  const of = coveringFor(people, you, now)
+  if (!of.length) return null
+  return (
+    <>
+      {of.map((p) => (
+        <section key={p.id} className="lvt-h-cover">
+          <div className="lvt-h-cover__head">
+            <PersonFace id={p.id} name={p.name} size={28} />
+            <h2>{L(`Você responde por ${firstName(p.name)} até ${untilWords(p.delegateUntil!, now)}`, `You answer for ${firstName(p.name)} until ${untilWords(p.delegateUntil!, now)}`)}</h2>
+          </div>
+          <p>{L(`As perguntas e os oks de ${firstName(p.name)} chegam aqui.`, `${firstName(p.name)}’s questions and oks come here.`)}</p>
+          <button className="lvt-h-cover__see" onClick={() => navigate({ kind: 'pessoas' })}>
+            {L('Ver', 'See')}
+          </button>
+        </section>
+      ))}
+    </>
   )
 }
 

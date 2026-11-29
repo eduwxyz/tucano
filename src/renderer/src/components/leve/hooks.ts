@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { windowNow } from '../../../../shared/quota-window'
-import { amAdmin, loadExecutions, teamMode, useStore } from '../../store'
-import { DAY, doneOf, firstLine, needsOf, type AiLimit, type Done, type Need, type ServiceTrouble } from './leve-data'
+import type { Approval } from '../../../../shared/types'
+import { amAdmin, canDecide, loadExecutions, teamMode, useStore } from '../../store'
+import { DAY, dayStart, doneOf, firstLine, needsOf, type AiLimit, type Done, type Need, type ServiceTrouble } from './leve-data'
 import { isLeveService, serviceName } from './Services'
+import { callsOf, decidedForMe, waitingOn } from './team/home-data'
 
 // The clock, a minute at a time: "há 5 min" and the day line move on their own.
 export function useNow(every = 60_000): number {
@@ -23,6 +25,8 @@ export function useNeeds(): Need[] {
   const team = useStore(teamMode)
   const admin = useStore(amAdmin)
   const skills = useStore((s) => s.skills)
+  const conversations = useStore((s) => s.conversations)
+  const people = useStore((s) => s.people)
   const now = useNow()
   // Google or Microsoft asking to sign in again: an admin's to fix, and only they can. One that isn't answering
   // isn't the person's to fix (the team tries again by itself), so it doesn't come here.
@@ -39,10 +43,39 @@ export function useNeeds(): Need[] {
     if (codex) out.push({ who: 'ChatGPT', resetsAt: codex.resetsAt })
     return JSON.stringify(out)
   })
-  // Keeping a skill is an admin's: a member doesn't get the card.
+  // Keeping a skill is an admin's: a member doesn't get the card. With a team, two more kinds of card: someone
+  // called me in a group, and a file waits for my yes.
   return useMemo(
-    () => needsOf({ approvals, messages, memories, you, team, inbox, now, skills: admin ? skills : [], services: JSON.parse(servicesKey) as ServiceTrouble[], ai: JSON.parse(aiKey) as AiLimit[] }),
-    [approvals, messages, memories, you, team, inbox, now, skills, admin, servicesKey, aiKey]
+    () =>
+      needsOf({
+        approvals,
+        messages,
+        memories,
+        you,
+        team,
+        inbox,
+        now,
+        skills: admin ? skills : [],
+        services: JSON.parse(servicesKey) as ServiceTrouble[],
+        ai: JSON.parse(aiKey) as AiLimit[],
+        ...(team ? { calls: callsOf({ conversations, messages, people, you }), files: inbox.documents ?? [] } : {})
+      }),
+    [approvals, messages, memories, you, team, inbox, now, skills, admin, servicesKey, aiKey, conversations, people]
+  )
+}
+
+// With a team: what I asked for that waits on someone else's ok, and what they already decided today.
+export function useWaiting(): { pending: Approval[]; decided: Approval[] } {
+  const approvals = useStore((s) => s.approvals)
+  const people = useStore((s) => s.people)
+  const agents = useStore((s) => s.agents)
+  const you = useStore((s) => s.you)
+  const team = useStore(teamMode)
+  const now = useNow()
+  const today = dayStart(now)
+  return useMemo(
+    () => (team ? { pending: waitingOn(approvals, you, (a) => canDecide({ people, agents, you }, a)), decided: decidedForMe(approvals, you, today) } : { pending: [], decided: [] }),
+    [approvals, people, agents, you, team, today]
   )
 }
 

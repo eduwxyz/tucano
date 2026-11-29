@@ -4,6 +4,7 @@
 import { L, locale } from '../../../../shared/lang'
 import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
 import { nextRun } from '../../../../shared/types'
+import type { InboxDoc } from '../../../../shared/docs'
 
 export const DAY = 24 * 60 * 60 * 1000
 
@@ -15,7 +16,8 @@ export const dayStart = (t: number): number => {
 
 // ---------- what needs me ----------
 
-export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped' | 'skill' | 'service' | 'ai'
+// With a team, two more: someone called me in a group ('call'), and a file waits for my yes ('file').
+export type NeedKind = 'approval' | 'question' | 'memory' | 'stopped' | 'skill' | 'service' | 'ai' | 'call' | 'file'
 
 // A service the team can't use until the person signs in again (or that stopped answering), by the name the
 // person knows it by ("Google", not the connector's).
@@ -31,6 +33,15 @@ export interface AiLimit {
   resetsAt: number
 }
 
+// Someone called me (@name) in a group, in what I haven't read yet: who, where and what they wrote.
+export interface Call {
+  conversationId: string
+  by: string // a person
+  messageId: string
+  text: string
+  at: number
+}
+
 export interface Need {
   key: string
   kind: NeedKind
@@ -43,6 +54,9 @@ export interface Need {
   skill?: Skill
   service?: ServiceTrouble
   ai?: AiLimit
+  question?: Inbox['questions'][number] // with a team: the question as the inbox has it (who it's for, whose request)
+  call?: Call
+  file?: InboxDoc
   status?: RunStatus
   text: string // the question, the reason, what the agent noticed
   highRisk?: boolean
@@ -63,24 +77,36 @@ export function needsOf(input: {
   skills?: Skill[] // proposals from the agents: a way of doing something to keep
   services?: ServiceTrouble[] // what an admin has to sign in to again
   ai?: AiLimit[] // subscriptions at their limit
+  calls?: Call[] // with a team: who called me in a group
+  files?: InboxDoc[] // with a team: files waiting for my yes
 }): Need[] {
-  const { approvals, messages, memories, you, team, inbox, now, skills = [], services = [], ai = [] } = input
+  const { approvals, messages, memories, you, team, inbox, now, skills = [], services = [], ai = [], calls = [], files = [] } = input
   const out: Need[] = []
   const pending = team ? inbox.approvals : approvals.filter((a) => a.state === 'pending')
   for (const a of pending)
     out.push({ key: `a:${a.id}`, kind: 'approval', agentId: a.agentId, at: a.createdAt, conversationId: a.conversationId, messageId: a.messageId, approval: a, text: a.why, highRisk: a.highRisk })
-  const asked = new Set(inbox.questions.map((q) => q.id))
+  const asked = new Map(inbox.questions.map((q) => [q.id, q]))
+  const shown = new Set<string>()
   for (const list of Object.values(messages)) {
     for (let i = 0; i < list.length; i++) {
       const m = list[i]!
       if (m.author.kind !== 'agent' || !m.run) continue
-      if (m.run.status === 'waiting_input' && (!team || asked.has(m.id)))
-        out.push({ key: `q:${m.id}`, kind: 'question', agentId: m.author.id, at: m.at, conversationId: m.conversationId, messageId: m.id, text: m.run.question || m.text })
-      else if (STOPPED.includes(m.run.status) && now - (m.run.endedAt ?? m.at) < DAY) {
+      if (m.run.status === 'waiting_input' && (!team || asked.has(m.id))) {
+        const q = team ? asked.get(m.id) : undefined
+        shown.add(m.id)
+        out.push({ key: `q:${m.id}`, kind: 'question', agentId: m.author.id, at: m.at, conversationId: m.conversationId, messageId: m.id, text: m.run.question || m.text, ...(q ? { question: q } : {}) })
+      } else if (STOPPED.includes(m.run.status) && now - (m.run.endedAt ?? m.at) < DAY) {
         const later = list.slice(i + 1).some((n) => n.author.kind === 'agent' && m.author.kind === 'agent' && n.author.id === m.author.id && n.run && (n.run.status === 'done' || n.run.status === 'working'))
         if (!later) out.push({ key: `s:${m.id}`, kind: 'stopped', agentId: m.author.id, at: m.run.endedAt ?? m.at, conversationId: m.conversationId, messageId: m.id, status: m.run.status, text: '' })
       }
     }
+  }
+  if (team) {
+    // A question asked where I don't read (someone else's conversation with the colleague): the inbox has it, the messages don't.
+    for (const q of inbox.questions)
+      if (!shown.has(q.id)) out.push({ key: `q:${q.id}`, kind: 'question', agentId: q.agentId, at: q.createdAt, ...(q.conversationId ? { conversationId: q.conversationId } : {}), messageId: q.id, text: q.text, question: q })
+    for (const c of calls) out.push({ key: `g:${c.messageId}`, kind: 'call', at: c.at, conversationId: c.conversationId, messageId: c.messageId, call: c, text: c.text })
+    for (const f of files) out.push({ key: `f:${f.doc.id}`, kind: 'file', at: f.doc.updatedAt, file: f, text: f.doc.summary })
   }
   const mine = personScope(you)
   for (const mem of memories)
@@ -108,6 +134,16 @@ export interface Done {
   text: string // the reply's first line
   failed: boolean
   routine?: boolean // done on its own, for a routine, not asked by a person
+  by?: string // the person whose message it answers
+  routineId?: string // the routine whose run it answers
+}
+
+// The message a reply answers: the one its run names, else the last thing a person or a routine said
+// there before it.
+export function askOf(list: Message[], reply: Message): Message | undefined {
+  const named = reply.run?.replyTo ? list.find((m) => m.id === reply.run!.replyTo) : undefined
+  if (named && (named.author.kind === 'person' || named.author.kind === 'routine')) return named
+  return list.findLast((m) => (m.author.kind === 'person' || m.author.kind === 'routine') && m.at <= reply.at && m.id !== reply.id)
 }
 
 // The first line of a reply, plain: no markdown marks, no link targets, cut to a sentence or so.
@@ -137,11 +173,15 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
   const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
   const out: Done[] = []
   for (const list of Object.values(messages)) {
-    // Who asked: the last person or routine that spoke in the conversation before the reply.
-    let asker: Message['author']['kind'] | undefined
+    // Who asked: the message the reply says it answers, else the last person or routine that spoke in the
+    // conversation before the reply.
+    const byId = new Map(list.map((m) => [m.id, m]))
+    let last: Message | undefined
     for (const m of list) {
-      if (m.author.kind === 'person' || m.author.kind === 'routine') asker = m.author.kind
+      if (m.author.kind === 'person' || m.author.kind === 'routine') last = m
       if (m.author.kind !== 'agent' || tuca.has(m.author.id) || !m.run) continue
+      const named = m.run.replyTo ? byId.get(m.run.replyTo) : undefined
+      const asker = named && (named.author.kind === 'person' || named.author.kind === 'routine') ? named.author : last?.author
       const at = m.run.endedAt ?? m.at
       if (at < since) continue
       const ok = ENDED_OK.includes(m.run.status)
@@ -150,7 +190,7 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
       if (ok && m.run.noNews) continue
       const text = firstLine(m.title ? `${m.title}` : m.text)
       if (!text) continue
-      out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed, ...(asker === 'routine' ? { routine: true } : {}) })
+      out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed, ...(asker?.kind === 'routine' ? { routine: true, routineId: asker.id } : {}), ...(asker?.kind === 'person' ? { by: asker.id } : {}) })
     }
   }
   return out.sort((a, b) => b.at - a.at)
