@@ -220,7 +220,11 @@ export function AttachedList({ items, onRemove }: { items: Attached[]; onRemove:
       {items.map((img, i) =>
         isFile(img) ? (
           <div key={i} className="composer__file" title={img.name}>
-            <Icon name="clip" size={13} />
+            {img.mime.startsWith('video/') ? (
+              <span className="composer__file-glyph" role="img" aria-label={L('Vídeo', 'Video')}><Icon name="play" size={13} /></span>
+            ) : (
+              <Icon name="clip" size={13} />
+            )}
             <span className="composer__file-name">{img.name}</span>
             <button type="button" className="composer__file-x" title={L('Tirar', 'Remove')} onClick={() => onRemove(i)}>
               <Icon name="x" size={11} />
