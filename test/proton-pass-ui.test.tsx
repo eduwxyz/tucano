@@ -1,8 +1,10 @@
 // Red contract for the Settings › Agents card: a switch, a masked token and an honest state.
+import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { act, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
+import { settingsStructure, settingsTabStructure } from '../src/renderer/src/settings-structure'
 const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -162,4 +164,15 @@ it('names a refused token without calling it connected or blaming the CLI', asyn
   expect(text()).not.toContain('Connected')
   expect(text()).not.toContain('pass-cli is not installed')
   await act(async () => root.unmount())
+})
+
+it('renders the Proton Pass section after Browser, matching the Agents heading order', () => {
+  const access = { admin: true, owner: true, team: true, servers: true, protonPass: true } as never
+  const expected = settingsTabStructure('agentes', settingsStructure(access))
+    .map(section => section.id as string)
+    .filter(id => ['agents-browser', 'agents-proton-pass'].includes(id))
+  expect(expected).toEqual(['agents-browser', 'agents-proton-pass'])
+  const source = readFileSync(new URL('../src/renderer/src/components/Pages.tsx', import.meta.url), 'utf8')
+  const anchors = [...source.matchAll(/<SectionAnchor id="(agents-[^"]+)"/g)].map(match => match[1]!)
+  expect(anchors.filter(id => expected.includes(id))).toEqual(expected)
 })

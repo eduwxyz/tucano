@@ -4005,14 +4005,14 @@ export function SettingsPage(): ReactNode {
         )}
 
         {on('agentes') && admin && (
-          <SectionAnchor id="agents-proton-pass" sections={structure}>
-            <ProtonPassCard />
+          <SectionAnchor id="agents-browser" sections={structure}>
+            <BrowserClickCard />
           </SectionAnchor>
         )}
 
         {on('agentes') && admin && (
-          <SectionAnchor id="agents-browser" sections={structure}>
-            <BrowserClickCard />
+          <SectionAnchor id="agents-proton-pass" sections={structure}>
+            <ProtonPassCard />
           </SectionAnchor>
         )}
 
