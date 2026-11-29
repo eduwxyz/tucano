@@ -383,6 +383,16 @@ export function githubAccess(connectors: Connector[], agent: Pick<Agent, 'grants
 const tokenCount = (n: number): string =>
   n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${L('mi', 'M')}` : `${Math.round(n / 1000).toLocaleString(locale())}${L(' mil', 'k')}`
 
+// What an engine needs to go on with a session after a restart; failing to say only costs that.
+const savedState = (engine: Engine, sessionId: string): unknown => {
+  try {
+    return engine.saved?.(sessionId)
+  } catch (e) {
+    console.error('[sessions] saved', e)
+    return undefined
+  }
+}
+
 // A tool's result with each text passed through `f` (the Cofre's masking): images and the rest as they are.
 export function maskResult(r: CallToolResult, f: (text: string) => string): CallToolResult {
   return { ...r, content: r.content.map((c) => (c.type === 'text' ? { ...c, text: f(c.text) } : c)) }
@@ -528,7 +538,13 @@ export class Runner {
           } catch (err) {
             console.error('[sessions] release', err)
           }
-      }
+      },
+      store: { load: () => deps.db.keptSessions(), put: (s) => deps.db.putKeptSession(s), remove: (key) => deps.db.removeKeptSession(key) }
+    })
+    // The sessions of the app's last run that can still go on, before the clean below takes their files.
+    this.sessions.restore((s) => {
+      const engine = s.engine ? deps.engines[s.engine as EngineId] : undefined
+      return !!engine?.sessions && !!engine.restore?.(s.id, s.state)
     })
     // Left by an earlier run of the app, under the usual login and each account's.
     this.cleanTranscripts()
@@ -3461,7 +3477,7 @@ ${note}`,
     const config = sessionConfig({ engine: engineId, model: modelName, effort: agent.effort, account: account?.id ?? '', web: agent.web !== false, system, tools: toolDefs.map(({ _meta: _m, ...t }) => t), gateway: !!this.deps.gateway })
     const shown: Shown[] = [...blockOf].map(([id, i]) => ({ id, block: blocks[i]! }))
     const writing = history.some((m) => m.author.kind === 'agent' && m.run?.status === 'working')
-    let plan = engines[engineId].sessions && !writing ? this.sessions.begin(sessionKey, { config, shown, live, restart: !!opts.existing, task: !!task }) : undefined
+    let plan = engines[engineId].sessions && !writing ? this.sessions.begin(sessionKey, { config, shown, live, restart: !!opts.existing, task: !!task, compacts: !!engines[engineId].compacts }) : undefined
     let lost: SessionPlan | undefined // given up on in the middle (the reserve took the reply)
     // An engine whose daemon holds the MCP connection between turns keeps the URL it was given
     // (Hermes): its token is the agent's, not the turn's. Every other engine gets a fresh one, or
@@ -3492,7 +3508,7 @@ ${note}`,
             effort: agent.effort,
             system,
             ...input,
-            session: plan && { id: plan.id, resume: plan.resume, keep: true },
+            session: plan && { id: plan.id, resume: plan.resume, keep: true, ...(plan.compact ? { compact: true } : {}) },
             cwd,
             signal: control.ctl.signal,
             mcpUrl: session?.url,
@@ -3523,6 +3539,9 @@ ${note}`,
               }
             } else if (ev.type === 'quota') {
               if (!account) this.deps.onQuota?.(ev.quota) // the windows shown are the usual login's
+            } else if (ev.type === 'compacted') {
+              const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
+              addSteps({ id: randomUUID(), label: L('Resumiu a conversa pra caber', 'Summed up the conversation to make room'), ...(size ? { detail: size } : {}), status: 'done' })
             } else if (ev.type === 'web') {
               // Not through the gateway, so it can't be refused or warned: the same search over and over is a loop.
               acted = true
@@ -3595,7 +3614,7 @@ ${note}`,
       session?.close()
       unhold?.()
       if (lost) this.sessions.end(sessionKey, lost, { ok: false, config, shown, live })
-      if (plan) this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context })
+      if (plan) this.sessions.end(sessionKey, plan, { ok: !!result && !control.reason, config, shown, live, reply: msg.id, context: result?.context, engine: engineId, state: savedState(engines[engineId], plan.id) })
       this.controllers.delete(msg.id)
       this.steerLeftovers(control, msg)
     }

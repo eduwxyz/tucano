@@ -2,6 +2,8 @@
 // for as long as stdin stays open. The reply says which process and which turn it was, and whether
 // it was started to resume a session, and how long the process had been up. "demore" in the
 // message: it takes 5 s before answering. Plain text on stdin (no --input-format) is one message.
+// "/compact" is answered as Claude Code 2.1 does: a compact_boundary with the sizes, then an empty
+// result with no usage; it isn't a turn.
 import { createInterface } from 'node:readline'
 
 const resume = process.argv.includes('--resume')
@@ -17,6 +19,12 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     msg = { message: { content: [{ text: line }] } }
   }
   const text = (msg.message?.content ?? []).map((c) => c.text ?? '').join('\n')
+  if (text.trim() === '/compact') {
+    out({ type: 'system', subtype: 'status', status: 'compacting' })
+    out({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 70000, post_tokens: 9000 } })
+    out({ type: 'result', subtype: 'success', result: '', usage: { input_tokens: 0, output_tokens: 0 } })
+    return
+  }
   turn++
   out({ type: 'system', subtype: 'init' })
   out({ type: 'stream_event', event: { type: 'message_start', message: { usage: { input_tokens: 10, cache_read_input_tokens: 0 } } } })
