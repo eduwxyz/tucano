@@ -8,7 +8,7 @@ import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion,
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
-import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
+import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse, ProtonPassConnection, ProtonPassInput } from './vault'
 
 export interface Snapshot {
   webhookPort?: number
@@ -136,6 +136,9 @@ export interface Api {
   stopService(p: { agentId: string; name: string }): void
   vaultKeys(): VaultKey[] // the Cofre's keys this person sees: the team's and their own, never a value
   vaultUses(): VaultUse[] // the latest uses of those keys
+  protonPass(): Promise<ProtonPassConnection | undefined> // connection metadata, never the token
+  saveProtonPass(p: { input: ProtonPassInput }): Promise<ProtonPassConnection> // token goes to the encrypted secret store
+  checkProtonPass(): Promise<ProtonPassConnection | undefined> // state after a short CLI check
   saveVaultKey(p: { key: VaultKeyInput }): Promise<VaultKey> // value left out keeps the saved one
   removeVaultKey(p: { id: string }): Promise<void>
   setVaultKeyAgent(p: { id: string; agentId: string; on: boolean }): VaultKey // gives a key to an agent, or takes it back

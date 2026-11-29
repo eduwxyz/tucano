@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import { InHub } from './hub-context'
 import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
+import { ProtonPassCard } from './ProtonPassCard'
 import { COFRE } from '../../../shared/vault'
 import {
   agentById,
@@ -2650,7 +2651,7 @@ type TabList = readonly (readonly [string, string])[]
 // The groups at the top of Settings, from settings-structure.ts: only those this person has something
 // in. A member sees only what's theirs to change; the phone (Telegram) is the owner's alone.
 export const SETTINGS_TABS = (team = false, admin = true, owner = true): TabList =>
-  settingsGroups(settingsStructure({ admin, owner, team, servers: hasServers() })).map((group) => [group, settingsGroupLabel(group)])
+  settingsGroups(settingsStructure({ admin, owner, team, servers: hasServers(), protonPass: true })).map((group) => [group, settingsGroupLabel(group)])
 const AGENT_TABS = (): TabList => [
   ['perfil', L('Perfil', 'Profile')],
   ['canais', L('Canais e skills', 'Channels and skills')],
@@ -3653,7 +3654,7 @@ export function SettingsPage(): ReactNode {
   const tabs = SETTINGS_TABS(team, admin, owner)
   // The subjects this page shows, from settings-structure.ts: the groups, the jump row and the search
   // are built from them, and every subject below is one of them.
-  const structure = settingsStructure({ admin, owner, team, servers: hasServers() })
+  const structure = settingsStructure({ admin, owner, team, servers: hasServers(), protonPass: true })
   // A link written for one of the old tabs (Settings › Servers) opens its group at that subject.
   const aliased = kept && settingsTabAliases[kept] ? structure.find((s) => s.id === settingsTabAliases[kept!]) : undefined
   const open = useTab('settings', tabs)
@@ -4000,6 +4001,12 @@ export function SettingsPage(): ReactNode {
                 <Toggle on={settings.tucaApplyNow !== false} onChange={(v) => updateSettings({ tucaApplyNow: v })} />
               </div>
             </Card>
+          </SectionAnchor>
+        )}
+
+        {on('agentes') && admin && (
+          <SectionAnchor id="agents-proton-pass" sections={structure}>
+            <ProtonPassCard />
           </SectionAnchor>
         )}
 

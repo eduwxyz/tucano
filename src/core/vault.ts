@@ -11,14 +11,24 @@
 // Site logins live here too, in the same two drawers: a site, a username and a password (secrets,
 // 'vault-login:<id>'), given to agents one by one. The app types one into the agent's browser
 // (navegador_login) on that exact site; the agent never gets the password.
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { L } from '../shared/lang'
-import { keyHint, keyNameError, loginOrigin, masked, type KeyRequestAnswer, type VaultKey, type VaultKeyInput, type VaultLogin, type VaultLoginInput, type VaultUse } from '../shared/vault'
+import { keyHint, keyNameError, loginOrigin, masked, type KeyRequestAnswer, type ProtonPassConnection, type ProtonPassInput, type ProtonPassState, type VaultKey, type VaultKeyInput, type VaultLogin, type VaultLoginInput, type VaultUse } from '../shared/vault'
 import type { Db } from './db'
 import { isOpRef, resolveOp } from './onepassword'
 import type { Secrets } from './secrets'
 
+const exec = promisify(execFile)
 const secretKey = (id: string): string => `vault:${id}`
+const protonSecret = 'proton-pass:connection' // one connection, its token inside the encrypted secret store
+type ProtonRecord = { id: string; token: string; vault: string; item: string; field: string; items: string[]; agents: string[]; enabled: boolean; updatedAt: number }
+export const protonNotConnected = (): string => L('Proton Pass não conectado. Conecte de novo em Configurações › Agentes.', 'Proton Pass not connected. Connect it again in Settings › Agents.')
+const existsAbsolute = (command: string): boolean => command === 'pass-cli' || (command.includes('/') || command.includes('\\') ? existsSync(command) : true)
 const loginSecret = (id: string): string => `vault-login:${id}`
 // Where an agent's browser kept its logins before the Cofre: browser-login:<agent>:<origin>.
 const OLD_LOGIN = 'browser-login:'
@@ -80,6 +90,10 @@ export interface VaultDeps {
   secrets: Pick<Secrets, 'get' | 'set'>
   readOp?: (ref: string) => Promise<string>
   now?: () => number
+  // The CLI is a separate binary. A checkout may name it explicitly; tests point it at a fake.
+  cli?: { command: string; prefixArgs?: string[]; env?: Record<string, string> }
+  platform?: NodeJS.Platform
+  protonEnabled?: () => boolean // Settings › Agents: the on/off switch; unset: on
 }
 
 // Who is asking, as the Cofre needs it: their id, whether they're an admin, and whether there's a team at all.
@@ -127,6 +141,7 @@ export class Vault {
       agents: [...new Set(input.agents)].filter((a) => live.has(a) || before?.agents.includes(a)),
       approve: input.approve,
       hint: value ? keyHint(value) : (before?.hint ?? ''),
+      ...(input.source === 'proton' ? { source: 'proton' as const, protonItem: (input.protonItem ?? name).trim() } : {}),
       ...(input.note?.trim() ? { note: input.note.trim().slice(0, 300) } : {}),
       createdBy: before?.createdBy ?? who.id,
       createdAt: before?.createdAt ?? at,
@@ -199,9 +214,15 @@ export class Vault {
   }
 
   // The values, for the command's environment. Each opened key goes in the log.
-  async open(keys: readonly VaultKey[], use: Omit<VaultUse, 'id' | 'keyId' | 'name' | 'at'>): Promise<Record<string, string>> {
+  async open(keys: readonly VaultKey[], use: Omit<VaultUse, 'id' | 'keyId' | 'name' | 'at'> & { reason?: string }): Promise<Record<string, string>> {
     const env: Record<string, string> = {}
-    for (const k of keys) env[k.name] = await this.value(k)
+    for (const k of keys) {
+      if (k.source === 'proton') {
+        const secret = await this.readProton(k, use)
+        this.values.set(k.id, secret) // for masking only: never written to the store
+        env[k.name] = secret
+      } else env[k.name] = await this.value(k)
+    }
     const at = this.now()
     for (const k of keys) this.deps.db.recordVaultUse({ ...use, id: randomUUID(), keyId: k.id, name: k.name, at })
     return env
@@ -255,6 +276,116 @@ export class Vault {
       if (!which(k) || this.values.has(k.id)) continue
       const stored = await this.deps.secrets.get(secretKey(k.id)).catch(() => undefined)
       if (stored !== undefined && !isOpRef(stored)) this.values.set(k.id, stored)
+    }
+  }
+
+  // ---------- Proton Pass (read only, on demand) ----------
+
+  private cli(): { command: string; prefixArgs: string[]; env: Record<string, string> } {
+    const set = this.deps.cli ?? {
+      command: process.env.TUCANO_PROTON_PASS_CLI || 'pass-cli',
+      prefixArgs: (() => {
+        try {
+          const v = JSON.parse(process.env.TUCANO_PROTON_PASS_CLI_ARGS || '[]') as unknown
+          return Array.isArray(v) ? v.map(String) : []
+        } catch { return [] }
+      })()
+    }
+    return { command: set.command, prefixArgs: set.prefixArgs ?? [], env: set.env ?? {} }
+  }
+
+  private async protonRaw(): Promise<ProtonRecord | undefined> {
+    const raw = await this.deps.secrets.get(protonSecret).catch(() => undefined)
+    if (!raw) return undefined
+    try {
+      return JSON.parse(raw) as ProtonRecord
+    } catch {
+      return undefined
+    }
+  }
+
+  private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
+    if (!record) return undefined
+    const state: ProtonPassState = !record.token || record.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : !existsAbsolute(this.cli().command) ? 'cli-missing' : 'connected'
+    return {
+      id: record.id,
+      enabled: record.enabled !== false,
+      vault: record.vault ?? 'Personal',
+      item: record.item ?? '',
+      field: record.field ?? 'password',
+      items: record.items ?? [],
+      agents: record.agents ?? [],
+      hint: keyHint(record.token),
+      state,
+      updatedAt: record.updatedAt
+    }
+  }
+
+  // The token and its grants go to the encrypted secret store as one JSON value. Nothing here returns
+  // a token or puts it in a Vault key, a CSV or a log.
+  async saveProton(who: { id: string }, input: ProtonPassInput): Promise<ProtonPassConnection> {
+    const before = await this.protonRaw()
+    const token = input.token?.trim() || before?.token || ''
+    if (!token) throw new Error(L('Cole o token de acesso de IA do Proton Pass.', 'Paste the Proton Pass AI access token.'))
+    const record: ProtonRecord = {
+      id: before?.id ?? randomUUID(),
+      token,
+      vault: (input.vault ?? before?.vault ?? 'Personal').trim() || 'Personal',
+      item: (input.item ?? before?.item ?? '').trim(),
+      field: (input.field ?? before?.field ?? 'password').trim() || 'password',
+      items: [...new Set((input.items ?? before?.items ?? []).map((s) => s.trim()).filter(Boolean))],
+      agents: input.agents ?? before?.agents ?? [],
+      enabled: input.enabled ?? before?.enabled ?? true,
+      updatedAt: this.now()
+    }
+    await this.deps.secrets.set(protonSecret, JSON.stringify(record))
+    return (await this.view(record))!
+  }
+
+  // Metadata only, for the card: no token ever leaves the core.
+  async proton(): Promise<ProtonPassConnection | undefined> {
+    return this.view(await this.protonRaw())
+  }
+
+  // A short check for the card's state. The token goes into the CLI's environment alone.
+  async protonCheck(): Promise<ProtonPassConnection | undefined> {
+    const record = await this.protonRaw()
+    if (!record?.token) return this.view(record)
+    if (!existsAbsolute(this.cli().command)) return this.view(record)
+    try {
+      await this.protonCli(record, ['info'], 'Checking the Proton Pass connection', 'check')
+    } catch {
+      return { ...(await this.view(record))!, state: 'expired' }
+    }
+    return this.view(record)
+  }
+
+  private async readProton(k: VaultKey, use: { agentId: string; reason?: string }): Promise<string> {
+    const record = await this.protonRaw()
+    const item = k.protonItem ?? k.name
+    if (!record?.token || record.enabled === false || this.deps.protonEnabled?.() === false || !record.items.includes(item) || (record.agents.length && !record.agents.includes(use.agentId))) throw new Error(protonNotConnected())
+    return this.protonCli(record, ['item', 'view', '--vault-name', record.vault, '--item-title', item, '--field', record.field], use.reason ?? '', use.agentId)
+  }
+
+  private async protonCli(record: { id: string; token: string }, args: string[], reason: string, agentId: string): Promise<string> {
+    const cli = this.cli()
+    const session = join(tmpdir(), 'tucano-proton-pass', agentId, record.id)
+    mkdirSync(session, { recursive: true, mode: 0o700 })
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? '',
+      HOME: process.env.HOME ?? process.env.USERPROFILE ?? '',
+      ...cli.env,
+      PROTON_PASS_PERSONAL_ACCESS_TOKEN: record.token,
+      PROTON_PASS_SESSION_DIR: session,
+      PROTON_PASS_AGENT_REASON: reason.slice(0, 300) || 'Vault credential read'
+    }
+    if (this.deps.platform === 'linux') env.PROTON_PASS_KEY_PROVIDER = 'fs'
+    try {
+      const { stdout } = await exec(cli.command, [...cli.prefixArgs, ...args], { env, timeout: 15_000, maxBuffer: 1_000_000, windowsHide: true })
+      return stdout.trim()
+    } catch {
+      // The CLI's own output may echo a token or a secret: only a fixed state goes out.
+      throw new Error(protonNotConnected())
     }
   }
 
