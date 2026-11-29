@@ -47,7 +47,7 @@ import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permi
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
-import { agentsFor } from './access-policy'
+import { agentsFor, pairAgents } from './access-policy'
 import { covers, restricted, sharedAccess } from '../shared/access'
 import { kindLabel, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
@@ -1223,13 +1223,9 @@ export class Runner {
     return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived)
   }
 
-  // Who may be called into a conversation between two people: the agents both of them see (never the Tuca, who
-  // is each person's own).
+  // Who may be called into a conversation between two people (src/core/access-policy.ts).
   private pairAgents(conv: Conversation): Agent[] {
-    const { db } = this.deps
-    const all = db.agents().filter((a) => !a.archived && a.kind !== 'tuca')
-    const two = (conv.people ?? []).map((p) => db.person(p.id)).filter((p): p is Person => !!p)
-    return two.reduce((left, p) => agentsFor(p, left), all)
+    return pairAgents(this.deps.db, conv)
   }
 
   // The question waiting for me where I write: in a thread, that thread's; outside, one outside threads.

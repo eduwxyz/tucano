@@ -104,6 +104,8 @@ import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ResultCard } from './ResultCard'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
+import { LeveReplyLink } from './leve/team/ReplyLink'
+import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
@@ -574,7 +576,7 @@ export function CopyMarkdown({ text }: { text: string }): ReactNode {
   )
 }
 
-const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[] }): ReactNode {
+export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[] }): ReactNode {
   const me = useStore((s) => s.me)
   // In the timeline (not as the thread's own heading), lit while its thread is open on the side.
   const threadOpen = useStore((s) => !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id)
@@ -587,6 +589,13 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
   // The browser shows live on the agent's latest message that used it while there is something to watch (store.ts).
   const liveBrowser = useStore((s) => !!agent && liveBrowserOn(s, message))
   const leve = useStore(isLeve) // Leve draws the same message its own way (leve/Message.tsx)
+  // Among people (a group, or two of them), Leve says who each message is from, and whose request an answer is for.
+  const among = useStore((s) => leve && s.conversations.find((c) => c.id === message.conversationId)?.kind === 'channel')
+  const askedBy = useStore((s) => {
+    if (!among || message.author.kind !== 'agent' || !message.run?.replyTo) return undefined
+    const asked = messageById(s, message.run.replyTo, message.conversationId)
+    return asked?.author.kind === 'person' ? (isMine(s, asked.author) ? L('pedido seu', 'your request') : L(`pedido de ${personName(s, asked.author.id).split(' ')[0]}`, `asked by ${personName(s, asked.author.id).split(' ')[0]}`)) : undefined
+  })
   // Streamed words wake only this row; while they come, the Markdown is drawn a few times a second,
   // whole again once the reply ends.
   const said = useLiveText(message, message.run?.status === 'working' ? STREAM_MS : 0)
@@ -610,6 +619,13 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
 
   if (message.author.kind === 'system') {
     if (message.stop) return <StopNote message={message} />
+    // Among people, Leve says it as a quiet line in the middle: no reason, no clock.
+    if (among)
+      return (
+        <div className={`lvt-sysline ${message.run?.status === 'working' ? 'is-pending' : ''}`} data-id={message.id}>
+          <Markdown urlTransform={safeUrl}>{message.text.split(' · ')[0] ?? ''}</Markdown>
+        </div>
+      )
     return (
       <div className={`system-line ${message.run?.status === 'working' ? 'is-pending' : ''}`} data-id={message.id}>
         <Icon name="spark" size={13} />
@@ -653,6 +669,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
               ))}
             </div>
           )}
+          {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       )
     }
@@ -660,9 +677,21 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
     const working = run?.status === 'working'
     return (
       <div className={`lvm ${grouped ? 'lvm--grouped' : ''}`} data-id={message.id}>
-        <span className="lvm__face">{!grouped && (agent ? <AgentAvatar agent={agent} size={32} still /> : <MeAvatar initials={other ? initials(other) : 'A'} size={32} />)}</span>
+        <span className="lvm__face">{!grouped && (agent ? <AgentAvatar agent={agent} size={among ? 36 : 32} still /> : message.author.kind === 'person' ? <PersonFace id={message.author.id} size={36} /> : <MeAvatar initials={other ? initials(other) : 'A'} size={32} />)}</span>
         <div className="lvm__body">
-          {other && !grouped && <span className="lvm__who">{other}</span>}
+          {other && !grouped && (
+            <span className="lvm__who">
+              {among ? other.split(' ')[0] : other}
+              {among && <small>{time(message.at)}</small>}
+            </span>
+          )}
+          {among && agent && !grouped && (
+            <span className="lvm__who">
+              {agent.name}
+              <small>{[agent.role, time(message.at)].filter(Boolean).join(' · ')}</small>
+              {askedBy && <em>{askedBy}</em>}
+            </span>
+          )}
           {working && !handedTo.length && (agent?.kind === 'tuca' || !shownSteps(run) ? !text && <LeveThinking /> : <LeveWork message={message} agent={agent} own />)}
           {/* Decided, the line goes first: the reply after it is what came of the yes (or the no). */}
           {approval && approval.state !== 'pending' && <LeveApproval approval={approval} agent={agent} />}
@@ -700,6 +729,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
               )}
             </div>
           )}
+          {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       </div>
     )
@@ -2526,7 +2556,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
 
 // "Ana Souza" → "ana" (or "anasouza" when another Ana is here): how the core finds a person by @.
 const fold = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-function peopleHandles(people: Person[]): { person: Person; handle: string }[] {
+export function peopleHandles(people: Person[]): { person: Person; handle: string }[] {
   const words = people.map((p) => fold(p.name).split(/\s+/).map((w) => w.replace(/[^a-z0-9_-]/g, '')).filter(Boolean))
   return people.map((person, i) => {
     const first = words[i]![0] ?? ''

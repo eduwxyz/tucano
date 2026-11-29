@@ -101,6 +101,12 @@ export type View =
   | { kind: 'rotina'; id: string } // one routine, in Leve: what it does, when, its last runs
   | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
   | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
+  // Leve with a team (more people in the same Tucano):
+  | { kind: 'conversas'; saved?: boolean } // Conversas: people and groups in one list (saved: the groups set aside)
+  | { kind: 'time' } // Todo o time: every colleague, by area
+  | { kind: 'pessoas'; id?: string } // Pessoas: who is here, what each one sees (id: the person open)
+  | { kind: 'espera'; id: string } // an approval I asked for that waits on someone else
+  | { kind: 'pergunta'; id: string } // a colleague's question for me, on its own
 
 export interface State {
   webhookPort: number
@@ -860,8 +866,15 @@ export const amAdmin = (s: Pick<State, 'people' | 'you'>): boolean => {
 }
 export const amOwner = (s: Pick<State, 'people' | 'you'>): boolean => (youPerson(s)?.role ?? 'owner') === 'owner'
 // A channel's name, topic and agents: whoever made it (the owner, for one from before) and the admins.
-export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
-  c.kind === 'channel' && (amAdmin(s) || (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === s.you)
+// A closed one (only its people read it) is its keeper's alone; a conversation between two people has nothing to change.
+export const keepsChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
+  c.kind === 'channel' && (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === (s.you || s.people.find((p) => p.role === 'owner')?.id)
+export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy' | 'people' | 'pair'>): boolean =>
+  c.kind === 'channel' && !c.pair && (keepsChannel(s, c) || (!c.people && amAdmin(s)))
+// A conversation between two people: the other one.
+export const pairOther = (s: Pick<State, 'people' | 'you'> & { former?: State['former'] }, c: Pick<Conversation, 'people'>): string | undefined => c.people?.find((p) => p.id !== s.you)?.id
+// What a channel is called where people read it: its name as it was typed, or its #name.
+export const channelTitle = (c: Pick<Conversation, 'name' | 'label'>): string => c.label || c.name
 // A Tucano with a team: more than one person, or a server (where people come in). A desktop alone
 // shows nothing of people, as always.
 export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length > 1 || windowless()
@@ -1013,7 +1026,7 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
 // other: switching lands on Leve's Início, or on Completo's first channel.
-export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide']
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'conversas', 'time', 'pessoas', 'espera', 'pergunta', 'rotina']
 export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
 export function completoStart(s: Pick<State, 'conversations'>): View {
   const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]
@@ -1171,7 +1184,18 @@ export const finishConnectorAuth = (url: string): Promise<boolean> => call('fini
 export const harnessMcps = (): Promise<HarnessMcp[]> => call('harnessMcps')
 export const importHarnessMcp = (key: string): Promise<string> => call('importHarnessMcp', { key })
 
-export const renameChannel = (id: string, name: string): Promise<void> => call('renameChannel', { id, name })
+export const renameChannel = (id: string, name: string, label?: string): Promise<void> => call('renameChannel', { id, name, ...(label !== undefined ? { label } : {}) })
+// A group, as Leve makes one: its name as typed, what it is about, who reads it (none: everyone) and its agents.
+export const createGroup = (p: { label: string; topic?: string; people?: string[]; agentIds?: string[] }): Promise<string> => call('createChannel', { name: '', ...p })
+export const setChannelPeople = (id: string, people: string[] | null): Promise<void> => call('setChannelPeople', { id, people })
+export const leaveChannel = (id: string, to?: string): Promise<void> => call('leaveChannel', { id, ...(to ? { to } : {}) })
+export const passChannel = (id: string, to: string): Promise<void> => call('passChannel', { id, to })
+export const restoreChannel = (id: string): Promise<void> => call('restoreChannel', { id })
+// My conversation with a person, opened.
+export async function openPair(personId: string): Promise<void> {
+  const id = await call('openPair', { personId })
+  navigate({ kind: 'conversation', id })
+}
 export const archiveAgent = (id: string, archived: boolean): Promise<void> => call('archiveAgent', { id, archived })
 export const deleteAgent = (id: string): Promise<void> => call('deleteAgent', { id })
 export const setTopic = (id: string, topic: string): Promise<void> => call('setTopic', { id, topic })

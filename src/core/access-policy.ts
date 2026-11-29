@@ -81,11 +81,22 @@ export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conve
 // The people whose view is cut down now: their open pages read it again when what they see changes.
 export const restrictedIds = (db: Db): string[] => db.people().filter((p) => restricted(p)).map((p) => p.id)
 
-// A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided elsewhere).
-export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'>>(db: Db, person: Who | undefined, cs: T[]): T[] {
-  if (!restricted(person)) return cs
+// The agents either person of a conversation between two people may call in there: the ones both see (never the
+// Tuca, who is each person's own).
+export function pairAgents(db: Db, c: Pick<Conversation, 'people'>): Agent[] {
+  const all = db.agents().filter((a) => !a.archived && a.kind !== 'tuca')
+  const two = (c.people ?? []).map((p) => db.person(p.id)).filter((p): p is Person => !!p)
+  return two.reduce((left, p) => agentsFor(p, left), all)
+}
+
+// A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided
+// elsewhere). A conversation between two people has no agents of its own: what it shows as members is who may be
+// called in there.
+export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'> & Partial<Pick<Conversation, 'pair' | 'people'>>>(db: Db, person: Who | undefined, cs: T[]): T[] {
+  const withPairs = cs.map((c) => (c.pair ? { ...c, members: pairAgents(db, c).map((a) => a.id) } : c))
+  if (!restricted(person)) return withPairs
   const seen = visibleAgentIds(person, db.agents())!
-  return cs.map((c) => (c.kind === 'dm' ? c : { ...c, members: c.members.filter((m) => seen.has(m)) }))
+  return withPairs.map((c) => (c.kind === 'dm' ? c : { ...c, members: c.members.filter((m) => seen.has(m)) }))
 }
 
 // Changing a channel (its name, topic, agents): only one this person still sees, even one they made.

@@ -752,7 +752,9 @@ const COLUMNS: [string, string, string][] = [
   ['conversations', 'label', 'TEXT'],
   ['conversations', 'closed', 'INTEGER'],
   ['conversations', 'pair', 'INTEGER'],
-  ['conversations', 'archived', 'INTEGER']
+  ['conversations', 'archived', 'INTEGER'],
+  // When a closed channel last changed keepers.
+  ['conversations', 'kept_at', 'INTEGER']
 ]
 
 
@@ -1093,6 +1095,11 @@ export class Db {
     return r && this.toAgent(r)
   }
 
+  // Who an agent belongs to (its approvals are theirs).
+  setAgentOwner(id: string, personId: string): void {
+    this.db.prepare('UPDATE agents SET owner = ? WHERE id = ?').run(personId, id)
+  }
+
   saveAgent(a: Agent): void {
     this.db
       .prepare(
@@ -1169,6 +1176,7 @@ export class Db {
       ...(r['closed'] === 1 ? { people } : {}),
       ...(r['pair'] === 1 ? { pair: true } : {}),
       ...(r['archived'] === 1 ? { archived: true } : {}),
+      ...(r['kept_at'] ? { keptAt: Number(r['kept_at']) } : {}),
       createdAt: Number(r['created_at']),
       ...(r['last_at'] ? { lastAt: Number(r['last_at']) } : {}),
       unread: Number(r['unread'])
@@ -1258,8 +1266,8 @@ export class Db {
   }
 
   // Who looks after a channel.
-  setChannelKeeper(id: string, personId: string): void {
-    this.db.prepare("UPDATE conversations SET created_by = ? WHERE id = ? AND kind = 'channel'").run(personId, id)
+  setChannelKeeper(id: string, personId: string, now = Date.now()): void {
+    this.db.prepare("UPDATE conversations SET created_by = ?, kept_at = ? WHERE id = ? AND kind = 'channel'").run(personId, now, id)
   }
 
   // Set aside: out of the lists, with its routines off until it comes back (as they were, then; the caller

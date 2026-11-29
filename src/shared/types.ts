@@ -149,6 +149,7 @@ export interface Conversation {
   people?: ChannelPerson[] // a closed channel: only these people read it (the owner and admins too, unless they are in it), oldest first; unset: everyone's
   pair?: boolean // a conversation between two people (its `people`), and no one else: no name, no agents of its own, no one added
   archived?: boolean // set aside by its last person: out of the lists, nothing runs in it, and only they bring it back
+  keptAt?: number // when a closed channel last got a new keeper (someone left, or passed it on): they are told once
   createdAt?: number
   lastAt?: number // when something was last said there, as the core knew when it sent this
 }

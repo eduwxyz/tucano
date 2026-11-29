@@ -30,6 +30,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   restoreChannel: { id: 's' },
   openPair: { personId: 's' },
   archiveAgent: { id: 's', archived: 'b' },
+  setAgentOwner: { id: 's', owner: 's' },
   deleteAgent: { id: 's' },
   setTopic: { id: 's', topic: 's' },
   setChannelMembers: { id: 's', agentIds: 'S' },

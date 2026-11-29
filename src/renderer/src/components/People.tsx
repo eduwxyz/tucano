@@ -575,7 +575,12 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
     case 'wiki.source_removed':
       return typeof d['title'] === 'string' ? L(`apagou a fonte “${d['title']}” da wiki`, `deleted the source “${d['title']}” from the wiki`) : d['private'] ? L('apagou uma fonte da wiki que veio de uma conversa privada', 'deleted a wiki source that came from a private conversation') : L('apagou uma fonte da wiki', 'deleted a wiki source')
     case 'channel.deleted':
-      return named ? L(`excluiu o canal #${named}`, `deleted the #${named} channel`) : L('excluiu um canal', 'deleted a channel')
+      return named ? L(`excluiu o canal #${named}`, `deleted the #${named} channel`) : d['closed'] ? L('excluiu um grupo fechado', 'deleted a closed group') : L('excluiu um canal', 'deleted a channel')
+    case 'channel.created':
+      if (d['closed']) return L('criou um grupo fechado', 'made a closed group')
+      break
+    case 'agent.owner':
+      return L(`pôs ${String(d['to'] ?? 'outra pessoa')} pra cuidar de ${named || 'um agente'}`, `put ${String(d['to'] ?? 'someone else')} to look after ${named || 'an agent'}`)
     case 'document.to_personal':
       return named ? L(`levou o documento “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, de ${d['folder']},` : ''} para a pasta pessoal`, `took the document “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, from ${d['folder']},` : ''} to their personal folder`) : L('levou um documento para a pasta pessoal', 'took a document to their personal folder')
     case 'document.folder_access':

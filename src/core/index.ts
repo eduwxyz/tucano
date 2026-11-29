@@ -18,7 +18,7 @@ import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rp
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
-import { restricted } from '../shared/access'
+import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
@@ -2357,6 +2357,19 @@ const api: Handlers = {
 
   // Archived, an agent keeps its history and receipts but stops: replies running end,
   // its routines turn off, its browser closes. Its channels and settings stay for when it comes back.
+  // Who looks after an agent: its approvals go to them (and to the admins, and to whoever covers for them).
+  setAgentOwner: ({ id, owner }, ctx) => {
+    const agent = db.agent(id)
+    const to = db.person(owner)
+    if (!agent || agent.kind === 'tuca') throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!to) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    if (!seesAgent(to, db.agents(), id)) throw new Error(L(`${to.name} não vê esse agente. Mude o que essa pessoa vê antes.`, `${to.name} doesn't see that agent. Change what they see first.`))
+    if (agent.owner === to.id) return
+    db.setAgentOwner(id, to.id)
+    record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })
+    emit({ type: 'agent', agent: db.agent(id)! })
+    emit({ type: 'inbox' })
+  },
   archiveAgent: ({ id, archived }, ctx) => {
     const agent = db.agent(id)
     if (!agent || agent.archived === archived) return

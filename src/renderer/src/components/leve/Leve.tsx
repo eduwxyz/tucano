@@ -5,8 +5,8 @@
 import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { navigate, setNav, useStore, type View } from '../../store'
-import { AgentAvatar, Icon, MeAvatar, type IconName } from '../ui'
+import { navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
+import { AgentAvatar, Icon, type IconName } from '../ui'
 import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
@@ -23,13 +23,22 @@ import { Colleague } from './Colleague'
 import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
 import { useNeeds } from './hooks'
+import { Talks } from './team/Talks'
+import { GroupTalk } from './team/Group'
+import { TeamPage } from './team/Team'
+import { PeoplePage } from './team/People'
+import { WaitingPage } from './team/Waiting'
+import { QuestionPage } from './team/Question'
+import { PersonFace, personLine } from './team/bits'
+import { talksUnread } from './team/talk-data'
+import { lastSaid } from '../../tuca-conversations'
 
 export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
   const navOpen = useStore((s) => s.navOpen)
   return (
     // An approval to decide takes the whole window, as the prototype: nothing else to look at.
-    <div className={`app lv ${navOpen ? 'is-nav-open' : ''} ${view?.kind === 'decide' ? 'is-solo' : ''}`}>
+    <div className={`app lv ${navOpen ? 'is-nav-open' : ''} ${view && SOLO.includes(view.kind) ? 'is-solo' : ''}`}>
       <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
@@ -45,6 +54,16 @@ export function LeveApp(): ReactNode {
   )
 }
 
+// The pages that take the whole window: one thing to decide, answer or follow.
+const SOLO: View['kind'][] = ['decide', 'espera', 'pergunta']
+
+// A conversation between people (a group, or two of them) has its own face; one with a colleague or the
+// Tuca is a request.
+function Talk({ id, focus }: { id: string; focus?: string }): ReactNode {
+  const between = useStore((s) => s.conversations.find((c) => c.id === id)?.kind === 'channel')
+  return between ? <GroupTalk id={id} focus={focus} /> : <LeveConversation id={id} focus={focus} />
+}
+
 // Each screen of the app, as Leve shows it. Completo's screens that Leve has no face for land
 // on Início; a few (usage, connectors) open inside Leve's frame as they are.
 function LevePage({ view }: { view: View }): ReactNode {
@@ -52,7 +71,17 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'pedidos':
       return <Requests />
     case 'conversation':
-      return <LeveConversation key={view.id} id={view.id} focus={view.message} />
+      return <Talk key={view.id} id={view.id} focus={view.message} />
+    case 'conversas':
+      return <Talks saved={view.saved} />
+    case 'time':
+      return <TeamPage />
+    case 'pessoas':
+      return <PeoplePage id={view.id} />
+    case 'espera':
+      return <WaitingPage key={view.id} id={view.id} />
+    case 'pergunta':
+      return <QuestionPage key={view.id} id={view.id} />
     case 'feito':
       return <Done tab={view.tab ?? 'feito'} agent={view.agent} />
     case 'routines':
@@ -113,10 +142,38 @@ const NAV = (): { kind: View['kind']; label: string; icon: IconName; to: View; a
   { kind: 'arquivos', label: L('Meus arquivos', 'My files'), icon: 'doc', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }
 ]
 
+// The few colleagues this person asks the most (the ones they last talked to, then the rest): with a team,
+// the others are one click away, by area, in "Todo o time".
+function mostAsked(s: Pick<State, 'agents' | 'conversations' | 'messages' | 'you' | 'people'>, max = 4): Agent[] {
+  const team = s.agents.filter(isTeam)
+  const owner = s.people.find((p) => p.role === 'owner')?.id
+  const when = new Map<string, number>()
+  for (const c of s.conversations) if (c.kind === 'dm' && (!s.you || (c.owner ?? owner ?? s.you) === s.you)) when.set(c.name, Math.max(when.get(c.name) ?? 0, lastSaid(s, c)))
+  return [...team].sort((a, b) => (when.get(b.id) ?? 0) - (when.get(a.id) ?? 0)).slice(0, max)
+}
+
+// "Costa & Lima" → "CL": a company's mark is its two first letters.
+const markOf = (name: string): string =>
+  name
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join('') || 'T'
+
+const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label: L('Conversas', 'Conversations'), icon: 'thread', to: { kind: 'conversas' }, also: [] })
+
 function LeveSidebar(): ReactNode {
   const view = useStore((s) => s.view)
-  const agents = useStore((s) => s.agents.filter(isTeam))
+  const team = useStore(teamMode)
+  const all = useStore((s) => s.agents.filter(isTeam))
+  const few = useStore((s) => mostAsked(s).map((a) => a.id).join(' '))
+  const agents = team ? few.split(' ').flatMap((id) => all.find((a) => a.id === id) ?? []) : all
   const me = useStore((s) => s.me)
+  const myself = useStore(youPerson)
+  const you = useStore((s) => s.you)
+  const count = useStore((s) => s.people.length)
+  const unread = useStore(talksUnread)
   const place = useStore((s) => s.settings.workspaceLabel || L('Meu Tucano', 'My Tucano'))
   const needs = useNeeds().length
   // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
@@ -127,43 +184,74 @@ function LeveSidebar(): ReactNode {
     const tuca = s.agents.find((a) => a.kind === 'tuca')
     if (!conv) return undefined
     if (tuca && conv.kind === 'dm' && conv.name === tuca.id) return 'pedidos'
+    if (conv.kind === 'channel') return 'conversas'
     return conv.members.find((m) => s.agents.some((a) => a.id === m && isTeam(a)))
   })
-  const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && whose === 'pedidos' && kinds.includes('pedidos')))
+  const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && (whose === 'pedidos' || whose === 'conversas') && kinds.includes(whose)))
+  const nav = team
+    ? NAV().flatMap((n) => (n.kind === 'pedidos' ? [n, TALKS()] : n.kind === 'arquivos' ? [{ ...n, label: L('Arquivos', 'Files') }] : [n]))
+    : NAV()
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
       <div className="lv-side__place">
-        <span className="lv-side__mark">{place.trim().charAt(0).toUpperCase() || 'T'}</span>
-        <span className="lv-side__name">{place}</span>
+        <span className="lv-side__mark">{team ? markOf(place) : place.trim().charAt(0).toUpperCase() || 'T'}</span>
+        <span className="lv-side__name">
+          {place}
+          {team && count > 1 && <small>{L(`${count} pessoas`, `${count} people`)}</small>}
+        </span>
       </div>
-      {NAV().map((n) => (
+      {nav.map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />
           <span className="grow">{n.label}</span>
           {n.kind === 'home' && needs > 0 && <span className="lv-badge">{needs}</span>}
+          {n.kind === 'conversas' && unread > 0 && <span className="lv-badge">{unread}</span>}
         </button>
       ))}
       <div className="lv-side__head">{L('Seu time', 'Your team')}</div>
       {agents.map((a) => (
         <TeamRow key={a.id} agent={a} on={(view?.kind === 'agent' && view.id === a.id) || whose === a.id} />
       ))}
-      <button className={`lv-nav lv-nav--add ${at(['new-agent']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
-        <span className="lv-add" aria-hidden>
-          <Icon name="plus" size={13} />
-        </span>
-        <span>{L('Alguém novo', 'Someone new')}</span>
-      </button>
+      {team ? (
+        <button className={`lv-nav lv-nav--add ${at(['time', 'new-agent']) ? 'is-on' : ''}`} aria-current={at(['time']) ? 'page' : undefined} onClick={() => navigate({ kind: 'time' })}>
+          <span className="lv-add lv-add--all" aria-hidden>
+            <Icon name="plus" size={13} />
+          </span>
+          <span className="grow">{L('Todo o time', 'The whole team')}</span>
+          <span className="lv-nav__n">{all.length}</span>
+        </button>
+      ) : (
+        <button className={`lv-nav lv-nav--add ${at(['new-agent']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'new-agent' })}>
+          <span className="lv-add" aria-hidden>
+            <Icon name="plus" size={13} />
+          </span>
+          <span>{L('Alguém novo', 'Someone new')}</span>
+        </button>
+      )}
       <span className="grow" />
+      {team && (
+        <button className={`lv-nav ${at(['pessoas']) ? 'is-on' : ''}`} aria-current={at(['pessoas']) ? 'page' : undefined} onClick={() => navigate({ kind: 'pessoas' })}>
+          <Icon name="users" size={18} />
+          <span>{L('Pessoas', 'People')}</span>
+        </button>
+      )}
       <button className={`lv-nav ${at(['settings', 'vault', 'usage', 'connectors']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'settings' })}>
         <Icon name="sun" size={18} />
         <span>{L('Ajustes', 'Settings')}</span>
       </button>
       <div className="lv-side__me">
-        <span className="lv-me" aria-hidden>
-          {me.initials}
+        {team && you ? (
+          <PersonFace id={you} name={me.name} size={30} />
+        ) : (
+          <span className="lv-me" aria-hidden>
+            {me.initials}
+          </span>
+        )}
+        <span className="lv-side__who">
+          {me.name}
+          {team && myself && <small>{personLine(myself)}</small>}
         </span>
-        <span>{me.name}</span>
       </div>
     </nav>
   )

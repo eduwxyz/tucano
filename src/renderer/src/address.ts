@@ -4,8 +4,8 @@
 // has no address bar and keeps its screen in memory, so it doesn't use this.
 import type { View } from './store'
 
-type Simple = Extract<View['kind'], 'board' | 'approvals' | 'usage' | 'connectors' | 'memory' | 'routines' | 'skills' | 'report' | 'settings' | 'missions' | 'new-agent' | 'home' | 'pedidos' | 'feito' | 'arquivos'>
-const SIMPLE: readonly Simple[] = ['board', 'approvals', 'usage', 'connectors', 'memory', 'routines', 'skills', 'report', 'settings', 'missions', 'new-agent', 'home', 'pedidos', 'feito', 'arquivos']
+type Simple = Extract<View['kind'], 'board' | 'approvals' | 'usage' | 'connectors' | 'memory' | 'routines' | 'skills' | 'report' | 'settings' | 'missions' | 'new-agent' | 'home' | 'pedidos' | 'feito' | 'arquivos' | 'conversas' | 'time' | 'pessoas'>
+const SIMPLE: readonly Simple[] = ['board', 'approvals', 'usage', 'connectors', 'memory', 'routines', 'skills', 'report', 'settings', 'missions', 'new-agent', 'home', 'pedidos', 'feito', 'arquivos', 'conversas', 'time', 'pessoas']
 const WIKI_TABS = ['pages', 'pending', 'sources', 'review'] as const
 
 const part = (s: string): string => encodeURIComponent(s)
@@ -28,6 +28,8 @@ export function viewToHash(view: View): string | undefined {
       return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
     case 'tuca':
     case 'decide':
+    case 'espera':
+    case 'pergunta':
       return undefined
     default:
       return `#/${view.kind}`

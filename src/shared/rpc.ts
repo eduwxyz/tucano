@@ -64,6 +64,7 @@ export interface Api {
   passChannel(p: { id: string; to: string }): void // a closed channel's keeper hands it to another of its people
   restoreChannel(p: { id: string }): void // a channel set aside comes back, with its routines as they were
   openPair(p: { personId: string }): string // my conversation with this person, made when there is none: only the two of us read it
+  setAgentOwner(p: { id: string; owner: string }): void // who looks after an agent (its approvals are theirs): any person who sees it
   archiveAgent(p: { id: string; archived: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void
