@@ -105,6 +105,7 @@ export async function connectHarness(harness: Connectable, o: ConnectOpts): Prom
   if (harness === 'codex') return codex(o)
   const auth = { Authorization: `Bearer ${o.key}` }
   if (harness === 'cursor') return jsonEntry(join(home, '.cursor', 'mcp.json'), 'mcpServers', o, { url: o.url, headers: auth })
+  if (harness === 'antigravity') return jsonEntry(join(home, '.gemini', 'config', 'mcp_config.json'), 'mcpServers', o, { url: o.url, headers: auth })
   const dir = join(o.env?.['XDG_CONFIG_HOME'] || join(home, '.config'), 'opencode')
   const path = existsSync(join(dir, 'opencode.jsonc')) ? join(dir, 'opencode.jsonc') : join(dir, 'opencode.json')
   return jsonEntry(path, 'mcp', o, { type: 'remote', url: o.url, headers: auth, enabled: true })

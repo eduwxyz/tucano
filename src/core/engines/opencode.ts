@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
@@ -14,11 +14,24 @@ import { L } from '../../shared/lang'
 // providers in their opencode.json (a company gateway, a custom endpoint).
 // The cache (the model catalog, provider packages) stays the user's: the same
 // models `opencode models` lists, without downloading them again.
+// On Windows without Developer Mode, symlinkSync fails with EPERM; fall back to
+// an NTFS hardlink (linkSync) and then a plain copy so the login is still there.
 export function opencodeHome(appDir: string, userData = join(process.env['XDG_DATA_HOME'] || join(homedir(), '.local', 'share'), 'opencode')): Record<string, string> {
   const dirs = { XDG_CONFIG_HOME: join(appDir, 'config'), XDG_DATA_HOME: join(appDir, 'data'), XDG_STATE_HOME: join(appDir, 'state') }
   for (const d of Object.values(dirs)) mkdirSync(join(d, 'opencode'), { recursive: true })
   const auth = join(dirs.XDG_DATA_HOME, 'opencode', 'auth.json')
-  if (!existsSync(auth) && existsSync(join(userData, 'auth.json'))) symlinkSync(join(userData, 'auth.json'), auth)
+  const srcAuth = join(userData, 'auth.json')
+  if (!existsSync(auth) && existsSync(srcAuth)) {
+    try {
+      symlinkSync(srcAuth, auth)
+    } catch {
+      try {
+        linkSync(srcAuth, auth)
+      } catch {
+        copyFileSync(srcAuth, auth)
+      }
+    }
+  }
   return dirs
 }
 
@@ -97,6 +110,7 @@ export function opencodeArgs(turn: Pick<Turn, 'model' | 'images'>): string[] {
 // opencodeConfig), and only up to their free usage limit: past it, or if OpenCode asks more of the call,
 // "Free usage limit reached. Free models work in OpenCode".
 const FREE_ONLY = /free models work in opencode|free usage limit/i
+const FREE_UPGRADE = /opencode [\d.]+ or newer is required to use the free tier/i
 // How long a failed model call may still go on (OpenCode retrying) before the turn stops.
 export const OPENCODE_ERROR_WAIT_MS = 30_000
 
@@ -104,6 +118,14 @@ export const OPENCODE_ERROR_WAIT_MS = 30_000
 export function opencodeStreamError(line: string): { message: string; waitMs: number } | undefined {
   if (!/level=ERROR/.test(line) || !/message="stream error"/.test(line)) return undefined
   const said = /error\.error="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]?.replace(/\\"/g, '"').replace(/^AI_APICallError:\s*/, '').trim()
+  if (said && FREE_UPGRADE.test(said))
+    return {
+      message: L(
+        `O seu OpenCode precisa ser atualizado para usar os modelos grátis (rode npm install -g opencode-ai@latest no terminal).\nO OpenCode disse: ${said}`,
+        `Your OpenCode needs an update to use the free models (run npm install -g opencode-ai@latest in the terminal).\nOpenCode said: ${said}`
+      ),
+      waitMs: 0
+    }
   if (said && FREE_ONLY.test(said))
     return {
       message: L(

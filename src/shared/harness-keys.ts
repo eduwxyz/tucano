@@ -44,9 +44,9 @@ export interface HarnessConnect {
 }
 
 // The harnesses the desktop writes the connection into, in one click (core/harness-connect.ts).
-export const CONNECTABLE = ['claude', 'codex', 'cursor', 'opencode'] as const
+export const CONNECTABLE = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'] as const
 export type Connectable = (typeof CONNECTABLE)[number]
-export const CONNECTABLE_LABEL: Record<Connectable, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode' }
+export const CONNECTABLE_LABEL: Record<Connectable, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity' }
 
 // The name of the entry in the harness's config: one per workspace when there are several.
 export const mcpEntryName = (workspace?: string): string => {
@@ -77,6 +77,7 @@ export function harnessSnippets(url: string, key: string, name = 'tucano'): Harn
     { id: 'codex', label: 'Codex', where: '~/.codex/config.toml', text: `[mcp_servers.${name}]\nurl = ${quoteToml(url)}\nhttp_headers = { Authorization = ${quoteToml(auth)} }` },
     { id: 'cursor', label: 'Cursor', where: '~/.cursor/mcp.json', text: JSON.stringify({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }, null, 2) },
     { id: 'opencode', label: 'OpenCode', where: '~/.config/opencode/opencode.json', text: JSON.stringify({ mcp: { [name]: { type: 'remote', url, headers: { Authorization: auth }, enabled: true } } }, null, 2) },
+    { id: 'antigravity', label: 'Antigravity', where: '~/.gemini/config/mcp_config.json', text: JSON.stringify({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }, null, 2) },
     { id: 'other', label: L('Outro', 'Other'), where: 'MCP (HTTP)', text: `URL: ${url}\nHeader: Authorization: ${auth}` }
   ]
 }

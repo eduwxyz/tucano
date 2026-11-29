@@ -1,9 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runCli, type Parser } from '../src/core/engines/cli'
-import { OPENCODE_ERROR_WAIT_MS, opencodeArgs, opencodeConfig, opencodeEngine, opencodeParser, opencodeStreamError, stripJsonComments, userOpencodeProviders } from '../src/core/engines/opencode'
+import { OPENCODE_ERROR_WAIT_MS, opencodeArgs, opencodeConfig, opencodeEngine, opencodeHome, opencodeParser, opencodeStreamError, stripJsonComments, userOpencodeProviders } from '../src/core/engines/opencode'
 import type { EngineEvent } from '../src/core/engines/types'
 
 // Lines recorded from `opencode run --format json` (1.15), trimmed.
@@ -83,10 +83,26 @@ describe('opencode', () => {
     expect(opencodeParser().stderr).toBe(opencodeStreamError)
   })
 
+  it('tells the person to update OpenCode when the free tier requires a newer CLI version', () => {
+    const old = 'level=ERROR message="stream error" error.error="AI_APICallError: OpenCode 1.18.0 or newer is required to use the free tier"'
+    const f = opencodeStreamError(old)!
+    expect(f.waitMs).toBe(0)
+    expect(f.message).toContain('npm install -g opencode-ai@latest')
+  })
+
   it('gives any other failed call time to be retried, and ignores the other log lines', () => {
     expect(opencodeStreamError('level=ERROR message="stream error" error.error="AI_APICallError: Overloaded"')).toEqual({ message: 'O modelo falhou no OpenCode: Overloaded', waitMs: OPENCODE_ERROR_WAIT_MS })
     expect(opencodeStreamError('level=INFO message="stream" providerID=opencode')).toBeUndefined()
     expect(opencodeStreamError('level=ERROR message="failed to run data migrations"')).toBeUndefined()
+  })
+
+  it('links auth.json into opencodeHome even on Windows without symlink privileges', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oc-home-'))
+    const userData = join(dir, 'user')
+    mkdirSync(userData, { recursive: true })
+    writeFileSync(join(userData, 'auth.json'), '{"opencode":{"type":"api","key":"k1"}}')
+    const dirs = opencodeHome(join(dir, 'app'), userData)
+    expect(readFileSync(join(dirs.XDG_DATA_HOME!, 'opencode', 'auth.json'), 'utf8')).toBe('{"opencode":{"type":"api","key":"k1"}}')
   })
 })
 
