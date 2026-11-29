@@ -8,7 +8,7 @@
 // met either, so the person makes one, once (in Google Cloud, in their Slack workspace), and signs in
 // with it.
 import { L } from './lang'
-import type { ConnectorInput } from './types'
+import type { ConnectorInput, ConnectorScope } from './types'
 
 export type CatalogCategory = 'google' | 'microsoft' | 'dev' | 'work' | 'business' | 'design' | 'research' | 'finance'
 
@@ -37,6 +37,9 @@ export interface CatalogEntry {
   note?: () => string // said before connecting: how the first use goes, when it isn't the usual
   by?: string // who makes the server that runs here, when it isn't the service itself
   readTools?: string[] // tools that only read whatever their name says (a sign-in that waits for the person)
+  // Whose account it is in a Tucano with people: each person's own (mail, calendar, documents: one person's
+  // mailbox is not the team's). Unset: the team's. Alone, every connector is the team's (see defaultScope).
+  scope?: ConnectorScope
 }
 
 // Whose sign-in needs an app the person makes: Google's (one for its five servers) and Slack's.
@@ -85,7 +88,7 @@ const tokenField = (placeholder: string, hint: () => string, label = (): string 
 // drafts but never sends nor deletes for good, Drive reads all and writes only what it made or opened.
 const DRIVE = ['drive.readonly', 'drive.file']
 const g = (id: string, name: string, host: string, pt: string, en: string, scopes: string[]): CatalogEntry =>
-  e(id, name, `https://${host}.googleapis.com/mcp/v1`, 'google', pt, en, 'oauth', { app: { provider: 'google', scopes: scopes.map((s) => `https://www.googleapis.com/auth/${s}`) } })
+  e(id, name, `https://${host}.googleapis.com/mcp/v1`, 'google', pt, en, 'oauth', { app: { provider: 'google', scopes: scopes.map((s) => `https://www.googleapis.com/auth/${s}`) }, scope: 'person' })
 
 // What Slack's server offers, all of it: the app is the person's, made for this, and each tool still
 // goes through the classes and approvals here.
@@ -134,7 +137,8 @@ const ms = (id: string, name: string, pt: string, en: string, work: boolean): Ca
     local: { command: MS365_COMMAND, args: work ? ['--org-mode'] : [], env: { ENABLED_TOOLS: `^(${(work ? MS_WORK : MS_PERSONAL).join('|')})$`, ...(work ? {} : { MS365_MCP_TENANT_ID: 'consumers' }) } },
     by: 'Softeria',
     note: () => msNote(work),
-    readTools: ['login']
+    readTools: ['login'],
+    scope: 'person'
   })
 
 export const CATALOG: CatalogEntry[] = [
@@ -243,6 +247,7 @@ export const CATALOG: CatalogEntry[] = [
   // and see every call. It offers a handful of tools that find and run the real actions, so each run
   // asks for approval (see policy.ts).
   e('composio', 'Composio', 'https://connect.composio.dev/mcp', 'business', 'Seus dados passam pela Composio · centenas de apps sem configurar nada', 'Your data goes through Composio · hundreds of apps with nothing to set up', 'oauth', {
+    scope: 'person', // it holds each person's Google, their mail and files
     warning: () =>
       L(
         'Pela Composio, seus dados passam pelos servidores dela: e-mails, planilhas e o que mais os agentes acessarem. O acesso às suas contas (Google, Notion…) fica guardado com a Composio, não no seu computador. O Tucano não controla o que ela guarda nem por quanto tempo. Se preferir que nada passe por terceiros, use os conectores diretos.',
@@ -301,6 +306,10 @@ export function entryOf(c: { kind: 'remote' | 'stdio'; url?: string; command?: s
     return new RegExp(`^${pattern}/?$`, 'i').test((c.url ?? '').trim())
   })
 }
+
+// Whose account a connector is when it is added: each person's for the services the catalog says so, once the
+// Tucano has people (`team`); alone, always the team's, as before people.
+export const defaultScope = (c: Parameters<typeof entryOf>[0], team: boolean): ConnectorScope => (team && entryOf(c)?.scope === 'person' ? 'person' : 'team')
 
 // The same server, however its address was typed: case, a trailing slash.
 export const sameServer = (a: string | undefined, b: string): boolean => {

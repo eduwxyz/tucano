@@ -24,6 +24,9 @@ export type PromptOpts = {
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
   offline?: string[] // connectors it has access to that aren't connected right now
+  // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
+  // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
+  ownAccounts?: { mine: string[]; others: string[] }
   macFolder?: string // a computer on this Mac (spec §23): where its commands start in this conversation
   web?: boolean
   browser?: boolean // drives a browser of its own (spec §24)
@@ -196,8 +199,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
   const parts = [
     builder,
@@ -225,6 +228,16 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       L(
         `## Conectores desconectados\nVocê tem acesso a ${offline.join(', ')}, mas ${offline.length > 1 ? 'eles estão desconectados' : 'ele está desconectado'} agora, então as ferramentas não aparecem pra você. Se precisar, peça a ${me} pra reconectar em Conectores (não é falta de permissão).`,
         `## Disconnected connectors\nYou have access to ${offline.join(', ')}, but ${offline.length > 1 ? "they're disconnected" : "it's disconnected"} right now, so the tools don't show up for you. If you need them, ask ${me} to reconnect in Connectors (it's not a lack of permission).`
+      ),
+    ownAccounts?.mine.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.mine.join(', ')}: aqui cada pessoa liga a própria conta, e ${me} ainda não ligou a dela (ou ela precisa entrar de novo), então as ferramentas não aparecem pra você. Se precisar, peça a ${me} pra ligar a conta dela em Conectores (Serviços ligados). Nunca peça a senha: quem entra na conta é a própria pessoa, pelo app.`,
+        `## Each person's accounts\n${ownAccounts.mine.join(', ')}: here each person connects their own account, and ${me} hasn't connected theirs yet (or it needs signing in again), so the tools don't show up for you. If you need them, ask ${me} to connect their account in Connectors (Linked services). Never ask for a password: the person signs in themselves, in the app.`
+      ),
+    ownAccounts?.others.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.others.join(', ')}: cada pessoa liga a própria conta, e ela só é usada na conversa direta dessa pessoa com você. Aqui outras pessoas leem (ou a rotina é do time), então você não usa a conta de ninguém e as ferramentas não aparecem. Se pedirem algo que precisa delas, diga pra pedir na conversa direta com você.`,
+        `## Each person's accounts\n${ownAccounts.others.join(', ')}: each person connects their own account, and it is used only in that person's direct conversation with you. Other people read this one (or the routine is the team's), so you use no one's account here and the tools don't show up. If someone asks for something that needs them, tell them to ask in their direct conversation with you.`
       )
   ].filter(Boolean)
   if (!parts.length) return ''

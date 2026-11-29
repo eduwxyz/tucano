@@ -190,6 +190,7 @@ export interface Step {
   output?: string // what came back, in a few words ("120 rows")
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
+  account?: string // the person whose own account the call ran on (a connector each person connects), for its label; unset: the team's
   status: StepStatus
   ms?: number
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
@@ -960,6 +961,9 @@ export interface ConnectorTool {
 
 export type ConnectorAuth = 'none' | 'token' | 'oauth'
 export type ConnectorStatus = 'connected' | 'connecting' | 'needs_auth' | 'error' | 'disconnected'
+// Whose a connector's account is: the team's (one account, connected by an admin) or each person's (everyone
+// connects their own, used only in their own DM; there is no team account on it).
+export type ConnectorScope = 'team' | 'person'
 
 export interface Connector {
   id: string
@@ -973,6 +977,11 @@ export interface Connector {
   // The picture this connector wears in the app, as a data URL (an image picked by the person): a
   // server added by hand is otherwise a terminal or a globe. Empty: the store's mark, or its kind's icon.
   icon?: string
+  scope?: ConnectorScope // unset: the team's
+  // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
+  // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).
+  mine?: { status: ConnectorStatus; error?: string }
+  people?: string[]
   status: ConnectorStatus
   error?: string
   errorDetail?: string // the raw error and its causes (a certificate's code, the DNS's), under "Ver detalhes"
@@ -1052,6 +1061,7 @@ export interface Approval {
   requestedBy?: string // the person whose request the agent was working on
   decidedBy?: string // the person who decided it
   behalf?: string // what it's for, when not a person's message: "rotina da Ana", "rotina do #vendas"
+  account?: string // the person whose own account the call runs on: theirs alone to see and decide
   checked?: string // what the agent checked before asking, in its words: "Veio 12% acima de outubro…"
   sources?: ApprovalSource[] // where it got that from
 }

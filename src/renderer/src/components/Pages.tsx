@@ -1350,7 +1350,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
 
 // On a server, the computers people lent it from the desktop app (docs/local-node.md): each is a connector of
 // its person's (an unset owner is the Tucano owner), named by who lent it; the viewer's own first.
-type Lent = Connector & { owner: string; ownerName: string; mine: boolean }
+type Lent = Omit<Connector, 'mine'> & { owner: string; ownerName: string; mine: boolean } // `mine` here: lent by the viewer (a computer has no account of one's own)
 const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
   const boss = s.people.find((p) => p.role === 'owner')?.id
   return s.connectors.flatMap((c) => {

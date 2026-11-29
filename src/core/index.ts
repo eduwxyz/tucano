@@ -40,7 +40,7 @@ import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from '.
 import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
 import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from './engine-setup'
 import { asdfEnv, codexEnv } from './engines/codex'
-import { CATALOG, CATEGORIES, catalogInput, catalogView, entryOf, ownAppGuide } from '../shared/connector-catalog'
+import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
@@ -1008,6 +1008,8 @@ const oauthCallback = async (url: URL): Promise<string> => {
     : L('Esse pedido de autorização expirou. Tente de novo pelo app.', 'This authorization request expired. Try again from the app.')
 }
 gateway.route('/oauth/callback', oauthCallback)
+// What each person reads of a connector that is each person's: their own account, from the manager that holds it.
+people.accountOf = (id, personId) => connectors.accountStatus(id, personId)
 
 const memory = new Memories({ db, engines: operationEngines(engineImpls, { operation: 'memory' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
 titles = new Titles({ db, engines: operationEngines(engineImpls, { operation: 'title' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
@@ -1031,7 +1033,8 @@ if (!db.meta('lentReal')) {
 // their keys (it keeps them in the keychain): only the default workspace lends, and never a server's own core.
 const nodeLog = new NodeLog(join(dataDir, 'node', 'log.jsonl'))
 const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }), {
-  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url)), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
+  // Not a connector that is each person's: a server's agents get the team's accounts here, never someone's own.
+  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url) && c.scope !== 'person'), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
   // Not the tools that hand files to this app's chat or type the logins saved here: the server's agents have neither.
   browser: { tools: () => browserTools().filter((t) => !CHAT_ONLY_BROWSER_TOOLS.has(t.name)), call: (agent, name, args, ctx) => browser.call(agent, name, args, ctx), approved: (agent, args) => browser.approved(agent, args) },
   apps: { tools: appTools, call: (agent, name, args) => desktopApps.call(agent, name, args), approved: (agent, args) => desktopApps.approved(agent, args), lent: () => settings().node?.apps ?? [] },
@@ -2148,6 +2151,11 @@ function inherit(): void {
   if (db.meta('heritageAt')) return
   const at = Date.now()
   db.setMeta('heritageAt', String(at))
+  // The services that are each person's (mail, calendar, documents: the catalog says which) were signed in by
+  // whoever was alone here: they become that person's own account, so their mailbox doesn't turn into the team's.
+  // Only from a Tucano of one: a team from before accounts had owners keeps every connector as it set it up.
+  if (db.people({ removed: true }).length <= 1)
+    for (const c of db.connectors()) if (c.scope !== 'person' && entryOf(c)?.scope === 'person') bg(connectors.handToOwner(c.id, db.ownerId()), 'handToOwner')
   wiki.inherit(db.ownerId(), at)
   // What a channel held before stays the owner's (People.visibleAt): the team's summaries start here.
   for (const c of db.conversations()) if (c.kind === 'channel') bg(memory.rebuild(c.id, at), 'heritage')
@@ -3054,11 +3062,25 @@ const api: Handlers = {
   },
 
   // Validation errors come back to the form; connecting continues in the background.
+  // Alone, every connector is the team's; with people, mail, calendar and documents are each person's (the catalog says which).
   addConnector: async ({ input }, ctx) => {
-    const id = await connectors.add(input, !serverMode) // a server hands the sign-in page over with Authorize instead
+    const id = await connectors.add(input, !serverMode, defaultScope(input, db.teamMode())) // a server hands the sign-in page over with Authorize instead
     record(ctx, 'connector.created', id, { name: input.name })
     return id
   },
+  // Whose a connector's account is: the team's, or each person's. Nothing saved is deleted either way.
+  setConnectorScope: async ({ id, scope }, ctx) => {
+    const c = connectors.get(id)
+    await connectors.setScope(id, scope)
+    if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
+  },
+  // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
+  connectMyAccount: async ({ id }, ctx) => {
+    const url = await connectors.connectAccount(id, ctx.person.id)
+    return serverMode && url ? { url } : {}
+  },
+  setMyConnectorToken: ({ id, token }, ctx) => connectors.setToken(id, token, ctx.person.id),
+  disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
@@ -3074,7 +3096,7 @@ const api: Handlers = {
     const entry = CATALOG.find((c) => c.id === id)
     if (!entry) throw new Error(L('Esse conector não está mais na loja.', 'That connector is no longer in the store.'))
     const input = catalogInput(entry, Object.fromEntries(Object.entries(values ?? {}).filter((v): v is [string, string] => typeof v[1] === 'string')))
-    const added = await connectors.add(input, !serverMode)
+    const added = await connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team')
     record(ctx, 'connector.created', added, { name: input.name })
     return added
   },
@@ -3088,13 +3110,15 @@ const api: Handlers = {
     const url = await connectors.authorize(id)
     return serverMode && url ? { url } : {}
   },
-  finishConnectorAuth: ({ url }) => connectors.finishOAuthFromUrl(url),
+  // A person finishes their own account's sign-in, and no one another's; the team's is the admins' to finish.
+  finishConnectorAuth: ({ url }, ctx) => connectors.finishOAuthFromUrl(url, { person: ctx.person.id, admin: isAdmin(ctx.person) }),
   // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
-  linkApps: async ({ id, apps }) => {
+  linkApps: async ({ id, apps }, ctx) => {
     const c = connectors.list().find((x) => x.id === id)
     if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
     const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
-    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000 })
+    // On one that is each person's, the apps linked are the caller's own.
+    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000, ...(c.scope === 'person' ? { person: ctx.person.id } : {}) })
     const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
     if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
     return appLinks(text, wanted)
@@ -3104,7 +3128,7 @@ const api: Handlers = {
     const m = (await foundMcps()).find((x) => x.key === key)
     if (!m) throw new Error(L('Esse servidor não está mais na configuração do harness.', "That server is no longer in the harness's configuration."))
     if (m.added) throw new Error(L(`${m.name} já é um conector.`, `${m.name} is already a connector.`))
-    const id = await connectors.add(m.input)
+    const id = await connectors.add(m.input, false, defaultScope(m.input, db.teamMode()))
     record(ctx, 'connector.created', id, { name: m.name })
     return id
   },
@@ -3657,6 +3681,8 @@ const api: Handlers = {
   removePerson: ({ id }, ctx) => {
     const gone = db.formerPeople().find((p) => p.id === id)?.name ?? db.person(id)?.name ?? ''
     const { agents, routines: given, channels } = people.remove(ctx.person, id)
+    // The accounts they connected went with their access (Db.removePerson); what was open of them closes now.
+    bg(connectors.forgetPerson(id), 'forgetPerson')
     hub.closeFor(id)
     viewing.delete(id)
     toMain({ type: 'person-removed', id })
@@ -3690,6 +3716,7 @@ const api: Handlers = {
   leave: (_, ctx) => {
     const id = ctx.person.id
     const { agents, routines: given, channels, purged: gone } = people.leave(ctx.person)
+    bg(connectors.forgetPerson(id), 'forgetPerson') // the accounts they connected, with their credentials
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })

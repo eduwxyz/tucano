@@ -27,6 +27,7 @@ import {
   type Connector,
   type ApprovalResult,
   type ConnectorAuth,
+  type ConnectorScope,
   type ConnectorTool,
   type Conversation,
   type Delegation,
@@ -691,6 +692,17 @@ export const MIGRATIONS = [
     data TEXT NOT NULL,
     used_at INTEGER NOT NULL
   );
+  `,
+  // Who connected an account of their own to a connector that is each person's (connectors.scope, in COLUMNS):
+  // only that they did, and when. Their credentials are secrets under connector:<id>:person:<person>:…, and no
+  // address or name of the account is kept here.
+  `
+  CREATE TABLE IF NOT EXISTS connector_accounts (
+    connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL,
+    connected_at INTEGER NOT NULL,
+    PRIMARY KEY (connector_id, person_id)
+  );
   `
 ]
 
@@ -766,7 +778,11 @@ const COLUMNS: [string, string, string][] = [
   // When a closed channel last changed keepers.
   ['conversations', 'kept_at', 'INTEGER'],
   // The kinds of action an agent leaves to whoever asked to approve (JSON; src/shared/actions.ts REQUESTER_KINDS).
-  ['agents', 'ask_requester', 'TEXT']
+  ['agents', 'ask_requester', 'TEXT'],
+  // Whose a connector's account is: 'team' (one, as always) or 'person' (each person connects their own).
+  ['connectors', 'scope', "TEXT NOT NULL DEFAULT 'team'"],
+  // The person whose own account an approval's call runs on: theirs alone to see and decide.
+  ['approvals', 'account', 'TEXT']
 ]
 
 
@@ -861,6 +877,8 @@ export class Db {
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'telegram', 'accounts');
           UPDATE agents SET account = NULL, fallback_account = NULL;
           DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
+          DELETE FROM connector_accounts WHERE person_id <> (SELECT id FROM people WHERE role = 'owner');
+          DELETE FROM secrets WHERE key LIKE 'connector:%:person:%' AND key NOT LIKE 'connector:%:person:' || (SELECT id FROM people WHERE role = 'owner') || ':%';
           DELETE FROM person_keys;
           DELETE FROM harness_keys;
           DELETE FROM mcp_creations;
@@ -977,6 +995,7 @@ export class Db {
     this.tx(() => {
       this.db.exec(`
         DELETE FROM secrets;
+        DELETE FROM connector_accounts;
         DELETE FROM person_keys;
         DELETE FROM harness_keys;
         DELETE FROM mcp_creations;
@@ -1841,6 +1860,7 @@ export class Db {
       envKeys: JSON.parse(str(r['env_keys']) || '[]') as string[],
       auth: str(r['auth']) as ConnectorAuth,
       icon: r['icon'] ? str(r['icon']) : undefined,
+      scope: r['scope'] === 'person' ? 'person' : 'team',
       tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
     }
   }
@@ -1850,14 +1870,54 @@ export class Db {
     this.db.prepare('UPDATE connectors SET icon = ? WHERE id = ?').run(icon, id)
   }
 
-  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth }): void {
+  // `scope`: whose its account is, when it is made (unset: the team's); saving one again never changes it.
+  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth; scope?: ConnectorScope }): void {
     this.db
       .prepare(
-        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, command = excluded.command,
            args = excluded.args, env_keys = excluded.env_keys, auth = excluded.auth`
       )
-      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now())
+      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now(), c.scope ?? 'team')
+  }
+
+  // The accounts people connected are kept either way (their rows and credentials): only which ones are used changes.
+  setConnectorScope(id: string, scope: ConnectorScope): void {
+    this.db.prepare('UPDATE connectors SET scope = ? WHERE id = ?').run(scope, id)
+  }
+
+  // ---------- a person's own account on a connector ----------
+
+  // Who connected an account of their own, first to last.
+  connectorAccounts(connectorId: string): string[] {
+    return (this.db.prepare('SELECT person_id FROM connector_accounts WHERE connector_id = ? ORDER BY connected_at, rowid').all(connectorId) as Row[]).map((r) => str(r['person_id']))
+  }
+
+  hasConnectorAccount(connectorId: string, personId: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM connector_accounts WHERE connector_id = ? AND person_id = ?').get(connectorId, personId)
+  }
+
+  addConnectorAccount(connectorId: string, personId: string, at = Date.now()): void {
+    this.db.prepare('INSERT OR IGNORE INTO connector_accounts (connector_id, person_id, connected_at) VALUES (?, ?, ?)').run(connectorId, personId, at)
+  }
+
+  // The account and everything saved for it (its token, its sign-in).
+  removeConnectorAccount(connectorId: string, personId: string): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM connector_accounts WHERE connector_id = ? AND person_id = ?').run(connectorId, personId)
+      const prefix = `connector:${connectorId}:person:${personId}:`
+      this.db.prepare('DELETE FROM secrets WHERE substr(key, 1, ?) = ?').run(prefix.length, prefix)
+    })
+  }
+
+  // Every account a person connected, on every connector: gone with them. Returns the connectors that had one.
+  removeConnectorAccountsOf(personId: string): string[] {
+    return this.tx(() => {
+      const had = (this.db.prepare('SELECT connector_id FROM connector_accounts WHERE person_id = ?').all(personId) as Row[]).map((r) => str(r['connector_id']))
+      // A sign-in started and never finished left credentials with no account: every connector is swept.
+      for (const c of this.db.prepare('SELECT id FROM connectors').all() as Row[]) this.removeConnectorAccount(str(c['id']), personId)
+      return had
+    })
   }
 
   removeConnector(id: string): void {
@@ -1893,7 +1953,9 @@ export class Db {
   // gave it, which tells an automatic class from a hand-picked one on a tool synced before cls_auto.
   // A class still automatic follows the rules; one chosen by hand stays.
   // `floor` and `highRisk`: what the server says can't be loosened here (a node's command, its owner's mark).
-  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean }[]): void {
+  // `prune` false: a list from one person's account, which adds what it has and takes nothing away
+  // (another person's account may list more).
+  syncTools(connectorId: string, listed: { name: string; description: string; inputSchema: Record<string, unknown>; cls: ToolClass; legacyCls?: ToolClass; floor?: ToolClass; highRisk?: boolean }[], prune = true): void {
     this.tx(() => {
       const first = !(this.db.prepare('SELECT synced FROM connectors WHERE id = ?').get(connectorId) as { synced: number } | undefined)?.synced
       const stored = new Map((this.db.prepare('SELECT name, cls, cls_auto FROM connector_tools WHERE connector_id = ?').all(connectorId) as Row[]).map((r) => [str(r['name']), { cls: str(r['cls']), auto: r['cls_auto'] == null ? undefined : str(r['cls_auto']) }]))
@@ -1912,7 +1974,7 @@ export class Db {
       }
       const known = stored.keys()
       const names = new Set(listed.map((t) => t.name))
-      for (const name of known) if (!names.has(name)) this.db.prepare('DELETE FROM connector_tools WHERE connector_id = ? AND name = ?').run(connectorId, name)
+      if (prune) for (const name of known) if (!names.has(name)) this.db.prepare('DELETE FROM connector_tools WHERE connector_id = ? AND name = ?').run(connectorId, name)
       this.db.prepare('UPDATE connectors SET synced = 1 WHERE id = ?').run(connectorId)
     })
   }
@@ -1970,6 +2032,7 @@ export class Db {
       ...(r['requested_by'] ? { requestedBy: str(r['requested_by']) } : {}),
       ...(r['decided_by'] ? { decidedBy: str(r['decided_by']) } : {}),
       ...(r['behalf'] ? { behalf: str(r['behalf']) } : {}),
+      ...(r['account'] ? { account: str(r['account']) } : {}),
       ...(r['checked'] ? { checked: str(r['checked']) } : {}),
       ...(r['sources'] ? { sources: JSON.parse(str(r['sources'])) as ApprovalSource[] } : {})
     }
@@ -2004,10 +2067,10 @@ export class Db {
   createApproval(a: Approval): void {
     this.db
       .prepare(
-        `INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by, behalf, checked, sources)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by, behalf, checked, sources, account)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(a.id, a.hash, a.agentId, a.conversationId, a.messageId, a.connectorId, a.connectorName, a.tool, JSON.stringify(a.args), a.why, a.highRisk ? 1 : 0, a.state, a.createdAt, a.expiresAt, a.requestedBy ?? null, a.behalf ?? null, a.checked ?? null, a.sources?.length ? JSON.stringify(a.sources) : null)
+      .run(a.id, a.hash, a.agentId, a.conversationId, a.messageId, a.connectorId, a.connectorName, a.tool, JSON.stringify(a.args), a.why, a.highRisk ? 1 : 0, a.state, a.createdAt, a.expiresAt, a.requestedBy ?? null, a.behalf ?? null, a.checked ?? null, a.sources?.length ? JSON.stringify(a.sources) : null, a.account ?? null)
   }
 
   // Only a pending approval can be decided, so the first decision wins. `by`: who decided (none when it expired).
@@ -2497,6 +2560,7 @@ export class Db {
       this.db.prepare('DELETE FROM harness_keys WHERE person_id = ?').run(id) // their harnesses stop at once too
       this.db.prepare('DELETE FROM tasks WHERE owner = ?').run(id) // their to-dos: never started, only theirs
       this.db.prepare('DELETE FROM tuca_leaves WHERE person = ?').run(id) // what they let the Tuca do himself
+      if (id !== this.ownerId()) this.removeConnectorAccountsOf(id) // the accounts they connected, and their credentials, never outlast their access
     })
   }
 

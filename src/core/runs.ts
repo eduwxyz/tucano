@@ -351,10 +351,14 @@ export interface RunnerDeps {
 // What the runner needs from the connector manager.
 export interface Connectors {
   list(): Connector[]
-  call(id: string, name: string, args: Record<string, unknown>, opts?: { timeoutMs?: number }): Promise<CallToolResult>
+  // `person`: the call runs on that person's own account (a connector each person connects for themselves).
+  call(id: string, name: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; person?: string }): Promise<CallToolResult>
+  // A person's own account on such a connector: how its connection is, or nothing when they connected none.
+  accountStatus?(id: string, personId: string): { status: Connector['status']; error?: string } | undefined
 }
 
-type Exposed = { connector: Connector; tool: ConnectorTool & { inputSchema: Record<string, unknown> } }
+// `account`: the person whose own account the tool runs on, when the connector is each person's.
+type Exposed = { connector: Connector; tool: ConnectorTool & { inputSchema: Record<string, unknown> }; account?: string }
 
 // Tool names the CLI sees: "<connector>__<tool>", unique per turn.
 function exposedName(connector: Connector, tool: string, taken: Set<string>): string {
@@ -1792,11 +1796,14 @@ export class Runner {
     const people = promptPeople(db, { workspaceName: ownerName })
     // Who wrote each message, by name: those who left too (what they wrote is still theirs, not the owner's).
     const named = promptPeople(db, { workspaceName: ownerName }, true)
-    const approvers = (): string[] => [...new Set([...deciders(db, agent.id), requester.id])]
+    // A call on someone's own account waits on them alone (People.canDecide).
+    const approvers = (account?: string): string[] => (account ? [account] : [...new Set([...deciders(db, agent.id), requester.id])])
     // Whose ok a call waits for, as the agent is told. With several people, the person it works for can't always
     // give it: the ok is of whoever looks after the agent (or the Tucano), unless the agent leaves that kind of
     // action to whoever asked. Told otherwise, its last sentence promises the wrong person's ok.
-    const okWho = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { name: string; pt: string; en: string } => {
+    const okWho = (call: Pick<Approval, 'connectorId' | 'tool' | 'args' | 'account'>): { name: string; pt: string; en: string } => {
+      // On their own account, the ok is the person's this reply is for, and no one else's.
+      if (call.account) return { name: settings.workspaceName, pt: '', en: '' }
       // A command or a click on a lent computer is its person's alone to allow (People.canDecide).
       const lender = computerOwner(db, call.connectorId)
       const keeper = (lender ? db.person(lender) : agentOwner(db, agent.id)) ?? db.owner() // an agent with no one's name on it is the Tucano owner's
@@ -1808,7 +1815,7 @@ export class Runner {
         en: lender ? `This ok is not ${settings.workspaceName}'s to give: it is ${keeper.name}'s, who lent that computer. Say so in your sentence. ` : `This ok is not ${settings.workspaceName}'s to give: it is ${keeper.name}'s, who looks after you. Say so in your sentence. `
       }
     }
-    const okFrom = (call: Pick<Approval, 'connectorId' | 'tool' | 'args'>): { pt: string; en: string } => {
+    const okFrom = (call: Pick<Approval, 'connectorId' | 'tool' | 'args' | 'account'>): { pt: string; en: string } => {
       const w = okWho(call)
       return { pt: `${w.pt}Quando ${w.name} decidir`, en: `${w.en}When ${w.name} decides` }
     }
@@ -1827,7 +1834,7 @@ export class Runner {
       return !p || p.id === db.ownerId() ? ownerName : p.name
     }
     const forWhom = (body: string): string => (behalf ? `${body} (${behalf})` : body)
-    const notifyApproval = (title: string, body: string): void => this.deps.notify?.(title, forWhom(body), conv.id, 'approval', msg.threadId, approvers())
+    const notifyApproval = (title: string, body: string, account?: string): void => this.deps.notify?.(title, forWhom(body), conv.id, 'approval', msg.threadId, approvers(account))
     // What this reply counts toward: given (a chain, a routine's issue), or an issue named in the message it answers.
     const asked = [...history].reverse().find((m) => m.author.kind === 'person' || m.author.kind === 'routine')
     const work = opts.work ?? opts.existing?.run?.work ?? (asked ? workIn(asked.text) : undefined)
@@ -1896,6 +1903,10 @@ export class Runner {
     const readers = conv.kind === 'dm' ? [] : db.people().filter((p) => sees.canSeeConversation(p, conv))
     const docsRequester: Requester = conv.kind === 'dm' ? docsAsker : readers.length ? readers : null
     const docs = this.deps.gateway && this.deps.docs && this.deps.docs.foldersFor(agent, docsRequester, 'read').length > 0 ? this.deps.docs : undefined
+    // Whose own accounts (a connector each person connects for themselves) this reply may use: the person it is
+    // for, in a conversation only they read, which is their DM (a routine of their own there counts). In a channel,
+    // between two people or on a routine of the team's, no one's: what came from one person's mailbox would be read by the others.
+    const accountOf: string | undefined = conv.kind === 'dm' && docsAsker && docsAsker.id === dmOwner(conv, db.ownerId()) ? docsAsker.id : undefined
 
     const control: Control = { ctl: new AbortController(), msg }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
@@ -1976,8 +1987,9 @@ export class Runner {
     const policy: Policy = policyOf(agent, settings)
     const policyNow = async (): Promise<Policy> => policyOf(db.agent(agent.id), await this.deps.settings())
     // What a connector tool does when the turn starts, for its description (nothing from outside read yet).
-    const judged = (t: ConnectorTool, connectorId: string, outside = false): Verdict =>
-      verdict({ cls: t.cls, kinds: kindsOf(t), p: policy, highRisk: t.highRisk, alwaysAllowed: t.cls !== 'read' && !t.highRisk && !!agent.autoApprove?.includes(`${connectorId}:${t.name}`), outside })
+    // `personal`: on someone's own account nothing was allowed for good, and a sensitive action always asks them.
+    const judged = (t: ConnectorTool, connectorId: string, outside = false, personal = false): Verdict =>
+      verdict({ cls: t.cls, kinds: kindsOf(t), p: policy, highRisk: t.highRisk || (personal && t.cls === 'sensitive'), alwaysAllowed: !personal && t.cls !== 'read' && !t.highRisk && !!agent.autoApprove?.includes(`${connectorId}:${t.name}`), outside })
     // A computer lent to this server is its person's: an agent reaches it only working for them (a routine of
     // theirs, their DM, what they asked in a channel), never for someone else on the same server.
     // Only someone named counts here: a channel routine (the team's) or a turn with no one to go by reaches no one's.
@@ -1986,12 +1998,26 @@ export class Runner {
       const n = nodeOf(c.url)
       return !!n && (n.owner ?? db.ownerId()) !== computerFor
     }
+    // Dropped for a moment, its tools stay: the next call connects again. An error that needs the person
+    // (a refused token, a sign-in to finish) takes them away.
+    const up = (status: Connector['status']): boolean => status === 'connected' || status === 'disconnected' || status === 'connecting'
+    // The connectors that are each person's and give this reply nothing, for the prompt: `mine`, the person hasn't
+    // connected their account (or it needs them again); `others`, the conversation isn't theirs alone.
+    const ownAccounts: { mine: string[]; others: string[] } = { mine: [], others: [] }
     for (const c of this.deps.connectors?.list() ?? []) {
       if (notYours(c)) continue
-      // Dropped for a moment, its tools stay: the next call connects again. An error that needs the person
-      // (a refused token, a sign-in to finish) takes them away.
-      if (c.status !== 'connected' && c.status !== 'disconnected' && c.status !== 'connecting') continue
-      for (const t of db.tools(c.id)) if (allowed(t, agent.grants[c.id], forReaders(c.url, t.name)) && gate(kindsOf(t), policy).mode !== 'off') exposed.set(exposedName(c, t.name, taken), { connector: c, tool: t })
+      let account: string | undefined
+      if (c.scope === 'person') {
+        // Each person's: through the account of whoever this reply is for, in their DM, or not at all.
+        if ((agent.grants[c.id] ?? 'none') === 'none') continue
+        const theirs = accountOf ? this.deps.connectors?.accountStatus?.(c.id, accountOf) : undefined
+        if (!theirs || !up(theirs.status)) {
+          ;(accountOf ? ownAccounts.mine : ownAccounts.others).push(c.name)
+          continue
+        }
+        account = accountOf
+      } else if (!up(c.status)) continue
+      for (const t of db.tools(c.id)) if (allowed(t, agent.grants[c.id], forReaders(c.url, t.name)) && gate(kindsOf(t), policy).mode !== 'off') exposed.set(exposedName(c, t.name, taken), { connector: c, tool: t, ...(account ? { account } : {}) })
     }
     // GitHub through its connector, as this turn has it: the prompt says how to publish and what waits (context.ts).
     const github = githubAccess(this.deps.connectors?.list() ?? [], agent, exposed, policy)
@@ -2143,13 +2169,13 @@ ${note}`,
     )
     const toolDefs: ToolDef[] = [
       ...ownTools.map((t) => ({ ...t, _meta: { ...t._meta, ...ALWAYS_LOAD } })),
-      ...[...exposed].map(([name, { connector, tool }]): ToolDef => {
+      ...[...exposed].map(([name, { connector, tool, account }]): ToolDef => {
         const schema = tool.inputSchema as ToolDef['inputSchema']
         const perCall = perCallTool(connector.url, tool.name)
         const plain = { name, description: `[${connector.name}] ${tool.description}`, inputSchema: schema }
-        if (!perCall && judged(tool, connector.id).run) {
+        if (!perCall && judged(tool, connector.id, false, !!account).run) {
           // Runs on its own, unless something from outside was read first: then it asks, and the agent knows.
-          if (judged(tool, connector.id, true).why !== 'guard') return plain
+          if (judged(tool, connector.id, true, !!account).why !== 'guard') return plain
           return {
             ...plain,
             description: `${plain.description}\n${L(
@@ -3191,7 +3217,10 @@ ${note}`,
         const perCall = perCallTool(hit.connector.url, hit.tool.name)
         // A reader linking an app's account on Composio: allowed, but it asks every time, whatever the rules.
         const readerLink = grant === 'read' && linksAccounts(hit.connector.url, hit.tool.name) && !checksLinks(hit.connector.url, hit.tool.name, args)
-        if (!current || !allowed(current, grant, forReaders(hit.connector.url, hit.tool.name))) return textResult(L(`Ferramenta não permitida agora: ${name}`, `Tool not allowed right now: ${name}`), true)
+        // Whose account it runs on was settled when the turn started: a connector that changed hands since (the
+        // team's made each person's, or back) is not called through the account it no longer uses.
+        const personalNow = db.connector(hit.connector.id)?.scope === 'person'
+        if (!current || !allowed(current, grant, forReaders(hit.connector.url, hit.tool.name)) || personalNow !== !!hit.account) return textResult(L(`Ferramenta não permitida agora: ${name}`, `Tool not allowed right now: ${name}`), true)
         const detail = `${hit.connector.name} · ${current.name}`
         // A node (a person's computer reached from this server): its connector offers node_bash. Only there do
         // node_approved and node_bash mean the node's; a third party's tool with the same name keeps its class.
@@ -3217,7 +3246,8 @@ ${note}`,
         const rules = db.agent(agent.id)?.autoApprove ?? []
         // A node's command is never allowed for good as a tool, as this computer's terminal isn't: "always" on a
         // command turns its kind of action to "does it alone"; a node_bash rule saved before (0.2.36) is ignored.
-        const always = cls !== 'read' && !current.highRisk && !(isNode && current.name === NODE_BASH) && (perCall ? runnerAllowed(hit.connector.id, current.name, callArgs, rules) : !neverAllowedForGood(current.name) && rules.includes(`${hit.connector.id}:${current.name}`))
+        // On someone's own account no rule saved for the agent applies: each call that asks, asks that person.
+        const always = !hit.account && cls !== 'read' && !current.highRisk && !(isNode && current.name === NODE_BASH) && (perCall ? runnerAllowed(hit.connector.id, current.name, callArgs, rules) : !neverAllowedForGood(current.name) && rules.includes(`${hit.connector.id}:${current.name}`))
         // A runner's call counts as the actions it runs; one that can't be placed (raw requests, code) asks at every level.
         const inner = perCall ? innerActions(current.name, callArgs) : undefined
         // A risky click or key on a node (a person's computer reached from this server) is judged as one in
@@ -3235,7 +3265,8 @@ ${note}`,
           ? verdict({ cls: 'write', kinds, p: await policyNow(), highRisk: current.highRisk || readerLink, outside, askByDefault: true })
           : nodeShell
             ? verdict({ cls: shellCls(kinds), kinds, p: await policyNow(), highRisk: current.highRisk || readerLink, alwaysAllowed: always && shellClass(kinds) === 'write', outside })
-            : verdict({ cls, kinds, p: await policyNow(), highRisk: current.highRisk || unplaced || readerLink, alwaysAllowed: always, outside })
+            : // A sensitive action on someone's own account asks them at every level, as a high-risk tool does.
+              verdict({ cls, kinds, p: await policyNow(), highRisk: current.highRisk || unplaced || readerLink || (!!hit.account && cls === 'sensitive'), alwaysAllowed: always, outside })
         if (judgedNow.off) return textResult(L(`Não rodei: ${judgedNow.kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')} está desligado pra você agora.`, `I didn't run it: ${judgedNow.kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')} is turned off for you now.`), true)
         if (!judgedNow.run) {
           if (question || approval) return textResult(L('Já existe um pedido esperando decisão nesta mensagem. Encerre agora.', 'There is already a request waiting for a decision in this message. End now.'), true)
@@ -3257,13 +3288,14 @@ ${note}`,
             expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
             requestedBy: requester.id,
             ...(behalf ? { behalf } : {}),
+            ...(hit.account ? { account: hit.account } : {}),
             ...approvalContext(args)
           }
           db.createApproval(approval)
           emit({ type: 'approval', approval })
           msg.run = { ...msg.run!, approvalId: approval.id }
           addSteps({ id: randomUUID(), label: L('Pediu aprovação', 'Asked for approval'), detail, ...(judgedNow.why === 'guard' ? { note: guardNote() } : {}), status: 'done' })
-          notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`)
+          notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`, hit.account)
           return textResult(
             L(
               `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
@@ -3273,7 +3305,7 @@ ${note}`,
         }
 
         const t0 = Date.now()
-        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('Consultou', 'Looked up') : judgedNow.why === 'always' ? L('Executou (sempre permitido)', 'Ran (always allowed)') : cls === 'sensitive' || judgedNow.why === 'rule' ? L('Executou (sem pedir: autonomia)', 'Ran (no ask: autonomy)') : L('Executou', 'Ran'), detail, tool: current.name, status: 'running' }
+        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('Consultou', 'Looked up') : judgedNow.why === 'always' ? L('Executou (sempre permitido)', 'Ran (always allowed)') : cls === 'sensitive' || judgedNow.why === 'rule' ? L('Executou (sem pedir: autonomia)', 'Ran (no ask: autonomy)') : L('Executou', 'Ran'), detail, tool: current.name, ...(hit.account ? { account: hit.account } : {}), status: 'running' }
         // What it asked (the SQL, the path) shows while it runs; what came back, when it's done.
         const input = keyArg(callArgs)
         if (input) step.input = input
@@ -3291,7 +3323,8 @@ ${note}`,
         }
         try {
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
-          const first = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, isNode && current.name === NODE_BASH ? { timeoutMs: nodeCommandMs(callArgs) } : {})
+          const onAccount = hit.account ? { person: hit.account } : {}
+          const first = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, { ...(isNode && current.name === NODE_BASH ? { timeoutMs: nodeCommandMs(callArgs) } : {}), ...onAccount })
           sawOutside() // what a connector answers is someone else's text: an email, an issue, a page
           if (agent.kind === 'tuca' && !readPrivate) {
             readPrivate = true
@@ -3307,7 +3340,7 @@ ${note}`,
             done(first)
             return clip(first)
           }
-          const w = await awaitDone(first, async (p) => this.deps.connectors!.call(hit.connector.id, poller.tool.name, pollTool([poller.tool], p, () => true)?.args ?? poller.args), {
+          const w = await awaitDone(first, async (p) => this.deps.connectors!.call(hit.connector.id, poller.tool.name, pollTool([poller.tool], p, () => true)?.args ?? poller.args, onAccount), {
             maxMs: PENDING_WAIT_MINUTES * 60_000,
             wait: this.deps.timers?.wait,
             now: this.deps.timers?.now,
@@ -3454,6 +3487,7 @@ ${note}`,
       browserLogins: browser?.loginSites?.(agent.id, requester.id),
       apps: apps ? agent.apps : undefined,
       offline: (this.deps.connectors?.list() ?? []).filter((c) => (c.status === 'error' || c.status === 'needs_auth') && (agent.grants[c.id] ?? 'none') !== 'none').map((c) => c.name),
+      ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts } : {}),
       macFolder: computers?.mac && agent.computerKind === 'mac' ? computers.mac.cwd(agent) : undefined,
       web: agent.web !== false,
       routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
@@ -3842,6 +3876,10 @@ ${note}`,
     // Someone's lent computer: only they allow or refuse what runs on it (not an admin, not Telegram's owner).
     const computer = ap && decision !== 'expired' ? computerOwner(db, ap.connectorId) : undefined
     if (computer && decider !== computer) return
+    // A call on someone's own account: theirs alone too, whoever looks after the agent. And it is never allowed
+    // for good: the rule would be the agent's, for everyone it works for.
+    if (ap?.account && decision !== 'expired' && decider !== ap.account) return
+    if (ap?.account) always = false
     if (!ap || ap.state !== 'pending' || !db.decideApproval(id, decision, reason, decider)) return
     // Everyone who sees the card learns it's decided (and by whom) now, not after the call it allowed.
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -3852,7 +3890,8 @@ ${note}`,
       const waiting = db.message(ap.messageId)
       if (waiting?.run?.status === 'waiting_approval') this.update(waiting, { run: { ...waiting.run, status: 'done' } })
     }
-    if (decider) db.addActivity({ personId: decider, kind: 'approval.decided', target: id, detail: { decision, agentId: ap.agentId, connector: ap.connectorName, tool: ap.tool } })
+    // On someone's own account the team's log says that they decided, on which connector, and not what it was.
+    if (decider) db.addActivity({ personId: decider, kind: 'approval.decided', target: id, detail: { decision, agentId: ap.agentId, connector: ap.connectorName, ...(ap.account ? { personal: true } : { tool: ap.tool }) } })
     const owner = db.agent(ap.agentId)
     // A runner (Composio's) is never allowed for good itself: "always" allows the inner tools that asked, each on its own.
     const runner = perCallTool(this.deps.connectors?.list().find((c) => c.id === ap.connectorId)?.url, ap.tool)
@@ -4041,7 +4080,9 @@ ${note}`,
       // The Tuca's grant is what he works with for that person: reading every connector, and what their leaves give.
       const asker = (ap.requestedBy && db.person(ap.requestedBy)) || db.owner()
       const grant = (agent?.kind === 'tuca' ? withLeaves(tucaReach(agent, this.deps.connectors?.list() ?? [], isAdmin(asker)), forRole(leavesFor(db.tucaLeaves(asker.id), ap.conversationId), isAdmin(asker))) : agent)?.grants[ap.connectorId]
-      if (!agent || !connector || !tool || !allowed(tool, grant, forReaders(connector.url, tool.name)) || !(permits(callClass(tool, connector.url, ap.args), grant) || (grant === 'read' && linksAccounts(connector.url, tool.name)))) {
+      // The account it asked to run on is still the kind the connector has (it may have changed hands meanwhile).
+      const sameAccount = !!connector && (connector.scope === 'person') === !!ap.account
+      if (!agent || !connector || !tool || !sameAccount || !allowed(tool, grant, forReaders(connector.url, tool.name)) || !(permits(callClass(tool, connector.url, ap.args), grant) || (grant === 'read' && linksAccounts(connector.url, tool.name)))) {
         outcome = L('Não executou: o acesso mudou depois do pedido.', "Didn't run: access changed after the request.")
         task = L(
           `${me} aprovou o seu pedido ${call}, mas o app não executou: o seu acesso a essa ferramenta mudou depois do pedido. Avise ${me} em uma frase.`,
@@ -4051,7 +4092,7 @@ ${note}`,
         try {
           attempted = true
           const onNode = ap.tool === NODE_BASH && db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
-          const r = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, onNode ? { timeoutMs: nodeCommandMs(ap.args) } : {})
+          const r = await this.deps.connectors!.call(ap.connectorId, ap.tool, ap.args, { ...(onNode ? { timeoutMs: nodeCommandMs(ap.args) } : {}), ...(ap.account ? { person: ap.account } : {}) })
           ok = !r.isError
           outcome = r.isError ? L(`Executou, com erro: ${errorReason(r).slice(0, STEP_ERROR_MAX)}`, `Ran, with an error: ${errorReason(r).slice(0, STEP_ERROR_MAX)}`) : ran
           task = L(
@@ -4091,7 +4132,7 @@ ${note}`,
     if (msg?.run) {
       const label = decision === 'approved' ? L('Aprovado', 'Approved') : decision === 'refused' ? L('Recusado', 'Refused') : L('Expirou', 'Expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
-      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}) }
+      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) }
       if (live) {
         live.run!.steps.push(step)
         this.update(live, {})

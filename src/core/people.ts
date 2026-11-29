@@ -261,6 +261,9 @@ export function personNamed(name: string, people: Person[]): Person | undefined 
 export class People {
   // Documentos' part of the inbox, set by the core once Documentos is open (a People made elsewhere, to check access, has none).
   docsInbox?: (person: Person) => { documents: InboxDoc[]; docDates: InboxDocDate[] }
+  // A person's own account on a connector that is each person's, set by the core with the connector manager:
+  // how its connection is, or nothing when they connected none (a People made elsewhere knows of none).
+  accountOf?: (connectorId: string, personId: string) => { status: Connector['status']; error?: string } | undefined
 
   constructor(private db: Db) {}
 
@@ -348,6 +351,8 @@ export class People {
   // channel too. One from a DM, or from a conversation between two people, never goes past its
   // deciders and requester.
   canSeeApproval(person: Person, a: Approval): boolean {
+    // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
+    if (a.account) return a.account === person.id
     if (a.requestedBy === person.id || deciders(this.db, a.agentId).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
     return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
@@ -466,10 +471,17 @@ export class People {
   // A connector as this person reads it: the owner, as it is; an admin, its command and address
   // with what looks like a secret masked (a token after --token, a key in the query); anyone else,
   // its name, kind, status and tools and nothing of how it's reached (no command, args, address, env).
-  connectorFor(person: Pick<Person, 'role'>, c: Connector): Connector {
-    if (person.role === 'owner') return c
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools }
-    return { ...c, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}) }
+  // On a connector that is each person's, everyone gets their own account's state (`mine`) and no one another's:
+  // an admin learns who connected (`people`), never how anyone's account is, what it said or whose it is there.
+  connectorFor(person: Pick<Person, 'role'> & Partial<Pick<Person, 'id'>>, c: Connector): Connector {
+    const { mine: _mine, people: _people, ...team } = c // never taken from what came in: filled in here, for this reader
+    const account = c.scope === 'person' && person.id ? this.accountOf?.(c.id, person.id) : undefined
+    // Their own account's error, with what looks like a secret masked for anyone but the owner (as an admin reads a connector's).
+    const own = account ? { mine: { status: account.status, ...(account.error ? { error: person.role === 'owner' ? account.error : maskSecrets(account.error) } : {}) } } : {}
+    const who = c.scope === 'person' && isAdmin(person) ? { people: this.db.connectorAccounts(c.id) } : {}
+    if (person.role === 'owner') return { ...team, ...own, ...who }
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).
@@ -517,7 +529,9 @@ export class People {
 
   // ---------- what waits on someone ----------
 
-  canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy'>>): boolean {
+  canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean {
+    // A call on someone's own account (a connector each person connects) is theirs alone to allow.
+    if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
     const computer = computerOwner(this.db, a.connectorId)
     if (computer) return computer === person.id

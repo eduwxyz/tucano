@@ -882,7 +882,9 @@ export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length >
 export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
 // A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).
-export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy'>>): boolean => {
+// A call on someone's own account (a connector each person connects) is theirs alone, even over an admin.
+export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean => {
+  if (a.account) return a.account === s.you
   if (amAdmin(s)) return true
   const agent = s.agents.find((x) => x.id === a.agentId)
   if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
