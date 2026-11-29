@@ -306,7 +306,8 @@ export class Vault {
 
   private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
     if (!record) return undefined
-    const state: ProtonPassState = !record.token || record.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : !existsAbsolute(this.cli().command) ? 'cli-missing' : 'connected'
+    const missing = !existsAbsolute(this.cli().command)
+    const state: ProtonPassState = missing ? 'cli-missing' : !record.token || record.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
     return {
       id: record.id,
       enabled: record.enabled !== false,
