@@ -18,9 +18,8 @@ const SIZES = [
 const TOKEN = 'pst_fake_proof_token_1234567890::FAKEKEY'
 const SECRET = 'FAKE_SECRET_FROM_PASS_CLI_987654'
 const COMMIT = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
-const ITEM_LABEL_EN = 'Items in this vault'
-const ITEM_HINT_EN = 'Listed by pass-cli. Cofre reads only the ones you grant to an agent.'
-const EMPTY_EN = 'No items listed by pass-cli for this vault.'
+const FAKE_BULK_ITEMS = 1200
+const FAKE_ITEM_COUNT = FAKE_BULK_ITEMS + 2
 
 const rows = []
 const check = async (name, fn) => {
@@ -58,7 +57,8 @@ fs.writeFileSync(${JSON.stringify(observed)}, JSON.stringify({
 if (process.argv[2] === 'item' && process.argv[3] === 'list') {
   process.stdout.write(JSON.stringify({ items: [
     { title: 'DB password', folder_id: 'f1' },
-    { title: 'API key', folder_id: 'f2' }
+    { title: 'API key', folder_id: 'f2' },
+    ...Array.from({ length: ${FAKE_BULK_ITEMS} }, (_, i) => ({ title: 'Bulk item ' + i, folder_id: 'f3' }))
   ], folders: [] }))
   process.exit(0)
 }
@@ -93,30 +93,21 @@ const state = async (session) => session.win.evaluate(() => {
   const addons = document.querySelector('[data-settings-section="agents-addons"]') || document.querySelector('[data-settings-section="agents-browser"]')
   const top = (el) => el ? Math.round(el.getBoundingClientRect().top) : null
   const labels = proton ? [...proton.querySelectorAll('h2,h3,strong,label,button,a,p')].map((el) => (el.textContent ?? '').trim()).filter(Boolean) : []
-  const fields = proton ? [...proton.querySelectorAll('.field')].map((el) => ({
-    label: (el.querySelector('.field__label')?.textContent ?? '').trim(),
-    hint: (el.querySelector('.hint')?.textContent ?? '').trim(),
-    placeholder: (el.querySelector('input')?.getAttribute('placeholder') ?? '').trim()
-  })) : []
-  const exampleLabels = fields.filter((f) => /(^|\s)(Example item|Item de exemplo)(\s|$)/i.test(f.label)).map((f) => f.label)
-  const itemList = fields.find((f) => f.label === 'Items in this vault') ?? null
-  const itemTitles = proton ? [...proton.querySelectorAll('.field ul li')].map((el) => (el.textContent ?? '').trim()).filter(Boolean) : []
+  const cardText = proton?.textContent ?? ''
+  const forbiddenLabels = labels.filter((t) => /Items in this vault|Itens neste cofre|Itens disponíveis para o Cofre|Listed by pass-cli|Listados pelo pass-cli|No items listed by pass-cli|Nenhum item listado pelo pass-cli|Separate titles with commas|Separe os títulos por vírgula/i.test(t))
+  const visibleTitles = ['DB password', 'API key', 'Bulk item 0', 'Bulk item 1199'].filter((t) => cardText.includes(t))
   const approvedInput = !!proton?.querySelector('input[placeholder="DB password, API key"]')
-  const commaHints = labels.filter((t) => /Separate titles with commas|Separe os títulos por vírgula/i.test(t))
-  const emptyState = (proton?.textContent ?? '').includes('No items listed by pass-cli for this vault.')
+  const listElements = proton ? proton.querySelectorAll('ul').length : 0
   return {
     protonTop: top(proton),
     nextTop: top(addons),
     nextId: addons?.getAttribute('data-settings-section') ?? null,
     labels,
-    fields,
-    exampleLabels,
-    itemList,
-    itemTitles,
+    forbiddenLabels,
+    visibleTitles,
     approvedInput,
-    commaHints,
-    emptyState,
-    text: proton?.textContent ?? '',
+    listElements,
+    text: cardText,
     installLink: !!proton?.querySelector('a[href="https://protonpass.github.io/pass-cli/"]'),
     secretVisible: (document.body.innerText ?? '').includes('FAKE_SECRET_FROM_PASS_CLI_987654'),
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -134,7 +125,7 @@ const capture = async (session, name, note) => {
   assert.equal(s.secretVisible, false, `${name}: fake secret visible in the frame`)
   assert.ok(s.protonTop !== null, `${name}: Proton Pass card missing`)
   if (s.nextTop !== null) assert.ok(s.protonTop < s.nextTop, `${name}: card is not above Browser Extensions`)
-  return { selector: '[data-settings-section="agents-proton-pass"]', frame: file, props: { labels: s.labels, fields: s.fields, exampleLabels: s.exampleLabels, itemList: s.itemList, itemTitles: s.itemTitles, approvedInput: s.approvedInput, commaHints: s.commaHints, emptyState: s.emptyState }, box: box[0]?.box ?? null, data: { note, commit: COMMIT, viewport: `${viewport.width}x${viewport.height}`, cardTop: s.protonTop, nextId: s.nextId, nextTop: s.nextTop, labels: s.labels, fields: s.fields, exampleLabels: s.exampleLabels, itemList: s.itemList, itemTitles: s.itemTitles, approvedInput: s.approvedInput, commaHints: s.commaHints, emptyState: s.emptyState, text: s.text.slice(0, 500), secretVisible: s.secretVisible, overflow: s.overflow, installLink: s.installLink, active: s.active, errors: [...session.errors], fakeCli: 'fake executable in temporary data', fakeToken: 'fake token, never a real account' }, note }
+  return { selector: '[data-settings-section="agents-proton-pass"]', frame: file, props: { labels: s.labels, forbiddenLabels: s.forbiddenLabels, visibleTitles: s.visibleTitles, approvedInput: s.approvedInput, listElements: s.listElements }, box: box[0]?.box ?? null, data: { note, commit: COMMIT, viewport: `${viewport.width}x${viewport.height}`, cardTop: s.protonTop, cardHeight: box[0]?.box?.h ?? null, nextId: s.nextId, nextTop: s.nextTop, labels: s.labels, forbiddenLabels: s.forbiddenLabels, visibleTitles: s.visibleTitles, approvedInput: s.approvedInput, listElements: s.listElements, text: s.text.slice(0, 500), secretVisible: s.secretVisible, overflow: s.overflow, installLink: s.installLink, active: s.active, errors: [...session.errors], fakeCli: 'fake executable in temporary data', fakeToken: 'fake token, never a real account', fakeCliItems: FAKE_ITEM_COUNT }, note }
 }
 
 export default async function story(t) {
@@ -154,15 +145,13 @@ export default async function story(t) {
     return { text: s.text.slice(0, 220), installLink: s.installLink }
   }))
   frames.push(await capture(session, '01-cli-missing-empty', 'Disconnected state with the CLI absent, before a token is saved'))
-  stateLog.push(await check('card-copy-cli-items', async () => {
+  stateLog.push(await check('card-copy-hidden-items', async () => {
     const s = await state(session)
-    assert.deepEqual(s.exampleLabels, [])
+    assert.deepEqual(s.forbiddenLabels, [])
+    assert.deepEqual(s.visibleTitles, [])
     assert.equal(s.approvedInput, false)
-    assert.deepEqual(s.commaHints, [])
-    assert.ok(s.itemList, `missing ${ITEM_LABEL_EN}`)
-    assert.equal(s.itemList.hint, ITEM_HINT_EN)
-    assert.equal(s.emptyState, true)
-    return { exampleLabels: s.exampleLabels, approvedInput: s.approvedInput, commaHints: s.commaHints, itemList: s.itemList, emptyState: s.emptyState }
+    assert.equal(s.listElements, 0)
+    return { forbiddenLabels: s.forbiddenLabels, visibleTitles: s.visibleTitles, approvedInput: s.approvedInput, listElements: s.listElements }
   }))
 
   // 2. Fake CLI in place: turn the switch on, save a fake token and check the connection.
@@ -197,17 +186,18 @@ export default async function story(t) {
     assert.deepEqual(observed.argv, ['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
     assert.ok(observed.argv.every((a) => !/^--show/.test(a)), 'hidden-field flag used in the item list')
     const s2 = await state(session)
-    assert.deepEqual(s2.itemTitles, ['DB password', 'API key'])
+    assert.deepEqual(s2.forbiddenLabels, [])
+    assert.deepEqual(s2.visibleTitles, [])
     assert.equal(s2.approvedInput, false)
-    assert.deepEqual(s2.commaHints, [])
-    return { state: 'connected', argv: observed.argv, reason: observed.reason, itemTitles: s2.itemTitles }
+    assert.equal(s2.listElements, 0)
+    return { state: 'connected', argv: observed.argv, reason: observed.reason, fakeCliItems: FAKE_ITEM_COUNT, visibleTitles: s2.visibleTitles }
   })
   frames.push(await capture(session, '02-connected-1280x820', 'Connected with a fake token and fake CLI, masked token after save'))
 
   // 3. A unit-loop credential read returned the fake secret to its caller. The frame must not carry it.
   stateLog.push(await check('credential-read-not-in-frame', async () => {
     const surface = info.script.includes('_driver') ? 'driver' : 'pr'
-    const proofPath = `C:/tmp/proton-pass-cli-items/${surface}/credential-read.json`
+    const proofPath = `C:/tmp/proton-pass-hide-items/${surface}/credential-read.json`
     const proof = JSON.parse(readFileSync(proofPath, 'utf8'))
     const passed = (proof.testResults ?? []).some((file) => (file.assertionResults ?? []).some((t) => t.fullName?.includes('returns the secret only to the caller') && t.status === 'passed'))
     assert.ok(passed, `focused read test did not pass in ${proofPath}`)
@@ -264,7 +254,7 @@ export default async function story(t) {
   writeFrames(t.out, frames, {
     head: COMMIT,
     size: info.size,
-    data: { commit: COMMIT, token: 'fake token, never a real account', cli: 'fake executable in temporary data', sizes: SIZES.map(({ width, height }) => `${width}x${height}`), states: stateLog },
+    data: { commit: COMMIT, token: 'fake token, never a real account', cli: 'fake executable in temporary data', fakeCliItems: FAKE_ITEM_COUNT, sizes: SIZES.map(({ width, height }) => `${width}x${height}`), states: stateLog },
     errors
   })
   await close(session)

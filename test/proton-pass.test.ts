@@ -35,10 +35,17 @@ if (e.PROTON_PASS_FAKE_MODE === 'expired' || process.argv.includes('expired-item
   process.exit(2)
 }
 if (process.argv[2] === 'item' && process.argv[3] === 'list') {
-  process.stdout.write(JSON.stringify({ items: [
-    { title: 'DB password', folder_id: 'f1' },
-    { title: 'API key', folder_id: 'f2' }
-  ], folders: [] }))
+  const items = e.PROTON_PASS_FAKE_MANY === '1'
+    ? [
+        { title: 'DB password', folder_id: 'f1' },
+        { title: 'API key', folder_id: 'f2' },
+        ...Array.from({ length: 1200 }, (_, i) => ({ title: 'Bulk item ' + i, folder_id: 'f3' }))
+      ]
+    : [
+        { title: 'DB password', folder_id: 'f1' },
+        { title: 'API key', folder_id: 'f2' }
+      ]
+  process.stdout.write(JSON.stringify({ items, folders: [] }))
   process.exit(0)
 }
 process.stdout.write('${SECRET}')
@@ -47,7 +54,7 @@ const agent = (id: string): Agent => ({ id, name: id, handle: id, role: '', colo
 const owner = { id: 'owner', admin: true, team: false }
 const within = <T>(p: Promise<T>, ms = 5_000): Promise<T> => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))])
 
-function fixture(options: { expired?: boolean; missing?: boolean } = {}) {
+function fixture(options: { expired?: boolean; missing?: boolean; many?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tucano-proton-red-'))
   const cli = join(root, 'pass-cli-fake.js')
   const observed = join(root, 'observed.json')
@@ -64,13 +71,13 @@ function fixture(options: { expired?: boolean; missing?: boolean } = {}) {
     cli: {
       command: options.missing ? join(root, 'no-pass-cli-here.exe') : process.execPath,
       prefixArgs: options.missing ? [] : [cli],
-      env: { PROTON_PASS_FAKE_OBSERVED: observed, ...(options.expired ? { PROTON_PASS_FAKE_MODE: 'expired' } : {}) }
+      env: { PROTON_PASS_FAKE_OBSERVED: observed, ...(options.expired ? { PROTON_PASS_FAKE_MODE: 'expired' } : {}), ...(options.many ? { PROTON_PASS_FAKE_MANY: '1' } : {}) }
     }
   })
   return { root, dbPath, db, vault, cli, observed }
 }
 
-async function connectedFixture(options: { expired?: boolean; missing?: boolean } = {}) {
+async function connectedFixture(options: { expired?: boolean; missing?: boolean; many?: boolean } = {}) {
   const f = fixture(options)
   await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', agents: ['lia'] })
   await f.vault.save(owner, { name: 'PROTON_DB', value: 'pass://placeholder', source: 'proton', protonItem: 'DB password', agents: ['lia'], approve: false })
@@ -156,10 +163,10 @@ describe('the Proton Pass connection shape', () => {
     const f = await connectedFixture()
     const saved = await f.vault.saveProton(owner, { token: TOKEN, vault: 'Personal', agents: ['lia'] })
     expect(saved).not.toHaveProperty('item')
-    expect(Object.keys(saved)).toEqual(expect.arrayContaining(['field', 'availableItems']))
+    expect(Object.keys(saved)).toEqual(expect.arrayContaining(['field', 'vault', 'agents']))
     const shown = await f.vault.proton()
     expect(shown).not.toHaveProperty('item')
-    expect(shown?.availableItems).toEqual([])
+    expect(shown).not.toHaveProperty('availableItems')
     expect(shown?.field).toBe('password')
   })
 
@@ -233,8 +240,9 @@ describe('CLI-provided Proton Pass items', () => {
     const connection = await f.vault.protonCheck()
     const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
     expect(seen.argv).toEqual(['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
-    expect(connection?.availableItems).toEqual(['DB password', 'API key'])
-    expect(JSON.stringify(connection)).not.toContain('folder_id')
+    expect(connection).not.toHaveProperty('availableItems')
+    expect(JSON.stringify(connection)).not.toContain('DB password')
+    expect(JSON.stringify(connection)).not.toContain('API key')
     expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
   })
 
@@ -262,5 +270,29 @@ describe('CLI-provided Proton Pass items', () => {
     const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
     expect(seen.argv).toEqual(['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
     expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
+  })
+})
+
+describe('hidden CLI item validation', () => {
+  it('checks a large CLI item list without exposing titles in connection metadata', async () => {
+    const f = await connectedFixture({ many: true })
+    const connection = await f.vault.protonCheck()
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv).toEqual(['item', 'list', '--vault-name', 'Personal', '--output', 'json'])
+    expect(seen.itemsCount).toBeUndefined()
+    expect(connection).not.toHaveProperty('availableItems')
+    expect(JSON.stringify(connection)).not.toContain('Bulk item')
+    expect(seen.argv.some((a: unknown) => /^--show/.test(String(a)))).toBe(false)
+  })
+
+  it('still refuses a title no longer returned by the CLI', async () => {
+    const f = await connectedFixture()
+    await f.vault.save(owner, { name: 'OLD', value: 'pass://placeholder', source: 'proton', protonItem: 'Gone title', agents: ['lia'], approve: false })
+    const picked = f.vault.pick('lia', ['OLD'], 'owner')
+    if ('error' in picked) throw new Error(picked.error)
+    await expect(within(f.vault.open(picked.keys, { agentId: 'lia', via: 'bash', reason: 'read a removed item' }))).rejects.toThrow(/Proton Pass not connected/)
+    const seen = JSON.parse(readFileSync(f.observed, 'utf8'))
+    expect(seen.argv.slice(0, 4)).toEqual(['item', 'list', '--vault-name', 'Personal'])
+    expect(seen.argv.includes('view')).toBe(false)
   })
 })
