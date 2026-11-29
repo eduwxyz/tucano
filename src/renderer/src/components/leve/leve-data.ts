@@ -177,11 +177,20 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
     // conversation before the reply.
     const byId = new Map(list.map((m) => [m.id, m]))
     let last: Message | undefined
+    // Work that stopped for an ok or for an answer goes on in the agent's next reply: it is still whose it was,
+    // not of whoever gave the ok or the answer (someone else, in a team).
+    const waiting = new Map<string, { asker: Message['author'] | undefined; answeredBy?: string }>()
     for (const m of list) {
       if (m.author.kind === 'person' || m.author.kind === 'routine') last = m
       if (m.author.kind !== 'agent' || tuca.has(m.author.id) || !m.run) continue
       const named = m.run.replyTo ? byId.get(m.run.replyTo) : undefined
-      const asker = named && (named.author.kind === 'person' || named.author.kind === 'routine') ? named.author : last?.author
+      const from = named && (named.author.kind === 'person' || named.author.kind === 'routine') ? named.author : last?.author
+      const held = waiting.get(m.author.id)
+      // It goes on from an ok (a reply that answers no message) or from the answer of the person it asked.
+      const goesOn = !!held && (!named || (from?.kind === 'person' && from.id === held.answeredBy))
+      const asker = goesOn ? held.asker : from
+      if (held) waiting.delete(m.author.id)
+      if (m.run.approvalId || m.run.question) waiting.set(m.author.id, { asker, ...(m.run.answeredBy ? { answeredBy: m.run.answeredBy } : {}) })
       const at = m.run.endedAt ?? m.at
       if (at < since) continue
       const ok = ENDED_OK.includes(m.run.status)

@@ -55,6 +55,17 @@ describe('whose request it is', () => {
     ])
   })
 
+  it('keeps a piece of work with whoever asked for it across an ok or an answer someone else gave', () => {
+    const messages = {
+      // Júlia asks, Lívia writes, Renata gives the ok: what Beto does next is still Júlia's.
+      c1: [said('p1', 'julia', NOW - 6 * HOUR), reply('ask', 'beto', 'done', NOW - 5 * HOUR, { replyTo: 'p1', approvalId: 'ap' }), said('p2', 'livia', NOW - 4 * HOUR), reply('did', 'beto', 'done', NOW - 3 * HOUR)],
+      // Lívia asks, Beto asks Júlia, Júlia answers: what Beto says next is still Lívia's.
+      c2: [said('p3', 'livia', NOW - 6 * HOUR), reply('q', 'ana', 'done', NOW - 5 * HOUR, { replyTo: 'p3', question: 'Confirmado?', answeredBy: 'julia' }), said('p4', 'julia', NOW - 4 * HOUR), reply('told', 'ana', 'done', NOW - 3 * HOUR, { replyTo: 'p4' })]
+    }
+    const done = doneOf(messages, agents, NOW - DAY)
+    expect(Object.fromEntries(done.map((d) => [d.id, d.by]))).toEqual({ did: 'julia', told: 'livia' })
+  })
+
   it('writes the line under what was done', () => {
     const routines = [
       { id: 'r1', scope: 'channel', conversationId: 'g1' },
