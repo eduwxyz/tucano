@@ -96,11 +96,12 @@ describe('Pessoas, for whoever looks after the Tucano', () => {
     expect(page('carla')).toContain('Só quem é dono do Tucano põe alguém pra cuidar dele.')
   })
 
-  it('gets the Você card on top too', () => {
-    const html = page()
-    expect(html).toContain('aria-label="Você"')
-    expect(html).toContain('Quem responde por mim')
-    expect(html).toContain('Tudo: todas as áreas e todos os colegas.')
+  it('keeps what is mine in my own line of the list, with no card on top', () => {
+    expect(page()).not.toContain('aria-label="Você"')
+    const mine = page('renata')
+    expect(mine).toContain('Quem responde por mim')
+    expect(mine).toContain('Vai ficar fora?')
+    expect(mine).toContain('Até quando')
   })
 
   it('never says agente, canal, admin or membro', () => {

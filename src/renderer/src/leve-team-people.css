@@ -438,6 +438,10 @@
   flex-direction: column;
   gap: 12px;
 }
+.lvt-pyou__cover--bare {
+  padding-top: 0;
+  border-top: 0;
+}
 .lvt-pyou__cover-head {
   display: flex;
   flex-direction: column;

@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
 import { browserAction, browserOf, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
+import { requesterDecides } from '../../../../shared/actions'
 import { toolWords } from '../Conversation'
 import { BrowserCard } from '../Panel'
 import { message as errorText } from '../Invite'
@@ -142,6 +143,8 @@ export function Decide({ id }: { id: string }): ReactNode {
   })
   const why = useStore((s) => (approval && teamMode(s) ? whyMine(s, approval) : undefined))
   const keeper = useStore((s) => (approval && teamMode(s) ? keeperOf(s, approval.agentId) : undefined))
+  // A kind of action the colleague leaves to whoever asked: they can give this ok themselves.
+  const theirsToo = useStore((s) => !!approval && teamMode(s) && requesterDecides(s.agents.find((a) => a.id === approval.agentId), approval))
   const now = useNow()
   const [busy, setBusy] = useState(false)
   // A step with no way back, once allowed: what happened, said so, and the inverse when there is one.
@@ -186,6 +189,7 @@ export function Decide({ id }: { id: string }): ReactNode {
       {why?.why === 'admin' && keeper
         ? L(`${firstName(keeper.name)}, que cuida de ${name}, também pode decidir.`, `${firstName(keeper.name)}, who looks after ${name}, can decide too.`)
         : L('Quem cuida do Tucano também pode decidir.', 'Whoever looks after Tucano can decide too.')}
+      {theirsToo && ` ${L(`${firstName(asker.name)} também: ${name} deixa esse tipo de ok com quem pediu.`, `So can ${firstName(asker.name)}: ${name} leaves this kind of ok to whoever asked.`)}`}
     </span>
   ) : null
 

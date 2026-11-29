@@ -1,5 +1,6 @@
-// The "Você" card on top of Pessoas: what I am here, what I see, whom I look after and answer for, and
-// who answers for me while I am away (only I set mine).
+// The "Você" card on top of Pessoas, for whoever works here: what I am here, what I see, whom I look after and
+// answer for, and who answers for me while I am away (only I set mine). Whoever looks after Tucano has the same
+// in their own line of the list, with `Cover` in its detail.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import { setDelegation, useStore, youPerson } from '../../../store'
@@ -56,8 +57,9 @@ export function YouCard(): ReactNode {
   )
 }
 
-// "Quem responde por mim": pick someone and until when; once set, who it is and "Voltei".
-function Cover(): ReactNode {
+// "Quem responde por mim": pick someone and until when; once set, who it is and "Voltei". `bare`: inside a
+// person's detail, which already has the heading.
+export function Cover({ bare }: { bare?: boolean } = {}): ReactNode {
   const me = useStore(youPerson)
   const people = useStore((s) => s.people)
   const now = useNow()
@@ -78,11 +80,15 @@ function Cover(): ReactNode {
     job.catch((e: unknown) => setError(errorText(e))).finally(() => setBusy(false))
   }
   return (
-    <div className="lvt-pyou__cover">
-      <div className="lvt-pyou__cover-head">
-        <h2>{L('Quem responde por mim', 'Who answers for me')}</h2>
-        <p>{L('Vai ficar fora? Escolha alguém pra responder as perguntas e dar os oks no seu lugar.', 'Going to be away? Pick someone to answer the questions and give the oks in your place.')}</p>
-      </div>
+    <div className={`lvt-pyou__cover ${bare ? 'lvt-pyou__cover--bare' : ''}`}>
+      {bare ? (
+        <span className="lvt-psees__note">{L('Vai ficar fora? Escolha alguém pra responder as perguntas e dar os oks no seu lugar.', 'Going to be away? Pick someone to answer the questions and give the oks in your place.')}</span>
+      ) : (
+        <div className="lvt-pyou__cover-head">
+          <h2>{L('Quem responde por mim', 'Who answers for me')}</h2>
+          <p>{L('Vai ficar fora? Escolha alguém pra responder as perguntas e dar os oks no seu lugar.', 'Going to be away? Pick someone to answer the questions and give the oks in your place.')}</p>
+        </div>
+      )}
 
       {set ? (
         <div className="lvt-pyou__set">

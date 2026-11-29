@@ -14,7 +14,7 @@ import { PersonFace, firstName, roleLine, roleWords } from './bits'
 import { FirstInviteSheet, InviteReady, InviteSheet } from './InviteSheets'
 import { AccessPicker } from './PeopleAccess'
 import { RemoveSheet } from './PeopleRemove'
-import { YouCard } from './PeopleYou'
+import { Cover, YouCard } from './PeopleYou'
 import { accessOf, areasOf, canRevoke, caredBy, coverOf, dayWords, findPeople, inviteWords, keptDays, manages, orderPeople, rowLine, sameAccess, tidyAccess, waitingInvites } from './people-data'
 
 type Removed = Person & { removedAt: number }
@@ -90,8 +90,6 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
           </button>
         }
       />
-
-      <YouCard />
 
       {!alone && (
         <div className="lvt-ppl__tools">
@@ -320,9 +318,15 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
       </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{mine ? L('Quem responde por você', 'Who answers for you') : L(`Quem responde por ${name}`, `Who answers for ${name}`)}</span>
-        <span className="lvt-plocked">{cover ? L(`${cover.by.name}, até ${dayWords(cover.until)}`, `${cover.by.name}, until ${dayWords(cover.until)}`) : L('Ninguém', 'No one')}</span>
-        <span className="lvt-psees__note">{mine ? L('Você escolhe no cartão Você, no alto desta página.', 'You pick it in the You card, at the top of this page.') : L(`Só ${name} escolhe isso, no próprio cartão Você.`, `Only ${name} picks this, in their own You card.`)}</span>
+        <span className="lvt-group__label">{mine ? L('Quem responde por mim', 'Who answers for me') : L(`Quem responde por ${name}`, `Who answers for ${name}`)}</span>
+        {mine ? (
+          <Cover key={`${person.delegateTo ?? ''}:${person.delegateUntil ?? 0}`} bare />
+        ) : (
+          <>
+            <span className="lvt-plocked">{cover ? L(`${cover.by.name}, até ${dayWords(cover.until)}`, `${cover.by.name}, until ${dayWords(cover.until)}`) : L('Ninguém', 'No one')}</span>
+            <span className="lvt-psees__note">{L(`Só ${name} escolhe isso, na própria página Pessoas.`, `Only ${name} picks this, on their own People page.`)}</span>
+          </>
+        )}
       </div>
 
       {error && <p className="lv-field__bad">{error}</p>}
