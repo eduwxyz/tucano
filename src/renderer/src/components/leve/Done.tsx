@@ -71,8 +71,11 @@ export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: 
 // ---------- the history ----------
 
 function History({ agent }: { agent?: string }): ReactNode {
-  const agents = useStore((s) => s.agents.filter(isTeam))
+  const colleagues = useStore((s) => s.agents.filter(isTeam))
+  const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
   const { done, loading } = useDone(35)
+  // The Tuca gets a chip once something here is his own work.
+  const agents = tuca && done.some((d) => d.agentId === tuca.id) ? [...colleagues, tuca] : colleagues
   const needs = useNeeds()
   const now = useNow()
   const [who, setWho] = useState<string | null>(agent ?? null)
