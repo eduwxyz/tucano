@@ -214,6 +214,7 @@ export interface TucaLeave {
   instead?: string // given in the place of a colleague who had not finished: it lets him use what he asked for there, and is no kind of thing he may do himself
   uses: number // times he did it himself under this leave
   suggested?: true // he was already told to suggest a colleague for this kind of thing
+  free?: true // nothing the person allowed: a kind of thing he did with what he has anyway, kept to count it
   at: number
 }
 
@@ -231,6 +232,7 @@ export interface Run {
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
   receipt?: Receipt
   approvalId?: string
+  readService?: true // the Tuca read someone's service (an email, a file) in this reply: his commands after it wait for an ok
   outside?: boolean // it read something from outside (a connector's answer, a page, an app, the web, a trigger's event): what goes out after asks first, with the guard on
   error?: string // what happened and what to do, for people (src/shared/errors.ts)
   errorDetail?: string // the raw text behind it (a CLI's stderr), shown folded
@@ -262,6 +264,7 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
+  result?: ResultCard // what this reply settled, as a card (entregar_resultado): a title, a few lines, what could come next
   agentDraft?: AgentDraft // an agent the Tuca proposed with propor_agente, shown as a card
   feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propor_feedback: the person reviews and sends it
   leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (fazer_eu_mesmo): what for, and how it was answered
@@ -343,6 +346,7 @@ export interface AgentDraft {
   web: boolean
   grants: Record<string, GrantLevel> // connector id → level; least access by default
   task?: string // a first task to try it with
+  rehearsal?: string // what it would deliver on a real case, which the Tuca did once himself, reading only
   reason?: string
   state?: 'created' | 'dismissed' | 'undone'
   agentId?: string // once created
@@ -628,6 +632,7 @@ export interface Settings {
   outsideGuard?: boolean // after reading something from outside, what goes out asks first even where rules let it run (default on)
   theme: 'system' | 'light' | 'dark'
   language: Lang // the app's, and the language agents answer in
+  viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
@@ -989,6 +994,23 @@ export type ApprovalResult = 'done' | 'error' | 'not_run'
 // The approval an agent asks with pedir_acesso: a grant, not a tool call.
 export const ACCESS_REQUEST = 'pedir_acesso'
 
+// A result an agent hands over as a card (entregar_resultado, src/core/result-card.ts): what was settled,
+// in a few lines a person reads at a glance, and what they might want next. A click on one of those
+// sends it as their message, in the same conversation.
+export interface ResultCard {
+  title: string // "Consulta marcada"
+  badge?: string // where it stands, short: "já está na sua agenda"
+  rows: { label: string; value: string }[] // "Quando" · "quinta, 3/12, às 14h"
+  actions?: string[] // "Avisar minha mãe no WhatsApp": the first is the one it would do
+}
+
+// Where an agent got what an approval rests on: an e-mail, a file, a page. `link`: a page's address,
+// or the id of a document in Meus arquivos; without one it's a name only.
+export interface ApprovalSource {
+  name: string
+  link?: string
+}
+
 export interface Approval {
   id: string
   hash: string // sha256 of connector, tool and canonical arguments
@@ -1011,6 +1033,8 @@ export interface Approval {
   requestedBy?: string // the person whose request the agent was working on
   decidedBy?: string // the person who decided it
   behalf?: string // what it's for, when not a person's message: "rotina da Ana", "rotina do #vendas"
+  checked?: string // what the agent checked before asking, in its words: "Veio 12% acima de outubro…"
+  sources?: ApprovalSource[] // where it got that from
 }
 
 // A person's memories are `person:<id>` (personScope); otherwise the scope is the id of the one agent they belong to.
@@ -1407,6 +1431,8 @@ export interface ExecutionRow {
   ms?: number
   tokens?: number // counted; unset when it ended before reporting usage
   tools: number
+  routine?: true // a routine's run: what the team did alone (Leve counts it apart)
+  noWork?: true // it stopped to ask (an ok, a question) or had nothing new: Leve doesn't count it as work done
 }
 
 // A step as Execuções shows it: what ran, how long and how it ended, without what the agent said or got back.
@@ -1421,6 +1447,7 @@ export interface ToolStat {
 }
 
 export const EXECUTION_DAYS: readonly number[] = [1, 7, 30] // the periods Execuções offers
+export const EXECUTION_MAX_DAYS = 35 // Leve's five weeks read further back than Execuções offers
 
 // Settings › Connections › Traces, as an admin's page sees it. Headers are never sent back: only whether some are saved.
 export interface TracesView {

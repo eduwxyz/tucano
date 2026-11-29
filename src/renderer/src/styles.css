@@ -17506,6 +17506,270 @@ button.agent-card__now:hover {
   display: none;
 }
 
+/* ---------- the introduction: the three plans, the Pro line, Leve or Completo ---------- */
+.intro__center--wide {
+  width: min(780px, 100%);
+}
+.intro-plans {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  margin-top: 6px;
+}
+.intro-plan {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 18px 18px;
+  border-radius: 22px;
+  background: var(--i-card);
+  color: var(--i-ink);
+  box-shadow: var(--i-shadow);
+}
+.intro-plan__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.intro-plan.is-best {
+  box-shadow: 0 0 0 2px var(--i-accent), var(--i-shadow);
+}
+.intro-plan--row {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.intro-plan__tag {
+  position: absolute;
+  top: -11px;
+  left: 18px;
+  padding: 3px 10px;
+  border-radius: 11px;
+  background: var(--i-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.intro-plan__name {
+  font-family: var(--i-display);
+  font-size: 21px;
+  font-weight: 900;
+}
+.intro-plan__price {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--i-display);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.intro-plan__price small {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--i-muted);
+}
+.intro__center--plans {
+  gap: 14px;
+}
+.intro-plan__where,
+.intro-plans__foot {
+  font-size: 13px;
+}
+.intro-plan__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.intro-plan__rows li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.intro-plan__rows li .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--i-ok);
+}
+.intro-plan__rows li.is-no {
+  color: var(--i-muted);
+}
+.intro-plan__rows li.is-no .icon {
+  color: var(--i-muted);
+}
+.intro-plan .intro-btn {
+  width: 100%;
+  justify-content: center;
+}
+.intro-pro {
+  max-width: 560px;
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--i-muted);
+}
+.intro-pro .intro-link {
+  font-size: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.intro-views {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.intro-view {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--i-card);
+  color: var(--i-ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--i-shadow);
+  cursor: pointer;
+}
+.intro-view {
+  position: relative;
+}
+/* chosen: the lilac of "Quanto Lia faz por conta própria", as the canvas asked */
+.intro-view.is-on {
+  background: var(--i-lilac);
+  box-shadow: 0 0 0 2px var(--i-lilac-line), var(--i-shadow);
+}
+.intro-view__radio {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--i-dot);
+}
+.intro-view.is-on .intro-view__radio {
+  border: 6px solid var(--i-lilac-line);
+}
+.intro-view__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.intro-view__text > b {
+  font-family: var(--i-display);
+  font-size: 19px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.intro-view__text > span {
+  color: var(--i-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.intro-view__tag {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: var(--i-ink);
+  color: var(--i-lilac);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .intro-plans {
+    flex-direction: column;
+  }
+}
+/* what a plan doesn't have: a short dash, not a cross */
+.intro-plan__no {
+  display: inline-block;
+  width: 12px;
+  height: 2.5px;
+  margin: 0 2px 4px 1px;
+  border-radius: 1px;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+/* What a reply settled, as a card under it (components/ResultCard.tsx) */
+.rcard {
+  width: 100%;
+  max-width: 560px;
+  margin: 10px 0 4px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.rcard__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__title {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.rcard__badge {
+  flex: none;
+  font-size: 13px;
+  color: var(--ok);
+}
+.rcard__rows {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rcard__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rcard__rows > div:last-child {
+  border-bottom: 0;
+}
+.rcard__rows dt {
+  flex: none;
+  max-width: 38%;
+  color: var(--text-2);
+}
+/* A short value sits at the right edge; one that takes more than a line reads from the left, not ragged. */
+.rcard__rows dd {
+  margin: 0;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.rcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* A right-click on a picture: the little menu of what can be done with it. Over the album (200), because
    a picture opened full window is the one most likely to be right-clicked. */
 .image-menu {

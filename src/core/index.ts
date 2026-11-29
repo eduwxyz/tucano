@@ -1,6 +1,7 @@
 // The core runs in an Electron utility process: database, engines and runs
 // live here so the window never waits on agent work. The renderer talks to it
 // over a MessagePort handed out by the main process.
+import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
 import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
@@ -15,7 +16,7 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds } from './access-policy'
@@ -2694,7 +2695,7 @@ const api: Handlers = {
     return usage(db)
   },
   executions: (q, ctx) => {
-    if (!EXECUTION_DAYS.includes(q.days)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
+    if (!EXECUTION_DAYS.includes(q.days) && !(Number.isInteger(q.days) && q.days >= 1 && q.days <= EXECUTION_MAX_DAYS)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
     return executions(db, readsReply(ctx), q)
   },
   traces: () => tracesView(),
@@ -2944,6 +2945,16 @@ const api: Handlers = {
     return serverMode && url ? { url } : {}
   },
   finishConnectorAuth: ({ url }) => connectors.finishOAuthFromUrl(url),
+  // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
+  linkApps: async ({ id, apps }) => {
+    const c = connectors.list().find((x) => x.id === id)
+    if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
+    const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
+    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000 })
+    const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
+    if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
+    return appLinks(text, wanted)
+  },
   harnessMcps: async () => (await foundMcps()).map(publicMcp),
   importHarnessMcp: async ({ key }, ctx) => {
     const m = (await foundMcps()).find((x) => x.key === key)

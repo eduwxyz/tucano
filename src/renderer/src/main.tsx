@@ -8,6 +8,7 @@ import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/nunito/wght.css' // the first run's headings
 import './styles.css'
 import './docs.css'
+import './leve.css'
 
 void start()
 

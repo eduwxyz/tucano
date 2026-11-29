@@ -104,7 +104,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const told = textOf(await callTool(turn.mcpUrl, 'fazer_eu_mesmo', { ...(place ? { no_lugar_de: place.replace(/^(?:no lugar de|in place of) /i, '') } : {}), o_que: what!, tipo: parts.find((x) => x !== 'web' && !x.startsWith('+') && x !== place) ?? what!.slice(0, 40), web: parts.includes('web'), conectores: parts.filter((x) => x.startsWith('+')).map((x) => ({ conector: x.slice(1).replace(/!$/, ''), ...(x.endsWith('!') ? { nivel: 'escrita' } : {}) })) }))
           const again = /next_steps[^"]*"([^"]+)"/.exec(told)
           if (again) await callTool(turn.mcpUrl, 'next_steps', { steps: [{ label: again[1]! }] })
-          reply = /^(?:Liberado|Allowed)/.test(told) ? L(`Pronto, fiz eu mesmo: ${what}`, `Done, I did it myself: ${what}`) : /^(?:Pergunta enviada|Question sent)/.test(told) ? L('Ninguém do time faz isso ainda.', 'No one on the team does this yet.') : told
+          reply = /^(?:Liberado|Allowed|Pode seguir|Go on)/.test(told) ? L(`Pronto, fiz eu mesmo: ${what}`, `Done, I did it myself: ${what}`) : /^(?:Pergunta enviada|Question sent)/.test(told) ? L('Ninguém do time faz isso ainda.', 'No one on the team does this yet.') : told
         } else if (/(?:mande|send) (?:um |a )?feedback: (.+)/i.test(last)) {
           // "mande um feedback: …": he writes it as a card for the person to review and send.
           const texto = /(?:mande|send) (?:um |a )?feedback: (.+)/i.exec(last)![1]!.trim()
@@ -147,6 +147,32 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           ]
           for (const [tool, args] of calls) await callTool(turn.mcpUrl, tool, args)
           reply = L('Mandei tudo de uma vez: o Léo, o limite novo de cada um, a rotina dele e o canal. Dá pra aplicar um por um ou todos.', 'I sent it all at once: Léo, the new limit for each, his routine and the channel. You can apply them one by one or all together.')
+        } else if (/rem[ée]dio|medicine/i.test(last)) {
+          // Someone new, rehearsed first on the real case: what they would send, and nothing sent.
+          await callTool(turn.mcpUrl, 'propor_agente', {
+            nome: 'Nina',
+            funcao: L('Remédios da sua mãe', "Your mother's medicine"),
+            cor: 'rose',
+            instrucoes: L('Você lembra a pessoa dos remédios da mãe dela, nos horários da receita.\nAvisa quando uma caixa está acabando.\nAntes de comprar qualquer coisa na farmácia, pergunta.\nNunca muda dose ou horário: isso é com o médico.', "You remind the person of their mother's medicine, at the prescription's times.\nYou tell them when a box is running out.\nBefore buying anything at the pharmacy, you ask.\nYou never change a dose or a time: that's for the doctor."),
+            esforco: 'low',
+            web: false,
+            ensaio: L('Bom dia! Hoje a sua mãe toma a Losartana às 8h e às 20h, e a Sinvastatina depois do jantar. A caixa de Losartana acaba em 6 dias: quer que eu peça na farmácia de sempre?', 'Good morning! Today your mother takes Losartan at 8am and 8pm, and Simvastatin after dinner. The Losartan box runs out in 6 days: want me to order it from the usual pharmacy?')
+          })
+          reply = L('Montei a Nina. Antes de ela começar, ensaiei com a receita que você mandou.', 'I set up Nina. Before she starts, I rehearsed with the prescription you sent.')
+        } else if (/cardiologista|cardiologist/i.test(last)) {
+          // A request settled in something concrete: handed over as a card, with what could come next.
+          await callTool(turn.mcpUrl, 'entregar_resultado', {
+            titulo: L('Consulta marcada', 'Appointment booked'),
+            selo: L('já está na sua agenda', 'already on your calendar'),
+            linhas: [
+              { rotulo: L('Quando', 'When'), valor: L('quinta, 3/12, às 14h', 'Thursday, Dec 3, 2pm') },
+              { rotulo: L('Com quem', 'With whom'), valor: L('Dr. Paulo Mendes, cardiologista', 'Dr. Paulo Mendes, cardiologist') },
+              { rotulo: L('Onde', 'Where'), valor: L('Clínica Coração, Rua Vergueiro, 1200', 'Clínica Coração, 1200 Vergueiro St') },
+              { rotulo: L('Plano de saúde', 'Health plan'), valor: L('cobre, com R$ 40 de coparticipação', 'covered, with a R$ 40 copay') }
+            ],
+            acoes: [L('Avisar minha mãe no WhatsApp', 'Let my mother know on WhatsApp'), L('Trocar o horário', 'Change the time')]
+          })
+          reply = L('Marquei a consulta da sua mãe.', "I booked your mother's appointment.")
         } else if (/suporte|ticket|cliente|support|customer/i.test(last)) {
           const r = await callTool(turn.mcpUrl, 'propor_agente', {
             nome: 'Rafa',
@@ -248,6 +274,16 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /(lista|liste|mostra|quais).*tarefas/i.test(last)) {
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'list_tasks'), {})
         reply = `Suas tarefas:\n\n${textOf(r)}`
+      } else if (turn.mcpUrl && /apag\w* a tarefa (\d+),? conferindo/i.test(last)) {
+        // An approval that says what was checked first, and where that came from.
+        const id = Number(/apag\w* a tarefa (\d+)/i.exec(last)![1])
+        await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'delete_task'), {
+          id,
+          _motivo: L('Ela já foi feita.', 'It was already done.'),
+          _conferi: L(`A tarefa #${id} foi entregue ontem e ninguém mexeu nela depois. Não tem nada ligado a ela.`, `Task #${id} was delivered yesterday and no one touched it since. Nothing depends on it.`),
+          _fontes: [{ nome: L('A lista de tarefas', 'The task list') }, { nome: L('A página da tarefa', 'The task page'), link: 'https://example.com/tarefas' }]
+        })
+        reply = L(`Pedi sua aprovação pra apagar a tarefa #${id}.`, `I asked for your approval to delete task #${id}.`)
       } else if (turn.mcpUrl && /apag\w* a tarefa (\d+)/i.test(last)) {
         const id = Number(/apag\w* a tarefa (\d+)/i.exec(last)![1])
         await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'delete_task'), { id, _motivo: 'Você pediu pra apagar.' })

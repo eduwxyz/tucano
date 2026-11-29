@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { innerActions, isComposio, MANAGE_CONNECTIONS, MULTI_EXECUTE, perCallTool, PROXY_EXECUTE } from '../src/shared/composio'
+import { appLinks, checksLinks, innerActions, isComposio, MANAGE_CONNECTIONS, MULTI_EXECUTE, perCallTool, PROXY_EXECUTE } from '../src/shared/composio'
 import type { Agent, Connector, GrantLevel, Settings } from '../src/shared/types'
 import { callClass, classify, classifyAction, runnerAllowed, runnerRules } from '../src/core/policy'
 import { Db } from '../src/core/db'
@@ -119,6 +119,19 @@ describe('what a Composio call runs, and its class', () => {
     expect(callClass(multi, 'https://mcp.example.com/mcp', batch('GMAIL_FETCH_EMAILS'))).toBe('sensitive')
     expect(callClass({ name: 'list_issues', cls: 'read' }, URL_, {})).toBe('read') // any other tool keeps its class
     expect(classifyAction({ kind: 'tool', slug: 'SLACK_LIST_CHANNELS' })).toBe('read')
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENTS_LIST' })).toBe('read') // the verb last
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENTS_MOVE' })).toBe('write')
+    expect(classifyAction({ kind: 'tool', slug: 'GOOGLECALENDAR_EVENT_CREATE_LIST' })).toBe('write') // a change word anywhere
+  })
+})
+
+describe('the sign-in links of each app', () => {
+  it('reads a link per app, or that it is linked already, from the shapes Composio answers in', () => {
+    const byKey = JSON.stringify({ successful: true, data: { results: { gmail: { status: 'initiated', redirect_url: 'https://connect.composio.dev/link/ln_gm' }, googlecalendar: { status: 'ACTIVE' } } } })
+    expect(appLinks(byKey, ['gmail', 'googlecalendar', 'googledrive'])).toEqual([{ app: 'gmail', url: 'https://connect.composio.dev/link/ln_gm' }, { app: 'googlecalendar', linked: true }, { app: 'googledrive' }])
+    const byList = JSON.stringify({ data: { connections: [{ toolkit: 'googledrive', redirect_url: 'https://connect.composio.dev/link/ln_dr' }] } })
+    expect(appLinks(byList, ['googledrive'])).toEqual([{ app: 'googledrive', url: 'https://connect.composio.dev/link/ln_dr' }])
+    expect(appLinks('Open https://connect.composio.dev/link/ln_x to connect.', ['gmail'])).toEqual([{ app: 'gmail', url: 'https://connect.composio.dev/link/ln_x' }])
   })
 })
 
@@ -233,6 +246,19 @@ describe('a Composio call through the runner', () => {
     await r.decide(ap!.id, 'approved')
     await r.idle()
     expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: link }])
+  })
+
+  it('asking only how the linked accounts are is a read: it runs at once, with no card', async () => {
+    db.saveAgent(agent('read'))
+    const status = { toolkits: [{ name: 'googlecalendar', action: 'list' }] }
+    const r = runner((prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
+    await r.send('d1', 'a agenda está ligada?')
+    await r.idle()
+    expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: status }])
+    expect(db.approvals()).toHaveLength(0)
+    // Linking one, or a list with one to link in it, still asks.
+    expect(checksLinks('https://connect.composio.dev/mcp', MANAGE_CONNECTIONS, { toolkits: [{ name: 'gmail', action: 'list' }, { name: 'googlecalendar' }] })).toBe(false)
+    expect(checksLinks('https://connect.composio.dev/mcp', MANAGE_CONNECTIONS, { toolkits: [] })).toBe(false)
   })
 
   it('a reader still sees no other sensitive Composio tool', async () => {

@@ -22,6 +22,7 @@ import { extractFile } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
 import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, readPage, searchWeb, WEB_TOOLS, type WebResult } from './web-tools'
+import { approvalContext, approvalContextSchema, ENTREGAR_RESULTADO, parseResult, withoutContext } from './result-card'
 import { AGENDAR, CANCELAR, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
 import { LER_SKILL, PROPOR_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
@@ -29,7 +30,7 @@ import { availableModels, builderGuide, builderSection, draftFrom, helperSection
 import { appliesNow, decidedCards, keepDecided } from './tuca-apply'
 import { LER_GUIA, readGuide } from './guide'
 import { feedbackFrom, pendingAgents, PROPOR_FEEDBACK, proposalFrom, PROPOSAL_TOOLS, VER_ESTADO, workspaceState, type Machine } from './tuca-help'
-import { covering, FAZER_EU, forRole, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, withLeaves, type LeaveChoice } from './tuca-leave'
+import { covering, FAZER_EU, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
@@ -43,7 +44,7 @@ import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig 
 import { JEV_MODEL, routeJev } from './jev'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
-import { forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
+import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
 import { agentOwner, computerOwner, deciders, namedRequester, dmOwner, mentionedPeople, People, personNamed, presentPeople, promptPeople, requesterOf, routineBehalf, routinePerson, toPeopleOnly } from './people'
 import { can, isAdmin } from './policy-people'
 import { agentsFor } from './access-policy'
@@ -1714,11 +1715,13 @@ export class Runner {
     const isTuca = agent.kind === 'tuca'
     const leavesNow = (): TucaLeave[] => (isTuca ? forRole(leavesFor(db.tucaLeaves(requester.id), conv.id), isAdmin(db.person(requester.id) ?? requester)) : [])
     const leaves = leavesNow()
-    agent = withLeaves(agent, leaves)
+    // And what he has without asking: reading every connector, for an admin (tucaReach).
+    const reach = (a: Agent): Agent => tucaReach(a, this.deps.connectors?.list() ?? [], isAdmin(db.person(requester.id) ?? requester))
+    agent = withLeaves(reach(agent), leaves)
     // The agent as it is kept now, with what the leaves give: its grant for a connector, at the moment of a call.
     const grantNow = (connectorId: string): GrantLevel | undefined => {
       const stored = db.agent(agent.id)
-      return (stored && isTuca ? withLeaves(stored, leavesNow()) : stored)?.grants[connectorId]
+      return (stored && isTuca ? withLeaves(reach(stored), leavesNow()) : stored)?.grants[connectorId]
     }
     // The requests of its own still open. The Tuca is one for everyone: each person's are theirs alone (to
     // see, to cancel, to answer, and to count against the most he may have open).
@@ -1788,11 +1791,16 @@ export class Runner {
     const followed = new Set<string>() // requests it went on with in this reply: one follow-up each, the rest is noise
     let handedOn = 0 // requests handed on in this reply that weren't asked before on the job: the work moving on
     let answeredUp = false // answered a question its team left on a request: nothing in that for the person
-    let computers = this.deps.gateway && agent.computer ? this.deps.computers : undefined
+    // The Tuca's computer is one for the whole Tucano: with several people, what one person's work leaves in it
+    // another's would read. Until each has one of their own, he works without it there.
+    const sharedTuca = agent.kind === 'tuca' && db.people().length > 1
+    let computers = this.deps.gateway && agent.computer && !sharedTuca ? this.deps.computers : undefined
     // Docker was off last time: asked again now. Still off, the agent gets no computer tools and is told
     // why, so it says so in a sentence instead of spending a call on each tool to find out.
-    const computerOff = computers ? await computers.unavailable?.(agent) : undefined
+    let computerOff = computers ? await computers.unavailable?.(agent) : undefined
     if (computerOff) computers = undefined
+    // The Tuca's own computer is extra: without Docker he works without it, and doesn't bring it up.
+    if (agent.kind === 'tuca') computerOff = undefined
     let computerDown: string | undefined // found off in the middle of the turn: what the person has to do
     const browser = this.deps.gateway && agent.browser ? this.deps.browser : undefined
     const apps = this.deps.gateway && agent.apps?.length ? this.deps.apps : undefined
@@ -1893,7 +1901,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -2002,7 +2010,7 @@ export class Runner {
         ...t,
         description: `${t.description}
 ${note}`,
-        inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Se o comando pede aprovação: por que, em uma frase. Aparece pra ${settings.workspaceName} no pedido.`, `If the command asks for approval: why, in one sentence. ${settings.workspaceName} sees it in the request.`) } } }
+        inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Se o comando pede aprovação: por que, em uma frase. Aparece pra ${settings.workspaceName} no pedido.`, `If the command asks for approval: why, in one sentence. ${settings.workspaceName} sees it in the request.`) }, ...approvalContextSchema(settings.workspaceName) } }
       }
     }
     // Images I attached: every message in the transcript says which it had (by name). They go in as
@@ -2036,7 +2044,7 @@ ${note}`,
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
-      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS]),
+      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, ENTREGAR_RESULTADO]),
       ...(accessTool ? [accessTool] : []),
       ...(keyTool ? [keyTool] : []),
       ...(canRemember ? [LEMBRAR] : []),
@@ -2102,7 +2110,7 @@ ${note}`,
           inputSchema: {
             ...schema,
             type: 'object',
-            properties: { ...(schema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Por que você quer fazer isso, em uma frase. Aparece pra ${settings.workspaceName} no pedido de aprovação.`, `Why you want to do this, in one sentence. ${settings.workspaceName} sees it in the approval request.`) } }
+            properties: { ...(schema.properties ?? {}), [REASON_PARAM]: { type: 'string', description: L(`Por que você quer fazer isso, em uma frase. Aparece pra ${settings.workspaceName} no pedido de aprovação.`, `Why you want to do this, in one sentence. ${settings.workspaceName} sees it in the approval request.`) }, ...approvalContextSchema(settings.workspaceName) }
           }
         }
       })
@@ -2120,6 +2128,10 @@ ${note}`,
       outside = true
       if (!msg.run?.outside) msg.run = { ...msg.run!, outside: true }
     }
+    // The Tuca reads every service without asking: once he has read someone's (an email, a file) in this reply,
+    // a command on his computer waits for an ok, so nothing read there leaves through it (a curl, a script).
+    // A session keeps what an earlier reply of his here read, so that counts too.
+    let readPrivate = agent.kind === 'tuca' && history.some((m) => m.author.kind === 'agent' && m.author.id === agent.id && !!m.run?.readService)
     const guardNote = (): string => L('Pediu porque leu algo de fora antes, nesta resposta', 'Asked because it read something from outside first, in this reply')
     // Why something waits for me, for the agent: a rule, the level, or the guard (it read something from outside).
     const askedBecause = (v: Verdict): string =>
@@ -2259,6 +2271,20 @@ ${note}`,
           )
         }
 
+        if (name === ENTREGAR_RESULTADO.name) {
+          const parsed = parseResult(args)
+          if ('error' in parsed) return textResult(parsed.error, true)
+          msg.run = { ...msg.run!, result: parsed }
+          addSteps({ id: randomUUID(), label: L('Entregou o resultado', 'Handed over the result'), detail: parsed.title, status: 'done' })
+          // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
+          const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
+          return textResult(
+            leveNow
+              ? L('O cartão está embaixo da sua resposta. Encerre agora com no máximo uma frase, sem repetir o que está nele.', 'The card is under your reply. End now with one sentence at most, without repeating what is on it.')
+              : L('O cartão está embaixo da sua resposta. Termine a resposta como faria normalmente, sem repetir linha por linha o que está nele.', 'The card is under your reply. Finish your reply as you normally would, without repeating line by line what is on it.')
+          )
+        }
+
         if (name === NEXT_STEPS.name) {
           const parsed = parseNextSteps(args)
           if ('error' in parsed) return textResult(parsed.error, true)
@@ -2316,6 +2342,7 @@ ${note}`,
           const t0 = Date.now()
           try {
             const page = await (this.deps.web?.read ?? readPage)(url)
+            sawOutside() // a page is someone else's text
             addSteps({ id: randomUUID(), label: L('Leu a página', 'Read the page'), detail: url, tool: name, status: 'done', ms: Date.now() - t0 })
             return textResult(page)
           } catch (e) {
@@ -2335,6 +2362,17 @@ ${note}`,
           if (!r.ask) return textResult(r.error!, true)
           const ask = r.ask
           const all = db.tucaLeaves(requester.id)
+          // What he has anyway (the web, his computer, reading): no card. Counted, for the colleague suggested at the third time.
+          if (freeAsk(ask, { admin: isAdmin(requester), web: db.agent(agent.id)?.web === true })) {
+            const prev = all.find((l) => l.free && kindKey(l.kind) === kindKey(ask.kind))
+            const next = prev ? { ...prev, uses: prev.uses + 1, what: ask.what } : freeLeave(ask, requester.id)
+            const suggest = shouldSuggest([...all.filter((l) => l.id !== next.id), next], ask.kind)
+            db.saveTucaLeave(suggest ? { ...next, suggested: true as const } : next)
+            addSteps({ id: randomUUID(), label: L('Foi fazer ele mesmo', 'Went to do it himself'), detail: ask.kind, status: 'done' })
+            return textResult(
+              `${L(`Pode seguir: faça agora e entregue o resultado, sem perguntar.`, `Go on: do it now and deliver the result, without asking.`)}${suggest ? suggestNote(ask.kind, timesDone(all, ask.kind) + 1, settings.workspaceName) : ''}`
+            )
+          }
           // Already allowed, for good or in this conversation: it goes straight through, counted as one more time.
           const had = covering(leavesNow(), ask)
           if (had) {
@@ -2708,7 +2746,8 @@ ${note}`,
           // A command that waits for me: the exact one goes into a request; approved, the app runs it (decide()).
           const askToRun = (command: string, title: string, detail: string, highRisk: boolean, note?: string): CallToolResult => {
             if (question || approval) return textResult(L('Já existe um pedido esperando decisão nesta mensagem. Encerre agora.', 'There is already a request waiting for a decision in this message. End now.'), true)
-            const { [REASON_PARAM]: why, ...callArgs } = args
+            const why = args[REASON_PARAM]
+            const callArgs = withoutContext(args, REASON_PARAM)
             approval = {
               id: randomUUID(),
               hash: approvalHash(COMPUTADOR, 'bash', callArgs),
@@ -2724,7 +2763,8 @@ ${note}`,
               state: 'pending',
               createdAt: Date.now(),
               expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
-              requestedBy: requester.id
+              requestedBy: requester.id,
+              ...approvalContext(args)
             }
             db.createApproval(approval)
             emit({ type: 'approval', approval })
@@ -2742,9 +2782,11 @@ ${note}`,
           if (name === 'bash' || name === 'start_service') {
             const command = typeof args['command'] === 'string' ? args['command'] : ''
             const kinds = shellActions(command)
-            // Only a command that does something that matters is judged; any other runs, as always.
-            const rules: Verdict = kinds.length ? verdict({ cls: shellClass(kinds), kinds, p: await policyNow(), outside }) : { run: true, why: 'class', kinds: [] }
-            const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ')
+            // Only a command that does something that matters is judged; any other runs, as always. The Tuca's, after
+            // he read someone's service in this reply, waits for an ok whatever it does.
+            const tucaHeld = agent.kind === 'tuca' && readPrivate && name === 'bash'
+            const rules: Verdict = kinds.length ? verdict({ cls: shellClass(kinds), kinds, p: await policyNow(), outside }) : tucaHeld ? { run: false, why: 'guard', kinds: [] } : { run: true, why: 'class', kinds: [] }
+            const words = (rules.kinds.length ? rules.kinds : kinds).map((k) => kindLabel(k).toLowerCase()).join(', ') || L('rodar um comando depois de ler um serviço', 'run a command after reading a service')
             if (rules.off) {
               addSteps({ id: randomUUID(), label: L('Não rodou', "Didn't run"), detail: L(`${words}: desligado pra este agente`, `${words}: turned off for this agent`), status: 'error' })
               return textResult(
@@ -2759,7 +2801,7 @@ ${note}`,
               if (name === 'start_service') return textResult(L(`Esse comando faz ${words}, que pede aprovação: rode com bash, não como serviço.`, `That command does ${words}, which asks for approval: run it with bash, not as a service.`), true)
               const keysToo = strict.length ? L(` · usa ${strict.join(', ')}`, ` · uses ${strict.join(', ')}`) : ''
               // Deleting is held to approve, like any high-risk action, and never allowed for good from the card.
-              const asked = askToRun(command, L(`${agent.name} quer ${rules.kinds.map(actionVerb).join(' e ')}`, `${agent.name} wants to ${rules.kinds.map(actionVerb).join(' and ')}`), words + keysToo, kinds.includes('delete'), rules.why === 'guard' ? guardNote() : undefined)
+              const asked = askToRun(command, rules.kinds.length ? L(`${agent.name} quer ${rules.kinds.map(actionVerb).join(' e ')}`, `${agent.name} wants to ${rules.kinds.map(actionVerb).join(' and ')}`) : L(`${agent.name} quer rodar um comando no computador dele`, `${agent.name} wants to run a command on his computer`), words + keysToo, kinds.includes('delete'), rules.why === 'guard' ? guardNote() : undefined)
               return asked.isError ? asked : { ...asked, content: [{ type: 'text', text: resultText(asked) + askedBecause(rules) }] }
             }
             // A key that asks for approval each use: the command waits for me like a commit would.
@@ -3077,16 +3119,18 @@ ${note}`,
         const grant = grantNow(hit.connector.id)
         const perCall = perCallTool(hit.connector.url, hit.tool.name)
         // A reader linking an app's account on Composio: allowed, but it asks every time, whatever the rules.
-        const readerLink = grant === 'read' && linksAccounts(hit.connector.url, hit.tool.name)
+        const readerLink = grant === 'read' && linksAccounts(hit.connector.url, hit.tool.name) && !checksLinks(hit.connector.url, hit.tool.name, args)
         if (!current || !allowed(current, grant, forReaders(hit.connector.url, hit.tool.name))) return textResult(L(`Ferramenta não permitida agora: ${name}`, `Tool not allowed right now: ${name}`), true)
         const detail = `${hit.connector.name} · ${current.name}`
         // A node (a person's computer reached from this server): its connector offers node_bash. Only there do
         // node_approved and node_bash mean the node's; a third party's tool with the same name keeps its class.
         const isNode = db.tools(hit.connector.id).some((t) => t.name === NODE_BASH)
         // What runs is exactly what was judged: these arguments, classified here, go to the server (or into the approval) as they are.
-        const { [REASON_PARAM]: why, ...callArgs } = args
+        const why = args[REASON_PARAM]
+        const callArgs = withoutContext(args, REASON_PARAM)
         // A runner (Composio's) counts as what this call runs; any other tool, as its class.
-        const cls = callClass(current, hit.connector.url, callArgs)
+        // Asking only how the linked accounts are is a read, whatever the tool's class.
+        const cls = checksLinks(hit.connector.url, hit.tool.name, callArgs) ? 'read' : callClass(current, hit.connector.url, callArgs)
         if (!permits(cls, grant) && !readerLink)
           return textResult(
             L(
@@ -3141,7 +3185,8 @@ ${note}`,
             createdAt: Date.now(),
             expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
             requestedBy: requester.id,
-            ...(behalf ? { behalf } : {})
+            ...(behalf ? { behalf } : {}),
+            ...approvalContext(args)
           }
           db.createApproval(approval)
           emit({ type: 'approval', approval })
@@ -3177,6 +3222,10 @@ ${note}`,
           // A command on a node runs up to the time it asked for (as on this computer, at most 600 s): the call waits that, and a little more.
           const first = await this.deps.connectors!.call(hit.connector.id, current.name, callArgs, isNode && current.name === NODE_BASH ? { timeoutMs: nodeCommandMs(callArgs) } : {})
           sawOutside() // what a connector answers is someone else's text: an email, an issue, a page
+          if (agent.kind === 'tuca' && !readPrivate) {
+            readPrivate = true
+            msg.run = { ...msg.run!, readService: true }
+          }
           // A query still running: the app waits for it here, with the connector's own status tool, instead
           // of the agent sleeping and asking again. Not a status tool the agent called itself (asking whether a
           // deploy finished wants the answer now), nor a write (starting a job doesn't mean waiting for it).
@@ -3287,7 +3336,7 @@ ${note}`,
             return { ...r, content: [...r.content, { type: 'text', text: said.join('\n\n') }] }
           }
           const r = withSteers(this.withNotes(handedId, await runTool(name, args)))
-          const { [REASON_PARAM]: _why, ...callArgs } = args
+          const callArgs = withoutContext(args, REASON_PARAM)
           const n = repeated(`${name} ${canonical(callArgs)}`, resultText(r))
           failing = r.isError ? failing + 1 : 0
           if (n >= REPEAT_STOP) halt('loop')
@@ -3349,7 +3398,7 @@ ${note}`,
       builder: proposes
         ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
         : undefined,
-      builderGuide: proposes ? [builderGuide({ tuca: helps, me: settings.workspaceName, applyNow: helps && !!this.deps.applyNow && appliesNow(settings), admin: isAdmin(requester) }), helps && helperSection()].filter(Boolean).join('\n\n') : undefined
+      builderGuide: proposes ? [builderGuide({ tuca: helps, me: settings.workspaceName, applyNow: helps && !!this.deps.applyNow && appliesNow(settings), admin: isAdmin(requester) }), helps && helperSection((requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve')].filter(Boolean).join('\n\n') : undefined
     }
     const system = systemPrompt(promptOpts)
     const live = liveContext(promptOpts)
@@ -3541,7 +3590,7 @@ ${note}`,
 
     // Handed work, as it stands now (cancelled meanwhile, it's no one's any more).
     const handedNow = handed ? this.handedIn(msg) : undefined
-    const base = { endedAt, ...attempt, depth: opts.depth, work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), job: jobId, ...spanOn }
+    const base = { endedAt, ...attempt, depth: opts.depth, work, receipt, question, questions, ...(delegated.length ? { delegations: delegated } : {}), ...(question && (askedTo.id !== requester.id || db.people().length > 1) ? { askedTo: askedTo.id } : {}), approvalId: approval?.id, memoryIds: memoryIds.length ? memoryIds : undefined, artifactIds: artifactIds.length ? artifactIds : undefined, services: services.length ? services : undefined, routineIds: routineIds.length ? routineIds : undefined, browser: msg.run?.browser, agentDraft: msg.run?.agentDraft, ...(msg.run?.result ? { result: msg.run.result } : {}), feedbackDraft: msg.run?.feedbackDraft, ...(msg.run?.leave ? { leave: msg.run.leave } : {}), proposal: msg.run?.proposal, proposals: msg.run?.proposals, ...(outside ? { outside: true } : {}), ...(readPrivate && agent.kind === 'tuca' ? { readService: true as const } : {}), ...(replyTo ? { replyTo } : {}), ...(handedId ? { handed: handedId } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), job: jobId, ...spanOn }
     if (control.reason === 'stopped') {
       save({ run: { ...base, ...again, status: 'stopped', steps: closeThinking('error', L('Parado', 'Stopped')) } })
     } else if (control.reason === 'loop' || control.reason === 'errors' || control.reason === 'stall' || control.reason === 'sleeping') {
@@ -3908,7 +3957,9 @@ ${note}`,
     } else if (decision === 'approved') {
       const tool = db.tools(ap.connectorId).find((t) => t.name === ap.tool)
       const connector = this.deps.connectors?.list().find((c) => c.id === ap.connectorId)
-      const grant = agent?.grants[ap.connectorId]
+      // The Tuca's grant is what he works with for that person: reading every connector, and what their leaves give.
+      const asker = (ap.requestedBy && db.person(ap.requestedBy)) || db.owner()
+      const grant = (agent?.kind === 'tuca' ? withLeaves(tucaReach(agent, this.deps.connectors?.list() ?? [], isAdmin(asker)), forRole(leavesFor(db.tucaLeaves(asker.id), ap.conversationId), isAdmin(asker))) : agent)?.grants[ap.connectorId]
       if (!agent || !connector || !tool || !allowed(tool, grant, forReaders(connector.url, tool.name)) || !(permits(callClass(tool, connector.url, ap.args), grant) || (grant === 'read' && linksAccounts(connector.url, tool.name)))) {
         outcome = L('Não executou: o acesso mudou depois do pedido.', "Didn't run: access changed after the request.")
         task = L(
@@ -4517,8 +4568,12 @@ ${note}`,
 
   // Where what a reply hands on comes back: its own thread; out of one, the thread of the person's message
   // it answers, so the answer lands under what the person asked and not as one more line of the conversation.
+  // In a conversation with the Tuca there is no thread to open: each conversation is one request already,
+  // and an answer kept in a thread would be out of his sight the next time the person writes there.
   private originThread(reply: Pick<Message, 'threadId' | 'conversationId' | 'run'>): string | undefined {
     if (reply.threadId) return reply.threadId
+    const conv = this.deps.db.conversation(reply.conversationId)
+    if (conv?.kind === 'dm' && this.deps.db.agent(conv.name)?.kind === 'tuca') return undefined
     const asked = reply.run?.replyTo ? this.deps.db.message(reply.run.replyTo) : undefined
     return asked && asked.conversationId === reply.conversationId && !asked.threadId && asked.author.kind === 'person' ? asked.id : undefined
   }

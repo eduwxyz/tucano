@@ -18,6 +18,7 @@ import {
   type AgentApp,
   type AgentColor,
   type Approval,
+  type ApprovalSource,
   type ApprovalState,
   type Artifact,
   type ArtifactKind,
@@ -662,6 +663,12 @@ export const MIGRATIONS = [
     at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS tuca_leaves_by_person ON tuca_leaves (person);
+  `,
+  // The Tuca does what no one on the team does himself (src/core/tuca-leave.ts): he is born with the web and a
+  // computer of his own, an isolated container. One that had none gets one; his computer was never the Mac.
+  `
+  UPDATE agents SET web = 1 WHERE kind = 'tuca';
+  UPDATE agents SET computer = 1, computer_kind = 'linux' WHERE kind = 'tuca' AND computer = 0;
   `
 ]
 
@@ -720,6 +727,9 @@ const COLUMNS: [string, string, string][] = [
   ['conversations', 'title', 'TEXT'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
   ['approvals', 'result', 'TEXT'],
+  // What the agent checked before asking, and where it got that from (JSON), shown on the approval (src/core/result-card.ts).
+  ['approvals', 'checked', 'TEXT'],
+  ['approvals', 'sources', 'TEXT'],
   // The picture a connector wears: a small image as a data URL (src/renderer/src/connector-icon.ts).
   // Empty: the store's mark, or the icon of its kind.
   ['connectors', 'icon', 'TEXT'],
@@ -1798,7 +1808,9 @@ export class Db {
       decidedAt: r['decided_at'] ? Number(r['decided_at']) : undefined,
       ...(r['requested_by'] ? { requestedBy: str(r['requested_by']) } : {}),
       ...(r['decided_by'] ? { decidedBy: str(r['decided_by']) } : {}),
-      ...(r['behalf'] ? { behalf: str(r['behalf']) } : {})
+      ...(r['behalf'] ? { behalf: str(r['behalf']) } : {}),
+      ...(r['checked'] ? { checked: str(r['checked']) } : {}),
+      ...(r['sources'] ? { sources: JSON.parse(str(r['sources'])) as ApprovalSource[] } : {})
     }
   }
 
@@ -1831,10 +1843,10 @@ export class Db {
   createApproval(a: Approval): void {
     this.db
       .prepare(
-        `INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by, behalf)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by, behalf, checked, sources)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(a.id, a.hash, a.agentId, a.conversationId, a.messageId, a.connectorId, a.connectorName, a.tool, JSON.stringify(a.args), a.why, a.highRisk ? 1 : 0, a.state, a.createdAt, a.expiresAt, a.requestedBy ?? null, a.behalf ?? null)
+      .run(a.id, a.hash, a.agentId, a.conversationId, a.messageId, a.connectorId, a.connectorName, a.tool, JSON.stringify(a.args), a.why, a.highRisk ? 1 : 0, a.state, a.createdAt, a.expiresAt, a.requestedBy ?? null, a.behalf ?? null, a.checked ?? null, a.sources?.length ? JSON.stringify(a.sources) : null)
   }
 
   // Only a pending approval can be decided, so the first decision wins. `by`: who decided (none when it expired).

@@ -94,6 +94,13 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
+  | { kind: 'home' } // Início: what needs me, what was done, the team now
+  | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
+  | { kind: 'feito'; tab?: 'feito' | 'rotinas'; agent?: string } // O que foi feito: the history, and the routines' week
+  | { kind: 'rotina'; id: string } // one routine, in Leve: what it does, when, its last runs
+  | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
+  | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
 
 export interface State {
   webhookPort: number
@@ -779,7 +786,7 @@ export async function start(): Promise<void> {
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : undefined
-    const view = s.view ?? there ?? (first ? { kind: 'conversation' as const, id: first.id } : { kind: 'new-agent' as const })
+    const view: View = s.view ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
@@ -1004,6 +1011,19 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
   void fire(L('Não consegui salvar a configuração.', "I couldn't save the setting."), 'updateSettings', { patch })
 }
 
+// Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
+// other: switching lands on Leve's Início, or on Completo's first channel.
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'rotina']
+export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
+export function completoStart(s: Pick<State, 'conversations'>): View {
+  const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]
+  return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }
+}
+export function setViewMode(mode: 'leve' | 'completo'): void {
+  updateSettings({ viewMode: mode })
+  navigate(mode === 'leve' ? { kind: 'home' } : completoStart(state))
+}
+
 export const refreshEngines = (): void => void fire(L('Não consegui conferir os modelos.', "I couldn't check the models."), 'refreshEngines')
 export const voiceStatus = (): Promise<VoiceStatus> => call('voiceStatus')
 export const voiceDownload = (model: VoiceModelId): Promise<void> => call('voiceDownload', { model })
@@ -1130,6 +1150,8 @@ export const updateTool = (connectorId: string, name: string, patch: Partial<Pic
   void fire(L('Não consegui salvar a ferramenta.', "I couldn't save the tool."), 'updateTool', { connectorId, name, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
+// On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.
+export const linkApps = (id: string, apps: string[]): Promise<{ app: string; url?: string; linked?: boolean }[]> => call('linkApps', { id, apps })
 // A computer lent to this server: exactly these agents use it (its person decides, even without being an admin).
 export const shareComputer = (connectorId: string, agentIds: string[]): void =>
   void fire(L('Não consegui mudar quem usa o computador.', "I couldn't change who uses the computer."), 'shareComputer', { connectorId, agentIds })

@@ -1,0 +1,94 @@
+// What an approval asks, as Leve says it: the app's own words for its special actions (a key, a
+// command, a click), else the service's action in plain Portuguese ("Apagar a tarefa"), else the tool's words.
+import { lang } from '../../../../shared/lang'
+import type { Approval } from '../../../../shared/types'
+import { approvalWhat } from '../Pages'
+import { innerActions, isRunner } from '../../../../shared/composio'
+import { toolActions, type ActionKind } from '../../../../shared/actions'
+import { COFRE } from '../../../../shared/vault'
+import { plainTool } from './leve-data'
+
+// What signing in through Composio links, by the app's name: "Ligar o Gmail".
+const LINKS: Record<string, [string, string]> = {
+  gmail: ['Ligar o Gmail', 'Connect Gmail'],
+  googlecalendar: ['Ligar a Agenda do Google', 'Connect Google Calendar'],
+  googledrive: ['Ligar o Google Drive', 'Connect Google Drive'],
+  googledocs: ['Ligar o Google Docs', 'Connect Google Docs'],
+  googlesheets: ['Ligar o Google Planilhas', 'Connect Google Sheets']
+}
+function linkWords(a: Approval): string | undefined {
+  if (a.tool !== 'COMPOSIO_MANAGE_CONNECTIONS') return undefined
+  const kits = Array.isArray(a.args['toolkits']) ? (a.args['toolkits'] as unknown[]).map((k) => String((k as { name?: unknown } | null)?.name ?? k).toLowerCase()) : []
+  const pt = lang() === 'pt'
+  const known = kits.map((k) => LINKS[k]).filter(Boolean)
+  if (known.length === 1) return pt ? known[0]![0] : known[0]![1]
+  return pt ? 'Ligar uma conta' : 'Connect an account'
+}
+
+// A colleague asking for a service (pedir_acesso): which one, by the name the person knows, and for what.
+function accessWords(a: Approval): string | undefined {
+  if (a.tool !== 'pedir_acesso') return undefined
+  const name = /composio|google|gmail/i.test(a.connectorName) ? 'Google' : /outlook|microsoft/i.test(a.connectorName) ? 'Microsoft' : a.connectorName
+  const pt = lang() === 'pt'
+  return a.args['nivel'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
+}
+
+// What a Composio runner runs, by its first action's words: "Enviar o e-mail", not "Composio multi execute tool".
+function runnerWords(a: Approval): string | undefined {
+  if (!isRunner(a.tool)) return undefined
+  const first = innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool')
+  return first && first.kind === 'tool' ? plainTool(first.slug, lang()) : undefined
+}
+
+export function leveWhat(a: Approval): string {
+  const link = linkWords(a) ?? accessWords(a) ?? runnerWords(a)
+  if (link) return link
+  const said = approvalWhat(a)
+  const tool = a.tool.replace(/^mcp__[^_]+__/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').trim().toLowerCase()
+  return said.toLowerCase() === tool ? (plainTool(a.tool, lang()) ?? said) : said
+}
+
+// The verb alone, lower case ("apagar"), for the buttons: Pode apagar, Não apagar.
+export function verbOf(a: Approval): string | undefined {
+  if (linkWords(a)) return lang() === 'pt' ? 'ligar' : 'connect'
+  if (accessWords(a)) return lang() === 'pt' ? 'usar' : 'use'
+  const run = runnerWords(a)
+  if (run) return run.split(' ')[0]!.toLowerCase()
+  const said = leveWhat(a)
+  const verb = plainTool(a.tool, lang())?.split(' ')[0]
+  return verb && said.startsWith(verb) ? verb.toLowerCase() : undefined
+}
+
+// What a call carries, as Leve reads it: a Composio runner's first action's own arguments (the e-mail's
+// recipient, subject and text), not the runner's notes (session_id and the like).
+export function leveArgs(a: Approval): Record<string, unknown> {
+  // A colleague asking for a service: the title already says which one and what for ("pra ler e mudar").
+  if (a.tool === 'pedir_acesso') return {}
+  if (!isRunner(a.tool)) return a.args
+  const tools = a.args['tools']
+  const first = Array.isArray(tools) ? (tools[0] as Record<string, unknown> | undefined) : undefined
+  const inner = first?.['arguments'] ?? a.args['arguments']
+  return inner && typeof inner === 'object' && !Array.isArray(inner) ? (inner as Record<string, unknown>) : {}
+}
+
+// The app a call goes to, by the name the person knows: "Gmail", "Google Agenda"; else the connector's.
+const APPS: Record<string, string> = { gmail: 'Gmail', googlecalendar: 'Google Agenda', googledrive: 'Google Drive', googledocs: 'Google Docs', googlesheets: 'Google Planilhas', outlook: 'Outlook' }
+export function leveApp(a: Approval): string {
+  const first = isRunner(a.tool) ? innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool') : undefined
+  const kit = first && first.kind === 'tool' ? first.slug.split('_')[0]!.toLowerCase() : ''
+  if (APPS[kit]) return APPS[kit]!
+  return /composio/i.test(a.connectorName) ? 'Google' : a.connectorName
+}
+
+// What has no way back once done, in any language: paying, sending, deleting, publishing (by the action's own
+// kind), or what the core holds as high risk. It never gets a one-click ok: its page shows what will be done.
+const FINAL: readonly ActionKind[] = ['pay', 'send', 'delete', 'publish']
+export function noWayBack(a: Approval): boolean {
+  if (a.highRisk) return true
+  const first = isRunner(a.tool) ? innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool') : undefined
+  const name = first && first.kind === 'tool' ? first.slug : a.tool
+  return toolActions(name).some((k) => FINAL.includes(k))
+}
+
+// A key or a login a colleague asks for: given on its own card (the Cofre's), never with a yes.
+export const asksKey = (a: Pick<Approval, 'connectorId'>): boolean => a.connectorId === COFRE
