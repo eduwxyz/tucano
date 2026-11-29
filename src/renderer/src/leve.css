@@ -159,109 +159,19 @@
   user-select: none;
   font-size: 15px;
 }
-.lv-side__place {
+/* The top, as Completo's: the workspace and its menu, then who I am. */
+.lv-side__top {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 8px 14px;
-  font-weight: 600;
+  padding: 4px 10px 8px;
 }
-.lv-side__mark {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 8px;
-  background: var(--lv-mark);
-  color: #fff;
-  font-weight: 700;
-  font-size: 12px;
-  display: grid;
-  place-items: center;
-}
-.lv-side__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* With several workspaces, the name opens a short list to switch. */
-.lv-place {
-  position: relative;
-}
-.lv-place__button {
-  width: 100%;
-  margin: 0 0 12px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.lv-place__button > .lv-side__name {
-  flex: 1;
-}
-.lv-place__button:hover,
-.lv-place__button[aria-expanded='true'] {
-  background: var(--lv-line);
-}
-.lv-place__menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% - 8px);
-  left: 0;
+/* The menu keeps to the sidebar's width: the sidebar scrolls, so anything wider would be cut. */
+.lv-side__top .workspace-picker__menu {
   right: 0;
-  padding: 6px;
-  border-radius: 14px;
-  background: var(--lv-card);
-  box-shadow: var(--lv-shadow), 0 12px 32px -12px rgba(0, 0, 0, 0.25);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  width: auto;
 }
-.lv-place__label {
-  padding: 6px 8px 4px;
-  font-size: 12px;
+.lv-side__top .workspace__name {
+  font-size: 15px;
   font-weight: 600;
-  color: var(--lv-ink-2);
-}
-.lv-place__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-.lv-place__item:hover,
-.lv-place__item:focus-visible {
-  background: var(--lv-line);
-}
-.lv-place__mark {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: 6px;
-  background: var(--lv-mark);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-}
-.lv-place__error {
-  margin: 0 8px 8px;
-  font-size: 12px;
-  color: var(--lv-bad, #b42318);
 }
 .lv-nav {
   display: flex;
@@ -337,8 +247,22 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px 2px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-side__me:hover,
+.lv-side__me:focus-visible {
+  background: var(--lv-line);
 }
 .lv-badge {
   min-width: 22px;
