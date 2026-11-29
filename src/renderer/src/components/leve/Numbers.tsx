@@ -154,7 +154,7 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
       <div className="lv-num__top">
         <span className="lv-muted">{pick === null ? L('Últimos 7 dias', 'Last 7 days') : new Date(pick).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' })}</span>
         <span className="lv-big">
-          {total} <small>{pick === null ? L('coisas feitas pelo time', 'things done by the team') : things(total).replace(/^\d+ /, '')}</small>
+          {total} <small>{pick === null ? (total === 1 ? L('coisa feita pelo time', 'thing done by the team') : L('coisas feitas pelo time', 'things done by the team')) : things(total).replace(/^\d+ /, '')}</small>
         </span>
       </div>
       <div className="lv-bars" role="group" aria-label={L('Coisas feitas por dia. Clique num dia para ver só ele.', 'Things done per day. Click a day to see only it.')}>

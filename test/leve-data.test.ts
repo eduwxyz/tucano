@@ -69,6 +69,11 @@ describe('what was done', () => {
     expect(done).toEqual([{ id: 'd1', agentId: 'leo', conversationId: 'c1', at: NOW - HOUR, text: 'Separei 41 e-mails.', failed: false }])
   })
 
+  it('leaves out a reply that stopped to ask for an ok: what was done comes in the reply after the decision', () => {
+    const messages = { c1: [reply('ask', 'leo', 'done', NOW - 2 * HOUR, 'Pedi a sua aprovação pra apagar.', { approvalId: 'p1' }), reply('did', 'leo', 'done', NOW - HOUR, 'Apaguei a tarefa.')] }
+    expect(doneOf(messages, [{ id: 'leo' }], NOW - 24 * HOUR).map((d) => d.id)).toEqual(['did'])
+  })
+
   it('reads a reply’s first line plain', () => {
     expect(firstLine('```\ncode\n```\n[Veja aqui](http://x) o *resumo*')).toBe('code')
     expect(firstLine('# Título\n\ntexto')).toBe('Título')

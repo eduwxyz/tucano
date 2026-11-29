@@ -17753,12 +17753,14 @@ button.agent-card__now:hover {
 }
 .rcard__rows dt {
   flex: none;
+  max-width: 38%;
   color: var(--text-2);
 }
+/* A short value sits at the right edge; one that takes more than a line reads from the left, not ragged. */
 .rcard__rows dd {
   margin: 0;
   min-width: 0;
-  text-align: right;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 .rcard__actions {
