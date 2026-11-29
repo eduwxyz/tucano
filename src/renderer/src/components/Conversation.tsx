@@ -2783,6 +2783,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     return () => {
       const { text, images } = live.current
       const kept = images.filter((a) => !a.video || a.video.upload) // a video still going up has nothing to come back to
+      if (kept.length < images.length) toast(L('O vídeo ainda estava subindo e não foi guardado. Anexe de novo.', "The video was still uploading and wasn't kept. Attach it again."))
       if (text.trim() || kept.length) drafts.set(key, { text, images: kept })
       else drafts.delete(key)
     }
