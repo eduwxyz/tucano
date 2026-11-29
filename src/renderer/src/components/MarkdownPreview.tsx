@@ -1,86 +1,62 @@
-import { memo, type ReactNode } from 'react'
-import Markdown, { type Components } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { remarkMentions } from '../../../shared/mention-text'
-import { normalizedDrawerLine } from '../composer-markdown'
+import { Fragment, memo, type ReactNode } from 'react'
+import { normalizedDrawerLine, tokenizeInline, type SourceToken } from '../composer-markdown'
 
-// The mirror is a drawing behind the textarea, so no block may take margins, scroll on its own or
-// put a button in the way of the field. Every block becomes an inline span with its own line break;
-// links and pictures lose their behavior and keep their words. @handles keep their own colored span.
-const PLUGINS = [remarkGfm, remarkMentions]
-const line = (children: ReactNode, className?: string): ReactNode => (
-  <span className={className}>
-    {children}
-    {'\n'}
-  </span>
-)
+// A mirror behind the textarea. It draws the field's own source, not Markdown's output: a heading
+// marker, a fence or a table pipe stays on screen and one source newline stays one newline. Styling
+// uses color and decoration only, because a different size, weight or font would move the caret away
+// from the letters it is supposed to sit beside.
 
-const COMPOSER: Components = {
-  p: ({ children }) => line(children, 'md-preview--block'),
-  h1: ({ children }) => line(children, 'md-preview--h1'),
-  h2: ({ children }) => line(children, 'md-preview--h2'),
-  h3: ({ children }) => line(children, 'md-preview--h3'),
-  h4: ({ children }) => line(children, 'md-preview--h3'),
-  h5: ({ children }) => line(children, 'md-preview--h3'),
-  h6: ({ children }) => line(children, 'md-preview--h3'),
-  strong: ({ children }) => <strong className="md-preview--strong">{children}</strong>,
-  em: ({ children }) => <em className="md-preview--em">{children}</em>,
-  del: ({ children }) => <del>{children}</del>,
-  blockquote: ({ children }) => line(children, 'md-preview--quote'),
-  ul: ({ children }) => <span className="md-preview--list">{children}</span>,
-  ol: ({ children }) => <span className="md-preview--list">{children}</span>,
-  li: ({ children }) => line(children, 'md-preview--item'),
-  pre: ({ children }) => line(children, 'md-preview--pre'),
-  code: ({ children }) => <code className="md-preview--code">{children}</code>,
-  table: ({ children }) => <span className="md-preview--table">{children}</span>,
-  thead: ({ children }) => <span>{children}</span>,
-  tbody: ({ children }) => <span>{children}</span>,
-  tfoot: ({ children }) => <span>{children}</span>,
-  tr: ({ children }) => line(children, 'md-preview--row'),
-  th: ({ children }) => <span className="md-preview--cell">{children} </span>,
-  td: ({ children }) => <span className="md-preview--cell">{children} </span>,
-  a: ({ children }) => <span className="md-preview--link">{children}</span>,
-  img: ({ alt }) => <span>{alt || ''}</span>,
-  hr: () => line('———', 'md-preview--rule'),
-  br: () => <span>{'\n'}</span>
+const styled = (t: SourceToken, i: number): ReactNode => {
+  const key = i
+  switch (t.kind) {
+    case 'marker': return <span className="md-preview--marker" key={key}>{t.text}</span>
+    case 'strong': return <strong className="md-preview--strong" key={key}>{t.text}</strong>
+    case 'em': return <em className="md-preview--em" key={key}>{t.text}</em>
+    case 'del': return <del key={key}>{t.text}</del>
+    case 'code': return <code className="md-preview--code" key={key}>{t.text}</code>
+    case 'link': return <span className="md-preview--link" key={key}>{t.text}</span>
+    case 'mention': return <mark key={key}>{t.text}</mark>
+    default: return <Fragment key={key}>{t.text}</Fragment>
+  }
 }
+const inline = (text: string): ReactNode[] => tokenizeInline(text).map(styled)
 
-// A drawer row has one line and no room for a heading, a table or a fenced block. Those still read as
-// plain words; only inline emphasis and code change how the first line looks.
-const DRAWER: Components = {
-  ...COMPOSER,
-  p: ({ children }) => <>{children}</>,
-  h1: ({ children }) => <>{children}</>,
-  h2: ({ children }) => <>{children}</>,
-  h3: ({ children }) => <>{children}</>,
-  h4: ({ children }) => <>{children}</>,
-  h5: ({ children }) => <>{children}</>,
-  h6: ({ children }) => <>{children}</>,
-  blockquote: ({ children }) => <>{children}</>,
-  ul: ({ children }) => <>{children}</>,
-  ol: ({ children }) => <>{children}</>,
-  li: ({ children }) => <>{children}</>,
-  pre: ({ children }) => <>{children}</>,
-  table: ({ children }) => <>{children}</>,
-  thead: ({ children }) => <>{children}</>,
-  tbody: ({ children }) => <>{children}</>,
-  tfoot: ({ children }) => <>{children}</>,
-  tr: ({ children }) => <>{children}</>,
-  th: ({ children }) => <>{children}</>,
-  td: ({ children }) => <>{children}</>,
-  hr: () => <>—</>
+const HEADING = /^(#{1,6})(\s+)/
+const QUOTE = /^(>\s?)/
+const LIST = /^(\s*(?:[-*+]|\d+\.)\s+)/
+const FENCE = /^(\s*(?:```+|~~~+))(.*)$/
+const RULE = /^\s*(?:---|\*\*\*|___)\s*$/
+
+const drawLine = (line: string, fence: string | null): ReactNode => {
+  const closed = FENCE.exec(line)
+  if (closed) return <><span className="md-preview--marker">{closed[1]}</span>{closed[2] && <span className="md-preview--code">{closed[2]}</span>}</>
+  if (fence !== null) return <span className="md-preview--pre"><span className="md-preview--code">{inline(line)}</span></span>
+  const heading = HEADING.exec(line)
+  if (heading) return <><span className="md-preview--marker">{heading[1]! + heading[2]!}</span><span className={`md-preview--h${heading[1]!.length}`}>{inline(line.slice(heading[0]!.length))}</span></>
+  const quote = QUOTE.exec(line)
+  if (quote) return <><span className="md-preview--marker">{quote[1]}</span><span className="md-preview--quote">{inline(line.slice(quote[0].length))}</span></>
+  const list = LIST.exec(line)
+  if (list) return <><span className="md-preview--marker">{list[1]}</span><span className="md-preview--item">{inline(line.slice(list[0].length))}</span></>
+  if (RULE.test(line)) return <span className="md-preview--rule">{inline(line)}</span>
+  if (line.trimStart().startsWith('|')) return <span className="md-preview--row">{inline(line)}</span>
+  return <>{inline(line)}</>
 }
 
 export const ComposerMarkdownLines = memo(function ComposerMarkdownLines({ text }: { text: string }): ReactNode {
+  let fence: string | null = null
   return (
     <>
-      <Markdown remarkPlugins={PLUGINS} components={COMPOSER}>{text}</Markdown>
-      {'\n'}
+      {text.split('\n').map((line, i) => {
+        const marker = FENCE.exec(line)?.[1]
+        const opened = marker ? marker.trim() : null
+        const shown = drawLine(line, fence)
+        if (opened) fence = fence === opened ? null : opened
+        return <Fragment key={i}>{shown}{'\n'}</Fragment>
+      })}
     </>
   )
 })
 
 export const MarkdownSnippet = memo(function MarkdownSnippet({ text, max = 90 }: { text: string; max?: number }): ReactNode {
-  const lineText = normalizedDrawerLine(text, max)
-  return lineText ? <Markdown remarkPlugins={PLUGINS} components={DRAWER}>{lineText}</Markdown> : null
+  return <>{inline(normalizedDrawerLine(text, max))}</>
 })
