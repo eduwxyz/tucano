@@ -244,6 +244,35 @@
   width: auto;
   border-radius: 14px;
 }
+/* In Leve a line of the menu lights up quietly, as the rest of the sidebar does. Completo fills it
+   with the accent, and over that a line's second text (a server's address) could not be read. */
+.lv-side__top .ws-menu__list .menu__item:hover,
+.lv-side__top .ws-menu__list .menu__item:focus-visible,
+.lv-side__top .ws-menu__list .menu__item:active {
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .icon {
+  color: var(--text-2);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__logo {
+  background: var(--border-strong);
+  color: var(--text);
+}
+.lv-side__top .ws-menu__list [aria-checked='true']:hover .ws-menu__logo {
+  background: var(--text);
+  color: var(--panel);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__logo.is-server {
+  background: transparent;
+  color: var(--text-2);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .workspace-picker__check {
+  color: var(--accent);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__hint {
+  color: var(--text-3);
+}
 .lv-side__mine {
   gap: 10px;
 }
