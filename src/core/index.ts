@@ -779,8 +779,9 @@ process.parentPort.on('message', (e) => {
   // A server's invite page: the name of whom a restoring invite brings back, to fill in.
   if (r?.type === 'invite-info') {
     const name = people.inviteName(r.code)
-    // The company's name, for the page's badge: only its label, which the invite's link already says is there.
-    const team = settings().workspaceLabel?.trim()
+    // The company's name, for the page's badge: only its label, and only for a code that still lets someone in
+    // (a made-up one learns nothing).
+    const team = people.inviteOpen(r.code) ? settings().workspaceLabel?.trim() : undefined
     return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
   }
   // A server's /join: an invite's code and a name become a person with a key.
@@ -2430,7 +2431,10 @@ const api: Handlers = {
     if (conv?.kind !== 'channel' || conv.pair) return
     if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
     assertChannelVisible(db, ctx.person, conv)
-    const keeper = conv.createdBy ?? db.ownerId()
+    // Whoever looks after it: its maker while they are here. One whose maker left is taken by whoever closes it now,
+    // or no one could change it again (an admin doesn't edit a closed channel).
+    const made = conv.createdBy ?? db.ownerId()
+    const keeper = db.person(made) ? made : ctx.person.id
     if (who === null) {
       if (!conv.people) return
       // What was said there was said to its people: it doesn't become everyone's afterwards.
@@ -2444,6 +2448,7 @@ const api: Handlers = {
     // Whoever read it and is left out drops it now, as they would one that was deleted.
     const before = conv.people ? conv.people.map((p) => p.id) : [...known]
     db.setChannelPeople(id, next)
+    if (keeper !== made) db.setChannelKeeper(id, keeper)
     for (const p of before) if (!next.includes(p)) leftChannel(id, p)
     emitConversations([id])
     emit({ type: 'inbox' })

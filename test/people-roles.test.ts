@@ -319,6 +319,8 @@ describe('questions, mentions and memory between people', () => {
     db.saveMessage({ id: 'ask', conversationId: 'ch', author: { kind: 'person', id: carl.id }, text: '@lia abra o chamado', at: 1 })
     db.saveMessage({ id: 'x', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'pedi', at: 2, run: { status: 'waiting_approval', steps: [], replyTo: 'ask' } })
     db.saveMessage({ id: 'other', conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 3 })
+    // A busy channel since: more than the agent reads at once, none of it Carl's.
+    for (let i = 0; i < 40; i++) db.saveMessage({ id: `busy${i}`, conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 10 + i })
     db.createApproval(approval('p1', 'ch', carl.id))
     // The fake engine asks a question when the task says so: the question is the requester's to answer.
     await runner.decide('p1', 'refused', 'pergunte o prazo antes', false, ana.id)

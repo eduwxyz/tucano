@@ -84,7 +84,8 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
     routines: db.routines().flatMap((r) => {
       const agent = handle(r.agentId)
       const c = db.conversationOwner(r.conversationId)
-      if (!agent || !c || (c.kind === 'dm' && (c.owner ?? db.ownerId()) !== by)) return []
+      // A closed channel's (or a conversation between two people's) never leaves, as the channel itself doesn't.
+      if (!agent || !c || c.people || (c.kind === 'dm' && (c.owner ?? db.ownerId()) !== by)) return []
       const t = r.trigger
       const trigger = t?.kind === 'poll' ? (connectorName(t.connectorId) ? { kind: 'poll' as const, connector: connectorName(t.connectorId)!, tool: t.tool, args: t.args, everyMinutes: t.everyMinutes } : undefined) : t ? { kind: 'webhook' as const } : undefined
       return [{ name: r.name, agent, where: where(r.conversationId), prompt: r.prompt, schedule: r.schedule, ...(trigger ? { trigger } : {}) }]
@@ -218,7 +219,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
         conversationId = randomUUID()
         db.createConversation({ id: conversationId, kind: 'dm', name: agentId, members: [agentId], owner: by })
       }
-    } else conversationId = db.conversations().find((c) => c.kind === 'channel' && `#${c.name}` === r.where)?.id
+    } else conversationId = db.conversations().find((c) => c.kind === 'channel' && !c.people && `#${c.name}` === r.where)?.id
     let trigger: Trigger | undefined
     if (r.trigger?.kind === 'poll') {
       const id = connectorId(r.trigger.connector)

@@ -67,11 +67,12 @@ export function assertReplyVisible(db: Db, person: Who, messageId: string): void
 }
 
 // A routine whose person (its owner) can no longer see its agent, or the channel it posts in: it doesn't run.
-export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conversationId'>): boolean {
+export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conversationId'> & Partial<Pick<Routine, 'scope'>>): boolean {
   const owner = r.owner ? db.person(r.owner) : undefined
-  // A person's own routine in a closed channel they are no longer in.
+  // A person's own routine in a closed channel they are no longer in. The channel's routines are its people's,
+  // whoever made them: they go on for the ones still there.
   const where = owner ? db.conversationOwner(r.conversationId) : undefined
-  if (owner && where?.kind === 'channel' && where.people && !where.people.some((p) => p.id === owner.id)) return true
+  if (owner && r.scope !== 'channel' && where?.kind === 'channel' && where.people && !where.people.some((p) => p.id === owner.id)) return true
   if (!restricted(owner)) return false
   if (!seesAgent(owner, db.agents(), r.agentId)) return true
   const c = db.conversation(r.conversationId)

@@ -2437,8 +2437,10 @@ export class Db {
   // Their DM routines come back on or off as they were (the caller schedules the ones on); returns those.
   restorePerson(id: string, patch: { name: string; role: Exclude<Role, 'owner'>; about: string }): string[] {
     this.db.prepare('UPDATE people SET removed_at = NULL, purged_at = NULL, name = ?, role = ?, about = ? WHERE id = ? AND purged_at IS NULL').run(patch.name, patch.role, patch.about, id)
-    const on = (this.db.prepare('SELECT id FROM routines WHERE owner = ? AND held = 1').all(id) as Row[]).map((r) => str(r['id']))
-    this.db.prepare('UPDATE routines SET enabled = COALESCE(held, enabled), held = NULL WHERE owner = ? AND held IS NOT NULL').run(id)
+    // A set-aside channel's stay held: they come back with the channel (restoreChannel), not with the person.
+    const live = 'conversation_id NOT IN (SELECT id FROM conversations WHERE archived = 1)'
+    const on = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND held = 1 AND ${live}`).all(id) as Row[]).map((r) => str(r['id']))
+    this.db.prepare(`UPDATE routines SET enabled = COALESCE(held, enabled), held = NULL WHERE owner = ? AND held IS NOT NULL AND ${live}`).run(id)
     return on
   }
 
@@ -2647,13 +2649,17 @@ export class Db {
       const owner = this.ownerId()
       const agents = (this.db.prepare('SELECT id FROM agents WHERE owner = ?').all(personId) as Row[]).map((r) => str(r['id']))
       this.db.prepare('UPDATE agents SET owner = ? WHERE owner = ?').run(owner, personId)
-      const inDms = "conversation_id IN (SELECT id FROM conversations WHERE kind = 'dm' AND owner = ?)"
-      this.db.prepare(`UPDATE routines SET held = enabled, enabled = 0, next_at = NULL WHERE owner = ? AND ${inDms}`).run(personId, personId)
+      // Their closed channels first: one passed on takes its routines of theirs to whoever looks after it now; one
+      // set aside keeps them theirs, held, as their DMs do (they come back with them).
+      const channels = this.leaveChannels(personId)
+      for (const c of channels) this.db.prepare('UPDATE routines SET owner = ? WHERE owner = ? AND conversation_id = ?').run(c.to, personId, c.id)
+      const inDms = "(conversation_id IN (SELECT id FROM conversations WHERE kind = 'dm' AND owner = ?) OR conversation_id IN (SELECT id FROM conversations WHERE kind = 'channel' AND archived = 1))"
+      this.db.prepare(`UPDATE routines SET held = coalesce(held, enabled), enabled = 0, next_at = NULL WHERE owner = ? AND ${inDms}`).run(personId, personId)
       const routines = (this.db.prepare(`SELECT id FROM routines WHERE owner = ? AND NOT ${inDms}`).all(personId, personId) as Row[]).map((r) => str(r['id']))
       this.db.prepare(`UPDATE routines SET owner = ? WHERE owner = ? AND NOT ${inDms}`).run(owner, personId, personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('UPDATE people SET delegate_to = NULL, delegate_until = NULL WHERE delegate_to = ?').run(personId)
-      return { agents, routines, channels: this.leaveChannels(personId) }
+      return { agents, routines: [...routines, ...channels.flatMap((c) => (this.db.prepare('SELECT id FROM routines WHERE conversation_id = ? AND owner = ?').all(c.id, c.to) as Row[]).map((r) => str(r['id'])))], channels }
     })
   }
 

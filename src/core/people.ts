@@ -133,12 +133,12 @@ export function routineBehalf(db: Db, r: Routine, settings: Pick<Settings, 'work
   return c?.kind === 'channel' ? L(`rotina do #${c.name}`, `#${c.name} routine`) : L('rotina do time', "the team's routine")
 }
 
-// What the team's log keeps of a routine: its name, unless it lives in a DM (the name is the
-// person's words there: "uma rotina pessoal" is all the log says).
+// What the team's log keeps of a routine: its name, unless it lives in a DM, a closed channel or a conversation
+// between two people (the name is the words of the people there: "uma rotina pessoal" is all the log says).
 export function routineDetail(db: Db, r: Pick<Routine, 'name' | 'conversationId' | 'scope'> | undefined): Record<string, unknown> {
   const c = r && db.conversationOwner(r.conversationId)
   const scope = r?.scope ?? 'me'
-  return !r || !c || c.kind === 'dm' ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
+  return !r || !c || c.kind === 'dm' || !!c.people ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
 }
 
 // A channel's name, topic, agents and people: whoever looks after it (its maker, or whom it was passed to) and,
@@ -680,6 +680,12 @@ export class People {
   }
 
   // Whom a good invite brings back (one that restores someone not purged), by their name.
+  // Whether an invite's code still lets someone in: it exists, unused, within its week.
+  inviteOpen(code: unknown, now = Date.now()): boolean {
+    const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
+    return !!invite && !invite.usedAt && invite.expiresAt > now
+  }
+
   inviteName(code: unknown, now = Date.now()): string | undefined {
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
     if (!invite?.restore || invite.usedAt || invite.expiresAt <= now) return undefined
