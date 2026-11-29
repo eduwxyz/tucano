@@ -48,7 +48,7 @@ export function useNeeds(): Need[] {
 
 // What the team finished since `days` ago. The messages the app holds cover the recent work; an
 // admin also gets the older rows from the run list (the same the Execuções screen reads), so the
-// month is whole. Rows already among the messages aren't counted twice.
+// month is whole. A reply already among the messages is judged from the message alone.
 export function useDone(days: number): { done: Done[]; loading: boolean } {
   const messages = useStore((s) => s.messages)
   const agents = useStore((s) => s.agents)
@@ -78,7 +78,9 @@ export function useDone(days: number): { done: Done[]; loading: boolean } {
   const done = useMemo(() => {
     const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
     const recent = doneOf(messages, agents, since)
-    const have = new Set(recent.map((d) => d.id))
+    // A reply the app holds was already judged above (one with no news, or one that only asked for an ok, is
+    // left out on purpose): the run list doesn't bring it back.
+    const have = new Set(Object.values(messages).flatMap((list) => list.map((m) => m.id)))
     const extra = (older ?? []).filter((d) => !have.has(d.id) && !tuca.has(d.agentId) && d.at >= since && d.text)
     return [...recent, ...extra].sort((a, b) => b.at - a.at)
   }, [messages, agents, older, since])
