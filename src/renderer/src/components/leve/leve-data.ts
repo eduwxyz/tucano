@@ -188,8 +188,9 @@ export function doneOf(messages: Record<string, Message[]>, agents: Pick<Agent, 
       const failed = m.run.status === 'failed'
       if (!ok && !failed) continue
       if (ok && m.run.noNews) continue
-      // A reply that stopped to ask for an ok finished nothing: what was done is in the reply after the decision.
-      if (ok && m.run.approvalId) continue
+      // A reply that stopped to ask for an ok, or to ask a question, finished nothing: what was done is in the
+      // reply after the decision or the answer.
+      if (ok && (m.run.approvalId || m.run.question)) continue
       const text = firstLine(m.title ? `${m.title}` : m.text)
       if (!text) continue
       out.push({ id: m.id, agentId: m.author.id, conversationId: m.conversationId, at, text, failed, ...(asker?.kind === 'routine' ? { routine: true, routineId: asker.id } : {}), ...(asker?.kind === 'person' ? { by: asker.id } : {}) })

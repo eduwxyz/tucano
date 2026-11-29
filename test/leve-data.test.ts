@@ -69,9 +69,12 @@ describe('what was done', () => {
     expect(done).toEqual([{ id: 'd1', agentId: 'leo', conversationId: 'c1', at: NOW - HOUR, text: 'Separei 41 e-mails.', failed: false }])
   })
 
-  it('leaves out a reply that stopped to ask for an ok: what was done comes in the reply after the decision', () => {
-    const messages = { c1: [reply('ask', 'leo', 'done', NOW - 2 * HOUR, 'Pedi a sua aprovação pra apagar.', { approvalId: 'p1' }), reply('did', 'leo', 'done', NOW - HOUR, 'Apaguei a tarefa.')] }
-    expect(doneOf(messages, [{ id: 'leo' }], NOW - 24 * HOUR).map((d) => d.id)).toEqual(['did'])
+  it('leaves out a reply that stopped to ask for an ok or to ask a question: what was done comes in the reply after', () => {
+    const messages = {
+      c1: [reply('ask', 'leo', 'done', NOW - 2 * HOUR, 'Pedi a sua aprovação pra apagar.', { approvalId: 'p1' }), reply('did', 'leo', 'done', NOW - HOUR, 'Apaguei a tarefa.')],
+      c2: [reply('q', 'bia', 'done', NOW - 2 * HOUR, 'Perguntei o prazo.', { question: 'Pra quando?' }), reply('a', 'bia', 'done', NOW - HOUR, 'Ficou pra sexta.')]
+    }
+    expect(doneOf(messages, [{ id: 'leo' }, { id: 'bia' }], NOW - 24 * HOUR).map((d) => d.id).sort()).toEqual(['a', 'did'])
   })
 
   it('reads a reply’s first line plain', () => {
