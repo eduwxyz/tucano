@@ -86,17 +86,6 @@ export function ProtonPassCard(): ReactNode {
         <Field label={L('Cofre do Proton Pass', 'Proton Pass vault')}>
           <input value={vault} onChange={(e) => setVault(e.target.value)} placeholder="Personal" aria-label={L('Cofre do Proton Pass', 'Proton Pass vault')} />
         </Field>
-        <div className="field">
-          <span className="field__label">{L('Itens disponíveis para o Cofre', 'Items in this vault')}</span>
-          {connection?.availableItems?.length ? (
-            <ul className="muted small">
-              {connection.availableItems.map((title) => <li key={title}>{title}</li>)}
-            </ul>
-          ) : (
-            <p className="muted small">{L('Nenhum item listado pelo pass-cli para este cofre.', 'No items listed by pass-cli for this vault.')}</p>
-          )}
-          <span className="hint">{L('Listados pelo pass-cli. O Cofre lê só os que você liberar para um agente.', 'Listed by pass-cli. Cofre reads only the ones you grant to an agent.')}</span>
-        </div>
         {error && <p className="field__error" role="status">{error}</p>}
         <div className="row row--end">
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => void check()}>{L('Verificar conexão', 'Check connection')}</button>

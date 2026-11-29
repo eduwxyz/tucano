@@ -304,7 +304,7 @@ export class Vault {
     }
   }
 
-  private async view(record?: ProtonRecord, availableItems: string[] = []): Promise<ProtonPassConnection | undefined> {
+  private async view(record?: ProtonRecord): Promise<ProtonPassConnection | undefined> {
     const r: ProtonRecord = record ?? { id: '', token: '', vault: 'Personal', field: 'password', agents: [], enabled: true, updatedAt: 0 }
     const missing = !existsAbsolute(this.cli().command)
     const state: ProtonPassState = missing ? 'cli-missing' : !r.token || r.enabled === false || this.deps.protonEnabled?.() === false ? 'not-connected' : 'connected'
@@ -313,7 +313,6 @@ export class Vault {
       enabled: r.enabled !== false,
       vault: r.vault ?? 'Personal',
       field: r.field ?? 'password',
-      availableItems,
       agents: r.agents ?? [],
       hint: keyHint(r.token),
       state,
@@ -351,7 +350,8 @@ export class Vault {
     if (!record?.token) return this.view(record)
     if (!existsAbsolute(this.cli().command)) return this.view(record)
     try {
-      return await this.view(record, await this.protonItems(record))
+      await this.protonItems(record)
+      return this.view(record)
     } catch {
       return { ...(await this.view(record))!, state: 'expired' }
     }
