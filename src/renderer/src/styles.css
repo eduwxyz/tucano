@@ -2465,7 +2465,18 @@ h3 {
 .md-preview--block,
 .md-preview--pre,
 .md-preview--row { display: block; min-height: 1.5em; }
-.md-preview--pre { font-family: monospace; font-size: 0.94em; }
+.md-preview--pre {
+  font-family: var(--mono);
+  font-size: 0.94em;
+  background: var(--code-bg);
+  padding: 3px 6px;
+  border-radius: var(--radius);
+}
+.md-preview--pre .md-preview--code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+}
 .md-preview--quote { color: var(--text-2); }
 .md-preview--cell { color: var(--text-2); }
 .md-preview--link { color: inherit; text-decoration: none; }
@@ -2473,7 +2484,13 @@ h3 {
 .md-preview--h1 { font-weight: 700; font-size: 1.08em; }
 .md-preview--h2 { font-weight: 650; font-size: 1.04em; }
 .md-preview--h3 { font-weight: 600; font-size: 1.02em; }
-.md-preview--code { font-family: monospace; font-size: 0.94em; }
+.md-preview--code {
+  font-family: var(--mono);
+  font-size: 0.94em;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
 .md-preview--list, .md-preview--item { display: inline; }
 .md-preview--item:not(:last-child)::after { content: ' '; }
 .composer__bar {
