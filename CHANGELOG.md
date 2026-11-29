@@ -5,11 +5,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 > **Em português:**
+> - **Novo:** o **Cofre** pode ler um item do **Proton Pass** na hora em que um agente usa a chave. Um admin conecta o token de acesso de IA, escolhe o item entre os que o token pode ler e libera a chave; o valor não fica guardado no app, e cada leitura leva o motivo ao registro do Proton Pass. O card só diz **Conectado** depois de conferir o `pass-cli`.
 > - **Novo:** um personagem desenhado ganha **acabamento**: **Liso** (como sempre), **Felpudo** (pelo de verdade) ou **Vidro**, escolhido na Aparência do agente, embaixo dos personagens, cada opção mostrada no próprio personagem. O acabamento vai junto ao exportar o time.
 > - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha e um olhar feliz quando termina.
 
 ### Added
 
+- **Proton Pass as a Vault source.** An admin connects an AI access token in Settings › Agents, then creates a Vault key from the Proton Pass item picker. The key holds the item's name as its hint; the value is read from Proton Pass only when an agent uses the key, with the reason recorded in Proton's audit trail, and no placeholder or read value is kept in the system keychain. The connection, its check and its item list are admin-only, and the card reports **Connected** only after the CLI confirms it.
 - **A drawn avatar's finish.** Open Bot Avatar 0.5 brings materials, and an agent's drawn character can now wear one: **Flat** (as before), **Fluffy** (a coat of fur with the eyes set into it) or **Glass**, picked on the agent's page under the characters, each option drawn on the character itself. The finish is kept with the agent (`avatar_finish`, only beside a drawn avatar that passes its check) and travels in a team export. Fur and glass load only the first time one is drawn, so the app doesn't carry them until someone picks them; each draws on one WebGL canvas shared by every avatar that wears it, and falls back to flat without WebGL2.
 
 ### Changed

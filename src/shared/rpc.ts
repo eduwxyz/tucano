@@ -139,6 +139,7 @@ export interface Api {
   protonPass(): Promise<ProtonPassConnection | undefined> // connection metadata, never the token
   saveProtonPass(p: { input: ProtonPassInput }): Promise<ProtonPassConnection> // token goes to the encrypted secret store
   checkProtonPass(): Promise<ProtonPassConnection | undefined> // state after a short CLI check
+  protonPassItems(): Promise<string[]> // titles the token can read, for a new Proton-backed key
   saveVaultKey(p: { key: VaultKeyInput }): Promise<VaultKey> // value left out keeps the saved one
   removeVaultKey(p: { id: string }): Promise<void>
   setVaultKeyAgent(p: { id: string; agentId: string; on: boolean }): VaultKey // gives a key to an agent, or takes it back

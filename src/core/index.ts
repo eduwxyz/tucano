@@ -3026,6 +3026,7 @@ const api: Handlers = {
   protonPass: async () => await vault.proton(),
   saveProtonPass: async ({ input }, ctx) => await vault.saveProton(asker(ctx), input),
   checkProtonPass: async () => await vault.protonCheck(),
+  protonPassItems: async () => await vault.availableProtonItems(),
   vaultUses: (_, ctx) => {
     const mine = new Set([...vault.list(ctx.person), ...vault.logins(ctx.person)].map((k) => k.id))
     const team = new Set([...db.vaultKeys(), ...db.vaultLogins()].filter((k) => k.owner).map((k) => k.id)) // anyone's own: never someone else's to see

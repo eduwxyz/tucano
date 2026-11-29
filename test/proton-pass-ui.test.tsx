@@ -7,14 +7,17 @@ const { window, document } = parseHTML('<html><body><div id="root"></div></body>
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 
 let state = 'connected'
-let enabled = true
+let enabled: boolean | undefined = true
 let availableItems = ['DB password', 'API key']
 const save = vi.fn(async (_input: unknown) => ({ hint: '••••89ab' }))
+const check = vi.fn(async () => ({ id: 'c1', enabled: true, vault: 'Personal', hint: '••••89ab', state, updatedAt: 1 }))
 const updateSettings = vi.fn()
 vi.mock('../src/renderer/src/store', () => ({
-  useStore: (select: (s: unknown) => unknown) => select({ settings: { protonPass: enabled } }),
+  amAdmin: () => true,
+  useStore: (select: (s: unknown) => unknown) => select({ settings: { protonPass: enabled }, people: [{ id: 'owner', role: 'owner' }], you: 'owner' }),
   updateSettings: (patch: unknown) => updateSettings(patch),
-  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', availableItems, hint: '••••89ab', state, updatedAt: 1 }),
+  protonPass: async () => ({ id: 'c1', enabled, vault: 'Personal', hint: '••••89ab', state, updatedAt: 1 }),
+  checkProtonPass: () => check(),
   saveProtonPass: (input: unknown) => save(input)
 }))
 vi.mock('../src/renderer/src/components/Pages', () => ({
@@ -37,7 +40,7 @@ const type = async (input: Element, value: string): Promise<void> => {
   await act(async () => { setter!.call(input, value); input.dispatchEvent(new window.Event('input', { bubbles: true })) })
 }
 
-beforeEach(() => { state = 'connected'; enabled = true; availableItems = ['DB password', 'API key']; save.mockClear(); updateSettings.mockClear(); setLang('en') })
+beforeEach(() => { state = 'connected'; enabled = true; availableItems = ['DB password', 'API key']; save.mockClear(); check.mockClear(); updateSettings.mockClear(); setLang('en') })
 
 it('shows the switch, the masked token and the connection state in English', async () => {
   await render()
@@ -133,5 +136,30 @@ it('renders no item list or titles in Portuguese with a large CLI list', async (
   expect(page).not.toContain('Nenhum item listado pelo pass-cli')
   expect(page).not.toContain('Bulk item 1199')
   expect(document.querySelector('ul')).toBeNull()
+  await act(async () => root.unmount())
+})
+
+it('turns the switch on when the setting is unset, like the core', async () => {
+  enabled = undefined
+  await render()
+  await act(async () => {})
+  expect((document.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true)
+  await act(async () => root.unmount())
+})
+
+it('checks the CLI on load instead of believing a saved token', async () => {
+  await render()
+  await act(async () => {})
+  expect(check).toHaveBeenCalledTimes(1)
+  await act(async () => root.unmount())
+})
+
+it('names a refused token without calling it connected or blaming the CLI', async () => {
+  state = 'expired'
+  await render()
+  await act(async () => {})
+  expect(text()).toContain('the token was refused or expired')
+  expect(text()).not.toContain('Connected')
+  expect(text()).not.toContain('pass-cli is not installed')
   await act(async () => root.unmount())
 })

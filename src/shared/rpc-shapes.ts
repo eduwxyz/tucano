@@ -103,6 +103,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   protonPass: {},
   saveProtonPass: { input: 'o' },
   checkProtonPass: {},
+  protonPassItems: {},
   saveVaultKey: { key: 'o' },
   removeVaultKey: { id: 's' },
   setVaultKeyAgent: { id: 's', agentId: 's', on: 'b' },

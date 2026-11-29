@@ -2,7 +2,7 @@
 // in the Cofre's encrypted secret store. The token is never shown again after it is saved.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { checkProtonPass, protonPass, saveProtonPass, updateSettings, useStore } from '../store'
+import { amAdmin, checkProtonPass, protonPass, saveProtonPass, updateSettings, useStore } from '../store'
 import { Card, Field, Toggle } from './Pages'
 import { Icon } from './ui'
 
@@ -12,11 +12,13 @@ const stateText = (state: string): string =>
     : state === 'cli-missing'
       ? L('Proton Pass não conectado: o pass-cli não está instalado', 'Proton Pass not connected: pass-cli is not installed')
       : state === 'expired'
-        ? L('Proton Pass não conectado: o token expirou', 'Proton Pass not connected: the token expired')
+        ? L('Proton Pass não conectado: o token foi recusado ou expirou', 'Proton Pass not connected: the token was refused or expired')
         : L('Proton Pass não conectado', 'Proton Pass not connected')
 
 export function ProtonPassCard(): ReactNode {
-  const on = useStore((s) => !!s.settings.protonPass)
+  // Unset is on in the core: only an explicit false turns the source off.
+  const on = useStore((s) => s.settings.protonPass !== false)
+  const admin = useStore(amAdmin)
   const [connection, setConnection] = useState<Awaited<ReturnType<typeof protonPass>>>()
   const [token, setToken] = useState('')
   const [vault, setVault] = useState('')
@@ -24,8 +26,11 @@ export function ProtonPassCard(): ReactNode {
   const tokenRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    if (!admin) return
     void protonPass().then(setConnection).catch(() => setConnection(undefined))
-  }, [])
+    // A saved token is only a claim. The CLI check is what makes the state honest.
+    void checkProtonPass().then(setConnection).catch(() => {})
+  }, [admin])
 
   const save = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
