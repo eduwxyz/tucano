@@ -10,7 +10,7 @@ import Markdown, { type ExtraProps } from 'react-markdown'
 import { safeUrl } from '../links'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
-import { saidAt, type Run } from '../../../shared/types'
+import { MAX_IMAGES_PER_MESSAGE, saidAt, type Run } from '../../../shared/types'
 import { CUT, WORKLESS_LABELS, canContinue } from '../../../shared/run-progress'
 import { localLinkFor } from './LocalLink'
 import remarkGfm from 'remark-gfm'
@@ -100,7 +100,7 @@ import { canEditChannel,
 } from '../store'
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
-import { AttachButton, AttachedList, DropOverlay, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
+import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
 import { historyStatus } from '../approval-history'
@@ -108,7 +108,8 @@ import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
 import { canRecord, NoSound, record, type Recording } from '../voice'
 import { useVoice, VoicePopover } from './VoiceSetup'
-import { ArtifactCard, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
+import { ArtifactCard, ArtifactGallery, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
+import { onComposerImages } from '../composer-attach'
 import { describeRoutine, when } from './Routines'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
@@ -722,9 +723,7 @@ const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, as
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
         {message.run?.artifactIds && (
           <div className="artifacts">
-            {message.run.artifactIds.map((aid) => (
-              <ArtifactCard key={aid} id={aid} />
-            ))}
+            <ArtifactGallery ids={message.run.artifactIds} />
           </div>
         )}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
@@ -1799,6 +1798,14 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
   const justDone = useJustEnded(working, 1600) && run.status === 'done'
+  // The line beside the steps is a handle. In a long run the toggle is scrolled away above, and the
+  // line is where the eye already is, so a double-click on it folds the steps from there. Then the
+  // block, now one line, is brought into view: otherwise folding looks like the steps vanishing.
+  const box = useRef<HTMLDivElement>(null)
+  const fold = (): void => {
+    setOpen(false)
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }))
+  }
 
   if (run.steps.length === 0 && !working) return null
   const total = run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
@@ -1807,7 +1814,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
 
   return (
     <>
-      <div className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
+      <div ref={box} className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
         <button className="steps__toggle" onClick={() => setOpen(!open)}>
           {working ? (
             <span className="steps__pulse" />
@@ -1868,11 +1875,25 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
           </div>
         )}
         {open && (
-          <ol className="steps__list">
-            {run.steps.map((st) => (
-              <StepRow key={st.id} step={st} />
-            ))}
-          </ol>
+          <div className="steps__body">
+            {/* One click passes (dragging past the line never folds a run); a double-click folds, and
+                so does Enter or Space, whose click carries no count, since a keyboard has no double-click. */}
+            <button
+              type="button"
+              className="steps__rail"
+              aria-label={L('Recolher os passos', 'Fold the steps')}
+              title={L('Clique duas vezes para recolher os passos', 'Double-click to fold the steps')}
+              onClick={(e) => {
+                if (e.detail === 0) fold()
+              }}
+              onDoubleClick={fold}
+            />
+            <ol className="steps__list">
+              {run.steps.map((st) => (
+                <StepRow key={st.id} step={st} />
+              ))}
+            </ol>
+          </div>
         )}
         <Thought message={message} working={working} />
       </div>
@@ -2735,6 +2756,24 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   }, [key])
   // Opened: the agent that answers here gets its process up while the person reads.
   useEffect(() => typing(conversationId, threadId, true), [conversationId, threadId])
+  // A picture right-clicked in a reply, "copy to prompt": it lands here as if it had been dropped,
+  // and the draft keeps it from then on.
+  useEffect(
+    () =>
+      onComposerImages(key, (arrived) => {
+        setImages((cur) => {
+          // Pictures only, and the ceiling is the pictures': a document already in the field keeps its place.
+          const all = [...cur, ...(arrived as Attached[])]
+          const pics = all.filter((a) => !isFile(a))
+          if (pics.length > MAX_IMAGES_PER_MESSAGE) setNote(L(`Até ${MAX_IMAGES_PER_MESSAGE} imagens por mensagem.`, `Up to ${MAX_IMAGES_PER_MESSAGE} images per message.`))
+          const room = [...pics.slice(0, MAX_IMAGES_PER_MESSAGE), ...all.filter(isFile)]
+          drafts.set(key, { text: live.current.text, images: room })
+          return room
+        })
+        ref.current?.focus()
+      }),
+    [key]
+  )
   useEffect(() => {
     const draft = drafts.get(key)
     setText(draft?.text ?? '')
