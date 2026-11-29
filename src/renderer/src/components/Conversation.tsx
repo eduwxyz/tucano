@@ -135,6 +135,7 @@ import { canRecord, NoSound, record, type Recording } from '../voice'
 import { useVoice, VoicePopover } from './VoiceSetup'
 import { ArtifactCard, ArtifactGallery, BrowserCard, ServiceCard, SidePanel, WidenButton } from './Panel'
 import { onComposerImages } from '../composer-attach'
+import { ComposerMarkdownLines } from './MarkdownPreview'
 import { describeRoutine, when } from './Routines'
 import { idsOf, shownMessages, spanOf, type RoutineRunPair, type Shown } from '../routine-runs'
 import { Proposals } from './Tuca'
@@ -3792,7 +3793,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const { text, setText, items: images, setItems: setImages, note, setNote, add: addFiles, uploading } = useAttachments(focusField, draft)
   const mirror = useRef<HTMLDivElement>(null)
   const platform = useStore((s) => s.platform)
-  const agents = useStore((s) => s.agents)
   const allAgents = useStore((s) => s.agents.filter(isTeam))
   const isDm = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.kind === 'dm')
   // A closed channel or a conversation between two people: only its people can be called there.
@@ -3914,16 +3914,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     m.style.height = `${el.clientHeight}px`
     m.scrollTop = el.scrollTop
   }
-  const painted = splitMentions(text).map((p, i) => {
-    const a = 'handle' in p ? agents.find((x) => x.handle.toLowerCase() === p.handle.toLowerCase()) : undefined
-    return a ? (
-      <mark key={i} className={`c-${a.color}`} style={ownColor(a)}>
-        {p.text}
-      </mark>
-    ) : (
-      p.text
-    )
-  })
 
   const agentOptions = mention
     ? members.filter((a) => a.handle.startsWith(mention.query.toLowerCase()) || a.name.toLowerCase().startsWith(mention.query.toLowerCase()))
@@ -4062,8 +4052,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
         <AttachedList items={images} onRemove={(i) => setImages(images.filter((_, j) => j !== i))} />
         <div className="composer__field">
           <div ref={mirror} className="composer__mirror" aria-hidden>
-            {painted}
-            {'\n'}
+            <ComposerMarkdownLines text={text} />
           </div>
           <textarea
             ref={ref}
