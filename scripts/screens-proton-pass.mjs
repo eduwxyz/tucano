@@ -46,13 +46,6 @@ if (${expired}) {
   console.error('fake: token expired')
   process.exit(2)
 }
-if (process.argv[2] === 'item' && process.argv[3] === 'list') {
-  process.stdout.write(JSON.stringify({ items: [
-    { title: 'DB password', folder_id: 'f1' },
-    { title: 'API key', folder_id: 'f2' }
-  ], folders: [] }))
-  process.exit(0)
-}
 fs.writeFileSync(${JSON.stringify(observed)}, JSON.stringify({
   mode: 'read',
   tokenFingerprint: crypto.createHash('sha256').update(token).digest('hex').slice(0, 16),
@@ -62,6 +55,13 @@ fs.writeFileSync(${JSON.stringify(observed)}, JSON.stringify({
   keyProvider: process.env.PROTON_PASS_KEY_PROVIDER || '',
   argv: process.argv.slice(2)
 }))
+if (process.argv[2] === 'item' && process.argv[3] === 'list') {
+  process.stdout.write(JSON.stringify({ items: [
+    { title: 'DB password', folder_id: 'f1' },
+    { title: 'API key', folder_id: 'f2' }
+  ], folders: [] }))
+  process.exit(0)
+}
 process.stdout.write(${JSON.stringify(SECRET)})
 `
 
