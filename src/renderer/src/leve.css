@@ -1088,8 +1088,10 @@
   position: absolute;
   top: 6px;
   bottom: 20px;
+  /* Along the track, not the whole row: past the face and its gap (32px), short of the track's end (8px). */
+  left: calc(32px + (100% - 40px) * var(--lv-at, 0));
   width: 2px;
-  margin-left: 31px;
+  margin-left: -1px;
   background: var(--lv-go);
   border-radius: 1px;
   z-index: 1;
