@@ -414,6 +414,8 @@ function JoinLink(): ReactNode {
 // The Tucano Pro on the site: the same app, on Tucano's cloud. `plano` says which one was picked.
 export const PRO_URL = 'https://tucano.sh/pro/'
 type Plan = 'free' | 'pro' | 'pro-ai'
+// Pro + AI isn't sold yet: its card stays out of the introduction until the site takes the payment for it.
+const PRO_AI_ON_SALE = false
 
 // Under what was found: discreet, readable, a link to the site. No banner, no nagging later.
 export function ProLine(): ReactNode {
@@ -427,14 +429,16 @@ export function ProLine(): ReactNode {
   )
 }
 
-// The three ways to use the Tucano, side by side with the same lines: where it stays on, where the
-// AI comes from, the computer off, the phone. Free first; the paid ones open the payment on the site.
+// The ways to use the Tucano, side by side with the same lines: where it stays on, where the AI comes
+// from, the computer off, the phone. Free first; a paid one opens the payment on the site.
 function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | null; setPlan: (p: Plan | null) => void; onBack: () => void }): ReactNode {
-  const cards: { id: Plan; name: string; where: string; price: string; per: string; rows: [boolean, string][]; button: string; best?: boolean }[] = [
+  const every: { id: Plan; name: string; where: string; price: string; per: string; rows: [boolean, string][]; button: string; best?: boolean }[] = [
     { id: 'free', name: L('Grátis', 'Free'), where: L('No seu computador', 'On your computer'), price: L('R$ 0', '$0'), per: '', rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [false, L('Só com o computador ligado', 'Only with the computer on')], [true, L('No celular, na mesma rede Wi-Fi', 'On the phone, on the same Wi-Fi')]], button: L('Usar grátis', 'Use for free') },
     { id: 'pro', name: 'Pro', where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 99', '$19'), per: L('/mês', '/mo'), rows: [[true, L('Com a sua IA (ChatGPT ou Claude)', 'With your AI (ChatGPT or Claude)')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro', 'Get Pro') },
     { id: 'pro-ai', name: L('Pro + IA', 'Pro + AI'), where: L('Na nuvem do Tucano', 'On Tucano’s cloud'), price: L('R$ 189', '$36'), per: L('/mês', '/mo'), rows: [[true, L('IA inclusa: não precisa assinar nada', 'AI included: nothing else to subscribe to')], [true, L('Trabalha com o computador desligado', 'Works with the computer off')], [true, L('No celular, de qualquer lugar', 'On the phone, from anywhere')]], button: L('Assinar o Pro + IA', 'Get Pro + AI'), best: true }
   ]
+  const cards = every.filter((c) => c.id !== 'pro-ai' || PRO_AI_ON_SALE)
+  const ways = cards.length === 3 ? L('três', 'three') : L('dois', 'two')
   const chosen = cards.find((c) => c.id === plan && plan !== 'free')
   const pay = (id: Plan): void => {
     if (id === 'free') return setPlan('free')
@@ -452,7 +456,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
           </>
         ) : (
           <>
-            <Bubble>{name ? L(`Oi, ${name}! Dá pra usar o Tucano de três jeitos.`, `Hi, ${name}! There are three ways to use Tucano.`) : L('Oi! Dá pra usar o Tucano de três jeitos.', 'Hi! There are three ways to use Tucano.')}</Bubble>
+            <Bubble>{name ? L(`Oi, ${name}! Dá pra usar o Tucano de ${ways} jeitos.`, `Hi, ${name}! There are ${ways} ways to use Tucano.`) : L(`Oi! Dá pra usar o Tucano de ${ways} jeitos.`, `Hi! There are ${ways} ways to use Tucano.`)}</Bubble>
             <Bubble>{L('A diferença é onde ele fica ligado e de onde vem a IA. O app e o seu time são os mesmos.', 'The difference is where it stays on and where the AI comes from. The app and your team are the same.')}</Bubble>
           </>
         )}
@@ -516,7 +520,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
                 </div>
               ))}
             </div>
-            <p className="intro-muted intro-plans__foot">{L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.')}</p>
+            <p className="intro-muted intro-plans__foot">{cards.length === 3 ? L('Os planos pagos são cobrados por mês e dá pra cancelar quando quiser.', 'Paid plans are billed monthly and you can cancel anytime.') : L('O Pro é cobrado por mês e dá pra cancelar quando quiser.', 'Pro is billed monthly and you can cancel anytime.')}</p>
           </div>
         )}
       </section>
