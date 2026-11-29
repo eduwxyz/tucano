@@ -397,10 +397,14 @@ export function withoutRoutines<T extends BoardCard>(tasks: T[], linked: Readonl
 // What a task of mine is, to place it: waiting for me to accept it (a suggestion), to do, done by me,
 // worked on by a routine until it's done, or done. A task with a routine stays `repeated` even when that
 // routine is not in the store: its card says so, instead of turning into a to-do whose start would fail.
-export type TaskKind = 'suggestion' | 'todo' | 'own' | 'repeated' | 'done'
+// Epic work adds two: `working` (an agent works on a task of an epic; it stays on the board, with the agent's
+// own card standing for it while that is up) and `review` (handed in, waiting to be accepted).
+export type TaskKind = 'suggestion' | 'todo' | 'own' | 'repeated' | 'done' | 'working' | 'review'
 export function taskKind(t: Task): TaskKind {
   if (t.suggestedBy) return 'suggestion'
   if (t.state === 'done') return 'done'
+  if (t.state === 'review') return 'review'
   if (t.routineId) return 'repeated'
-  return t.state === 'doing' ? 'own' : 'todo'
+  if (t.state === 'doing') return t.epicId && t.workMessageId ? 'working' : 'own'
+  return 'todo'
 }

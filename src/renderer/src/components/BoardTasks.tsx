@@ -3,14 +3,15 @@
 // the cards, the suggestion strip and the task panel live here.
 import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
-import { MAX_TASK_NOTES, MAX_TASK_TITLE, type Routine, type Schedule, type Task } from '../../../shared/types'
+import { MAX_TASK_NOTES, MAX_TASK_TITLE, type Routine, type Schedule, type Task, type TaskInput } from '../../../shared/types'
 import { liveStep, taskKind, type BoardTask, type TaskKind } from '../board'
 import { call } from '../rpc'
 import { loadTasks, navigate, openThread, toast, useStore, type Agent, type Conversation } from '../store'
 import { firstLine, nextOf, nextWords, routineWords } from './routines-view'
 import { ago, AgentAvatar, MeAvatar } from './ui'
+import { EpicFields } from './epics/EpicFields'
 
-type Save = (t: Partial<Task> & { title: string }) => Promise<Task | undefined>
+type Save = (t: TaskInput) => Promise<Task | undefined>
 
 // A call to the core that disables its button while it runs and says why when it fails.
 function usePending(): [boolean, (job: () => Promise<unknown>, failed: string) => Promise<boolean>] {
@@ -188,7 +189,9 @@ const PILL: Record<TaskKind, () => [string, string]> = {
   todo: () => ['todo', L('A fazer', 'To do')],
   own: () => ['doing', L('Fazendo', 'Doing')],
   repeated: () => ['doing', L('Fazendo', 'Doing')],
-  done: () => ['done', L('Feito', 'Done')]
+  done: () => ['done', L('Feito', 'Done')],
+  working: () => ['doing', L('Fazendo', 'Doing')],
+  review: () => ['doing', L('Em revisão', 'In review')]
 }
 
 interface PanelProps {
@@ -212,6 +215,12 @@ export function TaskPanel({ t, team, conversations, routine, run, now, onClose, 
   const [pill, pillText] = PILL[kind]()
   const a = t.agentId ? team.find((x) => x.id === t.agentId) : undefined
   const mine = kind === 'own' || kind === 'done' || (kind === 'todo' && !a)
+  // An epic's task that an agent works on or reviews says where it stands, in plain words, under the title.
+  const reviewer = t.reviewerAgentId ? team.find((x) => x.id === t.reviewerAgentId) : undefined
+  const epicLine = !t.epicId ? undefined
+    : kind === 'working' ? L(`Em andamento com ${a?.name ?? 'o agente'}`, `In progress with ${a?.name ?? 'the agent'}`)
+    : kind === 'review' ? (t.reviewStage === 'person' ? L('Esperando o seu ok', 'Waiting for your ok') : L(`${reviewer?.name ?? 'O revisor'} está revisando a entrega`, `${reviewer?.name ?? 'The reviewer'} is reviewing the delivery`))
+    : undefined
   const places = conversations.filter((c) => c.kind === 'channel' && (!t.agentId || c.members.includes(t.agentId)))
   const due = t.dueAt ? new Date(t.dueAt) : undefined
   const dueValue = due ? `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}` : ''
@@ -251,6 +260,7 @@ export function TaskPanel({ t, team, conversations, routine, run, now, onClose, 
         </div>
         <div className="bd-form">
           <input className="title-in" value={title} maxLength={MAX_TASK_TITLE} onChange={(e) => setTitle(e.target.value)} onBlur={() => void words()} aria-label={L('Título', 'Title')} />
+          {epicLine && <div className="ep-status">{epicLine}</div>}
           {kind === 'repeated' && <RunLine run={run} routine={routine} />}
           {t.createdBy && <div className="bd-made">{L(`Criada por ${team.find((x) => x.id === t.createdBy)?.name ?? 'um agente'}`, `Created by ${team.find((x) => x.id === t.createdBy)?.name ?? 'an agent'}`)}{t.fromRoutine ? L(` · rotina “${t.fromRoutine}”`, ` · routine “${t.fromRoutine}”`) : ''}</div>}
           <label>
@@ -288,6 +298,7 @@ export function TaskPanel({ t, team, conversations, routine, run, now, onClose, 
               </div>
             </>
           )}
+          {kind === 'todo' && <EpicFields t={t} name={name} save={save} />}
           {kind === 'todo' && a && (
             <div className="bd-rep-box">
               <span className="bd-rep-h">{L('Repetir até ficar pronto', "Repeat until it's done")}</span>

@@ -26,6 +26,9 @@ export function viewToHash(view: View): string | undefined {
     case 'documents':
       if (view.folder && view.doc) return `#/documents/${part(view.folder)}/${part(view.doc)}`
       return view.folder ? `#/documents/${part(view.folder)}` : '#/documents'
+    case 'board':
+      if (view.epic) return `#/board/epics/${part(view.epic)}`
+      return view.tab ? '#/board/epics' : '#/board'
     case 'tuca':
     case 'decide':
     case 'espera':
@@ -58,6 +61,7 @@ export function hashToView(hash: string): View | undefined {
     if (a === 'tab' && (WIKI_TABS as readonly string[]).includes(value)) return { kind: 'wiki', tab: value as (typeof WIKI_TABS)[number] }
     return { kind: 'wiki' }
   }
+  if (kind === 'board' && a === 'epics') return rest[0] ? { kind: 'board', tab: 'epics', epic: rest[0] } : { kind: 'board', tab: 'epics' }
   if (kind === 'documents') {
     if (!a) return { kind: 'documents' }
     return rest[0] ? { kind: 'documents', folder: a, doc: rest[0] } : { kind: 'documents', folder: a }

@@ -252,6 +252,16 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         // "conclua: os 8 pagaram" in a task's notes: the routine working on it ends it with that result. Read off
         // the whole prompt: the task's words are followed there by the line that says which task it is.
         reply = textOf(await callTool(turn.mcpUrl, 'concluir_tarefa', { resultado: /^(?:conclua|conclude): ([^\n]+)/im.exec(turn.prompt)![1]! }))
+      } else if (turn.mcpUrl && /revisar_entrega/.test(last)) {
+        // The board's automatic request to review a delivery. "(ajustar: falta o estado vazio)" in the task's
+        // notes sends it back with that note, every round; without it the delivery passes.
+        const back = /\((?:ajustar|adjust): ([^)\n]+)\)/i.exec(last)
+        reply = textOf(await callTool(turn.mcpUrl, 'revisar_entrega', back ? { veredito: 'ajustar', nota: back[1]! } : { veredito: 'passou', nota: L('Cumpre o que a tarefa e o épico pedem.', 'It meets what the task and the epic ask for.') }))
+      } else if (turn.mcpUrl && /^(?:entregue|deliver): ([^\n]+)/im.test(turn.prompt)) {
+        // "entregue: a tela nova está pronta" in an epic task's notes: the agent working on it hands it in with
+        // that result. A line "arquivo boas-vindas.html: <h1>Oi</h1>" under it goes along as the delivery's file.
+        const file = /^(?:arquivo|file) ([^\n:]+\.(html|md)): ([^\n]+)/im.exec(turn.prompt)
+        reply = textOf(await callTool(turn.mcpUrl, 'entregar_tarefa', { resultado: /^(?:entregue|deliver): ([^\n]+)/im.exec(turn.prompt)![1]!, ...(file ? { arquivo: { nome: file[1]!, conteudo: file[3]!, tipo: file[2] === 'html' ? 'html' : 'markdown' } } : {}) }))
       } else if (turn.mcpUrl && /^continue (?:com|with) @?([\w-]+): (.+)/i.test(last)) {
         // "continue com clara: e mande também pro Beltrano": the request that came back from her, in its thread.
         const [, who, what] = /^continue (?:com|with) @?([\w-]+): (.+)/i.exec(last)!

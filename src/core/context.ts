@@ -40,6 +40,8 @@ export type PromptOpts = {
   routines?: Routine[] // its own, when it can schedule
   suggests?: boolean // it has sugerir_tarefa: tasks it notices go to the person as suggestions
   creates?: boolean // it also has criar_tarefa: it may put a task straight on the person's list
+  epicBrief?: string // the briefing of the epic whose task this thread works on (src/core/goals.ts, live)
+  openEpics?: string[] // titles of the person's open epics, for the `epico` of its task tools (live)
   skills?: Skill[] // the active ones it follows, when it has skill tools
   builder?: string // the Tuca's view of the workspace: models, connectors, the team (live)
   team?: string // the agents that answer to this one and what it has asked of them (src/core/delegations.ts, live)
@@ -216,10 +218,16 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people' | 'epicBrief' | 'openEpics'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people, epicBrief, openEpics } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
   const parts = [
+    epicBrief,
+    openEpics?.length &&
+      L(
+        `## Épicos abertos de ${me}\nPra uma tarefa que faz parte de um deles, passe o título em epico ao usar criar_tarefa ou sugerir_tarefa:\n${openEpics.map((t) => `- ${t}`).join('\n')}`,
+        `## ${me}'s open epics\nFor a task that is part of one of them, pass its title in epico when using criar_tarefa or sugerir_tarefa:\n${openEpics.map((t) => `- ${t}`).join('\n')}`
+      ),
     builder,
     team,
     memories && (memories.aboutMe.length > 0 || memories.own.length > 0 || !!memories.searchable) && memorySection(me, memories, people),

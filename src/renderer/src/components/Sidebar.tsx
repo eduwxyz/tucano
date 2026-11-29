@@ -58,8 +58,8 @@ import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from 
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
 import { setHidden, topLabel, useAvailable, useHidden, useWaitingIn, type TopItem } from './sidebar-top'
 
-// The wiki stays lit on any of its pages.
-const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' ? a?.kind === 'wiki' : JSON.stringify(a) === JSON.stringify(b))
+// The wiki stays lit on any of its pages, and the board on its Épicos tab and an epic's page.
+const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' || b.kind === 'board' ? a?.kind === b.kind : JSON.stringify(a) === JSON.stringify(b))
 
 // `fresh`: a mission just brought it (a new install's short sidebar): tagged until it's opened.
 function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconName; label: string; badge?: number; fresh?: () => void }): ReactNode {

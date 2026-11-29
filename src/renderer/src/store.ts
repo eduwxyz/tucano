@@ -9,6 +9,7 @@ import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
 import type { CoreEvent, Method, Params } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
+import type { GoalsState } from '../../shared/goals'
 import {
   artifactUrl,
   asSaid,
@@ -95,7 +96,7 @@ export type View =
   | { kind: 'documents'; folder?: string; doc?: string; q?: string } // Documentos: the home, a folder, or a document (components/docs)
   | { kind: 'report' }
   | { kind: 'org' } // who answers to whom (src/shared/org.ts)
-  | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
+  | { kind: 'board'; tab?: 'epics'; epic?: string } // every agent's work as cards (components/Board.tsx); the Épicos tab, or one epic's page (components/epics)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
@@ -130,6 +131,7 @@ export interface State {
   delegations: Delegation[] // work handed down the tree (src/shared/org.ts): open, or ended in the last day
   leaves: TucaLeave[] // what I let the Tuca do himself (src/core/tuca-leave.ts)
   tasks: Task[] | null // my to-dos on the board (Quadro), in order; null until the board first asks
+  goals: GoalsState | null // my goals, their epics, notes and readings (components/epics); null until the board first asks
   needsName: boolean // a server's first access: the owner says what the agents call them
   settings: Settings
   models: Model[]
@@ -215,6 +217,7 @@ let state: State = {
   delegations: [],
   leaves: [],
   tasks: null,
+  goals: null,
   needsName: false,
   settings: {
     workspaceName: '',
@@ -505,6 +508,13 @@ export async function loadTasks(): Promise<void> {
   if (tasks) set((s) => ({ ...s, tasks }))
 }
 
+// My goals read again (same moments as the to-dos, plus when a delivery changes them). false: it couldn't, so a screen can say so.
+export async function loadGoals(): Promise<boolean> {
+  const goals = await call('goals').catch(() => null)
+  if (goals) set((s) => ({ ...s, goals }))
+  return !!goals
+}
+
 export async function loadThread(rootId: string): Promise<void> {
   const list = await call('threadMessages', { rootId }).catch((): Message[] => [])
   const id = list[0]?.conversationId
@@ -644,7 +654,12 @@ function apply(e: CoreEvent): void {
   // text never lands in memory, so nothing of it can be drawn or read back later.
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
   if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
-  if (e.type === 'tasks') return void (state.tasks && loadTasks())
+  if (e.type === 'tasks') {
+    if (state.tasks) void loadTasks()
+    if (state.goals) void loadGoals() // a delivery or an acceptance moves a goal's progress too
+    return
+  }
+  if (e.type === 'goals') return void (state.goals && loadGoals())
   set((s) => {
     switch (e.type) {
       case 'node':

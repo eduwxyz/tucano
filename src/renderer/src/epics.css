@@ -1,0 +1,254 @@
+/* Goals and epics on the board (components/epics). Everything here hangs off the board's own tokens (.bd),
+   so light and dark both work. The layout is the approved preview: one grid for everything above the
+   columns, the board's four tracks, so every card edge sits over a column. */
+
+.bd-head h1.sm { font-size: 26px; letter-spacing: -0.025em; }
+.bd .ep-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; color: var(--text-3); font-size: 12.5px; font-weight: 500; }
+.bd .ep-back:hover { color: var(--text); }
+
+/* The same three rules as .bd-cols in styles.css, in the same order, so the cascade ends where it does there
+   (the phone rule's gap survives; the later desktop override sets the tracks and the minimum width). */
+.ep-grid { display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr)); column-gap: 18px; row-gap: 10px; min-width: 1060px; }
+@media (max-width: 760px) {
+  .ep-grid { grid-template-columns: repeat(4, 86vw); min-width: 0; column-gap: 12px; }
+}
+.ep-grid { grid-template-columns: repeat(3, minmax(210px, 1fr)) minmax(190px, 0.85fr); min-width: 860px; }
+.ep-card { margin: 0 4px; padding: 16px 14px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); min-width: 0; position: relative; }
+.ep-card.w2 { grid-column: span 2; display: flex; flex-direction: column; }
+.ep-status { margin-top: 4px; font-size: 12.5px; font-weight: 550; color: var(--text-2); }
+.ep-eyebrow { font-size: 11.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); line-height: 1.3; }
+.ep-card h2 { margin: 6px 0 0; font-size: 19px; font-weight: 720; letter-spacing: -0.018em; line-height: 1.28; text-wrap: balance; overflow-wrap: anywhere; }
+.ep-card p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text); text-wrap: pretty; overflow-wrap: anywhere; white-space: pre-line; }
+.ep-card p.muted { color: var(--text-3); white-space: normal; }
+.ep-card ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; }
+.ep-card li { position: relative; padding: 2px 0 2px 13px; overflow-wrap: anywhere; }
+.ep-card li::before { content: ''; position: absolute; left: 1px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.ep-card.mem { background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
+.ep-card .ep-more { margin-top: 8px; color: var(--text-3); font-size: 12px; }
+.bd .ep-link { margin-top: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.bd .ep-link:hover { text-decoration: underline; }
+.ep-eyebrow.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bd .ep-eyebrow .ep-edit-btn { margin: 0; text-transform: none; letter-spacing: 0; }
+.ep-head-acts { display: inline-flex; align-items: center; gap: 14px; }
+.ep-grid.above { margin-bottom: 6px; }
+.ep-num { display: flex; align-items: baseline; gap: 9px; margin-top: 16px; flex-wrap: wrap; }
+.ep-num b { font-size: 32px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ep-num small { color: var(--text-3); font-size: 13px; }
+.ep-sub { margin-top: 5px; color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
+
+/* the bar: accepted, waiting for an ok, in progress, to do, not yet mapped */
+.ep-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--bd-line); margin-top: 14px; }
+.ep-bar.sm { height: 6px; border-radius: 4px; margin-top: 0; }
+.ep-bar i { display: block; height: 100%; min-width: 0; }
+.ep-bar i + i { box-shadow: -2px 0 0 var(--panel); }
+.ep-bar .ok { background: var(--ok); }
+.ep-bar .you { background: var(--warn); }
+.ep-bar .doing { background: color-mix(in srgb, var(--accent) 60%, var(--panel)); }
+.ep-bar .todo { background: transparent; }
+.ep-bar .unk { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--bd-line2) 4px 6px); }
+.ep-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
+.ep-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ep-legend span::before { content: ''; width: 8px; height: 8px; border-radius: 3px; background: var(--k); }
+.ep-legend .unk::before { background: repeating-linear-gradient(135deg, transparent 0 2px, var(--text-3) 2px 3px); box-shadow: inset 0 0 0 1px var(--bd-line2); }
+.ep-legend b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* the one thing that needs the person, or the calm line when nothing does */
+.ep-you { display: flex; align-items: center; gap: 11px; margin-top: auto; padding: 10px 10px 10px 13px; border-radius: 12px; background: var(--bd-warn-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); font-size: 13.5px; line-height: 1.4; }
+.ep-you .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); flex: none; }
+.ep-you b { font-weight: 650; }
+.ep-you > span:not(.dot):not(.bd-grow) { min-width: 0; overflow-wrap: anywhere; }
+.ep-you.clear { background: var(--ok-soft); box-shadow: none; color: var(--text-2); padding: 12px 13px; }
+.ep-you.clear .dot { background: var(--ok); box-shadow: none; }
+.ep-gap { flex: 1; min-height: 16px; }
+
+/* the chart: how many are left (or where the number is), and where this pace lands */
+.burn { position: relative; margin-top: 12px; flex: 1; min-height: 0; }
+.burn svg { display: block; width: 100%; height: auto; overflow: visible; }
+.burn text { font-family: var(--font); font-size: 11.5px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.burn text.ink { fill: var(--text); font-weight: 650; font-size: 12.5px; }
+.burn text.mid { fill: var(--text-2); }
+.burn .grid { stroke: var(--bd-line); stroke-width: 1; }
+.burn .base { stroke: var(--bd-line2); stroke-width: 1; }
+.burn .left { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.burn .area { fill: color-mix(in srgb, var(--text) 5%, transparent); }
+.burn .proj { fill: none; stroke: var(--text-3); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+.burn .pt { fill: var(--text); stroke: var(--panel); stroke-width: 2; }
+.burn .now { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.burn .end { fill: var(--panel); stroke: var(--text-3); stroke-width: 2; }
+.burn .hit { fill: transparent; cursor: default; }
+.burn .tick { stroke: var(--bd-line2); stroke-width: 1; stroke-dasharray: 2 3; }
+.burn .goal-line { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.burn .mk { fill: var(--panel); stroke: var(--bd-line2); stroke-width: 1.5; }
+.burn .mk-tick { stroke: var(--bd-line2); stroke-width: 1; }
+.burn text.mkn { fill: var(--text-2); font-size: 10.5px; font-weight: 700; }
+.burn-tip { position: absolute; z-index: 5; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 10px; border-radius: 9px; background: var(--bd-ink); color: var(--bd-on-ink); font-size: 12px; font-weight: 550; white-space: nowrap; pointer-events: none; box-shadow: var(--bd-shadow2); }
+.burn-tip small { display: block; font-weight: 450; opacity: 0.72; font-size: 11.5px; }
+.ep-nochart { display: grid; place-items: center; gap: 6px; flex: 1; min-height: 150px; margin-top: 12px; padding: 18px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--bd-line); color: var(--text-3); font-size: 12.5px; text-align: center; }
+
+/* the goals: one in focus, the others a click away */
+.ep-goals { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 4px 4px; }
+.bd .ep-chip { display: inline-flex; align-items: center; gap: 9px; height: 38px; max-width: 360px; padding: 0 14px 0 11px; border-radius: 12px; font-size: 13px; font-weight: 550; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--bd-line); transition: background 0.2s, box-shadow 0.2s, color 0.15s; }
+.bd .ep-chip:hover { box-shadow: inset 0 0 0 1px var(--bd-line2); color: var(--text); }
+.bd .ep-chip[aria-pressed='true'] { background: var(--panel); color: var(--text); font-weight: 620; box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line2); }
+.ep-chip .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-chip small { color: var(--text-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ep-chip svg { flex: none; }
+/* the goals put away: quiet, under the chips, each with a way back */
+.ep-arch { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin: 0 4px; padding: 8px; border-radius: 14px; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); }
+.ep-arch-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 6px 0 10px; font-size: 13px; color: var(--text-2); }
+.ep-arch-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.bd .ep-arch-row .bd-btn { flex: none; }
+.bd .ep-chip.new { box-shadow: none; outline: 1.5px dashed var(--bd-line2); outline-offset: -1.5px; color: var(--text-3); }
+.bd .ep-chip.new:hover { color: var(--text); outline-color: var(--text-3); }
+
+/* a goal measured by a number: where it started, where it is, where it has to get */
+.ep-track { position: relative; height: 10px; margin-top: 14px; border-radius: 6px; background: var(--bd-line); }
+.ep-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--text); }
+.ep-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12.5px; color: var(--text-2); }
+.ep-ends b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ep-src { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px 9px; align-items: start; margin-top: 16px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.ep-src b { color: var(--text); font-weight: 600; }
+.ep-src .ic { display: grid; place-items: center; width: 22px; height: 20px; }
+.ep-src .proof { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ep-bet { display: block; font-size: 13.5px; color: var(--text-2); }
+.ep-bet b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.bd .ep-edit-btn { margin-left: 6px; color: var(--accent); font-weight: 600; font-size: 12.5px; }
+.bd .ep-edit-btn:hover { text-decoration: underline; }
+
+/* recording a reading by hand */
+.ep-read { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); }
+.ep-read .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.ep-read label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-3); min-width: 0; }
+.ep-read input, .ep-read textarea { box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 10px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); font: inherit; font-size: 13.5px; font-weight: 450; color: var(--text); outline: none; }
+.ep-read input:focus, .ep-read textarea:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+.ep-read input[type='number'] { width: 120px; }
+.ep-read textarea { min-height: 54px; resize: vertical; line-height: 1.45; }
+
+/* the small menu of a goal */
+.ep-card.has-menu h2 { padding-right: 34px; }
+.ep-menu-wrap { position: absolute; top: 10px; right: 10px; }
+.bd .ep-menu-btn { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--text-3); font-size: 18px; line-height: 1; letter-spacing: 1px; }
+.bd .ep-menu-btn:hover, .bd .ep-menu-btn[aria-expanded='true'] { background: var(--hover); color: var(--text); }
+.ep-menu { position: absolute; z-index: 20; top: 34px; right: 0; width: 250px; padding: 6px; border-radius: 14px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: ng-in-lite 0.18s var(--bd-spring); }
+@keyframes ng-in-lite { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.bd .ep-menu button { display: block; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--text); }
+.bd .ep-menu button:hover { background: var(--hover); }
+.bd .ep-menu button.danger { color: var(--danger); }
+.ep-menu .ask { padding: 8px 10px 4px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.ep-menu .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 6px 4px 2px; }
+
+/* empty and loading, with the next step in them */
+.ep-empty { grid-column: 1 / -1; margin: 0 4px; padding: 44px 24px; border-radius: 18px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); text-align: center; display: grid; justify-items: center; gap: 10px; }
+.ep-empty .mark { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.ep-empty h2 { margin: 4px 0 0; font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
+.ep-empty p { margin: 0; max-width: 460px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.ep-empty .bd-btn { margin-top: 8px; }
+.ep-empty.slim { padding: 22px 18px; gap: 6px; border-radius: 15px; }
+.ep-empty.slim p { font-size: 13.5px; }
+.ep-empty.slim .bd-btn { margin-top: 6px; }
+.ep-skel { grid-column: span 2; margin: 0 4px; height: 210px; border-radius: 15px; background: linear-gradient(100deg, var(--bd-line) 30%, var(--bd-bg2) 50%, var(--bd-line) 70%) 0 0 / 220% 100%; animation: ep-shimmer 1.4s linear infinite; }
+@keyframes ep-shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .ep-skel { animation: none; } }
+
+/* the epics, in order: each row borrows the grid's tracks */
+.ep-h { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 16px 18px 2px; }
+.ep-h h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.ep-h small { color: var(--text-3); font-size: 12.5px; }
+.bd .ep-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; margin: 0 4px; border-radius: 15px; background: var(--panel); box-shadow: var(--bd-shadow1), inset 0 0 0 1px var(--bd-line); text-align: left; transition: box-shadow 0.2s, transform 0.2s var(--ease-out); }
+.bd .ep-row:hover { box-shadow: var(--bd-shadow2), inset 0 0 0 1px var(--bd-line2); transform: translateY(-1px); }
+.ep-row .c1 { grid-column: span 2; display: flex; align-items: center; gap: 14px; padding: 15px 14px; min-width: 0; }
+.ep-row .c2 { padding: 15px 14px 15px 18px; min-width: 0; }
+.ep-row .c3 { display: flex; align-items: center; gap: 10px; padding: 15px 14px 15px 18px; min-width: 0; color: var(--text-3); }
+.ep-row .ix { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--bd-bg2); color: var(--text-2); font-weight: 700; font-size: 13px; }
+.ep-row .tx { min-width: 0; }
+.ep-row .t { display: block; font-size: 15px; font-weight: 620; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.ep-row .w { display: block; margin-top: 3px; color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ep-row .c2 small { display: block; margin-top: 8px; color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ep-row .c2 .ep-bet + small { margin-top: 4px; }
+.ep-row.done .t { color: var(--text-2); }
+.ep-pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ep-pill.you { background: var(--warn-soft); color: var(--bd-warn-ink); }
+.ep-pill.you::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.ep-pill.none { background: var(--bd-bg2); color: var(--text-2); font-weight: 500; }
+.ep-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.ep-chev { width: 26px; text-align: right; font-size: 15px; }
+
+/* cards: what's new on them */
+.ep-lock { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: var(--text-3); font-size: 12px; line-height: 1.35; }
+.ep-lock svg { flex: none; }
+.ep-rv { display: flex; align-items: center; gap: 7px; margin-top: 10px; padding: 6px 9px; border-radius: 10px; background: var(--bd-bg2); font-size: 12.5px; color: var(--text-2); }
+.ep-rv.warm { background: var(--warn-soft); color: var(--bd-warn-ink); }
+.ep-acc { color: var(--ok); font-weight: 600; }
+.bd-card.done.acc .bd-res, .bd-card.done.acc .bd-made { padding-left: 31px; }
+.bd-card.done.acc .bd-made { margin-top: 4px; }
+.ep-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin-top: 8px; padding: 2px 9px; border-radius: 20px; background: var(--bd-bg2); color: var(--text-3); font-size: 11.5px; font-weight: 550; line-height: 1.5; }
+.ep-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd .ep-tag:hover { color: var(--text); background: var(--hover); }
+.bd-card.done .ep-tag { margin-left: 31px; }
+
+/* a new goal: one sentence, then how we'll know */
+.rv-shade { position: fixed; inset: 0; z-index: 40; background: rgba(30, 20, 10, 0.18); animation: rv-fade 0.25s; }
+@keyframes rv-fade { from { opacity: 0; } }
+.ng { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(600px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; border-radius: 22px; background: var(--panel); box-shadow: var(--bd-lift), inset 0 0 0 1px var(--bd-line); animation: ng-in 0.32s var(--bd-spring); }
+@keyframes ng-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(0.98); } }
+.ng-body { padding: 24px 24px 8px; }
+.ng h3 { margin: 0; font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
+.ng label, .ng .lbl { display: block; margin: 20px 0 8px; font-size: 13.5px; font-weight: 620; }
+.ng label small, .ng .lbl small { display: block; margin-top: 3px; font-weight: 450; font-size: 12.5px; color: var(--text-3); }
+.ng input[type='text'], .ng input[type='number'], .ng input[type='time'], .ng select, .ng textarea { display: block; width: 100%; box-sizing: border-box; height: 44px; padding: 0 13px; border: 0; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--bd-line2); font: inherit; font-size: 15px; font-weight: 550; color: var(--text); outline: none; }
+.ng textarea { height: auto; min-height: 84px; padding: 11px 13px; font-size: 14px; font-weight: 450; line-height: 1.5; resize: vertical; }
+.ng input:focus, .ng select:focus, .ng textarea:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+.ng input[aria-invalid='true'] { box-shadow: inset 0 0 0 1.5px var(--danger); }
+.ng-err { margin: 6px 2px 0; color: var(--danger); font-size: 12.5px; line-height: 1.35; }
+.ng-opts { display: flex; flex-direction: column; gap: 8px; }
+.bd .ng-opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; padding: 12px 14px; border-radius: 14px; text-align: left; box-shadow: inset 0 0 0 1px var(--bd-line); transition: box-shadow 0.15s, background 0.15s; }
+.bd .ng-opt:hover { box-shadow: inset 0 0 0 1px var(--bd-line2); }
+.bd .ng-opt[aria-checked='true'] { background: color-mix(in srgb, var(--accent) 5%, var(--panel)); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ng-opt .rd { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--bd-line2); }
+.ng-opt[aria-checked='true'] .rd { box-shadow: inset 0 0 0 5.5px var(--accent); }
+.ng-opt b { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.ng-opt small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-3); line-height: 1.4; }
+.ng-sub { margin: 4px 0 0 32px; padding: 2px 0 6px; }
+.ng-sub label { margin: 14px 0 6px; font-size: 13px; }
+.ng-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ng-guard { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bd .ng-tag { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 20px; font-size: 12.5px; font-weight: 500; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--bd-line2); }
+.bd .ng-tag[aria-pressed='true'] { background: var(--ok-soft); color: var(--ok); box-shadow: none; font-weight: 600; }
+.ng-when { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ng-when input[type='time'] { width: auto; height: 30px; padding: 0 10px; font-size: 13px; border-radius: 20px; }
+.ng-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 18px; margin-top: 16px; box-shadow: 0 -1px 0 var(--bd-line); }
+
+/* the epic's form (side panel) */
+.ep-err { margin: -2px 2px 0; color: var(--danger); font-size: 12.5px; font-weight: 450; }
+.bd-form .ep-hint { font-weight: 450; color: var(--text-3); font-size: 12px; }
+.bd .bd-pick.txt button { padding: 6px 12px; }
+.bd .bd-pick.txt button:disabled { opacity: 0.45; cursor: default; }
+.bd-form .ep-bet-row { display: flex; align-items: center; gap: 8px; }
+.bd-form .ep-bet-row input { width: 110px; }
+.bd-form .ep-bet-row span { font-weight: 450; color: var(--text-2); font-size: 13px; }
+.ep-confirm { padding: 12px 14px; border-radius: 14px; background: var(--danger-soft); font-size: 13.5px; line-height: 1.45; }
+.ep-confirm .acts { display: flex; gap: 8px; margin-top: 10px; }
+
+/* the open delivery: something to look at and decide */
+.bd-side.rv { width: min(560px, calc(100% - 20px)); }
+.rv-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 10px; border-radius: 20px; background: var(--bd-bg2); color: var(--text-2); font-size: 12px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-view { position: relative; margin-top: 16px; border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--bd-line2); overflow: hidden; }
+.rv-view-top { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 9px; box-shadow: 0 1px 0 var(--bd-line); background: var(--panel); flex-wrap: wrap; }
+.rv-view-top small { margin-left: auto; color: var(--text-3); font-size: 12px; }
+.rv-body { height: 340px; overflow: auto; }
+.rv-body iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.rv-body img, .rv-body video { display: block; max-width: 100%; margin: 0 auto; }
+.rv-body .side-panel__doc, .rv-body .side-panel__text { padding: 14px 16px; margin: 0; }
+.rv-gone { padding: 28px 18px; text-align: center; color: var(--text-3); font-size: 13px; }
+.rv-text { padding: 14px 16px; border-radius: 14px; background: var(--bd-bg2); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.rv-text > :first-child { margin-top: 0; }
+.rv-text > :last-child { margin-bottom: 0; }
+.rv-sec { margin: 20px 0 8px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); }
+.rv-note { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 11px; padding: 13px 14px; border-radius: 14px; background: var(--bd-bg2); font-size: 13.5px; line-height: 1.45; }
+.rv-note b { font-weight: 650; }
+.rv-note span.tx { white-space: pre-line; overflow-wrap: anywhere; }
+.rv-next { font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
+.rv-next b { color: var(--text); font-weight: 600; }
+.rv-fix textarea { display: block; width: 100%; box-sizing: border-box; min-height: 84px; padding: 11px 12px; border: 0; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); font: inherit; font-size: 13.5px; color: var(--text); outline: none; resize: vertical; }
+.rv-fix .ng-err { margin-top: 6px; }
+.rv-foot-note { margin-right: auto; font-size: 12px; color: var(--text-3); }

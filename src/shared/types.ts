@@ -4,6 +4,7 @@ import type { AvatarDefinition } from 'open-bot-avatar'
 import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
+import type { Delivery } from './goals'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
@@ -315,7 +316,7 @@ export interface DelegationRef {
 // - done by its owner: no agent runs. `state` says where it stands, moved by hand.
 // - repeated until it's done: a routine works on it (`routineId`, the routine's `taskId`). It stays in
 //   "Fazendo" between runs, and the routine goes away when the task is done or deleted.
-export type TaskState = 'todo' | 'doing' | 'done'
+export type TaskState = 'todo' | 'doing' | 'review' | 'done' // review: handed in, waiting to be accepted (src/shared/goals.ts)
 export interface Task {
   id: string
   owner: string // the person whose list it is
@@ -333,8 +334,28 @@ export interface Task {
   fromRoutine?: string // the name of the routine whose run suggested or created it
   routineId?: string // the routine that works on it until it's done
   createdBy?: string // the agent that put it straight on the list (criar_tarefa)
+  // Epic work (src/shared/goals.ts): such a task stays on the board when started, so its dates draw the burndown.
+  epicId?: string
+  workMessageId?: string // the message that opened the work: the agent's card is `m:<id>`
+  startedAt?: number
+  blockedBy?: string // the task that has to be accepted first
+  reviewerAgentId?: string // the agent that looks at the delivery before the person
+  personOk?: boolean // the person has to say ok too
+  reviewStage?: 'agent' | 'person' // who the delivery waits on
+  delivery?: Delivery
+  reviewRound?: number // refusals so far
+  reviewNote?: string // why it was sent back
+  acceptedAt?: number
+  acceptedBy?: string
 }
-export type TaskInput = Pick<Task, 'title'> & Partial<Pick<Task, 'id' | 'notes' | 'agentId' | 'conversationId' | 'dueAt' | 'position' | 'state'>>
+// null clears a link or a request.
+export type TaskInput = Pick<Task, 'title'> &
+  Partial<Pick<Task, 'id' | 'notes' | 'agentId' | 'conversationId' | 'dueAt' | 'position' | 'state'>> & {
+    epicId?: string | null
+    blockedBy?: string | null
+    reviewerAgentId?: string | null
+    personOk?: boolean | null
+  }
 export const MAX_TASK_RESULT = 600
 export const MAX_AGENT_SUGGESTIONS = 5 // how many suggestions of one agent may wait on one person
 export const MAX_AGENT_TASKS = 20 // how many open tasks one agent may have put on one person's list

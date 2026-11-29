@@ -93,6 +93,8 @@ import { nodeOf } from '../shared/node-link'
 import { findLocalSkills } from './local-skills'
 import { Routines } from './routines'
 import { cleanSchedule, cleanTaskText, cleanTaskTitle, DONE_KEEP_MS, taskBody, taskState, topPosition } from './task-tools'
+import { addReading, beginEpicWork, carriedWork, focusGoal, isBlocked, listGoals, removeEpic, removeGoal, saveEpic, saveGoal, taskLinks } from './goals'
+import { afterAccept, askDelivery, decideDelivery, deliverTask, type DeliveryDeps } from './delivery'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
 import { guideIndex, readGuide } from './guide'
@@ -2069,6 +2071,14 @@ function taskTarget(ctx: Ctx, t: Task, agentId: string): { agent: Agent; convers
   const inChannel = channel?.kind === 'channel' && channel.members.includes(agent.id)
   return { agent, conversationId: inChannel ? channel.id : dmFor(ctx, agent.id), ...(inChannel ? { channel } : {}) }
 }
+// What the goals and the deliveries need from the app (src/core/goals.ts, src/core/delivery.ts).
+const deliveryDeps: DeliveryDeps = {
+  db,
+  emit,
+  routines,
+  dataDir,
+  send: (conversationId, text, threadId, by, id) => bg(runner.send(conversationId, text, [], threadId, by, id ? { id } : {}), 'delivery')
+}
 const taskGone = (): UserError => new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
 
 function reachMessage(ctx: Ctx, messageId: string): void {
@@ -2790,8 +2800,13 @@ const api: Handlers = {
     // What marks a task as someone's suggestion or a routine's is never set from here: it comes from the stored one.
     const finishing = state.state === 'done' && prev?.state !== 'done'
     const routineId = finishing ? undefined : prev?.routineId
-    const saved: Task = { id: prev?.id ?? randomUUID(), owner: ctx.person.id, title, position, createdAt: prev?.createdAt ?? now, ...(notes ? { notes } : {}), ...(agentId ? { agentId } : {}), ...(conversationId ? { conversationId } : {}), ...(dueAt ? { dueAt } : {}), ...state, ...(prev?.suggestedBy ? { suggestedBy: prev.suggestedBy } : {}), ...(prev?.fromRoutine ? { fromRoutine: prev.fromRoutine } : {}), ...(prev?.createdBy ? { createdBy: prev.createdBy } : {}), ...(routineId ? { routineId } : {}) }
+    const links = taskLinks(db, ctx.person.id, prev, task)
+    if (links.reviewerAgentId && links.reviewerAgentId !== prev?.reviewerAgentId) assertAgentVisible(db, ctx.person, links.reviewerAgentId)
+    // A person marking epic work done by hand accepts it.
+    const acceptedByHand = finishing && !!links.epicId
+    const saved: Task = { id: prev?.id ?? randomUUID(), owner: ctx.person.id, title, position, createdAt: prev?.createdAt ?? now, ...(notes ? { notes } : {}), ...(agentId ? { agentId } : {}), ...(conversationId ? { conversationId } : {}), ...(dueAt ? { dueAt } : {}), ...state, ...(prev?.suggestedBy ? { suggestedBy: prev.suggestedBy } : {}), ...(prev?.fromRoutine ? { fromRoutine: prev.fromRoutine } : {}), ...(prev?.createdBy ? { createdBy: prev.createdBy } : {}), ...(routineId ? { routineId } : {}), ...links, ...carriedWork(prev, state.state), ...(acceptedByHand ? { acceptedAt: now, acceptedBy: ctx.person.id } : {}) }
     db.saveTask(saved)
+    if (acceptedByHand) afterAccept(deliveryDeps, saved, ctx.person.id)
     if (finishing) {
       if (prev?.routineId) routines.remove(prev.routineId) // after the save above, which no longer points at it
       db.pruneDoneTasks(ctx.person.id, now - DONE_KEEP_MS)
@@ -2812,6 +2827,8 @@ const api: Handlers = {
     if (t?.owner !== ctx.person.id) return
     db.removeTask(id)
     if (t.routineId) routines.remove(t.routineId) // its routine goes with it
+    // Tasks that waited on this one are no longer blocked by it.
+    for (const other of db.tasks(ctx.person.id)) if (other.blockedBy === id) db.saveTask({ ...other, blockedBy: undefined })
     emit({ type: 'tasks', for: ctx.person.id })
   },
   // Posted as the person's own message: in the agent's DM, or in the channel set, addressed to it.
@@ -2824,9 +2841,11 @@ const api: Handlers = {
     const { agent, conversationId, channel } = taskTarget(ctx, t, t.agentId)
     const body = taskBody(t)
     const text = conversationId === channel?.id ? `@${agent.handle} ${body}` : body
-    db.removeTask(id)
+    // An epic's task stays on the board, in "doing", tied to the message that opens the work; any other is taken off the list.
+    const workId = t.epicId ? beginEpicWork(db, t) : undefined
+    if (!workId) db.removeTask(id)
     emit({ type: 'tasks', for: ctx.person.id })
-    bg(runner.send(conversationId, text, [], undefined, ctx.person.id), 'startTask')
+    bg(runner.send(conversationId, text, [], undefined, ctx.person.id, workId ? { id: workId } : {}), 'startTask')
     return { conversationId }
   },
   // A suggestion an agent left goes on the person's list, at its top.
@@ -2853,6 +2872,9 @@ const api: Handlers = {
       emit({ type: 'tasks', for: ctx.person.id })
       return db.task(id) ?? saved
     }
+    // A task waiting on another, under review or already done has nothing to repeat.
+    if (isBlocked(db, t)) throw new UserError(L('Essa tarefa espera outra ser aceita. Repita depois que ela estiver liberada.', 'This task is waiting for another one to be accepted. Repeat it once it is free.'))
+    if (t.state === 'review' || t.state === 'done') throw new UserError(L('Essa tarefa já foi entregue. Não dá pra repetir agora.', 'This task has already been handed in. It cannot be repeated now.'))
     const clean = cleanSchedule(schedule)
     if (!t.agentId) throw new UserError(L('Escolha quem faz antes de repetir.', 'Pick who does it before repeating.'))
     const { agent, conversationId } = taskTarget(ctx, t, t.agentId)
@@ -2870,6 +2892,24 @@ const api: Handlers = {
     emit({ type: 'tasks', for: ctx.person.id })
     return db.task(id) ?? saved
   },
+
+  // ---------- goals, epics and deliveries (Quadro) ----------
+  goals: (_p, ctx) => listGoals(db, ctx.person.id),
+  saveGoal: (input, ctx) => {
+    if (input.measure?.agentId) assertAgentVisible(db, ctx.person, input.measure.agentId)
+    return saveGoal(deliveryDeps, input, ctx.person.id)
+  },
+  removeGoal: ({ id }, ctx) => removeGoal(deliveryDeps, id, ctx.person.id),
+  focusGoal: ({ id }, ctx) => focusGoal(deliveryDeps, id, ctx.person.id),
+  saveEpic: (input, ctx) => {
+    if (input.agentId) assertAgentVisible(db, ctx.person, input.agentId)
+    return saveEpic(deliveryDeps, input, ctx.person.id)
+  },
+  removeEpic: ({ id }, ctx) => removeEpic(deliveryDeps, id, ctx.person.id),
+  addReading: (p, ctx) => addReading(deliveryDeps, p, ctx.person.id, ctx.person.id),
+  decideDelivery: (p, ctx) => decideDelivery(deliveryDeps, p, ctx.person.id),
+  deliverTask: ({ taskId }, ctx) => deliverTask(deliveryDeps, taskId, ctx.person.id),
+  askDelivery: ({ taskId }, ctx) => askDelivery(deliveryDeps, taskId, ctx.person.id),
 
   saveSkill: ({ skill }, ctx) => {
     const saved = skills.save(skill)

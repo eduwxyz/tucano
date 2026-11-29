@@ -9,6 +9,7 @@ import '@fontsource-variable/nunito/wght.css' // the first run's headings
 import './styles.css'
 import './docs.css'
 import './leve.css'
+import './epics.css'
 import './leve-team.css'
 import './leve-team-home.css'
 import './leve-team-org.css'

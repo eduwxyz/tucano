@@ -6,17 +6,25 @@
 // The agents' cards are read off the conversations (../board.ts); only the person's tasks are kept for the board.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { L, locale } from '../../../shared/lang'
-import { LIGAR_CONTA, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
+import { LIGAR_CONTA, MAX_TASK_TITLE, type Approval, type Inbox, type Task, type TaskInput } from '../../../shared/types'
+import type { Epic } from '../../../shared/goals'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
 import { boardCards, costOf, dayStart, liveStep, stepsOf, storyOf, taskKind, tasksOf, withoutRoutines, type BoardCard, type TaskKind, type BoardTask, type CrewMember } from '../board'
 import { call } from '../rpc'
-import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, type Agent, type Conversation } from '../store'
+import { answerDecision, cancelQuestion, continueRun, isTeam, loadGoals, loadTasks, navigate, openThread, personName, retryRun, sendMessage, stopRun, submitDecisions, toast, useStore, type Agent, type Conversation } from '../store'
 import { ApprovalCard, QuestionCard, ReplyText } from './Conversation'
 import { Check, DoneTaskCard, Face, OwnCard, StandingCard, Suggestions, TaskPanel } from './BoardTasks'
 import { ArtifactCard } from './Panel'
 import { ago, AgentAvatar, MeAvatar, tokens as tokenWords } from './ui'
 import { DocBoardLine } from './docs/DocBoardLine'
+import { BoardSeg } from './epics/BoardSeg'
+import { DeliveryPanel } from './epics/DeliveryPanel'
+import { AcceptedCard, EpicExtras, EpicTag, ReviewCard, UnfinishedCard, WorkExtras } from './epics/EpicCards'
+import { EpicHeader } from './epics/EpicHeader'
+import { EpicPanel } from './epics/EpicPanel'
+import { EpicsPage } from './epics/EpicsPage'
+import { blockerOf, doneTime, epicBoard, justStarted, notesOf } from './epics/epics'
 
 type Col = 'todo' | 'doing' | 'you' | 'done'
 type Group = 'none' | 'agent' | 'sector'
@@ -82,7 +90,23 @@ const useInbox = (): { approvals: Map<string, Approval>; questions: Map<string, 
   return useMemo(() => ({ approvals: new Map([...all, ...inbox.approvals].map((a) => [a.id, a])), questions: new Map(inbox.questions.map((q) => [q.id, q])) }), [inbox, all])
 }
 
+// The board: its tasks, or (the Épicos tab) the goals and epics, or one epic's page, which is the same
+// columns narrowed to that epic with its briefing and progress above them (components/epics).
 export function BoardPage(): ReactNode {
+  const view = useStore((s) => s.view)
+  const goals = useStore((s) => s.goals)
+  const tab = view?.kind === 'board' ? view.tab : undefined
+  const epicId = view?.kind === 'board' ? view.epic : undefined
+  const epic = epicId ? goals?.epics.find((e) => e.id === epicId) : undefined
+  // An address to an epic that is gone (deleted elsewhere): back to the list, once the goals have loaded.
+  useEffect(() => {
+    if (epicId && goals && !epic) navigate({ kind: 'board', tab: 'epics' })
+  }, [epicId, goals, epic])
+  if (tab !== 'epics') return <TasksBoard />
+  return epic ? <TasksBoard key={epic.id} epic={epic} /> : <EpicsPage />
+}
+
+function TasksBoard({ epic }: { epic?: Epic }): ReactNode {
   const agentsAll = useStore((s) => s.agents)
   const messages = useStore((s) => s.messages)
   const delegations = useStore((s) => s.delegations)
@@ -93,11 +117,15 @@ export function BoardPage(): ReactNode {
   const former = useStore((s) => s.former)
   const conversations = useStore((s) => s.conversations)
   const routines = useStore((s) => s.routines)
-  const tasks = useStore((s) => s.tasks) ?? NO_TASKS
+  const allTasks = useStore((s) => s.tasks) ?? NO_TASKS
+  const goalsState = useStore((s) => s.goals)
+  // An epic's page works on that epic's tasks only.
+  const tasks = useMemo(() => (epic ? allTasks.filter((t) => t.epicId === epic.id) : allTasks), [allTasks, epic])
   const inbox = useInbox()
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000))
   useEffect(() => {
     void loadTasks()
+    void loadGoals()
     const t = setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 30_000)
     return () => clearInterval(t)
   }, [])
@@ -110,12 +138,20 @@ export function BoardPage(): ReactNode {
     [you, agentsAll, messages, delegations, inboxRaw, people, me, former, minute]
   )
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+  // Epic work: the agent's card stands for its task while it is up; any other time the task stands for the card.
+  const eb = useMemo(() => epicBoard(allTasks, byId), [allTasks, byId])
+  const epicsById = useMemo(() => new Map((goalsState?.epics ?? []).map((e) => [e.id, e])), [goalsState])
+  const workTask = useMemo(() => new Map<string, Task>(allTasks.flatMap((t): [string, Task][] => (t.workMessageId && t.epicId ? [[`m:${t.workMessageId}`, t]] : []))), [allTasks])
+  // The work messages this window has: without one, a missing card proves nothing about the task.
+  const messageIds = useMemo(() => new Set(Object.values(messages).flatMap((l) => l.map((m) => m.id))), [messages])
+  const ownCards = useMemo(() => (epic ? new Set(tasks.flatMap((t) => (t.workMessageId ? [`m:${t.workMessageId}`] : []))) : undefined), [epic, tasks])
   // One task, one card: a request split among agents shows once, in every view.
   const routineById = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines])
   // The routines that work on a task of mine: the only ones whose runs the board follows.
-  const linked = useMemo(() => new Set(tasks.flatMap((t) => (t.routineId && !t.suggestedBy ? [t.routineId] : []))), [tasks])
-  const { shown: tasksAll, runs } = useMemo(() => withoutRoutines(tasksOf(cards), linked), [cards, linked])
-  const cardsShown = useMemo(() => withoutRoutines(cards, linked).shown, [cards, linked])
+  const linked = useMemo(() => new Set(allTasks.flatMap((t) => (t.routineId && !t.suggestedBy ? [t.routineId] : []))), [allTasks])
+  const { shown: tasksSeen, runs } = useMemo(() => withoutRoutines(tasksOf(cards), linked), [cards, linked])
+  const tasksAll = useMemo(() => tasksSeen.filter((c) => !eb.hidden.has(c.id) && (!ownCards || ownCards.has(c.id))), [tasksSeen, eb, ownCards])
+  const cardsShown = useMemo(() => withoutRoutines(cards, linked).shown.filter((c) => !ownCards || ownCards.has(c.id)), [cards, linked, ownCards])
   const taskById = useMemo(() => new Map(tasksAll.map((t) => [t.id, t])), [tasksAll])
   const ctx: Ctx = { agents, convs, cards: byId, tasks: taskById, inbox }
 
@@ -132,6 +168,11 @@ export function BoardPage(): ReactNode {
   const [preview, setPreview] = useState<string[] | null>(null) // the to-dos' order while one is dragged
   const [moved, setMoved] = useState<Record<string, number>>({}) // a to-do's new place, until the list comes back
   const [over, setOver] = useState<string | null>(null) // the column or agent a dragged to-do is over
+  const [editEpic, setEditEpic] = useState(false) // the epic's own panel, on its page
+  // The task whose delivery panel is open. It stays up until closed, even when the task moves on under it
+  // (approved, or sent back), so the task panel can't flash in while the call is still coming back.
+  const [delivery, setDelivery] = useState<string | null>(null)
+  const epicGoal = epic ? goalsState?.goals.find((g) => g.id === epic.goalId) : undefined
   const root = useRef<HTMLDivElement>(null)
   const colsRef = useRef<HTMLDivElement>(null)
   const addRef = useRef<HTMLInputElement>(null)
@@ -167,9 +208,17 @@ export function BoardPage(): ReactNode {
   const shownCards = tasksAll.filter((c) => c.column !== 'stuck' && visible(c))
   // My tasks by what they are; done ones show for today only.
   const shownTasks = sortedTasks.filter((t) => matches(`${t.title} ${t.notes ?? ''}`, t.suggestedBy ?? t.agentId))
-  const taskOf = (kind: TaskKind): Task[] => shownTasks.filter((t) => taskKind(t) === kind && (kind !== 'done' || (t.doneAt ?? 0) >= dayStart(now)))
-  const taskCol: Record<Col, Task[]> = { todo: taskOf('todo'), doing: [...taskOf('own'), ...taskOf('repeated')], you: [], done: taskOf('done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0)) }
-  const openTasks = [...taskCol.todo, ...taskCol.doing]
+  const taskOf = (kind: TaskKind): Task[] => shownTasks.filter((t) => taskKind(t) === kind && (kind !== 'done' || epic || doneTime(t) >= dayStart(now)))
+  // Epic work: handed in goes to Fazendo while an agent reviews it and to Precisa de você when it waits for my ok;
+  // a started task shows itself only when its agent's card isn't up.
+  const reviews = taskOf('review')
+  const taskCol: Record<Col, Task[]> = {
+    todo: taskOf('todo'),
+    doing: [...taskOf('own'), ...taskOf('repeated'), ...taskOf('working').filter((t) => !eb.live.has(t.id)), ...reviews.filter((t) => t.reviewStage !== 'person')],
+    you: reviews.filter((t) => t.reviewStage === 'person'),
+    done: taskOf('done').sort((a, b) => doneTime(b) - doneTime(a))
+  }
+  const openTasks = [...taskCol.todo, ...taskCol.doing, ...taskCol.you]
   const stuck = cardsShown.filter((c) => c.column === 'stuck' && matches(c.title, c.agentId))
 
   type Lane = { key: string; label?: ReactNode; has: (agentId: string | undefined) => boolean }
@@ -218,7 +267,7 @@ export function BoardPage(): ReactNode {
   })
 
   // ---------- to-dos ----------
-  const save = async (task: Partial<Task> & { title: string }): Promise<Task | undefined> => {
+  const save = async (task: TaskInput): Promise<Task | undefined> => {
     try {
       return await call('saveTask', { task })
     } catch (e) {
@@ -229,6 +278,8 @@ export function BoardPage(): ReactNode {
     }
   }
   const start = async (t: Task, anchor?: HTMLElement | null): Promise<void> => {
+    const waitsOn = blockerOf(t, allTasks)
+    if (waitsOn) return void toast(L(`Ainda não dá: espera “${waitsOn.title}” ser aceita.`, `Not yet: it waits for “${waitsOn.title}” to be accepted.`))
     if (!t.agentId) {
       const r = (anchor ?? root.current!.querySelector(`[data-card="t:${t.id}"]`))?.getBoundingClientRect()
       setPop({ x: r?.left ?? 200, y: r?.bottom ?? 200, kind: 'pick', task: t.id })
@@ -254,7 +305,7 @@ export function BoardPage(): ReactNode {
       .replace(/\s+/g, ' ')
       .trim()
     if (!title) return false
-    const t = await save({ title: title.charAt(0).toUpperCase() + title.slice(1), ...(agentId ? { agentId } : {}) })
+    const t = await save({ title: title.charAt(0).toUpperCase() + title.slice(1), ...(agentId ? { agentId } : {}), ...(epic ? { epicId: epic.id } : {}) })
     return !!t
   }
 
@@ -369,11 +420,28 @@ export function BoardPage(): ReactNode {
   const openCard = (id: string): void => {
     setFocus(id)
     setOpen(id)
+    // A delivery waiting on the person always opens its own panel, however it was reached.
+    const t = id.startsWith('t:') ? allTasks.find((x) => `t:${x.id}` === id) : undefined
+    if (t?.state === 'review' && t.reviewStage === 'person') setDelivery(t.id)
   }
+  // A delivery can be decided at any review stage, so the person can open it before the reviewing agent answers.
+  const openDelivery = (id: string): void => {
+    setDelivery(id)
+    openCard(`t:${id}`)
+  }
+  const closeDelivery = (): void => {
+    setDelivery(null)
+    setOpen(null)
+  }
+  useEffect(() => {
+    if (delivery && open !== `t:${delivery}`) setDelivery(null)
+  }, [delivery, open])
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         if (pop) return setPop(null)
+        // The delivery panel handles its own Esc: it may first ask about text that isn't saved.
+        if (deliveryTask) return
         if (open) return setOpen(null)
         return
       }
@@ -476,7 +544,7 @@ export function BoardPage(): ReactNode {
   }
 
   const renderCard = (c: BoardTask): ReactNode => (
-    <CardView key={c.id} c={c} ctx={ctx} focus={focus === c.id} fresh={fresh.has(c.id)} fam={!!hover?.has(c.id)} onOpen={() => (justDragged.current ? undefined : openCard(c.id))} onDecide={decide} onCancel={(id) => void cancelQuestion(id)} onAnswer={answerOne} />
+    <CardView key={c.id} c={c} ctx={ctx} extra={workTask.has(c.id) ? <WorkExtras t={workTask.get(c.id)!} epic={epicsById.get(workTask.get(c.id)!.epicId!)} showTag={!epic} /> : undefined} focus={focus === c.id} fresh={fresh.has(c.id)} fam={!!hover?.has(c.id)} onOpen={() => (justDragged.current ? undefined : openCard(c.id))} onDecide={decide} onCancel={(id) => void cancelQuestion(id)} onAnswer={answerOne} />
   )
   const renderTask = (t: Task): ReactNode => {
     const a = t.agentId ? agents.get(t.agentId) : undefined
@@ -484,6 +552,12 @@ export function BoardPage(): ReactNode {
     const routine = t.routineId ? routineById.get(t.routineId) : undefined
     const kind = taskKind(t)
     const card = { t, focus: focus === `t:${t.id}`, onOpen: () => !justDragged.current && openCard(`t:${t.id}`) }
+    const epicOf = t.epicId ? epicsById.get(t.epicId) : undefined
+    const tag = epicOf && !epic ? <EpicTag epic={epicOf} /> : undefined
+    if (kind === 'review') return <ReviewCard key={t.id} {...card} agents={agents} tag={tag} onDecide={() => openDelivery(t.id)} />
+    if (kind === 'working') return <UnfinishedCard key={t.id} {...card} agents={agents} tag={tag} starting={!byId.has(`m:${t.workMessageId}`) && justStarted(t, now, !!t.workMessageId && messageIds.has(t.workMessageId))} />
+    if (kind === 'done' && t.acceptedAt !== undefined) return <AcceptedCard key={t.id} {...card} agents={agents} you={you} tag={tag} />
+    const blocker = kind === 'todo' ? blockerOf(t, allTasks) : undefined
     if (kind === 'own') return <OwnCard key={t.id} {...card} onDown={(e) => onTaskDown(e, t)} save={save} />
     if (kind === 'repeated') return <StandingCard key={t.id} {...card} routine={routine} run={t.routineId ? runs.get(t.routineId) : undefined} agent={a} now={now} />
     if (kind === 'done') return <DoneTaskCard key={t.id} {...card} />
@@ -491,9 +565,10 @@ export function BoardPage(): ReactNode {
       <div key={t.id} data-card={`t:${t.id}`} tabIndex={0} className={`bd-card task ${focus === `t:${t.id}` ? 'focus' : ''}`} onPointerDown={(e) => onTaskDown(e, t)} onClick={() => !justDragged.current && openCard(`t:${t.id}`)} aria-label={t.title}>
         <div className="bd-c-top"><Face agent={a} /><span className="nm">{a?.name ?? L('Sem agente', 'No agent')}</span><span className="time">{ago(t.createdAt)}</span></div>
         <div className="bd-c-title">{t.title}</div>
+        <EpicExtras epic={epicOf} blocker={blocker} showTag={!epic} />
         {t.createdBy && <div className="bd-made">{L(`Criada por ${agents.get(t.createdBy)?.name ?? 'um agente'}`, `Created by ${agents.get(t.createdBy)?.name ?? 'an agent'}`)}{t.fromRoutine ? L(` · rotina “${t.fromRoutine}”`, ` · routine “${t.fromRoutine}”`) : ''}</div>}
         <div className="bd-c-foot">{t.dueAt ? <span>{L('até', 'by')} {new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}</span> : <span>{L('Você', 'You')}</span>}{conv?.kind === 'channel' && <Where conv={conv} />}</div>
-        <button className="bd-go" onClick={(e) => void start(t, e.currentTarget)}>{L('Começar', 'Start')} <kbd>S</kbd></button>
+        {!blocker && <button className="bd-go" onClick={(e) => (t.epicId && e.stopPropagation(), void start(t, e.currentTarget))}>{L('Começar', 'Start')} <kbd>S</kbd></button>}
       </div>
     )
   }
@@ -503,7 +578,7 @@ export function BoardPage(): ReactNode {
     const all = col === 'todo' ? [] : shownCards.filter((c) => c.column === col && lane.has(c.agentId))
     const ts = taskCol[col].filter((t) => lane.has(t.agentId))
     // Feito shows the latest few, done tasks first and then cards; the rest are a click away.
-    const capped = col === 'done' && !allDone && group === 'none'
+    const capped = col === 'done' && !allDone && group === 'none' && !epic
     const tasksShown = capped ? ts.slice(0, DONE_SHOWN) : ts
     const list = capped ? all.slice(0, Math.max(0, DONE_SHOWN - tasksShown.length)) : all
     // The count in the header is tasks and cards together, so the button says the same total.
@@ -511,7 +586,7 @@ export function BoardPage(): ReactNode {
     const shownCount = tasksShown.length + list.length
     const empty = !list.length && !ts.length
     return (
-      <div key={`${lane.key}:${col}`} className={`bd-col ${col === 'you' && list.length ? 'wait-col' : ''} ${over === col && first ? 'over' : ''}`} data-col={col}>
+      <div key={`${lane.key}:${col}`} className={`bd-col ${col === 'you' && (list.length || ts.length) ? 'wait-col' : ''} ${over === col && first ? 'over' : ''}`} data-col={col}>
         {col === 'todo' && first && <QuickAdd team={team} inputRef={addRef} onCreate={create} />}
         {tasksShown.map(renderTask)}
         {list.map(renderCard)}
@@ -519,7 +594,7 @@ export function BoardPage(): ReactNode {
         {col === 'done' && allDone && group === 'none' && total > DONE_SHOWN && <button className="bd-more-done" onClick={() => setAllDone(false)}>{L('Mostrar menos', 'Show fewer')}</button>}
         {empty && col !== 'todo' && group === 'none' && (
           <div className="bd-empty">
-            {col === 'you' ? <><Glyph col="done" />{L('Nada esperando por você', 'Nothing waiting for you')}</> : col === 'doing' ? (over === 'doing' ? L('Solte aqui pra começar', 'Drop here to start') : L('Ninguém trabalhando agora', 'Nobody working right now')) : L('Nada ainda hoje', 'Nothing yet today')}
+            {col === 'you' ? <><Glyph col="done" />{L('Nada esperando por você', 'Nothing waiting for you')}</> : col === 'doing' ? (over === 'doing' ? L('Solte aqui pra começar', 'Drop here to start') : L('Ninguém trabalhando agora', 'Nobody working right now')) : epic ? L('Nada aceito ainda', 'Nothing accepted yet') : L('Nada ainda hoje', 'Nothing yet today')}
           </div>
         )}
       </div>
@@ -528,21 +603,33 @@ export function BoardPage(): ReactNode {
 
   const openTask = open?.startsWith('t:') ? tasks.find((t) => `t:${t.id}` === open) : undefined
   // A task opens as a task; a part (from a task's story) opens as itself.
+  const deliveryTask = delivery ? allTasks.find((t) => t.id === delivery) : undefined
   const openC = open && !open.startsWith('t:') ? (taskById.get(open) ?? byId.get(open)) : undefined
   useEffect(() => {
     if (open && !openTask && !openC) setOpen(null)
   }, [open, openTask, openC])
 
   return (
-    <div className={`bd ${group === 'none' ? 'flat' : ''}`} ref={root}>
+    // One task's page scrolls as a whole; the flat board keeps its columns scrolling inside the window.
+    <div className={`bd ${group === 'none' && !epic ? 'flat' : ''}`} ref={root}>
       <div className="bd-top">
         <header className="bd-head">
           <div>
-            <h1>{L('Quadro', 'Board')}</h1>
-            <div className="bd-date">{new Date(now).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+            {epic ? (
+              <>
+                <button className="ep-back" onClick={() => navigate({ kind: 'board', tab: 'epics' })}>‹ {L('Épicos', 'Epics')}</button>
+                <h1 className="sm">{epic.title}</h1>
+              </>
+            ) : (
+              <>
+                <h1>{L('Quadro', 'Board')}</h1>
+                <div className="bd-date">{new Date(now).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+              </>
+            )}
           </div>
           <div className="bd-grow" />
           <div className="bd-tools">
+            <BoardSeg mode="tasks" />
             <div className="bd-seg" role="group" aria-label={L('Agrupar', 'Group')}>
               <button aria-pressed={group === 'none'} onClick={() => setGroup('none')}>{L('Tudo', 'All')}</button>
               <button aria-pressed={group === 'agent'} onClick={() => setGroup('agent')}>{L('Por agente', 'By agent')}</button>
@@ -560,7 +647,7 @@ export function BoardPage(): ReactNode {
             <button className="bd-btn ink" onClick={() => addRef.current?.focus()}>{L('Nova tarefa', 'New task')} <kbd>N</kbd></button>
           </div>
         </header>
-        {team.length > 0 && (
+        {!epic && team.length > 0 && (
           <div className="bd-now" role="group" aria-label={L('O time agora', 'The team now')}>
             <span className="bd-now-faces">
               {[...askingTeam, ...busyTeam].map((a) => (
@@ -577,7 +664,7 @@ export function BoardPage(): ReactNode {
             <button className="bd-now-toggle" aria-expanded={showTeam} onClick={() => setShowTeam(!showTeam)}>{showTeam ? L('Esconder o time', 'Hide the team') : L('Ver o time', 'See the team')} ›</button>
           </div>
         )}
-        {team.length > 0 && showTeam && <div className="bd-team">{mates}</div>}
+        {!epic && team.length > 0 && showTeam && <div className="bd-team">{mates}</div>}
         {stuck.length > 0 && (
           <div className="bd-stuck">
             {(allStuck ? stuck : stuck.slice(0, 2)).map((c) => {
@@ -601,15 +688,16 @@ export function BoardPage(): ReactNode {
             )}
           </div>
         )}
-        <Suggestions list={shownTasks.filter((t) => t.suggestedBy)} agents={agents} />
+        {!epic && <Suggestions list={shownTasks.filter((t) => t.suggestedBy)} agents={agents} />}
       </div>
       <div className="bd-wrap" onPointerDown={(e) => open && !(e.target as HTMLElement).closest('[data-card], button, input, a') && setOpen(null)}>
+        {epic && epicGoal && <EpicHeader epic={epic} goal={epicGoal} tasks={tasks} allTasks={allTasks} notes={goalsState ? notesOf(goalsState, epic.id) : []} agents={agents} now={now} onEdit={() => setEditEpic(true)} onDecide={(t) => openCard(`t:${t.id}`)} onAddTask={() => addRef.current?.focus()} />}
         <div className={`bd-cols ${hover ? 'hovering' : ''}`} ref={colsRef}>
           {COLS.map((col) => {
             const n = taskCol[col.id].length + shownCards.filter((c) => c.column === col.id).length
             return (
               <div key={`h:${col.id}`} className={`bd-ch ${col.id === 'you' && n ? 'wait' : ''}`}>
-                <Glyph col={col.id} /><h2>{col.name()}</h2><span className="n">{n}</span>{col.hint && <span className="hint">{col.hint()}</span>}
+                <Glyph col={col.id} /><h2>{col.name()}</h2><span className="n">{n}</span>{col.hint && !(epic && col.id === 'done') && <span className="hint">{col.hint()}</span>}
               </div>
             )
           })}
@@ -642,7 +730,9 @@ export function BoardPage(): ReactNode {
           void start(t)
         }
       }} />}
-      {openTask && <TaskPanel key={openTask.id} t={openTask} team={team} conversations={conversations} routine={openTask.routineId ? routineById.get(openTask.routineId) : undefined} run={openTask.routineId ? runs.get(openTask.routineId) : undefined} now={now} onClose={() => setOpen(null)} save={save} onStart={(t) => start(t)} onRemove={async (t) => {
+      {deliveryTask && <DeliveryPanel key={deliveryTask.id} t={deliveryTask} allTasks={allTasks} epic={deliveryTask.epicId ? epicsById.get(deliveryTask.epicId) : undefined} agents={agents} onClose={closeDelivery} />}
+      {epic && epicGoal && editEpic && <EpicPanel epic={epic} goal={epicGoal} team={team} onClose={() => setEditEpic(false)} onSaved={() => setEditEpic(false)} onRemoved={() => (setEditEpic(false), navigate({ kind: 'board', tab: 'epics' }))} />}
+      {openTask && !deliveryTask && <TaskPanel key={openTask.id} t={openTask} team={team} conversations={conversations} routine={openTask.routineId ? routineById.get(openTask.routineId) : undefined} run={openTask.routineId ? runs.get(openTask.routineId) : undefined} now={now} onClose={() => setOpen(null)} save={save} onStart={(t) => start(t)} onRemove={async (t) => {
         setOpen(null)
         await call('removeTask', { id: t.id }).catch(() => toast(L('Não consegui apagar a tarefa.', "Couldn't delete the task.")))
       }} />}
@@ -812,7 +902,7 @@ function Crew({ c, ctx, live }: { c: BoardTask; ctx: Ctx; live?: boolean }): Rea
   )
 }
 
-function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c: BoardTask; ctx: Ctx; focus: boolean; fresh: boolean; fam: boolean; onOpen: () => void; onDecide: (id: string, d: 'approved' | 'refused') => void; onCancel: (messageId: string) => void; onAnswer?: (messageId: string, i: number) => void }): ReactNode {
+function CardView({ c, ctx, extra, focus, fresh, fam, onOpen, onDecide, onCancel }: { c: BoardTask; ctx: Ctx; extra?: ReactNode; focus: boolean; fresh: boolean; fam: boolean; onOpen: () => void; onDecide: (id: string, d: 'approved' | 'refused') => void; onCancel: (messageId: string) => void; onAnswer?: (messageId: string, i: number) => void }): ReactNode {
   const a = ctx.agents.get(c.agentId)
   const conv = ctx.convs.get(c.conversationId)
   const live = c.column === 'doing' && c.crew.some((m) => m.state === 'working')
@@ -842,6 +932,7 @@ function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c
       <>
         <div className="bd-c-top"><Face agent={asker} /><span className="nm">{asker?.name ?? L('Agente', 'Agent')}</span><span className="st">{approval ? L('quer aprovação', 'wants approval') : L('perguntou', 'asked')}</span></div>
         <div className="bd-c-title">{c.title}</div>
+        {extra}
         <div className="bd-ask"><b>{asker?.name}:</b> {text}</div>
         <div className="bd-acts" onClick={stop}>
           {approval?.tool === LIGAR_CONTA ? (
@@ -879,6 +970,7 @@ function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c
           <span className="time">{live && <Typing />}<Since at={since.length ? Math.min(...since) : c.at} /></span>
         </div>
         <div className="bd-c-title">{c.title}</div>
+        {extra}
         {waitLine && <div className="bd-c-wait"><Hourglass /><span>{waitLine}</span></div>}
         {(parts > 0 || conv?.kind === 'channel') && (
           <div className="bd-c-foot">
