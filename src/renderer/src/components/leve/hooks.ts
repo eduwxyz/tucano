@@ -65,7 +65,7 @@ export function useDone(days: number): { done: Done[]; loading: boolean } {
       for (let page = 0; page < 12; page++) {
         const got = await loadExecutions({ days, ...before }).catch(() => null)
         if (!got) break
-        for (const r of got.rows) if (r.status === 'done' || r.status === 'failed') rows.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed' })
+        for (const r of got.rows) if ((r.status === 'done' && !r.noWork) || r.status === 'failed') rows.push({ id: r.id, agentId: r.agentId, conversationId: r.conversationId, at: r.at, text: firstLine(r.preview), failed: r.status === 'failed', ...(r.routine ? { routine: true } : {}) })
         if (!got.next) break
         before = { beforeAt: got.next.at, beforeId: got.next.id }
       }

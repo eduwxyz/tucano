@@ -1013,7 +1013,7 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
 // other: switching lands on Leve's Início, or on Completo's first channel.
-export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide']
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'rotina']
 export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
 export function completoStart(s: Pick<State, 'conversations'>): View {
   const first = s.conversations.find((c) => c.kind === 'channel') ?? s.conversations[0]

@@ -26,6 +26,7 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const notes = useStore((s) => s.memories.filter((m) => m.scope === id && m.state === 'active'))
   const settingsLevel = useStore((s) => s.settings.autonomy)
   const guard = useStore((s) => s.settings.outsideGuard ?? true)
+  const globalRules = useStore((s) => s.settings.actionRules)
   const admin = useStore(amAdmin)
   const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
   const { done } = useDone(31)
@@ -39,7 +40,9 @@ export function Colleague({ id }: { id: string }): ReactNode {
       </div>
     )
   const level = autonomyChosen(agent.autonomy, settingsLevel)
-  const { asks, alone } = rulesOf(level, guard)
+  // The rules for a kind of action over the level: the colleague's own, else the Tucano's (when it follows its level).
+  const kindRules = { ...(agent.autonomy ? {} : globalRules), ...agent.actionRules }
+  const { asks, alone, never } = rulesOf(level, agent.outsideGuard ?? guard, kindRules)
   const always = agent.autoApprove ?? []
   const allowed = (rule: string): string => {
     const [cid, ...rest] = rule.split(':')
@@ -144,6 +147,11 @@ export function Colleague({ id }: { id: string }): ReactNode {
             <ul>
               {asks.map((a) => (
                 <li key={a}>{a}</li>
+              ))}
+              {never.map((a) => (
+                <li key={a} className="lv-rule__never">
+                  {a}
+                </li>
               ))}
             </ul>
           </section>

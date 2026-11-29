@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { CATALOG, catalogInput, entryOf, type CatalogEntry } from '../../../../shared/connector-catalog'
-import { addConnector, amAdmin, authorizeConnector, getState, linkApps, navigate, openExternal, setGrant, useStore, type Connector } from '../../store'
+import { addConnector, amAdmin, amOwner, authorizeConnector, getState, linkApps, navigate, openExternal, setGrant, teamMode, useStore, type Connector } from '../../store'
 import { isTeam } from '../../../../shared/types'
 import { CatalogLogo, ConnectorTile } from '../ConnectorStore'
 import { ConnectorsPage } from '../Pages'
@@ -148,8 +148,11 @@ function ConnectSheet({ kind, onClose, linking }: { kind: Kind; onClose: () => v
     setError('')
     addConnector(catalogInput(entry))
       .then((id) => {
-        // "O time passa a ler…": each one on the team reads it from now on. Writing stays a card away.
-        for (const a of getState().agents.filter(isTeam)) if (!a.grants[id]) setGrant(a.id, id, 'read')
+        // "O time passa a ler…": each one on the team reads it from now on. Writing stays a card away. With other
+        // people here, only the colleagues this person looks after: someone's email isn't for another's colleague.
+        const s = getState()
+        const mine = (a: (typeof s.agents)[number]): boolean => !teamMode(s) || a.owner === s.you || (!a.owner && amOwner(s))
+        for (const a of s.agents.filter(isTeam)) if (mine(a) && !a.grants[id]) setGrant(a.id, id, 'read')
         if (kind === 'google') setMade(id)
         else onClose()
       })

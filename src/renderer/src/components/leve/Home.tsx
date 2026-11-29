@@ -6,7 +6,7 @@ import { isTeam, type Agent } from '../../../../shared/types'
 import { agentNow } from '../../agent-card'
 import { authorizeConnector, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, sendMessage, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
-import { leveWhat, verbOf } from './what'
+import { asksKey, leveWhat, noWayBack, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
@@ -184,8 +184,14 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     title = leveWhat(need.approval)
     // "Apagar a tarefa" → "apagar": the buttons and the lock say the verb, as the prototype does.
     const verb = verbOf(need.approval)
-    const always = need.highRisk || (!!verb && ALWAYS.includes(verb))
-    if (need.highRisk) {
+    const always = need.highRisk || noWayBack(need.approval) || (!!verb && ALWAYS.includes(verb))
+    if (asksKey(need.approval)) {
+      actions = (
+        <button className="lv-btn lv-btn--go" onClick={see}>
+          {L('Ver e responder', 'See and answer')}
+        </button>
+      )
+    } else if (always) {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" onClick={see}>

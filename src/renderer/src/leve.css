@@ -3736,6 +3736,10 @@ button.lv-grow-row:hover {
   background: color-mix(in srgb, var(--lv-good) 14%, transparent);
   color: var(--lv-good);
 }
+.lv-done-mark.is-bad {
+  background: color-mix(in srgb, var(--lv-bad) 12%, transparent);
+  color: var(--lv-bad);
+}
 
 /* The rehearsal above a new colleague's card: what they would have sent, in a green bubble. */
 .lv-rehearsal {
@@ -4058,4 +4062,9 @@ button.lv-grow-row:hover {
 .lv .rcard__actions {
   gap: 10px;
   margin-top: 14px;
+}
+
+/* A kind of action turned off for the colleague: said apart, quieter. */
+.lv-rule__never {
+  color: var(--lv-ink-2);
 }

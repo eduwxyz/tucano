@@ -9,7 +9,7 @@ import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questio
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
 import { describeRoutine } from '../Routines'
-import { leveWhat, verbOf } from './what'
+import { asksKey, leveWhat, noWayBack, verbOf } from './what'
 import { agentById, decideApproval, forgetMemory, navigate, removeRoutine, repliesOf, stopRun, undoProposal, useStore, type State } from '../../store'
 import { AgentAvatar, Icon } from '../ui'
 import { clock, firstLine } from './leve-data'
@@ -236,7 +236,7 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
         {approval.why && <span className="lvq__why">{approval.why}</span>}
       </div>
       <div className="lvq__actions">
-        {approval.highRisk ? (
+        {approval.highRisk || noWayBack(approval) || asksKey(approval) ? (
           <button className="lv-btn lv-btn--go" onClick={see}>
             {L('Ver e decidir', 'See and decide')}
           </button>

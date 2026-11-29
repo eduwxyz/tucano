@@ -4,6 +4,8 @@ import { lang } from '../../../../shared/lang'
 import type { Approval } from '../../../../shared/types'
 import { approvalWhat } from '../Pages'
 import { innerActions, isRunner } from '../../../../shared/composio'
+import { toolActions, type ActionKind } from '../../../../shared/actions'
+import { COFRE } from '../../../../shared/vault'
 import { plainTool } from './leve-data'
 
 // What signing in through Composio links, by the app's name: "Ligar o Gmail".
@@ -77,3 +79,16 @@ export function leveApp(a: Approval): string {
   if (APPS[kit]) return APPS[kit]!
   return /composio/i.test(a.connectorName) ? 'Google' : a.connectorName
 }
+
+// What has no way back once done, in any language: paying, sending, deleting, publishing (by the action's own
+// kind), or what the core holds as high risk. It never gets a one-click ok: its page shows what will be done.
+const FINAL: readonly ActionKind[] = ['pay', 'send', 'delete', 'publish']
+export function noWayBack(a: Approval): boolean {
+  if (a.highRisk) return true
+  const first = isRunner(a.tool) ? innerActions(a.tool, a.args)?.find((x) => x.kind === 'tool') : undefined
+  const name = first && first.kind === 'tool' ? first.slug : a.tool
+  return toolActions(name).some((k) => FINAL.includes(k))
+}
+
+// A key or a login a colleague asks for: given on its own card (the Cofre's), never with a yes.
+export const asksKey = (a: Pick<Approval, 'connectorId'>): boolean => a.connectorId === COFRE

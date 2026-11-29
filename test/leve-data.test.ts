@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Approval, Inbox, Memory, Message, Run } from '../src/shared/types'
 import { countByDay, dayStart, doneOf, firstLine, greeting, lastDays, leaderOf, monthDays, needsOf, rulesOf, tallyOf, totalOf } from '../src/renderer/src/components/leve/leve-data'
-import { leveArgs } from '../src/renderer/src/components/leve/what'
+import { asksKey, leveArgs, noWayBack } from '../src/renderer/src/components/leve/what'
 import { laneOut } from '../src/renderer/src/components/leve/Done'
 import { argLines } from '../src/renderer/src/components/leve/Decide'
 import type { Skill } from '../src/shared/types'
@@ -65,6 +65,16 @@ describe('a colleague asking for a service', () => {
   it('shows no raw line for the level: the title says it', () => {
     expect(leveArgs(approval('a', { tool: 'pedir_acesso', args: { nivel: 'read_write' } }))).toEqual({})
     expect(leveArgs(approval('b', { tool: 'send', args: { to: 'x@y.z' } }))).toEqual({ to: 'x@y.z' })
+  })
+})
+
+describe('an ok that has no way back', () => {
+  it('never gets a one-click ok, in any language, and a key is given on its own card', () => {
+    expect(noWayBack(approval('a', { tool: 'send_email' }))).toBe(true)
+    expect(noWayBack(approval('b', { tool: 'pay_invoice' }))).toBe(true)
+    expect(noWayBack(approval('c', { tool: 'create_event' }))).toBe(false)
+    expect(noWayBack(approval('d', { tool: 'create_event', highRisk: true }))).toBe(true)
+    expect(asksKey(approval('e', { connectorId: 'cofre', tool: 'pedir_chave' }))).toBe(true)
   })
 })
 
@@ -158,6 +168,15 @@ describe('what an agent always asks first', () => {
     expect(rulesOf('normal').asks.join(' ')).toMatch(/pagar/)
     expect(rulesOf('free', true).asks).toHaveLength(2)
     expect(rulesOf('free', false).asks).toHaveLength(1)
+  })
+
+  it('follows a rule set for a kind of action over the level', () => {
+    const r = rulesOf('normal', true, { send: 'auto', publish: 'off' })
+    expect(r.asks.join(' ')).not.toMatch(/enviar|publicar/)
+    expect(r.asks.join(' ')).toMatch(/pagar ou apagar/)
+    expect(r.alone).toContain('Enviar, sem pedir')
+    expect(r.never).toEqual(['Nunca: publicar'])
+    expect(rulesOf('free', false, { send: 'ask' }).asks.join(' ')).toMatch(/enviar/)
   })
 })
 
