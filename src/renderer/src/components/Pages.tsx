@@ -118,7 +118,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, type Approval } from '../../../shared/types'
+import { ACCESS_REQUEST, type Approval, type AvatarFinish } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -243,9 +243,15 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
 // of the person's own (scaled down here). One at a time.
-export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'>; patch: (p: Partial<Agent>) => void }): ReactNode {
+export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'> & Partial<Pick<Agent, 'avatarFinish'>>; patch: (p: Partial<Agent>) => void }): ReactNode {
   const [error, setError] = useState('')
   const base = { name: agent.name || '?', color: agent.color, customColor: agent.customColor }
+  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { label: L('Liso', 'Flat') },
+    { finish: 'fluffy', label: L('Felpudo', 'Fluffy') },
+    { finish: 'glass', label: L('Vidro', 'Glass') }
+  ]
   return (
     <>
       <div className="looks">
@@ -258,6 +264,18 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
           </button>
         ))}
       </div>
+      {agent.avatar && !agent.picture && (
+        <>
+          <span className="field__label">{L('Acabamento', 'Finish')}</span>
+          <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
+            {finishes.map(({ finish, label }) => (
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
+                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row row--center">
         <label className="btn btn--sm">
           {L('Enviar imagem', 'Upload image')}
