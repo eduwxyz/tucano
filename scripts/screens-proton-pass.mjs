@@ -95,13 +95,16 @@ const state = async (session) => session.win.evaluate(() => {
 })
 
 const capture = async (session, name, note) => {
+  await session.win.locator('[data-settings-section="agents-proton-pass"]').scrollIntoViewIfNeeded()
+  await settle(session.win, 250)
   const file = await shot(session, name)
+  const viewport = await session.win.viewportSize()
   const box = await measure(session, '[data-settings-section="agents-proton-pass"]')
   const s = await state(session)
   assert.equal(s.secretVisible, false, `${name}: fake secret visible in the frame`)
   assert.ok(s.protonTop !== null, `${name}: Proton Pass card missing`)
   if (s.nextTop !== null) assert.ok(s.protonTop < s.nextTop, `${name}: card is not above Browser Extensions`)
-  return { selector: '[data-settings-section="agents-proton-pass"]', frame: file, props: { labels: s.labels }, box: box[0]?.box ?? null, data: { note, viewport: session.size, text: s.text.slice(0, 500), secretVisible: s.secretVisible, overflow: s.overflow, installLink: s.installLink, active: s.active, nextId: s.nextId, nextTop: s.nextTop, errors: [...session.errors] }, note }
+  return { selector: '[data-settings-section="agents-proton-pass"]', frame: file, props: { labels: s.labels }, box: box[0]?.box ?? null, data: { note, viewport: , text: s.text.slice(0, 500), secretVisible: s.secretVisible, overflow: s.overflow, installLink: s.installLink, active: s.active, nextId: s.nextId, nextTop: s.nextTop, errors: [...session.errors] }, note }
 }
 
 export default async function story(t) {
