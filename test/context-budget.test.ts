@@ -114,8 +114,10 @@ async function measure(lang: Lang): Promise<Record<Profile, Sizes>> {
   } finally {
     await gateway.stop()
     docs.close()
+    wiki.close()
     db.close()
-    rmSync(root, { recursive: true, force: true })
+    // Windows lets go of a closed database's files a moment later.
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
 
