@@ -49,7 +49,7 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
 
   if (saved)
     return (
-      <div className="lv-page lvt-talks">
+      <div className="lv-page lv-mid lvt-talks">
         <PageHead title={L('Grupos guardados', 'Groups set aside')} lead={L('Só você abre estes de novo. Tudo o que foi dito continua aqui.', 'Only you open these again. Everything that was said is still here.')} right={<button className="lv-btn" onClick={() => navigate({ kind: 'conversas' })}>{L('Voltar pras conversas', 'Back to conversations')}</button>} />
         {kept.length ? (
           <section className="lv-card lvt-talk-list" aria-label={L('Grupos guardados', 'Groups set aside')}>
@@ -83,7 +83,7 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
     )
 
   return (
-    <div className="lv-page lvt-talks">
+    <div className="lv-page lv-mid lvt-talks">
       <PageHead
         title={L('Conversas', 'Conversations')}
         lead={L('Com uma pessoa da empresa ou em grupo. Em qualquer uma dá pra chamar um colega.', 'With someone from the company or in a group. In either one you can call a colleague in.')}
