@@ -11,13 +11,9 @@ Em **Configurações › Pessoas**, **Convidar**: escolha o papel e o que a pess
 - **Admin**: agentes, conectores, skills, configurações, convidar e remover membros, aprovar qualquer ação.
 - **Membro**: conversa, cria canais e rotinas pra si, aprova as ações dos agentes de que é dono e responde o que perguntam a ele.
 
-Quem cria um canal ou um agente fica dono dele. Só o dono do canal e os admins mudam nome, tema e agentes do canal. Um admin troca o dono de um agente na ficha dele, no Leve (**Quem cuida › Trocar**).
+Quem cria um canal ou um agente fica dono dele. Só o dono do canal e os admins mudam nome, tema e agentes do canal.
 
-## Canal fechado e conversa entre duas pessoas
-- **Canal fechado**: no menu do canal, **Quem lê este canal…** marca as pessoas. Só elas leem, o dono do Tucano e os admins também não, se não estiverem nele. Quem cuida dele (quem criou) põe e tira gente; pra sair, escolhe quem fica cuidando; se for removido do Tucano, o canal passa pra quem está nele há mais tempo. Sozinho num canal fechado, sair **guarda** o canal sem apagar nada, e só essa pessoa traz de volta. Um canal fechado que já teve outras pessoas não volta a ser de todo o time.
-- **Pessoas**, na barra lateral: a conversa com uma pessoa. Só as duas leem. Nenhum agente mora ali; com @, qualquer uma das duas chama um agente que as duas veem.
-- O que outra pessoa escreve num canal ou numa conversa dessas conta como não lido pra quem lê ali.
-- No Leve, canal é **grupo** e essas conversas ficam em **Conversas**.
+Canal fechado, conversa entre duas pessoas e quem dá o ok de cada ação: página **canais-fechados**.
 
 ## O que é de cada um
 - **Mensagens diretas** com um agente: só a pessoa lê, nem o dono do Tucano.
@@ -34,9 +30,6 @@ Junta as aprovações que você decide e as perguntas que os agentes fizeram a v
 
 ## Quem me cobre
 Em **Pessoas**: escolha alguém e até quando. Nesse período, a pessoa responde e aprova por você.
-
-## Quem dá o ok de uma ação
-O dono do agente, os admins e quem cobre o dono. Por tipo de ação, o agente pode deixar o ok com **quem pediu**: na ficha dele, no Leve, **Quando precisa de um ok › Pede a quem pediu**. Pagar nunca fica com quem pediu, e só o dono do agente e os admins dão um "sempre permitir".
 
 ## Rotinas
 **Só pra mim** avisa só você. **Do canal** é do time, só admin cria e não avisa ninguém; quem quiser liga **Me avise**.
