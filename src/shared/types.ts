@@ -459,6 +459,7 @@ export interface Person {
   delegateUntil?: number // …until then
   seenAt?: number // when they last opened the Tucano with a key of theirs
   devices?: number // how many keys (browsers, apps) they have
+  picture?: string // their own picture, a small square as a data URL; unset: their initials
   access?: PersonAccess // what they see; unset: everything. Sent to admins and to the person alone
 }
 
@@ -629,6 +630,7 @@ export interface Settings {
   node?: { apps?: AgentApp[]; folders?: string[]; device?: string } // this computer lent to servers' Tucanos (core/node-server.ts): the apps and folders it lends, and its id there
   workspaceName: string // the person's name: what the agents call them
   workspaceLabel?: string // the workspace's own name, in the switcher; unset: workspaceName
+  workspacePicture?: string // on a server, the workspace's own picture at the top of the sidebar (a desktop's is in workspaces.json); unset: its initial
   context: string
   engines: Record<EngineId, EngineStatus>
   routerModel: string // a model id, or 'jev' for the classifier chosen in Settings › Classifiers (falls back to Haiku)

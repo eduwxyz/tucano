@@ -138,7 +138,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
           <h4 className="dc-eyebrow">{L('Pessoas', 'People')}</h4>
           {staff.map((p) => (
             <div key={p.id} className="dc-acc">
-              <MeAvatar initials={initials(p.name)} size={26} />
+              <MeAvatar initials={initials(p.name)} picture={p.picture} size={26} />
               <span className="dc-acc__who">
                 {p.name}
                 <span>{p.role === 'owner' ? L('Dono · vê tudo sempre', 'Owner · always sees everything') : L('Admin · vê tudo sempre', 'Admin · always sees everything')}</span>
@@ -158,7 +158,7 @@ export function DocAccessDialog({ folder, tree, onClose }: { folder: DocFolder; 
           </div>
           {members.map((p) => (
             <div key={p.id} className="dc-acc">
-              <MeAvatar initials={initials(p.name)} size={26} />
+              <MeAvatar initials={initials(p.name)} picture={p.picture} size={26} />
               <span className="dc-acc__who">{p.id === you ? L(`${p.name} (você)`, `${p.name} (you)`) : p.name}</span>
               <Seg label={p.name} labels={PEOPLE()} value={level(p.id)} floor={everyone} onChange={(n) => edit({ people: put(draft.people, p.id, PL[n]) })} />
             </div>

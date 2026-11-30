@@ -338,10 +338,11 @@ export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Age
   )
 }
 
-export function MeAvatar({ initials, size = 32 }: { initials: string; size?: number }): ReactNode {
+// A person: their picture when they chose one, else their initials. A circle, where an agent is a square with eyes.
+export function MeAvatar({ initials, size = 32, picture }: { initials: string; size?: number; picture?: string | undefined }): ReactNode {
   return (
-    <span className="avatar avatar--me" style={{ width: size, height: size, fontSize: size * 0.36 }}>
-      {initials}
+    <span className={`avatar avatar--me ${picture ? 'has-photo' : ''}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>
+      {picture ? <img className="avatar__photo" src={picture} alt="" /> : initials}
     </span>
   )
 }

@@ -38,6 +38,7 @@ import { toolWords } from './Conversation'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Card, Field } from './Pages'
+import { PersonAvatar, useMyPicture } from './PersonPicture'
 import { CopyLink, InviteCard, message } from './Invite'
 import { PersonAccessDialog } from './PersonAccess'
 import { ago, Icon, MeAvatar, time } from './ui'
@@ -153,7 +154,7 @@ export function PeoplePane(): ReactNode {
             const owned = ownsAgents(p)
             return (
               <div key={p.id} className="table__row person-row">
-                <MeAvatar initials={initials(p.name)} size={30} />
+                <MeAvatar initials={initials(p.name)} picture={p.picture} size={30} />
                 <div className="grow person-row__who">
                   <span>
                     <strong>{p.name}</strong>
@@ -232,7 +233,7 @@ export function PeoplePane(): ReactNode {
               const left = Math.max(0, 30 - Math.floor((now - p.removedAt) / 86_400_000))
               return (
                 <div key={p.id} className="table__row">
-                  <MeAvatar initials={initials(p.name)} size={26} />
+                  <MeAvatar initials={initials(p.name)} picture={p.picture} size={26} />
                   <div className="grow person-row__who">
                     <strong>{p.name}</strong>
                     <span className="muted small">{L(`removido ${ago(p.removedAt)} · apagado em ${left} dia${left === 1 ? '' : 's'}`, `removed ${ago(p.removedAt)} · deleted in ${left} day${left === 1 ? '' : 's'}`)}</span>
@@ -428,6 +429,7 @@ export function MyDevices({ count, lead, refresh }: { count: number; lead?: stri
 // My own: the name the agents call me, what I do, and who covers for me while I'm away.
 function MeCard(): ReactNode {
   const me = useStore(youPerson)
+  const photo = useMyPicture()
   const people = useStore((s) => s.people)
   const [name, setName] = useState(me?.name ?? '')
   const [about, setAbout] = useState(me?.about ?? '')
@@ -455,6 +457,22 @@ function MeCard(): ReactNode {
   }
   return (
     <Card title={L('Você', 'You')}>
+      <div className="row row--center me-photo">
+        <MeAvatar initials={initials(me.name)} picture={me.picture} size={52} />
+        <div className="grow">
+          <strong>{L('Sua foto', 'Your picture')}</strong>
+          <p className="muted small">{L('Aparece no lugar das suas iniciais: num círculo, onde um agente é um quadrado com olhos.', 'Shows in place of your initials: in a circle, where an agent is a square with eyes.')}</p>
+        </div>
+        <button className="btn btn--sm" onClick={photo.pick}>
+          {me.picture ? L('Trocar', 'Change') : L('Escolher uma foto', 'Pick a picture')}
+        </button>
+        {me.picture && (
+          <button className="btn btn--sm btn--ghost" onClick={photo.clear}>
+            {L('Tirar', 'Remove')}
+          </button>
+        )}
+        {photo.field}
+      </div>
       <div className="grid2">
         <Field label={L('Como os agentes te chamam', 'What the agents call you')}>
           <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
@@ -644,7 +662,7 @@ export function ActivityPane(): ReactNode {
         <div className="table activity-list">
           {entries.map((e) => (
             <div key={e.id} className="table__row">
-              {e.personId ? <MeAvatar initials={initials(name(e.personId))} size={24} /> : <span className="activity-list__app"><Icon name="clock" size={13} /></span>}
+              {e.personId ? <PersonAvatar id={e.personId} initials={initials(name(e.personId))} size={24} /> : <span className="activity-list__app"><Icon name="clock" size={13} /></span>}
               <span className="grow">
                 <strong>{name(e.personId)}</strong> {activityText(e, s, removed)}
               </span>
