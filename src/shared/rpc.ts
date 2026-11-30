@@ -39,6 +39,11 @@ export interface Snapshot {
   leaves?: TucaLeave[] // what this person let the Tuca do himself (src/core/tuca-leave.ts)
 }
 
+// A model id is `<prefix>/<name>`; without a prefix the group names the harness alone.
+export type ModelRefreshGroup = { engine: EngineId; prefix?: string; names: string[] }
+export type ModelRefreshError = { engine: EngineId; message: string }
+export type ModelRefreshResult = { added: ModelRefreshGroup[]; removed: ModelRefreshGroup[]; errors: ModelRefreshError[] }
+
 export interface Api {
   markRead(p: { conversationId: string }): void
   snapshot(): Snapshot
@@ -87,6 +92,9 @@ export interface Api {
   settleDraft(p: { messageId: string; agentId?: string }): void // the card is done: created elsewhere (the introduction), or dismissed
   updateSettings(p: { patch: Partial<Omit<Settings, 'engines'>> }): void
   refreshEngines(): void
+  // What changed in the harnesses' model lists after a Refresh Models press: grouped by harness and
+  // provider prefix, in the harness's listed order; one error per harness whose list failed.
+  refreshModels(): Promise<ModelRefreshResult>
   voiceStatus(): Promise<VoiceStatus>
   transcribe(p: { id: string; audio: string }): Promise<{ text: string }> // a WAV in base64; turned into text on this machine
   cancelTranscribe(p: { id: string }): void

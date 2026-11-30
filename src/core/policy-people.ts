@@ -296,6 +296,7 @@ export const NEEDS: Record<Method, Need> = {
   shareComputer: 'target', // a lent computer's person, or an admin (checked in the core)
   checkTrigger: 'admin',
   refreshEngines: 'admin',
+  refreshModels: 'admin',
   loginEngine: 'admin',
   loginScreen: 'admin',
   loginInput: 'admin',

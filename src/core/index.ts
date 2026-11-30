@@ -40,6 +40,7 @@ import { hermesAppDir, hermesEngine } from './engines/hermes'
 import { endpointEngine, type EndpointTarget } from './engines/endpoint'
 import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from './engines/detect'
 import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
+import { refreshModelLists } from './model-refresh'
 import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from './engine-setup'
 import { asdfEnv, codexEnv } from './engines/codex'
 import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
@@ -174,6 +175,19 @@ const people = new People(db)
 if (!db.owner().name) db.renamePerson(db.ownerId(), db.getSettings(DEFAULTS).workspaceName, false)
 
 const fakeStatus = (v: string): EngineStatus => ({ installed: true, loggedIn: true, path: 'fake', version: v, account: L('Motor de teste', 'Test engine'), route: 'plan' })
+// A story can change what the fake harnesses list while the app is open: write this file between
+// presses to see a real before/after diff, a per-harness list error, and a slow refresh state.
+const fakeModelFile = fake ? process.env['TUCANO_FAKE_MODELS_FILE'] : undefined
+type FakeModels = {
+  listed?: Partial<Record<EngineId, string[]>>
+  statuses?: Partial<Record<EngineId, EngineStatus>>
+  errors?: Partial<Record<EngineId, string>>
+  delayMs?: number
+}
+const fakeModels = (): FakeModels => {
+  if (!fakeModelFile) return {}
+  try { return JSON.parse(readFileSync(fakeModelFile, 'utf8')) as FakeModels } catch { return {} }
+}
 // TUCANO_FAKE_NO_AI: a computer with nothing set up yet, until the introduction's setup "signs in" (no network).
 const fakeNoAi = fake && process.env['TUCANO_FAKE_NO_AI'] === '1'
 const fakeSignedIn = new Set<EngineId>()
@@ -184,16 +198,31 @@ const fakeBrokenPi = fake && process.env['TUCANO_FAKE_BROKEN_PI'] === '1'
 const fakeBrokenOpencode = fake && process.env['TUCANO_FAKE_BROKEN_OPENCODE'] === '1'
 const OPENCODE_CRASH = "TypeError: Cannot read properties of undefined (reading 'providers')\n    at loadConfig (file:///opt/homebrew/lib/node_modules/opencode-ai/dist/config.js:212:30)\n    at async main (file:///opt/homebrew/lib/node_modules/opencode-ai/dist/index.js:18:3)"
 const PI_EXPIRED = 'OAuth refresh failed for anthropic: 400 {"type":"error","error":{"type":"invalid_grant","message":"Refresh token expired"}}\n    at postJson (file:///opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/dist/auth/oauth.js:88:11)\n    at async refreshAnthropic (file:///opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/dist/auth/anthropic.js:41:5)\n    at async getAuth (file:///opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/dist/auth/index.js:23:12)'
-const fakeFindings = (): Omit<EngineFindings, 'accounts'> => ({
-  engines: { claude: fakeOne('claude', fakeStatus('0.0.0')), codex: fakeOne('codex', fakeStatus('0.0.0')), opencode: fakeOne('opencode', { ...fakeStatus('0.0.0'), route: 'providers', account: 'OpenAI, OpenCode · 3 modelos' }), pi: fakeBrokenPi ? { ...fakeStatus('0.0.0'), route: 'providers', account: 'Anthropic · 1 modelo' } : { installed: false, loggedIn: false }, antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false } , endpoint: { installed: false, loggedIn: false } },
-  listed: { opencode: ['openai/gpt-5.5', 'opencode/big-pickle', 'opencode-go/qwen3.8-max'], ...(fakeBrokenPi ? { pi: ['anthropic/claude-haiku-4-5'] } : {}) },
-  codexCatalog: []
-})
+const fakeFindings = (): Omit<EngineFindings, 'accounts'> => {
+  const over = fakeModels()
+  return {
+    engines: {
+      claude: fakeOne('claude', fakeStatus('0.0.0')), codex: fakeOne('codex', fakeStatus('0.0.0')),
+      opencode: fakeOne('opencode', { ...fakeStatus('0.0.0'), route: 'providers', account: 'OpenAI, OpenCode · 3 modelos' }),
+      pi: fakeBrokenPi ? { ...fakeStatus('0.0.0'), route: 'providers', account: 'Anthropic · 1 modelo' } : { installed: false, loggedIn: false },
+      antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false }, endpoint: { installed: false, loggedIn: false },
+      ...over.statuses
+    },
+    listed: { opencode: ['openai/gpt-5.5', 'opencode/big-pickle', 'opencode-go/qwen3.8-max'], ...(fakeBrokenPi ? { pi: ['anthropic/claude-haiku-4-5'] } : {}), ...over.listed },
+    codexCatalog: []
+  }
+}
 // The harnesses' last check, kept in the data folder: the window opens on it while the next runs.
 const engineCheck = new EngineCheck({
   file: join(dataDir, 'engines.json'),
   all: async () => (fake ? fakeFindings() : detectEngines(codexHome, clineLogin)),
-  one: async (e) => (fake ? { status: fakeFindings().engines[e], listed: fakeFindings().listed[e] } : detectEngine(e, codexHome, clineLogin)),
+  one: async (e) => {
+    if (!fake) return detectEngine(e, codexHome, clineLogin)
+    const over = fakeModels()
+    if (over.delayMs) await new Promise((done) => setTimeout(done, over.delayMs))
+    if (over.errors?.[e]) throw new Error(over.errors[e])
+    return { status: fakeFindings().engines[e], listed: fakeFindings().listed[e] }
+  },
   after: async (found, engine) => {
     ;({ engines, listed, codexCatalog } = found)
     await checkAccounts(undefined, engine)
@@ -2258,6 +2287,25 @@ const emitPeople = (): void => emit({ type: 'people', people: db.people(), forme
 const viaDocs = <T>(run: () => T): T => { try { return run() } catch (e) { throw new Error(docs.cleanError(e)) } }
 const viaDocsAsync = async <T>(run: () => Promise<T>): Promise<T> => { try { return await run() } catch (e) { throw new Error(docs.cleanError(e)) } }
 
+// The same list the pickers read, from the last check: a plan's catalog, a harness's own list,
+// or the gateway's. The gateway's promise is cleared by every check (see the engineCheck above).
+const listedModels = async (engine: EngineId): Promise<{ models: string[]; labels?: Record<string, { label: string; hint?: string }>; error?: string }> => {
+  if (engine === 'codex' && codexCatalog.length)
+    return { models: codexCatalog.map((m) => m.slug), labels: Object.fromEntries(codexCatalog.map((m) => [m.slug, { label: m.label, ...(m.description ? { hint: m.description } : {}) }])) }
+  if (allListed()[engine]) return { models: allListed()[engine]! }
+  if (engines[engine].route !== 'gateway') return { models: [] }
+  if (!gatewayLists.has(engine))
+    gatewayLists.set(
+      engine,
+      (async () => {
+        const t = await gatewayTarget(engine)
+        if (!t) return { models: [], error: L('Sem endereço do gateway.', 'No gateway address.') }
+        return { models: await listModels(engine, t.baseUrl, t.key) }
+      })().catch((e: unknown) => ({ models: [], error: e instanceof Error ? e.message : String(e) }))
+    )
+  return gatewayLists.get(engine)!
+}
+
 const api: Handlers = {
   markRead: ({ conversationId }, ctx) => {
     reach(ctx, conversationId)
@@ -3023,20 +3071,7 @@ const api: Handlers = {
   // and Pi list, or what the gateway in Claude Code's or Codex's config lists.
   engineModels: async ({ engine }) => {
     if (!engineCheck.known) await enginesReady
-    if (engine === 'codex' && codexCatalog.length)
-      return { models: codexCatalog.map((m) => m.slug), labels: Object.fromEntries(codexCatalog.map((m) => [m.slug, { label: m.label, ...(m.description ? { hint: m.description } : {}) }])) }
-    if (allListed()[engine]) return { models: allListed()[engine]! }
-    if (engines[engine].route !== 'gateway') return { models: [] }
-    if (!gatewayLists.has(engine))
-      gatewayLists.set(
-        engine,
-        (async () => {
-          const t = await gatewayTarget(engine)
-          if (!t) return { models: [], error: L('Sem endereço do gateway.', 'No gateway address.') }
-          return { models: await listModels(engine, t.baseUrl, t.key) }
-        })().catch((e: unknown) => ({ models: [], error: e instanceof Error ? e.message : String(e) }))
-      )
-    return gatewayLists.get(engine)!
+    return listedModels(engine)
   },
 
   // A real question through the chosen engine and model: what fails here would fail every reply.
@@ -3857,6 +3892,17 @@ const api: Handlers = {
   // While a sign-in or an install is being watched, only that harness: the screens ask every few seconds.
   refreshEngines: () => {
     bg(watched ? engineCheck.recheck(watched) : detect(), 'refreshEngines')
+  },
+
+  // Refresh Models: recheck the harnesses already signed in, then say which model lists changed.
+  refreshModels: async () => {
+    if (!engineCheck.known) await enginesReady
+    return refreshModelLists({
+      statuses: engineCheck.current.engines,
+      before: (engine) => listedModels(engine),
+      recheck: (engine) => engineCheck.recheck(engine),
+      after: (engine) => listedModels(engine)
+    })
   },
 
   // Login always happens in the CLI's own flow; the app never sees credentials.
