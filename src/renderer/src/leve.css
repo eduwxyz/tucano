@@ -3257,6 +3257,98 @@ button.lv-grow-row:hover {
   font-size: 13.5px;
   color: var(--lv-ink-3);
 }
+.lv-brain__now {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lv-brain__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+.lv-brain__text b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lv-brain__text span {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-brain__pick {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-brain__list {
+  max-height: 320px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--lv-card);
+  display: flex;
+  flex-direction: column;
+}
+.lv-brain__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--lv-ink);
+  cursor: pointer;
+  text-align: left;
+}
+.lv-brain__opt + .lv-brain__opt,
+.lv-brain__opt + .lv-brain__custom {
+  border-top: 1px solid var(--lv-line);
+}
+.lv-brain__opt:hover:not(:disabled) {
+  background: var(--lv-fill-2);
+}
+.lv-brain__opt.is-on {
+  color: var(--lv-go);
+}
+.lv-brain__opt.is-on b {
+  color: var(--lv-go);
+}
+.lv-brain__opt--other b {
+  font-weight: 500;
+  color: var(--lv-ink-2);
+}
+.lv-brain__find,
+.lv-brain__custom input {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 14px;
+}
+.lv-brain__custom {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.lv-brain__custom input {
+  flex: 1;
+  min-width: 0;
+  background: var(--lv-fill-2);
+}
+.lv-brain__close {
+  align-self: flex-start;
+}
+.lv-brain__error {
+  color: var(--lv-bad);
+}
 
 .lv-set__text .lv-small {
   font-size: 13px;

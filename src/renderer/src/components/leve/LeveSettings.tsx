@@ -300,7 +300,7 @@ function FullSheet({ onClose }: { onClose: () => void }): ReactNode {
         <p className="lv-sheet__line">
           <b className="lv-sheet__plus">+</b>
           <span>
-            <b>{L('Aparecem', 'Appearing:')}</b> {L('canais, aprovações em lista, as ferramentas e o modelo de cada um, e o uso em detalhe.', 'channels, approvals as a list, each one’s tools and model, and usage in detail.')}
+            <b>{L('Aparecem', 'Appearing:')}</b> {L('canais, aprovações em lista, as ferramentas de cada um e o uso em detalhe.', 'channels, approvals as a list, each one’s tools, and usage in detail.')}
           </span>
         </p>
         <p className="lv-sheet__line">
