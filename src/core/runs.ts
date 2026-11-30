@@ -650,6 +650,9 @@ export class Runner {
     const members = this.members(conv)
     const settings = await this.deps.settings()
     const ready = (engine: EngineId): boolean => !!settings.engines[engine]?.installed && !!settings.engines[engine]?.loggedIn
+    // With more than one person, outside a thread a group's message calls no one unless it names someone:
+    // nothing to have ready. In a thread, whoever answered there is still the likeliest to be called.
+    if (conv.kind === 'channel' && !threadId && db.teamMode()) return
     if (conv.kind === 'dm' || members.length === 1) {
       const agent = members[0]
       // A message outside threads in a conversation that answers in them opens a new thread: nothing is kept there yet.
@@ -706,6 +709,15 @@ export class Runner {
     // for them; past its deadline, the requester's). One waiting on a DM's yes takes a yes or a no.
     const named = opts.answers ? db.message(opts.answers) : undefined
     let asked = opts.answers ? (named?.conversationId === conv.id ? named : undefined) : this.pendingQuestion(conv.id, thread)
+    // With more than one person here, a group's agents do something only when called with @ (decisions
+    // 21, 22 and 24 of the team mode): no router, nothing told to whoever waits, and an answer to an
+    // agent's question names it too, unless it comes from its card. Their answers go in the thread of
+    // the message that called them. A DM is still its agent's; alone, nothing of this applies.
+    const team = conv.kind === 'channel' && db.teamMode()
+    if (team && !opts.answers && asked?.author.kind === 'agent') {
+      const askerId = asked.author.id
+      if (!mentioned(typed, conv.pair ? this.pairAgents(conv) : this.members(conv)).some((a) => a.id === askerId)) asked = undefined
+    }
     // An open next-steps card is answered only from the card (`named`): what's written in the field is a new message.
     if (asked?.run?.status !== 'waiting_input' && !hasOpenSteps(asked?.run)) asked = undefined
     const q = asked ? db.question(asked.id) : undefined
@@ -735,7 +747,10 @@ export class Runner {
     const mine: Message = { id: opts.id ?? randomUUID(), conversationId, author: { kind: 'person', id: writer.id }, text: body, at: Date.now(), ...(thread ? { threadId: thread } : {}), ...(opts.via ? { via: opts.via } : {}) }
     // An answer goes in the thread of what it answers. A message of mine outside one opens it
     // only where the conversation answers in threads; elsewhere the answers follow in the conversation.
-    const replyIn = thread ?? (conv.threads ? mine.id : undefined)
+    // With more than one person a call opens its thread too, but an answer to a question asked outside one
+    // (a routine's, say) goes on where it was asked.
+    // A conversation between two people stays a chat: its agent answers below, as before.
+    const replyIn = thread ?? (conv.threads || (team && !conv.pair && !asked) ? mine.id : undefined)
     for (const img of pictures) this.keepImage(mine, img)
     const reading = docs.map((f) => this.keepFile(mine, f))
     db.saveMessage(mine)
@@ -819,17 +834,21 @@ export class Runner {
 
     // Between two people, a message that calls no agent is just theirs: no one answers, nothing is said about it.
     if (conv.pair && responders.length === 0) return
-    if (members.length === 0) {
+    // Written to a person (@Ana) and to no agent: it's for them, not the agents (below).
+    const toPeople = calledPeople.length > 0 || (db.people().length > 1 && toPeopleOnly(typed, db.people({ removed: true }), db.agents()))
+    // No agent called in a group with more than one person: it's the people's, and nothing is said about it.
+    const quiet = team && responders.length === 0
+    if (quiet && !toPeople) return
+    if (members.length === 0 && !quiet) {
       this.post(conv.id, replyIn, L('Ninguém está neste canal ainda. Adicione agentes na página de cada um (Canais) e mande de novo.', "No one is in this channel yet. Add agents on each one's page (Channels) and send it again."))
       return
     }
-    if (this.paused) {
+    if (this.paused && !quiet) {
       this.post(conv.id, replyIn, L('Os agentes estão pausados: ninguém responde até você retomar (botão no topo da barra lateral).', 'The agents are paused: no one answers until you resume (button at the top of the sidebar).'))
       return
     }
-    // Written to a person (@Ana) and to no agent: it's for them, not the agents. No router, no
-    // reply; a line says who heard about it. So with one who left, or yourself: no one to tell.
-    const toPeople = calledPeople.length > 0 || (db.people().length > 1 && toPeopleOnly(typed, db.people({ removed: true }), db.agents()))
+    // Written to a person and to no agent: no router, no reply; a line says who heard about it. So with
+    // one who left, or yourself: no one to tell.
     if (responders.length === 0 && toPeople && conv.kind !== 'dm') {
       const names = calledPeople.map((p) => `**${p.name}**`).join(L(' e ', ' and '))
       // Someone who left, yourself, or a name two people share: whoever wrote it learns no one heard.
@@ -838,12 +857,13 @@ export class Runner {
     }
     // In a request's thread, what a person writes is for whoever is doing it: the router doesn't pick
     // someone else there, and what they say becomes part of the work that goes back to whoever asked.
-    const doing = responders.length === 0 && thread ? db.delegationAt(thread) : undefined
+    const doing = responders.length === 0 && thread && !team ? db.delegationAt(thread) : undefined
     const doer = doing ? may.find((a) => a.id === doing.to) : undefined
     if (doer) responders = [doer]
     // A prompt of the person's own starts its own reply beside whatever runs there, up to the replies
     // at once a conversation may have (Settings › Agents › Replies); past that it waits its turn.
     const cap = await this.repliesAtOnce()
+    if (quiet) return
     if (responders.length === 0) {
       if (conv.kind === 'dm' || may.length === 1) responders = may
       else if (may.length > 1) {
@@ -884,8 +904,12 @@ export class Runner {
       const members = conv ? this.members(conv) : []
       if (!conv || !members.length || m.author.kind !== 'person') continue
       const named = mentioned(m.text, members).slice(0, MAX_MENTIONS)
+      // With more than one person, a group's agents answer only when called, in the message's thread (send).
+      const team = conv.kind === 'channel' && db.teamMode()
+      if (team && !named.length) continue
+      const threadId = m.threadId ?? ((team && !conv.pair) || conv.threads ? m.id : undefined)
       if (!named.length && conv.kind !== 'dm' && members.length > 1) this.runIn(conv.id, () => this.routeAndRun(conv, members, m.threadId, m.id, true), m, cap)
-      else for (const agent of named.length ? named : members) this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, threadId: m.threadId, replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
+      else for (const agent of named.length ? named : members) this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(threadId ? { threadId } : {}), replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
     }
   }
 
@@ -1800,7 +1824,15 @@ export class Runner {
     // what a channel held before the Tucano had more people (the owner's: see People.visibleAt).
     const sees = new People(db)
     const windowed = windowAll.filter((m) => sees.visibleAt(requester, m))
-    const above = beforeAll.filter((m) => sees.visibleAt(requester, m)) // what was on screen when a person opened this thread
+    // With more than one person, every call in a group opens a thread (decision 22): the agent reads the
+    // group's conversation before the message that called it, as it would have outside a thread, and not
+    // only the few lines that were on screen.
+    const root = msg.threadId ? db.message(msg.threadId) : undefined
+    const groupAbove =
+      conv.kind === 'channel' && !conv.threads && root && !root.threadId && db.teamMode()
+        ? db.recentMessages(conv.id, HISTORY_LIMIT, null, root.at).filter((m) => m.id !== root.id && m.at < root.at && m.author.kind !== 'system' && !!m.text.trim())
+        : undefined
+    const above = (groupAbove ?? beforeAll).filter((m) => sees.visibleAt(requester, m)) // what was on screen when a person opened this thread
     // A routed reply answers its message, and its transcript ends there: what people wrote after it
     // is another reply's. Replies that came in since to what was before it (its own earlier one,
     // say) are what was already said: they go before it. Replies to it or to later ones, none.
@@ -4848,7 +4880,8 @@ ${note}`,
   // MAX_CHIMES per job; not someone already on it; off by agent or by channel. Resolves with whether one was.
   private async chime(conv: Conversation, msg: Message, agent: Agent, requester: Person, job: Job, depth: number): Promise<boolean> {
     const { db, engines } = this.deps
-    if (this.paused || conv.kind !== 'channel' || conv.proactive === false || job.state !== 'running' || job.chimed.length >= MAX_CHIMES || !msg.text.trim()) return false
+    // With more than one person, an agent acts only when someone calls it with @: none comes in on its own.
+    if (this.paused || conv.kind !== 'channel' || conv.proactive === false || job.state !== 'running' || job.chimed.length >= MAX_CHIMES || !msg.text.trim() || this.deps.db.teamMode()) return false
     const members = agentsFor(requester, this.members(conv))
     // Not who is already on it: who replied on this job, who was called in, who the message named, and who
     // is replying, queued or waiting to reply here.
