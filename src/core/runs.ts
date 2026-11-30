@@ -35,7 +35,7 @@ import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
 import { outOfQuota } from './engines/cli'
-import { leftOf, loginsOf, pickLogin } from '../shared/accounts'
+import { leftOf, loginsOf as accountLogins, pickLogin } from '../shared/accounts'
 import { loginsInOrder, nextLogin, noLoginLeft, primaryAccountOf, Spent, USUAL_LOGIN } from '../shared/primary-login'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
@@ -1735,7 +1735,7 @@ export class Runner {
     // Balancing: the signed-in login with the most left, not the agent's own (its own wins a tie).
     const balancing = settings.accountUse === 'balance'
     if (balancing) {
-      const logins = loginsOf(settings, engineId)
+      const logins = accountLogins(settings, engineId)
       if (logins.length > 1) {
         account = pickLogin(logins, { now: Date.now(), current: this.lastLogin.get(agent.id), prefer: agent.accountId ?? USUAL_LOGIN })?.account
         this.lastLogin.set(agent.id, account?.id ?? USUAL_LOGIN)
@@ -3846,7 +3846,7 @@ ${note}`,
         if (balancing && !onReserve && quotaOut) {
           failed.add(account?.id ?? USUAL_LOGIN)
           const now = Date.now()
-          const next = pickLogin(loginsOf(settings, engineId).filter((l) => leftOf(l, now) > 0), { now, skip: failed, prefer: agent.accountId ?? USUAL_LOGIN })
+          const next = pickLogin(accountLogins(settings, engineId).filter((l) => leftOf(l, now) > 0), { now, skip: failed, prefer: agent.accountId ?? USUAL_LOGIN })
           if (next) {
             const nameOf = (a: Account | undefined): string => a?.name ?? L('de sempre', 'usual')
             const was = nameOf(account)
