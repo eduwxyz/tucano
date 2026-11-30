@@ -140,7 +140,7 @@ export function EpicsPage(): ReactNode {
         <BurnCard outlook={outlook} />
         <div className="ep-h">
           <h3>{L('Épicos', 'Epics')}</h3>
-          <small>{goal.measure.how === 'number' ? L('cada um diz quanto aposta mover, e quanto moveu', 'each says how much it bets to move, and how much it moved') : L('na ordem em que levam ao objetivo', 'in the order they lead to the goal')}</small>
+          <small>{epics.length ? L('abra um épico para ver as tarefas dele', 'open an epic to see its tasks') : ''}</small>
           <span className="bd-grow" />
           {epics.length > 0 && <button className="bd-btn soft sm" onClick={() => setEpicPanel({})}>+ {L('Novo épico', 'New epic')}</button>}
         </div>

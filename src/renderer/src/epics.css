@@ -176,6 +176,10 @@
 @media (prefers-reduced-motion: reduce) { .ep-skel { animation: none; } }
 
 /* the epics, in order: each row borrows the grid's tracks */
+/* On an epic's page: where the epic's cards end and its own tasks begin, with the board's tools beside the title. */
+.ep-tasks-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 22px 4px 12px; padding-top: 18px; border-top: 1px solid var(--bd-line); }
+.ep-tasks-h h3 { margin: 0; font-size: 16px; font-weight: 680; letter-spacing: -0.012em; }
+.ep-tasks-h small { color: var(--text-3); font-size: 12.5px; }
 .ep-h { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 16px 18px 2px; }
 .ep-h h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
 .ep-h small { color: var(--text-3); font-size: 12.5px; }

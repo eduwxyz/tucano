@@ -609,6 +609,27 @@ function TasksBoard({ epic }: { epic?: Epic }): ReactNode {
     if (open && !openTask && !openC) setOpen(null)
   }, [open, openTask, openC])
 
+  // The board's own tools. On an epic's page they sit with its tasks, under the epic's cards, so the page reads
+  // as the epic first and its tasks after, not as the whole board with cards on top.
+  const tools = (
+    <>
+      <div className="bd-seg" role="group" aria-label={L('Agrupar', 'Group')}>
+        <button aria-pressed={group === 'none'} onClick={() => setGroup('none')}>{L('Tudo', 'All')}</button>
+        <button aria-pressed={group === 'agent'} onClick={() => setGroup('agent')}>{L('Por agente', 'By agent')}</button>
+        {headsOf(team).length > 0 && <button aria-pressed={group === 'sector'} onClick={() => setGroup('sector')}>{L('Por setor', 'By sector')}</button>}
+      </div>
+      <label className="bd-field">
+        <Search />
+        <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.currentTarget.blur(), setQ(''))} placeholder={L('Buscar', 'Search')} aria-label={L('Buscar cartões', 'Search cards')} />
+        <kbd>/</kbd>
+      </label>
+      <button className="bd-icon-btn bd-help-btn" aria-label={L('Atalhos do teclado', 'Keyboard shortcuts')} onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        setPop(pop?.kind === 'help' ? null : { x: r.right - 300, y: r.bottom + 8, kind: 'help' })
+      }}>?</button>
+      <button className="bd-btn ink" onClick={() => addRef.current?.focus()}>{L('Nova tarefa', 'New task')} <kbd>N</kbd></button>
+    </>
+  )
   return (
     // One task's page scrolls as a whole; the flat board keeps its columns scrolling inside the window.
     <div className={`bd ${group === 'none' && !epic ? 'flat' : ''}`} ref={root}>
@@ -628,25 +649,7 @@ function TasksBoard({ epic }: { epic?: Epic }): ReactNode {
             )}
           </div>
           <div className="bd-grow" />
-          <div className="bd-tools">
-            {/* An epic's page is part of Épicos: it is reached from there and goes back there. */}
-            <BoardSeg mode={epic ? 'epics' : 'tasks'} />
-            <div className="bd-seg" role="group" aria-label={L('Agrupar', 'Group')}>
-              <button aria-pressed={group === 'none'} onClick={() => setGroup('none')}>{L('Tudo', 'All')}</button>
-              <button aria-pressed={group === 'agent'} onClick={() => setGroup('agent')}>{L('Por agente', 'By agent')}</button>
-              {headsOf(team).length > 0 && <button aria-pressed={group === 'sector'} onClick={() => setGroup('sector')}>{L('Por setor', 'By sector')}</button>}
-            </div>
-            <label className="bd-field">
-              <Search />
-              <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.currentTarget.blur(), setQ(''))} placeholder={L('Buscar', 'Search')} aria-label={L('Buscar cartões', 'Search cards')} />
-              <kbd>/</kbd>
-            </label>
-            <button className="bd-icon-btn bd-help-btn" aria-label={L('Atalhos do teclado', 'Keyboard shortcuts')} onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              setPop(pop?.kind === 'help' ? null : { x: r.right - 300, y: r.bottom + 8, kind: 'help' })
-            }}>?</button>
-            <button className="bd-btn ink" onClick={() => addRef.current?.focus()}>{L('Nova tarefa', 'New task')} <kbd>N</kbd></button>
-          </div>
+          {!epic && <div className="bd-tools"><BoardSeg mode="tasks" />{tools}</div>}
         </header>
         {!epic && team.length > 0 && (
           <div className="bd-now" role="group" aria-label={L('O time agora', 'The team now')}>
@@ -693,6 +696,14 @@ function TasksBoard({ epic }: { epic?: Epic }): ReactNode {
       </div>
       <div className="bd-wrap" onPointerDown={(e) => open && !(e.target as HTMLElement).closest('[data-card], button, input, a') && setOpen(null)}>
         {epic && epicGoal && <EpicHeader epic={epic} goal={epicGoal} tasks={tasks} allTasks={allTasks} notes={goalsState ? notesOf(goalsState, epic.id) : []} agents={agents} now={now} onEdit={() => setEditEpic(true)} onDecide={(t) => openCard(`t:${t.id}`)} onAddTask={() => addRef.current?.focus()} />}
+        {epic && (
+          <div className="ep-tasks-h">
+            <h3>{L('Tarefas deste épico', "This epic's tasks")}</h3>
+            <small>{tasks.length ? L('só as deste épico; o quadro inteiro fica em Tarefas', 'only this epic’s; the whole board is in Tasks') : ''}</small>
+            <span className="bd-grow" />
+            <div className="bd-tools">{tools}</div>
+          </div>
+        )}
         <div className={`bd-cols ${hover ? 'hovering' : ''}`} ref={colsRef}>
           {COLS.map((col) => {
             const n = taskCol[col.id].length + shownCards.filter((c) => c.column === col.id).length
