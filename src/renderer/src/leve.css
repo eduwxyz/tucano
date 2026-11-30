@@ -1012,7 +1012,6 @@
 .lv-bar__stack span {
   display: block;
   min-height: 4px;
-  border-radius: 5px;
 }
 .lv-bar__day {
   height: 18px;
@@ -1259,7 +1258,6 @@
 .lv-weeks__stack span {
   display: block;
   min-height: 3px;
-  border-radius: 4px;
 }
 .lv-weeks__label {
   font-size: 10.5px;
