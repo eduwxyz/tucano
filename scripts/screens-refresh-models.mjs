@@ -111,8 +111,8 @@ function combine(before, after, out) {
   }
   const pairs = CONTROLS.map((selector) => ({
     selector,
-    before: flat(at(earlier, selector, 'idle')),
-    after: flat(at(after, selector, selector === '.agent-models__bulk-foot .agent-models__refresh' ? 'working' : selector === '.toasts .toast__text' ? 'toast' : 'idle'))
+    before: flat(at(earlier, selector, 'idle')) ?? null,
+    after: flat(at(after, selector, selector === '.agent-models__bulk-foot .agent-models__refresh' ? 'working' : selector === '.toasts .toast__text' ? 'toast' : 'idle')) ?? null
   }))
   writeFileSync(resolve(out, '..', 'frames.json'), JSON.stringify({ script: info.script, env: 'fake harness lists from a file in the OS temp folder', pairs }, null, 2) + '\n')
 }
