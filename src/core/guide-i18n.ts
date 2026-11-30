@@ -41,7 +41,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   contas: {
     title: "A harness's accounts",
-    summary: 'More than one Claude Code or Codex login: each agent on its own account or balancing between the accounts, the test of each account and the bars in Usage and limits.'
+    summary: "More than one Claude Code or Codex login: each agent on its own account or balancing between them, and each one's usage."
   },
   cofre: {
     title: 'Cofre (vault)',

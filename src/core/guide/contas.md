@@ -1,5 +1,5 @@
 # Contas de um motor
-> Mais de um login do Claude Code ou do Codex: cada agente na conta dele ou equilibrar entre as contas, o teste de cada conta e as barras de Uso e limites.
+> Vários logins do Claude Code ou do Codex: cada agente na sua conta ou equilibrar entre elas, e o uso de cada uma.
 
 As contas se adicionam em **Configurações › Modelos › Contas** (veja **motores**).
 
