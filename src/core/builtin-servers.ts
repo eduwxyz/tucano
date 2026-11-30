@@ -6,9 +6,10 @@
 // folder in the data folder, and with the key in Tucano's vault instead of the system keychain: the server
 // reaches for keytar, a native module Tucano's runtime can't load, and finds vendor/keytar instead, which
 // hands it the key this passes in TUCANO_MS365_CACHE_KEY. Each connector has its own folder and key, so a
-// personal account and a work one, or two workspaces, never share a sign-in.
+// personal account and a work one, or two workspaces, never share a sign-in. On a connector each person
+// connects for themselves, each person has a folder (and a key) of their own under the connector's.
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { isBuiltin } from '../shared/connector-catalog'
@@ -29,13 +30,20 @@ export interface Launch {
 // A 32-byte key, as the server reads it (base64).
 export const newCacheKey = (): string => randomBytes(32).toString('base64')
 
-// The folder that holds what this connector's server keeps: its encrypted sign-in and its logs.
-export const stateDir = (root: string, connectorId: string): string => join(root, connectorId)
+// The folder that holds what this connector's server keeps: its encrypted sign-in and its logs. `personId`: the
+// folder of one person's own account, inside it.
+const PEOPLE = 'people'
+export const stateDir = (root: string, connectorId: string, personId?: string): string => {
+  if (personId === undefined) return join(root, connectorId)
+  // It becomes a folder's name: an id, never a path.
+  if (!/^[A-Za-z0-9_-]+$/.test(personId)) throw new Error(`Not a person's id: ${personId}`)
+  return join(root, connectorId, PEOPLE, personId)
+}
 
 // How a built-in connector starts. `runtime`: the executable that runs JavaScript (the app's own, or node).
-export function builtinLaunch(c: { id: string; command: string; args: string[] }, o: { root: string; runtime: string; cacheKey: string; env: Record<string, string> }): Launch {
+export function builtinLaunch(c: { id: string; command: string; args: string[]; person?: string }, o: { root: string; runtime: string; cacheKey: string; env: Record<string, string> }): Launch {
   if (!isBuiltin(c.command)) throw new Error(`Not a built-in server: ${c.command}`)
-  const dir = stateDir(o.root, c.id)
+  const dir = stateDir(o.root, c.id, c.person)
   mkdirSync(join(dir, 'logs'), { recursive: true, mode: 0o700 })
   return {
     command: o.runtime,
@@ -53,7 +61,24 @@ export function builtinLaunch(c: { id: string; command: string; args: string[] }
   }
 }
 
-// Removing the connector takes its sign-in with it.
-export function forgetBuiltin(root: string, connectorId: string): void {
-  rmSync(stateDir(root, connectorId), { recursive: true, force: true })
+// Removing the connector takes its sign-in with it (everyone's); removing one person's account, theirs.
+export function forgetBuiltin(root: string, connectorId: string, personId?: string): void {
+  rmSync(stateDir(root, connectorId, personId), { recursive: true, force: true })
+}
+
+// The connector becomes each person's: what its server kept for the team (the sign-in of whoever was alone
+// here) moves to that person's own folder, so it goes on as their account and no one else's.
+export function handBuiltinTo(root: string, connectorId: string, personId: string): void {
+  const from = stateDir(root, connectorId)
+  if (!existsSync(from)) return
+  const to = stateDir(root, connectorId, personId)
+  mkdirSync(to, { recursive: true, mode: 0o700 })
+  for (const name of readdirSync(from)) {
+    if (name === PEOPLE) continue
+    try {
+      renameSync(join(from, name), join(to, name))
+    } catch {
+      // Already there (their own server started meanwhile and made its logs' folder): what it made stays.
+    }
+  }
 }

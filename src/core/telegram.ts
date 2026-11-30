@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { L } from '../shared/lang'
 import { offline, UserError } from '../shared/errors'
-import type { Approval, Message, TelegramInfo } from '../shared/types'
+import { LIGAR_CONTA, type Approval, type Message, type TelegramInfo } from '../shared/types'
 import type { Secrets } from './secrets'
 import { questionsAsText, questionsOf } from '../shared/questions'
 import { COFRE } from '../shared/vault'
@@ -221,6 +221,11 @@ export class Telegram {
       await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('Cole a chave no card, no Tucano.', 'Paste the key in the card, in Tucano.') })
       return
     }
+    // An account asked for (pedir_conta) is connected in the app's card: a yes here would connect nothing.
+    if (approve && ap.tool === LIGAR_CONTA) {
+      await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('Ligue a conta no card, no Tucano.', 'Connect the account in the card, in Tucano.') })
+      return
+    }
     await this.api('answerCallbackQuery', { callback_query_id: q.id, text: approve ? L('Aprovado', 'Approved') : L('Recusado', 'Refused') })
     await edit(`${approvalText(ap)}\n\n${approve ? L('✅ Aprovado pelo Telegram', '✅ Approved from Telegram') : L('❌ Recusado pelo Telegram', '❌ Refused from Telegram')}`)
     await this.deps.decide(ap.id, approve ? 'approved' : 'refused', approve ? undefined : L('Recusado pelo Telegram', 'Refused from Telegram'))
@@ -240,6 +245,13 @@ export class Telegram {
       await this.send(
         `${L(`${agentName} pede ${what}`, `${agentName} asks for ${what}`)}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('Cole no card da conversa, no Tucano: aqui, não.', 'Paste it in the card in the conversation, in Tucano: not here.')}`,
         { reply_markup: { inline_keyboard: [[{ text: L('Recusar', 'Refuse'), callback_data: `ap:${ap.id}:no` }]] } }
+      )
+      return
+    }
+    if (ap.tool === LIGAR_CONTA) {
+      await this.send(
+        `${L(`${agentName} pede pra você ligar a sua conta do ${ap.connectorName}`, `${agentName} asks you to connect your ${ap.connectorName} account`)}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('Ligue no card da conversa, no Tucano: aqui, não.', 'Connect it in the card in the conversation, in Tucano: not here.')}`,
+        { reply_markup: { inline_keyboard: [[{ text: L('Agora não', 'Not now'), callback_data: `ap:${ap.id}:no` }]] } }
       )
       return
     }

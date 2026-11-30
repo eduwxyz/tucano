@@ -15,9 +15,9 @@ import { L } from '../shared/lang'
 import { causeText, friendly, netProblem, netText, type Friendly } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
 import { entryOf, isBuiltin, ownAppOf, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
-import { builtinLaunch, forgetBuiltin, newCacheKey } from './builtin-servers'
+import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
 import { tucanoClientMetadata } from '../shared/oauth-client'
-import type { Connector, ConnectorInput, ConnectorStatus, ConnectorTool } from '../shared/types'
+import type { Connector, ConnectorInput, ConnectorScope, ConnectorStatus, ConnectorTool } from '../shared/types'
 import type { Db } from './db'
 import { classify, legacyClassify } from './policy'
 import { floorOf, saysHighRisk } from '../shared/classify'
@@ -35,6 +35,9 @@ const MAX_STDIO_FAILURES = 3
 const RECONNECT_DELAYS_MS = [2_000, 5_000, 15_000, 60_000, 300_000]
 // How long a renewal's answer is kept for another request that renews with the same refresh token.
 const RENEWAL_KEEP_MS = 60_000
+// One person's own process (a built-in server started for their account) is closed after this long unused:
+// it starts again on their next call, instead of one process per person staying open for good.
+const PERSONAL_IDLE_MS = 10 * 60_000
 
 // A connector's own picture: an image inline, as a data URL, and no bigger than this (the renderer
 // shrinks what the person picks to 96 px, which lands far below the cap; the cap is the guard for the
@@ -230,6 +233,7 @@ export interface ConnectorDeps {
   // https address instead (ElevenLabs); undefined where there's no public https address (a desktop).
   clientMetadataUrl?: () => string | undefined
   ownAppOf?: (url: string | undefined) => CatalogEntry['app'] // which servers sign in with the person's app; tests point it at their own
+  personalIdleMs?: number // how long a person's own process stays open unused; tests shorten it
 }
 
 interface Live {
@@ -243,6 +247,8 @@ interface Live {
   retry?: NodeJS.Timeout // the next try after a drop
   retries?: number // tries since it last worked
   passing?: boolean // the last attempt failed for a reason that may go away by itself (network, timeout)
+  calls?: number // calls under way
+  idle?: NodeJS.Timeout // a person's own process: when it closes if nothing uses it
 }
 
 // What happened to the renewals of one connection attempt.
@@ -282,7 +288,18 @@ const unreadableMessage = (auth: Connector['auth']): string =>
 export const staleSession = (e: unknown): boolean =>
   (e instanceof StreamableHTTPError && e.code === 404) || (e instanceof Error && /session not found|no valid session|invalid session id|^not connected$/i.test(e.message))
 
-const key = (id: string, what: string): string => `connector:${id}:${what}`
+// An account's slot: the team's is the connector's id; a person's own, the connector's id and theirs. A
+// connection, its sign-in page and its saved credentials (connector:<slot>:…) all go by it, so one person's
+// never meets the team's or another's.
+const PERSON = ':person:'
+const slotOf = (id: string, personId?: string): string => (personId ? `${id}${PERSON}${personId}` : id)
+const connectorOf = (slot: string): string => (slot.includes(PERSON) ? slot.slice(0, slot.indexOf(PERSON)) : slot)
+const personOf = (slot: string): string | undefined => (slot.includes(PERSON) ? slot.slice(slot.indexOf(PERSON) + PERSON.length) : undefined)
+// What is saved per account: a token, a sign-in and the app it registered, a built-in server's key. The
+// variables of a command (`env`) are the connector's, the same for every account.
+const ACCOUNT_SECRETS = ['token', 'oauth_tokens', 'oauth_client', 'oauth_verifier', 'cache-key']
+
+const key = (slot: string, what: string): string => `connector:${slot}:${what}`
 const appKey = (provider: AppProvider): string => `${provider}:app`
 const PROVIDER = { google: 'Google', slack: 'Slack' } satisfies Record<AppProvider, string>
 
@@ -378,8 +395,10 @@ export class ConnectorManager {
     return out
   }
 
+  // By slot (slotOf): the team's account of a connector, or one person's own.
   private live = new Map<string, Live>()
-  private oauthStates = new Map<string, { connectorId: string; transport: StreamableHTTPClientTransport }>()
+  private accountListeners: ((connectorId: string, personId: string) => void)[] = []
+  private oauthStates = new Map<string, { slot: string; transport: StreamableHTTPClientTransport }>()
   private authUrls = new Map<string, string>() // a connector's last authorization page
   private loopbackOnly = new Set<string>() // connectors whose authorization page turned the server's own address away
   private byDocument = new Set<string>() // connectors whose server registers no app and reads this Tucano's description instead
@@ -402,11 +421,11 @@ export class ConnectorManager {
 
   // The key a built-in server's sign-in is encrypted with: made once, kept in the vault with the connector's
   // other secrets (and removed with them).
-  private async cacheKey(id: string): Promise<string> {
-    const saved = await this.deps.secrets.get(key(id, 'cache-key'))
+  private async cacheKey(slot: string): Promise<string> {
+    const saved = await this.deps.secrets.get(key(slot, 'cache-key'))
     if (saved) return saved
     const made = newCacheKey()
-    await this.deps.secrets.set(key(id, 'cache-key'), made)
+    await this.deps.secrets.set(key(slot, 'cache-key'), made)
     return made
   }
 
@@ -424,35 +443,61 @@ export class ConnectorManager {
     return { ...c, status: l?.status ?? 'disconnected', error: l?.error, ...(l?.error && l.errorDetail ? { errorDetail: l.errorDetail } : {}) }
   }
 
-  private setStatus(id: string, status: ConnectorStatus, error?: string | Friendly): void {
-    const l = this.live.get(id) ?? { status, failures: 0 }
+  private setStatus(slot: string, status: ConnectorStatus, error?: string | Friendly): void {
+    const l = this.live.get(slot) ?? { status, failures: 0 }
     l.status = status
     l.error = typeof error === 'string' ? error : error?.text
     l.errorDetail = typeof error === 'string' ? undefined : error?.detail
-    this.live.set(id, l)
-    this.emitConnector(id)
+    this.live.set(slot, l)
+    this.emitConnector(slot)
+    const person = personOf(slot)
+    if (status === 'connected' && person) for (const tell of this.accountListeners) tell(connectorOf(slot), person)
   }
 
-  private emitConnector(id: string): void {
-    const c = this.get(id)
+  // Told each time a person's own account on a connector connects (a first sign-in, a token pasted, one that
+  // came back by itself): what waited on that account goes on then (Runner.accountConnected).
+  onAccount(listener: (connectorId: string, personId: string) => void): void {
+    this.accountListeners.push(listener)
+  }
+
+  // The connector as the team reads it. A change to one person's account goes out the same way: each
+  // person's view of it (theirs alone) is filled in on the way to them (People.connectorFor).
+  private emitConnector(slot: string): void {
+    const c = this.get(connectorOf(slot))
     if (c) this.deps.emit({ type: 'connector', connector: c })
   }
 
+  // Why a connector can't be each person's, or nothing when it can: a lent computer is its lender's, and a
+  // command run here gets the same variables whoever asks. The server that comes inside Tucano keeps each
+  // person's sign-in apart (core/builtin-servers.ts), so it can.
+  private notPersonal(c: { kind: Connector['kind']; url?: string; command?: string }): string | undefined {
+    if (nodeOf(c.url)) return L('Um computador emprestado é de quem emprestou: não dá pra cada pessoa ligar o seu nele.', "A lent computer belongs to whoever lent it: it can't have an account per person.")
+    if (c.kind === 'stdio' && !isBuiltin(c.command))
+      return L(
+        'Um conector que roda um comando usa as mesmas variáveis pra todo mundo, então por enquanto ele só pode ser do time.',
+        'A connector that runs a command uses the same variables for everyone, so for now it can only be the team’s.'
+      )
+    return undefined
+  }
+
   // `interactive`: someone just added it, so an OAuth sign-in opens the browser now instead of waiting for Authorize.
-  async add(input: ConnectorInput, interactive = false): Promise<string> {
+  // `scope` 'person': each person connects an account of their own to it, and there is no team account.
+  async add(input: ConnectorInput, interactive = false, scope: ConnectorScope = 'team'): Promise<string> {
     const name = input.name.trim()
     if (!name) throw new Error(L('Dê um nome ao conector.', 'Give the connector a name.'))
+    const refused = scope === 'person' ? this.notPersonal({ kind: input.kind, url: input.url, command: input.command?.trim() }) : undefined
+    if (refused) throw new Error(refused)
     const id = randomUUID()
     if (input.kind === 'remote') {
       const url = new URL(input.url ?? '') // throws on an invalid URL
       if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('Use uma URL https.', 'Use an https URL.'))
-      this.deps.db.saveConnector({ id, name, kind: 'remote', url: url.toString(), auth: input.auth ?? 'none' })
+      this.deps.db.saveConnector({ id, name, kind: 'remote', url: url.toString(), auth: input.auth ?? 'none', scope })
       if (input.auth === 'token' && input.token) await this.deps.secrets.set(key(id, 'token'), input.token.trim())
     } else {
       const command = input.command?.trim()
       if (!command) throw new Error(L('Informe o comando.', 'Enter the command.'))
       const env = input.env ?? {}
-      this.deps.db.saveConnector({ id, name, kind: 'stdio', command, args: input.args ?? [], envKeys: Object.keys(env), auth: 'none' })
+      this.deps.db.saveConnector({ id, name, kind: 'stdio', command, args: input.args ?? [], envKeys: Object.keys(env), auth: 'none', scope })
       if (Object.keys(env).length) await this.deps.secrets.setJson(key(id, 'env'), env)
     }
     this.emitConnector(id)
@@ -481,6 +526,11 @@ export class ConnectorManager {
       if (c.kind !== 'remote' || this.appOf(c.url)?.provider !== provider) continue
       await this.deps.secrets.set(key(c.id, 'oauth_tokens'), undefined)
       void this.connect(c.id)
+      // Each person's own sign-in was with the old app too.
+      for (const person of this.deps.db.connectorAccounts(c.id)) {
+        await this.deps.secrets.set(key(slotOf(c.id, person), 'oauth_tokens'), undefined)
+        void this.connect(c.id, false, person)
+      }
     }
   }
 
@@ -508,17 +558,22 @@ export class ConnectorManager {
   }
 
   // Sets or replaces the token of a connector that signs in with one, and connects with it.
-  async setToken(id: string, token: string): Promise<void> {
+  // `personId`: that person's own token, on a connector that is each person's.
+  async setToken(id: string, token: string, personId?: string): Promise<void> {
     const c = this.deps.db.connector(id)
     if (!c || c.kind !== 'remote' || c.auth !== 'token') throw new Error(L('Esse conector não usa token.', "This connector doesn't use a token."))
+    this.rightAccount(c, personId)
     const value = token.trim()
     if (!value) throw new Error(L('Cole o token.', 'Paste the token.'))
-    await this.deps.secrets.set(key(id, 'token'), value)
-    await this.live.get(id)?.connecting // an attempt under way read the old token: this one comes after it
-    await this.connect(id)
+    const slot = slotOf(id, personId)
+    await this.deps.secrets.set(key(slot, 'token'), value)
+    if (personId) this.deps.db.addConnectorAccount(id, personId)
+    await this.live.get(slot)?.connecting // an attempt under way read the old token: this one comes after it
+    await this.connect(id, false, personId)
   }
 
   async remove(id: string): Promise<void> {
+    for (const slot of this.slotsOf(id)) if (personOf(slot)) await this.drop(slot) // each person's own connection to it
     clearTimeout(this.live.get(id)?.retry)
     await this.disconnect(id)
     this.live.delete(id)
@@ -527,13 +582,141 @@ export class ConnectorManager {
     this.deps.emit({ type: 'connector_removed', id })
   }
 
+  // ---------- whose account ----------
+
+  // Every slot of a connector there is a connection (or the trace of one) for: the team's and each person's.
+  private slotsOf(id: string): string[] {
+    return [...new Set([id, ...this.live.keys()])].filter((slot) => connectorOf(slot) === id)
+  }
+
+  // A slot's connection ends for good: nothing brings it back, and nothing is remembered of it.
+  private async drop(slot: string): Promise<void> {
+    await this.live.get(slot)?.connecting?.catch(() => {}) // an attempt under way ends first: it would come back to a slot that is gone
+    const l = this.live.get(slot)
+    clearTimeout(l?.retry)
+    clearTimeout(l?.idle)
+    await this.disconnect(slot)
+    this.live.delete(slot)
+    this.authUrls.delete(slot)
+    this.freshSignIn.delete(slot)
+    for (const [state, pending] of this.oauthStates) if (pending.slot === slot) this.oauthStates.delete(state)
+  }
+
+  // The account asked for has to be the kind the connector has: the team's one, or a person's own.
+  private rightAccount(c: Pick<Connector, 'name' | 'scope'>, personId: string | undefined): void {
+    if (c.scope === 'person' && !personId)
+      throw new Error(L(`${c.name} é de cada pessoa: cada um liga a própria conta, e não existe uma conta do time nele.`, `${c.name} is each person's: everyone connects their own account, and there is no team account on it.`))
+    if (c.scope !== 'person' && personId)
+      throw new Error(L(`${c.name} é uma conta só, do time: ninguém liga a própria nele.`, `${c.name} is one account, the team's: no one connects their own to it.`))
+  }
+
+  // Whose its account is. Nothing saved is deleted either way: made the team's, the accounts people connected
+  // stop being used and stay (their rows, their credentials); made each person's, the team's credentials do.
+  async setScope(id: string, scope: ConnectorScope): Promise<void> {
+    const c = this.deps.db.connector(id)
+    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    if (scope !== 'team' && scope !== 'person') throw new Error(L('Escolha: do time ou de cada pessoa.', "Pick: the team's or each person's."))
+    const refused = scope === 'person' ? this.notPersonal(c) : undefined
+    if (refused) throw new Error(refused)
+    if (c.scope === scope) return
+    this.deps.db.setConnectorScope(id, scope)
+    // What was in use closes; what is in use now connects (a person's own process, when they next use it).
+    for (const slot of this.slotsOf(id)) {
+      await this.drop(slot)
+      if (!personOf(slot)) this.setStatus(slot, 'disconnected')
+    }
+    if (scope === 'team') void this.connect(id)
+    else if (c.kind === 'remote') for (const person of this.deps.db.connectorAccounts(id)) void this.connect(id, false, person)
+    this.emitConnector(id)
+  }
+
+  // One person's own account on a connector that is each person's: how its connection is, or nothing when
+  // they connected none.
+  accountStatus(id: string, personId: string): { status: ConnectorStatus; error?: string } | undefined {
+    if (!this.deps.db.hasConnectorAccount(id, personId)) return undefined
+    const l = this.live.get(slotOf(id, personId))
+    return { status: l?.status ?? 'disconnected', ...(l?.error ? { error: l.error } : {}) }
+  }
+
+  // A person connects their own account: the sign-in's page for one that signs in through the browser (on a
+  // server, for their page to open), a new try for one that takes a token, and for one with no sign-in of its
+  // own (the built-in server signs in through the agent, in their DM) just that it is theirs from now on.
+  async connectAccount(id: string, personId: string): Promise<string | undefined> {
+    const c = this.deps.db.connector(id)
+    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    this.rightAccount(c, personId)
+    if (c.auth === 'oauth') return this.authorize(id, personId)
+    if (c.auth === 'token' && !(await this.deps.secrets.get(key(slotOf(id, personId), 'token')).catch(() => 'saved'))) throw new Error(L('Cole o seu token.', 'Paste your token.'))
+    this.deps.db.addConnectorAccount(id, personId)
+    await this.connect(id, false, personId)
+    this.emitConnector(id)
+    return undefined
+  }
+
+  // A person takes their own account off: its connection, its credentials and what its server kept go now.
+  async disconnectAccount(id: string, personId: string): Promise<void> {
+    await this.forget(id, personId)
+    this.emitConnector(id)
+  }
+
+  private async forget(id: string, personId: string): Promise<void> {
+    await this.drop(slotOf(id, personId))
+    if (isBuiltin(this.deps.db.connector(id)?.command)) forgetBuiltin(this.builtinRoot(), id, personId)
+    this.deps.db.removeConnectorAccount(id, personId)
+  }
+
+  // A person left or was removed: every account they connected goes with them, at once. Every connector is
+  // swept, the team's too: one that was each person's before still holds what they saved then.
+  async forgetPerson(personId: string): Promise<void> {
+    for (const c of this.deps.db.connectors()) {
+      await this.forget(c.id, personId)
+      if (c.scope === 'person') this.emitConnector(c.id) // who connected changed, for the admins
+    }
+  }
+
+  // The Tucano gets its second person, and this connector is one the catalog says is each person's: it becomes
+  // that, and what it was signed in with becomes the owner's own account (the credentials renamed, a built-in
+  // server's folder moved), so the mailbox of whoever was alone here doesn't silently turn into the team's.
+  async handToOwner(id: string, ownerId: string): Promise<void> {
+    const c = this.deps.db.connector(id)
+    if (!c || c.scope === 'person' || this.notPersonal(c)) return
+    const { db } = this.deps
+    const mine = slotOf(id, ownerId)
+    // As they are saved (encrypted): moved, never opened.
+    const move = (): void =>
+      db.tx(() => {
+        for (const what of ACCOUNT_SECRETS) {
+          const sealed = db.getSecret(key(id, what))
+          if (sealed === undefined) continue
+          db.setSecret(key(mine, what), sealed)
+          db.setSecret(key(id, what), undefined)
+        }
+        db.addConnectorAccount(id, ownerId)
+      })
+    // At once, before anything is awaited: whoever asks next already finds it the owner's own, and nothing
+    // new starts on the team's account.
+    db.setConnectorScope(id, 'person')
+    move()
+    await this.drop(id)
+    move() // what the connection saved while it closed (a sign-in it had just renewed) goes too
+    if (isBuiltin(c.command)) handBuiltinTo(this.builtinRoot(), id, ownerId)
+    this.setStatus(id, 'disconnected')
+    if (c.kind === 'remote') await this.connect(id, false, ownerId)
+    this.emitConnector(id)
+  }
+
   updateTool(connectorId: string, name: string, patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>>): void {
     this.deps.db.updateTool(connectorId, name, patch)
     this.emitConnector(connectorId)
   }
 
+  // A person's own account on a remote server connects too, so they see how it is; their own process
+  // (a built-in server) only starts when they use it.
   connectAll(): void {
-    for (const c of this.deps.db.connectors()) void this.connect(c.id)
+    for (const c of this.deps.db.connectors()) {
+      void this.connect(c.id)
+      if (c.scope === 'person' && c.kind === 'remote') for (const person of this.deps.db.connectorAccounts(c.id)) void this.connect(c.id, false, person)
+    }
   }
 
   // Settles when every connection attempt under way has finished, whether it worked or not;
@@ -545,12 +728,12 @@ export class ConnectorManager {
 
   async closeAll(): Promise<void> {
     this.closing = true
-    for (const l of this.live.values()) clearTimeout(l.retry)
-    await Promise.all([...this.live.keys()].map((id) => this.disconnect(id)))
+    for (const l of this.live.values()) (clearTimeout(l.retry), clearTimeout(l.idle))
+    await Promise.all([...this.live.keys()].map((slot) => this.disconnect(slot)))
   }
 
-  private async disconnect(id: string): Promise<void> {
-    const l = this.live.get(id)
+  private async disconnect(slot: string): Promise<void> {
+    const l = this.live.get(slot)
     if (!l?.client) return
     const client = l.client
     l.client = undefined
@@ -560,50 +743,64 @@ export class ConnectorManager {
 
   // Connects (or reconnects) and refreshes the tool list. `interactive` lets an
   // OAuth connector open the browser; background connects never do.
-  connect(id: string, interactive = false): Promise<void> {
-    const existing = this.live.get(id)?.connecting
+  // `personId`: that person's own account, on a connector that is each person's.
+  connect(id: string, interactive = false, personId?: string): Promise<void> {
+    return this.connectSlot(slotOf(id, personId), interactive)
+  }
+
+  private connectSlot(slot: string, interactive = false): Promise<void> {
+    const existing = this.live.get(slot)?.connecting
     if (existing) return existing
-    const p = this.doConnect(id, interactive).finally(() => {
-      const l = this.live.get(id)
+    const p = this.doConnect(slot, interactive).finally(() => {
+      const l = this.live.get(slot)
       if (l) l.connecting = undefined
     })
-    const l = this.live.get(id) ?? { status: 'connecting' as const, failures: 0 }
+    const l = this.live.get(slot) ?? { status: 'connecting' as const, failures: 0 }
     l.connecting = p
-    this.live.set(id, l)
+    this.live.set(slot, l)
     return p
   }
 
-  private async doConnect(id: string, interactive: boolean): Promise<void> {
+  private async doConnect(slot: string, interactive: boolean): Promise<void> {
+    const id = connectorOf(slot)
+    const person = personOf(slot)
     const c = this.deps.db.connector(id)
     if (!c) return
     // A computer lent to this server calls in by itself (attachNode): there's nowhere to call it at.
     if (nodeOf(c.url)) {
-      if (!this.live.get(id)?.client) this.setStatus(id, 'disconnected')
+      if (!this.live.get(slot)?.client) this.setStatus(slot, 'disconnected')
       return
     }
-    await this.disconnect(id)
-    this.setStatus(id, 'connecting')
+    // Only the kind of account the connector has connects: on one that is each person's there is no team
+    // account, and on the team's no one's own (what was saved for either stays, unused).
+    if ((c.scope === 'person') !== !!person) {
+      await this.disconnect(slot)
+      this.setStatus(slot, 'disconnected')
+      return
+    }
+    await this.disconnect(slot)
+    this.setStatus(slot, 'connecting')
 
     const client = new Client(
       { name: 'tucano', version: '0.1.0' },
-      { listChanged: { tools: { onChanged: () => void this.refreshTools(id).catch(() => {}) } } }
+      { listChanged: { tools: { onChanged: () => void this.refreshTools(slot).catch(() => {}) } } }
     )
     let transport: Transport
     const renewal: Renewal = {}
     const own = c.kind === 'remote' && c.auth === 'oauth' ? this.appOf(c.url) : undefined
     if (own && !(await this.deps.secrets.getJson<OwnApp>(appKey(own.provider)))) {
       const name = PROVIDER[own.provider]
-      this.setStatus(id, 'error', L(`Falta o seu app do ${name}: em Conectores, clique em Conectar no ${own.provider === 'google' ? 'conector do Google' : 'Slack'} e siga os passos.`, `Your ${name} app is missing: in Connectors, click Connect on ${own.provider === 'google' ? 'a Google connector' : 'Slack'} and follow the steps.`))
+      this.setStatus(slot, 'error', L(`Falta o seu app do ${name}: em Conectores, clique em Conectar no ${own.provider === 'google' ? 'conector do Google' : 'Slack'} e siga os passos.`, `Your ${name} app is missing: in Connectors, click Connect on ${own.provider === 'google' ? 'a Google connector' : 'Slack'} and follow the steps.`))
       return
     }
     try {
       if (c.kind === 'remote') {
         const headers: Record<string, string> = {}
         if (c.auth === 'token') {
-          const token = await this.deps.secrets.get(key(id, 'token'))
+          const token = await this.deps.secrets.get(key(slot, 'token'))
           if (token) headers['Authorization'] = `Bearer ${await resolveOp(token, this.deps.readOp)}`
         }
-        const provider = c.auth === 'oauth' ? this.oauthProvider(id, () => http, interactive, own, renewal) : undefined
+        const provider = c.auth === 'oauth' ? this.oauthProvider(slot, () => http, interactive, own, renewal) : undefined
         const fetchFn = c.auth === 'oauth' ? this.renewingFetch(renewal) : undefined
         const http: StreamableHTTPClientTransport = new StreamableHTTPClientTransport(new URL(c.url!), {
           requestInit: { headers },
@@ -614,28 +811,28 @@ export class ConnectorManager {
         // Google's servers open and list their tools for anyone, and ask for the sign-in only on a call: without
         // a saved one the connector would look connected while every call fails with "Unauthorized". So a
         // server that signs in with the person's app asks for the sign-in here, before connecting.
-        if (own && provider && fetchFn && (await this.needsSignIn(id, interactive))) {
+        if (own && provider && fetchFn && (await this.needsSignIn(slot, interactive))) {
           if (!interactive) {
-            this.setStatus(id, 'needs_auth', this.freshSignIn.get(id) ?? L('Precisa autorizar.', 'Needs authorization.'))
+            this.setStatus(slot, 'needs_auth', this.freshSignIn.get(slot) ?? L('Precisa autorizar.', 'Needs authorization.'))
             return
           }
           if ((await auth(provider, { serverUrl: new URL(c.url!), fetchFn })) === 'AUTHORIZED') {
-            this.freshSignIn.delete(id)
+            this.freshSignIn.delete(slot)
           } else {
-            this.setStatus(id, 'needs_auth', L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.'))
+            this.setStatus(slot, 'needs_auth', L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.'))
             return
           }
         }
       } else {
         const env = await this.fromVault(await resolveOpRefs((await this.deps.secrets.getJson<Record<string, string>>(key(id, 'env'))) ?? {}, this.deps.readOp))
         if (isBuiltin(c.command)) {
-          const run = builtinLaunch({ id, command: c.command!, args: c.args ?? [] }, { root: this.builtinRoot(), runtime: this.deps.runtime ?? process.execPath, cacheKey: await this.cacheKey(id), env: { ...getDefaultEnvironment(), ...env } })
+          const run = builtinLaunch({ id, command: c.command!, args: c.args ?? [], ...(person ? { person } : {}) }, { root: this.builtinRoot(), runtime: this.deps.runtime ?? process.execPath, cacheKey: await this.cacheKey(slot), env: { ...getDefaultEnvironment(), ...env } })
           transport = new StdioClientTransport({ command: run.command, args: run.args, env: run.env, cwd: run.cwd, stderr: 'ignore' })
         } else transport = new StdioClientTransport({ command: c.command!, args: c.args, env: { ...getDefaultEnvironment(), ...env }, stderr: 'ignore' })
       }
     } catch (e) {
       // A 1Password secret that wasn't read, or a saved one the system's key won't open: it needs you, so no retries.
-      this.setStatus(id, 'error', unreadable(e) ? unreadableMessage(c.auth) : e instanceof OpError ? e.message : connectProblem(e, c.url))
+      this.setStatus(slot, 'error', unreadable(e) ? unreadableMessage(c.auth) : e instanceof OpError ? e.message : connectProblem(e, c.url))
       return
     }
 
@@ -649,30 +846,30 @@ export class ConnectorManager {
       if (unreadable(e)) {
         // Not the server: the saved sign-in is there, encrypted, and stays. No retries, no browser.
         await client.close().catch(() => {})
-        this.setStatus(id, c.auth === 'oauth' ? 'needs_auth' : 'error', unreadableMessage(c.auth))
+        this.setStatus(slot, c.auth === 'oauth' ? 'needs_auth' : 'error', unreadableMessage(c.auth))
       } else if (refused && renewal.failed && !interactive) {
         // The sign-in is still good: the server that renews it didn't answer. It tries again by itself.
         await client.close().catch(() => {})
-        this.setStatus(id, 'error', L('Não consegui renovar o login agora: o servidor de autorização não respondeu. Tento de novo sozinho.', "I couldn't renew the sign-in just now: the authorization server didn't answer. I'll try again by myself."))
-        this.live.get(id)!.passing = true
-        this.reconnectLater(id)
+        this.setStatus(slot, 'error', L('Não consegui renovar o login agora: o servidor de autorização não respondeu. Tento de novo sozinho.', "I couldn't renew the sign-in just now: the authorization server didn't answer. I'll try again by myself."))
+        this.live.get(slot)!.passing = true
+        this.reconnectLater(slot)
       } else if (refused && c.auth === 'token') {
         // With a token there is no browser to go to: the server refused it, or there is none yet.
         await client.close().catch(() => {})
-        this.setStatus(id, 'error', L('O servidor recusou o token. Salve um token válido neste conector.', 'The server refused the token. Save a valid token on this connector.'))
+        this.setStatus(slot, 'error', L('O servidor recusou o token. Salve um token válido neste conector.', 'The server refused the token. Save a valid token on this connector.'))
       } else if (refused && c.auth !== 'oauth') {
         // Added with no sign-in at all, and the server asks for one.
         await client.close().catch(() => {})
-        this.setStatus(id, 'error', L('O servidor pede autorização. Adicione de novo com OAuth ou token.', 'The server asks for authorization. Add it again with OAuth or a token.'))
+        this.setStatus(slot, 'error', L('O servidor pede autorização. Adicione de novo com OAuth ou token.', 'The server asks for authorization. Add it again with OAuth or a token.'))
       } else if (c.auth === 'oauth' && !interactive && (signInRefusal(e) === 'refused' || signInRefusal(e) === 'scope')) {
         // Turned away right after renewing, or short of a permission: renewing again gets the same answer, so
         // Authorize goes to the browser for a new sign-in.
         await client.close().catch(() => {})
         const message = signInMessage(c.name, signInRefusal(e)!, this.appOf(c.url)?.provider === 'google')
-        this.freshSignIn.set(id, message)
-        this.setStatus(id, 'needs_auth', message)
+        this.freshSignIn.set(slot, message)
+        this.setStatus(slot, 'needs_auth', message)
       } else if (refused) {
-        this.setStatus(id, 'needs_auth', interactive ? L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.') : L('Precisa autorizar.', 'Needs authorization.'))
+        this.setStatus(slot, 'needs_auth', interactive ? L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.') : L('Precisa autorizar.', 'Needs authorization.'))
       } else if (e instanceof Error && /dynamic client registration/i.test(e.message)) {
         // GitHub's MCP server, for one: its OAuth only serves apps registered ahead of time, so a token is the way in.
         // ElevenLabs' reads the app's description from an https address, which only a server on one has.
@@ -687,7 +884,7 @@ export class ConnectorManager {
           return this.doConnect(id, interactive)
         }
         this.setStatus(
-          id,
+          slot,
           'error',
           byAddress
             ? L(
@@ -701,17 +898,17 @@ export class ConnectorManager {
         )
       } else if (e instanceof Error && /timed out/i.test(e.message)) {
         await client.close().catch(() => {})
-        this.setStatus(id, 'error', L(`O servidor não respondeu em ${CONNECT_TIMEOUT_MS / 1000} s. Confira o endereço e a sua rede.`, `The server didn't answer in ${CONNECT_TIMEOUT_MS / 1000} s. Check the address and your network.`))
-        this.live.get(id)!.passing = true
-        this.reconnectLater(id)
+        this.setStatus(slot, 'error', L(`O servidor não respondeu em ${CONNECT_TIMEOUT_MS / 1000} s. Confira o endereço e a sua rede.`, `The server didn't answer in ${CONNECT_TIMEOUT_MS / 1000} s. Check the address and your network.`))
+        this.live.get(slot)!.passing = true
+        this.reconnectLater(slot)
       } else {
-        this.setStatus(id, 'error', connectProblem(e, c.url))
-        this.live.get(id)!.passing = true
-        this.reconnectLater(id)
+        this.setStatus(slot, 'error', connectProblem(e, c.url))
+        this.live.get(slot)!.passing = true
+        this.reconnectLater(slot)
       }
       return
     }
-    const l = this.live.get(id)!
+    const l = this.live.get(slot)!
     l.client = client
     l.transport = transport
     l.failures = 0
@@ -719,18 +916,39 @@ export class ConnectorManager {
     l.passing = false
     // Closed by us (disconnect clears the client first) it stays closed; closed on its own, it comes back.
     transport.onclose = () => {
-      if (this.live.get(id)?.client === client) {
+      if (this.live.get(slot)?.client === client) {
         l.client = undefined
-        this.setStatus(id, 'disconnected')
-        this.reconnectLater(id)
+        this.setStatus(slot, 'disconnected')
+        this.reconnectLater(slot)
       }
     }
     try {
-      await this.refreshTools(id)
-      this.setStatus(id, 'connected')
+      await this.refreshTools(slot)
+      this.setStatus(slot, 'connected')
+      this.idleLater(slot)
     } catch (e) {
-      this.setStatus(id, 'error', e instanceof Error ? e.message : String(e))
+      this.setStatus(slot, 'error', e instanceof Error ? e.message : String(e))
     }
+  }
+
+  // One person's own process is closed after a while unused (PERSONAL_IDLE_MS), and starts again when they next
+  // call it: a process per person per connector would otherwise stay open for good.
+  private idleLater(slot: string): void {
+    const l = this.live.get(slot)
+    if (!l || !this.ownProcess(slot)) return
+    clearTimeout(l.idle)
+    l.idle = setTimeout(() => {
+      l.idle = undefined
+      if (this.live.get(slot) !== l || !l.client) return
+      if (l.calls) return this.idleLater(slot)
+      void this.disconnect(slot).then(() => this.live.get(slot) === l && !l.client && !l.connecting && this.setStatus(slot, 'disconnected'))
+    }, this.deps.personalIdleMs ?? PERSONAL_IDLE_MS)
+    l.idle.unref?.()
+  }
+
+  // A process started for one person's account alone (not a connection to a remote server, which costs nothing open).
+  private ownProcess(slot: string): boolean {
+    return !!personOf(slot) && this.deps.db.connector(connectorOf(slot))?.kind === 'stdio'
   }
 
   // A computer lent to this server called in (core/node-link.ts): its connector connects over that line, in
@@ -781,26 +999,29 @@ export class ConnectorManager {
 
   // Connects again after a wait that grows with each try, while the connector exists and nothing else has
   // brought it back. A failure that won't pass by itself (a refused token, a sign-in to finish) stops it.
-  private reconnectLater(id: string): void {
-    const l = this.live.get(id)
+  private reconnectLater(slot: string): void {
+    const l = this.live.get(slot)
     if (!l || l.retry || this.closing) return
+    // One person's own process comes back when they next use it, never by itself.
+    if (this.ownProcess(slot)) return
     const attempt = l.retries ?? 0
     if (attempt >= RECONNECT_DELAYS_MS.length) return
     l.retry = setTimeout(() => {
       l.retry = undefined
-      if (this.closing || !this.deps.db.connector(id) || this.live.get(id)?.client) return
+      if (this.closing || !this.deps.db.connector(connectorOf(slot)) || this.live.get(slot)?.client) return
       l.retries = attempt + 1
-      void this.connect(id).then(() => {
-        const now = this.live.get(id)
-        if (now && !now.client && (now.status === 'disconnected' || now.passing)) this.reconnectLater(id)
+      void this.connectSlot(slot).then(() => {
+        const now = this.live.get(slot)
+        if (now && !now.client && (now.status === 'disconnected' || now.passing)) this.reconnectLater(slot)
       })
     }, RECONNECT_DELAYS_MS[attempt])
     l.retry.unref?.()
   }
 
-  private async refreshTools(id: string): Promise<void> {
-    const client = this.live.get(id)?.client
+  private async refreshTools(slot: string): Promise<void> {
+    const client = this.live.get(slot)?.client
     if (!client) return
+    const id = connectorOf(slot)
     const listed: Parameters<Db['syncTools']>[1] = []
     // A tool the catalog knows only reads (Microsoft's sign-in, which hands the person a code): a reader may call it too.
     const c = this.deps.db.connector(id)
@@ -814,21 +1035,29 @@ export class ConnectorManager {
       }
       cursor = page.nextCursor
     } while (cursor)
-    this.deps.db.syncTools(id, listed)
+    // One person's account adds what it lists and takes nothing away: another's may list more.
+    this.deps.db.syncTools(id, listed, !personOf(slot))
     this.emitConnector(id)
   }
 
   // Runs a tool on the real server, reconnecting on demand. Stdio servers that
   // keep failing are marked as having a problem. What it throws says why, in words.
   // A call that may take longer by design (a command on a node, up to 600 s) passes its own timeoutMs; never less than the usual.
-  async call(id: string, name: string, args: Record<string, unknown>, opts: { timeoutMs?: number } = {}): Promise<CallToolResult> {
+  // `person`: the call runs on that person's own account (a connector that is each person's), never on another.
+  async call(id: string, name: string, args: Record<string, unknown>, opts: { timeoutMs?: number; person?: string } = {}): Promise<CallToolResult> {
     const timeout = Math.max(this.deps.callTimeoutMs ?? CALL_TIMEOUT_MS, opts.timeoutMs ?? 0)
-    let l = this.live.get(id)
+    const known = this.deps.db.connector(id)
+    if (known) this.rightAccount(known, opts.person)
+    if (known && opts.person && !this.deps.db.hasConnectorAccount(id, opts.person))
+      throw new Error(L(`Essa pessoa ainda não ligou a própria conta no ${known.name}.`, `That person hasn't connected their own account to ${known.name} yet.`))
+    const slot = slotOf(id, opts.person)
+    let l = this.live.get(slot)
     if (!l?.client) {
-      await this.connect(id)
-      l = this.live.get(id)
+      await this.connectSlot(slot)
+      l = this.live.get(slot)
     }
     if (!l?.client) throw new Error(L(`O conector ${this.deps.db.connector(id)?.name ?? id} não está conectado`, `The connector ${this.deps.db.connector(id)?.name ?? id} isn't connected`) + (l?.error ? `: ${l.error}.` : '.'))
+    l.calls = (l.calls ?? 0) + 1
     try {
       const r = (await l.client.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult
       l.failures = 0
@@ -836,8 +1065,8 @@ export class ConnectorManager {
     } catch (e) {
       let failure = e
       if (staleSession(e)) {
-        await this.connect(id)
-        const again = this.live.get(id)?.client
+        await this.connectSlot(slot)
+        const again = this.live.get(slot)?.client
         if (again) {
           try {
             return this.explained(id, (await again.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult, name)
@@ -845,34 +1074,37 @@ export class ConnectorManager {
             failure = e2
           }
         } else {
-          const why = this.live.get(id)?.error
+          const why = this.live.get(slot)?.error
           throw new Error(L('A sessão com o servidor expirou e não deu pra conectar de novo', 'The session with the server expired and it could not connect again') + (why ? `: ${why}` : '.'), { cause: e })
         }
       }
       const c = this.deps.db.connector(id)
-      if (c?.kind === 'stdio' && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(id, 'error', L(`Falhou ${l.failures} vezes seguidas.`, `Failed ${l.failures} times in a row.`))
+      if (c?.kind === 'stdio' && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(slot, 'error', L(`Falhou ${l.failures} vezes seguidas.`, `Failed ${l.failures} times in a row.`))
       const refusal = c?.auth === 'oauth' ? signInRefusal(failure) : undefined
-      if (c && refusal) throw new Error(await this.turnedAway(c, refusal), { cause: failure })
+      if (c && refusal) throw new Error(await this.turnedAway(slot, c, refusal), { cause: failure })
       const why = callError(failure, timeout)
       const hint = googleHint(c?.url, why)
       throw new Error(hint ? `${hint} ${why}` : why, { cause: failure })
+    } finally {
+      l.calls = Math.max(0, (l.calls ?? 1) - 1)
+      this.idleLater(slot)
     }
   }
 
   // A call turned away for the sign-in: the connector asks for it (Authorize shows up), and the step says what
   // to do. A renewal that failed for a passing reason (no network) keeps the sign-in: the next call renews it.
-  private async turnedAway(c: Omit<Connector, 'status' | 'error'>, why: SignInRefusal): Promise<string> {
+  private async turnedAway(slot: string, c: Omit<Connector, 'status' | 'error'>, why: SignInRefusal): Promise<string> {
     const google = this.appOf(c.url)?.provider === 'google'
-    if (why === 'missing' && !this.freshSignIn.has(c.id) && (await this.renewable(c.id)))
+    if (why === 'missing' && !this.freshSignIn.has(slot) && (await this.renewable(slot)))
       return L(
         `Não consegui renovar o login do ${c.name} agora: o servidor de autorização não respondeu. Tente de novo daqui a pouco.`,
         `I couldn't renew the ${c.name} sign-in just now: the authorization server didn't answer. Try again in a moment.`
       )
     const message = signInMessage(c.name, why, google)
-    if (why !== 'missing') this.freshSignIn.set(c.id, message)
-    clearTimeout(this.live.get(c.id)?.retry)
-    await this.disconnect(c.id)
-    this.setStatus(c.id, 'needs_auth', message)
+    if (why !== 'missing') this.freshSignIn.set(slot, message)
+    clearTimeout(this.live.get(slot)?.retry)
+    await this.disconnect(slot)
+    this.setStatus(slot, 'needs_auth', message)
     const hint = google ? (why === 'scope' ? GOOGLE_SCOPE_HINT() : why === 'refused' ? GOOGLE_SIGN_IN_HINT() : undefined) : undefined
     return hint ? `${hint} ${message}` : message
   }
@@ -880,10 +1112,10 @@ export class ConnectorManager {
   // Whether a connector that signs in with the person's app has to sign in (in the browser) before connecting:
   // no sign-in saved, or one the server turned away. A saved one the system's key won't open is left to the
   // connection, which says so (and, from Authorize, signs in again in its place).
-  private async needsSignIn(id: string, interactive: boolean): Promise<boolean> {
-    if (this.freshSignIn.has(id)) return true
+  private async needsSignIn(slot: string, interactive: boolean): Promise<boolean> {
+    if (this.freshSignIn.has(slot)) return true
     try {
-      return !(await this.deps.secrets.getJson<OAuthTokens>(key(id, 'oauth_tokens')))
+      return !(await this.deps.secrets.getJson<OAuthTokens>(key(slot, 'oauth_tokens')))
     } catch (e) {
       return interactive && !!unreadable(e)
     }
@@ -902,30 +1134,40 @@ export class ConnectorManager {
   // browser to open it in, so the page the person is using opens it.
   // A sign-in that can still be renewed (the server was away, the attempt hit a passing error) comes back
   // without the browser: signing in again would register another app and throw the saved one away.
-  async authorize(id: string): Promise<string | undefined> {
-    this.authUrls.delete(id)
-    if (this.live.get(id)?.client) return undefined
-    if (await this.renewable(id)) {
-      await this.connect(id).catch(() => {})
-      if (this.live.get(id)?.client) return undefined
+  // `personId`: the sign-in of that person's own account, on a connector that is each person's.
+  async authorize(id: string, personId?: string): Promise<string | undefined> {
+    const known = this.deps.db.connector(id)
+    if (known) this.rightAccount(known, personId)
+    const slot = slotOf(id, personId)
+    // Theirs from the moment it is connected: one that came back by itself (a sign-in still good) counts.
+    const mine = (): undefined => {
+      if (personId && !this.deps.db.hasConnectorAccount(id, personId)) (this.deps.db.addConnectorAccount(id, personId), this.emitConnector(id))
+      return undefined
     }
-    await this.connect(id, true).catch(() => {})
+    this.authUrls.delete(slot)
+    if (this.live.get(slot)?.client) return mine()
+    if (await this.renewable(slot)) {
+      await this.connectSlot(slot).catch(() => {})
+      if (this.live.get(slot)?.client) return mine()
+    }
+    await this.connectSlot(slot, true).catch(() => {})
     // A provider that takes only a loopback address back (Canva's) answers the server's own with an error page:
     // the sign-in starts again with the loopback one, and the person pastes where the page ended.
-    const page = this.authUrls.get(id)
+    const page = this.authUrls.get(slot)
     const local = this.deps.localCallbackUrl?.()
-    if (page && local && !this.loopbackOnly.has(id) && new URL(page).searchParams.get('redirect_uri') !== local && (await refusesRedirect(page))) {
+    if (page && local && !this.loopbackOnly.has(slot) && new URL(page).searchParams.get('redirect_uri') !== local && (await refusesRedirect(page))) {
       this.oauthStates.delete(new URL(page).searchParams.get('state') ?? '')
-      this.authUrls.delete(id)
-      this.loopbackOnly.add(id)
-      await this.connect(id, true).catch(() => {})
+      this.authUrls.delete(slot)
+      this.loopbackOnly.add(slot)
+      await this.connectSlot(slot, true).catch(() => {})
     }
-    return this.authUrls.get(id)
+    if (!this.authUrls.has(slot) && this.live.get(slot)?.client) return mine() // a server that asked for no sign-in after all
+    return this.authUrls.get(slot)
   }
 
-  private async renewable(id: string): Promise<boolean> {
-    if (this.freshSignIn.has(id)) return false
-    const tokens = await this.deps.secrets.getJson<OAuthTokens>(key(id, 'oauth_tokens')).catch(() => undefined)
+  private async renewable(slot: string): Promise<boolean> {
+    if (this.freshSignIn.has(slot)) return false
+    const tokens = await this.deps.secrets.getJson<OAuthTokens>(key(slot, 'oauth_tokens')).catch(() => undefined)
     return !!tokens?.refresh_token && !this.refused.has(tokens.refresh_token)
   }
 
@@ -987,7 +1229,7 @@ export class ConnectorManager {
   // On a server the authorization page sends the person's browser to the
   // callback on the server's own loopback, which it can't reach; the address
   // it was sent to carries the code, and the person pastes it here.
-  async finishOAuthFromUrl(pasted: string): Promise<boolean> {
+  async finishOAuthFromUrl(pasted: string, by?: { person: string; admin: boolean }): Promise<boolean> {
     let url: URL
     try {
       url = new URL(pasted.trim())
@@ -996,26 +1238,33 @@ export class ConnectorManager {
     }
     const code = url.searchParams.get('code')
     if (!code) throw new Error(notAuthorized(url))
-    return this.finishOAuth(url.searchParams.get('state') ?? '', code)
+    return this.finishOAuth(url.searchParams.get('state') ?? '', code, by)
   }
 
   // Called by the local HTTP server when the browser comes back from the authorization page.
-  async finishOAuth(state: string, code: string): Promise<boolean> {
+  // `by`: who is finishing it, when a person hands the address over themselves (a server's page). A person's own
+  // sign-in is finished by that person alone, whoever else got hold of its address, an admin too; the team's, by
+  // an admin. The browser coming back by itself names no one: the state it carries is what was started.
+  async finishOAuth(state: string, code: string, by?: { person: string; admin: boolean }): Promise<boolean> {
     const pending = this.oauthStates.get(state)
     if (!pending) return this.doneStates.has(state)
+    const person = personOf(pending.slot)
+    if (by && (person ? person !== by.person : !by.admin))
+      throw new Error(L('Essa autorização foi começada por outra pessoa: só ela termina.', 'That authorization was started by someone else: only they finish it.'))
     this.oauthStates.delete(state)
     this.doneStates.add(state)
     await pending.transport.finishAuth(code)
-    this.freshSignIn.delete(pending.connectorId)
-    await this.connect(pending.connectorId)
+    this.freshSignIn.delete(pending.slot)
+    if (person) this.deps.db.addConnectorAccount(connectorOf(pending.slot), person)
+    await this.connectSlot(pending.slot)
     return true
   }
 
   // `own`: a server that signs in with the person's own app (Google's, Slack's) instead of registering one.
-  private oauthProvider(id: string, transport: () => StreamableHTTPClientTransport, interactive: boolean, own?: CatalogEntry['app'], renewal?: Renewal): OAuthClientProvider {
+  private oauthProvider(slot: string, transport: () => StreamableHTTPClientTransport, interactive: boolean, own?: CatalogEntry['app'], renewal?: Renewal): OAuthClientProvider {
     const { secrets } = this.deps
     const local = this.deps.localCallbackUrl?.()
-    const redirectUrl = own ? this.redirectFor(own.provider) : local && this.loopbackOnly.has(id) ? local : this.deps.oauthCallbackUrl()
+    const redirectUrl = own ? this.redirectFor(own.provider) : local && this.loopbackOnly.has(slot) ? local : this.deps.oauthCallbackUrl()
     // Signing in again (someone clicked Authorize) goes on past a saved value the system's key won't open:
     // the new sign-in takes its place. In the background it stops the attempt, and the value stays.
     const read = async <T>(k: string): Promise<T | undefined> => {
@@ -1036,7 +1285,7 @@ export class ConnectorManager {
       },
       // Only for a server that turned the registration away and reads such documents (doConnect), and only
       // for a redirect the document lists (this server's own); every other server keeps registering as before.
-      clientMetadataUrl: own || !this.byDocument.has(id) || redirectUrl !== this.deps.oauthCallbackUrl() ? undefined : this.deps.clientMetadataUrl?.(),
+      clientMetadataUrl: own || !this.byDocument.has(connectorOf(slot)) || redirectUrl !== this.deps.oauthCallbackUrl() ? undefined : this.deps.clientMetadataUrl?.(),
       state: () => {
         state = randomBytes(16).toString('hex')
         return state
@@ -1050,18 +1299,18 @@ export class ConnectorManager {
           const app = await secrets.getJson<OwnApp>(appKey(own.provider))
           return app && { client_id: app.clientId, client_secret: app.clientSecret }
         }
-        const info = await read<OAuthClientInformationMixed & { redirect_uris?: string[] }>(key(id, 'oauth_client'))
+        const info = await read<OAuthClientInformationMixed & { redirect_uris?: string[] }>(key(slot, 'oauth_client'))
         // A renewal sends no address: the app registered with the loopback one (above) renews after a restart too.
         const fits = (u: string): boolean => (interactive ? u === redirectUrl : sameLoopbackRedirect(u, redirectUrl) || (!!local && sameLoopbackRedirect(u, local)))
         return info && (!info.redirect_uris || info.redirect_uris.some(fits)) ? info : undefined
       },
-      saveClientInformation: (info) => (own ? undefined : secrets.setJson(key(id, 'oauth_client'), { ...info, redirect_uris: [redirectUrl] })),
+      saveClientInformation: (info) => (own ? undefined : secrets.setJson(key(slot, 'oauth_client'), { ...info, redirect_uris: [redirectUrl] })),
       // A sign-in the server turned away even renewed isn't offered when signing in again: the SDK would renew it
       // once more instead of going to the browser.
-      tokens: () => (interactive && this.freshSignIn.has(id) ? Promise.resolve(undefined) : read<OAuthTokens>(key(id, 'oauth_tokens'))),
-      saveTokens: (t) => secrets.setJson(key(id, 'oauth_tokens'), t),
-      saveCodeVerifier: (v) => secrets.set(key(id, 'oauth_verifier'), v),
-      codeVerifier: async () => (await secrets.get(key(id, 'oauth_verifier'))) ?? '',
+      tokens: () => (interactive && this.freshSignIn.has(slot) ? Promise.resolve(undefined) : read<OAuthTokens>(key(slot, 'oauth_tokens'))),
+      saveTokens: (t) => secrets.setJson(key(slot, 'oauth_tokens'), t),
+      saveCodeVerifier: (v) => secrets.set(key(slot, 'oauth_verifier'), v),
+      codeVerifier: async () => (await secrets.get(key(slot, 'oauth_verifier'))) ?? '',
       redirectToAuthorization: (page) => {
         if (!interactive) return // never pop a browser on a background reconnect
         // A server that lists only its own scopes (Vercel's: "openid") gets a sign-in with no refresh token,
@@ -1073,18 +1322,18 @@ export class ConnectorManager {
           if (!page.searchParams.has('prompt')) page.searchParams.set('prompt', 'consent')
         }
         const url = own ? ownAuthorization(page, own) : page
-        this.oauthStates.set(state || url.searchParams.get('state') || '', { connectorId: id, transport: transport() })
-        this.authUrls.set(id, url.toString())
+        this.oauthStates.set(state || url.searchParams.get('state') || '', { slot, transport: transport() })
+        this.authUrls.set(slot, url.toString())
         this.deps.openUrl(url.toString())
       },
       invalidateCredentials: async (scope) => {
-        if ((scope === 'all' || scope === 'client') && !own) await secrets.set(key(id, 'oauth_client'), undefined) // the app is the person's
+        if ((scope === 'all' || scope === 'client') && !own) await secrets.set(key(slot, 'oauth_client'), undefined) // the app is the person's
         // Only a sign-in the server refused: one saved meanwhile (by a renewal that got there first) stays.
         if (scope === 'all' || scope === 'tokens') {
-          const saved = await read<OAuthTokens>(key(id, 'oauth_tokens')).catch((e: unknown) => (unreadable(e) ? 'unreadable' : undefined))
-          if (saved !== 'unreadable' && (scope === 'all' || !saved?.refresh_token || this.refused.has(saved.refresh_token))) await secrets.set(key(id, 'oauth_tokens'), undefined)
+          const saved = await read<OAuthTokens>(key(slot, 'oauth_tokens')).catch((e: unknown) => (unreadable(e) ? 'unreadable' : undefined))
+          if (saved !== 'unreadable' && (scope === 'all' || !saved?.refresh_token || this.refused.has(saved.refresh_token))) await secrets.set(key(slot, 'oauth_tokens'), undefined)
         }
-        if (scope === 'all' || scope === 'verifier') await secrets.set(key(id, 'oauth_verifier'), undefined)
+        if (scope === 'all' || scope === 'verifier') await secrets.set(key(slot, 'oauth_verifier'), undefined)
       }
     }
   }

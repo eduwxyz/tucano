@@ -1,7 +1,7 @@
 // Domain types shared by the core (utility process) and the renderer.
 import type { UplinkStatus } from './node-link'
 import type { AvatarDefinition } from 'open-bot-avatar'
-import type { ActionRules, Autonomy } from './actions'
+import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
@@ -10,6 +10,9 @@ import type { PageSigns } from './wall'
 import { L, lang, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
+// A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
+export type AvatarFinish = 'fluffy' | 'glass'
+export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint'
@@ -68,6 +71,7 @@ export interface Agent {
   customColor?: string // a color of the person's own (#rrggbb), over `color`
   picture?: string // a small picture (data URL), over the face
   avatar?: AvatarDefinition // a drawn character (open-bot-avatar), over the face; a picture wins over it
+  avatarFinish?: AvatarFinish // the drawn character's finish: fur or glass; unset: flat, as it always was
   wiki?: WikiAccess // what it can do with the wiki; 'read' when unset
   instructions: string
   modelId: string
@@ -89,6 +93,7 @@ export interface Agent {
   web?: boolean // searches the web and reads pages with the CLI's own tools (spec §16); on unless false
   browser?: boolean // drives a browser of its own: opens, clicks, types (spec §24); off unless true
   apps?: AgentApp[] // the person's own apps it may use (Notes, Mail…), each to read or to read and change
+  askRequester?: ActionKind[] // kinds of action whose ok the person who asked gives themselves; the rest (and paying, always) waits for whoever looks after the agent
   autoApprove?: string[] // "connectorId:tool" sensitive tools approved for good ("sempre permitir"), never high-risk ones
   actionRules?: ActionRules // what it does about a commit, a push, a PR…: over settings.actionRules, kind by kind; unset kinds follow them
   autonomy?: Autonomy // how far it goes on its own (src/shared/actions.ts); unset: Settings' level
@@ -141,9 +146,27 @@ export interface Conversation {
   createdBy?: string // a channel's maker: they (and admins) rename it, change its topic and its agents
   proactive?: boolean // false: no agent is called in here on its own, only who is mentioned or picked; on unless false
   title?: string // a conversation with the Tuca: what it is about, in a few words (the person has several, one per request)
+  label?: string // a channel's name as it was typed ("Feira de dezembro"): what Leve shows; `name` stays the #slug
+  people?: ChannelPerson[] // a closed channel: only these people read it (the owner and admins too, unless they are in it), oldest first; unset: everyone's
+  pair?: boolean // a conversation between two people (its `people`), and no one else: no name, no agents of its own, no one added
+  archived?: boolean // set aside by its last person: out of the lists, nothing runs in it, and only they bring it back
+  keptAt?: number // when a closed channel last got a new keeper (someone left, or passed it on): they are told once
   createdAt?: number
   lastAt?: number // when something was last said there, as the core knew when it sent this
 }
+
+// One of a closed channel's people, and since when.
+export interface ChannelPerson {
+  id: string
+  since: number
+}
+
+// A channel only its people read. Its maker (`createdBy`) looks after it: they alone put people in, take them out and
+// change its settings, and it is never left with no one (src/core/people.ts).
+export const closed = (c: Pick<Conversation, 'kind' | 'people'> | undefined): boolean => !!c && c.kind === 'channel' && !!c.people
+export const inChannel = (c: Pick<Conversation, 'people'>, personId: string): boolean => !!c.people?.some((p) => p.id === personId)
+// A pair's name is its two people, sorted: one conversation per two people.
+export const pairName = (a: string, b: string): string => `pair-${[a, b].sort().join('-')}`
 
 // "Lançamento do App" → "lancamento-do-app": lowercase, no accents, hyphens.
 export const channelName = (s: string): string =>
@@ -167,6 +190,7 @@ export interface Step {
   output?: string // what came back, in a few words ("120 rows")
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
+  account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
   ms?: number
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
@@ -210,6 +234,7 @@ export interface TucaLeave {
   instead?: string // given in the place of a colleague who had not finished: it lets him use what he asked for there, and is no kind of thing he may do himself
   uses: number // times he did it himself under this leave
   suggested?: true // he was already told to suggest a colleague for this kind of thing
+  free?: true // nothing the person allowed: a kind of thing he did with what he has anyway, kept to count it
   at: number
 }
 
@@ -227,6 +252,7 @@ export interface Run {
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
   receipt?: Receipt
   approvalId?: string
+  readService?: true // the Tuca read someone's service (an email, a file) in this reply: his commands after it wait for an ok
   outside?: boolean // it read something from outside (a connector's answer, a page, an app, the web, a trigger's event): what goes out after asks first, with the guard on
   error?: string // what happened and what to do, for people (src/shared/errors.ts)
   errorDetail?: string // the raw text behind it (a CLI's stderr), shown folded
@@ -258,6 +284,7 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
+  result?: ResultCard // what this reply settled, as a card (entregar_resultado): a title, a few lines, what could come next
   agentDraft?: AgentDraft // an agent the Tuca proposed with propor_agente, shown as a card
   feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propor_feedback: the person reviews and sends it
   leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (fazer_eu_mesmo): what for, and how it was answered
@@ -277,6 +304,8 @@ export interface DelegationRef {
   rootId: string
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
+  private?: true // the agent going on by itself in its DM with `person` (seguir_na_dm): whoever can't open that DM sees only that
+  person?: string
 }
 
 // A to-do on the board (Quadro): written before it starts, by one person, for an agent. Starting it posts it
@@ -322,6 +351,9 @@ export interface Delegation {
   told?: boolean // whoever asked has heard how it ended
   lateTold?: boolean // whoever asked has heard it's past its deadline
   approval?: string // the approval its work last stopped on, shown with the request where it was asked from
+  // The agent going on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+  // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
+  private?: true
   createdAt: number
   endedAt?: number
 }
@@ -339,6 +371,7 @@ export interface AgentDraft {
   web: boolean
   grants: Record<string, GrantLevel> // connector id → level; least access by default
   task?: string // a first task to try it with
+  rehearsal?: string // what it would deliver on a real case, which the Tuca did once himself, reading only
   reason?: string
   state?: 'created' | 'dismissed' | 'undone'
   agentId?: string // once created
@@ -624,7 +657,9 @@ export interface Settings {
   outsideGuard?: boolean // after reading something from outside, what goes out asks first even where rules let it run (default on)
   theme: 'system' | 'light' | 'dark'
   language: Lang // the app's, and the language agents answer in
+  viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
+  menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
   autoContinue?: boolean // a reply that paused at its cap while it was getting somewhere, or that the app cut when it closed, goes on by itself (default on)
   runStallMinutes?: number // without any sign of life; default RUN_STALL_MINUTES
@@ -709,6 +744,7 @@ export type BrowserOp =
   | 'clear'
   | 'input'
   | 'headful' // the page is a bot check: the same lane, in a real window (chrome.ts)
+  | 'forget' // signs the profile out of one site ({ site }): its cookies and what it stored go, the rest stays
 
 // What I do on the agent's browser from the panel, when it has no window of its own
 // (Tucano as a server): x and y are fractions of the screen.
@@ -744,8 +780,12 @@ export interface BrowserReply {
 }
 
 // An agent's browser as the side panel shows it (spec §24): the last frame and what it did.
+// With several people an agent has one per person and one for the team (shared/lane.ts): `lane` tells
+// them apart, and a person's own reaches no one else.
 export interface BrowserView {
   agentId: string
+  lane: string // which profile of the agent this is
+  person?: string // whose profile, when it is one person's (several people); unset: the team's, or the only one
   url: string
   title: string
   frame?: string // data:image/jpeg URL of the page as it is now
@@ -755,6 +795,22 @@ export interface BrowserView {
   cursor?: { x: number; y: number; at: number } // where the agent last clicked or typed, as a fraction of the screen
   conversationId?: string // the conversation whose reply drives it now: only who sees that one sees the page
   at: number
+}
+
+// A site an agent's browser is signed in to, in one profile ("where you signed in").
+export interface BrowserSession {
+  agentId: string
+  site: string // the host, without www
+  since: number
+  used: number // when that profile was last on it
+}
+
+// What a person reads of the open sessions: their own profiles' (alone, everything); the team's, an admin;
+// anyone else with several people, only how many there are.
+export interface BrowserSessions {
+  mine: BrowserSession[]
+  team?: BrowserSession[]
+  teamCount?: { sites: number; agents: number }
 }
 
 export interface Quota {
@@ -931,6 +987,9 @@ export interface ConnectorTool {
 
 export type ConnectorAuth = 'none' | 'token' | 'oauth'
 export type ConnectorStatus = 'connected' | 'connecting' | 'needs_auth' | 'error' | 'disconnected'
+// Whose a connector's account is: the team's (one account, connected by an admin) or each person's (everyone
+// connects their own, used only in their own DM; there is no team account on it).
+export type ConnectorScope = 'team' | 'person'
 
 export interface Connector {
   id: string
@@ -944,6 +1003,11 @@ export interface Connector {
   // The picture this connector wears in the app, as a data URL (an image picked by the person): a
   // server added by hand is otherwise a terminal or a globe. Empty: the store's mark, or its kind's icon.
   icon?: string
+  scope?: ConnectorScope // unset: the team's
+  // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
+  // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).
+  mine?: { status: ConnectorStatus; error?: string }
+  people?: string[]
   status: ConnectorStatus
   error?: string
   errorDetail?: string // the raw error and its causes (a certificate's code, the DNS's), under "Ver detalhes"
@@ -984,6 +1048,33 @@ export type ApprovalResult = 'done' | 'error' | 'not_run'
 // The approval an agent asks with pedir_acesso: a grant, not a tool call.
 export const ACCESS_REQUEST = 'pedir_acesso'
 
+// An agent asking a person to connect their own account on a connector that is each person's (pedir_conta):
+// an approval on that connector whose tool is LIGAR_CONTA and whose `account` is that person. No one says yes
+// to it: it is settled when their account there connects, or refused ("not now") by them.
+export const PEDIR_CONTA = 'pedir_conta'
+export const LIGAR_CONTA = 'ligar_conta'
+
+// The tool an agent carries on with in its DM with whoever asked, from a conversation other people read, when
+// what was asked needs that person's own account. It leaves a private request (Delegation.private).
+export const SEGUIR_NA_DM = 'seguir_na_dm'
+
+// A result an agent hands over as a card (entregar_resultado, src/core/result-card.ts): what was settled,
+// in a few lines a person reads at a glance, and what they might want next. A click on one of those
+// sends it as their message, in the same conversation.
+export interface ResultCard {
+  title: string // "Consulta marcada"
+  badge?: string // where it stands, short: "já está na sua agenda"
+  rows: { label: string; value: string }[] // "Quando" · "quinta, 3/12, às 14h"
+  actions?: string[] // "Avisar minha mãe no WhatsApp": the first is the one it would do
+}
+
+// Where an agent got what an approval rests on: an e-mail, a file, a page. `link`: a page's address,
+// or the id of a document in Meus arquivos; without one it's a name only.
+export interface ApprovalSource {
+  name: string
+  link?: string
+}
+
 export interface Approval {
   id: string
   hash: string // sha256 of connector, tool and canonical arguments
@@ -1006,6 +1097,9 @@ export interface Approval {
   requestedBy?: string // the person whose request the agent was working on
   decidedBy?: string // the person who decided it
   behalf?: string // what it's for, when not a person's message: "rotina da Ana", "rotina do #vendas"
+  account?: string // the person whose own account the call runs on: theirs alone to see and decide
+  checked?: string // what the agent checked before asking, in its words: "Veio 12% acima de outubro…"
+  sources?: ApprovalSource[] // where it got that from
 }
 
 // A person's memories are `person:<id>` (personScope); otherwise the scope is the id of the one agent they belong to.
@@ -1402,6 +1496,8 @@ export interface ExecutionRow {
   ms?: number
   tokens?: number // counted; unset when it ended before reporting usage
   tools: number
+  routine?: true // a routine's run: what the team did alone (Leve counts it apart)
+  noWork?: true // it stopped to ask (an ok, a question) or had nothing new: Leve doesn't count it as work done
 }
 
 // A step as Execuções shows it: what ran, how long and how it ended, without what the agent said or got back.
@@ -1416,6 +1512,7 @@ export interface ToolStat {
 }
 
 export const EXECUTION_DAYS: readonly number[] = [1, 7, 30] // the periods Execuções offers
+export const EXECUTION_MAX_DAYS = 35 // Leve's five weeks read further back than Execuções offers
 
 // Settings › Connections › Traces, as an admin's page sees it. Headers are never sent back: only whether some are saved.
 export interface TracesView {

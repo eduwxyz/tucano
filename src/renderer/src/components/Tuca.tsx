@@ -29,6 +29,7 @@ import {
   type ProposalsResult,
   type State,
   amAdmin,
+  isLeve,
   applyOrder,
   applyProposals,
   dismissProposals,
@@ -44,6 +45,8 @@ import {
 import { AgentAvatar, Icon, monthlyLimitText } from './ui'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { describeRoutine } from './Routines'
+import { LeveChange } from './leve/Change'
+import { LeveDraft } from './leve/Draft'
 
 export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('esforço baixo', 'low effort'), medium: L('esforço médio', 'medium effort'), high: L('esforço alto', 'high effort'), xhigh: L('esforço máximo', 'max effort') })
 
@@ -82,7 +85,13 @@ export function draftAgent(d: AgentDraft): Agent {
   return { ...newAgentDraft(), name: d.name, handle: slug(d.name), role: d.role, color: d.color, instructions: d.instructions, modelId: d.modelId, effort: d.effort, web: d.web, grants: d.grants }
 }
 
+// In Leve the same proposal reads as "O combinado com …", without model or connector levels.
 export function AgentProposal({ message }: { message: Message }): ReactNode {
+  const leve = useStore(isLeve)
+  return leve ? <LeveDraft message={message} /> : <FullProposal message={message} />
+}
+
+function FullProposal({ message }: { message: Message }): ReactNode {
   const d = message.run!.agentDraft!
   const use = useContext(UseDraft)
   const connectors = useStore((s) => s.connectors)
@@ -154,6 +163,7 @@ export function AgentProposal({ message }: { message: Message }): ReactNode {
       </div>
       {d.reason && <p className="hint">{d.reason}</p>}
       {d.task && <p className="hint">{L('Primeira tarefa', 'First task')}: “{d.task}”</p>}
+      {d.rehearsal && <p className="hint">{L('Ensaio (nada foi enviado)', 'Rehearsal (nothing was sent)')}: “{d.rehearsal}”</p>}
       {error && <p className="note note--error">{error}</p>}
       <div className="draft-card__actions">
         {d.state === 'created' ? (
@@ -210,6 +220,12 @@ export function AgentProposal({ message }: { message: Message }): ReactNode {
 // `index`: which of the reply's cards; `proposal`: the card itself, when it comes from elsewhere (the inbox).
 export function ProposalCard({ message, index = 0, proposal }: { message: Message; index?: number; proposal?: Proposal }): ReactNode {
   const p = proposal ?? proposalsOf(message.run)[index]!
+  // Leve says a change to someone on the team its own way: only what changes, in plain words.
+  if (useStore(isLeve) && p.kind === 'agent') return <LeveChange message={message} index={index} proposal={p} />
+  return <ProposalCardFull message={message} index={index} proposal={p} />
+}
+
+function ProposalCardFull({ message, index, proposal: p }: { message: Message; index: number; proposal: Proposal }): ReactNode {
   const agents = useStore((s) => s.agents)
   const connectors = useStore((s) => s.connectors)
   const conversations = useStore((s) => s.conversations)

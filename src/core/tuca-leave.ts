@@ -1,6 +1,8 @@
 // When no one on the team does what the person asked, the Tuca doesn't say it can't be done, and doesn't
-// make a colleague nobody asked for: he asks whether he may do it himself (fazer_eu_mesmo), saying what
-// he will use. The question is a card like any other (src/shared/questions.ts) with three answers: this
+// make a colleague nobody asked for: he does it himself. He is born with the web and a computer of his own
+// (an isolated container), and reads every service an admin connected (tucaReach): for that he only says
+// what he will do (fazer_eu_mesmo), which goes straight through and is counted. Writing to a service is
+// what he asks leave for, saying what he will use. The question is a card like any other (src/shared/questions.ts) with three answers: this
 // once, from now on for that kind of thing, or a colleague instead. What the person allowed is kept as
 // theirs (a leave), never on him: each person's Tuca has only what that person let him, and for a reply
 // he works with it as if it were his own (withLeaves). A kind of thing he keeps doing himself is worth a
@@ -13,6 +15,7 @@ import { L } from '../shared/lang'
 import type { Answer, Decision } from '../shared/questions'
 import type { Agent, Connector, GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import type { ToolDef } from './gateway'
+import { nodeOf } from '../shared/node-link'
 
 export const SUGGEST_AT = 3 // times the same kind of thing came to him before he suggests a colleague for it
 const WHAT_MAX = 140 // the question is read at a glance (MAX_QUESTION_LENGTH), with its opening
@@ -22,8 +25,8 @@ export const FAZER_EU: ToolDef = {
   name: 'fazer_eu_mesmo',
   get description() {
     return L(
-      'Pede licença pra você mesmo fazer um trabalho que ninguém do time faz, dizendo o que vai usar. Vira um card com três respostas: pode fazer (só desta vez), pode e não precisa perguntar de novo pra esse tipo de coisa, ou a pessoa prefere um colega pra isso. Com a licença, você continua numa nova mensagem, já com o que pediu pra usar (a web, os conectores). Um tipo de coisa que ela já liberou (veja "O que você pode fazer você mesmo") passa direto, sem card: chame com o mesmo "tipo", escrito igual, antes de fazer. Nunca use pra trabalho que alguém do time faz: isso é pedir. A exceção é a parte de um colega que não terminou e que ninguém mais do time faz: diga quem em "no_lugar_de", e o card pergunta só se você faz desta vez ou se a pessoa espera o colega.',
-      'Asks leave for you to do a piece of work yourself that no one on the team does, saying what you will use. It becomes a card with three answers: go ahead (this once), go ahead and no need to ask again for this kind of thing, or the person prefers a colleague for it. With leave, you go on in a new message, already with what you asked to use (the web, the connectors). A kind of thing they already allowed (see "What you may do yourself") goes straight through, with no card: call it with the same "tipo", written the same, before doing it. Never use it for work someone on the team does: that is pedir. The exception is the part of a colleague who did not finish, which no one else on the team does: say who in "no_lugar_de", and the card asks only whether you do it this once or the person waits for the colleague.'
+      'Diz que você mesmo vai fazer um trabalho que ninguém do time faz, e o que vai usar. Com a web, o seu computador e a leitura dos conectores, passa direto, sem card: faça em seguida. Escrever num conector pede licença: vira um card com três respostas: pode fazer (só desta vez), pode e não precisa perguntar de novo pra esse tipo de coisa, ou a pessoa prefere um colega pra isso. Com a licença, você continua numa nova mensagem, já com o que pediu pra usar. Um tipo de coisa que ela já liberou (veja "O que você pode fazer você mesmo") passa direto, sem card: chame com o mesmo "tipo", escrito igual, antes de fazer. Nunca use pra trabalho que alguém do time faz: isso é pedir. A exceção é a parte de um colega que não terminou e que ninguém mais do time faz: diga quem em "no_lugar_de", e o card pergunta só se você faz desta vez ou se a pessoa espera o colega.',
+      'Says you will do yourself a piece of work no one on the team does, and what you will use. With the web, your computer and reading connectors, it goes straight through, with no card: do it right after. Writing to a connector asks leave: it becomes a card with three answers: go ahead (this once), go ahead and no need to ask again for this kind of thing, or the person prefers a colleague for it. With leave, you go on in a new message, already with what you asked to use. A kind of thing they already allowed (see "What you may do yourself") goes straight through, with no card: call it with the same "tipo", written the same, before doing it. Never use it for work someone on the team does: that is pedir. The exception is the part of a colleague who did not finish, which no one else on the team does: say who in "no_lugar_de", and the card asks only whether you do it this once or the person waits for the colleague.'
     )
   },
   get inputSchema() {
@@ -36,7 +39,7 @@ export const FAZER_EU: ToolDef = {
         no_lugar_de: { type: 'string', description: L('Só quando a parte era de um colega que não terminou: o nome dele, como veio no aviso de que não terminou.', "Only when the part was a colleague's who did not finish: their name, as it came in the notice that they did not finish.") },
         conectores: {
           type: 'array',
-          description: L('Os sistemas que vai usar, da lista "Conectores". Leitura por padrão.', 'The systems you will use, from the "Connectors" list. Read-only by default (nivel "escrita" to write).'),
+          description: L('Os sistemas que vai usar, da lista "Conectores". Leitura por padrão, e a leitura você já tem: buscar, listar, ver a agenda, ler e-mails e documentos é leitura. "escrita" só pra mandar, criar, mudar ou apagar algo.', 'The systems you will use, from the "Connectors" list. Read-only by default, and reading you already have: searching, listing, seeing the calendar, reading email and documents is reading. "escrita" only to send, create, change or delete something.'),
           items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
         }
       },
@@ -205,6 +208,26 @@ export const suggestNote = (kind: string, times: number, me: string): string =>
     ` This is the ${times}${times === 1 ? 'st' : times === 2 ? 'nd' : times === 3 ? 'rd' : 'th'} time ${me} asks for this kind of thing (${kind}) and you are the one doing it. When you deliver, suggest a colleague to take care of it: call next_steps with a single step, "Build a colleague for ${kind}". If ${me} ticks it, propose with propor_agente.`
   )
 
+// What the Tuca has without asking: reading every connector, while the person he works for is an admin
+// (who gives connectors at all). The web and his own computer are on him from birth. Only for the reply.
+export function tucaReach(agent: Agent, connectors: Pick<Connector, 'id' | 'url'>[], admin: boolean): Agent {
+  if (agent.kind !== 'tuca' || !admin) return agent
+  const grants: Record<string, GrantLevel> = { ...agent.grants }
+  // Not a computer someone lent to this server: its person picks which agents reach it, and never the Tuca.
+  for (const c of connectors) if (!nodeOf(c.url)) grants[c.id] ??= 'read'
+  return { ...agent, grants }
+}
+
+// Whether an ask needs no card: nothing more than what he has without asking, and not in a colleague's place
+// (that one is the person's to choose: him this once, or wait).
+export const freeAsk = (ask: LeaveAsk, ctx: { admin: boolean; web: boolean }): boolean => !ask.instead && (!ask.web || ctx.web) && Object.values(ask.grants ?? {}).every((g) => g === 'read' && ctx.admin)
+
+// The record of a kind of thing he did with what he has anyway: kept to count it (a colleague is suggested at
+// the third time), never shown as something the person allowed.
+export function freeLeave(ask: LeaveAsk, person: string, at = Date.now()): TucaLeave {
+  return { id: randomUUID(), person, kind: ask.kind, what: ask.what, ...(ask.web ? { web: true as const } : {}), ...(ask.grants ? { grants: ask.grants } : {}), free: true, uses: 1, at }
+}
+
 // The Tuca as he works for this person in this reply: with the web and the connectors their leaves give.
 // Only for the reply: nothing of it is saved on him.
 export function withLeaves(agent: Agent, leaves: TucaLeave[]): Agent {
@@ -242,13 +265,13 @@ export function leaveSection(leaves: TucaLeave[], ctx: { me: string; conversatio
   const { me } = ctx
   const row = (l: TucaLeave): string => `- ${l.kind} · ${L('usando', 'using')}: ${leaveTools(l, ctx.connectors)}${l.uses > 1 ? L(` · feito ${l.uses} vezes`, ` · done ${l.uses} times`) : ''}`
   // What was given in a colleague's place is no kind of thing he may do himself: it is not listed.
-  const standing = leaves.filter((l) => !l.conversationId && !l.instead)
-  const here = leaves.filter((l) => l.conversationId === ctx.conversationId && !l.instead)
+  const standing = leaves.filter((l) => !l.conversationId && !l.instead && !l.free)
+  const here = leaves.filter((l) => l.conversationId === ctx.conversationId && !l.instead && !l.free)
   const head = L('## O que você pode fazer você mesmo', '## What you may do yourself')
   if (!standing.length && !here.length)
     return `${head}\n${L(
-      `Nada ainda. Quando ninguém do time fizer o que ${me} pediu, pergunte com fazer_eu_mesmo: você não tem a web nem conector nenhum sem a licença de ${me}.`,
-      `Nothing yet. When no one on the team does what ${me} asked, ask with fazer_eu_mesmo: you have no web and no connector without ${me}'s leave.`
+      `Nada além do que você já tem (a web, o seu computador e a leitura dos conectores). Pra escrever num conector, pergunte com fazer_eu_mesmo.`,
+      `Nothing beyond what you already have (the web, your computer and reading connectors). To write to a connector, ask with fazer_eu_mesmo.`
     )}`
   return [
     head,
@@ -258,7 +281,11 @@ export function leaveSection(leaves: TucaLeave[], ctx: { me: string; conversatio
         `${me} already allowed these, with no need to ask again. Before doing something of one of these kinds, call fazer_eu_mesmo with the same "tipo", written the same: it goes straight through, with no card.`
       )}\n${standing.map(row).join('\n')}`,
     here.length && `${L('Só nesta conversa', 'In this conversation only')}:\n${here.map(row).join('\n')}`,
-    L(`Qualquer outro tipo de coisa que ninguém do time faz, pergunte com fazer_eu_mesmo antes.`, `Any other kind of thing no one on the team does, ask with fazer_eu_mesmo first.`)
+    L(`Qualquer outro tipo de coisa que ninguém do time faz, chame fazer_eu_mesmo antes: com a web, o computador e a leitura passa direto; escrevendo num conector, vira o card.`, `Any other kind of thing no one on the team does, call fazer_eu_mesmo first: with the web, the computer and reading it goes straight through; writing to a connector, it becomes the card.`),
+    L(
+      `Se quem faz aquilo no time não tem o conector que precisa (a agenda sem o Google, por exemplo) e é só ler, não deixe ${me} esperando: faça você mesmo (fazer_eu_mesmo, no_lugar_de não), entregue, e no fim proponha dar só leitura a esse colega com propor_ajuste.`,
+      `If whoever does it on the team lacks the connector it needs (the calendar without Google, say) and it is only reading, don't keep ${me} waiting: do it yourself (fazer_eu_mesmo, no no_lugar_de), deliver, and at the end propose giving that colleague read access only with propor_ajuste.`
+    )
   ]
     .filter(Boolean)
     .join('\n')

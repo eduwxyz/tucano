@@ -40,9 +40,28 @@ export function providerOf(raw: string): string | undefined {
   return undefined
 }
 
+// A provider's id as OpenCode and Pi write it ("opencode-go/…"), by its name.
+export const providerName = (id: string): string => ({ openai: 'OpenAI', anthropic: 'Anthropic', openrouter: 'OpenRouter', google: 'Google', opencode: 'OpenCode', 'opencode-go': 'OpenCode Go', 'openai-codex': 'ChatGPT', 'github-copilot': 'Copilot', cline: 'Cline', 'openai-compatible': 'OpenAI Compatible', deepseek: 'DeepSeek', bedrock: 'Bedrock', ollama: 'Ollama', lmstudio: 'LM Studio' })[id] ?? id
+
+// OpenCode on a model of a provider it has no sign-in for: 2.x says "Model unavailable: <provider>/<model>",
+// 1.x "Model not found: …". Most often the sign-in lives on another computer (the person's, not the server).
+const NO_MODEL = /\bmodel (?:unavailable|not found):\s*([\w.-]+)\/(\S+)/i
+
 export function explainEngineError(engine: EngineId, raw: string): EngineProblem {
   const label = ENGINES[engine].label
   const text = raw.trim()
+  const missing = engine === 'opencode' ? NO_MODEL.exec(text) : null
+  if (missing) {
+    const p = providerName(missing[1]!)
+    return {
+      kind: 'login',
+      line: L(
+        `O ${label} daqui não tem o modelo ${missing[1]}/${missing[2]}: falta entrar no ${p} neste computador, ou o nome está diferente.`,
+        `${label} here doesn't have ${missing[1]}/${missing[2]}: sign in to ${p} on this computer, or check the name.`
+      ),
+      details: text
+    }
+  }
   if (LOGIN.test(text)) {
     // Pi, OpenCode and Cline sign in to providers; the others are the provider's own app.
     const named = engine === 'pi' || engine === 'opencode' || engine === 'cline' ? providerOf(text) : undefined

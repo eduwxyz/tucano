@@ -224,6 +224,51 @@ describe('Codex app-server process', () => {
     expect(requests().filter((r) => r.method === 'thread/unsubscribe').map(thread)).not.toContain(s0)
   }, 20_000)
 
+  it('compacts a thread that grew too big before the turn, and says how big it is after', async () => {
+    const e = make()
+    expect(e.compacts).toBe(true)
+    const first = reply(await collect(e.run(turn('s1', false, 'primeira'))))
+    const events = await collect(e.run({ ...turn('s1', true, 'segunda'), session: { id: 's1', resume: true, keep: true, compact: true } }))
+    expect(events.filter((x) => x.type === 'compacted')).toEqual([{ type: 'compacted', after: 6000 }])
+    const two = reply(events)
+    expect(field(two, 'thread')).toBe(field(first, 'thread'))
+    expect(two).toMatch(/turn=2/)
+    const methods = requests().flatMap((r) => (r.method ? [r.method] : []))
+    expect(methods.filter((m) => m === 'thread/compact/start')).toHaveLength(1)
+    expect(methods.indexOf('thread/compact/start')).toBeGreaterThan(methods.indexOf('turn/start'))
+    expect(methods.indexOf('thread/compact/start')).toBeLessThan(methods.lastIndexOf('turn/start'))
+  }, 20_000)
+
+  it('compacts a kept thread between turns, and its next turn goes on in it', async () => {
+    const e = make()
+    expect(await e.compact!('s1')).toBeUndefined() // no such session yet
+    const first = reply(await collect(e.run(turn('s1', false, 'primeira'))))
+    expect(await e.compact!('s1')).toEqual({ after: 6000 })
+    const two = reply(await collect(e.run(turn('s1', true, 'segunda'))))
+    expect(field(two, 'thread')).toBe(field(first, 'thread'))
+    expect(field(two, 'pid')).toBe(field(first, 'pid'))
+    expect(two).toMatch(/turn=2/)
+    expect(requests().filter((r) => r.method === 'thread/compact/start')).toHaveLength(1)
+  }, 20_000)
+
+  it('goes on with a thread after the app starts again, while the thread is on disk', async () => {
+    const e = make()
+    const first = reply(await collect(e.run(turn('s1', false))))
+    const state = e.saved!('s1')
+    expect(state).toEqual({ threadId: field(first, 'thread'), home: join(home, '.codex') })
+    e.dispose!() // the app quits; the thread stays on disk
+
+    const again = make()
+    expect(again.restore!('s2', { threadId: 'gone', home: join(home, '.codex') })).toBe(false)
+    expect(again.restore!('s1', state)).toBe(true)
+    again.clean!(join(dir, 'agents'), [])
+    await again.settle!()
+    expect(leftThreads(join(home, '.codex')).map((t) => t.id)).toEqual([field(first, 'thread')]) // the clean left it
+    const resumed = reply(await collect(again.run(turn('s1', true, 'voltei'))))
+    expect(field(resumed, 'thread')).toBe(field(first, 'thread'))
+    expect(resumed).toMatch(/resumed=true/)
+  }, 20_000)
+
   it('resumes a thread in a new process when its process is gone, and deletes it on release', async () => {
     const e = make()
     const first = reply(await collect(e.run(turn('s1', false))))

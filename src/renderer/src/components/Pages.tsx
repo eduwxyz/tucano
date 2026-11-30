@@ -31,12 +31,17 @@ import {
   authorizeConnector,
   reconnectConnector,
   setConnectorToken,
+  setConnectorScope,
+  isPersonal,
+  sharesConnectors,
   removeConnector,
   updateTool,
   shareComputer,
   updateSettings,
+  setViewMode,
   setClassifierKey,
   browserAction,
+  browserProfiles,
   setTelegramToken,
   unpairTelegram,
   exportTeam,
@@ -96,7 +101,7 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
-import { ConnectorGrid, ConnectorIconPicker, ConnectorTile, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
+import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
@@ -118,7 +123,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, type Approval } from '../../../shared/types'
+import { ACCESS_REQUEST, LIGAR_CONTA, type Approval, type AvatarFinish, type ConnectorScope } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -243,9 +248,15 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
 // of the person's own (scaled down here). One at a time.
-export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'>; patch: (p: Partial<Agent>) => void }): ReactNode {
+export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'> & Partial<Pick<Agent, 'avatarFinish'>>; patch: (p: Partial<Agent>) => void }): ReactNode {
   const [error, setError] = useState('')
   const base = { name: agent.name || '?', color: agent.color, customColor: agent.customColor }
+  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { label: L('Liso', 'Flat') },
+    { finish: 'fluffy', label: L('Felpudo', 'Fluffy') },
+    { finish: 'glass', label: L('Vidro', 'Glass') }
+  ]
   return (
     <>
       <div className="looks">
@@ -258,6 +269,18 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
           </button>
         ))}
       </div>
+      {agent.avatar && !agent.picture && (
+        <>
+          <span className="field__label">{L('Acabamento', 'Finish')}</span>
+          <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
+            {finishes.map(({ finish, label }) => (
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
+                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row row--center">
         <label className="btn btn--sm">
           {L('Enviar imagem', 'Upload image')}
@@ -420,6 +443,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const agents = useStore((s) => s.agents)
   const engines = useStore((s) => s.settings.engines)
   const connectors = useStore((s) => s.connectors)
+  // With people, each connector says whose its account is: the team's, or each person's.
+  const whose = useStore(sharesConnectors)
+  // …and the agent's browser has a profile per person and one for the team.
+  const profiles = useStore(browserProfiles)
+  const everyone = useStore((s) => s.people.length)
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
@@ -872,16 +900,21 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               {connectors.map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
                 const sensitive = c.tools.filter((t) => t.cls === 'sensitive' && t.enabled && !draft.autoApprove?.includes(`${c.id}:${t.name}`))
+                // With people: whose account each one is. One that is each person's has no state of its own to show.
+                const personal = isPersonal(c)
                 return (
                   <Row
                     key={c.id}
                     label={
                       <span className="lrow__channel">
                         <ConnectorTile c={c} size={18} /> {c.name}
+                        {whose && <span className={`tag ${personal ? 'tag--agent' : ''}`}>{personal ? L('de cada pessoa', 'each person’s') : L('do time', 'the team’s')}</span>}
                       </span>
                     }
                     sub={
-                      c.status === 'needs_auth' ? (
+                      personal ? (
+                        `${L('A conta de quem pediu', 'The account of whoever asked')}${c.people ? ` · ${connectedCount(c, everyone)}` : ''}`
+                      ) : c.status === 'needs_auth' ? (
                         <span className="lrow__warn">
                           {L('Precisa autorizar', 'Needs authorization')}
                           {admin && (
@@ -915,6 +948,14 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </Row>
                 )
               })}
+              {connectors.some(isPersonal) && (
+                <p className="lrow-note hint">
+                  {L(
+                    `Num conector de cada pessoa, ${name} usa a conta de quem pediu, e só numa conversa só dessa pessoa. Num canal, usa o que é do time. O que é sensível na conta de uma pessoa vai pra aprovação dela, não pra do dono de ${name}.`,
+                    `On a connector that is each person’s, ${name} uses the account of whoever asked, and only in a conversation that is theirs alone. In a channel, it uses what is the team’s. What is sensitive on a person’s account goes to that person’s approval, not to ${name}’s owner.`
+                  )}
+                </p>
+              )}
             </Section>
           )}
 
@@ -980,25 +1021,66 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 label={L('Navegador próprio', 'Own browser')}
                 sub={
                   !isNew && draft.browser ? (
-                    <>
-                      <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
-                        {L('Abrir o navegador dele', 'Open its browser')}
-                      </button>
-                      {' · '}
-                      <button
-                        className="link link--quiet"
-                        onClick={() =>
-                          void confirmDialog({
-                            title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
-                            body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
-                            confirm: L('Apagar logins', 'Delete logins'),
-                            danger: true
-                          }).then((ok) => ok && browserAction(draft.id, 'clear'))
-                        }
-                      >
-                        {L('Apagar logins', 'Delete logins')}
-                      </button>
-                    </>
+                    profiles ? (
+                      // With several people: a profile per person and one for the team. Mine is mine to open; the
+                      // team's, to open and to clear, is the admins'. Each person signs out of theirs in the Cofre.
+                      <>
+                        {L('Um perfil pra cada pessoa, nas conversas só dela, e um do time, nos canais. O login de uma pessoa nunca abre pra outra.', 'A profile for each person, in their own conversations, and one for the team, in channels. One person’s login never opens for another.')}
+                        <br />
+                        {admin && (
+                          <>
+                            <button className="link link--quiet" title={L('Abre o perfil do time, o dos canais, pra você entrar nas contas do time', 'Opens the team’s profile, the one channels use, so you can sign in to the team’s accounts')} onClick={() => browserAction(draft.id, 'show', 'team')}>
+                              {L('Abrir o perfil do time', 'Open the team’s profile')}
+                            </button>
+                            {' · '}
+                          </>
+                        )}
+                        <button className="link link--quiet" title={L('Abre o seu perfil, o das suas conversas diretas, pra você entrar nas suas contas', 'Opens your profile, the one your direct conversations use, so you can sign in to your accounts')} onClick={() => browserAction(draft.id, 'show', 'mine')}>
+                          {L('Abrir o meu perfil', 'Open my profile')}
+                        </button>
+                        {admin && (
+                          <>
+                            {' · '}
+                            <button
+                              className="link link--quiet"
+                              onClick={() =>
+                                void confirmDialog({
+                                  title: L(`Apagar os logins do time no navegador de ${draft.name}?`, `Delete the team’s logins in ${draft.name}'s browser?`),
+                                  body: L(
+                                    `Só o perfil do time é apagado: saem os logins, os cookies, o histórico e os arquivos baixados dele. Nos canais ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam). O perfil de cada pessoa não muda: cada uma sai das suas contas em Cofre › Sessões.`,
+                                    `Only the team’s profile is cleared: its logins, cookies, history and downloaded files go. In channels ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay). Each person’s own profile doesn’t change: each one signs out of their accounts in Vault › Sessions.`
+                                  ),
+                                  confirm: L('Apagar logins do time', 'Delete the team’s logins'),
+                                  danger: true
+                                }).then((ok) => ok && browserAction(draft.id, 'clear', 'team'))
+                              }
+                            >
+                              {L('Apagar logins do time', 'Delete the team’s logins')}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
+                          {L('Abrir o navegador dele', 'Open its browser')}
+                        </button>
+                        {' · '}
+                        <button
+                          className="link link--quiet"
+                          onClick={() =>
+                            void confirmDialog({
+                              title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
+                              body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
+                              confirm: L('Apagar logins', 'Delete logins'),
+                              danger: true
+                            }).then((ok) => ok && browserAction(draft.id, 'clear'))
+                          }
+                        >
+                          {L('Apagar logins', 'Delete logins')}
+                        </button>
+                      </>
+                    )
                   ) : undefined
                 }
               >
@@ -1331,7 +1413,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
 
 // On a server, the computers people lent it from the desktop app (docs/local-node.md): each is a connector of
 // its person's (an unset owner is the Tucano owner), named by who lent it; the viewer's own first.
-type Lent = Connector & { owner: string; ownerName: string; mine: boolean }
+type Lent = Omit<Connector, 'mine'> & { owner: string; ownerName: string; mine: boolean } // `mine` here: lent by the viewer (a computer has no account of one's own)
 const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
   const boss = s.people.find((p) => p.role === 'owner')?.id
   return s.connectors.flatMap((c) => {
@@ -1909,6 +1991,7 @@ export function approvalWhat(a: Approval): string {
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
   if (a.connectorId === COFRE) return typeof a.args['nome'] === 'string' ? L(`Chave ${a.args['nome']}`, `Key ${a.args['nome']}`) : L('Login de site', 'Site login')
   if (a.tool === ACCESS_REQUEST) return L('Pedir acesso', 'Ask for access')
+  if (a.tool === LIGAR_CONTA) return L(`Conectar a conta do ${a.connectorName}`, `Connect the ${a.connectorName} account`)
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('Rodar um comando', 'Run a command')
   if (a.tool === 'abrir_pr') return L('Abrir pull request', 'Open a pull request')
   if (a.connectorId === 'navegador') return L('Clicar no navegador', 'Click in the browser')
@@ -2216,13 +2299,25 @@ export function ConnectorsPage(): ReactNode {
   const [adding, setAdding] = useState(false)
   const open = connectors.find((c) => c.id === openId)
   const admin = useStore(amAdmin)
+  const shared = useStore(sharesConnectors)
+  const personal = connectors.some(isPersonal)
 
-  // Connectors are the admins': a member sees which the agents have, and how they are.
+  // Connectors are the admins': a member sees which the agents have, and how they are. The ones that are
+  // each person's are theirs to connect too: "Minhas", on top, then the team's to read.
   if (!admin)
     return (
-      <Page title={L('Conectores', 'Connectors')} subtitle={L('Os serviços com que os agentes do time trabalham. Cada chamada passa pelas permissões e aprovações.', 'The services the team’s agents work with. Every call goes through permissions and approvals.')}>
+      <Page
+        title={L('Conectores', 'Connectors')}
+        subtitle={
+          personal
+            ? L('Os serviços com que os agentes trabalham. Os do time um admin conecta; os seus, você conecta aqui.', 'The services the agents work with. An admin connects the team’s; yours, you connect here.')
+            : L('Os serviços com que os agentes do time trabalham. Cada chamada passa pelas permissões e aprovações.', 'The services the team’s agents work with. Every call goes through permissions and approvals.')
+        }
+      >
         <MyComputers />
-        {connectors.length === 0 ? (
+        {personal ? (
+          <MemberConnectors status={STATUS()} />
+        ) : connectors.length === 0 ? (
           <p className="muted">{L('Nenhum conector ainda.', 'No connectors yet.')}</p>
         ) : (
           <div className="table">
@@ -2244,10 +2339,17 @@ export function ConnectorsPage(): ReactNode {
   return (
     <Page
       title={L('Conectores', 'Connectors')}
-      subtitle={L(
-        'Os serviços com que seus agentes trabalham. O login é pelo navegador e o acesso fica neste computador (menos nos que passam por terceiros, como a Composio); cada chamada dos agentes passa pelas permissões e aprovações.',
-        'The services your agents work with. You sign in through the browser and the access stays on this computer (except for those that go through a third party, like Composio); every call the agents make goes through permissions and approvals.'
-      )}
+      subtitle={
+        shared
+          ? L(
+              'Os serviços com que seus agentes trabalham. Cada conta conectada tem um dono: o time ou uma pessoa. Toda chamada dos agentes passa pelas permissões e aprovações.',
+              'The services your agents work with. Every connected account has an owner: the team or a person. Every call the agents make goes through permissions and approvals.'
+            )
+          : L(
+              'Os serviços com que seus agentes trabalham. O login é pelo navegador e o acesso fica neste computador (menos nos que passam por terceiros, como a Composio); cada chamada dos agentes passa pelas permissões e aprovações.',
+              'The services your agents work with. You sign in through the browser and the access stays on this computer (except for those that go through a third party, like Composio); every call the agents make goes through permissions and approvals.'
+            )
+      }
       actions={
         !adding && (
           <button className="btn btn--primary" onClick={() => setAdding(true)}>
@@ -2278,14 +2380,19 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
   const entry = entryOf(c)
   const own = entry?.app // signs in with the person's own app: it can be changed here
   const [changing, setChanging] = useState(false)
+  // With people: whose its account is. One that is each person's has no team account, so nothing of the
+  // connector's own state (always disconnected), sign-in or token shows: only the reader's own account.
+  const shared = useStore(sharesConnectors)
+  const personal = isPersonal(c)
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="row connector-modal__meta">
-          <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>
+          {personal ? <span className="tag tag--agent">{L('de cada pessoa', 'each person’s')}</span> : <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>}
           <span className="muted small mono truncate grow">{address(c)}</span>
         </div>
         <ConnectorIconPicker c={c} />
+        {shared && !nodeOf(c.url) && <ConnectorWhose c={c} />}
         {nodeOf(c.url) ? (
           <ComputerAgents connectorId={c.id} />
         ) : (
@@ -2305,7 +2412,7 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
             <Icon name="terminal" size={14} /> {L('Conector local: roda um processo no seu computador com o seu usuário.', 'Local connector: runs a process on your computer as your user.')}
           </p>
         )}
-        {c.error && (
+        {!personal && c.error && (
           <div className="note note--error">
             {c.error}
             {c.status === 'error' && ` ${L('Clique em Conectar de novo. Se continuar, confira o endereço e o login.', 'Click Reconnect. If it keeps happening, check the address and the sign-in.')}`}
@@ -2317,14 +2424,14 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
             )}
           </div>
         )}
-        {c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
+        {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
         <div className="row connector__actions">
-          {c.status === 'needs_auth' && (
+          {!personal && c.status === 'needs_auth' && (
             <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
               {L('Autorizar no navegador', 'Authorize in the browser')}
             </button>
           )}
-          {c.status !== 'connecting' && (
+          {!personal && c.status !== 'connecting' && (
             <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
               {c.status === 'connected' ? L('Atualizar ferramentas', 'Refresh tools') : L('Conectar de novo', 'Reconnect')}
             </button>
@@ -2391,9 +2498,98 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
           )
         })}
         <p className="hint">{L('Ferramentas novas que o servidor publicar depois entram desligadas até você revisar. Sensíveis sempre pedem aprovação.', 'New tools the server publishes later come in off until you review them. Sensitive ones always ask for approval.')}</p>
+        {personal && (
+          <p className="hint">
+            {L(
+              'As classes e o que está ligado valem pra todas as contas deste conector. Na conta de uma pessoa, o que é sensível pede a aprovação dela, não a do dono do agente.',
+              'The classes and what is on hold for every account on this connector. On a person’s account, what is sensitive asks for that person’s approval, not the agent owner’s.'
+            )}
+          </p>
+        )}
       </div>
       {changing && own && <OwnAppSetup provider={own.provider} onClose={() => setChanging(false)} />}
     </Modal>
+  )
+}
+
+// Whose a connector's account is, on its page: the team's (one account, an admin connects it) or each person's.
+// An admin picks, and the core says why when it can't be each person's (a command with its own variables).
+// On one that is each person's: who connected theirs (never the account), and the reader's own account.
+function ConnectorWhose({ c }: { c: Connector }): ReactNode {
+  const people = useStore((s) => s.people)
+  const personal = isPersonal(c)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pick = (scope: ConnectorScope): void => {
+    if (busy || scope === (personal ? 'person' : 'team')) return
+    setBusy(true)
+    setError(null)
+    setConnectorScope(c.id, scope)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
+      .finally(() => setBusy(false))
+  }
+  const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('e', 'and')} ${list.at(-1)}`)
+  const done = people.filter((p) => c.people?.includes(p.id))
+  const missing = people.filter((p) => !c.people?.includes(p.id))
+  return (
+    <div className="connector-whose">
+      <div className="row row--between connector-whose__head">
+        <strong>{L('De quem é a conta', 'Whose account it is')}</strong>
+        <div className="segmented segmented--quiet" role="radiogroup" aria-label={L('De quem é a conta', 'Whose account it is')}>
+          <button role="radio" aria-checked={!personal} disabled={busy} className={personal ? '' : 'is-active'} onClick={() => pick('team')}>
+            {L('Do time', 'The team’s')}
+          </button>
+          <button role="radio" aria-checked={personal} disabled={busy} className={personal ? 'is-active' : ''} onClick={() => pick('person')}>
+            {L('De cada pessoa', 'Each person’s')}
+          </button>
+        </div>
+      </div>
+      <p className="muted small">
+        {personal
+          ? L('Cada pessoa conecta a sua. O agente usa a conta de quem pediu, numa conversa só dessa pessoa.', 'Each person connects their own. The agent uses the account of whoever asked, in a conversation that is theirs alone.')
+          : L('Uma conta só. Os agentes usam a mesma pra qualquer pessoa que pedir, e nos canais.', 'One account. The agents use the same one for anyone who asks, and in channels.')}
+      </p>
+      {error && <p className="note note--error">{error}</p>}
+      {personal && (
+        <>
+          <p className="muted small">
+            {L(
+              'Nos canais os agentes usam só os conectores do time. Uma conta da empresa neste serviço entra como outro conector, do time.',
+              'In channels the agents use only the team’s connectors. A company account on this service is added as another connector, the team’s.'
+            )}
+          </p>
+          <div className="connector-whose__block">
+            <div className="row row--between">
+              <strong>{L('Quem conectou a sua', 'Who connected theirs')}</strong>
+              <span className="muted small">{L(`${done.length} de ${people.length}`, `${done.length} of ${people.length}`)}</span>
+            </div>
+            {done.length > 0 && (
+              <div className="connector-whose__people">
+                {done.map((p) => (
+                  <span key={p.id} className="tag">
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {/* Who is missing is named only while they are few: a long list of who did nothing says little. */}
+            <p className="muted small">
+              {done.length === 0
+                ? `${L('Ninguém conectou ainda.', 'No one connected yet.')} `
+                : missing.length > 5
+                  ? `${L(`Faltam ${missing.length} pessoas.`, `${missing.length} people still to connect.`)} `
+                  : missing.length > 0 && `${L(missing.length === 1 ? 'Falta' : 'Faltam', 'Still to connect:')} ${names(missing.map((p) => p.name))}. `}
+              {L('O agente pede a conexão a cada um quando precisar.', 'The agent asks each one to connect when it needs to.')}
+              {done.length > 0 && ` ${L('Você vê quem conectou, nunca a conta.', 'You see who connected, never the account.')}`}
+            </p>
+          </div>
+          <div className="connector-whose__block">
+            <strong>{L('A minha conta', 'My account')}</strong>
+            <MyAccount c={c} />
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -3623,6 +3819,7 @@ function SettingsSearchField({ value, onChange }: { value: string; onChange: (va
 export function SettingsPage(): ReactNode {
   const settings = useStore((s) => s.settings)
   const packaged = useStore((s) => s.packaged)
+  const platform = useStore((s) => s.platform)
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
   const work = onGateway(settings)
@@ -3739,6 +3936,31 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              <div className="key-row">
+                <Icon name="eye" />
+                <div className="grow">
+                  <strong>{L('Jeito de ver', 'How it looks')}</strong>
+                  <p className="muted small">{L('O Leve mostra só o dia a dia, sem canais, modelos nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.', 'Simple shows only the day to day, without channels, models or tools. The team, the routines and the files are the same in both.')}</p>
+                </div>
+                <div className="segmented" role="radiogroup" aria-label={L('Jeito de ver', 'How it looks')}>
+                  {(['leve', 'completo'] as const).map((m) => (
+                    <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
+                      {m === 'leve' ? L('Leve', 'Simple') : L('Completo', 'Complete')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
+              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
+                <div className="key-row">
+                  <Icon name="eye" />
+                  <div className="grow">
+                    <strong>{L('Só na barra de menus', 'Menu bar only')}</strong>
+                    <p className="muted small">{L('Tira o Tucano do Dock. O tucano na barra de menus mostra e esconde a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. The toucan in the menu bar shows and hides the window; right-click it for your servers, Show in Dock and Quit.')}</p>
+                  </div>
+                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
+                </div>
+              )}
               {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
               {!admin && (
                 <div className="field">

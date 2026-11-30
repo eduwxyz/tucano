@@ -16,7 +16,8 @@ export const leaveUses = (l: TucaLeave, connectors: { id: string; name: string }
   L('nada além de escrever', 'nothing beyond writing')
 
 export function leaveRows(s: Pick<State, 'leaves' | 'connectors' | 'conversations' | 'messages'>): LeaveRow[] {
-  return s.leaves.map((l) => {
+  // What he did with what he has anyway (free) is no leave of mine: nothing to take back.
+  return s.leaves.filter((l) => !l.free).map((l) => {
     const there = l.conversationId ? s.conversations.find((c) => c.id === l.conversationId) : undefined
     const where = !l.conversationId ? L('sempre, sem perguntar', 'always, without asking') : there ? L(`só em “${tucaTitle(s, there)}”`, `only in “${tucaTitle(s, there)}”`) : L('só numa conversa', 'in one conversation only')
     return { id: l.id, kind: l.kind, uses: leaveUses(l, s.connectors), where }

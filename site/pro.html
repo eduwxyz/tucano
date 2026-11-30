@@ -49,7 +49,7 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
 .calc input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 99px; margin: 0; cursor: pointer; background: linear-gradient(90deg, var(--beak) var(--p, 13%), rgba(255, 255, 255, .14) var(--p, 13%)); }
 .calc input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(255, 140, 36, .35), 0 4px 10px rgba(0, 0, 0, .4); }
 .calc input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(255, 140, 36, .35); }
-.calc .zones { margin-top: 14px; display: grid; grid-template-columns: 58.7% 1fr; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: #8C8478; }
+.calc .zones { margin-top: 14px; display: grid; grid-template-columns: 1fr; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: #8C8478; }
 .calc .zones > span { padding-top: 8px; border-top: 2px solid rgba(255, 255, 255, .12); }
 .calc .zones > span + span { padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .12); }
 .calc .zones > span.on { color: var(--beak); border-top-color: var(--beak); }
@@ -99,6 +99,13 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
 .terms ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .terms li { padding: 20px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 16px; }
 .terms li b { display: block; color: var(--ink); font: 650 19px/1.3 var(--display); letter-spacing: -.02em; margin-bottom: 4px; }
+/* Consulting: the same two columns as the terms, with the steps numbered. */
+.service { padding: 0 0 120px; }
+.service .about { margin-top: 16px; color: var(--ink-2); font-size: 17px; max-width: 460px; }
+.service .about + .about { margin-top: 12px; font-size: 15px; color: var(--ink-3); }
+.service .about b { color: var(--ink-2); font-weight: 600; }
+.service .btn { margin-top: 26px; }
+.service li b i { font-style: normal; color: var(--beak-2); margin-right: 8px; font-variant-numeric: tabular-nums; }
 .end .join { margin-top: 0; }
 .end .join-fine { color: #8C8478; }
 .end .join-msg.ok { color: #EDE7DA; }
@@ -140,6 +147,7 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
     <nav class="links">
       <a href="#pro"><span lang="pt-BR">Na nuvem</span><span lang="en">In the cloud</span></a>
       <a href="#planos"><span lang="pt-BR">Planos</span><span lang="en">Plans</span></a>
+      <a href="#servico"><span lang="pt-BR">Consultoria</span><span lang="en">Consulting</span></a>
       <a href="#termos"><span lang="pt-BR">Termos</span><span lang="en">Terms</span></a>
       <a href="#perguntas"><span lang="pt-BR">Perguntas</span><span lang="en">FAQ</span></a>
     </nav>
@@ -240,12 +248,12 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
       </article>
 
       <article class="tier rv">
-        <h3><span lang="pt-BR">Time</span><span lang="en">Team</span></h3>
-        <p class="for"><span lang="pt-BR">Um Tucano pro time inteiro, com a IA de vocês.</span><span lang="en">One Tucano for the whole team, with your own AI.</span></p>
+        <h3><span lang="pt-BR">Empresas</span><span lang="en">Business</span></h3>
+        <p class="for"><span lang="pt-BR">Um Tucano pra empresa inteira, com a IA de vocês.</span><span lang="en">One Tucano for the whole company, with your own AI.</span></p>
         <p class="price"><span class="from"><span lang="pt-BR">a partir de</span><span lang="en">from</span></span><span lang="pt-BR"><span class="pm">R$ 239</span><span class="py">R$ 199,17</span><small>/mês</small></span><span lang="en"><span class="pm">US$45</span><span class="py">US$37.50</span><small>/mo</small></span></p>
-        <p class="bill"><span lang="pt-BR">com 5 pessoas · <span class="pm">+R$ 12</span><span class="py">+R$ 10</span> cada a mais</span><span lang="en">with 5 people · <span class="pm">+US$2</span><span class="py">+US$1.67</span> each more</span></p>
-        <p class="spec"><span><span lang="pt-BR">até 15 pessoas</span><span lang="en">up to 15 people</span></span><span>500 GB</span></p>
-        <a class="btn btn--ghost cta" href="#time"><span lang="pt-BR">Calcular pro meu time ↓</span><span lang="en">Price my team ↓</span></a>
+        <p class="bill"><span lang="pt-BR">com 5 pessoas · <span class="pm">+R$ 22</span><span class="py">+R$ 18,33</span> cada a mais</span><span lang="en">with 5 people · <span class="pm">+US$4</span><span class="py">+US$3.33</span> each more</span></p>
+        <p class="spec"><span><span lang="pt-BR">até 25 pessoas</span><span lang="en">up to 25 people</span></span><span>500 GB</span></p>
+        <a class="btn btn--ghost cta" href="#time"><span lang="pt-BR">Calcular pra minha empresa ↓</span><span lang="en">Price my company ↓</span></a>
         <ul>
           <li class="lead"><span lang="pt-BR">Tudo do Pro, e:</span><span lang="en">Everything in Pro, plus:</span></li>
           <li><span lang="pt-BR">Cada pessoa entra com o próprio acesso</span><span lang="en">Everyone signs in as themselves</span></li>
@@ -258,8 +266,8 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
     
 <div class="calc rv" id="time">
       <div>
-        <h3><span lang="pt-BR">Quanto custa pro seu time?</span><span lang="en">What does it cost for your team?</span></h3>
-        <p class="intro"><span lang="pt-BR">O plano Time já vem com 5 pessoas. Cada pessoa a mais soma um valor fixo, até 15. Acima disso, até 25, é o plano Empresa.</span><span lang="en">The Team plan comes with 5 people. Each person more adds a fixed amount, up to 15. Above that, up to 25, it's the Company plan.</span></p>
+        <h3><span lang="pt-BR">Quanto custa pra sua empresa?</span><span lang="en">What does it cost for your company?</span></h3>
+        <p class="intro"><span lang="pt-BR">O plano Empresas já vem com 5 pessoas. Cada pessoa a mais soma um valor fixo, até 25.</span><span lang="en">The Business plan comes with 5 people. Each person more adds a fixed amount, up to 25.</span></p>
         <div class="people">
           <button type="button" data-seat="-1" aria-label="Menos uma pessoa / One person fewer">−</button>
           <output id="seatOut" aria-live="polite">5</output>
@@ -268,7 +276,7 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
         </div>
         <div class="track">
           <input type="range" id="seatCount" min="2" max="25" value="5" aria-label="Pessoas no time / People on the team">
-          <div class="zones"><span data-zone="team"><span lang="pt-BR">Time · 2 a 15</span><span lang="en">Team · 2 to 15</span></span><span data-zone="company"><span lang="pt-BR">Empresa · até 25</span><span lang="en">Company · up to 25</span></span></div>
+          <div class="zones"><span class="on"><span lang="pt-BR">Empresas · 2 a 25 pessoas</span><span lang="en">Business · 2 to 25 people</span></span></div>
         </div>
         <p class="more25"><span lang="pt-BR">Mais de 25 pessoas?</span><span lang="en">More than 25 people?</span> <button type="button" data-company-open data-company-size="26-50"><span lang="pt-BR">Fale com a gente →</span><span lang="en">Talk to us →</span></button></p>
       </div>
@@ -286,26 +294,25 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
       <h3 class="sub"><span lang="pt-BR">Os planos, lado a lado</span><span lang="en">The plans, side by side</span></h3>
       <div class="scroll">
         <table>
-          <colgroup><col class="k"><col><col><col><col></colgroup>
+          <colgroup><col class="k"><col><col><col></colgroup>
           <thead><tr>
             <th scope="col"><span style="position:absolute;left:-10000px"><span lang="pt-BR">Plano</span><span lang="en">Plan</span></span></th>
             <th scope="col"><b><span lang="pt-BR">Grátis</span><span lang="en">Free</span></b><span class="p"><span lang="pt-BR">R$ 0</span><span lang="en">US$0</span></span></th>
             <th scope="col" class="on"><b>Pro</b><span class="p"><span lang="pt-BR"><span class="pm">R$ 99/mês</span><span class="py">R$ 82,50/mês</span></span><span lang="en"><span class="pm">US$19/mo</span><span class="py">US$15.83/mo</span></span></span></th>
-            <th scope="col"><b><span lang="pt-BR">Time</span><span lang="en">Team</span></b><span class="p"><span lang="pt-BR"><span class="pm">R$ 239/mês</span><span class="py">R$ 199,17/mês</span></span><span lang="en"><span class="pm">US$45/mo</span><span class="py">US$37.50/mo</span></span></span></th>
-            <th scope="col"><b><span lang="pt-BR">Empresa</span><span lang="en">Company</span></b><span class="p"><span lang="pt-BR"><span class="pm">R$ 599/mês</span><span class="py">R$ 499,17/mês</span></span><span lang="en"><span class="pm">US$115/mo</span><span class="py">US$95.83/mo</span></span></span></th>
+            <th scope="col"><b><span lang="pt-BR">Empresas</span><span lang="en">Business</span></b><span class="p"><span lang="pt-BR"><span class="pm">a partir de R$ 239/mês</span><span class="py">a partir de R$ 199,17/mês</span></span><span lang="en"><span class="pm">from US$45/mo</span><span class="py">from US$37.50/mo</span></span></span></th>
           </tr></thead>
           <tbody>
-            <tr class="grp"><th colspan="5"><span lang="pt-BR">O plano</span><span lang="en">The plan</span></th></tr>
-            <tr><th scope="row"><span lang="pt-BR">Quem hospeda</span><span lang="en">Who hosts it</span></th><td><span lang="pt-BR">você</span><span lang="en">you</span></td><td class="on"><span lang="pt-BR">a gente</span><span lang="en">we do</span></td><td><span lang="pt-BR">a gente</span><span lang="en">we do</span></td><td><span lang="pt-BR">a gente</span><span lang="en">we do</span></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Pessoas</span><span lang="en">People</span></th><td><span lang="pt-BR">quantas quiser</span><span lang="en">as many as you like</span></td><td class="on">1</td><td><span lang="pt-BR">até 15</span><span lang="en">up to 15</span><small><span lang="pt-BR">5 no preço</span><span lang="en">5 in the price</span></small></td><td><span lang="pt-BR">até 25</span><span lang="en">up to 25</span></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Armazenamento</span><span lang="en">Storage</span></th><td><span lang="pt-BR">o da sua máquina</span><span lang="en">your machine's</span></td><td class="on">50 GB</td><td>500 GB</td><td><span lang="pt-BR">sob medida</span><span lang="en">made to measure</span><small><span lang="pt-BR">a partir de 500 GB</span><span lang="en">from 500 GB</span></small></td></tr>
-            <tr class="grp"><th colspan="5"><span lang="pt-BR">O que vem junto</span><span lang="en">What comes with it</span></th></tr>
-            <tr><th scope="row"><span lang="pt-BR">No navegador, no computador, no Android e no iPhone</span><span lang="en">Browser, desktop, Android and iPhone</span></th><td><i class="y"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td><td><i class="y"></i></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Um Linux pra cada agente, com root e Docker</span><span lang="en">A Linux for each agent, with root and Docker</span></th><td><i class="y"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td><td><i class="y"></i></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Agentes 24 horas, sem nada seu ligado</span><span lang="en">Agents around the clock, nothing of yours left on</span></th><td><i class="n"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td><td><i class="y"></i></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Atualizações e backup todo dia, por nossa conta</span><span lang="en">Updates and daily backups, on us</span></th><td><i class="n"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td><td><i class="y"></i></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Cada pessoa com o próprio acesso, Admin ou Membro</span><span lang="en">Everyone signs in as themselves, Admin or Member</span></th><td><i class="y"></i></td><td class="on"><i class="n"></i></td><td><i class="y"></i></td><td><i class="y"></i></td></tr>
-            <tr><th scope="row"><span lang="pt-BR">Ajuda pra montar os agentes</span><span lang="en">Help setting up the agents</span></th><td><i class="n"></i></td><td class="on"><i class="n"></i></td><td><i class="n"></i></td><td><i class="y"></i></td></tr>
+            <tr class="grp"><th colspan="4"><span lang="pt-BR">O plano</span><span lang="en">The plan</span></th></tr>
+            <tr><th scope="row"><span lang="pt-BR">Quem hospeda</span><span lang="en">Who hosts it</span></th><td><span lang="pt-BR">você</span><span lang="en">you</span></td><td class="on"><span lang="pt-BR">a gente</span><span lang="en">we do</span></td><td><span lang="pt-BR">a gente</span><span lang="en">we do</span></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Pessoas</span><span lang="en">People</span></th><td><span lang="pt-BR">quantas quiser</span><span lang="en">as many as you like</span></td><td class="on">1</td><td><span lang="pt-BR">até 25</span><span lang="en">up to 25</span><small><span lang="pt-BR">5 no preço</span><span lang="en">5 in the price</span></small></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Armazenamento</span><span lang="en">Storage</span></th><td><span lang="pt-BR">o da sua máquina</span><span lang="en">your machine's</span></td><td class="on">50 GB</td><td>500 GB</td></tr>
+            <tr class="grp"><th colspan="4"><span lang="pt-BR">O que vem junto</span><span lang="en">What comes with it</span></th></tr>
+            <tr><th scope="row"><span lang="pt-BR">No navegador, no computador, no Android e no iPhone</span><span lang="en">Browser, desktop, Android and iPhone</span></th><td><i class="y"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Um Linux pra cada agente, com root e Docker</span><span lang="en">A Linux for each agent, with root and Docker</span></th><td><i class="y"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Agentes 24 horas, sem nada seu ligado</span><span lang="en">Agents around the clock, nothing of yours left on</span></th><td><i class="n"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Atualizações e backup todo dia, por nossa conta</span><span lang="en">Updates and daily backups, on us</span></th><td><i class="n"></i></td><td class="on"><i class="y"></i></td><td><i class="y"></i></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Cada pessoa com o próprio acesso, Admin ou Membro</span><span lang="en">Everyone signs in as themselves, Admin or Member</span></th><td><i class="y"></i></td><td class="on"><i class="n"></i></td><td><i class="y"></i></td></tr>
+            <tr><th scope="row"><span lang="pt-BR">Diagnóstico e implantação pela nossa equipe</span><span lang="en">Assessment and setup by our team</span></th><td><span lang="pt-BR">à parte</span><span lang="en">separate</span></td><td class="on"><span lang="pt-BR">à parte</span><span lang="en">separate</span></td><td><span lang="pt-BR">à parte</span><span lang="en">separate</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -314,6 +321,25 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
   </div>
 </section>
 
+
+<!-- ============ consulting: assessment, setup, training. Priced case by case, so no price here. ============ -->
+<section class="terms service" id="servico">
+  <div class="wrap grid">
+    <div class="rv">
+      <div class="eyebrow"><span lang="pt-BR">Para empresas</span><span lang="en">For companies</span></div>
+      <h2 class="h2" style="margin-top:18px"><span lang="pt-BR">A gente implanta <em>na sua empresa.</em></span><span lang="en">We set it up <em>in your company.</em></span></h2>
+      <p class="about"><span lang="pt-BR">Pra empresa que quer agentes de IA trabalhando e não tem quem monte. A gente entende a rotina de vocês, monta os agentes e treina a equipe.</span><span lang="en">For companies that want AI agents at work and have no one to set them up. We learn your routine, build the agents and train the team.</span></p>
+      <p class="about"><span lang="pt-BR"><b>Como começa:</b> uma conversa de 30 minutos, sem custo. Depois a gente manda uma proposta com o que entra e o valor. Vale em qualquer plano, inclusive no Grátis.</span><span lang="en"><b>How it starts:</b> a 30-minute conversation, at no cost. Then we send a proposal with what's included and the price. It works on any plan, Free included.</span></p>
+      <button type="button" class="btn btn--beak" data-company-open data-company-size="2-15"><span lang="pt-BR">Pedir uma conversa</span><span lang="en">Ask for a conversation</span></button>
+    </div>
+    <ul class="rv">
+      <li><b><i>1</i><span lang="pt-BR">Diagnóstico</span><span lang="en">Assessment</span></b><span lang="pt-BR">A gente conversa com vocês, entende a rotina e os sistemas, e diz por onde começar.</span><span lang="en">We talk with you, learn the routine and the systems, and tell you where to start.</span></li>
+      <li><b><i>2</i><span lang="pt-BR">Montagem</span><span lang="en">Setup</span></b><span lang="pt-BR">A gente cria os agentes e liga nas ferramentas da empresa.</span><span lang="en">We create the agents and connect them to the company's tools.</span></li>
+      <li><b><i>3</i><span lang="pt-BR">Piloto</span><span lang="en">Pilot</span></b><span lang="pt-BR">Uma ou duas pessoas usam por uma semana, e a gente ajusta o que aparecer.</span><span lang="en">One or two people use it for a week, and we adjust whatever comes up.</span></li>
+      <li><b><i>4</i><span lang="pt-BR">Treinamento</span><span lang="en">Training</span></b><span lang="pt-BR">Uma sessão com a equipe inteira, em cima das rotinas de vocês.</span><span lang="en">A session with the whole team, on your own routines.</span></li>
+    </ul>
+  </div>
+</section>
 
 <section class="terms" id="termos">
   <div class="wrap grid">
@@ -333,10 +359,11 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
     <div class="qa rv" data-faq>
       <details open><summary><span lang="pt-BR">Qual a diferença pro Tucano grátis?</span><span lang="en">How is it different from the free Tucano?</span></summary><p><span lang="pt-BR">O Tucano grátis é o mesmo Tucano, open source: você instala no seu computador ou num servidor seu, e cuida da instalação, das atualizações e do backup. No Tucano Pro, a gente hospeda e cuida de tudo isso, 24 horas, e você usa no navegador, no computador, no Android ou no iPhone.</span><span lang="en">The free Tucano is the same open-source Tucano: you install it on your computer or a server of yours, and take care of setup, updates and backups. With Tucano Pro, we host it and take care of all that, around the clock, and you use it in the browser, on desktop, Android or iPhone.</span></p></details>
       <details><summary><span lang="pt-BR">Posso usar a minha assinatura do Claude ou do ChatGPT?</span><span lang="en">Can I use my Claude or ChatGPT subscription?</span></summary><p><span lang="pt-BR">Pode. No plano Pro, você entra na sua conta pelo próprio Tucano: Claude Code, Codex, Gemini, Cursor, OpenCode, Pi ou Grok. O Tucano não vê a sua senha, e a assinatura é usada só no seu Tucano.</span><span lang="en">Yes. On the Pro plan, you sign in to your account from within Tucano: Claude Code, Codex, Gemini, Cursor, OpenCode, Pi or Grok. Tucano never sees your password, and the subscription is used only in your Tucano.</span></p></details>
-      <details><summary><span lang="pt-BR">Quanto custa?</span><span lang="en">How much does it cost?</span></summary><p><span lang="pt-BR">Pra uma pessoa: R$ 99/mês com a sua IA. No plano anual você paga 10 meses e leva 12: R$ 990 por ano. Pra times, R$ 239/mês com até 5 pessoas e R$ 12 por pessoa a mais. Você tem 7 dias pra desistir com reembolso, e cancela quando quiser.</span><span lang="en">For one person: US$19/mo with your AI. On the yearly plan you pay 10 months and get 12: US$190 a year. For teams, US$45/mo with up to 5 people and US$2 per person more. You have 7 days to cancel for a full refund, and you can cancel anytime.</span></p></details>
-      <details><summary><span lang="pt-BR">Dá pra usar com o meu time?</span><span lang="en">Can my team use it?</span></summary><p><span lang="pt-BR">Dá. O plano Time é um Tucano só pro time todo: R$ 239/mês com até 5 pessoas, e R$ 12 por pessoa a mais, até 15. Um time de 6 paga R$ 251; de 10, R$ 299. Cada pessoa entra com a própria conta, como Admin ou Membro. Acima de 15, até 25, tem o plano Empresa. Escreva pra contato@tucano.sh.</span><span lang="en">Yes. The Team plan is one Tucano for the whole team: US$45/mo with up to 5 people, and US$2 per person more, up to 15. A team of 6 pays US$47; of 10, US$55. Each person signs in with their own account, as Admin or Member. Above 15, up to 25, there's the Company plan. Write to contato@tucano.sh.</span></p></details>
+      <details><summary><span lang="pt-BR">Quanto custa?</span><span lang="en">How much does it cost?</span></summary><p><span lang="pt-BR">Pra uma pessoa: R$ 99/mês com a sua IA. No plano anual você paga 10 meses e leva 12: R$ 990 por ano. Pra empresas, R$ 239/mês com até 5 pessoas e R$ 22 por pessoa a mais. Você tem 7 dias pra desistir com reembolso, e cancela quando quiser.</span><span lang="en">For one person: US$19/mo with your AI. On the yearly plan you pay 10 months and get 12: US$190 a year. For companies, US$45/mo with up to 5 people and US$4 per person more. You have 7 days to cancel for a full refund, and you can cancel anytime.</span></p></details>
+      <details><summary><span lang="pt-BR">Dá pra usar com o meu time?</span><span lang="en">Can my team use it?</span></summary><p><span lang="pt-BR">Dá. O plano Empresas é um Tucano só pra empresa toda: R$ 239/mês com até 5 pessoas, e R$ 22 por pessoa a mais, até 25. Um time de 6 paga R$ 261; de 10, R$ 349. Cada pessoa entra com a própria conta, como Admin ou Membro. Acima de 25, a gente monta sob medida: escreva pra contato@tucano.sh.</span><span lang="en">Yes. The Business plan is one Tucano for the whole company: US$45/mo with up to 5 people, and US$4 per person more, up to 25. A team of 6 pays US$49; of 10, US$65. Each person signs in with their own account, as Admin or Member. Above 25, we set it up made to measure: write to contato@tucano.sh.</span></p></details>
+      <details><summary><span lang="pt-BR">Vocês ajudam a implantar na minha empresa?</span><span lang="en">Do you help set it up in my company?</span></summary><p><span lang="pt-BR">Ajudamos. A gente faz um diagnóstico da rotina e dos sistemas de vocês, monta os agentes, acompanha um piloto e treina o time. É um serviço à parte, em qualquer plano, inclusive no Grátis, e o valor depende do caso. <a href="#servico">Veja como funciona</a>.</span><span lang="en">We do. We assess your routine and your systems, set up the agents, follow a pilot and train the team. It's a separate service, on any plan, Free included, and the price depends on the case. <a href="#servico">See how it works</a>.</span></p></details>
       <details><summary><span lang="pt-BR">O que os agentes podem fazer na máquina?</span><span lang="en">What can the agents do on the machine?</span></summary><p><span lang="pt-BR">Cada agente pode ter um Linux só dele, com root e Docker: instala programas, roda código e testes, sem alcançar o resto do seu Tucano. Se você quiser, um agente de confiança ganha a máquina inteira, como no seu computador. Você escolhe na página de cada agente.</span><span lang="en">Each agent can have a Linux of its own, with root and Docker: it installs programs, runs code and tests, without reaching the rest of your Tucano. If you want, an agent you trust gets the whole machine, as on your computer. You choose on each agent's page.</span></p></details>
-      <details><summary><span lang="pt-BR">E se eu precisar de mais máquina?</span><span lang="en">What if I need more machine?</span></summary><p><span lang="pt-BR">A gente aumenta a máquina do seu Tucano por R$ 45/mês, em qualquer plano na nuvem, quantas vezes precisar. Pra muito mais, o plano Empresa é sob medida.</span><span lang="en">We grow your Tucano's machine for US$9/mo, on any cloud plan, as many times as you need. For much more, the Company plan is made to measure.</span></p></details>
+      <details><summary><span lang="pt-BR">E se eu precisar de mais máquina?</span><span lang="en">What if I need more machine?</span></summary><p><span lang="pt-BR">A gente aumenta a máquina do seu Tucano por R$ 45/mês, em qualquer plano na nuvem, quantas vezes precisar. Pra muito mais, a gente monta sob medida.</span><span lang="en">We grow your Tucano's machine for US$9/mo, on any cloud plan, as many times as you need. For much more, we set it up made to measure.</span></p></details>
       <details><summary><span lang="pt-BR">Onde ficam os meus dados?</span><span lang="en">Where does my data live?</span></summary><p><span lang="pt-BR">No Brasil, num Tucano só seu, separado dos outros. O que você pede aos agentes vai pro provedor de IA pra gerar a resposta. Os detalhes estão na <a href="/privacidade/" data-en-href="/en/privacy/">política de privacidade</a>.</span><span lang="en">In Brazil, in a Tucano of your own, kept apart from the others. What you ask the agents goes to the AI provider to make the answer. The details are in the <a href="/privacidade/" data-en-href="/en/privacy/">privacy policy</a>.</span></p></details>
       <details><summary><span lang="pt-BR">Quando eu entro?</span><span lang="en">When do I get in?</span></summary><p><span lang="pt-BR">As vagas abrem aos poucos, na ordem da lista. Quando chegar a sua vez, o convite vai pro seu e-mail, de contato@tucano.sh, com o link pra assinar. Pagou, o seu Tucano fica pronto em até 24 horas.</span><span lang="en">Spots open a few at a time, in waitlist order. When it's your turn, the invite goes to your email, from contato@tucano.sh, with the link to subscribe. Once you pay, your Tucano is ready within 24 hours.</span></p></details>
     </div>
@@ -380,8 +407,8 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
 })()
 </script>
 <script>
-// Monthly or yearly, and the team's bill: the Team plan comes with 5 people and each one more adds
-// a fixed amount, up to 15; from 16 to 25 it's the Company plan. Yearly is 10 months for 12.
+// Monthly or yearly, and the company's bill: the Business plan comes with 5 people and each one more
+// adds a fixed amount, up to 25. Yearly is 10 months for 12.
 ;(() => {
   const sec = document.getElementById('planos')
   if (!sec) return
@@ -392,12 +419,11 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
     const o = { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }
     return en ? `US$${v.toLocaleString('en-US', o)}` : `R$ ${v.toLocaleString('pt-BR', o)}`
   }
-  const TEAM = en ? 45 : 239, EACH = en ? 2 : 12, COMPANY = en ? 115 : 599, IN = 5, MIN = 2, TOP = 15, MAX = 25
+  const BASE = en ? 45 : 239, EACH = en ? 4 : 22, IN = 5, MIN = 2, MAX = 25
   const btns = sec.querySelectorAll('.period button')
   const range = document.getElementById('seatCount'), out = document.getElementById('seatOut')
   const less = sec.querySelector('[data-seat="-1"]'), more = sec.querySelector('[data-seat="1"]')
   const el = (k) => sec.querySelector(`[data-calc="${k}"]`)
-  const zones = sec.querySelectorAll('[data-zone]')
   let n = IN, shown = null, raf = 0
 
   // The total rolls to its new value instead of jumping.
@@ -417,31 +443,26 @@ html[lang="pt-BR"] .lang a[hreflang="pt-BR"], html[lang="en"] .lang a[hreflang="
   const render = () => {
     const yearly = sec.classList.contains('yearly'), k = yearly ? 10 : 1
     const unit = yearly ? t('/ano', '/yr') : t('/mês', '/mo')
-    const company = n > TOP, extra = Math.max(0, n - IN)
-    const month = company ? COMPANY : TEAM + extra * EACH
+    const extra = Math.max(0, n - IN)
+    const month = BASE + extra * EACH
     out.textContent = n
     range.value = n
     range.style.setProperty('--p', `${((n - MIN) / (MAX - MIN)) * 100}%`)
     less.disabled = n <= MIN
     more.disabled = n >= MAX
-    zones.forEach((z) => z.classList.toggle('on', (z.dataset.zone === 'company') === company))
-    el('name').textContent = company ? t('Plano Empresa', 'Company plan') : t('Plano Time', 'Team plan')
+    el('name').textContent = t('Plano Empresas', 'Business plan')
     const row = (a, b, muted) => `<div${muted ? ' class="muted"' : ''}><dt>${a}</dt><dd>${b}</dd></div>`
-    el('lines').innerHTML = company
-      ? row(t('Plano Empresa, até 25 pessoas', 'Company plan, up to 25 people'), money(COMPANY * k))
-      : row(t('Plano Time, com 5 pessoas', 'Team plan, with 5 people'), money(TEAM * k)) +
-        (extra
-          ? row(t(`${extra} ${extra === 1 ? 'pessoa' : 'pessoas'} a mais × ${money(EACH * k)}`, `${extra} more ${extra === 1 ? 'person' : 'people'} × ${money(EACH * k)}`), money(extra * EACH * k))
-          : row(t('Pessoas a mais', 'More people'), money(0), true))
-    el('talk').dataset.companySize = company ? '16-25' : '2-15'
+    el('lines').innerHTML = row(t('Plano Empresas, com 5 pessoas', 'Business plan, with 5 people'), money(BASE * k)) +
+      (extra
+        ? row(t(`${extra} ${extra === 1 ? 'pessoa' : 'pessoas'} a mais × ${money(EACH * k)}`, `${extra} more ${extra === 1 ? 'person' : 'people'} × ${money(EACH * k)}`), money(extra * EACH * k))
+        : row(t('Pessoas a mais', 'More people'), money(0), true))
+    el('talk').dataset.companySize = n > 15 ? '16-25' : '2-15'
     el('label').textContent = yearly ? t('Total por ano', 'Total per year') : t('Total por mês', 'Total per month')
     roll(month * k, unit)
     const perMonth = yearly ? month * 10 / 12 : month
     el('each').innerHTML = (yearly ? t(`${money(perMonth)} por mês · <b>2 meses grátis</b><br>`, `${money(perMonth)} a month · <b>2 months free</b><br>`) : '') +
       t(`${money(perMonth / n)} por pessoa por mês`, `${money(perMonth / n)} per person a month`)
-    el('what').textContent = company
-      ? t('Com mais de 15 pessoas, o time vai pro plano Empresa: até 25 pessoas, armazenamento sob medida e ajuda pra montar os agentes.', 'With more than 15 people, the team moves to the Company plan: up to 25 people, storage made to measure and help setting up the agents.')
-      : t('500 GB pro time, e cada pessoa entra com o próprio acesso, como Admin ou Membro.', '500 GB for the team, and everyone signs in as themselves, as Admin or Member.')
+    el('what').textContent = t('500 GB pra empresa, e cada pessoa entra com o próprio acesso, como Admin ou Membro.', '500 GB for the company, and everyone signs in as themselves, as Admin or Member.')
   }
 
   const set = (v) => { n = Math.min(MAX, Math.max(MIN, v)); render() }
