@@ -155,6 +155,16 @@ const openEpic = async (title) => {
   await win.waitForTimeout(500)
 }
 
+// The epic's briefing: behind the "⋯" of its progress card, a small card over the page.
+const brief = async () => {
+  // Closing a toast later would be a click outside the card, which closes it: clear them first.
+  for (const close of await win.locator('.toast__close').all()) await close.click().catch(() => {})
+  await win.locator('button[aria-label="Opções do épico"]').click()
+  await win.locator('.ep-menu [role=menuitem]:has-text("Ver o briefing")').click()
+  await win.waitForSelector('.ep-brief')
+  await win.waitForTimeout(400)
+}
+
 // The goal in focus: a number on its way to the target, what must not get worse, and each epic's bet.
 await epics()
 await shot('01-goal-number')
@@ -180,10 +190,9 @@ await win.waitForSelector('.ng', { state: 'detached' })
 // An epic's page: its progress and how much is left above the board's own columns.
 await openEpic('Central de ajuda')
 await shot('04-epic')
-await win.locator('button:has-text("Ver o briefing")').click()
-await win.waitForTimeout(400)
+await brief()
 await shot('05-epic-briefing')
-await win.locator('button:has-text("Esconder o briefing")').click()
+await win.keyboard.press('Escape')
 
 // A task of the epic, being written: its epic, what it waits on, and who says ok.
 await win.locator('.bd-card:has-text("Publicar a nova tela inicial")').first().click()
@@ -208,8 +217,9 @@ await win.emulateMedia({ colorScheme: 'light' })
 await win.locator('.bd-side-foot button.bd-btn.go:has-text("Aprovar")').click()
 await win.waitForSelector('.rv-view', { state: 'detached' })
 await win.waitForTimeout(800)
-await win.locator('button:has-text("Ver o briefing")').click()
+await brief()
 await shot('10-epic-after')
+await win.keyboard.press('Escape')
 await epics()
 await shot('11-goal-after')
 await win.emulateMedia({ colorScheme: 'dark' })

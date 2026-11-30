@@ -20,17 +20,42 @@
 .ep-card h2 { margin: 6px 0 0; font-size: 19px; font-weight: 720; letter-spacing: -0.018em; line-height: 1.28; text-wrap: balance; overflow-wrap: anywhere; }
 .ep-card p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text); text-wrap: pretty; overflow-wrap: anywhere; white-space: pre-line; }
 .ep-card p.muted { color: var(--text-3); white-space: normal; }
-.ep-card ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; }
-.ep-card li { position: relative; padding: 2px 0 2px 13px; overflow-wrap: anywhere; }
-.ep-card li::before { content: ''; position: absolute; left: 1px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.ep-card.mem { background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
-.ep-card .ep-more { margin-top: 8px; color: var(--text-3); font-size: 12px; }
 .bd .ep-link { margin-top: 8px; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .bd .ep-link:hover { text-decoration: underline; }
 .ep-eyebrow.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bd .ep-eyebrow .ep-edit-btn { margin: 0; text-transform: none; letter-spacing: 0; }
-.ep-head-acts { display: inline-flex; align-items: center; gap: 14px; }
 .ep-grid.above { margin-bottom: 6px; }
+
+/* The epic's briefing: a small card that floats from the "⋯" of the progress card and moves nothing. */
+.ep-menu.ep-brief { width: min(360px, calc(100vw - 48px)); max-height: min(70vh, 520px); overflow-y: auto; padding: 14px 14px 8px; }
+.ep-brief-top { display: flex; align-items: baseline; gap: 8px; }
+.ep-brief-top small { font-size: 11.5px; color: var(--text-3); }
+.ep-brief .why { margin: 8px 0 10px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); text-wrap: pretty; overflow-wrap: anywhere; white-space: pre-line; }
+.ep-brief .muted { color: var(--text-3); font-weight: 450; }
+.ep-brief-line { display: flex; gap: 8px; margin-top: 6px; }
+.ep-brief-line .ic { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 6px; }
+.ep-brief-line .ic svg { width: 12px; height: 12px; }
+.ep-brief-line.done .ic { background: var(--ok-soft); color: var(--ok); }
+.ep-brief-line.out .ic { background: var(--bd-bg2); color: var(--text-3); }
+.ep-brief-line p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.ep-brief-line p b { font-weight: 620; color: var(--text); }
+.ep-brief-log { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--bd-line); }
+.ep-brief-log .ep-eyebrow { display: flex; align-items: center; gap: 6px; font-size: 10.5px; }
+.ep-brief-log .ep-eyebrow .n { padding: 0 5px; border-radius: 7px; background: var(--bd-bg2); color: var(--text-2); letter-spacing: 0; }
+.ep-brief-log > p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; }
+.ep-brief-log ol { margin: 8px 0 0; padding: 0; list-style: none; }
+.ep-brief-log li { display: flex; gap: 8px; padding: 5px 0; }
+.ep-brief-log li > .bd-av { flex: none; margin-top: 1px; }
+.ep-brief-log li > div { min-width: 0; }
+.ep-brief-log .tk { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 620; line-height: 1.35; color: var(--text); }
+.ep-brief-log .tk > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-brief-log .tk .ok { flex: none; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--ok); color: var(--panel); }
+.ep-brief-log .tk .ok svg { width: 9px; height: 9px; }
+.ep-brief-log li p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ep-brief-log li .tk + p { -webkit-line-clamp: 1; }
+.ep-brief-log small { display: block; margin-top: 1px; font-size: 11px; color: var(--text-3); }
+.ep-brief-foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bd-line); }
+.bd .ep-menu.ep-brief .ep-link { display: inline-block; width: auto; margin: 0; padding: 5px 6px; color: var(--accent); font-size: 12px; font-weight: 600; }
 .ep-num { display: flex; align-items: baseline; gap: 9px; margin-top: 16px; flex-wrap: wrap; }
 .ep-num b { font-size: 32px; font-weight: 800; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
 .ep-num small { color: var(--text-3); font-size: 13px; }
