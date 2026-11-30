@@ -352,6 +352,25 @@
   text-transform: uppercase;
   color: var(--lv-warm-3);
 }
+/* The team's list is the part that scrolls. It gives way first (down to a couple of rows), so the
+   pages above and the buttons under it never leave; the sidebar itself only scrolls in a window too
+   short for even that. Its scrollbar sits on the sidebar's edge, clear of the rows. */
+.lv-side__team {
+  flex: 0 1 auto;
+  min-height: 96px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-right: -10px;
+  padding-right: 10px;
+}
+.lv-side > :not(.lv-side__team) {
+  flex-shrink: 0;
+}
+.lv-side > .grow {
+  flex: 1 0 0px;
+}
 .lv-badge {
   min-width: 22px;
   height: 20px;
