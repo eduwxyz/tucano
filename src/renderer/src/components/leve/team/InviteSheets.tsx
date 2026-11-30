@@ -172,7 +172,7 @@ export function FirstInviteSheet({ server, onClose, onContinue }: { server: bool
                 'Nothing is deleted. The pages that came from your conversations are kept for you alone, until you release each one to the team. What was said in the groups so far and the pages’ older history also stay with you alone, and the groups’ summaries are redone with nothing from your conversations.'
               )}
             </span>
-            <span>{L('Por enquanto, liberar uma página é no modo Completo, em Wiki: Liberar pro time.', 'For now, releasing a page is in Completo mode, under Wiki: Release to the team.')}</span>
+            <span>{L('Por enquanto, liberar uma página é no modo Completo, em Wiki: Liberar pro time.', 'For now, releasing a page is in Complete mode, under Wiki: Release to the team.')}</span>
           </Point>
         )}
       </div>
