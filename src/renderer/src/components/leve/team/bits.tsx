@@ -16,9 +16,10 @@ export function faceColor(id: string): string {
 
 export function PersonFace({ id, name, size = 36 }: { id: string; name?: string; size?: number }): ReactNode {
   const shown = useStore((s) => name ?? personName(s, id))
+  const picture = useStore((s) => s.people.find((p) => p.id === id)?.picture)
   return (
-    <span className="lvt-face" aria-hidden style={{ width: size, height: size, fontSize: Math.max(9.5, Math.round(size * 0.36)), background: faceColor(id) }}>
-      {initials(shown.replace(/\s*\((saiu|left)\)$/, ''))}
+    <span className={`lvt-face ${picture ? 'has-photo' : ''}`} aria-hidden style={{ width: size, height: size, fontSize: Math.max(9.5, Math.round(size * 0.36)), background: faceColor(id) }}>
+      {picture ? <img className="lvt-face__photo" src={picture} alt="" /> : initials(shown.replace(/\s*\((saiu|left)\)$/, ''))}
     </span>
   )
 }

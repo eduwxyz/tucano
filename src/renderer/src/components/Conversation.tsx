@@ -106,6 +106,7 @@ import { runStep } from '../board'
 import { ResultCard } from './ResultCard'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
+import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
@@ -775,7 +776,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               <AgentAvatar agent={agent} size={34} busy={message.run?.status === 'working'} />
             </AgentCardButton>
           ) : (
-            <MeAvatar initials={ghost ? 'A' : other ? initials(other) : me.initials} size={34} />
+            <PersonAvatar id={message.author.kind === 'person' ? message.author.id : undefined} initials={ghost ? 'A' : other ? initials(other) : me.initials} size={34} />
           ))}
       </div>
       <div className="msg__body">
@@ -1238,7 +1239,7 @@ function Faces({ authors, busy }: { authors: Author[]; busy: Set<string> }): Rea
           return agent ? <AgentAvatar key={a.id} agent={agent} size={18} busy={busy.has(a.id)} /> : null
         }
         const other = a.kind === 'person' ? nameOf(a.id) : undefined
-        return <MeAvatar key={a.kind === 'person' ? a.id : 'me'} initials={other ? initials(other) : me.initials} size={18} />
+        return <PersonAvatar key={a.kind === 'person' ? a.id : 'me'} id={a.kind === 'person' ? a.id : (you ?? undefined)} initials={other ? initials(other) : me.initials} size={18} />
       })}
     </span>
   )
@@ -2983,6 +2984,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const readers = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.people?.map((p) => p.id).join(' '))
   const team = useStore(teamMode)
   const people = useStore((s) => s.people)
+  const calledOnly = useStore(mentionsOnly) && !isDm
+  const pair = useStore((s) => !!s.conversations.find((c) => c.id === conversationId)?.pair)
   const you = useStore((s) => s.you)
   // Replies at work and questions asked here: in this thread, or outside threads. Ids, not the
   // messages, so a reply's steps don't redraw the field.
@@ -3225,7 +3228,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
                 pick(o)
               }}
             >
-              {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} size={20} />}
+              {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} picture={o.person!.picture} size={20} />}
               <strong>{o.agent?.name ?? o.person!.name}</strong>
               <span className="muted">@{o.handle}</span>
               <span className="mention-menu__role">{o.agent ? o.agent.role : o.person!.about || L('pessoa', 'person')}</span>
@@ -3293,7 +3296,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           <AttachButton add={(files) => void addFiles(files)} />
           {tools}
           <span className={`composer__hint ${note ? 'composer__hint--warn' : ''}`}>
-            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
+            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : calledOnly ? (pair ? L('Um agente só responde se você marcar com @', 'An agent replies only when you @ it') : L('Um agente só responde se você marcar com @ · a resposta vem numa thread', 'An agent replies only when you @ it · the reply comes in a thread')) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
           </span>
           {working.length > 0 ? (
             <button className="btn btn--sm" onClick={() => working.forEach((id) => stopRun(id))}>
