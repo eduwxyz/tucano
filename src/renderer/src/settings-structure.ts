@@ -102,7 +102,7 @@ export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
 function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>> {
   return {
     'workspace-context': [L('Nome do workspace', 'Workspace name'), L('Como os agentes te chamam', 'What the agents call you'), L('Idioma', 'Language'), L('Contexto', 'Context'), L('Rever a introdução', 'See the introduction again'), L('Mostrar as missões', 'Show the missions'), L('Mostrar a barra lateral inteira', 'Show the whole sidebar')],
-    'app-appearance': [L('Tema claro ou escuro', 'Light or dark theme'), L('Idioma', 'Language'), L('Jeito de ver: Leve ou Completo', 'How it looks: Leve or Completo'), L('Modo simples', 'Simple mode'), L('Barra de menus', 'Menu bar'), 'Dock'],
+    'app-appearance': [L('Tema claro ou escuro', 'Light or dark theme'), L('Idioma', 'Language'), L('Jeito de ver: Leve ou Completo', 'How it looks: Simple or Complete'), L('Modo simples', 'Simple mode'), L('Barra de menus', 'Menu bar'), 'Dock'],
     'app-notifications': [L('Sons', 'Sounds'), L('Testar uma notificação', 'Test a notification')],
     'app-dictation': [L('Modelo do ditado', 'Dictation model'), L('Microfone', 'Microphone'), L('Detectar o idioma', 'Detect the language'), 'whisper'],
     'app-conversation': [L('Mostrar os passos do agente', 'Show the agent’s steps'), L('O que o modelo pensa', "Show reasoning"), L('Raciocínio', 'Reasoning'), L('Pesquisas', 'Surveys'), L('Enviar feedback', 'Send feedback')],
