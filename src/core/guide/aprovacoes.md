@@ -20,6 +20,11 @@ Nada sensível acontece sem você. Quando um agente quer publicar código, coloc
 - **Aprovar e sempre permitir**: daqui pra frente aquele agente usa aquela ferramenta sem pedir. Não vale pra ações de alto risco. Na Composio, vale pra cada ação do pedido (GMAIL_REPLY_TO_THREAD, por exemplo), não pro executor inteiro (veja **composio**). Pra desfazer, na página do agente, **Ferramentas** › **Sempre permitido, sem pedir:** › **Voltar a pedir aprovação**.
 - Ação de **alto risco**: é preciso segurar o botão pra aprovar (**Segure pra aprovar**). No Telegram, são dois toques.
 
+## Na conta de uma pessoa
+Num conector **de cada pessoa** (veja **conectores**), a ação sensível roda na conta de quem pediu, e só essa pessoa vê e decide o pedido: nem o dono do agente, nem um admin, nem quem a cobre. Não existe **sempre permitir** pra ela. Quando falta a conta, o agente pede num card (**Conectar a minha conta** ou **Agora não**) e continua sozinho quando ela conectar.
+
+O mesmo vale pro **perfil** de cada pessoa no navegador do agente (veja **time**): um clique arriscado ali é sempre pedido, seja qual for a autonomia do agente, e só essa pessoa vê e decide.
+
 Prefere que um conector poste sem pedir pra ninguém? Na página dele, mude a **Classe** da ferramenta pra **escrita**. O que você escolhe à mão fica, mesmo quando as regras do Tucano mudam.
 
 ## Expiração

@@ -4,6 +4,19 @@
 
 export const TITLE_MAX = 60
 
+// The first line of a reply that has words, without Markdown marks: what a list shows of it.
+export const firstLine = (text: string): string =>
+  text
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/^[#>\-*\s]+/, '')
+        .replace(/[*_`]+/g, '')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .trim()
+    )
+    .find(Boolean) ?? ''
+
 // The words of a line, without mentions, links, Markdown or extra spaces.
 const clean = (line: string): string =>
   line
@@ -62,6 +75,9 @@ export function shortTitle(text: string, max = TITLE_MAX): string {
 export function cleanTitle(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
   const bare = line.replace(/^(?:t[ií]tulo|title)\s*:\s*/i, '').replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g, '').replace(/[.;:]+$/, '').trim()
+  // A sentence instead of a title (the model explaining or refusing: "Eu só gero títulos…") is no title:
+  // the request's own words go instead.
+  if (bare.split(/\s+/).length > 8 || /^(?:eu |i |sorry|desculp|não posso|i can)/i.test(bare)) return ''
   return bare ? capital(clip(bare)) : ''
 }
 

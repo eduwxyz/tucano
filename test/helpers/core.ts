@@ -27,17 +27,21 @@ export interface TestCore {
   toMain: Record<string, unknown>[] // what the core sent its parent
   connect: (person?: string, device?: string) => Client
   ask: <T>(msg: Record<string, unknown>, type: string) => Promise<T>
+  tell: (msg: Record<string, unknown>) => void // what the main process says to the core as it is (a browser's answer, a window shown)
+  onMain: (hear: (m: Record<string, unknown>) => void) => void // each thing the core sends its parent, as it is sent (to answer as the main process would)
 }
 
 export async function bootCore(opts: { server?: boolean; seed?: boolean } = {}): Promise<TestCore> {
   const dataDir = mkdtempSync(join(tmpdir(), 'tucano-core-'))
   const toMain: Record<string, unknown>[] = []
   const waits = new Map<string, (m: Record<string, unknown>) => void>()
+  const hearers: ((m: Record<string, unknown>) => void)[] = []
   const parent = new Port((msg) => {
     const m = msg as Record<string, unknown>
     toMain.push(m)
     const w = typeof m['id'] === 'string' ? waits.get(m['id']) : undefined
     if (w) w(m)
+    for (const hear of hearers) hear(m)
   })
   process.env['TUCANO_DATA'] = dataDir
   process.env['TUCANO_FAKE_ENGINES'] = '1'
@@ -79,5 +83,6 @@ export async function bootCore(opts: { server?: boolean; seed?: boolean } = {}):
       })
       parent.emit('message', { data: { ...msg, id }, ports: [] })
     })
-  return { dataDir, toMain, connect, ask }
+  const tell = (msg: Record<string, unknown>): void => void parent.emit('message', { data: msg, ports: [] })
+  return { dataDir, toMain, connect, ask, tell, onMain: (hear) => void hearers.push(hear) }
 }

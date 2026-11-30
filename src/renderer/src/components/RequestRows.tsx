@@ -11,7 +11,7 @@ import { localLinkFor } from './LocalLink'
 // How a request stands, in the words people read ("under way", "done"): the line under a request and the chip on its row.
 export function requestState(d: Delegation | undefined): { tone: string; text: string } | null {
   if (!d) return null
-  if (d.state === 'open') return d.asking ? { tone: 'is-warn', text: L('esperando uma resposta', 'waiting on an answer') } : { tone: 'is-live', text: L('em andamento', 'under way') }
+  if (d.state === 'open') return d.asking ? { tone: 'is-warn', text: L('esperando uma resposta', 'waiting for an answer') } : { tone: 'is-live', text: L('em andamento', 'under way') }
   if (d.state === 'done') return { tone: 'is-done', text: L('terminado', 'done') }
   if (d.state === 'cancelled') return { tone: '', text: L('cancelado', 'cancelled') }
   return { tone: 'is-warn', text: L('não terminou', 'did not finish') }

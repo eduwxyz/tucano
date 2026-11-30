@@ -1,11 +1,14 @@
 import { useEffect, type ReactNode } from 'react'
 import { L } from '../../shared/lang'
-import { getState, navigate, openDialog, setNav, useStore } from './store'
+import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
+import { LeveApp } from './components/leve/Leve'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
 import { Lightbox } from './components/Lightbox'
+import { ImageMenu } from './components/ImageMenu'
 import { AgentPage, ApprovalsPage, ConnectorsPage, SettingsPage } from './components/Pages'
+import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
 import { MemoryPage } from './components/Memory'
 import { WikiView } from './components/Wiki'
@@ -18,6 +21,7 @@ import { Onboarding } from './components/Onboarding'
 import { GuestWelcome, guestWelcome, Intro } from './components/Intro'
 import { MissionsPage } from './components/Missions'
 import { Hub, hubTab } from './components/Hubs'
+import { DocumentsView } from './components/docs/Documents'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
@@ -32,9 +36,16 @@ export function App(): ReactNode {
   const language = useStore((s) => s.settings.language)
   const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
   const guest = useStore(guestWelcome)
-  const mac = useStore((s) => s.platform === 'mac')
+  // A server's page in the desktop app on a Mac: the window's buttons are over it, as over the app's own.
+  const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
   const tab = hubTab(view)
+  const leve = useStore(isLeve)
+  // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
+  const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
+  useEffect(() => {
+    if (leveOnly) navigate(completoStart(getState()))
+  }, [leveOnly])
 
   useEffect(() => {
     document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
@@ -49,7 +60,7 @@ export function App(): ReactNode {
     else document.documentElement.dataset['theme'] = theme
   }, [theme])
 
-  // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings (Ctrl off a Mac)
+  // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings · ⌘[ back · ⌘] forward (Ctrl off a Mac)
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
@@ -57,9 +68,11 @@ export function App(): ReactNode {
       const s = getState()
       const channels = s.conversations.filter((c) => c.kind === 'channel')
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
-      else if (e.key === 'n' && !e.shiftKey) openDialog({ kind: 'new-channel' })
+      else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
-      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1]) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
+      else if (e.key === '[') goBack()
+      else if (e.key === ']') goForward()
+      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1] && !isLeve(s)) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
       else return
       e.preventDefault()
     }
@@ -84,15 +97,18 @@ export function App(): ReactNode {
         <CoreDown />
       </>
     )
+  // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
+  if (leve) return <LeveApp />
   if (view.kind === 'tuca')
     return (
       <>
-        <Onboarding build from={view.from} />
+        <Onboarding key={view.making ? 'making' : 'tuca'} build from={view.from} making={view.making} />
         <Dialogs />
         <Toasts />
         <CoreDown />
       </>
     )
+
 
   return (
     <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>
@@ -109,12 +125,14 @@ export function App(): ReactNode {
         {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
         {view.kind === 'approvals' && <ApprovalsPage />}
         {view.kind === 'connectors' && <ConnectorsPage />}
+        {view.kind === 'vault' && <VaultPage tab={view.tab} />}
         {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
         {tab && (
           <Hub tab={tab}>
             {tab === 'memory' && <MemoryPage />}
             {tab === 'wiki' && <WikiView />}
             {tab === 'skills' && <SkillsPage />}
+            {tab === 'documents' && <DocumentsView />}
             {tab === 'routines' && <RoutinesPage />}
             {tab === 'report' && <ReportPage />}
             {tab === 'usage' && <UsagePage />}
@@ -132,6 +150,7 @@ export function App(): ReactNode {
       <NameModal />
       <WhatsNew />
       <Lightbox />
+      <ImageMenu />
       <Toasts />
       <CoreDown />
     </div>
