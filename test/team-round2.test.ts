@@ -387,35 +387,39 @@ describe('10. routed replies in a busy channel', () => {
     expect(lines(prompts[1]!.prompt).at(-1)).toMatch(/e o relatório de vendas\?$/)
   })
 
-  it('four people at once: every routed reply ends at its message, with no one\'s later words in it', async () => {
+  it("four people at once, each calling an agent with @: every reply is in its message's thread, with no one else's words in it", async () => {
     const { db, people, ana, bruno, carla } = team()
     const davi = people.join(people.createInvite(ana, { role: 'member' }).code, 'Davi')
     if (!('person' in davi)) throw new Error('no davi')
     for (const [id, h] of [['a1', 'leo'], ['a2', 'nico'], ['a3', 'bia'], ['a4', 'tom']] as const) db.saveAgent(agent(id, h))
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1', 'a2', 'a3', 'a4'] })
-    const { runner, prompts } = rig(db, { routerMs: 120, agentMs: 60 })
+    const { runner, prompts, routerCalls } = rig(db, { routerMs: 120, agentMs: 60 })
+    // With more than one person the router never runs: each one calls with @ (team mode, decisions 21 and 22).
     const said: [string, string][] = [
-      [ana.id, 'leo: ANA-1 o deploy quebrou'],
-      [bruno.id, 'nico: BRUNO-1 qual a meta?'],
-      [carla.id, 'leo: CARLA-1 e o rollback?'],
-      [davi.person.id, 'tom: DAVI-1 manda o post'],
-      [ana.id, 'nico: ANA-2 e a receita?'],
-      [bruno.id, 'bia: BRUNO-2 revisa o texto']
+      [ana.id, '@leo ANA-1 o deploy quebrou'],
+      [bruno.id, '@nico BRUNO-1 qual a meta?'],
+      [carla.id, '@leo CARLA-1 e o rollback?'],
+      [davi.person.id, '@tom DAVI-1 manda o post'],
+      [ana.id, '@nico ANA-2 e a receita?'],
+      [bruno.id, '@bia BRUNO-2 revisa o texto']
     ]
     for (const [who, text] of said) {
       await runner.send('ch', text, [], undefined, who)
       await sleep(40)
     }
     await runner.idle()
-    expect(prompts.length).toBeGreaterThanOrEqual(5)
+    expect(routerCalls()).toBe(0)
+    expect(prompts).toHaveLength(said.length)
+    const tags = said.map(([, t]) => t.split(' ')[1]!)
     for (const p of prompts) {
-      const shown = lines(p.prompt)
-      const target = /a esta mensagem de [^:]+: “([^”]*)”/.exec(p.prompt)?.[1]
-      expect(target, p.prompt).toBeTruthy()
-      expect(shown.at(-1)).toContain(target!)
-      // Nothing a person said after it.
-      const at = said.findIndex(([, t]) => t === target)
-      for (const [, later] of said.slice(at + 1)) expect(p.prompt, `${p.agent} answering ${target}`).not.toContain(later.split(' ')[1]!)
+      const mine = tags.filter((t) => p.prompt.includes(t))
+      // Its own message, and what was said before it in the group; never a later one.
+      const own = tags.findLast((t) => mine.includes(t))!
+      for (const later of tags.slice(tags.indexOf(own) + 1)) expect(p.prompt, `${p.agent} answering ${own}`).not.toContain(later)
+    }
+    for (const m of db.recentMessages('ch', 100).filter((x) => x.author.kind === 'agent')) {
+      const root = db.message(m.threadId!)
+      expect(root?.author.kind, m.text).toBe('person')
     }
   })
 
