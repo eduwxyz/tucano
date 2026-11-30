@@ -18132,3 +18132,25 @@ button.agent-card__now:hover {
   flex: none;
   opacity: 0.6;
 }
+
+/* A person's own picture: the circle keeps its shape, the photo fills it. */
+.avatar--me.has-photo {
+  overflow: hidden;
+  background: var(--panel-2, var(--panel));
+}
+
+/* People › Você: my picture above my name. */
+.me-photo {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* Settings › Workspace on a server: the picture at the top of the sidebar. */
+.server-picture {
+  margin-top: 12px;
+}
+.server-picture__mark {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}

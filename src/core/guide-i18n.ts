@@ -125,7 +125,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   leve: {
     title: 'Simple mode',
-    summary: 'The simple way to see Tucano, without channels, models or tools: what changes, where each thing is and how to go back to Complete mode.'
+    summary: 'The simple way to see Tucano, without channels or tools: what changes, where each thing is and how to go back to Complete mode.'
   },
   tuca: {
     title: 'The Tuca',

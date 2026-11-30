@@ -200,4 +200,28 @@ describe('alone, as before', () => {
     expect(replied.sort()).toEqual(['Leo', 'Leo'])
     for (const m of db.recentMessages('ch', 100).filter((x) => x.author.kind === 'agent')) expect(m.threadId).toBeUndefined()
   })
+
+  // An invite never taken, or someone who came and left, leaves a Tucano that was once a team's (its
+  // privacy stays), but one person: the screen says nothing of @, and the groups answer as they did.
+  for (const [how, leave] of [
+    ['with an invite sent that no one took', (db: Db, ana: Person) => void new People(db).createInvite(ana, { role: 'member' })],
+    ['once the other person left', (db: Db, ana: Person) => {
+      const people = new People(db)
+      const r = people.join(people.createInvite(ana, { role: 'member' }).code, 'Bruno')
+      if (!('person' in r)) throw new Error(r.error)
+      people.remove(ana, r.person.id)
+    }]
+  ] as const)
+    it(`${how}, a message with no @ is still answered in the conversation`, async () => {
+      const { db, ana } = place(false)
+      db.setMeta('heritageAt', String(Date.now())) // what the first invite does (inherit, in index.ts)
+      leave(db, ana)
+      expect(db.teamMode()).toBe(true)
+      const { runner, replied, routed } = rig(db)
+      await runner.send('ch', 'confere os boletos de amanhã?', [], undefined, ana.id)
+      await runner.idle()
+      expect(routed()).toBe(1)
+      expect(replied).toEqual(['Leo'])
+      for (const m of db.recentMessages('ch', 100).filter((x) => x.author.kind === 'agent')) expect(m.threadId).toBeUndefined()
+    })
 })
