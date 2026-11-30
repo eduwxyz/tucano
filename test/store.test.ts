@@ -78,8 +78,19 @@ describe("the window's messages", () => {
 
   it("doesn't wake the store for a browser's frame", () => {
     const before = store.getState()
-    emit({ type: 'browser_frame', agentId: 'a1', frame: 'data:image/jpeg;base64,AAAA' })
+    emit({ type: 'browser_frame', agentId: 'a1', lane: 'a1', frame: 'data:image/jpeg;base64,AAAA' })
     expect(store.getState()).toBe(before)
+  })
+
+  it("keep each profile of an agent's browser apart, and say when where they are signed in changed", () => {
+    const view = (lane: string, url: string) => ({ agentId: 'a1', lane, url, title: '', shown: false, log: [], at: 1 })
+    emit({ type: 'browser', view: view('a1', 'https://time.example') })
+    emit({ type: 'browser', view: { ...view('a1~p1', 'https://meu.example'), person: 'p1' } })
+    emit({ type: 'browser', view: view('a1', 'https://time.example/2') })
+    expect(store.getState().browsers.map((b) => [b.lane, b.url])).toEqual([['a1~p1', 'https://meu.example'], ['a1', 'https://time.example/2']])
+    const rev = store.getState().browserSessionsRev
+    emit({ type: 'browser_sessions' })
+    expect(store.getState().browserSessionsRev).toBe(rev + 1)
   })
 
   it('load older ones in time order, once, and then the timeline is whole', async () => {

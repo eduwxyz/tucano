@@ -345,9 +345,10 @@ export class Vault {
   }
 
   // For navegador_login only, on the page's exact origin: the login, a 1Password reference read now,
-  // and the use in the log.
-  async loginFor(agentId: string, origin: string, use: Omit<VaultUse, 'id' | 'keyId' | 'name' | 'at' | 'agentId' | 'via'>): Promise<Stored | undefined> {
-    const l = this.usableLogins(agentId, use.personId).find((x) => x.origin === origin)
+  // and the use in the log. `own`: whose own logins count, when that isn't whoever the work is for (with
+  // several people, the person whose browser profile it is typed into; no one's in the team's profile).
+  async loginFor(agentId: string, origin: string, use: Omit<VaultUse, 'id' | 'keyId' | 'name' | 'at' | 'agentId' | 'via'>, own?: { person: string | undefined }): Promise<Stored | undefined> {
+    const l = this.usableLogins(agentId, own ? own.person : use.personId).find((x) => x.origin === origin)
     const v = l && (await this.stored(l))
     if (!l || !v) return undefined
     const login = { username: await resolveOp(v.username, this.deps.readOp), password: await resolveOp(v.password, this.deps.readOp) }

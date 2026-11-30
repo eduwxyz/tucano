@@ -2,23 +2,26 @@
 // their browsers (src/core/vault.ts). A value goes in once and never comes back to a screen: a key reads
 // as its name, its last characters, the agents that may use it and whether each use asks first; a login
 // as its site and username. In a team there are two drawers: the team's (an admin's to make and give
-// out) and each person's own (theirs alone, used only in work they asked for). And the card an agent's
-// pedir_chave leaves in the chat, where anyone in it pastes what's missing.
+// out) and each person's own (theirs alone, used only in work they asked for). Sessões lists the sites
+// each agent's browser is signed in to, to sign out of: with several people, those of my own profiles
+// and, for an admin, the team's. And the card an agent's pedir_chave leaves in the chat, where anyone
+// in it pastes what's missing.
 import { L, locale } from '../../../shared/lang'
 import { keyNameError, loginOrigin, parseEnv, type EnvLine, type KeyRequestAnswer, type VaultKey, type VaultLogin, type VaultUse } from '../../../shared/vault'
-import type { Approval } from '../../../shared/types'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, answerKeyRequest, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
+import type { Approval, BrowserSession, BrowserSessions } from '../../../shared/types'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { agentById, amAdmin, answerKeyRequest, browserSessions, browserSignOut, canDecide, decideApproval, importVaultKeys, isTeam, navigate, personById, personName, removeVaultKey, removeVaultLogin, saveVaultKey, saveVaultLogin, setVaultKeyAgent, setVaultLoginAgent, teamMode, useStore, vaultKeys, vaultLogins, vaultUses, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Field, Page, Toggle } from './Pages'
-import { AgentAvatar, Icon } from './ui'
+import { AgentAvatar, ago, Icon } from './ui'
 
+type VaultTab = 'keys' | 'logins' | 'sessions' | 'log'
 const errorOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const when = (at: number): string => new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // `loginsOnly`: Leve's "Logins guardados", the site logins alone, without keys or the log.
-export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: 'keys' | 'logins' | 'log'; loginsOnly?: boolean }): ReactNode {
+export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: VaultTab; loginsOnly?: boolean }): ReactNode {
   const tab = loginsOnly ? 'logins' : asked
   const [keys, setKeys] = useState<VaultKey[] | null>(null)
   const [logins, setLogins] = useState<VaultLogin[] | null>(null)
@@ -101,7 +104,7 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: '
     )
   }
 
-  const tabButton = (id: 'keys' | 'logins' | 'log', label: string): ReactNode => (
+  const tabButton = (id: VaultTab, label: string): ReactNode => (
     <button role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => navigate({ kind: 'vault', tab: id })}>
       {label}
     </button>
@@ -113,8 +116,8 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: '
         loginsOnly
           ? L('Pra o time entrar nos sites sem ver a sua senha: o app digita no site certo, e ninguém do time vê a senha.', 'So the team signs in to sites without seeing your password: the app types it on the right site, and no one on the team sees it.')
           : L(
-              'Chaves e logins que os agentes usam sem nunca ver: uma chave pelo nome, só no comando que pede (no que ele imprime, aparece como [cofre:NOME]); um login, digitado pelo app no site exato.',
-              'Keys and logins the agents use without ever seeing them: a key by name, only in the command that asks for it (in what it prints, it shows as [cofre:NAME]); a login, typed by the app on the exact site.'
+              'Chaves e logins que os agentes usam sem nunca ver, e os sites em que o navegador de cada agente está com uma conta aberta. Uma chave vai pelo nome, só no comando que pede (no que ele imprime, aparece como [cofre:NOME]); um login é digitado pelo app no site exato.',
+              'Keys and logins the agents use without ever seeing them, and the sites where each agent’s browser has an account open. A key goes by name, only in the command that asks for it (in what it prints, it shows as [cofre:NAME]); a login is typed by the app on the exact site.'
             )
       }
       actions={
@@ -138,12 +141,15 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: '
         <div className="tabs" role="tablist">
           {tabButton('keys', L('Chaves', 'Keys'))}
           {tabButton('logins', L('Logins', 'Logins'))}
+          {tabButton('sessions', L('Sessões', 'Sessions'))}
           {tabButton('log', L('Registro', 'Log'))}
         </div>
       )}
       {error && <p className="note note--error">{error}</p>}
       {tab === 'log' ? (
         <UsesLog />
+      ) : tab === 'sessions' ? (
+        <Sessions />
       ) : tab === 'logins' ? (
         logins === null ? null : (
           drawers(logins, loginList, <EmptyLogins onNew={newLogin} />, { none: L('Nenhum login do time ainda.', 'No team logins yet.'), noneMine: L('Nenhum login seu.', 'You have no logins yet.'), newMine: L('Novo login meu…', 'New personal login…') }, () => setEditingLogin('new-mine'))
@@ -437,6 +443,192 @@ function ImportEnv({ have, mine, onClose, onSaved }: { have: VaultKey[]; mine: b
         </button>
       </footer>
     </Modal>
+  )
+}
+
+// Sessões: the sites the agents' browsers are signed in to (browserSessions in the core), each to sign out of.
+// Alone, one list. With several people an agent's browser has a profile per person and one for the team: mine,
+// which only my own requests use, and the team's, which an admin reads and closes (anyone else, how many).
+// "Sair" takes one site out of one profile; "Sair de todas" clears those profiles whole.
+type Whose = 'only' | 'mine' | 'team'
+
+function Sessions(): ReactNode {
+  const [data, setData] = useState<BrowserSessions | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const rev = useStore((s) => s.browserSessionsRev)
+  const asked = useRef(0)
+  const load = (): void => {
+    const n = ++asked.current // the latest answer is the one kept
+    void browserSessions().then(
+      (d) => n === asked.current && setData(d),
+      (e: unknown) => n === asked.current && setError(errorOf(e))
+    )
+  }
+  useEffect(load, [rev])
+  // One at a time: every button waits while a sign-out runs, and the list is read again when it ends.
+  const signOut = (p: { agentId?: string; site?: string; team?: boolean }): void => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    browserSignOut(p)
+      .then(load, (e: unknown) => setError(errorOf(e)))
+      .finally(() => setBusy(false))
+  }
+  const signOutAll = (whose: Whose): void =>
+    void confirmDialog(
+      whose === 'team'
+        ? {
+            title: L('Sair de todas as sessões do time?', 'Sign out of all the team’s sessions?'),
+            body: L(
+              'Apaga o perfil do time no navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Nos canais os agentes vão precisar entrar de novo nos sites. O perfil de cada pessoa não muda, e as senhas guardadas em Logins continuam.',
+              'This clears the team’s profile in each agent’s browser: its logins, cookies, history and downloaded files. In channels the agents will need to sign in to the sites again. Each person’s own profile doesn’t change, and the passwords saved in Logins stay.'
+            ),
+            confirm: L('Sair de todas', 'Sign out of all'),
+            danger: true
+          }
+        : whose === 'mine'
+          ? {
+              title: L('Sair de todas as suas sessões?', 'Sign out of all your sessions?'),
+              body: L(
+                'Apaga o seu perfil no navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Você vai precisar entrar de novo nos sites. O perfil do time e o das outras pessoas não mudam, e as senhas guardadas em Logins continuam.',
+                'This clears your profile in each agent’s browser: its logins, cookies, history and downloaded files. You will need to sign in to the sites again. The team’s profile and other people’s don’t change, and the passwords saved in Logins stay.'
+              ),
+              confirm: L('Sair de todas', 'Sign out of all'),
+              danger: true
+            }
+          : {
+              title: L('Sair de todas as sessões?', 'Sign out of all sessions?'),
+              body: L(
+                'Apaga o navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Eles vão precisar entrar de novo nos sites. As senhas guardadas em Logins continuam.',
+                'This clears each agent’s browser: its logins, cookies, history and downloaded files. They will need to sign in to the sites again. The passwords saved in Logins stay.'
+              ),
+              confirm: L('Sair de todas', 'Sign out of all'),
+              danger: true
+            }
+    ).then((ok) => {
+      if (ok) signOut(whose === 'team' ? { team: true } : {})
+    })
+
+  if (!data) return error ? <p className="note note--error">{error}</p> : null
+  // The core says which it is: with several people it sends the team's list, or how many there are.
+  const several = data.team !== undefined || data.teamCount !== undefined
+  const list = (items: BrowserSession[], whose: Whose): ReactNode =>
+    items.length === 0 ? (
+      <p className="muted small vault-sessions__none">
+        {L(
+          'Nenhum site aberto por enquanto. Aparece aqui quando você entra num site pelo navegador de um agente, com Assumir ou com um login guardado.',
+          'No site open yet. It shows here once you sign in to a site through an agent’s browser, with Take over or with a saved login.'
+        )}
+      </p>
+    ) : (
+      <div className="table vault-sessions">
+        <div className="table__row vault-sessions__head" aria-hidden="true">
+          <span className="vault-sessions__site">{L('Site', 'Site')}</span>
+          <span className="vault-sessions__agent">{L('Agente', 'Agent')}</span>
+          <span className="vault-sessions__when">{sinceLabel(whose)}</span>
+          <span className="vault-sessions__when">{L('Último uso', 'Last used')}</span>
+          <span className="vault-sessions__out" />
+        </div>
+        {items.map((x) => (
+          <SessionRow key={`${x.agentId} ${x.site}`} session={x} since={sinceLabel(whose)} busy={busy} onSignOut={() => signOut({ agentId: x.agentId, site: x.site, ...(whose === 'team' ? { team: true } : {}) })} />
+        ))}
+      </div>
+    )
+  const all = (whose: Whose): ReactNode => (
+    <button type="button" className="link link--quiet" disabled={busy} onClick={() => signOutAll(whose)}>
+      {L('Sair de todas', 'Sign out of all')}
+    </button>
+  )
+  const count = data.teamCount
+  return (
+    <>
+      {error && <p className="note note--error">{error}</p>}
+      {several ? (
+        <>
+          <section className="vault-drawer" aria-label={L('Minhas sessões', 'My sessions')}>
+            <header className="vault-drawer__head">
+              <h3>
+                {L('Minhas', 'Mine')} <span className="muted vault-sessions__count">{data.mine.length}</span>
+              </h3>
+              <span className="muted small">{L('Sites em que você entrou pelo navegador de um agente. Só os seus pedidos usam.', 'Sites you signed in to through an agent’s browser. Only your own requests use them.')}</span>
+              {all('mine')}
+            </header>
+            {list(data.mine, 'mine')}
+          </section>
+          <section className="vault-drawer" aria-label={L('Sessões do time', 'The team’s sessions')}>
+            <header className="vault-drawer__head">
+              <h3>
+                {L('Do time', 'The team’s')} <span className="muted vault-sessions__count">{data.team ? data.team.length : (count?.sites ?? 0)}</span>
+              </h3>
+              <span className="muted small">{L('O perfil do time de cada agente, usado nos canais. Só um admin entra, vê a lista e fecha.', 'Each agent’s team profile, used in channels. Only an admin signs in, sees the list and signs out.')}</span>
+              {data.team && all('team')}
+            </header>
+            {data.team ? list(data.team, 'team') : <p className="muted small vault-sessions__none">{teamCountLine(count?.sites ?? 0, count?.agents ?? 0)}</p>}
+          </section>
+        </>
+      ) : (
+        <section className="vault-drawer" aria-label={L('Sessões', 'Sessions')}>
+          <header className="vault-drawer__head">
+            <h3>
+              {L('Sessões', 'Sessions')} <span className="muted vault-sessions__count">{data.mine.length}</span>
+            </h3>
+            <span className="muted small">{L('Sites em que o navegador de um agente está com uma conta aberta.', 'Sites where an agent’s browser has an account open.')}</span>
+            {all('only')}
+          </header>
+          {list(data.mine, 'only')}
+        </section>
+      )}
+      <p className="hint vault-sessions__foot">
+        {L(
+          'Sair fecha a conta naquele site. A senha, se foi guardada, continua em Logins. A lista começou nesta versão: o que foi aberto antes não aparece, e “Sair de todas” fecha também isso.',
+          'Sign out closes the account on that site. The password, if it was saved, stays in Logins. The list started with this version: what was opened before doesn’t show, and “Sign out of all” closes that too.'
+        )}
+      </p>
+    </>
+  )
+}
+
+// When that profile got in: mine says "Você entrou"; the team's was opened by whoever of the admins did.
+const sinceLabel = (whose: Whose): string => (whose === 'team' ? L('Aberta', 'Opened') : L('Você entrou', 'You signed in'))
+
+// What anyone who isn't an admin reads of the team's sessions: how many, never which.
+const teamCountLine = (sites: number, agents: number): string =>
+  sites === 0
+    ? L('Nenhuma sessão com a conta do time por enquanto.', 'No sessions on the team’s account yet.')
+    : L(
+        `${sites === 1 ? '1 sessão' : `${sites} sessões`} com a conta do time, em ${agents === 1 ? '1 agente' : `${agents} agentes`}.`,
+        `${sites === 1 ? '1 session' : `${sites} sessions`} on the team’s account, across ${agents === 1 ? '1 agent' : `${agents} agents`}.`
+      )
+
+function SessionRow({ session, since, busy, onSignOut }: { session: BrowserSession; since: string; busy: boolean; onSignOut: () => void }): ReactNode {
+  const agent = useStore((s) => agentById(s, session.agentId))
+  const name = agent?.name ?? L('agente removido', 'removed agent')
+  return (
+    <div className="table__row">
+      <span className="vault-sessions__site">{session.site}</span>
+      <span className="vault-sessions__agent">
+        {agent && <AgentAvatar agent={agent} size={18} />}
+        {/* The avatar already says the name to a screen reader. */}
+        <span className="truncate" aria-hidden={agent ? true : undefined}>
+          {name}
+        </span>
+      </span>
+      {/* The column's name comes with the value where the header is hidden (a narrow page). */}
+      <span className="vault-sessions__when small" title={when(session.since)}>
+        <span className="vault-sessions__label">{since}: </span>
+        {ago(session.since)}
+      </span>
+      <span className="vault-sessions__when small" title={when(session.used)}>
+        <span className="vault-sessions__label">{L('Último uso', 'Last used')}: </span>
+        {ago(session.used)}
+      </span>
+      <span className="vault-sessions__out">
+        <button type="button" className="btn btn--sm" disabled={busy} aria-label={L(`Sair de ${session.site} no navegador de ${name}`, `Sign out of ${session.site} in ${name}’s browser`)} onClick={onSignOut}>
+          {L('Sair', 'Sign out')}
+        </button>
+      </span>
+    </div>
   )
 }
 

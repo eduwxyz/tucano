@@ -10,6 +10,7 @@ import type { Readable, Writable } from 'node:stream'
 import { existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { L } from '../shared/lang'
+import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { chromeKeyringFlags, findChrome, userAgentPlatform } from './platform'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserInput, type BrowserOp, type BrowserReply } from '../shared/types'
@@ -82,6 +83,9 @@ const KEYS: Record<string, { key: string; code: string; vk: number; text?: strin
 
 type Pending = { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }
 // A new frame of the screen; says whether the app wants frames at full speed now.
+// The first argument, here and all through this file, is a lane: one profile of one agent (shared/lane.ts).
+// Alone that is the agent's id, as it always was; with several people an agent has one per person and one for
+// the team, each a Chrome of its own with its own folder, tab and downloads.
 export type OnFrame = (agentId: string, jpeg: string) => boolean
 
 // One Chrome process and its DevTools connection, following one tab. The connection is a
@@ -277,7 +281,7 @@ export class ChromeBrowsers {
   private quits = 0 // a switch to a window under way when the app quits opens nothing more
 
   constructor(
-    private dir: string, // profiles live in <dir>/<agentId>
+    private dir: string, // profiles live in <dir>/<lane>
     private onShown: (agentId: string, shown: boolean) => void,
     private bin: string = CHROME ?? '',
     private onFrame?: OnFrame,
@@ -287,7 +291,7 @@ export class ChromeBrowsers {
     // A Chrome nobody asked anything of for this long is closed (cookies kept) and reopens on the
     // same page when next needed: on a server several people share, each costs hundreds of MB.
     private idleMs?: number,
-    // Where each agent's downloads land (core/downloads.ts); without it, nothing downloads.
+    // Where each lane's downloads land (core/downloads.ts); without it, nothing downloads.
     private downloads?: (agentId: string) => string,
     // Whether a wall may open a real window by itself. Not on a Mac for now: Chrome started this way
     // comes to the front and takes the focus from what the person is doing (measured 2026-11-22, about
@@ -604,6 +608,7 @@ export class ChromeBrowsers {
       return { url: t.url, title: '', shown: true }
     }
     if (op === 'headful') return this.headful(agentId)
+    if (op === 'forget') return this.forget(agentId, String(args['site'] ?? ''))
     if (op === 'show') {
       const current = this.tabs.get(agentId) ?? (await this.starting.get(agentId))
       // A window opened to get past a wall: asked to take the lane over, it comes into view on the page
@@ -723,6 +728,41 @@ export class ChromeBrowsers {
         return here(true)
     }
     throw new Error(L(`operação desconhecida: ${op}`, `unknown operation: ${op}`))
+  }
+
+  // Signs this profile out of one site: its cookies (the site's, its parts' and its domain's) and what it
+  // stored there go; every other site stays signed in. A profile that was never made has nothing to forget,
+  // and a Chrome isn't started to find that out. One started only for this closes again, which is also what
+  // writes the change to the profile.
+  private async forget(agentId: string, site: string): Promise<BrowserReply> {
+    if (!site || !existsSync(this.profile(agentId))) return { url: '', title: '' }
+    const running = this.tabs.has(agentId) || this.starting.has(agentId)
+    const tab = await this.tab(agentId)
+    // A page of that site left open would write its storage back, and still show who was signed in.
+    // Its own origin is cleared by name too: it may be a part of the site, or on a port of its own.
+    const here = onSite(tab.url, site) ? new URL(tab.url).origin : undefined
+    if (here) {
+      await tab.cmd('Page.navigate', { url: 'about:blank' }).catch(() => {})
+      await this.settle(tab)
+    }
+    const { cookies } = (await tab.send('Storage.getCookies')) as { cookies: { name: string; domain: string; path: string; partitionKey?: unknown }[] }
+    for (const c of cookies) {
+      if (!cookieOfSite(c.domain, site)) continue
+      await tab.cmd('Network.deleteCookies', { name: c.name, domain: c.domain, path: c.path, ...(c.partitionKey ? { partitionKey: c.partitionKey } : {}) }).catch(() => {})
+    }
+    for (const origin of new Set([...siteOrigins(site), ...(here ? [here] : [])])) await tab.cmd('Storage.clearDataForOrigin', { origin, storageTypes: 'all' }).catch(() => {})
+    const url = tab.url
+    if (!running && this.tabs.get(agentId) === tab && !tab.inView) {
+      this.tabs.delete(agentId)
+      if (/^https?:/.test(url)) this.resumeAt.set(agentId, url)
+      // As when it closes for idling: until it's gone, a new one for this lane waits.
+      const done = this.shutDown(tab)
+        .catch(() => {})
+        .finally(() => this.closing.get(agentId) === done && this.closing.delete(agentId))
+      this.closing.set(agentId, done)
+      await done
+    }
+    return { url, title: '' }
   }
 
   private async click(tab: Tab, x: number, y: number): Promise<void> {
