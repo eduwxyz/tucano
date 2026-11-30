@@ -2534,6 +2534,13 @@ export class Db {
     return this.people().length > 1 || !!this.meta('heritageAt')
   }
 
+  // More than one person here now: a group's agents act only when someone @s them, and answer in a thread
+  // (decisions 21, 22 and 24 of the team mode). Unlike teamMode, an invite never taken or someone who left
+  // doesn't count: alone again, the groups answer as they do for one person, as the screen says.
+  severalPeople(): boolean {
+    return this.people().length > 1
+  }
+
   // A person's own display preferences (the owner's are the settings themselves).
   // How a person sees the Tucano, Leve or Completo: the owner's is a setting, anyone else's a preference.
   viewModeOf(id: string): Settings['viewMode'] {
