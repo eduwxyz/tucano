@@ -1,6 +1,7 @@
 // The core runs in an Electron utility process: database, engines and runs
 // live here so the window never waits on agent work. The renderer talks to it
 // over a MessagePort handed out by the main process.
+import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
 import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
@@ -15,10 +16,10 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, accountsOn, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type Conversation, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, type Settings, type Task, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
-import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
-import { restricted } from '../shared/access'
-import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds } from './access-policy'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
+import { restricted, seesAgent } from '../shared/access'
+import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
@@ -39,7 +40,7 @@ import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from '.
 import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
 import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from './engine-setup'
 import { asdfEnv, codexEnv } from './engines/codex'
-import { CATALOG, CATEGORIES, catalogInput, catalogView, entryOf, ownAppGuide } from '../shared/connector-catalog'
+import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
@@ -52,9 +53,12 @@ import { ConnectorManager, notAuthorized } from './connectors'
 import { harnessMcps, publicMcp, type FoundMcp } from './harness-mcp'
 import { Gateway } from './gateway'
 import { createServer } from 'node:http'
+import { classifierFor, classifierJobsOf, classifierList, cleanClassifierJobs, cleanClassifiers, JEV_CLASSIFIER, type ClassifierConfig } from '../shared/classifiers'
+import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
+import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
 import { COPY_SUFFIX, WikiGit } from './wiki-git'
@@ -62,6 +66,9 @@ import { settingsPatchError } from './settings-patch'
 import { WikiCurator } from './wiki-curator'
 import { WikiReviewer } from './wiki-review'
 import { extractFile, extractLink } from './wiki-extract'
+import { Docs } from './docs'
+import { DocsBrain } from './docs-brain'
+import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
@@ -70,14 +77,16 @@ import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
 import { lineOf, WhatsApp, type Inbound } from './whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
-import { Browser, browserTools, CHAT_ONLY_BROWSER_TOOLS, type BrowserHost } from './browser'
-import { BrowserLogins } from './browser-logins'
+import { Vault } from './vault'
+import { COFRE, pageOrigin } from '../shared/vault'
+import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, type BrowserHost } from './browser'
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { ChromeBrowsers, hasChrome } from './chrome'
-import { checkFolder, Computers, folderName, type Shooter } from './computer'
+import { checkFolder, Computers, folderName, lentWhereTheyAre, type Shooter } from './computer'
 import { Memories } from './memory'
 import { Titles } from './titles'
+import { shortTitle } from '../shared/titles'
 import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
@@ -85,17 +94,28 @@ import { nodeOf } from '../shared/node-link'
 import { findLocalSkills } from './local-skills'
 import { Routines } from './routines'
 import { Runner } from './runs'
-import { agentFromDraft, availableModels, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
+import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
+import { guideIndex, readGuide } from './guide'
+import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
+import { startMcpHttp } from './mcp-http'
+import { connectHarness as writeHarnessConfig } from './harness-connect'
+import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
 import { accessCard, agentStamp, appliesNow, changedSince, routineStamp, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
 import { isNewQuestion } from '../shared/questions'
 import { companyNetwork } from './network'
+import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
+import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
+
+// Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
+const otelEnv = takeOtelEnv(process.env)
 
 // Before any request: the system's certificates and proxy, for networks that inspect HTTPS (src/core/network.ts).
 companyNetwork()
 
+const deletedError = (name: string): string => L(`${name} foi excluído e não volta.`, `${name} was deleted and can’t come back.`)
 const dataDir = process.env['TUCANO_DATA'] ?? join(process.cwd(), '.tucano')
 const fake = process.env['TUCANO_FAKE_ENGINES'] === '1'
 // Run by the server (src/server): no window, and the screens are in a browser elsewhere.
@@ -280,7 +300,8 @@ const loginTerminal = new LoginTerminal({
     engineCheck.setAccounts(Object.fromEntries(accountLogins))
     emit({ type: 'settings', settings: settings() })
     return accountLogins.get(account)?.loggedIn === true
-  }
+  },
+  models: (e, account) => (account ? undefined : listed[e])
 })
 
 // The same steps with the test engines: no network, no CLI; the harness is "signed in" at the end.
@@ -302,17 +323,99 @@ let fakeSetupState: SetupState | null = null
 const gateway = new Gateway()
 // The login shell's PATH comes before any CLI starts: harnesses, connectors and Docker are found on it.
 // Then the CLIs the introduction installed, after the person's own.
-const pathReady = fake ? Promise.resolve() : adoptLoginShellPath().catch((e: unknown) => console.error('[path]', e)).then(() => void (process.env['PATH'] = engineSetup.withDirs(process.env['PATH'] ?? '')))
+// Traces start here too, so no reply runs before them. Off, this reads two variables and loads nothing.
+// Only this process's environment configures them, never the login shell: an agent that can edit
+// ~/.zshrc could otherwise send every conversation to a server of its own at the next launch.
+// Where the environment doesn't, Settings › Connections › Traces does (src/core/traces-settings.ts).
+const envTraces = tracesWanted(process.env, serverMode) ? otelConfig(otelEnv) : undefined
+const tracesAbout = { workspaceId: process.env['TUCANO_WORKSPACE_ID'] ?? 'default', version: appVersion, mode: serverMode ? ('server' as const) : ('desktop' as const) }
+// Read once and kept: only setTraces writes it, and a reply asks for it as it ends.
+let tracesCache: StoredTraces | undefined
+const storedTraces = (): StoredTraces => (tracesCache ??= { ...NO_TRACES, ...(JSON.parse(db.meta(TRACES_META) ?? '{}') as Partial<StoredTraces>) })
+const TRACES_META = 'traces'
+const TRACES_HEADERS = 'traces.headers'
+const savedHeaders = async (): Promise<string> => (await secrets.get(TRACES_HEADERS).catch(() => undefined)) ?? ''
+const tracesConfig = async (): Promise<OtelConfig | undefined> => {
+  if (envTraces) return envTraces
+  const s = storedTraces()
+  return s.on && s.endpoint ? screenConfig(s, parseHeaders(await savedHeaders())) : undefined
+}
+const mayTraceTo = (endpoint: string, on: boolean): void => {
+  const bad = endpointError(endpoint, on)
+  if (bad) throw new UserError(bad)
+}
+const tracesView = (): TracesView => {
+  const { on, endpoint, text } = storedTraces()
+  return { on, endpoint, text, headers: db.getSecret(TRACES_HEADERS) !== undefined, ...(envTraces ? { fromEnv: pageOrigin(envTraces.url) ?? '' } : {}) }
+}
+// A save that changes only the text switch leaves the exporter as it is: the text is decided per reply.
+let appliedTraces: string | undefined = 'none'
+const applyTraces = async (): Promise<void> => {
+  const config = await tracesConfig()
+  const key = config ? JSON.stringify(config) : 'none'
+  if (key === appliedTraces) return
+  try {
+    await reloadTelemetry(config, tracesAbout)
+    appliedTraces = key
+  } catch (e) {
+    console.error('[telemetry]', e)
+  }
+}
+const pathReady = (fake ? Promise.resolve() : adoptLoginShellPath().catch((e: unknown) => console.error('[path]', e)).then(() => void (process.env['PATH'] = engineSetup.withDirs(process.env['PATH'] ?? '')))).then(applyTraces)
 // The harnesses are checked behind the window (it opens on the last check). What truly needs
 // them (a reply, the memory, routines, a connection test) waits for this.
 const enginesReady = pathReady.then(detect)
 // The window waits only for the database, open by now, and the gateway.
 const ready = gateway.start()
 
+// A classifier's key, as the page sees it: saved or not. An install from before Settings ›
+// Classifiers kept Jev's under the old name, and that one still counts.
+const classifierKeySaved = (c: ClassifierConfig): boolean =>
+  db.getSecret(classifierSecret(c.id)) !== undefined || (c.id === JEV_CLASSIFIER.id && db.getSecret(JEV_SECRET) !== undefined)
+const classifierKeyOf = async (c: ClassifierConfig): Promise<string | undefined> =>
+  (await secrets.get(classifierSecret(c.id))) ?? (c.id === JEV_CLASSIFIER.id ? await secrets.get(JEV_SECRET) : undefined)
+// The stored settings as the classifier helpers read them: whether Jev has a key lives in the secret
+// store, and an install whose only trace of Jev is that key still gets its row.
+const classifierSettings = (s: Omit<Settings, 'engines'> = db.getSettings(DEFAULTS)): Omit<Settings, 'engines'> => ({ ...s, jevKey: classifierKeySaved(JEV_CLASSIFIER) })
+// A key removed takes the router off that classifier, as removing Jev's always has: the channel goes
+// back to the router's model instead of failing on every message. Other jobs stay chosen, and idle.
+const stopRoutingOn = (id: string): void => {
+  const s = classifierSettings()
+  const { routing, ...others } = classifierJobsOf(s)
+  if (routing === id) db.setSettings({ classifierJobs: others, ...(s.routerModel === JEV_MODEL ? { routerModel: 'haiku' } : {}) })
+}
+// Checks a patch's classifiers and returns the rows it removes, whose keys go with them. A router
+// left on the old 'jev' value with no classifier serving it goes back to a model it can run.
+const settleClassifiers = (patch: Partial<Settings>): ClassifierConfig[] => {
+  if (patch.classifiers === undefined && patch.classifierJobs === undefined) return []
+  const stored = classifierSettings()
+  const before = classifierList(stored)
+  const list = patch.classifiers === undefined ? before : cleanClassifiers(patch.classifiers, before)
+  if (patch.classifiers !== undefined) patch.classifiers = list
+  const gone = before.filter((c) => !list.some((x) => x.id === c.id))
+  if (patch.classifierJobs !== undefined) patch.classifierJobs = cleanClassifierJobs(patch.classifierJobs, list)
+  else if (gone.length && stored.classifierJobs) patch.classifierJobs = cleanClassifierJobs(stored.classifierJobs, list)
+  const next = { ...stored, ...patch }
+  if (next.routerModel === JEV_MODEL && !classifierFor(next, 'routing')) patch.routerModel = 'haiku'
+  return gone
+}
+
 const settings = (): Settings => {
   const s = db.getSettings(DEFAULTS)
   setLang(s.language)
-  return { ...s, engines: withChoice({ ...engines, endpoint: endpointStatus(s.endpoint) }, s.harnesses), ...(s.endpoint ? { endpoint: { ...s.endpoint, hasKey: db.getSecret(ENDPOINT_SECRET) !== undefined } } : {}), jevKey: db.getSecret(JEV_SECRET) !== undefined, telegram: telegram?.info(), accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) })) }
+  const stored = classifierSettings(s)
+  const classifiers = classifierList(stored)
+  return {
+    ...s,
+    classifiers,
+    classifierJobs: classifierJobsOf(stored),
+    classifierKeys: Object.fromEntries(classifiers.map((c) => [c.id, classifierKeySaved(c)])),
+    engines: withChoice({ ...engines, endpoint: endpointStatus(s.endpoint) }, s.harnesses),
+    ...(s.endpoint ? { endpoint: { ...s.endpoint, hasKey: db.getSecret(ENDPOINT_SECRET) !== undefined } } : {}),
+    jevKey: classifiers.some((c) => c.provider === 'typesafe' && classifierKeySaved(c)),
+    telegram: telegram?.info(),
+    accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) }))
+  }
 }
 
 // More logins of Claude Code, Codex and Antigravity (Settings › Accounts): each in its own folder, checked with
@@ -365,7 +468,7 @@ function moved(id: EngineId): Parameters<typeof relocating>[1] {
   return { path: () => engines[id].path, label: ENGINES[id].label, redetect: () => detect().then(() => undefined) }
 }
 
-const engineImpls: Record<EngineId, Engine> = fake
+const engineImpls: Record<EngineId, Engine> = tracedEngines<EngineId>(fake
   ? { claude: fakeEngine('claude'), codex: fakeEngine('codex'), opencode: fakeBrokenOpencode ? { ...fakeEngine('opencode'), async *run() { yield { type: 'error' as const, message: OPENCODE_CRASH } } } : fakeEngine('opencode'), pi: fakeBrokenPi ? { ...fakeEngine('pi'), async *run() { yield { type: 'error' as const, message: PI_EXPIRED } } } : fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
   : {
       claude: relocating(claudeEngine(() => engines.claude.path, async () => quietClaude(userProvider())), moved('claude')),
@@ -378,7 +481,7 @@ const engineImpls: Record<EngineId, Engine> = fake
       cline: relocating(clineEngine(() => engines.cline.path, clineDir, loginEnv), moved('cline')),
       hermes: relocating(hermesEngine(() => engines.hermes.path, hermesAppDir(), loginEnv), moved('hermes')),
       endpoint: endpointEngine(endpointTarget)
-    }
+    })
 
 // A command in the login shell, where SSO tools live; what it prints, trimmed.
 // Windows has no login shell: the same shell agents' commands use (Git Bash, or cmd.exe).
@@ -391,7 +494,11 @@ const runHelper = (cmd: string): Promise<string | undefined> => {
 async function foundMcps(): Promise<FoundMcp[]> {
   const env = { ...process.env, ...(await loginEnv()) }
   const have = new Set(connectors.list().map((c) => (c.kind === 'remote' ? `url:${(c.url ?? '').replace(/\/+$/, '')}` : `cmd:${[c.command, ...(c.args ?? [])].join(' ')}`)))
-  return harnessMcps({}, env).map((m) => ({ ...m, added: have.has(m.key) }))
+  // This Tucano's own MCP entry (Configurações › Harnesses) is no connector for itself.
+  const own = mcpInfo().url
+  return harnessMcps({}, env)
+    .filter((m) => !own || m.address.replace(/\/+$/, '') !== own)
+    .map((m) => ({ ...m, added: have.has(m.key) }))
 }
 
 // Where a harness on a gateway sends its requests, and with which key, as its own config says.
@@ -446,7 +553,7 @@ const hub = new Hub<MessagePortMain>(people, db)
 // The conversation each person has open: what arrives there is read already.
 const viewing = new Map<string, string | null>()
 let closing = false
-type Ctx = { person: Person; device?: string } // device: the hash of the key a server's page signed in with
+type Ctx = { person: Person; device?: string; via?: string } // device: the hash of the key a server's page signed in with; via: a harness key's name (src/core/mcp.ts)
 const ownerCtx = (): Ctx => ({ person: db.owner() })
 // What the workspace switcher shows of this workspace: its name, whether it's paused, and two
 // counts. Coalesced: a reply streaming updates its message many times a second.
@@ -471,6 +578,7 @@ function emit(event: CoreEvent): void {
   const more = event.type === 'message' && db.recordActivity(event.message, viewing)
   hub.emit(event)
   if (event.type === 'message') titles?.forReply(event.message)
+  if (event.type === 'message') nameTucaConversation(event.message)
   // An approval asked or decided changes what waits on its deciders.
   if (event.type === 'approval') hub.emit({ type: 'inbox' })
   toPhone(event)
@@ -528,7 +636,10 @@ const notifyAll = (title: string, shortText: string, conversationId?: string, fu
 function notifyTo(conversationId: string | undefined, to: string[] | undefined): string[] | undefined {
   const c = conversationId ? db.conversationOwner(conversationId) : undefined
   const dm = c && dmOwner(c, db.ownerId())
-  return dm ? (to ?? [dm]) : to
+  if (dm) return to ?? [dm]
+  // A closed channel's news is its people's: never past them, whoever it was meant for.
+  if (c?.people) return to ? to.filter((id) => inChannel(c, id)) : c.people.map((p) => p.id)
+  return to
 }
 
 // Asks the main process to do what only it can: open the browser or a folder, show a notification.
@@ -545,9 +656,11 @@ type ToMain =
   | { type: 'auth-result'; id: string; person?: Person; removed?: true } // removed: a key of someone removed since
   | { type: 'join-result'; id: string; data: { key?: string; person?: Person; error?: string } }
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
+  | { type: 'mcp-result'; id: string; data: McpHttpOut }
   | { type: 'person-removed'; id: string }
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
+  | { type: 'dock'; hide: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -555,13 +668,15 @@ const toMain = (msg: ToMain): void =>
 // The menu is the main process's: it follows the language picked here.
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
+if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
       if (closing || typeof r.paused !== 'boolean') throw new Error('Workspace cannot change pause state right now')
@@ -570,6 +685,11 @@ process.parentPort.on('message', (e) => {
     } catch (error) {
       process.parentPort.postMessage({ type: 'workspace-paused', error: error instanceof Error ? error.message : String(error) })
     }
+    return
+  }
+  // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
+  if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
+    api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
     return
   }
   if (r?.type === 'workspace-theme' && isTheme(r.theme)) {
@@ -614,7 +734,8 @@ process.parentPort.on('message', (e) => {
       const agents = db.agents()
       for (const a of agents) if (a.computer) await computers.erase(a.id)
       chrome?.quit()
-      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.map((a) => a.id) })
+      // Every browser profile there is, for the main process to clear: with several people an agent has one each.
+      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.flatMap((a) => browser.lanes(a.id)) })
     })().catch((e: unknown) => process.parentPort.postMessage({ type: 'workspace-cleaned', error: e instanceof Error ? e.message : String(e) }))
     return
   }
@@ -626,6 +747,15 @@ process.parentPort.on('message', (e) => {
     viewing.set(who.id, open)
     if (open) { db.markRead(open, who.id); emitConversations([open]) }
     workspaceSummary()
+    return
+  }
+  // A server's /mcp (src/server): a harness's request, answered by the same door as the desktop's.
+  if (r?.type === 'mcp') {
+    const q = e.data as { method?: unknown; auth?: unknown; body?: unknown }
+    void mcpDoor
+      .http({ method: typeof q.method === 'string' ? q.method : 'GET', auth: typeof q.auth === 'string' ? q.auth : undefined, body: typeof q.body === 'string' ? q.body : '' })
+      .catch((err: unknown): McpHttpOut => (console.error('[mcp]', err), { status: 500, headers: {}, body: '' }))
+      .then((data) => toMain({ type: 'mcp-result', id: r.id, data }))
     return
   }
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
@@ -642,10 +772,20 @@ process.parentPort.on('message', (e) => {
     const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : false)
     return process.parentPort.postMessage({ type: 'access-result', id: r.id, ok })
   }
+  // A file of Documentos for a server's page or the desktop's window: where it is, when this person may see it
+  // (the desktop sends no person: the owner). Null for anything else, so a refusal and a missing file look the same.
+  if (r?.type === 'doc-file') {
+    const who = typeof r.person === 'string' ? db.person(r.person) : db.owner()
+    const file = who && typeof r.doc === 'string' ? docs.fileOf(who, r.doc, typeof r.v === 'number' ? r.v : undefined) : null
+    return process.parentPort.postMessage({ type: 'doc-file-result', id: r.id, data: file })
+  }
   // A server's invite page: the name of whom a restoring invite brings back, to fill in.
   if (r?.type === 'invite-info') {
     const name = people.inviteName(r.code)
-    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: name ? { name } : {} })
+    // The company's name, for the page's badge: only its label, and only for a code that still lets someone in
+    // (a made-up one learns nothing).
+    const team = people.inviteOpen(r.code) ? settings().workspaceLabel?.trim() : undefined
+    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
   }
   // A server's /join: an invite's code and a name become a person with a key.
   if (r?.type === 'join') {
@@ -782,11 +922,12 @@ const electronShoot: Shooter = (opts) =>
     process.parentPort.postMessage({ type: 'screenshot', id, ...opts })
   })
 
-const electronHost: BrowserHost = (agentId, op, args) =>
+// `lane`: which profile of which agent (shared/lane.ts); the main process keeps a session and a window for each.
+const electronHost: BrowserHost = (lane, op, args) =>
   new Promise((resolve, reject) => {
     const id = randomUUID()
     pages.set(id, { resolve, reject })
-    process.parentPort.postMessage({ type: 'browser', id, agentId, op, args })
+    process.parentPort.postMessage({ type: 'browser', id, agentId: lane, op, args })
     setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('o navegador não respondeu em 60 s', "the browser didn't answer in 60 s")))), 60_000).unref()
   })
 // Google Chrome when the Mac has it (Google refuses logins in embedded browsers); Electron's Chromium otherwise.
@@ -794,19 +935,21 @@ const chrome =
   !fake && hasChrome()
     ? new ChromeBrowsers(
         join(dataDir, 'navegador'),
-        (agentId, shown) => browser.setShown(agentId, shown),
+        (lane, shown) => browser.setShown(lane, shown),
         undefined,
-        (agentId, jpeg) => browser.frame(agentId, jpeg),
+        (lane, jpeg) => browser.frame(lane, jpeg),
         serverMode,
         serverMode ? 10 * 60_000 : undefined, // on a server, an idle agent's Chrome gives its memory back
-        (agentId) => downloadsFolder(dataDir, agentId)
+        (lane) => downloadsFolder(dataDir, lane)
       )
     : undefined
-const host: BrowserHost = chrome ? (agentId, op, args) => chrome.run(agentId, op, args) : electronHost
+const host: BrowserHost = chrome ? (lane, op, args) => chrome.run(lane, op, args) : electronHost
 
 const transcriber = new Transcriber()
-// Dictation's places: the whisper-cli inside the app, and the folder for the models it downloads.
-const voicePlaces = { ...(process.env['TUCANO_WHISPER'] ? { bundled: process.env['TUCANO_WHISPER'] } : {}), models: join(dataDir, 'voice') }
+// Dictation's places: the whisper-cli inside the app, and the folder for the models it downloads. That
+// folder is the desktop's, for every workspace, so a new workspace doesn't download hundreds of MB again; a model a
+// workspace downloaded into its own folder before is still found there.
+const voicePlaces = { ...(process.env['TUCANO_WHISPER'] ? { bundled: process.env['TUCANO_WHISPER'] } : {}), models: join(installDir, 'voice'), own: join(dataDir, 'voice') }
 const modelDownload = new ModelDownload(voicePlaces.models, () => emit({ type: 'voice' }), fetch, undefined, () => void dictation().then((s) => warmUp(transcriber, s)))
 const dictation = async () => {
   const s = voiceStatus(settings().voice, await loginEnv(), undefined, voicePlaces)
@@ -836,20 +979,41 @@ const desktopApps = new DesktopApps(undefined, {
   installed: async () => (await shelfNow()).map(({ bundleId, ...a }) => ({ ...a, ...(bundleId ? { id: bundleId } : {}) }))
 })
 
-const browserLogins = new BrowserLogins(db, secrets)
+const vault = new Vault({ db, secrets })
+// The logins saved on an agent's page before the Cofre: moved into it once, as the team's.
+bg(vault.moveOldLogins(), 'moveOldLogins')
 const browser = new Browser({
   host,
   db,
   dataDir,
   emit,
-  logins: browserLogins,
+  logins: vault,
+  // Which profile of an agent a piece of work uses: alone, the one it always had; with several people, the
+  // person's it is for in their own DM, the team's anywhere else.
+  laneFor: laneOf(db),
   me: () => settings().workspaceName,
-  jev: { key: () => secrets.get(JEV_SECRET), on: () => !!settings().browserJev && settings().jevKey === true },
-  onHandback: (agentId) => void runner.handedBack(agentId)
+  jev: {
+    key: () => classifierKeyOf(classifierFor(settings(), 'browser') ?? JEV_CLASSIFIER),
+    on: () => !!classifierFor(settings(), 'browser'),
+    target: () => classifierFor(settings(), 'browser')
+  },
+  onHandback: (agentId, person) => void runner.handedBack(agentId, person)
 })
+// Once, for a Tucano that became a team's before browser profiles had owners (an invite sent, never taken) and
+// has only ever had one person: no one else used its agents' browsers, so each profile stays that person's, as
+// a first invite leaves it today (inherit), and whoever joins starts on an empty team profile. With other
+// people already here, the profile they shared is the team's (laneOf).
+if (!db.meta('browserLanes')) {
+  if (db.teamMode() && !db.meta(BROWSER_OWNER) && db.people({ removed: true }).length <= 1) {
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+  }
+  db.setMeta('browserLanes', '1')
+}
 const connectors = new ConnectorManager({
   db,
   secrets,
+  vaultValue: (name) => vault.teamValue(name),
   emit,
   // On a server there's nothing to open it in: authorizeConnector hands it to the page.
   openUrl: (url) => serverMode || toMain({ type: 'open', url }),
@@ -859,7 +1023,10 @@ const connectors = new ConnectorManager({
   // A provider that takes only a loopback address back (Canva's): on that server, the address the person pastes.
   localCallbackUrl: () => gateway.url('/oauth/callback'),
   // Slack's app registers its address once: the workspace's webhook port, which doesn't change.
-  fixedCallbackUrl: () => (serverMode && publicUrl?.startsWith('https://') ? `${publicUrl}/oauth/callback` : `http://localhost:${runtimePorts.webhook}/oauth/callback`)
+  fixedCallbackUrl: () => (serverMode && publicUrl?.startsWith('https://') ? `${publicUrl}/oauth/callback` : `http://localhost:${runtimePorts.webhook}/oauth/callback`),
+  // The Microsoft connector's server, inside Tucano: its sign-in under the data folder, run by the app itself.
+  builtinRoot: join(dataDir, 'connectors'),
+  runtime: process.env['TUCANO_RUNTIME'] || process.execPath
 })
 const oauthCallback = async (url: URL): Promise<string> => {
   const code = url.searchParams.get('code')
@@ -870,11 +1037,24 @@ const oauthCallback = async (url: URL): Promise<string> => {
     : L('Esse pedido de autorização expirou. Tente de novo pelo app.', 'This authorization request expired. Try again from the app.')
 }
 gateway.route('/oauth/callback', oauthCallback)
+// What each person reads of a connector that is each person's: their own account, from the manager that holds it.
+people.accountOf = (id, personId) => connectors.accountStatus(id, personId)
 
-const memory = new Memories({ db, engines: engineImpls, settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
-titles = new Titles({ db, engines: engineImpls, settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
+const memory = new Memories({ db, engines: operationEngines(engineImpls, { operation: 'memory' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
+titles = new Titles({ db, engines: operationEngines(engineImpls, { operation: 'title' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
+const wikiEngines = operationEngines(engineImpls, { operation: 'wiki' })
 
-const computers = new Computers({ db, dataDir, emit, shoot })
+const computers = new Computers({ db, dataDir, emit, shoot, secrets: (agentId) => vault.openedFor(agentId) })
+
+// Once: folders lent before the computer checked where each really is are kept as where they lead today.
+if (!db.meta('lentReal')) {
+  for (const agent of db.agents()) {
+    const lent = agent.folders ?? []
+    const real = lentWhereTheyAre(lent, { dataDir })
+    if (real.some((f, i) => f.path !== lent[i]!.path)) db.setFolders(agent.id, real)
+  }
+  db.setMeta('lentReal', '1')
+}
 
 // This computer lent to servers' Tucanos (core/node-server.ts, core/node-link.ts): the app calls each server it
 // was paired with and lends it (Settings › Servers), and that server's agents use this computer's terminal, files,
@@ -882,7 +1062,8 @@ const computers = new Computers({ db, dataDir, emit, shoot })
 // their keys (it keeps them in the keychain): only the default workspace lends, and never a server's own core.
 const nodeLog = new NodeLog(join(dataDir, 'node', 'log.jsonl'))
 const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }), {
-  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url)), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
+  // Not a connector that is each person's: a server's agents get the team's accounts here, never someone's own.
+  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url) && c.scope !== 'person'), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
   // Not the tools that hand files to this app's chat or type the logins saved here: the server's agents have neither.
   browser: { tools: () => browserTools().filter((t) => !CHAT_ONLY_BROWSER_TOOLS.has(t.name)), call: (agent, name, args, ctx) => browser.call(agent, name, args, ctx), approved: (agent, args) => browser.approved(agent, args) },
   apps: { tools: appTools, call: (agent, name, args) => desktopApps.call(agent, name, args), approved: (agent, args) => desktopApps.approved(agent, args), lent: () => settings().node?.apps ?? [] },
@@ -959,6 +1140,30 @@ const wiki = new Wiki({ dir: wikiDir(), indexPath: wikiIndex(wikiDir()), onChang
 // The folder is read behind the window: a big Obsidian vault takes a while.
 wiki.init(true, true)
 toMain({ type: 'wiki_dir', path: wiki.dir })
+// Documentos: files in folders that say who sees them (core/docs.ts). The folder is the truth, docs.db its index.
+const docs = new Docs({
+  dir: join(dataDir, 'documents'),
+  indexPath: join(dataDir, 'docs.db'),
+  artifactsDir: join(dataDir, 'artifacts'),
+  agents: () => db.agents(),
+  people: () => db.people(),
+  artifact: (id) => db.artifact(id),
+  canSeeArtifact: (person, a) => people.canSeeConversation(person, db.conversation(a.conversationId)) && people.artifactVisible(person, a),
+  // What waits for approval, and the dates found, are in each person's inbox: it is told whenever documents change.
+  emit: () => {
+    emit({ type: 'docs' })
+    emit({ type: 'inbox' })
+  },
+  // A document began waiting for approval: the people who may approve it get the knock (to: only them).
+  onReview: (doc, folder) => {
+    const folders = docs.index.folders()
+    const to = db.people().filter((p) => mayApprove(p, folders, doc.folderId)).map((p) => p.id)
+    if (!to.length) return
+    notifyAll(L('Documento esperando aprovação', 'A document is waiting for approval'), L(`"${doc.name}" em ${folder.name} espera a sua aprovação.`, `"${doc.name}" in ${folder.name} is waiting for your approval.`), undefined, undefined, { kind: 'approval', to })
+  }
+})
+docs.init() // the folder is read behind: `docs.loaded`
+people.docsInbox = (person) => ({ documents: docs.waitingFor(person), docDates: docs.datesFor(person) })
 // What never goes to the wiki's repository: the pages held for someone, the sources that came from a
 // DM (or may have: a conversation gone), and Tucano's own index and log, which name every page.
 const gitPrivate = (): Set<string> => {
@@ -1049,26 +1254,68 @@ function mergeWiki(from: { root: string; dir: string; held: { key: string; perso
   wiki.scan()
   return { copied, copies }
 }
-// The curator reads the conversations with the memory's cheap model, and keeps what lasts.
-const wikiLlm = async (system: string, prompt: string): Promise<string> => {
+// The cheap background model, for the wiki's curator and Documentos' cataloguer (`tag`: which one, for the receipts).
+const backgroundModel = (): ReturnType<typeof modelInfo> => usable(modelInfo(settings().memoryModel)) ?? modelInfo('haiku')
+const backgroundReady = (): boolean => {
+  const model = backgroundModel()
+  const st = model && settings().engines[model.engine]
+  return !!st && st.installed && st.loggedIn
+}
+const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs', timeoutMs = 180_000): Promise<string> => {
   await enginesReady
-  const s = settings()
-  const model = usable(modelInfo(s.memoryModel)) ?? modelInfo('haiku')!
-  const st = s.engines[model.engine]
-  if (!st.installed || !st.loggedIn) throw new Error(L(`O ${ENGINES[model.engine].label} não está pronto pra organizar a wiki.`, `${ENGINES[model.engine].label} isn't ready to organize the wiki.`))
-  const cwd = join(dataDir, 'agents', '_wiki')
+  const model = backgroundModel()!
+  const st = settings().engines[model.engine]
+  const label = ENGINES[model.engine].label
+  if (!st.installed || !st.loggedIn) throw new Error(tag === 'wiki' ? L(`O ${label} não está pronto pra organizar a wiki.`, `${label} isn't ready to organize the wiki.`) : L(`O ${label} não está pronto. Conecte um modelo nas Configurações.`, `${label} isn't ready. Connect a model in Settings.`))
+  const cwd = join(dataDir, 'agents', `_${tag}`)
   mkdirSync(cwd, { recursive: true })
   const started = Date.now()
   let text = ''
-  for await (const ev of engineImpls[model.engine].run({ model: model.id, effort: 'low', system, prompt, cwd, signal: AbortSignal.timeout(180_000) })) {
+  for await (const ev of wikiEngines[model.engine].run({ model: model.id, effort: 'low', system, prompt, cwd, signal: AbortSignal.timeout(timeoutMs) })) {
     if (ev.type === 'text') text += ev.delta
     else if (ev.type === 'done') {
       text = ev.text || text
-      db.addReceipt({ ...ev.usage, model: model.id, ms: Date.now() - started, messageId: 'wiki', agentId: 'wiki', engine: model.engine, at: Date.now() })
+      db.addReceipt({ ...ev.usage, model: model.id, ms: Date.now() - started, messageId: tag, agentId: tag, engine: model.engine, at: Date.now() })
     } else if (ev.type === 'error') throw new Error(ev.message)
   }
   return text
 }
+const wikiLlm = (system: string, prompt: string): Promise<string> => backgroundLlm(system, prompt, 'wiki')
+// Documentos' cataloguer: summaries, dates, and putting away what people drop in their inbox (core/docs-brain.ts).
+const docsBrain = new DocsBrain({
+  docs,
+  llm: (system, prompt, timeoutMs) => backgroundLlm(system, prompt, 'docs', timeoutMs),
+  ready: backgroundReady,
+  tucaId: () => db.agents().find((a) => a.kind === 'tuca')?.id,
+  notify: (personId, title, text) => notifyAll(title, text, undefined, undefined, { to: [personId] }),
+  routines,
+  // The same limit `agendar_rotina` keeps (Routines.schedule): the agent's own, counting the routines it has on.
+  routineRoom: (agentId) => {
+    const agent = db.agent(agentId)
+    return !!agent && routines.forAgent(agentId).length < routineCap(agent.maxRoutines)
+  },
+  dmWith: (personId, agentId) => {
+    const person = db.people().find((p) => p.id === personId)
+    if (!person) return undefined
+    try {
+      assertAgentVisible(db, person, agentId)
+    } catch {
+      return undefined
+    }
+    const existing = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && dmOwner(c, db.ownerId()) === personId)
+    if (existing) return existing.id
+    const id = randomUUID()
+    db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: personId })
+    emitConversations([id])
+    return id
+  },
+  agents: () => db.agents()
+})
+// Files found on disk by the scan are not queued here: they are catalogued a few at a time at the next start (brain.start).
+docs.deps.onSaved = (doc, why) => {
+  if (why !== 'outside') docsBrain.enqueue(doc.id)
+}
+bg(docs.loaded.then(() => docsBrain.start()), 'docsBrain')
 // A curation from someone's DM may read the pages held for them; any other, none that's held.
 const curator = new WikiCurator({ wiki, db, settings, emitMessage: (message) => emit({ type: 'message', message }), llm: wikiLlm, hidden: (id) => wiki.heldTitles(id ? (dmOf(id) ?? undefined) : undefined), beforeWrite: () => gitSync.pull() })
 // The review: by hand, or once a week when asked (checked every hour).
@@ -1145,21 +1392,32 @@ const whatsapp = defaultWorkspace
 
 const runner = new Runner({
   db,
+  feedbackOn: () => feedback.on,
   engines: engineImpls,
   settings: () => enginesReady.then(settings),
   emit,
   workDir: join(dataDir, 'agents'),
   dataDir,
+  // What an agent can ask for on a card: an isolated Linux only where Docker is (never inside a server's container).
+  machine: { linux: !serverMode || onPath('docker'), here: serverMode ? 'server' : osOf() === 'mac' ? 'mac' : 'computer' },
   gateway,
   connectors,
   memory,
   computers,
+  vault,
+  traceText: (reply) => {
+    if (envTraces || !vaultWarm) return false // the screen's text goes to the screen's address only, once the Vault's values are known
+    const s = storedTraces()
+    const by = s.text && s.textBy ? db.person(s.textBy) : undefined // gone, or no longer an admin: it goes nowhere until another admin turns it on
+    return !!by && isAdmin(by) && readsFor(by)(reply)
+  },
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
   ...(whatsapp ? { whatsapp } : {}),
   routines,
   skills,
   wiki,
+  docs,
   wikiCurator: curator,
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
@@ -1170,7 +1428,15 @@ const runner = new Runner({
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
   },
-  jev: { key: () => secrets.get(JEV_SECRET) },
+  jev: {
+    key: (job) => {
+      // A job reads the classifier chosen for it; with no job, Jev's own classifier, which is also
+      // what an install from before the classifiers keeps using.
+      const c = job ? classifierFor(settings(), job) : JEV_CLASSIFIER
+      return c ? classifierKeyOf(c) : Promise.resolve(undefined)
+    },
+    target: (job) => classifierFor(settings(), job ?? 'routing')
+  },
   onBusy: (busy) => toMain({ type: 'busy', busy }),
   onQuota: (quota) => {
     db.setSettings({ quota })
@@ -1178,6 +1444,14 @@ const runner = new Runner({
   }
 })
 runner.setPaused(!!settings().paused)
+// With the text going in traces, the Vault's values are known before the first reply, so each is masked.
+let vaultWarm = false
+async function warmTraceText(): Promise<void> {
+  if (!storedTraces().text) return
+  await vault.warmAll().catch((e: unknown) => console.error('[telemetry]', e))
+  vaultWarm = true
+}
+void warmTraceText()
 // What the app cut when it closed goes on by itself once the agents' engines are found (see resumeInterrupted).
 if (interrupted.length) void enginesReady.then(() => runner.resumeInterrupted(interrupted))
 // Installs from before the Tuca get him at the first start after the introduction.
@@ -1243,6 +1517,7 @@ void ready.then(async () => {
   // A question to someone that waited past its deadline: its requester hears of it.
   setInterval(() => runner.sweepQuestions(), 60_000).unref()
   setInterval(() => runner.sweepDelegations(), 60_000).unref()
+  setInterval(() => runner.sweepRetries(), 60_000).unref()
   if (!fake) {
     // A port taken (another Tucano open, say) is logged and the rest goes on: a call there reaches
     // a server that doesn't know its token, never this workspace's data.
@@ -1273,6 +1548,8 @@ void ready.then(async () => {
   for (const a of db.agents()) if (a.computer && !a.archived) void computers.refresh(a)
   await enginesReady
   routines.start()
+  // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
+  void runner.resumeQueued()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -1290,6 +1567,25 @@ function returnChannelFolders(): void {
   }
 }
 
+// A card's change to an agent. Folders don't go through saveAgent (it never stores them):
+// they are set apart, and a folder newly lent is checked again as lendFolder checks it, since the card
+// may have waited. `check`: false when undoing, which puts back folders that were lent before.
+function applyAgentChanges(agent: Agent, changes: AgentChanges, channelIds: string[], ctx: Ctx, check: boolean): void {
+  const { folders, ...rest } = changes
+  let lent: LentFolder[] | undefined
+  if (folders !== undefined) {
+    const had = new Set((agent.folders ?? []).map((f) => f.path))
+    lent = (folders ?? []).map((f) => {
+      if (!check || had.has(f.path)) return f
+      const why = checkFolder(f.path, { dataDir, named: true })
+      if (why) throw new UserError(why)
+      return { ...f, path: realpathSync(f.path) }
+    })
+  }
+  if (Object.keys(rest).length) api.saveAgent({ agent: { ...agent, ...rest }, channelIds }, ctx)
+  if (lent) setFolders(db.agent(agent.id) ?? agent, lent)
+}
+
 function setFolders(agent: Agent, folders: NonNullable<Agent['folders']>): void {
   db.setFolders(agent.id, folders)
   emit({ type: 'agent', agent: db.agent(agent.id)! })
@@ -1300,13 +1596,50 @@ function emitConversations(ids?: string[]): void {
   for (const c of db.conversations()) if (!ids || ids.includes(c.id)) emit({ type: 'conversation', conversation: c })
 }
 
+// Whether a channel has this #name already (another one than `except`).
+const takenBy = (name: string, except?: string): boolean => db.conversations().some((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+// A #name no channel has: the one asked, or it with a number.
+function freeChannelName(name: string, except?: string): string {
+  if (!name) return name
+  let free = name
+  for (let n = 2; takenBy(free, except); n++) free = `${name.slice(0, 56)}-${n}`
+  return free
+}
+// The #name a person asked for by hand. Taken by a channel they see: that is said. Taken only by closed channels
+// they aren't in: it gets a number without a word (that those exist is not theirs to know).
+function askedChannelName(ctx: Ctx, name: string, except?: string): string {
+  const clash = db.conversations().filter((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+  if (clash.some((c) => people.canSeeConversation(ctx.person, c))) throw new Error(L(`Já existe o canal #${name}.`, `There's already a #${name} channel.`))
+  return clash.length ? freeChannelName(name, except) : name
+}
+const personNamed = (id: string): string => db.person(id)?.name ?? L('outra pessoa', 'someone else')
+// A line of the Tucano's own in a conversation ("Agora quem cuida deste grupo é a Júlia").
+function systemLine(conversationId: string, text: string): void {
+  const m: Message = { id: randomUUID(), conversationId, author: { kind: 'system' }, text, at: Date.now() }
+  db.saveMessage(m)
+  emit({ type: 'message', message: m })
+}
+// A closed channel gets a new keeper: said in the channel, and told to them.
+function keepChannel(id: string, to: string, line: string): void {
+  db.setChannelKeeper(id, to)
+  systemLine(id, line)
+  const c = db.conversation(id)
+  notifyAll(L('Agora você cuida de um grupo', 'You look after a group now'), L(`${c?.label ?? `#${c?.name}`}: você põe e tira gente e muda os ajustes.`, `${c?.label ?? `#${c?.name}`}: you add and remove people and change its settings.`), id, undefined, { to: [to] })
+}
+// Someone no longer reads a channel: their open pages drop it, with what was theirs alone there.
+function leftChannel(id: string, personId: string): void {
+  db.unwatchIn(id, personId)
+  emit({ type: 'conversation_removed', id, for: personId })
+}
+
 const demoPath = join(process.cwd(), 'scripts', 'demo-mcp-server.mjs')
 
 // The Tuca, made once (the introduction, or the first start after it) and kept
 // even when archived. His model: the one given, else a plan's, else the router's
 // or the memory's, which the introduction made sure work.
-// Each person's DM with him is kept: every way to the builder screen opens it where it was, and his
-// session goes on. `fresh` ("Nova conversa") starts another: the old one goes, with only his hello in the new.
+// Each person has several conversations with him, one per request, each kept with its own session:
+// every way to him opens the one that was last talked in. `fresh` ("Nova conversa") starts another and
+// keeps the others; one that nobody wrote in yet is the new one already, so empty ones don't pile up.
 // A model runs here when its harness is chosen and signed in.
 function worksWith(s: Settings): (id: string) => boolean {
   return (id) => {
@@ -1340,28 +1673,47 @@ function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { a
   }
   if (!tuca) {
     const model = readyModel(s, modelId)
-    tuca = tucaAgent(model ?? 'sonnet', db.agents().map((a) => a.handle), s.defaultLimit)
+    tuca = tucaAgent(model ?? 'sonnet', db.agents().map((a) => a.handle))
     db.saveAgent(tuca)
     emit({ type: 'agent', agent: tuca })
   }
-  const theirs = (c: { kind: 'channel' | 'dm'; owner?: string; name: string }): boolean => c.kind === 'dm' && c.name === tuca!.id && dmOwner(c, db.ownerId()) === person
-  let dm = db.conversations().find(theirs)
-  if (dm && fresh) {
-    for (const m of db.messagesWithRun(['working'])) if (m.conversationId === dm.id) runner.stop(m.id)
-    runner.forgetSessions({ conversationId: dm.id })
-    db.deleteConversation(dm.id)
-    emit({ type: 'conversation_removed', id: dm.id, for: person })
-    dm = undefined
-  }
+  // The one last talked in comes first; one nobody wrote in yet is where a new conversation starts.
+  const mine = tucaConversations(tuca.id, person)
+  let dm = fresh ? mine.find((c) => !db.firstRequest(c.id)) : mine[0]
   if (!dm) {
-    db.createConversation({ id: randomUUID(), kind: 'dm', name: tuca.id, members: [tuca.id], owner: person })
-    dm = db.conversations().find(theirs)!
-    const hello: Message = { id: randomUUID(), conversationId: dm.id, author: { kind: 'agent', id: tuca.id }, text: tucaHello(), at: Date.now() }
+    const id = randomUUID()
+    db.createConversation({ id, kind: 'dm', name: tuca.id, members: [tuca.id], owner: person })
+    const hello: Message = { id: randomUUID(), conversationId: id, author: { kind: 'agent', id: tuca.id }, text: tucaHello(), at: Date.now() }
     db.saveMessage(hello)
-    emitConversations([dm.id])
+    emitConversations([id])
     emit({ type: 'message', message: hello })
+    dm = db.conversation(id)!
   }
   return { agentId: tuca.id, conversationId: dm.id }
+}
+
+// A person's conversations with the Tuca, the one last talked in first.
+function tucaConversations(tucaId: string, person: string): Conversation[] {
+  return db
+    .conversations()
+    .filter((c) => c.kind === 'dm' && c.name === tucaId && dmOwner(c, db.ownerId()) === person)
+    .sort((a, b) => (b.lastAt ?? b.createdAt ?? 0) - (a.lastAt ?? a.createdAt ?? 0))
+}
+
+// A conversation with the Tuca is named after what the person first asked there: its own words at once
+// (src/shared/titles.ts), then the title a cheap model gives that request (src/core/titles.ts), unless
+// the person named the conversation themselves meanwhile.
+function nameTucaConversation(m: Message): void {
+  if (m.author.kind !== 'person' || m.threadId) return
+  const c = db.conversation(m.conversationId)
+  if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca') return
+  const first = db.firstRequest(c.id)
+  if (first?.id !== m.id) return
+  const own = shortTitle(m.text)
+  const next = !c.title ? m.title || own : c.title === own && m.title ? m.title : undefined
+  if (!next || next === c.title) return
+  db.setConversationTitle(c.id, next)
+  hub.emit({ type: 'conversation', conversation: db.conversation(c.id)! })
 }
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
@@ -1515,7 +1867,7 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     if (!agent || agent.archived) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
-    api.saveAgent({ agent: { ...agent, ...p.changes }, channelIds }, ctx)
+    applyAgentChanges(agent, p.changes, channelIds, ctx, true)
     id = agent.id
     extra.undo = { until, prior }
   } else if (p.kind === 'routine') {
@@ -1634,7 +1986,7 @@ function applyNow(messageId: string, personId: string): void {
 // routines and its pending approvals go.
 function dropConversation(ctx: Ctx, c: Conversation): void {
   const id = c.id
-  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? { name: c.name } : undefined)
+  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? (c.people ? { closed: true } : { name: c.name }) : undefined)
   for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.conversationId === id) runner.stop(m.id)
   for (const r of db.routines()) if (r.conversationId === id) routines.remove(r.id)
   for (const a of db.approvals()) if (a.conversationId === id && a.state === 'pending' && db.decideApproval(a.id, 'expired', L('O canal foi excluído.', 'The channel was deleted.'))) emit({ type: 'approval', approval: db.approvals().find((x) => x.id === a.id)! })
@@ -1740,7 +2092,7 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       const moved = changedSince(agent, p.changes)
       if (moved.length) throw new Error(undoErrors.changed(agent.name, moved))
       const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
-      api.saveAgent({ agent: { ...agent, ...p.undo.prior }, channelIds }, ctx)
+      applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
     }
   } else if (p.kind === 'team') unmake(ctx, messageId, p.agentIds ?? [], p.undo.stamps ?? {}, p.channel ? p.appliedId : undefined)
   else {
@@ -1777,6 +2129,8 @@ function reach(ctx: Ctx, conversationId: string | undefined): void {
 // The person's DM with an agent: the one there is, or a new one.
 function dmFor(ctx: Ctx, agentId: string): string {
   assertAgentVisible(db, ctx.person, agentId)
+  // With the Tuca a person has several: the one last talked in.
+  if (db.agent(agentId)?.kind === 'tuca') return ensureTuca(undefined, false, ctx.person.id).conversationId
   return dmWith(agentId, ctx.person.id)
 }
 // A to-do's text as kept: no control characters but newlines, no longer than `max`.
@@ -1813,6 +2167,17 @@ function ownMemory(ctx: Ctx, id: string): void {
   const m = db.memory(id)
   if (m) must(ctx.person, { kind: 'memory', scope: m.scope, ...(m.privateTo ? { privateTo: m.privateTo } : {}) })
 }
+// Whether this person may read a reply, for Execuções and the Boletim's tools. A page of them asks about
+// the same few conversations over and over.
+const readsFor = (person: Person): CanRead => {
+  const conversations = new Map<string, boolean>()
+  return (r) => {
+    let sees = conversations.get(r.conversationId)
+    if (sees === undefined) conversations.set(r.conversationId, (sees = people.canSeeConversation(person, db.conversationOwner(r.conversationId))))
+    return sees && people.visibleAt(person, r)
+  }
+}
+const readsReply = (ctx: Ctx): CanRead => readsFor(ctx.person)
 // What the wiki made of a source is seen by whoever sees the source: one from someone's DM, by
 // them alone. A change or version whose source is gone went with it.
 const seesSource = (ctx: Ctx) => (sourceId: string): boolean => {
@@ -1833,8 +2198,22 @@ const privateSource = (s: WikiSource): WikiSource => ({ id: s.id, file: s.id, ti
 const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
   wiki.sources(limit).flatMap((s) => (people.canSeeFrom(ctx.person, s.origin.conversationId) ? [s] : isAdmin(ctx.person) ? [privateSource(s)] : []))
 // The team's log (owners and admins read it): who did what, never what a DM said.
-const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void =>
-  void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(detail ? { detail } : {}) })
+// Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
+// Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
+const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
+// The card of pedir_conta a person connects their account from names its request: theirs, still waiting, and for
+// that connector. Anything else is refused before an account is connected in its name.
+function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
+  if (!approval) return
+  const a = db.approval(approval)
+  if (!a || a.tool !== LIGAR_CONTA || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+}
+
+const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void => {
+  const all = ctx?.via ? { ...detail, via: ctx.via } : detail
+  void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
+  if (ctx?.via) emit({ type: 'inbox' }) // its line in the person's inbox ("Claude Code criou…") changed
+}
 const whatsappElsewhere = (): string => L('O WhatsApp fica no workspace padrão.', 'WhatsApp belongs to the default workspace.')
 const needWhatsApp = (): WhatsApp => {
   if (!whatsapp) throw new UserError(whatsappElsewhere())
@@ -1846,10 +2225,37 @@ const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): 
 const refreshRestricted = (): void => {
   for (const id of restrictedIds(db)) setTimeout(() => hub.closeFor(id), 200)
 }
-// A browser working for a conversation this person sees is theirs to take over; any other, the admins'.
-function mayBrowser(ctx: Ctx, agentId: string): void {
+// Whether this person may take over, drive or clear an agent's browser, and in which profile: returns whose
+// (unset: the team's, or the only one).
+// Alone, as always: one working for a conversation they see is theirs to take over; any other, and clearing, the admins'.
+// With several people: their own profile of an agent they see is theirs for everything, and no one else's; the
+// team's is the admins' (a member working in a channel never signs in there: the agent carries on in their DM).
+function mayBrowser(ctx: Ctx, agentId: string, whose: 'mine' | 'team' | undefined, action: 'show' | 'hide' | 'clear' | 'input'): string | undefined {
+  if (db.teamMode()) {
+    assertAgentVisible(db, ctx.person, agentId)
+    if (whose === 'mine') return ctx.person.id
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
+  if (action === 'clear') {
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
   assertAgentVisible(db, ctx.person, agentId)
-  if (!people.canSeeFrom(ctx.person, browser.view(agentId)?.conversationId) || !browser.view(agentId)?.conversationId) must(ctx.person, { kind: 'admin' })
+  const working = browser.view(browser.lane(agentId))?.conversationId
+  if (!working || !people.canSeeFrom(ctx.person, working)) must(ctx.person, { kind: 'admin' })
+  return undefined
+}
+// Where the agents' browsers are signed in, as this person reads it (BrowserSessions): alone, everything; with
+// several people, their own profiles' sites, and the team's for an admin (anyone else, how many there are).
+// Never an agent they don't see, or one that is gone.
+function browserSessionsFor(person: Person): BrowserSessions {
+  const seen = new Set(agentsFor(person, db.agents().filter((a) => !a.deleted)).map((a) => a.id))
+  const rows = db.browserSites().filter((r) => seen.has(r.agentId))
+  const shown = (of: typeof rows): BrowserSession[] => of.map(({ personId: _p, ...r }) => r)
+  if (!db.teamMode()) return { mine: shown(rows) }
+  const team = rows.filter((r) => !r.personId)
+  return { mine: shown(rows.filter((r) => r.personId === person.id)), ...(isAdmin(person) ? { team: shown(team) } : { teamCount: { sites: team.length, agents: new Set(team.map((r) => r.agentId)).size } }) }
 }
 // What a removed person's DMs had running stops; their files go from the disk, and what the wiki
 // took from those DMs goes too. Only they could see any of it: no one else is told (not even the ids).
@@ -1861,6 +2267,7 @@ function purged(all: Purged[]): void {
     }
     for (const r of p.routines) emit({ type: 'routine_removed', id: r.id, for: p.person })
     for (const a of p.artifacts) rmSync(join(dataDir, 'artifacts', a.id), { recursive: true, force: true })
+    docs.purgePerson(p.person) // their personal folder goes for good, and their name leaves every folder's access
     for (const src of wiki.sources(100_000)) if (src.origin?.conversationId && p.dms.includes(src.origin.conversationId)) wiki.removeSource(src.id)
   }
   if (all.some((p) => p.dms.length)) {
@@ -1876,6 +2283,18 @@ function inherit(): void {
   if (db.meta('heritageAt')) return
   const at = Date.now()
   db.setMeta('heritageAt', String(at))
+  // The services that are each person's (mail, calendar, documents: the catalog says which) were signed in by
+  // whoever was alone here: they become that person's own account, so their mailbox doesn't turn into the team's.
+  // Only from a Tucano of one: a team from before accounts had owners keeps every connector as it set it up.
+  if (db.people({ removed: true }).length <= 1) {
+    for (const c of db.connectors()) if (c.scope !== 'person' && entryOf(c)?.scope === 'person') bg(connectors.handToOwner(c.id, db.ownerId()), 'handToOwner')
+    // The same for what they signed in to in the agents' browsers: each agent's profile stays theirs, where
+    // it is, with its list of sites, and the team's profile starts empty. A team from before keeps the
+    // profile it shared as the team's (no one is named here), and each person's starts empty.
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+    browser.retag()
+  }
   wiki.inherit(db.ownerId(), at)
   // What a channel held before stays the owner's (People.visibleAt): the team's summaries start here.
   for (const c of db.conversations()) if (c.kind === 'channel') bg(memory.rebuild(c.id, at), 'heritage')
@@ -1913,6 +2332,10 @@ const titleUnavailable = (title: string): string => L(`Não dá pra usar o títu
 // How the wiki's history names someone: the owner by the workspace's name, as before.
 const nameOf = (ctx: Ctx): string => (ctx.person.role === 'owner' ? settings().workspaceName : ctx.person.name) || L('Você', 'You')
 const emitPeople = (): void => emit({ type: 'people', people: db.people(), former: db.formerPeople() })
+
+// Documentos errors reach the person as a plain sentence, never a disk path (Docs.cleanError).
+const viaDocs = <T>(run: () => T): T => { try { return run() } catch (e) { throw new Error(docs.cleanError(e)) } }
+const viaDocsAsync = async <T>(run: () => Promise<T>): Promise<T> => { try { return await run() } catch (e) { throw new Error(docs.cleanError(e)) } }
 
 const api: Handlers = {
   markRead: ({ conversationId }, ctx) => {
@@ -1982,9 +2405,11 @@ const api: Handlers = {
     return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)])
   },
 
-  sendMessage: ({ conversationId, text, images, files, threadId }, ctx) => {
+  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
-    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, files?.length ? { files } : {}), 'sendMessage')
+    if (db.conversationOwner(conversationId)?.archived) throw new Error(L('Este grupo está guardado. Traga ele de volta pra escrever aqui.', 'This group is set aside. Bring it back to write here.'))
+    // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
+    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -1994,9 +2419,15 @@ const api: Handlers = {
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
 
-  retryRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId)),
+  retryRun: ({ messageId, note }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId, note ?? undefined)),
 
   continueRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), bg(runner.continue(messageId), 'continueRun')),
+  // The note a job left where it stopped on its brakes: Continuar, by whoever can see it.
+  continueJob: ({ messageId }, ctx) => {
+    reachMessage(ctx, messageId)
+    const job = db.message(messageId)?.stop?.job
+    if (job) bg(runner.continueJob(job, ctx.person), 'continueJob')
+  },
 
   setAgentModels: ({ agentIds, modelId }, ctx) => {
     const value = modelId.trim()
@@ -2024,6 +2455,7 @@ const api: Handlers = {
 
   saveAgent: ({ agent, channelIds }, ctx) => {
     const before = db.agent(agent.id)
+    if (before?.deleted) throw new Error(deletedError(before.name))
     // Archived changes only through archiveAgent, which also stops what the agent was doing.
     // Its owner changes only with the removal hand-over, never by an edit (one with none is the
     // Tucano owner's, as db.agent reads it): a new one is whoever made it.
@@ -2035,6 +2467,8 @@ const api: Handlers = {
     clean.actionRules = cleanRules(clean.actionRules)
     if (!isAutonomy(clean.autonomy)) delete clean.autonomy
     if (typeof clean.outsideGuard !== 'boolean') delete clean.outsideGuard
+    if (clean.proactive !== false) delete clean.proactive // on unless turned off
+    if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.
     if (!clean.reportsTo || clean.kind === 'tuca' || (db.agent(clean.id)?.reportsTo !== clean.reportsTo && !possibleBosses(db.agents(), clean.id).some((a) => a.id === clean.reportsTo))) delete clean.reportsTo
@@ -2064,8 +2498,8 @@ const api: Handlers = {
       }), 'saveAgent')
     if (mac(before) && !mac(clean)) bg(computers.mac.stopAll(clean.id).then(() => computers.refresh(clean)), 'saveAgent')
     if (mac(clean) && !mac(before)) bg(computers.refresh(clean), 'saveAgent')
-    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // its logins stay, for when it's turned back on
-    const changed = db.setAgentChannels(clean.id, channelIds)
+    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // every profile of it stops; its logins stay, for when it's turned back on
+    const changed = db.setAgentChannels(clean.id, channelIds, (c) => mayEditChannel(ctx.person, c, db.ownerId()))
     emit({ type: 'agent', agent: db.agent(clean.id)! })
     emitConversations(changed)
     record(ctx, before ? 'agent.updated' : 'agent.created', clean.id, { name: clean.name })
@@ -2073,9 +2507,23 @@ const api: Handlers = {
 
   // Archived, an agent keeps its history and receipts but stops: replies running end,
   // its routines turn off, its browser closes. Its channels and settings stay for when it comes back.
+  // Who looks after an agent: its approvals go to them (and to the admins, and to whoever covers for them).
+  setAgentOwner: ({ id, owner }, ctx) => {
+    const agent = db.agent(id)
+    const to = db.person(owner)
+    if (!agent || agent.kind === 'tuca') throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!to) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    if (!seesAgent(to, db.agents(), id)) throw new Error(L(`${to.name} não vê esse agente. Mude o que essa pessoa vê antes.`, `${to.name} doesn't see that agent. Change what they see first.`))
+    if (agent.owner === to.id) return
+    db.setAgentOwner(id, to.id)
+    record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })
+    emit({ type: 'agent', agent: db.agent(id)! })
+    emit({ type: 'inbox' })
+  },
   archiveAgent: ({ id, archived }, ctx) => {
     const agent = db.agent(id)
     if (!agent || agent.archived === archived) return
+    if (agent.deleted) throw new Error(deletedError(agent.name))
     record(ctx, archived ? 'agent.archived' : 'agent.restored', id, { name: agent.name })
     if (archived) {
       for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
@@ -2089,16 +2537,116 @@ const api: Handlers = {
     emit({ type: 'agent', agent: db.agent(id)! })
     emitConversations()
   },
-  renameChannel: ({ id, name }, ctx) => {
+  // For good, and only once archived (so nothing of it is still running). What it wrote stays,
+  // signed by its name the way Slack keeps a deactivated person's messages, and so do its receipts
+  // (Usage keeps adding up) and its DMs' history; everything else goes (db.retireAgent), with its
+  // computer, its browser's logins and its folder on disk.
+  deleteAgent: ({ id }, ctx) => {
+    const agent = db.agent(id)
+    if (!agent || agent.deleted) return
+    if (agent.kind === 'tuca') throw new Error(L('O Tuca faz parte do app e não pode ser excluído.', 'Tuca is part of the app and can’t be deleted.'))
+    if (!agent.archived) throw new Error(L(`Arquive ${agent.name} antes de excluir.`, `Archive ${agent.name} before deleting it.`))
+    record(ctx, 'agent.deleted', id, { name: agent.name })
+    for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
+    for (const r of db.routines()) if (r.agentId === id) routines.remove(r.id)
+    runner.forgetSessions({ agentId: id })
+    if (agent.computer) bg(computers.erase(id), 'deleteAgent')
+    bg(browser.clearAgent(id), 'deleteAgent') // every profile it had: each person's and the team's
+    rmSync(join(dataDir, 'agents', id), { recursive: true, force: true })
+    const channels = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(id)).map((c) => c.id)
+    const reports = db.agents().filter((a) => a.reportsTo === id).map((a) => a.id)
+    db.retireAgent(id)
+    refreshRestricted()
+    for (const a of [id, ...reports]) emit({ type: 'agent', agent: db.agent(a)! })
+    emitConversations(channels)
+  },
+  renameChannel: ({ id, name, label }, ctx) => {
     const conv = db.conversation(id)
     if (conv?.kind !== 'channel') return
     if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
     assertChannelVisible(db, ctx.person, conv)
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean && c.id !== id)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+    const typed = label?.trim()
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked, id) : askedChannelName(ctx, asked, id)
     db.renameConversation(id, clean)
+    if (label !== undefined) db.setLabel(id, typed)
     emitConversations([id])
+  },
+  // Who reads a channel: exactly these people (whoever looks after it always stays), or everyone again.
+  setChannelPeople: ({ id, people: who }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    assertChannelVisible(db, ctx.person, conv)
+    // Whoever looks after it: its maker while they are here. One whose maker left is taken by whoever closes it now,
+    // or no one could change it again (an admin doesn't edit a closed channel).
+    const made = conv.createdBy ?? db.ownerId()
+    const keeper = db.person(made) ? made : ctx.person.id
+    if (who === null) {
+      if (!conv.people) return
+      // What was said there was said to its people: it doesn't become everyone's afterwards.
+      if (conv.people.length > 1 || db.othersWrote(id, keeper)) throw new Error(L('Um grupo fechado que já teve outras pessoas não vira de toda a empresa. Crie um grupo novo, aberto a todos.', "A closed group that had other people in it can't be opened to the whole company. Make a new one, open to everyone."))
+      db.setChannelPeople(id, null)
+      emitConversations([id])
+      return
+    }
+    const known = new Set(db.people().map((p) => p.id))
+    const next = [...new Set([keeper, ...who.filter((p) => known.has(p))])]
+    // Whoever read it and is left out drops it now, as they would one that was deleted.
+    const before = conv.people ? conv.people.map((p) => p.id) : [...known]
+    db.setChannelPeople(id, next)
+    if (keeper !== made) db.setChannelKeeper(id, keeper)
+    for (const p of before) if (!next.includes(p)) leftChannel(id, p)
+    emitConversations([id])
+    emit({ type: 'inbox' })
+  },
+  // Out of a closed channel. Whoever looks after it says who does next; its only person sets it aside.
+  leaveChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people || !inChannel(conv, ctx.person.id)) throw new Error(L('Só dá pra sair de um grupo fechado em que você está.', "You can only leave a closed group you're in."))
+    const others = conv.people.filter((p) => p.id !== ctx.person.id)
+    if (!others.length) {
+      db.setArchived(id, true)
+      for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+      emitConversations([id])
+      return
+    }
+    if ((conv.createdBy ?? db.ownerId()) === ctx.person.id) {
+      if (!to || !others.some((p) => p.id === to)) throw new Error(L('Antes de sair, escolha quem fica cuidando do grupo.', 'Before leaving, pick who looks after the group.'))
+      keepChannel(id, to, L(`${ctx.person.name} saiu do grupo. Agora quem cuida dele é ${personNamed(to)}.`, `${ctx.person.name} left the group. ${personNamed(to)} looks after it now.`))
+    }
+    db.setChannelPeople(id, others.map((p) => p.id))
+    leftChannel(id, ctx.person.id)
+    emitConversations([id])
+  },
+  passChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    if (to === ctx.person.id || !inChannel(conv, to)) throw new Error(L('Escolha uma pessoa que está no grupo.', "Pick someone who's in the group."))
+    keepChannel(id, to, L(`Agora quem cuida deste grupo é ${personNamed(to)}.`, `${personNamed(to)} looks after this group now.`))
+    emitConversations([id])
+  },
+  restoreChannel: ({ id }, ctx) => {
+    const conv = db.conversation(id)
+    if (!conv?.archived || !inChannel(conv, ctx.person.id)) return
+    routines.resume(db.setArchived(id, false))
+    for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+    emitConversations([id])
+  },
+  // A conversation between two people: one per pair, and only the two of them read it (the owner and the
+  // admins don't). No agent lives there; either of them calls one in with @.
+  openPair: ({ personId }, ctx) => {
+    const other = db.person(personId)
+    if (!other || other.id === ctx.person.id) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    const name = pairName(ctx.person.id, other.id)
+    const has = db.conversations().find((c) => c.kind === 'channel' && c.pair && c.name === name)
+    if (has) return has.id
+    const id = randomUUID()
+    db.createConversation({ id, kind: 'channel', name, members: [], createdBy: ctx.person.id, people: [{ id: ctx.person.id, since: 0 }, { id: other.id, since: 0 }], pair: true })
+    emitConversations([id])
+    return id
   },
   setTopic: ({ id, topic }, ctx) => {
     const conv = db.conversation(id)
@@ -2143,23 +2691,43 @@ const api: Handlers = {
     const c = db.conversation(id)
     if (!c) return
     reach(ctx, id)
-    if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
+    // An open channel is the admins' to delete; a closed one, its keeper's (no admin outside it sees it). A
+    // conversation between two people is neither's to delete: it is the other's too.
+    if (c.kind === 'channel' && c.pair) throw new Error(L('Uma conversa entre duas pessoas não é apagada: ela também é da outra pessoa.', "A conversation between two people isn't deleted: it is the other person's too."))
+    if (c.kind === 'channel' && c.people) {
+      if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
+    } else if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
     dropConversation(ctx, c)
   },
 
-  createChannel: ({ name, threads }, ctx) => {
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+  createChannel: ({ name, threads, label, topic, people: who, agentIds }, ctx) => {
+    const typed = label?.trim()
+    // With a name as it was typed, the #slug is made free without asking: nobody picked it.
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked) : askedChannelName(ctx, asked)
     const id = randomUUID()
-    db.createConversation({ id, kind: 'channel', name: clean, members: [], createdBy: ctx.person.id, ...(threads ? { threads } : {}) })
+    const known = new Set(db.people().map((p) => p.id))
+    const people = who ? [...new Set([ctx.person.id, ...who.filter((p) => known.has(p))])].map((p) => ({ id: p, since: 0 })) : undefined
+    const agents = new Set(agentsFor(ctx.person, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
+    db.createConversation({ id, kind: 'channel', name: clean, members: (agentIds ?? []).filter((a) => agents.has(a)), createdBy: ctx.person.id, ...(threads ? { threads } : {}), ...(typed ? { label: typed } : {}), ...(topic?.trim() ? { topic: topic.trim() } : {}), ...(people ? { people } : {}) })
     grantOwnChannel(db, ctx.person, id)
     emitConversations([id])
-    record(ctx, 'channel.created', id, { name: clean })
+    // A closed channel's name is its people's: the team's log says only that one was made.
+    record(ctx, 'channel.created', id, people ? { closed: true } : { name: clean })
     return id
   },
 
   ensureTuca: ({ modelId, fresh }, ctx) => ensureTuca(modelId, fresh, ctx.person.id),
+  // A conversation with the Tuca, named by its person ('' goes back to what was first asked there).
+  setConversationTitle: ({ id, title }, ctx) => {
+    reach(ctx, id)
+    const c = db.conversation(id)
+    if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca' || dmOwner(c, db.ownerId()) !== ctx.person.id) throw new Error(L('Só dá pra dar nome às suas conversas com o Tuca.', 'Only your conversations with Tuca can be named.'))
+    const first = db.firstRequest(id)
+    db.setConversationTitle(id, cleanTaskText(title, 80) || (first ? first.title || shortTitle(first.text) : ''))
+    emitConversations([id])
+  },
   createFromDraft: ({ messageId }, ctx) => {
     reachMessage(ctx, messageId)
     return createDraft(ctx, messageId)
@@ -2436,7 +3004,7 @@ const api: Handlers = {
     const day = new Date().toISOString().slice(0, 10)
     let out = join(dir, `Tucano-backup-${day}.zip`)
     for (let n = 2; existsSync(out); n++) out = join(dir, `Tucano-backup-${day} (${n}).zip`)
-    const summary = writeBackup({ db, dataDir, wikiDir: wiki.dir, wikiIndex: wikiIndex(wiki.dir), out, app: appVersion })
+    const summary = writeBackup({ db, dataDir, wikiDir: wiki.dir, wikiIndex: wikiIndex(wiki.dir), docsDir: docs.root, docsIndex: join(dataDir, 'docs.db'), out, app: appVersion })
     toMain({ type: 'open_local', path: out, how: 'reveal' })
     return { path: out, ...summary }
   },
@@ -2461,14 +3029,49 @@ const api: Handlers = {
     mkdirSync(backups, { recursive: true })
     toMain({ type: 'open_path', path: backups })
   },
-  report: ({ week }) => report(db, Date.now(), week),
+  report: ({ week }, ctx) => report(db, Date.now(), week, readsReply(ctx)),
   usage: () => {
     refreshCodexQuota()
     return usage(db)
   },
+  executions: (q, ctx) => {
+    if (!EXECUTION_DAYS.includes(q.days) && !(Number.isInteger(q.days) && q.days >= 1 && q.days <= EXECUTION_MAX_DAYS)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
+    return executions(db, readsReply(ctx), q)
+  },
+  traces: () => tracesView(),
+  setTraces: async ({ on, endpoint, text, headers }, ctx) => {
+    if (envTraces) throw new UserError(L('O ambiente do servidor já configura os traces: mude as variáveis OTEL_ dele.', "The server's environment already configures traces: change its OTEL_ variables."))
+    mayTraceTo(endpoint, on)
+    const was = storedTraces()
+    const next: StoredTraces = { on, endpoint: endpoint.trim(), text: !!text }
+    // Text already going doesn't follow the traces to a new address, or to new credentials (another account
+    // at the same backend): an admin turns it on again for those.
+    if (was.text && (next.endpoint !== was.endpoint || headers !== undefined)) next.text = false
+    // Whoever turned the text on: it goes only for what they may read.
+    if (next.text) next.textBy = was.text && was.textBy ? was.textBy : ctx.person.id
+    if (headers !== undefined) await secrets.set(TRACES_HEADERS, headers?.trim() || undefined)
+    db.setMeta(TRACES_META, JSON.stringify(next))
+    tracesCache = next
+    if (next.on !== was.on || next.endpoint !== was.endpoint || next.text !== was.text || headers !== undefined)
+      record(ctx, 'traces.changed', undefined, { on: next.on, endpoint: pageOrigin(next.endpoint) ?? '', text: next.text, ...(headers === undefined ? {} : { headers: headers?.trim() ? 'changed' : 'removed' }) })
+    await applyTraces()
+    await warmTraceText()
+    return tracesView()
+  },
+  testTraces: async ({ endpoint, headers }) => {
+    mayTraceTo(endpoint, true)
+    // The saved key goes only to the address it was saved for: another one gets the form's headers, or none.
+    const saved = endpoint.trim() === storedTraces().endpoint ? await savedHeaders() : ''
+    return testTelemetry({ url: tracesUrl(endpoint), protocol: 'http/json', headers: parseHeaders(headers ?? saved) }, tracesAbout)
+  },
+  executionSteps: ({ messageId }, ctx) => {
+    reachMessage(ctx, messageId)
+    const steps = executionSteps(db, messageId)
+    if (!steps) throw new UserError(L('Essa resposta não está disponível.', "That reply isn't available."))
+    return steps
+  },
   unpairTelegram: () => void (telegram && bg(telegram.unpair(), 'unpairTelegram')),
 
-  // Checked with TypeSafe before it's saved; null removes it.
   nodeInfo: async () => nodeInfo(),
   setNode: async ({ apps }) => {
     db.setSettings({ node: { ...(settings().node ?? {}), apps } })
@@ -2490,11 +3093,14 @@ const api: Handlers = {
     return lentNow()
   },
   nodeLog: async ({ limit }) => nodeLog.read(limit ?? 100),
+  // Checked with TypeSafe before it's saved; null removes it. Jev's own row, for the pages that
+  // still ask for it; Settings › Classifiers uses setClassifierKey, which takes the id.
   setJevKey: async ({ key }) => {
     const k = key?.trim()
     if (k) await checkJevKey(k)
-    await secrets.set(JEV_SECRET, k || undefined)
-    if (!k && settings().routerModel === JEV_MODEL) db.setSettings({ routerModel: 'haiku' })
+    await secrets.set(classifierSecret(JEV_CLASSIFIER.id), k || undefined)
+    await secrets.set(JEV_SECRET, undefined) // the old name is retired the first time the key is saved here
+    if (!k) stopRoutingOn(JEV_CLASSIFIER.id)
     emit({ type: 'settings', settings: settings() })
   },
 
@@ -2525,6 +3131,19 @@ const api: Handlers = {
       const chosen = db.getSettings(DEFAULTS).harnesses
       if (chosen && !chosen.includes('endpoint')) db.setSettings({ harnesses: [...chosen, 'endpoint'] })
     }
+    emit({ type: 'settings', settings: settings() })
+  },
+
+  // A classifier's key, checked with its own provider before it's saved; null removes it. Each
+  // classifier keeps its own key, so two accounts of one provider never share one.
+  setClassifierKey: async ({ id, key }) => {
+    const c = classifierList(classifierSettings()).find((x) => x.id === id)
+    if (!c) throw new Error(L('Esse classificador não existe mais.', 'That classifier no longer exists.'))
+    const k = key?.trim()
+    if (k) await checkClassifierKey(c, k)
+    await secrets.set(classifierSecret(c.id), k || undefined)
+    if (c.id === JEV_CLASSIFIER.id) await secrets.set(JEV_SECRET, undefined) // one home for the key
+    if (!k) stopRoutingOn(c.id)
     emit({ type: 'settings', settings: settings() })
   },
 
@@ -2580,10 +3199,13 @@ const api: Handlers = {
     bg(modelDownload.start(model), 'voiceDownload')
   },
   voiceCancelDownload: () => modelDownload.cancel(),
-  voiceRemoveModel: ({ model }) => modelDownload.remove(model),
+  voiceRemoveModel: ({ model }) => {
+    modelDownload.remove(model)
+    if (voicePlaces.own !== voicePlaces.models) rmSync(join(voicePlaces.own, VOICE_MODELS[model].file), { force: true }) // and an older copy of this workspace's
+  },
   cancelTranscribe: ({ id }) => transcriber.cancel(id),
 
-  updateSettings: ({ patch: { jevKey: _computed, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
+  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
@@ -2607,7 +3229,12 @@ const api: Handlers = {
     const why = voiceRefusal(patch.voice)
     if (why) throw new Error(why)
     if (patch.actionRules) patch.actionRules = cleanRules(patch.actionRules)
+    const removedClassifiers = settleClassifiers(patch)
     db.setSettings(patch)
+    for (const c of removedClassifiers) {
+      db.setSecret(classifierSecret(c.id), undefined)
+      if (c.id === JEV_CLASSIFIER.id) db.setSecret(JEV_SECRET, undefined)
+    }
     // The settings' name is the owner's: what the agents call them.
     if (patch.workspaceName && cleanName(patch.workspaceName)) {
       db.renamePerson(db.ownerId(), cleanName(patch.workspaceName))
@@ -2616,17 +3243,41 @@ const api: Handlers = {
     if (!serverMode && patch.theme !== undefined) toMain({ type: 'theme', theme: patch.theme })
     if (patch.paused !== undefined) runner.setPaused(patch.paused)
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
+    if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })
   },
 
   // Validation errors come back to the form; connecting continues in the background.
+  // Alone, every connector is the team's; with people, mail, calendar and documents are each person's (the catalog says which).
   addConnector: async ({ input }, ctx) => {
-    const id = await connectors.add(input, !serverMode) // a server hands the sign-in page over with Authorize instead
+    const id = await connectors.add(input, !serverMode, defaultScope(input, db.teamMode())) // a server hands the sign-in page over with Authorize instead
     record(ctx, 'connector.created', id, { name: input.name })
     return id
   },
+  // Whose a connector's account is: the team's, or each person's. Nothing saved is deleted either way.
+  setConnectorScope: async ({ id, scope }, ctx) => {
+    const c = connectors.get(id)
+    await connectors.setScope(id, scope)
+    if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
+  },
+  // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
+  // `approval`: the card of pedir_conta it was clicked on, which has to be the caller's own, still waiting, for
+  // this connector. Named or not, every request of theirs waiting on that account is settled when it connects
+  // (runner.accountConnected, told by the connector manager); the call here covers one that was connected already.
+  connectMyAccount: async ({ id, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    const url = await connectors.connectAccount(id, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+    return serverMode && url ? { url } : {}
+  },
+  setMyConnectorToken: async ({ id, token, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    await connectors.setToken(id, token, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+  },
+  disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
@@ -2634,6 +3285,7 @@ const api: Handlers = {
     bg(connectors.connect(id), 'reconnectConnector')
   },
   setConnectorToken: ({ id, token }) => connectors.setToken(id, token),
+  setConnectorIcon: ({ id, icon }) => connectors.setIcon(id, icon),
   // The store for a screen without the catalog's file (the iPhone app): its entries as data, in the
   // person's language; a connector added by its entry and the values asked, filled in here.
   connectorCatalog: () => ({ categories: CATEGORIES(), entries: catalogView(), added: connectors.list().map((c) => entryOf(c)?.id).filter((id): id is string => !!id) }),
@@ -2641,7 +3293,7 @@ const api: Handlers = {
     const entry = CATALOG.find((c) => c.id === id)
     if (!entry) throw new Error(L('Esse conector não está mais na loja.', 'That connector is no longer in the store.'))
     const input = catalogInput(entry, Object.fromEntries(Object.entries(values ?? {}).filter((v): v is [string, string] => typeof v[1] === 'string')))
-    const added = await connectors.add(input, !serverMode)
+    const added = await connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team')
     record(ctx, 'connector.created', added, { name: input.name })
     return added
   },
@@ -2655,13 +3307,25 @@ const api: Handlers = {
     const url = await connectors.authorize(id)
     return serverMode && url ? { url } : {}
   },
-  finishConnectorAuth: ({ url }) => connectors.finishOAuthFromUrl(url),
+  // A person finishes their own account's sign-in, and no one another's; the team's is the admins' to finish.
+  finishConnectorAuth: ({ url }, ctx) => connectors.finishOAuthFromUrl(url, { person: ctx.person.id, admin: isAdmin(ctx.person) }),
+  // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
+  linkApps: async ({ id, apps }, ctx) => {
+    const c = connectors.list().find((x) => x.id === id)
+    if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
+    const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
+    // On one that is each person's, the apps linked are the caller's own.
+    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000, ...(c.scope === 'person' ? { person: ctx.person.id } : {}) })
+    const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
+    if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
+    return appLinks(text, wanted)
+  },
   harnessMcps: async () => (await foundMcps()).map(publicMcp),
   importHarnessMcp: async ({ key }, ctx) => {
     const m = (await foundMcps()).find((x) => x.key === key)
     if (!m) throw new Error(L('Esse servidor não está mais na configuração do harness.', "That server is no longer in the harness's configuration."))
     if (m.added) throw new Error(L(`${m.name} já é um conector.`, `${m.name} is already a connector.`))
-    const id = await connectors.add(m.input)
+    const id = await connectors.add(m.input, false, defaultScope(m.input, db.teamMode()))
     record(ctx, 'connector.created', id, { name: m.name })
     return id
   },
@@ -2676,9 +3340,17 @@ const api: Handlers = {
     const a = db.approval(id)
     if (!a) return
     if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('Esse pedido não existe mais.', 'That request no longer exists.'))
-    must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
-    if (!people.canDecide(ctx.person, a)) throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
-    bg(runner.decide(id, decision, reason?.trim() || undefined, always, ctx.person.id), 'decideApproval')
+    // Whoever looks after the agent (with the admins and whoever covers for them); or, for a kind of action the
+    // agent leaves to whoever asked, the person who asked. "Always allow" stays with the first.
+    const keeps = can(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+    if (!people.canDecide(ctx.person, a)) {
+      must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+      throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+    }
+    if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('Cole a chave no card, ou libere uma do Cofre.', 'Paste the key in the card, or give one from the Vault.'))
+    // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
+    if (a.tool === LIGAR_CONTA && decision === 'approved') throw new UserError(L('Ligue a sua conta no card.', 'Connect your account in the card.'))
+    bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
   },
 
   // "About me" ('me', from screens of before people) is the person's own scope; no one writes in another's.
@@ -2722,31 +3394,105 @@ const api: Handlers = {
     bg(computers.stopService(agentId, name), 'stopService')
   },
   // Driving a taken-over browser from the panel (Tucano as a server: no window to open).
-  browserInput: async ({ agentId, input }, ctx) => {
+  browserInput: async ({ agentId, input, whose }, ctx) => {
     if (!serverMode || !chrome) throw new Error(L('Só no Tucano em servidor.', 'Only on Tucano as a server.'))
-    mayBrowser(ctx, agentId)
-    await chrome.run(agentId, 'input', input)
+    const profile = mayBrowser(ctx, agentId, whose, 'input')
+    await chrome.run(browser.lane(agentId, profile), 'input', input)
   },
 
   // The logins the person saves for an agent's browser (browser-logins.ts): the page lists sites and
   // usernames, never a password, and nothing here goes to a log.
-  browserLogins: async ({ agentId }) => {
-    if (!db.agent(agentId)) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
-    return browserLogins.list(agentId)
+  // ---------- the Cofre (src/core/vault.ts) ----------
+  // Values never come back: a key reads as its name, its agents and its last characters. A person's own
+  // keys stay out of the activity log, which the admins read.
+  vaultKeys: (_, ctx) => vault.list(ctx.person),
+  vaultUses: (_, ctx) => {
+    const mine = new Set([...vault.list(ctx.person), ...vault.logins(ctx.person)].map((k) => k.id))
+    const team = new Set([...db.vaultKeys(), ...db.vaultLogins()].filter((k) => k.owner).map((k) => k.id)) // anyone's own: never someone else's to see
+    return db.vaultUses().filter((u) => mine.has(u.keyId) || (isAdmin(ctx.person) && !team.has(u.keyId)))
   },
-  saveBrowserLogin: async ({ agentId, site, username, password }) => {
-    if (!db.agent(agentId)) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
-    await browserLogins.save(agentId, site, username, password)
+  saveVaultKey: async ({ key }, ctx) => {
+    const saved = await vault.save(asker(ctx), key)
+    if (!saved.owner) record(ctx, key.id ? 'vault_key.updated' : 'vault_key.created', saved.id, { name: saved.name })
+    return saved
   },
-  removeBrowserLogin: async ({ agentId, origin }) => {
-    await browserLogins.remove(agentId, origin)
+  removeVaultKey: async ({ id }, ctx) => {
+    const gone = await vault.remove(asker(ctx), id)
+    if (gone && !gone.owner) record(ctx, 'vault_key.removed', id, { name: gone.name })
+  },
+  setVaultKeyAgent: ({ id, agentId, on }, ctx) => {
+    const k = vault.setAgent(asker(ctx), id, agentId, on)
+    if (!k.owner) record(ctx, 'vault_key.updated', id, { name: k.name })
+    return k
+  },
+  // An .env pasted on the page, read there (parseEnv): the lines to save, and the names to put over keys already saved.
+  importVaultKeys: async ({ lines, mine, replace }, ctx) => {
+    const who = asker(ctx)
+    const have = vault.list(ctx.person)
+    let saved = 0
+    for (const l of lines) {
+      const owner = who.team && (mine || !who.admin) ? who.id : undefined
+      const same = have.find((k) => k.name === l.name && k.owner === owner)
+      if (same && !replace.includes(l.name)) continue
+      await vault.save(who, same ? { id: same.id, name: same.name, value: l.value, agents: same.agents, approve: same.approve, ...(same.note ? { note: same.note } : {}) } : { name: l.name, value: l.value, mine: !!mine, agents: [], approve: false })
+      saved++
+    }
+    if (saved && !(who.team && (mine || !who.admin))) record(ctx, 'vault_key.imported', undefined, { count: saved })
+    return { saved }
+  },
+  // The Cofre's site logins: as its keys, the team's (an admin's) and each person's own.
+  vaultLogins: (_, ctx) => vault.logins(ctx.person),
+  saveVaultLogin: async ({ login }, ctx) => {
+    const saved = await vault.saveLogin(asker(ctx), login)
+    if (!saved.owner) record(ctx, login.id ? 'vault_login.updated' : 'vault_login.created', saved.id, { name: saved.origin })
+    return saved
+  },
+  removeVaultLogin: async ({ id }, ctx) => {
+    const gone = await vault.removeLogin(asker(ctx), id)
+    if (gone && !gone.owner) record(ctx, 'vault_login.removed', id, { name: gone.origin })
+  },
+  setVaultLoginAgent: ({ id, agentId, on }, ctx) => {
+    const l = vault.setLoginAgent(asker(ctx), id, agentId, on)
+    if (!l.owner) record(ctx, 'vault_login.updated', id, { name: l.origin })
+    return l
+  },
+  // The card of pedir_chave: anyone in the conversation pastes the key or the login (it goes to their own,
+  // or the team's when an admin says so), or gives one already in the Cofre (the team's: an admin). Then
+  // the agent goes on, as after any approval.
+  answerKeyRequest: async ({ answer }, ctx) => {
+    const a = db.approval(answer.id)
+    if (!a || a.connectorId !== COFRE || a.state !== 'pending' || !people.canSeeApproval(ctx.person, a)) throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+    const done = await vault.answer(asker(ctx), a.agentId, a.args, answer)
+    if (!done.item.owner) record(ctx, `vault_${done.kind}.${done.created ? 'created' : 'updated'}`, done.item.id, { name: 'name' in done.item ? done.item.name : done.item.origin })
+    await runner.decide(a.id, 'approved', undefined, false, ctx.person.id)
   },
 
-  browserAction: ({ agentId, action }, ctx) => {
-    if (action === 'clear') must(ctx.person, { kind: 'admin' })
-    else mayBrowser(ctx, agentId)
+  // The page never names a profile: it says mine or the team's, and the profile is made here from who is asking.
+  browserAction: ({ agentId, action, whose }, ctx) => {
+    const profile = mayBrowser(ctx, agentId, whose, action)
     const agent = db.agent(agentId)
-    if (agent) void browser.action(agent, action).catch((e: unknown) => console.error('[navegador]', e))
+    if (agent) void browser.action(agent, action, { profile }).catch((e: unknown) => console.error('[navegador]', e))
+  },
+  browserSessions: (_, ctx) => browserSessionsFor(ctx.person),
+  // Signing out: one site of one agent's profile, an agent's whole profile, or every profile. Mine unless
+  // `team` says the team's, which is the admins' (alone there is only one, and it is both).
+  browserSignOut: async ({ agentId, site, team }, ctx) => {
+    const shared = db.teamMode() && team === true
+    if (shared || !db.teamMode()) must(ctx.person, { kind: 'admin' })
+    const profile = db.teamMode() && !shared ? ctx.person.id : undefined
+    // Left out, or null: what is optional may come either way (rpc-shapes.ts).
+    if (agentId == null) {
+      if (site != null) throw new Error(L('Diga de qual agente é esse navegador.', 'Say which agent’s browser that is.'))
+      // Every profile of mine (or every one of the team's): the agents that are gone were cleared when they went.
+      return browser.clearAll(db.agents().filter((a) => !a.deleted).map((a) => a.id), { profile })
+    }
+    assertAgentVisible(db, ctx.person, agentId)
+    const agent = db.agent(agentId)
+    if (!agent || agent.deleted) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (site == null) return browser.action(agent, 'clear', { profile })
+    const clean = site.trim().toLowerCase().replace(/^www\./, '')
+    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(clean)) throw new Error(L('Esse site não é um endereço válido.', 'That site isn’t a valid address.'))
+    await browser.forget(agentId, clean, { profile })
   },
 
   // Lending or returning a folder remakes the computer with the new mounts (what it installed stays).
@@ -2755,9 +3501,11 @@ const api: Handlers = {
     if (!agent) return
     const why = checkFolder(path, { dataDir })
     if (why) throw new Error(why)
+    // Kept as where it really is, as addNodeFolder does: the computer checks it is still there when it starts.
+    const real = realpathSync(path)
     const folders = agent.folders ?? []
-    if (folders.some((f) => f.path === path)) return
-    setFolders(agent, [...folders, { name: folderName(path, folders.map((f) => f.name)), path, readOnly: false }])
+    if (folders.some((f) => f.path === real || f.path === path)) return
+    setFolders(agent, [...folders, { name: folderName(real, folders.map((f) => f.name)), path: real, readOnly: false }])
   },
   folderAction: ({ agentId, name, action }) => {
     const agent = db.agent(agentId)
@@ -2905,6 +3653,74 @@ const api: Handlers = {
     bg(curator.ingest(src.id), 'wikiIngest')
     return src
   },
+  // Documentos: each call goes on with the person asking; who may do what is the folder's own access (core/docs.ts).
+  docs: (_p, ctx) => viaDocs(() => docs.tree(ctx.person)),
+  docFolderSave: (p, ctx) => {
+    // Who sees a folder decides who sees everything in it: a change of that goes to the team's log.
+    const before = p.id ? docs.folderAccess(p.id) : undefined
+    const saved = viaDocs(() => docs.saveFolder(ctx.person, p))
+    if (p.id && !saved.privateTo && JSON.stringify(before ?? null) !== JSON.stringify(saved.access ?? null)) record(ctx, 'document.folder_access', saved.id, { name: docs.folderName(saved.id) })
+    return saved
+  },
+  docFolderRemove: ({ id }, ctx) => viaDocs(() => docs.removeFolder(ctx.person, id)),
+  docAdd: ({ folderId, name, data, summary }, ctx) => viaDocsAsync(() => docs.add(ctx.person, { folderId, name, data: Buffer.from(data, 'base64'), ...(summary ? { summary } : {}) })),
+  docSaveArtifact: ({ artifactId, folderId }, ctx) => viaDocsAsync(() => docs.saveFromArtifact(ctx.person, artifactId, folderId)),
+  docMove: ({ id, folderId, name }, ctx) => {
+    // Out of the team's folders into a personal one: from there on only its person reads its history,
+    // so the team's log keeps that it went, and from where.
+    const before = docs.peek(id)
+    const moved = viaDocs(() => docs.move(ctx.person, id, folderId, name))
+    const taken = before ? docs.takenToPersonal(before, moved) : null
+    if (taken) record(ctx, 'document.to_personal', id, taken)
+    return moved
+  },
+  docRename: ({ id, name }, ctx) => viaDocs(() => docs.rename(ctx.person, id, name)),
+  docTrash: ({ id }, ctx) => viaDocs(() => docs.trash(ctx.person, id)),
+  docRestore: ({ id }, ctx) => viaDocs(() => docs.restore(ctx.person, id)),
+  docPurge: ({ id }, ctx) => {
+    // Nothing is left of it to tell what happened: the team's log keeps who deleted what, and from where.
+    const gone = viaDocs(() => docs.purge(ctx.person, id))
+    if (gone) record(ctx, 'document.deleted', id, gone)
+  },
+  docText: ({ id, version }, ctx) => viaDocsAsync(() => docs.text(ctx.person, id, version)),
+  docHistory: ({ id }, ctx) => viaDocs(() => docs.history(ctx.person, id)),
+  docRestoreVersion: ({ id, n }, ctx) => viaDocsAsync(() => docs.restoreVersion(ctx.person, id, n)),
+  // The same road as a file dropped on the wiki (wikiAddFile), from where the file already is: no second upload.
+  docToWiki: async ({ id }, ctx) => {
+    const { name, data } = viaDocs(() => docs.forWiki(ctx.person, id))
+    const text = await extractFile(name, data)
+    const src = wiki.addSource({ title: cleanTitle(name) || name, text, kind: 'file', file: { name, data }, by: ctx.person.id, status: 'reading' })
+    bg(curator.ingest(src.id), 'wikiIngest')
+    docs.sentToWiki(ctx.person, id)
+    return src
+  },
+  docSearch: ({ q, folderId }, ctx) => viaDocs(() => docs.search(ctx.person, q, folderId)),
+  docByArtifact: (_p, ctx) => viaDocs(() => docs.docByArtifact(ctx.person)),
+  docDecide: async ({ id, ok, note, version }, ctx) => {
+    const r = viaDocs(() => docs.decide(ctx.person, id, ok, note, version))
+    // The agent that made it hears what to change, in its conversation; only when this person can reach that conversation. Never fails the decision.
+    if (r.tell) {
+      try {
+        reach(ctx, r.tell.conversationId)
+        bg(runner.send(r.tell.conversationId, r.tell.text, [], r.tell.threadId, ctx.person.id), 'docDecide')
+      } catch (e) {
+        console.warn('[docs] could not tell the agent', e)
+      }
+    }
+    return r.doc
+  },
+  docMakeOfficial: ({ id }, ctx) => viaDocs(() => docs.makeOfficial(ctx.person, id)),
+  docInboxAdd: ({ name, data }, ctx) => viaDocsAsync(() => docs.addInbox(ctx.person, { name, data: Buffer.from(data, 'base64') })),
+  docUnfile: ({ id }, ctx) => viaDocs(() => docs.unfile(ctx.person, id)),
+  docDateDismiss: ({ id }, ctx) => viaDocs(() => docs.dismissDate(ctx.person, id)),
+  docRemind: ({ id }, ctx) =>
+    viaDocsAsync(async () => {
+      const made = docsBrain.remind(ctx.person, id)
+      const routine = db.routine(made.routineId)
+      if (routine) record(ctx, 'routine.created', routine.id, routineDetail(db, routine))
+      return made
+    }),
+  docAsk: ({ q, folderId, docId }, ctx) => viaDocsAsync(() => docsBrain.ask(ctx.person, q, { ...(folderId ? { folderId } : {}), ...(docId ? { docId } : {}) })),
   wikiAddNote: ({ text, title }, ctx) => {
     if (title && /\u0000/.test(title)) throw new Error(L('Esse título tem caracteres que não valem.', 'That title has characters that are not allowed.'))
     const first = cleanTitle(text.trim().split('\n')[0]!.replace(/^#+\s*/, '')).slice(0, 60)
@@ -2951,6 +3767,12 @@ const api: Handlers = {
   setWikiCapture: ({ conversationId, on }, ctx) => {
     manage(ctx, conversationId)
     db.setWikiCapture(conversationId, on)
+    const c = db.conversation(conversationId)
+    if (c) emit({ type: 'conversation', conversation: c })
+  },
+  setProactive: ({ conversationId, on }, ctx) => {
+    manage(ctx, conversationId)
+    db.setProactive(conversationId, on)
     const c = db.conversation(conversationId)
     if (c) emit({ type: 'conversation', conversation: c })
   },
@@ -3046,15 +3868,50 @@ const api: Handlers = {
     emitPeople()
     setTimeout(() => hub.closeDevice(id), 200)
   },
+  // Harnesses over MCP (src/core/mcp.ts): each person's own keys.
+  harnessKeys: (_, ctx) => db.harnessKeys(ctx.person.id),
+  createHarnessKey: ({ name, level }, ctx) => newHarnessKey(ctx, name, level),
+  removeHarnessKey: ({ id }, ctx) => {
+    if (!db.removeHarnessKey(ctx.person.id, id)) throw new Error(L('Essa chave já foi tirada.', 'That key was already removed.'))
+    record(ctx, 'harness.removed', id)
+  },
+  mcpInfo: () => mcpInfo(),
+  connectHarness: async ({ harness, replace }, ctx) => {
+    if (serverMode) throw new Error(L('Isso é só no app do computador. Aqui, cole a configuração no seu harness.', 'This is only in the desktop app. Here, paste the configuration into your harness.'))
+    const url = mcpInfo().url
+    if (!url) throw new Error(mcpInfo().error ?? L('O MCP do Tucano não está no ar.', "Tucano's MCP isn't up."))
+    const name = `${CONNECTABLE_LABEL[harness]} ${L('neste computador', 'on this computer')}`
+    const made = newHarnessKey(ctx, name, 'configure')
+    const env = { ...process.env, ...(await loginEnv()) }
+    const claudeBin = harness === 'claude' ? settings().engines.claude?.path : undefined
+    const out = await writeHarnessConfig(harness, { url, key: made.key, name: mcpEntryName(defaultWorkspace ? undefined : process.env['TUCANO_WORKSPACE_LABEL']), ...(replace ? { replace } : {}), env, ...(claudeBin ? { claudeBin } : {}) }).catch(
+      (e: unknown) => ({ done: false, where: harness, name: 'tucano', error: e instanceof Error ? e.message : String(e) })
+    )
+    if (!out.done) db.removeHarnessKey(ctx.person.id, made.harness.id)
+    // Connected again: the key the harness had before stops (it's no longer in its config).
+    else for (const k of db.harnessKeys(ctx.person.id)) if (k.name === name && k.id !== made.harness.id) db.removeHarnessKey(ctx.person.id, k.id)
+    return out
+  },
+  harnessNoticeSeen: (_, ctx) => {
+    people.harnessNoticeSeen(ctx.person)
+    emit({ type: 'inbox' })
+  },
   // Access ends now: keys, open connections, the server's remembered sign-ins. Their agents and
   // routines go to the owner; their DMs and memories wait 30 days for a re-invite (the daily sweep).
   removePerson: ({ id }, ctx) => {
-    const { agents, routines: given } = people.remove(ctx.person, id)
+    const gone = db.formerPeople().find((p) => p.id === id)?.name ?? db.person(id)?.name ?? ''
+    const { agents, routines: given, channels } = people.remove(ctx.person, id)
+    // The accounts they connected went with their access (Db.removePerson); what was open of them closes now.
+    bg(connectors.forgetPerson(id), 'forgetPerson')
+    bg(browser.forgetPerson(id), 'forgetPerson') // and their own profile of every agent's browser, with what they signed in to
     hub.closeFor(id)
     viewing.delete(id)
     toMain({ type: 'person-removed', id })
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    // A closed channel they looked after is its oldest person's now: said there, and told to them.
+    for (const c of channels) keepChannel(c.id, c.to, L(`${gone || 'Quem cuidava deste grupo'} saiu da empresa. Agora quem cuida dele é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${gone || 'Whoever looked after this group'} left the company. ${personNamed(c.to)}, who has been here the longest, looks after it now.`))
+    emitConversations()
     emitPeople()
     emit({ type: 'inbox' })
   },
@@ -3079,10 +3936,14 @@ const api: Handlers = {
   // the answer, so the app hears that it worked.
   leave: (_, ctx) => {
     const id = ctx.person.id
-    const { agents, routines: given, purged: gone } = people.leave(ctx.person)
+    const { agents, routines: given, channels, purged: gone } = people.leave(ctx.person)
+    bg(connectors.forgetPerson(id), 'forgetPerson') // the accounts they connected, with their credentials
+    bg(browser.forgetPerson(id), 'forgetPerson') // their own profile of every agent's browser
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    for (const c of channels) keepChannel(c.id, c.to, L(`${ctx.person.name} saiu da empresa. Agora quem cuida deste grupo é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${ctx.person.name} left the company. ${personNamed(c.to)}, who has been here the longest, looks after this group now.`))
+    emitConversations()
     setTimeout(() => {
       hub.closeFor(id)
       viewing.delete(id)
@@ -3094,10 +3955,14 @@ const api: Handlers = {
   activity: ({ personId, kind, before }) => db.activity({ personId, kind, before }),
   inbox: (_, ctx) => people.inbox(ctx.person),
   answerQuestion: ({ id, text }, ctx) => runner.answer(id, text, ctx.person),
+  removeTucaLeave: ({ id }, ctx) => {
+    if (db.removeTucaLeave(id, ctx.person.id)) emit({ type: 'leaves' })
+  },
   confirmQuestion: ({ id, ok }, ctx) => runner.confirm(id, ok, ctx.person),
   // A question's decisions, answered on the card one at a time and then sent: by whoever may answer it (Runner.decidable).
   answerDecision: ({ messageId, index, answer }, ctx) => runner.answerDecision(messageId, index, answer, ctx.person),
   submitDecisions: ({ messageId }, ctx) => runner.submitDecisions(messageId, ctx.person),
+  cancelQuestion: ({ messageId }, ctx) => runner.cancelQuestion(messageId, ctx.person),
   runRoutine: ({ id }, ctx) => {
     const r = db.routine(id)
     if (!r) throw new Error(L('Essa rotina não existe mais.', 'That routine no longer exists.'))
@@ -3119,8 +3984,10 @@ const api: Handlers = {
     // On a server, for a page or a phone that can show it: the sign-in in a terminal of the server's.
     const shown = screen && engines[engine].installed ? loginTerminal.start(engine) : undefined
     if (shown) return { opened: true, command: ENGINES[engine].login, screen: shown }
-    // The sign-in happens in a terminal: check again until it lands, wherever the person is.
-    watchEngine(engine, (s) => s.loggedIn)
+    // The sign-in happens in a terminal: check again until it lands, wherever the person is. A harness
+    // that already lists models is getting one more provider: it lands as a model that wasn't there.
+    const had = new Set(engines[engine].loggedIn ? (listed[engine] ?? []) : [])
+    watchEngine(engine, (s) => s.loggedIn && (!had.size || (listed[engine] ?? []).some((m) => !had.has(m))))
     return openLogin(engine, engine === 'codex' ? { HOME: codexHome, CODEX_HOME: join(codexHome, '.codex'), ...asdfEnv(engines.codex.path) } : engine === 'cline' ? clineLoginEnv(clineLogin) : {})
   },
 
@@ -3230,6 +4097,105 @@ function bg(p: Promise<unknown>, what: string): void {
 // The last line of defense, for one that slipped through: logged, the core goes on.
 process.on('unhandledRejection', (e) => console.error('[core] unhandled rejection', e))
 
+// ---------- MCP for the person's harnesses (src/core/mcp.ts) ----------
+
+// A new key of this person's, shown once: the hash is all that's kept.
+function newHarnessKey(ctx: Ctx, name: string, level: HarnessLevel): { key: string; harness: HarnessKey } {
+  const clean = cleanName(name)
+  if (!clean) throw new Error(L('Dê um nome à chave (o harness e onde ele roda, por exemplo).', 'Name the key (the harness and where it runs, say).'))
+  if (clean.length > MAX_HARNESS_NAME) throw new Error(L(`Use um nome de até ${MAX_HARNESS_NAME} letras.`, `Use a name of up to ${MAX_HARNESS_NAME} characters.`))
+  if (db.harnessKeys(ctx.person.id).length >= MAX_HARNESS_KEYS) throw new Error(L(`Você já tem ${MAX_HARNESS_KEYS} chaves. Tire alguma que não usa mais.`, `You already have ${MAX_HARNESS_KEYS} keys. Remove one you no longer use.`))
+  const key = `tk_${randomBytes(32).toString('base64url')}`
+  const hash = hashSecret(key)
+  db.addHarnessKey(hash, ctx.person.id, clean, level)
+  record(ctx, 'harness.created', hash, { name: clean, level })
+  return { key, harness: db.harnessKeys(ctx.person.id).find((k) => k.id === hash)! }
+}
+
+let mcpListening: { ok: boolean; error?: string } = { ok: serverMode }
+function mcpInfo(): McpInfo {
+  if (serverMode) return { local: false, ...(publicUrl ? { url: `${publicUrl}/mcp` } : {}) }
+  return mcpListening.ok ? { local: true, url: `http://127.0.0.1:${runtimePorts.mcp}/mcp` } : { local: true, ...(mcpListening.error ? { error: mcpListening.error } : {}) }
+}
+
+// A harness call as its person: re-read now (removed since: no one), the contract's shape, the policy, the handler.
+const asCtx = (who: McpCaller): Ctx => {
+  const person = db.person(who.person.id)
+  if (!person) throw new Error(L('Seu acesso a este Tucano terminou.', 'Your access to this Tucano has ended.'))
+  return { person, via: who.key.name }
+}
+
+const mcpDoor = new McpDoor({
+  authenticate: (token) => {
+    if (!HARNESS_KEY.test(token)) return undefined
+    const found = db.harnessByKey(hashSecret(token))
+    return found ? { person: found.person, key: found.key } : undefined
+  },
+  call: async (who, method, params) => {
+    const ctx = asCtx(who)
+    const wrong = paramsError(method, params) ?? limitError(method, params)
+    if (wrong) throw new Error(wrong)
+    admit(ctx.person, method)
+    const fn = api[method] as unknown as (p: unknown, c: Ctx) => unknown
+    return (await fn(params ?? {}, ctx)) as never
+  },
+  send: async (who, conversationId, text, threadId, id) => {
+    const ctx = asCtx(who)
+    reach(ctx, conversationId)
+    record(ctx, 'mcp.sent', conversationId)
+    await runner.send(conversationId, text, [], threadId, ctx.person.id, { id, via: who.key.name })
+  },
+  message: (id) => db.message(id),
+  messagesAfter: (conversationId, at) => db.messagesAfter(conversationId, at),
+  runs: (who, f) => {
+    const ctx = asCtx(who)
+    const out: RunLine[] = []
+    for (const m of db.recentReplies({ ...f, limit: f.limit * 3 })) {
+      if (out.length >= f.limit) break
+      if (!people.canSeeConversation(ctx.person, db.conversation(m.conversationId)) || !people.visibleAt(ctx.person, m) || m.author.kind !== 'agent') continue
+      const conv = db.conversation(m.conversationId)
+      const r = m.run!.receipt
+      out.push({
+        message: m.id,
+        agent: db.agent(m.author.id)?.name ?? m.author.id,
+        conversation: conv?.kind === 'channel' ? `#${conv.name}` : `DM ${db.agent(conv?.name ?? '')?.name ?? ''}`.trim(),
+        at: m.at,
+        status: m.run!.status,
+        ...(m.run!.endedAt ? { seconds: Math.round((m.run!.endedAt - m.at) / 1000) } : {}),
+        ...(r ? { tokens: r.inputTokens + r.outputTokens } : {}),
+        ...(r?.apiCostUsd !== undefined ? { costUsd: Math.round(r.apiCostUsd * 10_000) / 10_000 } : {}),
+        ...(m.run!.error ? { error: m.run!.error } : {})
+      })
+    }
+    return out
+  },
+  addPendingMemory: (who, agentId, text) => {
+    const ctx = asCtx(who)
+    if (!db.agent(agentId)) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    must(ctx.person, { kind: 'memory', scope: agentId })
+    memory.suggest(agentId, text)
+    record(ctx, 'memory.proposed', agentId)
+  },
+  newAgent: () => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit }),
+  models: () => availableModels(settings(), allListed()),
+  freeHandle,
+  creation: (keyId, idem) => db.mcpCreation(keyId, idem),
+  saveCreation: (keyId, idem, result) => db.saveMcpCreation(keyId, idem, result),
+  guideIndex: () => guideIndex(),
+  readGuide: (topic) => readGuide(topic),
+  version: appVersion
+})
+
+// The desktop answers MCP on 127.0.0.1 (a server takes /mcp on its own address: src/server).
+if (!serverMode) {
+  const mcpServer = startMcpHttp(mcpDoor, runtimePorts.mcp, (err) => {
+    mcpListening = { ok: false, error: L(`A porta ${runtimePorts.mcp} já está em uso por outro programa: o MCP do Tucano não está no ar.`, `Port ${runtimePorts.mcp} is taken by another program: Tucano's MCP isn't up.`) }
+    console.warn('[mcp]', err.message)
+  })
+  mcpServer.on('listening', () => (mcpListening = { ok: true }))
+  process.on('exit', () => mcpServer.close())
+}
+
 function handle(port: MessagePortMain, req: Request): void {
   const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'>): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
   const fn = api[req.method as Method] as ((p: unknown, ctx: Ctx) => unknown) | undefined
@@ -3277,4 +4243,9 @@ process.on('exit', () => {
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers
 // above and leaves the agents' Chromes running with nothing to drive them.
-process.on('SIGTERM', () => process.exit(0))
+// On a server, what's queued gets a moment to leave first (its shutdown caps the wait). A desktop exits
+// at once: the app doesn't wait for this process, and the cleanup above has to run. It flushed on before-quit.
+process.on('SIGTERM', () => {
+  if (!serverMode || !tracing()) process.exit(0)
+  void stopTelemetry().finally(() => process.exit(0))
+})

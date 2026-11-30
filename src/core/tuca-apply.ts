@@ -5,13 +5,12 @@
 // connector's reach, the month's limit) still waits on a card for the person to confirm.
 // This holds the rules for both halves and for taking a change back safely; index.ts applies them.
 import { L } from '../shared/lang'
-import { UNDO_HOURS, proposalsOf, type Agent, type AgentChanges, type AgentDraft, type Proposal, type Routine, type Run, type Settings } from '../shared/types'
+import { isAccessChange, UNDO_HOURS, proposalsOf, type Agent, type AgentChanges, type AgentDraft, type Proposal, type Routine, type Run, type Settings } from '../shared/types'
 
 export const UNDO_MS = UNDO_HOURS * 3_600_000
 
-// An agent's fields that grant access or spend money: they always wait for a click.
-const ACCESS: readonly string[] = ['grants', 'limit']
-const isAccess = (k: string): boolean => ACCESS.includes(k)
+// An agent's fields that grant access or spend money: they always wait for a click (ACCESS_CHANGES).
+const isAccess = isAccessChange
 
 // Whether the Tuca's changes apply by themselves: on unless turned off, and never in the
 // introduction, where his card fills the first agent's form instead of making one.
@@ -58,16 +57,16 @@ export const routineStamp = (r: Routine): string => stable({ name: r.name, agent
 
 // The fields an applied change set that the agent no longer has: someone changed them since.
 export function changedSince(agent: Agent, changes: AgentChanges): (keyof AgentChanges)[] {
-  const norm = (k: string, v: unknown): unknown => (k === 'web' ? v !== false : v)
+  const norm = (k: string, v: unknown): unknown => (k === 'web' ? v !== false : k === 'computer' || k === 'browser' ? !!v : k === 'computerKind' ? (v === 'mac' ? 'mac' : 'linux') : k === 'folders' ? (v ?? []) : k === 'fallbackModelId' ? (v || '') : v)
   return (Object.keys(changes) as (keyof AgentChanges)[]).filter((k) => stable(norm(k, agent[k])) !== stable(norm(k, changes[k])))
 }
 
-const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit') })
+const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
 const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs.at(-1)}`)
 
 // Why it can't be taken back, said so instead of undoing blindly, with what to do instead.
 export const undoErrors = {
-  expired: (): string => L(`Passou o prazo pra desfazer (${UNDO_HOURS} horas). Dá pra mudar à mão.`, `The time to undo has passed (${UNDO_HOURS} hours). You can still change it by hand.`),
+  expired: (): string => L(`Passou o prazo pra desfazer (${UNDO_HOURS} horas). Dá pra mudar à mão.`, `The ${UNDO_HOURS}-hour undo period has expired. You can still change it manually.`),
   nothing: (): string => L('Não tem nada pra desfazer aqui.', "There's nothing to undo here."),
   changed: (name: string, fields: string[]): string =>
     L(
@@ -75,7 +74,7 @@ export const undoErrors = {
       `${name}'s ${list(fields.map((f) => (FIELDS()[f] ?? f).replace(/^the /, '')))} changed since. Undoing now would throw that away: change it on their page.`
     ),
   edited: (name: string): string => L(`${name} foi ajustado depois de criado. Desfazer agora apagaria esses ajustes: se não quiser mais, arquive na página dele.`, `${name} was adjusted after it was made. Undoing now would throw that away: if you don't want it any more, archive it on its page.`),
-  archived: (name: string): string => L(`${name} foi arquivado depois disso: reative na lista de agentes, se quiser.`, `${name} was archived since: bring it back from the agents list if you want.`),
+  archived: (name: string): string => L(`${name} foi arquivado depois disso: reative na lista de agentes, se quiser.`, `${name} has since been archived. Reactivate it from the agents list if needed.`),
   worked: (name: string): string => L(`${name} já começou a trabalhar. Desfazer apagaria o que foi feito: se não quiser mais, arquive na página dele.`, `${name} has already started working. Undoing would delete what was done: if you don't want it any more, archive it on its page.`),
   boss: (name: string): string => L(`Já tem agentes respondendo a ${name} no organograma. Mude isso antes, ou arquive ${name} na página dele.`, `Agents already answer to ${name} in the org chart. Change that first, or archive ${name} on its page.`),
   routine: (name: string, routine: string): string => L(`${name} já tem a rotina “${routine}”, criada depois. Apague ela em Rotinas antes.`, `${name} already has the routine “${routine}”, made since. Delete it in Routines first.`),
