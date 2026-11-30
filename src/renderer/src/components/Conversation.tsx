@@ -106,6 +106,7 @@ import { runStep } from '../board'
 import { ResultCard } from './ResultCard'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
+import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
@@ -775,7 +776,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               <AgentAvatar agent={agent} size={34} busy={message.run?.status === 'working'} />
             </AgentCardButton>
           ) : (
-            <MeAvatar initials={ghost ? 'A' : other ? initials(other) : me.initials} size={34} />
+            <PersonAvatar id={message.author.kind === 'person' ? message.author.id : undefined} initials={ghost ? 'A' : other ? initials(other) : me.initials} size={34} />
           ))}
       </div>
       <div className="msg__body">
@@ -1238,7 +1239,7 @@ function Faces({ authors, busy }: { authors: Author[]; busy: Set<string> }): Rea
           return agent ? <AgentAvatar key={a.id} agent={agent} size={18} busy={busy.has(a.id)} /> : null
         }
         const other = a.kind === 'person' ? nameOf(a.id) : undefined
-        return <MeAvatar key={a.kind === 'person' ? a.id : 'me'} initials={other ? initials(other) : me.initials} size={18} />
+        return <PersonAvatar key={a.kind === 'person' ? a.id : 'me'} id={a.kind === 'person' ? a.id : (you ?? undefined)} initials={other ? initials(other) : me.initials} size={18} />
       })}
     </span>
   )
@@ -3225,7 +3226,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
                 pick(o)
               }}
             >
-              {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} size={20} />}
+              {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} picture={o.person!.picture} size={20} />}
               <strong>{o.agent?.name ?? o.person!.name}</strong>
               <span className="muted">@{o.handle}</span>
               <span className="mention-menu__role">{o.agent ? o.agent.role : o.person!.about || L('pessoa', 'person')}</span>

@@ -14,6 +14,7 @@ import { OrgAsk } from './OrgAsk'
 import { Sheet } from './Pages'
 import { Select } from './Select'
 import { ago, AgentAvatar, Icon, MeAvatar, ownColor } from './ui'
+import { MyAvatar } from './PersonPicture'
 
 const UNDO_MS = 9000 // how long a change to who answers to whom can be taken back from the board
 const SLOP = 4 // px a pointer moves before a press becomes a drag
@@ -462,7 +463,7 @@ export function OrgPage(): ReactNode {
                 onPointerEnter={enter(ME)}
                 onPointerLeave={leave(ME)}
               >
-                <MeAvatar initials={me.initials} size={40} />
+                <MyAvatar initials={me.initials} size={40} />
                 <span className="org-card__who">
                   <strong>{me.name || L('Você', 'You')}</strong>
                   <span>{L('pede, decide e aprova', 'asks, decides and approves')}</span>

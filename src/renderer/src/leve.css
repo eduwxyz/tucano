@@ -4282,3 +4282,17 @@ button.lv-grow-row:hover {
 .lv-more:hover {
   background: var(--lv-fill);
 }
+
+/* Ajustes › Você: my picture, with the buttons that pick and remove it. */
+.lv-set__photo {
+  gap: 12px;
+}
+.lv-set__photo .lv-link {
+  margin-left: 4px;
+}
+
+.lv-set__mark {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
