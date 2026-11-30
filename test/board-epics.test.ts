@@ -124,11 +124,9 @@ describe("an epic's task", () => {
     const doing = await run(t, (x) => x.state === 'doing')
     expect(doing.workMessageId).toBeTruthy()
     expect(doing.startedAt).toBeGreaterThan(0)
-    await new Promise((r) => setTimeout(r, 400)) // the agent's reply ends
-    expect((await taskOf(t.id))!.state).toBe('doing')
-    expect(await err(ana.call('startTask', { id: t.id }))).not.toBe('ok') // not twice
-    // The person counts it as delivered: with nobody to say ok, it is accepted.
-    await ana.call('deliverTask', { taskId: t.id })
+    expect(await err(ana.call('startTask', { id: t.id }))).toMatch(/já começou|already started/) // not twice
+    // The person counts it as delivered, which waits for the agent's reply to end: with nobody to say ok, it is accepted.
+    await until(async () => (await err(ana.call('deliverTask', { taskId: t.id }))) === 'ok')
     expect(await taskOf(t.id)).toMatchObject({ state: 'done' })
     expect((await taskOf(t.id))!.acceptedAt).toBeGreaterThan(0)
   })

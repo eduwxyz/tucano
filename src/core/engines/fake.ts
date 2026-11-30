@@ -255,7 +255,8 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /revisar_entrega/.test(last)) {
         // The board's automatic request to review a delivery. "(ajustar: falta o estado vazio)" in the task's
         // notes sends it back with that note, every round; without it the delivery passes.
-        const back = /\((?:ajustar|adjust): ([^)\n]+)\)/i.exec(last)
+        // The request has several paragraphs (the briefing, the task, the delivery): read from where it starts.
+        const back = /\((?:ajustar|adjust): ([^)\n]+)\)/i.exec(turn.prompt.slice(turn.prompt.lastIndexOf(last)))
         reply = textOf(await callTool(turn.mcpUrl, 'revisar_entrega', back ? { veredito: 'ajustar', nota: back[1]! } : { veredito: 'passou', nota: L('Cumpre o que a tarefa e o épico pedem.', 'It meets what the task and the epic ask for.') }))
       } else if (turn.mcpUrl && /^(?:entregue|deliver): ([^\n]+)/im.test(turn.prompt)) {
         // "entregue: a tela nova está pronta" in an epic task's notes: the agent working on it hands it in with
