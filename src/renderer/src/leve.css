@@ -3257,6 +3257,24 @@ button.lv-grow-row:hover {
   font-size: 13.5px;
   color: var(--lv-ink-3);
 }
+.lv-brain__pick {
+  width: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-brain__acts {
+  display: flex;
+  gap: 8px;
+}
+.lv-brain__error {
+  color: var(--lv-bad);
+}
 
 .lv-set__text .lv-small {
   font-size: 13px;

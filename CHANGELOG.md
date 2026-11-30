@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+> - **Novo:** no Leve, a ficha de cada colega mostra em **Inteligência** o programa e o modelo que ele usa, e quem cuida do Tucano troca ali, em **Trocar**: os programas prontos no computador e a lista de modelos de cada um, com um toque pra escolher. Antes só dava pra trocar no Completo.
+
+### Added
+
+- **Leve: a team member's harness and model, on its card.** An Intelligence row shows the model and the harness it runs on; an admin's **Change** shows the harnesses ready on this computer as chips and that harness's models as a list (name and its one line, a check on the current one, a search past eight, **Other model…** for an exact name), and a tap saves it through `setAgentModels`, the same call and admin rule as Completo's agent models panel. Copy that said Leve has no models (the introduction, the appearance row, the "Show everything?" sheet, the guide, Tuca's Leve instructions) now says no channels or tools.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

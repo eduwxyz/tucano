@@ -2,15 +2,18 @@
 // it (what they noted), when they work (their routines), what they know (their skills) and what they
 // use. Beside it, the two lists the Tucano guarantees: what they always ask you first and what they
 // do alone (whole kinds of action, from how much they do on their own plus each "sempre permitir"),
-// and how the month went. Nothing about models or tools.
+// and how the month went, and which harness and model it runs on (an admin changes them there). No tool lists.
 // With a team (more than one person), the card also says where the colleague is (their area), who looks
 // after them, and whose ok each kind of action waits for (team/KeeperCards.tsx), in place of the two lists.
 // With more people here the colleague's browser is one per person and one for the company: its row says so.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
-import { amAdmin, browserProfiles, navigate, openDm, patchAgent, teamMode, useStore, type View } from '../../store'
+import { ENGINES, modelInfo } from '../../../../shared/types'
+import { amAdmin, browserProfiles, navigate, openDm, patchAgent, setAgentModels, teamMode, useStore, type View } from '../../store'
 import { AutonomyPick } from '../AutonomyPick'
+import { ModelPicker } from '../Harness'
+import { message as errorText } from '../Invite'
 import { toolWords } from '../Conversation'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, Icon } from '../ui'
@@ -243,11 +246,61 @@ export function Colleague({ id }: { id: string }): ReactNode {
               {L('Ver tudo o que fez', 'See everything it did')}
             </button>
           </section>
-          <p className="lv-colleague__foot">{L('Inteligência: automática. O Tucano escolhe quanto pensar em cada tarefa.', 'Intelligence: automatic. Tucano picks how much to think for each task.')}</p>
+          <BrainRow agentId={agent.id} modelId={agent.modelId} name={she} admin={admin} />
         </aside>
       </div>
     </div>
     </div>
+  )
+}
+
+// Which harness and model this colleague runs on, and for an admin the same picker Completo has. The change
+// is the same call as Completo's agent models panel: it applies to the next replies.
+function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId: string; name: string; admin: boolean }): ReactNode {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(modelId)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const m = modelInfo(modelId)
+  const now = m ? `${ENGINES[m.engine].label} · ${m.label}` : L('Escolha um modelo', 'Pick a model')
+  const save = async (): Promise<void> => {
+    if (busy || !modelInfo(value)?.id) return
+    setBusy(true)
+    setError('')
+    try {
+      await setAgentModels([agentId], value)
+      setOpen(false)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="lv-rule lv-brain">
+      <h2>{L('Inteligência', 'Intelligence')}</h2>
+      <p>{now}</p>
+      {admin && !open && (
+        <button className="lv-btn lv-btn--small lv-btn--white" onClick={() => { setValue(modelId); setOpen(true) }}>
+          {L('Trocar', 'Change')}
+        </button>
+      )}
+      {admin && open && (
+        <div className="lv-brain__pick">
+          <ModelPicker value={value} onChange={setValue} />
+          <p className="lv-muted lv-small">{L(`Vale pras próximas respostas de ${name}. Trocar de programa usa o login padrão dele.`, `Applies to ${name}’s next replies. Switching programs uses its default login.`)}</p>
+          {error && <p className="lv-brain__error lv-small">{error}</p>}
+          <div className="lv-brain__acts">
+            <button className="lv-btn lv-btn--go lv-btn--small" disabled={busy || !modelInfo(value)?.id || value === modelId} onClick={() => void save()}>
+              {L('Usar este', 'Use this one')}
+            </button>
+            <button className="lv-btn lv-btn--small" onClick={() => setOpen(false)}>
+              {L('Agora não', 'Not now')}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
