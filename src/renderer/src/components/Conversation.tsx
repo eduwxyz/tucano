@@ -2984,6 +2984,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const readers = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.people?.map((p) => p.id).join(' '))
   const team = useStore(teamMode)
   const people = useStore((s) => s.people)
+  const calledOnly = useStore(mentionsOnly) && !isDm
+  const pair = useStore((s) => !!s.conversations.find((c) => c.id === conversationId)?.pair)
   const you = useStore((s) => s.you)
   // Replies at work and questions asked here: in this thread, or outside threads. Ids, not the
   // messages, so a reply's steps don't redraw the field.
@@ -3294,7 +3296,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           <AttachButton add={(files) => void addFiles(files)} />
           {tools}
           <span className={`composer__hint ${note ? 'composer__hint--warn' : ''}`}>
-            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
+            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : calledOnly ? (pair ? L('Um agente só responde se você marcar com @', 'An agent replies only when you @ it') : L('Um agente só responde se você marcar com @ · a resposta vem numa thread', 'An agent replies only when you @ it · the reply comes in a thread')) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
           </span>
           {working.length > 0 ? (
             <button className="btn btn--sm" onClick={() => working.forEach((id) => stopRun(id))}>
