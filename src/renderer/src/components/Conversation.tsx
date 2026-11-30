@@ -109,6 +109,7 @@ import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
+import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
 import { COFRE } from '../../../shared/vault'
 import { PanelResize } from './SidebarResize'
@@ -617,7 +618,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // wrote anyway waits behind a link, and the agent speaks when the work comes back.
   const [showSaid, setShowSaid] = useState(false)
   const [showAsk, setShowAsk] = useState(false)
-  const quiet = message.author.kind === 'agent' && !!message.run?.delegations?.length && message.run.status === 'done' && questionsOf(message.run).length === 0
+  // (One that carried on in its DM with whoever asked speaks: no answer of its comes back here to say it instead.)
+  const quiet = message.author.kind === 'agent' && !!message.run?.delegations?.some((d) => !d.private) && message.run.status === 'done' && questionsOf(message.run).length === 0
   // Each request once: a reply saved before follow-ups stopped being listed again may hold one twice.
   const handedTo = (message.run?.delegations ?? []).filter((d, i, all) => all.findIndex((x) => x.id === d.id) === i)
   const copyable = canCopyMarkdown(message)
@@ -651,8 +653,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 
   if (leve) {
     // What came back from handed work: the Tuca brings it in his own words; the card above says who did what.
+    // (The word that a private hand-off ended is the colleague's own fixed line, and all the group gets of it: it shows.)
     const back = message.run?.delegation
-    if (message.author.kind === 'agent' && back && back.to === message.author.id && message.conversationId !== back.conversationId) return null
+    if (message.author.kind === 'agent' && back && !back.private && back.to === message.author.id && message.conversationId !== back.conversationId) return null
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
@@ -723,7 +726,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             </div>
           )}
           {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
-          {agent && run?.browser && <BrowserCard agentId={agent.id} big={liveBrowser} />}
+          {agent && run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
           {run?.status === 'stopped' && <p className="lvm__note">{L('Você parou aqui.', 'You stopped it here.')}</p>}
           {run?.status === 'interrupted' && <p className="lvm__note">{L('Parou no meio: o app fechou.', 'It stopped halfway: the app closed.')}</p>}
           {run?.error && <p className="lvm__note lvm__note--bad">{run.error}</p>}
@@ -750,7 +753,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // What came back from handed work, where it was asked: a line, not a voice. Whoever did it speaks in
   // its own channel; here only whoever I asked does.
   const from = message.run?.delegation
-  if (message.author.kind === 'agent' && from && from.to === message.author.id && message.conversationId !== from.conversationId) return <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
+  // (The word that a private hand-off ended is the agent's own fixed line: it reads as a message, with the line under it.)
+  if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
@@ -861,7 +865,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
-        {agent && message.run?.browser && <BrowserCard agentId={agent.id} big={liveBrowser} />}
+        {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
         {message.run?.status === 'stopped' && <div className="note">{L('Interrompido por você.', 'Stopped by you.')}</div>}
         {message.run?.status === 'interrupted' && <div className="note">{L('Interrompido: o app fechou no meio da resposta.', 'Interrupted: the app closed in the middle of the reply.')}</div>}
         {message.run?.error && <div className="note note--error">{message.run.error}</div>}
@@ -917,7 +921,7 @@ function AskedFromHere({ message }: { message: Message }): ReactNode {
   return (
     <div className="asked-here">
       {asked.map((d) => (
-        <DelegationChip key={d.id} at={{ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}) }} from={d.from} asked />
+        <DelegationChip key={d.id} at={{ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}), ...(d.private ? { private: true as const, person: d.requestedBy } : {}) }} from={d.from} asked />
       ))}
     </div>
   )
@@ -1160,7 +1164,7 @@ function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const team = useStore(teamMode)
   // The same words as the card it opens: a call that failed never reads as a green "approved".
   const status = approvalStatus(approval, false)
-  const what = approval.connectorId === COFRE ? (typeof approval.args['nome'] === 'string' ? L(`a chave ${approval.args['nome']}`, `the ${approval.args['nome']} key`) : L(`o login de ${String(approval.args['site'] ?? '')}`, `the login for ${String(approval.args['site'] ?? '')}`)) : approval.tool === ACCESS_REQUEST ? L(`acesso ao ${approval.connectorName}`, `access to ${approval.connectorName}`) : approval.connectorId === COMPUTADOR ? L('comando no computador', 'command on the computer') : toolWords(approval.tool)
+  const what = approval.connectorId === COFRE ? (typeof approval.args['nome'] === 'string' ? L(`a chave ${approval.args['nome']}`, `the ${approval.args['nome']} key`) : L(`o login de ${String(approval.args['site'] ?? '')}`, `the login for ${String(approval.args['site'] ?? '')}`)) : approval.tool === ACCESS_REQUEST ? L(`acesso ao ${approval.connectorName}`, `access to ${approval.connectorName}`) : isConnectRequest(approval) ? L(`a conta do ${approval.connectorName}`, `the ${approval.connectorName} account`) : approval.connectorId === COMPUTADOR ? L('comando no computador', 'command on the computer') : toolWords(approval.tool)
   return (
     <div className={`approval-line approval-line--${status.tone === 'error' ? 'refused' : status.tone === 'muted' ? 'expired' : approval.state} ${open ? 'is-open' : ''}`}>
       <button className="approval-line__head" aria-expanded={open} title={`${approval.connectorName} · ${approval.tool}`} onClick={() => setOpen(!open)}>
@@ -1584,7 +1588,7 @@ function RequestNote({ at, from }: { at: DelegationRef; from?: string }): ReactN
           {state.text}
         </span>
       )}
-      <span className="request-note__where">{at.threadId ? (from ? L(`a resposta volta pra ${from}`, `the answer goes back to ${from}`) : L('a resposta volta pra quem pediu', 'the answer goes back to whoever asked')) : from ? L(`a resposta desta thread volta pra ${from}`, `what this thread ends with goes back to ${from}`) : L('a resposta desta thread volta pra quem pediu', "the final answer goes back to whoever asked")}</span>
+      <span className="request-note__where">{at.private ? L('o resultado fica aqui: lá só aparece que terminou', 'the result stays here: there, only that it ended shows') : at.threadId ? (from ? L(`a resposta volta pra ${from}`, `the answer goes back to ${from}`) : L('a resposta volta pra quem pediu', 'the answer goes back to whoever asked')) : from ? L(`a resposta desta thread volta pra ${from}`, `what this thread ends with goes back to ${from}`) : L('a resposta desta thread volta pra quem pediu', "the final answer goes back to whoever asked")}</span>
     </div>
   )
 }
@@ -1633,6 +1637,59 @@ function ReturnedLine({ message, at, agent, text, components }: { message: Messa
 // handed it, it is the request's status line: how it stands now, the approval its work waits on (approved
 // right there), and, once it's done, a way to the answer in the thread of what the person asked.
 function DelegationChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; from?: string }): ReactNode {
+  if (at.private) return <PrivateHandoff at={at} />
+  return <HandedChip at={at} {...(asked ? { asked } : {})} {...(from ? { from } : {})} />
+}
+
+// An agent carrying on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+// account: where it was asked, everyone reads that it is being worked on and that it ended, and nothing else.
+// Only whoever asked, who reads that DM, gets the way in.
+function PrivateHandoff({ at }: { at: DelegationRef }): ReactNode {
+  const agent = useStore((s) => agentById(s, at.to))
+  const person = useStore((s) => (at.person ? personName(s, at.person).split(' ')[0] : undefined))
+  const d = useStore((s) => s.delegations.find((x) => x.id === at.id))
+  // The DM is among my conversations only when it is mine.
+  const mine = useStore((s) => s.conversations.some((c) => c.id === at.conversationId))
+  const state = !d
+    ? null
+    : d.state === 'open'
+      ? { tone: 'is-live', text: L('trabalhando na DM', 'working in the DM') }
+      : d.state === 'done'
+        ? { tone: 'is-done', text: L('concluído na DM', 'done in the DM') }
+        : d.state === 'cancelled'
+          ? { tone: '', text: L('cancelado', 'cancelled') }
+          : { tone: 'is-warn', text: L('não terminou', 'did not finish') }
+  return (
+    <div className="memory-chip delegation-chip delegation-chip--private">
+      <Icon name="lock" size={13} />
+      <span className="memory-chip__text">
+        {agent?.name ?? L('Agente', 'Agent')} → {person ?? L('quem pediu', 'whoever asked')}
+      </span>
+      {state && (
+        <span className={`request-note__state ${state.tone}`}>
+          <i />
+          {state.text}
+        </span>
+      )}
+      {mine ? (
+        <button
+          className="link"
+          title={L('Só você abre. O resto da conversa vê esta linha e o aviso de pronto.', 'Only you can open it. Everyone else here sees this line and the word that it is done.')}
+          onClick={() => {
+            navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })
+            openThread(at.threadId ?? at.rootId)
+          }}
+        >
+          {L('Abrir', 'Open')}
+        </button>
+      ) : (
+        <span className="muted small">{L(`só ${person ?? 'quem pediu'} abre`, `only ${person ?? 'whoever asked'} opens it`)}</span>
+      )}
+    </div>
+  )
+}
+
+function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; from?: string }): ReactNode {
   const to = useStore((s) => agentById(s, at.to))
   const agents = useStore((s) => s.agents)
   const d = useStore((s) => (asked ? s.delegations.find((x) => x.id === at.id) : undefined))
@@ -2163,7 +2220,20 @@ export function RunBlock({ message }: { message: Message }): ReactNode {
   return <RunSteps message={message} />
 }
 
+// Every tool of the agent's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'navegador_'
+
 function StepRow({ step }: { step: Step }): ReactNode {
+  // A call that ran on a person's own account (a connector each person connects) says whose: "sua conta" to them.
+  // A step of the agent's browser that ran in a person's own profile says it the same way: "seu perfil".
+  const inBrowser = !!step.tool?.startsWith(BROWSER_TOOL)
+  const you = useStore((s) => s.you)
+  const account = useStore((s) => {
+    if (!step.account) return undefined
+    const theirs = personName(s, step.account).split(' ')[0]
+    if (inBrowser) return step.account === s.you ? L('seu perfil', 'your profile') : L(`perfil de ${theirs}`, `${theirs}’s profile`)
+    return step.account === s.you ? L('sua conta', 'your account') : L(`conta de ${theirs}`, `${theirs}’s account`)
+  })
   const [whole, setWhole] = useState(false)
   const [allInput, setAllInput] = useState(false)
   // A steer is not a prompt and not a tool: it is the person's direction for this reply, handed over
@@ -2197,6 +2267,20 @@ function StepRow({ step }: { step: Step }): ReactNode {
           {k}
         </span>
       ))}
+      {account && (
+        <span
+          className="step__key step__account"
+          title={
+            !inBrowser
+              ? L('Esta chamada rodou na conta da própria pessoa, não na do time', 'This call ran on the person’s own account, not the team’s')
+              : step.account === you
+                ? L('Rodou no seu perfil do navegador, não no do time', 'It ran in your profile of the browser, not the team’s')
+                : L('Rodou no perfil da própria pessoa no navegador, não no do time', 'It ran in the person’s own profile of the browser, not the team’s')
+          }
+        >
+          {account}
+        </span>
+      )}
       {step.ms !== undefined && <span className="step__ms">{duration(step.ms)}</span>}
       {step.input && (
         // What it asked (the SQL, the path): two lines, the whole of it on a click.
@@ -2286,6 +2370,9 @@ function approvalFace(approval: Approval): { action: string; target?: string } {
 // without reading the prose above it. "Approved" is not "completed": the decision is stored the
 // moment it's made and the call finishes later, so the two are said apart.
 function approvalStatus(approval: Approval, mayDecide: boolean): { text: string; tone: 'wait' | 'ok' | 'error' | 'muted' } {
+  // A request to connect an account is neither approved nor refused: the account connected, or not for now.
+  if (isConnectRequest(approval) && approval.state === 'approved') return { text: L('Conta conectada', 'Account connected'), tone: 'ok' }
+  if (isConnectRequest(approval) && approval.state === 'refused') return { text: L('Agora não', 'Not now'), tone: 'muted' }
   if (approval.state === 'pending') return { text: mayDecide ? L('Esperando você', 'Waiting for you') : L('Esperando aprovação', 'Waiting for approval'), tone: 'wait' }
   if (approval.state === 'refused') return { text: L('Recusado', 'Refused'), tone: 'error' }
   if (approval.state === 'expired') return { text: L('Expirado', 'Expired'), tone: 'muted' }
@@ -2301,6 +2388,8 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
 export function ApprovalCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
   // A key or a login asked for (pedir_chave): pasted in its own card, never approved like a call.
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
+  // A person asked to connect their own account (pedir_conta): connected in its own card, never approved by hand.
+  if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
 }
 
@@ -2314,6 +2403,11 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const decider = useStore((s) => personById(s, agent?.owner))
   const requester = useStore((s) => personById(s, approval.requestedBy))
   const decidedBy = useStore((s) => (approval.decidedBy ? personName(s, approval.decidedBy) : me.name))
+  // A call on a person's own account (a connector each person connects): theirs alone to decide, and never
+  // allowed for good (the core ignores "always" there, so the card doesn't offer it).
+  const accountOf = useStore((s) => (approval.account ? personById(s, approval.account) : undefined))
+  // A click in a person's own profile of the agent's browser is theirs the same way, and says so about the profile.
+  const inProfile = !!approval.account && approval.connectorId === 'navegador'
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState('')
   // One decision at a time: the controls stay disabled until the core acknowledges it, and when it
@@ -2334,7 +2428,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const runner = isRunner(approval.tool)
   const actions = runner ? innerActions(approval.tool, approval.args) : undefined
   // What "always allow" covers there: each inner tool that asked, on its own (none for a raw request or code).
-  const forGood = runner
+  const forGood = runner && !approval.account
     ? runnerRules(approval.connectorId, approval.tool, approval.args)
         ?.map(ruleTool)
         .map(({ tool, account }) => accountLabel(tool, account))
@@ -2365,7 +2459,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const command = onComputer || approval.tool === 'node_bash'
   const kinds = command ? shellActions(String(approval.args['command'] ?? '')) : []
   // "Sempre permitir": a connector tool for good, or, for a command or a PR, that kind of action on the agent's page.
-  const canAlways = approval.tool !== ACCESS_REQUEST && approval.tool !== 'abrir_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0)
+  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'abrir_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0)
   const alwaysTitle = command
     ? L(`Daqui pra frente ${agent?.name ?? 'o agente'} faz sozinho: ${kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')}. Dá pra mudar na página dele.`, `From now on ${agent?.name ?? 'the agent'} does it alone: ${kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')}. You can change it on its page.`)
     : L(`Daqui pra frente ${agent?.name ?? 'o agente'} usa “${toolWords(approval.tool)}” no ${approval.connectorName} sem pedir, em qualquer chamada, mesmo depois de ler algo de fora. Dá pra tirar na página dele.`, `Allow ${agent?.name ?? 'the agent'} to use “${toolWords(approval.tool)}” in ${approval.connectorName} without approval on any call, even after reading external content. Revoke this on its page.`)
@@ -2443,7 +2537,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
           )}
         </div>
       )}
-      {team && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} />}
+      {(team || approval.account) && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} {...(approval.account ? { account: accountOf?.name ?? L('outra pessoa', 'someone else') } : {})} />}
       {/* The title already says it all for an access request, an app or the browser. */}
       {onComputer && <pre className="approval__command">{String(approval.args['command'] ?? '')}</pre>}
       {approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !runner && !onComputer && summary.shown.length > 0 && (
@@ -2467,6 +2561,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
       </Details>
       <p className="approval__bound">
         {L('A aprovação cobre só esta chamada, com estes valores. Se mudar qualquer coisa, o agente pede de novo.', 'The approval covers only this call, with these values. If anything changes, the agent asks again.')}
+        {approval.account === you && ` ${L(`Nenhum admin nem o dono de ${agent?.name ?? 'o agente'} aprova no seu lugar.`, `No admin and not ${agent?.name ?? 'the agent'}’s owner approves in your place.`)}`}
         {!decided && ` ${until(approval.expiresAt)}`}
       </p>
 
@@ -2479,7 +2574,11 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         </div>
       ) : !mayDecide ? (
         <div className="approval__decided">
-          {approval.requestedBy === you
+          {approval.account
+            ? inProfile
+              ? L(`É no perfil de ${accountOf?.name ?? 'outra pessoa'}: só ${accountOf?.name ?? 'essa pessoa'} decide.`, `It is in ${accountOf?.name ?? 'someone else'}’s profile: only ${accountOf?.name ?? 'that person'} decides.`)
+              : L(`A conta é de ${accountOf?.name ?? 'outra pessoa'}: só ${accountOf?.name ?? 'essa pessoa'} decide.`, `The account is ${accountOf?.name ?? 'someone else'}’s: only ${accountOf?.name ?? 'that person'} decides.`)
+            : approval.requestedBy === you
             ? L(`Você pediu. Esperando ${decider?.name ?? 'um admin'} decidir.`, `You asked. Waiting for ${decider?.name ?? 'an admin'} to decide.`)
             : L(`Esperando ${decider?.name ?? 'um admin'} decidir. Só ${decider ? `${decider.name} e os admins aprovam` : 'os admins aprovam'}.`, `Waiting for ${decider?.name ?? 'an admin'} to decide. Only ${decider ? `${decider.name} and the admins approve` : 'the admins approve'}.`)}
         </div>
@@ -2578,10 +2677,16 @@ export function peopleHandles(people: Person[]): { person: Person; handle: strin
 }
 
 // Whose request it is and whose decision: "Pedido do Bruno · Vai pro Edu, dono do Leo", or a routine's.
-function ApprovalRoute({ approval, agent, requester, decider, you }: { approval: Approval; agent?: Agent; requester?: Person; decider?: Person; you: string }): ReactNode {
+// On a person's own account (`account`: their name), it goes to no one else: "A conta é sua: só você decide".
+// A click in their own profile of the agent's browser says the same of the profile.
+function ApprovalRoute({ approval, agent, requester, decider, you, account }: { approval: Approval; agent?: Agent; requester?: Person; decider?: Person; you: string; account?: string }): ReactNode {
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
   const asked = approval.behalf ? cap(approval.behalf) : requester ? (requester.id === you ? L('Pedido seu', 'Your request') : L(`Pedido de ${requester.name}`, `Asked by ${requester.name}`)) : undefined
-  const goes = decider ? (decider.id === you ? L(`Vai pra você, dono de ${agent?.name ?? 'o agente'}`, `Goes to you, ${agent?.name ?? 'the agent'}'s owner`) : L(`Vai pra ${decider.name}, dono de ${agent?.name ?? 'o agente'}`, `Goes to ${decider.name}, ${agent?.name ?? 'the agent'}'s owner`)) : L('Vai pros admins', 'Goes to the admins')
+  const goes = approval.account
+    ? approval.connectorId === 'navegador'
+      ? approval.account === you ? L('É no seu perfil do navegador: só você decide', 'It is in your profile of the browser: only you decide') : L(`É no perfil de ${account}: só ${account} decide`, `It is in ${account}’s profile: only ${account} decides`)
+      : approval.account === you ? L('A conta é sua: só você decide', 'The account is yours: only you decide') : L(`A conta é de ${account}: só ${account} decide`, `The account is ${account}’s: only ${account} decides`)
+    : decider ? (decider.id === you ? L(`Vai pra você, dono de ${agent?.name ?? 'o agente'}`, `Goes to you, ${agent?.name ?? 'the agent'}'s owner`) : L(`Vai pra ${decider.name}, dono de ${agent?.name ?? 'o agente'}`, `Goes to ${decider.name}, ${agent?.name ?? 'the agent'}'s owner`)) : L('Vai pros admins', 'Goes to the admins')
   return (
     <div className="approval__route">
       {asked && <span className="tag">{asked}</span>}

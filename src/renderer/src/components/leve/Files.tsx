@@ -35,7 +35,7 @@ export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }
   if (view?.kind === 'documents' && (view.folder || view.doc)) return <LeveDocs folderId={view.folder} docId={view.doc} />
   const q = view?.kind === 'documents' ? view.q?.trim() : undefined
   return (
-    <div className={`lv-page lv-mid ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
+    <div className={`lv-page ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
       {team ? (
         <PageHead title={L('Arquivos', 'Files')} lead={L('Tudo que está guardado na empresa. Cada pasta diz quem vê.', 'All that is kept in the company. Each folder says who sees it.')} />
       ) : (

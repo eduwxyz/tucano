@@ -232,6 +232,19 @@ export function countByDay(done: Pick<Done, 'agentId' | 'at' | 'failed'>[]): Day
 
 export const totalOf = (per: Map<string, number> | undefined): number => [...(per?.values() ?? [])].reduce((a, b) => a + b, 0)
 
+// A big team in a small chart: everyone when they fit, else the `max` who did the most, most first (the
+// team's order on a tie), and the rest apart, in the team's order, to show together.
+export function mostActive<T>(agents: T[], rank: (a: T) => number, max: number): { top: T[]; rest: T[] } {
+  if (agents.length <= max) return { top: agents, rest: [] }
+  const top = agents
+    .map((a, i) => ({ a, i, n: rank(a) }))
+    .sort((x, y) => y.n - x.n || x.i - y.i)
+    .slice(0, max)
+    .map((x) => x.a)
+  const keep = new Set(top)
+  return { top, rest: agents.filter((a) => !keep.has(a)) }
+}
+
 // The agent who did the most that day (the first one on a tie, in the team's order).
 export function leaderOf(per: Map<string, number> | undefined, order: string[]): string | undefined {
   let best: string | undefined
@@ -302,6 +315,18 @@ export function ago(t: number, now: number): string {
   if (dayStart(t) === dayStart(now)) return clock(t)
   if (dayStart(t) === dayStart(now) - DAY) return L(`ontem, ${clock(t)}`, `yesterday, ${clock(t)}`)
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
+}
+
+// How long ago by the day, for what lasts days or weeks (where a browser is signed in): "hoje", "ontem",
+// "há 6 dias", "há 3 semanas", and past two months the date ("em 03/09").
+export function daysAgo(t: number, now: number): string {
+  const days = Math.max(0, Math.round((dayStart(now) - dayStart(t)) / DAY))
+  if (days === 0) return L('hoje', 'today')
+  if (days === 1) return L('ontem', 'yesterday')
+  if (days < 14) return L(`há ${days} dias`, `${days} days ago`)
+  if (days < 60) return L(`há ${Math.floor(days / 7)} semanas`, `${Math.floor(days / 7)} weeks ago`)
+  const date = new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
+  return L(`em ${date}`, `on ${date}`)
 }
 
 export function dayTitle(day: number, now: number): string {

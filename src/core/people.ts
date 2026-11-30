@@ -4,6 +4,7 @@
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
+import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
@@ -261,6 +262,9 @@ export function personNamed(name: string, people: Person[]): Person | undefined 
 export class People {
   // Documentos' part of the inbox, set by the core once Documentos is open (a People made elsewhere, to check access, has none).
   docsInbox?: (person: Person) => { documents: InboxDoc[]; docDates: InboxDocDate[] }
+  // A person's own account on a connector that is each person's, set by the core with the connector manager:
+  // how its connection is, or nothing when they connected none (a People made elsewhere knows of none).
+  accountOf?: (connectorId: string, personId: string) => { status: Connector['status']; error?: string } | undefined
 
   constructor(private db: Db) {}
 
@@ -348,6 +352,8 @@ export class People {
   // channel too. One from a DM, or from a conversation between two people, never goes past its
   // deciders and requester.
   canSeeApproval(person: Person, a: Approval): boolean {
+    // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
+    if (a.account) return a.account === person.id
     if (a.requestedBy === person.id || deciders(this.db, a.agentId).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
     return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
@@ -388,11 +394,16 @@ export class People {
         return this.canSeeApproval(person, event.approval) ? event : undefined
       case 'memory':
         return this.canSeeMemory(person, event.memory) ? event : undefined
+      // A person's own profile of an agent's browser reaches them alone: for anyone else it isn't there at all.
       case 'browser':
-        return this.agentHidden(person, event.view.agentId) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
+        return this.agentHidden(person, event.view.agentId) || !this.browserReaches(person, event.view) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
       // The screen of a browser working for an agent or a conversation this person doesn't see: not theirs.
       case 'browser_frame':
-        return !this.agentHidden(person, event.agentId) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+        return !this.agentHidden(person, event.agentId) && this.browserReaches(person, event) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+      // Where a person's own profiles are signed in changed: theirs to read again. The team's: everyone's (each
+      // reads over the API what they may: the sites for an admin, a count for anyone else).
+      case 'browser_sessions':
+        return event.for !== undefined && event.for !== person.id ? undefined : { type: 'browser_sessions' }
       case 'computer':
         return this.agentHidden(person, event.computer.agentId) ? undefined : { type: 'computer', computer: this.computerFor(person, event.computer) }
       case 'inbox':
@@ -448,11 +459,17 @@ export class People {
     return restricted(person) && !seesAgent(person, this.db.agents(), agentId)
   }
 
+  // One person's profile of an agent's browser (several people: what they signed in to) is theirs alone to
+  // watch: not an admin's, not the owner's. The team's profile goes on to browserFor.
+  browserReaches(person: Pick<Person, 'id'>, v: Pick<BrowserView, 'person'>): boolean {
+    return !v.person || v.person === person.id
+  }
+
   // An agent's browser working for a conversation this person doesn't see: that it exists, no more
   // (no page, no address, no log).
   browserFor(person: Person, v: BrowserView): BrowserView {
     if (!v.conversationId || this.canSeeConversation(person, this.conversationOf(v.conversationId))) return v
-    return { agentId: v.agentId, url: '', title: '', shown: false, log: [], at: v.at }
+    return { agentId: v.agentId, lane: v.lane, ...(v.person ? { person: v.person } : {}), url: '', title: '', shown: false, log: [], at: v.at }
   }
 
   // A computer's services started for a conversation this person doesn't see aren't theirs to see.
@@ -466,10 +483,21 @@ export class People {
   // A connector as this person reads it: the owner, as it is; an admin, its command and address
   // with what looks like a secret masked (a token after --token, a key in the query); anyone else,
   // its name, kind, status and tools and nothing of how it's reached (no command, args, address, env).
-  connectorFor(person: Pick<Person, 'role'>, c: Connector): Connector {
-    if (person.role === 'owner') return c
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools }
-    return { ...c, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}) }
+  // On a connector that is each person's, everyone gets their own account's state (`mine`) and no one another's:
+  // an admin learns who connected (`people`), never how anyone's account is, what it said or whose it is there.
+  connectorFor(person: Pick<Person, 'role'> & Partial<Pick<Person, 'id'>>, c: Connector): Connector {
+    const { mine: _mine, people: _people, ...team } = c // never taken from what came in: filled in here, for this reader
+    const account = c.scope === 'person' && person.id ? this.accountOf?.(c.id, person.id) : undefined
+    // Their own account's error, with what looks like a secret masked for anyone but the owner (as an admin reads a connector's).
+    const own = account ? { mine: { status: account.status, ...(account.error ? { error: person.role === 'owner' ? account.error : maskSecrets(account.error) } : {}) } } : {}
+    const who = c.scope === 'person' && isAdmin(person) ? { people: this.db.connectorAccounts(c.id) } : {}
+    if (person.role === 'owner') return { ...team, ...own, ...who }
+    // A service of the store that each person connects goes to them with the store's own address (a constant, never
+    // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
+    const known = c.scope === 'person' ? entryOf(c) : undefined
+    const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).
@@ -517,7 +545,9 @@ export class People {
 
   // ---------- what waits on someone ----------
 
-  canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy'>>): boolean {
+  canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean {
+    // A call on someone's own account (a connector each person connects) is theirs alone to allow.
+    if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
     const computer = computerOwner(this.db, a.connectorId)
     if (computer) return computer === person.id
@@ -534,8 +564,16 @@ export class People {
   // someone they cover for), a DM's question waiting on their yes, or one past its deadline that
   // they had asked for. A question from a DM that isn't theirs comes without where it was asked.
   // Work handed down the tree that is open, or ended in the last day, in channels this person sees.
+  // An agent carrying on in its DM with whoever asked (a private hand-off) is known where it was asked too: whoever
+  // reads that conversation and not the DM gets only that it is being worked on, by whom, for whom, and how it
+  // ended. Nothing of what was asked or said there, no question, no approval and no result go with it.
   delegations(person: Person, now = Date.now()): Delegation[] {
-    return this.db.liveDelegations(now - 86_400_000).filter((d) => this.canSeeConversation(person, this.conversationOf(d.conversationId)))
+    return this.db.liveDelegations(now - 86_400_000).flatMap((d) => {
+      if (this.canSeeConversation(person, this.conversationOf(d.conversationId))) return [d]
+      if (!d.private || !this.canSeeConversation(person, this.conversationOf(d.originConversationId))) return []
+      const bare: Delegation = { id: d.id, from: d.from, to: d.to, conversationId: d.conversationId, rootId: d.rootId, originConversationId: d.originConversationId, ...(d.originThreadId ? { originThreadId: d.originThreadId } : {}), originMessageId: d.originMessageId, requestedBy: d.requestedBy, text: '', state: d.state, private: true, createdAt: d.createdAt, ...(d.endedAt ? { endedAt: d.endedAt } : {}) }
+      return [bare]
+    })
   }
 
   inbox(person: Person, now = Date.now()): Inbox {
@@ -637,7 +675,7 @@ export class People {
       approvals: base.approvals.filter((a) => this.canSeeApproval(person, a)),
       memories: base.memories.filter((m) => this.canSeeMemory(person, m)),
       agents: agentsFor(person, base.agents),
-      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId)).map((v) => this.browserFor(person, v)),
+      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId) && this.browserReaches(person, v)).map((v) => this.browserFor(person, v)),
       computers: base.computers.filter((c) => !this.agentHidden(person, c.agentId)).map((c) => this.computerFor(person, c)),
       people: peopleFor(person, this.db.people()),
       ...(this.db.formerPeople().length ? { former: this.db.formerPeople() } : {}),

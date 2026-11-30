@@ -5,7 +5,7 @@
 // The cards are read off the conversations (../board.ts); only the to-dos are kept for the board.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { L, locale } from '../../../shared/lang'
-import { MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
+import { LIGAR_CONTA, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
 import { boardCards, costOf, dayStart, liveStep, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
@@ -415,7 +415,7 @@ export function BoardPage(): ReactNode {
       if (!c?.last) return
       if (e.key.toLowerCase() === 'a' && c.state === 'approval') {
         const a = inbox.approvals.get(c.last.run?.approvalId ?? '')
-        if (a) decide(a.id, 'approved')
+        if (a && a.tool !== LIGAR_CONTA) decide(a.id, 'approved') // an account is connected in its card, never approved
       } else if (/^[1-4]$/.test(e.key) && c.state === 'question') {
         const one = single(inbox.questions.get(c.last.id))
         if (one?.options?.[+e.key - 1]) answerOne(c.last.id, +e.key - 1)
@@ -824,7 +824,13 @@ function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c
         <div className="bd-c-title">{c.title}</div>
         <div className="bd-ask"><b>{asker?.name}:</b> {text}</div>
         <div className="bd-acts" onClick={stop}>
-          {approval ? (
+          {approval?.tool === LIGAR_CONTA ? (
+            // Asked to connect my own account: done in its card, which the task opens.
+            <>
+              <button className="bd-btn go sm" onClick={onOpen}>{L('Conectar a minha conta', 'Connect my account')}</button>
+              <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('Agora não', 'Not now')}</button>
+            </>
+          ) : approval ? (
             <>
               <button className="bd-btn go sm" onClick={() => onDecide(approval.id, 'approved')}>{L('Aprovar', 'Approve')}</button>
               <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('Recusar', 'Refuse')}</button>

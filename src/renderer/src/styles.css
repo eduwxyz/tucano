@@ -1866,6 +1866,10 @@ h3 {
   color: var(--text-2);
   background: var(--panel-2, rgba(127, 127, 127, 0.12));
 }
+/* Whose account a call ran on, when it was a person's own: words, not a key's name. */
+.step__account {
+  font-family: inherit;
+}
 .step__ms {
   margin-left: auto;
   flex-shrink: 0;
@@ -4618,6 +4622,31 @@ body.is-resizing webview {
 }
 .screen__status--you {
   background: var(--accent);
+}
+
+/* Whose profile of the agent's browser this is, beside its title (several people). On a narrow panel the
+   title gives way first, and the tag only after it. */
+.browser-profile {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-panel--browser .side-panel__title,
+.browser-live__title {
+  flex-shrink: 8;
+}
+/* Under the browser in the side panel: whose profile it is, where the other one is used, where to sign out. */
+.browser-view__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.5;
+}
+/* Under the live card, where "Assumir" would be for an admin. */
+.browser-live > .browser-admins {
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
 }
 
 /* in the side panel: a browser window */
@@ -10410,6 +10439,71 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 }
 .catalog__card .btn {
   flex: none;
+}
+/* With people, what's added reads in two groups (the team's, each person's): a line under each says what its accounts mean. */
+.catalog__foot {
+  margin: 8px 0 0;
+}
+/* On a card that is each person's: the reader's own account, where the team's card has its arrow. */
+.catalog__mine {
+  flex: none;
+}
+/* Its count ("0 de 12 pessoas conectaram") reads whole: in a narrow card the reader's own account goes under it. */
+.catalog__card--person {
+  flex-wrap: wrap;
+}
+.catalog__card--person .catalog__text {
+  flex: 1 1 auto;
+}
+.catalog__card--person .catalog__text .catalog__state {
+  white-space: normal;
+}
+.catalog__card--person .catalog__more {
+  overflow: visible;
+}
+.catalog__card--person > .btn,
+.catalog__card--person > .catalog__mine {
+  margin-left: auto;
+}
+/* My own account on a connector that is each person's: how it is, connecting it and taking it off. */
+.my-account {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.my-account__line,
+.my-account__token {
+  gap: 8px;
+}
+/* A connector's page: whose its account is, who connected theirs, and the reader's own. */
+.connector-whose {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.connector-whose p {
+  margin: 0;
+}
+.connector-whose__block {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.connector-whose__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The card asking a person to connect their own account: the connector's tile by its name. */
+.connect-account__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---------- an agent's profile card ---------- */
@@ -17236,6 +17330,92 @@ button.agent-card__now:hover {
 }
 .vault-drawer__head .link {
   margin-left: auto;
+}
+.vault-drawer__head .link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Sessões: the sites each agent's browser is signed in to. The columns line up under the header; on a
+   narrow page the header goes, each value says what it is, and a row folds under its site. */
+.vault-sessions {
+  margin-top: 12px;
+  container-type: inline-size;
+}
+.vault-sessions__none {
+  margin-top: 10px;
+}
+.vault-sessions__count {
+  font-weight: 400;
+}
+.vault-sessions__head {
+  padding-block: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.vault-sessions__site {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.table__row:not(.vault-sessions__head) > .vault-sessions__site {
+  font: 600 13px/1.4 var(--mono);
+}
+.vault-sessions__agent {
+  flex: 0 0 130px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vault-sessions__when {
+  flex: 0 0 120px;
+  color: var(--text-2);
+}
+.vault-sessions__head .vault-sessions__when {
+  color: inherit;
+}
+.vault-sessions__out {
+  flex: 0 0 84px;
+  display: flex;
+  justify-content: flex-end;
+}
+.vault-sessions__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.vault-sessions__foot {
+  display: block;
+  max-width: 720px;
+  margin-top: 18px;
+  line-height: 1.5;
+}
+@container (max-width: 620px) {
+  .vault-sessions__head {
+    display: none;
+  }
+  .vault-sessions .table__row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .vault-sessions__site {
+    flex-basis: 100%;
+  }
+  .vault-sessions__agent,
+  .vault-sessions__when {
+    flex: 0 1 auto;
+  }
+  .vault-sessions__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+  .vault-sessions__out {
+    flex: 1 0 auto;
+  }
 }
 .vault-editor {
   display: flex;

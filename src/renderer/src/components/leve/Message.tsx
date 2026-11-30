@@ -3,14 +3,19 @@
 // Tuca handed on is one card of who does what, with how they did it folded at its foot; what got
 // arranged on the way is a list with Desfazer; an approval waiting is a card with its two buttons.
 // No step counts, times, models or tokens on the reply itself.
+// With more people here, whose account each thing ran on shows where it matters: a step on the person's own
+// account says so, an ok on it is theirs alone, a request to link it has its own card (leve/Connect.tsx), and work
+// a colleague carried on in someone's private conversation is one line in the group, with a way in only for them.
+// The same for the colleague's browser, which each person has their own of: a step and an ok there say so.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
 import { describeRoutine } from '../Routines'
-import { asksKey, leveWhat, noWayBack, verbOf } from './what'
-import { agentById, canDecide, decideApproval, forgetMemory, navigate, personName, removeRoutine, repliesOf, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
+import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { LeveConnect } from './Connect'
 import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
 import { AgentAvatar, Icon } from '../ui'
@@ -18,14 +23,37 @@ import { clock, firstLine } from './leve-data'
 
 const shown = (steps: Step[]): Step[] => steps.filter((s) => s.kind !== 'steer' && s.label.trim())
 
+// Every tool of the colleague's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'navegador_'
+
+// Whose account a step ran on, when people share this Tucano: "Seu Google" on the reader's own, "da empresa" on a
+// service of the company's. The step names its service first ("Gmail · search_messages"); anything else says nothing.
+// A step of the colleague's browser carries no account of a service: it ran in the browser that person has there.
+function stepAccount(s: State, step: Step): string | undefined {
+  if (step.account && step.tool?.startsWith(BROWSER_TOOL)) {
+    if (!browserProfiles(s)) return undefined
+    return step.account === s.you ? L('No seu navegador', 'In your browser') : L(`No navegador de ${firstName(personName(s, step.account))}`, `In ${firstName(personName(s, step.account))}’s browser`)
+  }
+  if (!sharesConnectors(s)) return undefined
+  const service = step.tool ? step.detail?.split(' · ')[0]?.trim() : undefined
+  if (step.account) {
+    if (step.account !== s.you) return L(`conta de ${firstName(personName(s, step.account))}`, `${firstName(personName(s, step.account))}’s account`)
+    return service ? capital(ownService(leveService(service), 'your')) : L('Sua conta', 'Your account')
+  }
+  const c = service ? s.connectors.find((x) => x.name === service) : undefined
+  return c && !isPersonal(c) ? L(`${leveService(c.name)}, da empresa`, `${leveService(c.name)}, the company’s`) : undefined
+}
+
 function StepLine({ step, color }: { step: Step; color?: string }): ReactNode {
   const now = step.status === 'running'
+  const account = useStore((s) => stepAccount(s, step))
   return (
     <li className={`lvw__step is-${step.status}`}>
       <span className="lvw__mark" aria-hidden>
         {now ? <span className="lvw__pulse" style={color ? { background: color } : undefined} /> : <Icon name={step.status === 'error' ? 'x' : 'check'} size={12} />}
       </span>
       <span className="lvw__label">{now ? L(`Agora: ${lower(step.label)}`, `Now: ${lower(step.label)}`) : step.label}</span>
+      {account && <span className="lv-tag lvw__account">{account}</span>}
     </li>
   )
 }
@@ -79,6 +107,61 @@ export function LeveThinking(): ReactNode {
 
 // What the Tuca handed on: one row per colleague and how it stands; while one works, their card.
 export function LeveHanded({ refs }: { refs: DelegationRef[] }): ReactNode {
+  const open = refs.filter((at) => !at.private)
+  return (
+    <>
+      {open.length > 0 && <HandedRows refs={open} />}
+      {refs
+        .filter((at) => at.private)
+        .map((at) => (
+          <LevePrivate key={at.id} at={at} />
+        ))}
+    </>
+  )
+}
+
+// A colleague carrying on, by itself, in its private conversation with whoever asked, for what needs that person's
+// own account (prototype "No grupo, só as contas da empresa"): the group reads who works for whom and how it
+// stands, and nothing of what is said there. Only whoever asked, who reads that conversation, gets the way in.
+function LevePrivate({ at }: { at: DelegationRef }): ReactNode {
+  const agent = useStore((s) => agentById(s, at.to))
+  const person = useStore((s) => (at.person ? firstName(personName(s, at.person)) : L('quem pediu', 'whoever asked')))
+  const d = useStore((s) => s.delegations.find((x) => x.id === at.id))
+  // That conversation is among mine only when it is mine.
+  const mine = useStore((s) => s.conversations.some((c) => c.id === at.conversationId))
+  const who = agent?.name ?? L('O colega', 'The colleague')
+  // What it waits on from me there (an ok, an answer): said here too, where I asked.
+  const waiting = useStore((s) => mine && d?.state === 'open' && (!!d.asking || (!!d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending'))))
+  const state = waiting ? { tone: 'is-wait', text: L('esperando você', 'waiting for you') } : !d || d.state === 'open' ? { tone: '', text: L('trabalhando', 'working') } : d.state === 'done' ? { tone: 'is-done', text: L('pronto', 'done') } : { tone: 'is-bad', text: d.state === 'cancelled' ? L('cancelado', 'cancelled') : L('não terminou', 'didn’t finish') }
+  return (
+    <div className="lvh lvh--private" data-handoff={at.id}>
+      <div className="lvh__row">
+        {agent && <AgentAvatar agent={agent} size={30} still />}
+        <span className="lvh__what">
+          <strong>
+            {who} → {person}
+          </strong>
+          <span className={`lvh__state ${state.tone}`}>
+            {' · '}
+            {state.text}
+          </span>
+          <span className="lvh__where">
+            {mine
+              ? L(`Na sua conversa privada com ${who}. O resto do grupo vê só esta linha.`, `In your private conversation with ${who}. The rest of the group sees only this line.`)
+              : L(`Na conversa privada de ${person} com ${who}. Num grupo os colegas usam só os serviços da empresa: o que depende da conta de alguém segue lá.`, `In ${person}’s private conversation with ${who}. In a group the colleagues use only the company’s services: what depends on someone’s account goes on there.`)}
+          </span>
+        </span>
+        {mine && (
+          <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })}>
+            {L('Abrir', 'Open')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
   const rows = useStore((s) =>
     refs.flatMap((at) => {
       const d = s.delegations.find((x) => x.id === at.id)
@@ -218,6 +301,12 @@ const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 
 // An approval this reply waits on, where it happened: what, and the two buttons Início has.
 export function LeveApproval({ approval, agent }: { approval: Approval; agent?: Agent }): ReactNode {
+  // A request to link the person's own account: linked on its own card, never allowed with a yes.
+  if (asksAccount(approval)) return <LeveConnect approval={approval} agent={agent} />
+  return <LeveOk approval={approval} agent={agent} />
+}
+
+function LeveOk({ approval, agent }: { approval: Approval; agent?: Agent | undefined }): ReactNode {
   const [busy, setBusy] = useState(false)
   const decide = (d: 'approved' | 'refused'): void => {
     setBusy(true)
@@ -230,6 +319,8 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
   const mine = useStore((s) => !teamMode(s) || canDecide(s, approval))
   const keeper = useStore((s) => (teamMode(s) ? keeperOf(s, approval.agentId) : undefined))
   const asked = useStore((s) => approval.requestedBy === s.you)
+  // On someone's own account (a service each person links): theirs alone to allow, whoever looks after the colleague.
+  const whose = useStore((s) => (approval.account && approval.account !== s.you ? firstName(personName(s, approval.account)) : ''))
   if (approval.state !== 'pending')
     return (
       <p className="lvm__decided">
@@ -249,9 +340,15 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
         <div className="lvq__text">
           <span className="lvq__kicker">{L(`${agent?.name ?? 'Alguém do time'} parou antes de continuar`, `${agent?.name ?? 'Someone on the team'} stopped before going on`)}</span>
           <strong>{leveWhat(approval)}</strong>
-          <span className="lvq__why">{keeper ? L(`Esperando o ok de ${firstName(keeper.name)}.`, `Waiting for ${firstName(keeper.name)}’s ok.`) : L('Esperando o ok de quem cuida do Tucano.', 'Waiting for the ok of whoever looks after Tucano.')}</span>
+          <span className="lvq__why">
+            {whose
+              ? L(`Esperando o ok de ${whose}: é uma ação na conta de ${whose}, e só ${whose} decide.`, `Waiting for ${whose}’s ok: it is an action on ${whose}’s account, and only ${whose} decides.`)
+              : keeper
+                ? L(`Esperando o ok de ${firstName(keeper.name)}.`, `Waiting for ${firstName(keeper.name)}’s ok.`)
+                : L('Esperando o ok de quem cuida do Tucano.', 'Waiting for the ok of whoever looks after Tucano.')}
+          </span>
         </div>
-        {asked && (
+        {asked && !whose && (
           <div className="lvq__actions">
             <button className="lv-btn" onClick={() => navigate({ kind: 'espera', id: approval.id })}>
               {L('Ver', 'See')}
@@ -266,6 +363,14 @@ export function LeveApproval({ approval, agent }: { approval: Approval; agent?: 
         <span className="lvq__kicker">{L(`${agent?.name ?? 'Alguém do time'} parou antes de continuar`, `${agent?.name ?? 'Someone on the team'} stopped before going on`)}</span>
         <strong>{leveWhat(approval)}</strong>
         {approval.why && <span className="lvq__why">{approval.why}</span>}
+        {approval.account && (
+          <span className="lv-lock">
+            <Icon name="lock" size={12} />{' '}
+            {approval.connectorId === 'navegador'
+              ? L(`É no navegador de ${agent?.name ?? 'um colega'} com você: só você decide.`, `It is in ${agent?.name ?? 'a colleague'}’s browser with you: only you decide.`)
+              : L('É uma ação na sua conta: só você decide.', 'It is an action on your account: only you decide.')}
+          </span>
+        )}
       </div>
       <div className="lvq__actions">
         {approval.highRisk || noWayBack(approval) || asksKey(approval) ? (

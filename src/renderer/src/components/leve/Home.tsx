@@ -9,7 +9,7 @@ import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
 import { amAdmin, authorizeConnector, canDecide, channelTitle, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
-import { asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
+import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { useDone, useNeeds, useNow, useWaiting } from './hooks'
@@ -35,6 +35,9 @@ export async function startWithTuca(start: string): Promise<void> {
   navigate({ kind: 'conversation', id: conversationId })
 }
 
+// How many of what needs the person Início shows before "Ver as outras".
+const FIRST_NEEDS = 5
+
 // The kinds that always pass through the person, whatever the level: their lock says so on the card.
 const ALWAYS = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir']
 
@@ -56,6 +59,10 @@ export function Home(): ReactNode {
   const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
   const waiting = useWaiting()
   const [onlyMine, setOnlyMine] = useState(false)
+  // After months, dozens can wait: the first few here, the rest one click away, so what was done today
+  // stays in sight.
+  const [allNeeds, setAllNeeds] = useState(false)
+  const shownNeeds = allNeeds ? needs : needs.slice(0, FIRST_NEEDS)
   const all = done.filter((d) => d.at >= dayStart(now))
   const today = team && (!admin || onlyMine) ? all.filter((d) => doneForMe(d, you, routines)) : all
   const forWhom = (d: (typeof done)[number]): string | undefined => {
@@ -94,7 +101,16 @@ export function Home(): ReactNode {
                   </span>
                 </div>
               ) : (
-                needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)
+                <>
+                  {shownNeeds.map((n) => (
+                    <NeedCard key={n.key} need={n} now={now} />
+                  ))}
+                  {needs.length > FIRST_NEEDS && (
+                    <button type="button" className="lv-more" aria-expanded={allNeeds} onClick={() => setAllNeeds(!allNeeds)}>
+                      {allNeeds ? L('Mostrar só as primeiras', 'Show only the first ones') : L(`Ver as outras ${needs.length - FIRST_NEEDS}`, `See the other ${needs.length - FIRST_NEEDS}`)}
+                    </button>
+                  )}
+                </>
               )}
             </section>
             {team && <WaitingOthers pending={waiting.pending} decided={waiting.decided} now={now} />}
@@ -246,6 +262,18 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           {L('Ver e responder', 'See and answer')}
         </button>
       )
+    } else if (asksAccount(need.approval)) {
+      // My own account on a service: its page says what linking it lets the colleagues do, and links it. Never a yes.
+      actions = (
+        <>
+          <button className="lv-btn lv-btn--go" onClick={see}>
+            {L('Ver e ligar', 'See and connect')}
+          </button>
+          <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
+            {L('Agora não', 'Not now')}
+          </button>
+        </>
+      )
     } else if (asker) {
       // Someone else's request: their words and the reason are on the page, so the card goes there first.
       actions = (
@@ -280,7 +308,14 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
           </button>
         </>
       )
-    if (team && isPaying(need.approval))
+    if (asksAccount(need.approval) || need.approval.account)
+      // On my own account: no one else's to link, or to allow, whoever looks after the colleague.
+      note = (
+        <span className="lv-lock">
+          <Icon name="lock" size={12} /> {asksAccount(need.approval) ? L('A conta é só sua', 'The account is only yours') : L('Na sua conta: só você decide', 'On your account: only you decide')}
+        </span>
+      )
+    else if (team && isPaying(need.approval))
       note = (
         <span className="lv-lock">
           <Icon name="lock" size={12} /> {L(`Pagar é com quem cuida de ${name}`, `Paying is up to whoever looks after ${name}`)}
