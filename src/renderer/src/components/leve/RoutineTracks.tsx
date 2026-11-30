@@ -1,18 +1,18 @@
-// Rotinas, by who does them. A week of hour-by-hour blocks stops working past a handful of routines
-// (a round every half hour is twenty blocks a day by itself), so here the week is a table: one row
-// per colleague, one cell per day, and inside the cell the day as a strip, morning to night. Runs
-// close together join into one band: full where it is done, an outline where it is still to come, a
-// red mark where one failed. Routines that are the same work at different times ("Ronda 09:00",
-// "Ronda 09:30"…) count as one, and a colleague with a failure this week goes to the top.
+// Rotinas › A semana: "is everything running?". Under today by the hour (RoutineToday.tsx), the week is
+// a table: one row per colleague, one cell per day, and in the cell how many times they ran, full
+// where it is done, an outline where it is still to come, red where something failed. Routines that
+// are the same work at different times ("Ronda 09:00", "Ronda 09:30"…) count as one, a colleague
+// opens into their routines with the schedule in full, and one with a failure this week goes to the top.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { nextRun, type Agent, type Routine } from '../../../../shared/types'
 import { navigate, runRoutine, saveRoutine, toast, useStore } from '../../store'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { scheduleWords } from '../routines-view'
-import { useDone, useNow } from './hooks'
-import { clock, DAY, dayStart } from './leve-data'
-import { addDays, at100, bandsOf, cadence, D0, D1, dayIndex, familyName, markFailures, mondayOf, tally, type Family, type Run } from './routine-tracks'
+import { useNow } from './hooks'
+import { clock, dayStart } from './leve-data'
+import { RoutineToday } from './RoutineToday'
+import { addDays, cadence, cellFace, dayIndex, familyName, mondayOf, pastRuns, tally, type Family, type Run } from './routine-tracks'
 
 interface Row {
   agent: Agent
@@ -29,16 +29,20 @@ interface Pick {
 
 const failedWords = (n: number): string => L(`${n} ${n === 1 ? 'falhou' : 'falharam'}`, `${n} failed`)
 
-function Strip({ runs, now, today }: { runs: Run[]; now: number; today: boolean }): ReactNode {
+// A day's cell: how many times, or the one time. Full when the day is done, an outline when it is still
+// to come, filled as far as it got while under way, red when something failed, a dot when nothing runs.
+function Face({ runs }: { runs: Run[] }): ReactNode {
+  const f = cellFace(runs)
+  if (f.kind === 'none') return <span className="lv-trk__dot" aria-hidden />
   return (
-    <span className="lv-trk__strip">
-      {bandsOf(runs).map((b) => (
-        <span key={b.from} className={`lv-trk__band ${b.n === 1 ? 'is-one' : ''} ${b.failed ? 'is-failed' : ''}`} style={{ left: `${at100(b.from)}%`, width: `${at100(b.to) - at100(b.from)}%`, '--done': b.done / b.n } as CSSProperties} />
-      ))}
-      {today && <span className="lv-trk__now" style={{ left: `${at100(now)}%` }} />}
+    <span className={`lv-trk__count is-${f.kind} ${f.failed ? 'is-failed' : ''}`} style={{ '--done': f.fill } as CSSProperties}>
+      {f.text}
+      {f.failed && <b aria-hidden>!</b>}
     </span>
   )
 }
+
+const weekday = (i: number): string => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'long' }).replace(/-feira$/, '')
 
 // "Clara, sexta-feira 27: 18 rodadas, 17 feitas, 1 falhou"
 function cellLabel(who: string, day: number, runs: Run[]): string {
@@ -130,7 +134,7 @@ function DayPanel({ row, pick, day, now, close }: { row: Row; pick: Pick; day: n
                   <p className="lv-quote">“{only.prompt}”</p>
                 </>
               ) : (
-                <span className="lv-muted">{cadence(f)}</span>
+                <span className="lv-muted">{cadence(f, weekday)}</span>
               )}
               <span className="lv-muted">
                 {t.done} {L('de', 'of')} {t.n} {t.n === 1 ? L('feita', 'done') : L('feitas', 'done')}
@@ -164,8 +168,6 @@ export function RoutineTracks(): ReactNode {
   const monday = mondayOf(now, shift)
   const end = addDays(monday, 7)
   const todayAt = dayIndex(monday, now)
-  // The replies that failed, back to the Monday shown, to tell which runs did not go well.
-  const { done } = useDone(Math.max(7, Math.ceil((now - monday) / DAY) + 1))
 
   // What is still to come this week, by the schedules. Worked out once a day, not every minute the
   // clock ticks: the rows below only drop the ones whose time has passed.
@@ -187,22 +189,13 @@ export function RoutineTracks(): ReactNode {
   }, [routines, monday, end, todayStart])
 
   const rows = useMemo(() => {
-    const past: Run[] = []
-    for (const m of Object.values(messages).flat()) {
-      if (m.author.kind !== 'routine' || m.at < monday || m.at >= end) continue
-      const id = m.author.id
-      const r = routines.find((q) => q.id === id)
-      if (r) past.push({ routine: r, at: m.at, past: true, day: dayIndex(monday, m.at) })
-    }
-    markFailures(past, done)
+    const past = pastRuns(Object.values(messages).flat(), routines, monday, end, (at) => dayIndex(monday, at))
     const runs = [...past, ...coming.filter((r) => r.at > now)]
     const out: Row[] = []
     for (const agent of agents) {
       const mine = runs.filter((r) => r.routine.agentId === agent.id)
-      // A paused routine has nothing coming, but it must not vanish: it keeps its place, dimmed.
-      const paused = routines.filter((r) => r.agentId === agent.id && !r.enabled && !r.trigger)
       const own = routines.filter((r) => r.agentId === agent.id && !r.trigger)
-      if (!mine.length && !paused.length) continue
+      if (!mine.length && !own.length) continue
       const families = new Map<string, Family>()
       const into = (r: Routine): Family => {
         const name = familyName(r.name)
@@ -212,14 +205,13 @@ export function RoutineTracks(): ReactNode {
         return f
       }
       for (const run of mine) into(run.routine).runs.push(run)
-      for (const r of paused) into(r)
-      // The rest of a family that has no run this week still belongs to it (pausing the group pauses them too).
-      for (const r of routines) if (r.agentId === agent.id && !r.trigger && families.has(familyName(r.name))) into(r)
+      // Every routine keeps its row, with or without a run this week (a paused one, a monthly one).
+      for (const r of own) into(r)
       const list = [...families.values()].sort((a, b) => b.runs.filter((r) => r.failed).length - a.runs.filter((r) => r.failed).length || b.runs.length - a.runs.length)
       out.push({ agent, runs: mine, families: list, failed: mine.filter((r) => r.failed).length, idle: own.length > 0 && own.every((r) => r.enabled === false) })
     }
     return out.sort((a, b) => Number(b.failed > 0) - Number(a.failed > 0) || b.runs.length - a.runs.length)
-  }, [routines, agents, messages, done, monday, end, now, coming])
+  }, [routines, agents, messages, monday, end, now, coming])
 
   // Escape closes the day panel.
   useEffect(() => {
@@ -233,9 +225,6 @@ export function RoutineTracks(): ReactNode {
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
   const range = `${new Date(monday).toLocaleDateString(locale(), { day: 'numeric' })} ${L('a', 'to')} ${new Date(addDays(monday, 6)).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}`
-  const all = rows.flatMap((r) => r.runs)
-  const today = tally(all.filter((r) => r.day === todayAt))
-  const next = all.filter((r) => !r.past).sort((a, b) => a.at - b.at)[0]
   const triggered = routines.filter((r) => r.trigger && r.enabled)
   const onlyTriggered = routines.every((r) => r.trigger)
   const toggle = (id: string): void => setOpen(open.includes(id) ? open.filter((o) => o !== id) : [...open, id])
@@ -247,8 +236,7 @@ export function RoutineTracks(): ReactNode {
       const on = pick?.agentId === agent.id && pick.day === i && pick.family === family
       return (
         <button key={d} className={`lv-trk__cell ${i === todayAt ? 'is-today' : ''} ${on ? 'is-on' : ''}`} disabled={!mine.length} aria-label={cellLabel(agent.name, d, mine)} onClick={() => setPick(on ? null : { agentId: agent.id, day: i, family })}>
-          <Strip runs={mine} now={now} today={i === todayAt} />
-          <span className="lv-trk__n">{mine.length || ''}</span>
+          <Face runs={mine} />
         </button>
       )
     })
@@ -257,44 +245,18 @@ export function RoutineTracks(): ReactNode {
 
   return (
     <>
-      {shift === 0 && all.length > 0 && (
-        <div className="lv-trk__sum">
-          <span className="lv-trk__big">
-            {today.n ? (
-              <>
-                <b>{today.n}</b> {today.n === 1 ? L('rodada hoje', 'run today') : L('rodadas hoje', 'runs today')}
-              </>
-            ) : (
-              L('Nenhuma rodada hoje', 'No runs today')
-            )}
-          </span>
-          {today.done > 0 && (
-            <span className="lv-trk__fact">
-              <b>{today.done}</b> {today.done === 1 ? L('já feita', 'done') : L('já feitas', 'done')}
-            </span>
-          )}
-          {today.later > 0 && (
-            <span className="lv-trk__fact">
-              <b>{today.later}</b> {today.later === 1 ? L('ainda vem', 'still to come') : L('ainda vêm', 'still to come')}
-            </span>
-          )}
-          {today.failed > 0 && (
-            <span className="lv-trk__fact lv-trk__fact--bad">
-              <b>{today.failed}</b> {L(today.failed === 1 ? 'falhou' : 'falharam', 'failed')}
-            </span>
-          )}
-          {next && (
-            <button className="lv-trk__next" onClick={() => navigate({ kind: 'rotina', id: next.routine.id })}>
-              <AgentAvatar agent={agents.find((a) => a.id === next.routine.agentId)!} size={20} still />
-              <span>
-                <span className="lv-muted">{L('Próxima:', 'Next:')}</span> {familyName(next.routine.name)} · {dayStart(next.at) === dayStart(now) ? clock(next.at) : new Date(next.at).toLocaleDateString(locale(), { weekday: 'short' }) + ' ' + clock(next.at)}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
+      <RoutineToday
+        onOpen={(agentId, family) => {
+          // A chip of today opens that colleague's day, in this week.
+          setShift(0)
+          setOpen((o) => (o.includes(agentId) ? o : [...o, agentId]))
+          setPick({ agentId, day: dayIndex(mondayOf(now, 0), now), family })
+        }}
+      />
       <div className="lv-weekbar">
-        <span className="lv-weekbar__range">{range}</span>
+        <span className="lv-weekbar__range">
+          {L('A semana', 'The week')} <small>{range}</small>
+        </span>
         <button className="lv-round" aria-label={L('Semana anterior', 'Previous week')} onClick={() => go(shift - 1)}>
           <Icon name="chevronBack" size={14} />
         </button>
@@ -356,7 +318,7 @@ export function RoutineTracks(): ReactNode {
                               <strong>{f.name}</strong>
                               {off && <span className="lv-tag">{L('pausada', 'paused')}</span>}
                             </span>
-                            <span className="lv-muted">{cadence(f)}</span>
+                            <span className="lv-muted">{cadence(f, weekday)}</span>
                           </button>
                           {cells(f.runs, row.agent, f.key)}
                         </div>
@@ -366,10 +328,16 @@ export function RoutineTracks(): ReactNode {
               )
             })}
             <p className="lv-trk__key">
-              <span className="lv-trk__band lv-trk__band--key" style={{ '--done': 1 } as CSSProperties} /> {L('já feito', 'done')}
-              <span className="lv-trk__band lv-trk__band--key" style={{ '--done': 0 } as CSSProperties} /> {L('ainda vem', 'to come')}
-              <span className="lv-trk__band lv-trk__band--key is-failed" style={{ '--done': 1 } as CSSProperties} /> {L('falhou', 'failed')}
-              <span className="lv-muted">{L(`Cada faixa é um dia, das ${D0}h às ${D1}h. Clique num colega pra ver as rotinas dele, ou num dia pra ver os horários.`, `Each strip is a day, ${D0}h to ${D1}h. Click a colleague to see their routines, or a day to see the times.`)}</span>
+              <span className="lv-trk__count is-done lv-trk__count--key" style={{ '--done': 1 } as CSSProperties}>
+                4
+              </span>{' '}
+              {L('rodou', 'ran')}
+              <span className="lv-trk__count is-later lv-trk__count--key">4</span> {L('ainda vem', 'to come')}
+              <span className="lv-trk__count is-partial is-failed lv-trk__count--key" style={{ '--done': 0.75 } as CSSProperties}>
+                3/4<b aria-hidden>!</b>
+              </span>{' '}
+              {L('algo falhou', 'something failed')}
+              <span className="lv-muted">{L('O número é quantas vezes no dia. Clique num colega pra ver as rotinas dele, ou num dia pra ver os horários.', 'The number is how many times that day. Click a colleague to see their routines, or a day to see the times.')}</span>
             </p>
           </>
         )}
