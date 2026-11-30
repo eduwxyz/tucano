@@ -32,8 +32,8 @@ export const kindLabel = (k: ActionKind): string =>
     send: L('Enviar mensagem', 'Send a message'),
     publish: L('Publicar ou colocar no ar', 'Publish or deploy'),
     pay: L('Pagar ou transferir', 'Pay or transfer'),
-    browser: L('Clique arriscado no navegador', 'A risky click in the browser'),
-    apps: L('Ação arriscada nos apps', 'A risky action in an app')
+    browser: L('Clique arriscado no navegador', "Risky browser clicks"),
+    apps: L('Ação arriscada nos apps', "Risky app actions")
   })[k]
 
 export const actionHint = (k: ActionKind): string =>
@@ -65,7 +65,7 @@ export const actionVerb = (k: ActionKind): string =>
     apps: L('agir num app', 'act in an app')
   })[k]
 
-export const modeLabel = (m: ActionMode): string => ({ ask: L('Pede aprovação', 'Asks first'), auto: L('Faz sozinho', 'Does it alone'), off: L('Nunca', 'Never') })[m]
+export const modeLabel = (m: ActionMode): string => ({ ask: L('Pede aprovação', "Ask first"), auto: L('Faz sozinho', "Automatic"), off: L('Nunca', 'Never') })[m]
 
 // Only known kinds with known modes: what a saved rule set may hold.
 export function cleanRules(value: unknown): ActionRules {
@@ -89,9 +89,9 @@ export const isAutonomy = (v: unknown): v is Autonomy => typeof v === 'string' &
 export const autonomyLabel = (a: Autonomy): string => ({ careful: L('Cuidadoso', 'Careful'), normal: L('Normal', 'Normal'), free: L('Sem travas', 'No guardrails') })[a]
 export const autonomyHint = (a: Autonomy): string =>
   ({
-    careful: L('Pede aprovação antes de qualquer coisa que mude algo: escrever num conector, commit, push, um clique arriscado.', 'Asks before anything that changes something: writing in a connector, a commit, a push, a risky click.'),
-    normal: L('Lê e escreve sozinho; pede antes do que é sensível: enviar, apagar, publicar, pagar, um clique arriscado.', 'Reads and writes on its own; asks before what’s sensitive: sending, deleting, publishing, paying, a risky click.'),
-    free: L('Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede.', 'Does everything on its own, without asking. What you marked high risk still asks.')
+    careful: L('Pede aprovação antes de qualquer coisa que mude algo: escrever num conector, commit, push, um clique arriscado.', "Ask before changes, including connector writes, commits, pushes, and risky clicks."),
+    normal: L('Lê e escreve sozinho; pede antes do que é sensível: enviar, apagar, publicar, pagar, um clique arriscado.', "Allow reads and writes; ask before sending, deleting, publishing, paying, or risky clicks."),
+    free: L('Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede.', "Act without approval, except for tools marked high risk.")
   })[a]
 
 // What a level says about a kind; undefined: the tool's class decides (sensitive asks), as before levels.
@@ -142,6 +142,11 @@ export function gate(kinds: readonly ActionKind[], p: Policy): { mode?: ActionMo
 // no rule decides asks (a risky click), else it goes by the class.
 export type Verdict = { run: boolean; off?: boolean; why: 'read' | 'rule' | 'level' | 'class' | 'always' | 'risk' | 'guard' | 'never'; kinds: ActionKind[] }
 
+// A command that deletes, publishes, merges, sends or pays is judged as a sensitive action, so the
+// normal level asks first, as it promises; committing, pushing and opening a PR stay writes.
+const SENSITIVE_SHELL: readonly ActionKind[] = ['delete', 'publish', 'merge', 'send', 'pay']
+export const shellClass = (kinds: readonly ActionKind[]): 'write' | 'sensitive' => (kinds.some((k) => SENSITIVE_SHELL.includes(k)) ? 'sensitive' : 'write')
+
 export function verdict(o: { cls: 'read' | 'write' | 'sensitive'; kinds: readonly ActionKind[]; p: Policy; highRisk?: boolean; alwaysAllowed?: boolean; outside?: boolean; askByDefault?: boolean }): Verdict {
   if (o.cls === 'read' && !o.askByDefault) return { run: true, why: 'read', kinds: [] }
   const g = gate(o.kinds, o.p)
@@ -171,6 +176,27 @@ const words = (name: string): string[] =>
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
+
+// The kinds of action whose ok the person who asked may give themselves, when the agent's own page says so
+// (Agent.askRequester). Paying is never one of them: that ok is always whoever looks after the agent's.
+export const REQUESTER_KINDS: readonly ActionKind[] = ACTION_KINDS.filter((k) => k !== 'pay')
+export const cleanAskRequester = (v: unknown): ActionKind[] => (Array.isArray(v) ? REQUESTER_KINDS.filter((k) => v.includes(k)) : [])
+
+// What kinds of action an approval is about, from what it carries: a command on a computer, a click in the
+// agent's browser or in an app, or a connector's tool by its name.
+export function approvalKinds(a: { connectorId: string; tool: string; args: Record<string, unknown> }): ActionKind[] {
+  if (a.connectorId === COMPUTADOR || a.tool === 'node_bash') return shellActions(String(a.args['command'] ?? ''))
+  if (a.connectorId === 'navegador') return ['browser']
+  if (a.connectorId === 'apps') return ['apps']
+  return toolActions(a.tool)
+}
+
+// Whether the person who asked may decide this approval themselves: every kind of action in it is one the agent
+// leaves to whoever asks.
+export function requesterDecides(agent: { askRequester?: ActionKind[] } | undefined, a: { connectorId: string; tool: string; args: Record<string, unknown> }): boolean {
+  const kinds = approvalKinds(a)
+  return kinds.length > 0 && !kinds.includes('pay') && kinds.every((k) => !!agent?.askRequester?.includes(k))
+}
 
 // What a connector tool that changes something does, by its name. Read tools have no kind.
 export function toolActions(name: string): ActionKind[] {

@@ -17,4 +17,12 @@ describe('an agent’s color, picture and drawn avatar', () => {
     const cat = gallery[0]!
     for (const avatar of [{ ...cat, body: { path: '<script>' } }, { ...cat, extra: 1 }, { ...cat, version: 2 }, 'cat']) expect(cleanLook({ avatar: avatar as never }).avatar).toBeUndefined()
   })
+  it('keeps a drawn avatar’s finish (fur or glass), and only with a drawn avatar', () => {
+    const cat = gallery[0] as never
+    expect(cleanLook({ avatar: cat, avatarFinish: 'fluffy' }).avatarFinish).toBe('fluffy')
+    expect(cleanLook({ avatar: cat, avatarFinish: 'glass' }).avatarFinish).toBe('glass')
+    for (const avatarFinish of ['flat', 'gold', '', 'fluffy;x']) expect(cleanLook({ avatar: cat, avatarFinish: avatarFinish as never }).avatarFinish).toBeUndefined()
+    expect(cleanLook({ avatarFinish: 'fluffy' }).avatarFinish).toBeUndefined()
+    expect(cleanLook({ avatar: { ...(gallery[0] as object), extra: 1 } as never, avatarFinish: 'fluffy' }).avatarFinish).toBeUndefined()
+  })
 })
