@@ -1,7 +1,7 @@
 // Which of an agent's browser profiles a screen shows, and whose it acts on: with several people an agent has
 // one per person and one for the team (BrowserView.lane), and the page picks by the conversation it is in.
 import { describe, expect, it } from 'vitest'
-import { browserOf, browserWhose, getState, liveBrowserOn, type State } from '../src/renderer/src/store'
+import { browserOf, browserProfile, browserProfiles, browserWhose, getState, liveBrowserOn, type State } from '../src/renderer/src/store'
 import type { BrowserView, Conversation, Message, Person } from '../src/shared/types'
 
 const view = (lane: string, over: Partial<BrowserView> = {}): BrowserView => ({ agentId: 'a1', lane, url: `https://exemplo.test/${lane}`, title: lane, shown: false, log: [], at: 0, ...over })
@@ -42,6 +42,39 @@ describe('the browser a conversation shows', () => {
     const asOwner = state({ you: 'edu', browsers: [owners, view('a1~team')] })
     expect(browserOf(asOwner, 'a1', 'dm-edu')).toBe(owners)
     expect(browserOf(asOwner, 'a1', 'geral')?.lane).toBe('a1~team')
+  })
+
+  it('my own DM never shows the team’s page in place of a profile of mine that isn’t open yet', () => {
+    // Only the team's is open: my DM, which uses my profile, shows none.
+    const s = state({ browsers: [teams] })
+    expect(browserOf(s, 'a1', 'dm-ana')).toBeUndefined()
+    expect(browserOf(s, 'a1', 'geral')).toBe(teams)
+    // …unless it is the team's that is at work there (a routine of the team's in my DM): then that is what shows.
+    const there = { ...teams, conversationId: 'dm-ana' }
+    expect(browserOf(state({ browsers: [there] }), 'a1', 'dm-ana')).toBe(there)
+    // Another agent's reply in my DM is in my profile of that agent too.
+    const others = view('a2~ana', { agentId: 'a2', person: 'ana' })
+    expect(browserOf(state({ browsers: [others, view('a2', { agentId: 'a2' })] }), 'a2', 'dm-ana')).toBe(others)
+  })
+
+  it('profiles are spoken of with several people, or once one already says whose it is; never alone', () => {
+    const alone = { you: 'edu', people: [person('edu', 'owner')] }
+    expect(browserProfiles(state({ ...alone, browsers: [teams] }))).toBe(false)
+    expect(browserProfile(state({ ...alone, browsers: [teams] }), 'a1', 'dm-edu')).toBeUndefined()
+    expect(browserProfile(state({ ...alone, browsers: [] }), 'a1', 'geral')).toBeUndefined()
+    // After the first invite, before anyone joined: the owner's profile carries their name, the team's its own key.
+    expect(browserProfiles(state({ ...alone, browsers: [view('a1', { person: 'edu' })] }))).toBe(true)
+    expect(browserProfiles(state({ ...alone, browsers: [view('a1~team')] }))).toBe(true)
+    // With several people: the open view's own; with none open yet, the one that conversation uses.
+    const s = state({ browsers: [teams, mine] })
+    expect(browserProfiles(s)).toBe(true)
+    expect(browserProfile(s, 'a1', 'dm-ana')).toBe('mine')
+    expect(browserProfile(s, 'a1', 'geral')).toBe('team')
+    expect(browserProfile(s, 'a1')).toBe('team')
+    const none = state({ browsers: [] })
+    expect(browserProfile(none, 'a1', 'dm-ana')).toBe('mine')
+    expect(browserProfile(none, 'a1', 'vendas')).toBe('team')
+    expect(browserProfile(none, 'a1', 'dm-edu')).toBeUndefined() // someone else's DM: their profile, which never gets here
   })
 
   it('says whose profile an action is for: mine, or the team’s', () => {

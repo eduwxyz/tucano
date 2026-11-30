@@ -41,6 +41,7 @@ import {
   setViewMode,
   setClassifierKey,
   browserAction,
+  browserProfiles,
   setTelegramToken,
   unpairTelegram,
   exportTeam,
@@ -444,6 +445,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const connectors = useStore((s) => s.connectors)
   // With people, each connector says whose its account is: the team's, or each person's.
   const whose = useStore(sharesConnectors)
+  // …and the agent's browser has a profile per person and one for the team.
+  const profiles = useStore(browserProfiles)
   const everyone = useStore((s) => s.people.length)
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
@@ -1018,25 +1021,66 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 label={L('Navegador próprio', 'Own browser')}
                 sub={
                   !isNew && draft.browser ? (
-                    <>
-                      <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
-                        {L('Abrir o navegador dele', 'Open its browser')}
-                      </button>
-                      {' · '}
-                      <button
-                        className="link link--quiet"
-                        onClick={() =>
-                          void confirmDialog({
-                            title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
-                            body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
-                            confirm: L('Apagar logins', 'Delete logins'),
-                            danger: true
-                          }).then((ok) => ok && browserAction(draft.id, 'clear'))
-                        }
-                      >
-                        {L('Apagar logins', 'Delete logins')}
-                      </button>
-                    </>
+                    profiles ? (
+                      // With several people: a profile per person and one for the team. Mine is mine to open; the
+                      // team's, to open and to clear, is the admins'. Each person signs out of theirs in the Cofre.
+                      <>
+                        {L('Um perfil pra cada pessoa, nas conversas só dela, e um do time, nos canais. O login de uma pessoa nunca abre pra outra.', 'A profile for each person, in their own conversations, and one for the team, in channels. One person’s login never opens for another.')}
+                        <br />
+                        {admin && (
+                          <>
+                            <button className="link link--quiet" title={L('Abre o perfil do time, o dos canais, pra você entrar nas contas do time', 'Opens the team’s profile, the one channels use, so you can sign in to the team’s accounts')} onClick={() => browserAction(draft.id, 'show', 'team')}>
+                              {L('Abrir o perfil do time', 'Open the team’s profile')}
+                            </button>
+                            {' · '}
+                          </>
+                        )}
+                        <button className="link link--quiet" title={L('Abre o seu perfil, o das suas conversas diretas, pra você entrar nas suas contas', 'Opens your profile, the one your direct conversations use, so you can sign in to your accounts')} onClick={() => browserAction(draft.id, 'show', 'mine')}>
+                          {L('Abrir o meu perfil', 'Open my profile')}
+                        </button>
+                        {admin && (
+                          <>
+                            {' · '}
+                            <button
+                              className="link link--quiet"
+                              onClick={() =>
+                                void confirmDialog({
+                                  title: L(`Apagar os logins do time no navegador de ${draft.name}?`, `Delete the team’s logins in ${draft.name}'s browser?`),
+                                  body: L(
+                                    `Só o perfil do time é apagado: saem os logins, os cookies, o histórico e os arquivos baixados dele. Nos canais ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam). O perfil de cada pessoa não muda: cada uma sai das suas contas em Cofre › Sessões.`,
+                                    `Only the team’s profile is cleared: its logins, cookies, history and downloaded files go. In channels ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay). Each person’s own profile doesn’t change: each one signs out of their accounts in Vault › Sessions.`
+                                  ),
+                                  confirm: L('Apagar logins do time', 'Delete the team’s logins'),
+                                  danger: true
+                                }).then((ok) => ok && browserAction(draft.id, 'clear', 'team'))
+                              }
+                            >
+                              {L('Apagar logins do time', 'Delete the team’s logins')}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
+                          {L('Abrir o navegador dele', 'Open its browser')}
+                        </button>
+                        {' · '}
+                        <button
+                          className="link link--quiet"
+                          onClick={() =>
+                            void confirmDialog({
+                              title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
+                              body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
+                              confirm: L('Apagar logins', 'Delete logins'),
+                              danger: true
+                            }).then((ok) => ok && browserAction(draft.id, 'clear'))
+                          }
+                        >
+                          {L('Apagar logins', 'Delete logins')}
+                        </button>
+                      </>
+                    )
                   ) : undefined
                 }
               >

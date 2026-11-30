@@ -190,7 +190,7 @@ export interface Step {
   output?: string // what came back, in a few words ("120 rows")
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
-  account?: string // the person whose own account the call ran on (a connector each person connects), for its label; unset: the team's
+  account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
   ms?: number
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,

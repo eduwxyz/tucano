@@ -3078,7 +3078,8 @@ ${note}`,
           if (!current?.browser) return textResult(L('Seu navegador foi desligado.', 'Your browser was turned off.'), true)
           const t0 = Date.now()
           const { label, detail } = browserStep(name, args)
-          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running' }
+          // In a person's own profile the step says whose, as a call on their own account does (the chat reads "seu perfil").
+          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running', ...(profileOf ? { account: profileOf } : {}) }
           flush()
           msg.run = { ...msg.run!, browser: true, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
@@ -3134,7 +3135,8 @@ ${note}`,
               ...msg.run!,
               approvalId: approval.id,
               artifactIds: artifactIds.length ? [...artifactIds] : undefined,
-              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined }))
+              // Nothing ran yet: the step is the asking, with no tool's use and no profile it ran in.
+              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined, account: undefined }))
             }
             stepStarted = Date.now()
             save()
@@ -4312,7 +4314,7 @@ ${note}`,
       const connects = ap.tool === LIGAR_CONTA // nothing was approved or refused: an account was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('Conta ligada', 'Account connected') : L('Aprovado', 'Approved')) : decision === 'refused' ? (connects ? L('Agora não', 'Not now') : L('Recusado', 'Refused')) : L('Expirou', 'Expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
-      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account && ap.connectorId !== NAVEGADOR ? { account: ap.account } : {}) } // a click in someone's own browser profile ran on no connector's account: no such label
+      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps.push(step)
         this.update(live, {})

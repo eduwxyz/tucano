@@ -246,7 +246,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           {asked}
           {inBrowser ? (
             <section className="lv-decide__browser" aria-label={L('O navegador do agente, parado nesse passo', 'The agent’s browser, stopped at this step')}>
-              <BrowserCard agentId={approval.agentId} big />
+              <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
             </section>
           ) : (
             card
@@ -294,7 +294,7 @@ export function Decide({ id }: { id: string }): ReactNode {
         {asked}
         {inBrowser && (
           <section className="lv-decide__browser" aria-label={L('O navegador do agente, parado nesse passo', 'The agent’s browser, stopped at this step')}>
-            <BrowserCard agentId={approval.agentId} big />
+            <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
           </section>
         )}
         {card}

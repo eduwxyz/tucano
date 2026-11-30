@@ -71,6 +71,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
@@ -86,7 +87,7 @@ export type View =
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
   | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
-  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'log' } // the Cofre (components/Vault.tsx)
+  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'sessions' | 'log' } // the Cofre (components/Vault.tsx)
   | { kind: 'memory' }
   | { kind: 'wiki'; title?: string; edit?: boolean; tab?: 'pages' | 'pending' | 'sources' | 'review'; source?: string } // the wiki's home (a tab), a page (being edited), or a source
   | { kind: 'routines' }
@@ -841,17 +842,40 @@ export const agentById = (s: State, id: string): Agent | undefined => s.agents.f
 export const modelById = (s: State, id: string): Model | undefined => s.models.find((m) => m.id === id) ?? modelInfo(id)
 export const pendingApprovals = (s: State): Approval[] => s.approvals.filter((a) => a.state === 'pending')
 export const computerOf = (s: State, agentId: string): ComputerInfo | undefined => s.computers.find((c) => c.agentId === agentId)
+// Whether the agents' browsers have a profile per person here, as the core has it (db.teamMode): several people,
+// or a profile that already says whose it is (after the first invite, before anyone joined). Alone, on a desktop
+// or on a server, an agent has the one browser it always had and nothing on screen speaks of profiles.
+export const browserProfiles = (s: Pick<State, 'people' | 'browsers'>): boolean => s.people.length > 1 || s.browsers.some((b) => !!b.person || laneSuffix(b.lane) === TEAM_LANE)
+// Whose DM with an agent a conversation is: mine, or someone else's. A channel is neither.
+const dmOf = (s: Pick<State, 'conversations' | 'people' | 'you'>, conversationId: string | undefined): 'mine' | 'theirs' | undefined => {
+  const conv = conversationId ? s.conversations.find((c) => c.id === conversationId) : undefined
+  if (conv?.kind !== 'dm') return undefined
+  const owner = s.people.find((p) => p.role === 'owner')?.id
+  return (conv.owner ?? owner) === (s.you || owner) ? 'mine' : 'theirs'
+}
 // An agent's browser as a conversation has it. Alone it has one. With several people it has a profile per
-// person and one for the team: the one working for that conversation; else, in my own DM with the agent, mine;
-// else the team's. Someone else's never gets here: the core keeps it from everyone but them.
+// person and one for the team: the one working for that conversation; else, in my own DM, mine; in a channel
+// (or with no conversation: the agent's page), the team's. A DM uses its person's profile, so with none of
+// mine open yet it shows none: the team's page never stands in for it. Someone else's never gets here: the
+// core keeps it from everyone but them.
 export const browserOf = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): BrowserView | undefined => {
   const all = s.browsers.filter((b) => b.agentId === agentId)
   const working = conversationId ? all.find((b) => b.conversationId === conversationId) : undefined
   if (working) return working
-  const conv = conversationId ? s.conversations.find((c) => c.id === conversationId) : undefined
-  const owner = s.people.find((p) => p.role === 'owner')?.id
-  const myDm = conv?.kind === 'dm' && conv.members.includes(agentId) && (conv.owner ?? owner) === (s.you || owner)
-  return (myDm ? all.find((b) => !!b.person && b.person === s.you) : undefined) ?? all.find((b) => !b.person)
+  const teams = all.find((b) => !b.person)
+  const dm = dmOf(s, conversationId)
+  if (!dm) return teams
+  const mine = dm === 'mine' ? all.find((b) => !!b.person && b.person === s.you) : undefined
+  return mine ?? (browserProfiles(s) ? undefined : teams)
+}
+// Which profile of an agent's browser a conversation shows, for what the screen says of it: mine, the team's,
+// or nothing to say (alone). The open view's own; with none open yet, the one that conversation uses.
+export const browserProfile = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): 'mine' | 'team' | undefined => {
+  if (!browserProfiles(s)) return undefined
+  const view = browserOf(s, agentId, conversationId)
+  if (view) return browserWhose(s, view)
+  const dm = dmOf(s, conversationId)
+  return dm === 'mine' ? 'mine' : dm ? undefined : 'team'
 }
 // The conversation on screen, for the browser a panel or a card shows there.
 export const conversationOnScreen = (s: Pick<State, 'view'>): string | undefined => (s.view?.kind === 'conversation' ? s.view.id : undefined)

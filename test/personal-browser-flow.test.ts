@@ -42,6 +42,9 @@ const textOf = (r: unknown): string => (r as { content: { text?: string }[] }).c
 const promptOf = (turn: Turn): string => `${turn.system}\n${turn.prompt}`
 const replies = (conv: string): Message[] => db.messages().filter((m) => m.conversationId === conv && m.author.kind === 'agent')
 const clicks = (): Call[] => calls.filter((c) => c.op === 'click')
+// Each browser step of a conversation's replies, with whose profile it says it ran in (undefined: the team's, or the only one).
+const browserSteps = (conv: string, of: Db = db): [string | undefined, string | undefined][] =>
+  of.messages().filter((m) => m.conversationId === conv && m.author.kind === 'agent').flatMap((m) => m.run?.steps ?? []).filter((s) => s.tool?.startsWith('navegador_')).map((s) => [s.tool, s.account])
 const el = (ref: number, role: string, label: string): BrowserElement => ({ ref, role, label, inView: true })
 const ELEMENTS = [el(1, 'campo', 'Email'), el(2, 'campo', 'Senha'), el(3, 'botão', 'Entrar'), el(4, 'botão', 'Publicar')]
 
@@ -135,6 +138,11 @@ describe('a click that waits, in someone’s own profile', () => {
     expect(ap).toMatchObject({ state: 'pending', connectorId: 'navegador', tool: 'navegador_clicar', account: 'ana', requestedBy: 'ana', conversationId: 'dm-ana', args: { url: 'https://studio.example/video', alvo: 'Publicar' } })
     expect(replies('dm-ana')[0]!.run).toMatchObject({ status: 'waiting_approval', approvalId: ap!.id, browser: true })
     expect(clicks()).toEqual([])
+    // A step that ran says whose profile it ran in, for the chat's "seu perfil"; the click only asked, and says none.
+    expect(browserSteps('dm-ana')).toEqual([['navegador_abrir', 'ana']])
+    const asking = replies('dm-ana')[0]!.run!.steps.find((s) => s.label === 'Pediu aprovação')
+    expect(asking).toBeDefined()
+    expect(asking!.account).toBeUndefined()
     // Not the agent's person (Carla, an admin), not the owner, not another member: only Ana, and only she is told.
     const people = new People(db)
     for (const other of [db.owner(), db.person('bia')!, db.person('carla')!]) {
@@ -156,6 +164,8 @@ describe('a click that waits, in someone’s own profile', () => {
     await r.idle()
     expect(db.approval(ap!.id)).toMatchObject({ state: 'approved', decidedBy: 'ana', outcome: 'Executou.' })
     expect(clicks()).toEqual([{ lane: 'a1~ana', op: 'click', args: { ref: 4 } }])
+    // The click the app made once she approved is a step of its own, in her profile too.
+    expect(replies('dm-ana')[0]!.run!.steps.find((s) => s.label === 'Aprovado')).toMatchObject({ status: 'done', tool: 'navegador_clicar', account: 'ana' })
     expect(db.agent('a1')!.autoApprove ?? []).toEqual([])
     expect(db.agent('a1')!.actionRules ?? {}).toEqual({})
     expect(seen.turns[1]!.prompt).toContain('Ana aprovou')
@@ -202,6 +212,8 @@ describe('a click that waits, in someone’s own profile', () => {
     await r.decide(ap!.id, 'approved', undefined, false, 'carla')
     await r.idle()
     expect(clicks()).toEqual([{ lane: 'a1', op: 'click', args: { ref: 4 } }])
+    // In the team's profile no step carries anyone's name: not the calls, not the click that ran once approved.
+    expect(browserSteps('geral')).toEqual([['navegador_abrir', undefined], ['navegador_clicar', undefined]])
   })
 })
 
@@ -298,6 +310,8 @@ describe('from a channel to the DM of whoever asked, for a site they sign in to 
       expect(new Set(calls.map((c) => c.lane))).toEqual(new Set(['a1']))
       // A risky click asks as it always did, with no one's name on it.
       expect(solo.approvals().map((a) => [a.connectorId, a.account])).toEqual([['navegador', undefined], ['navegador', undefined]])
+      // …and no step says whose profile: there is one.
+      expect([...browserSteps('geral', solo), ...browserSteps('dm', solo)].map(([, account]) => account)).toEqual([undefined, undefined])
     } finally {
       solo.close()
       db = before
