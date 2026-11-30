@@ -15,6 +15,11 @@ Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, N
 Object.assign(document, { oninput: null })
 Object.assign(window, { tucano: {} })
 Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} } })
+// The side panel reads its width from localStorage, which only some versions of Node have by themselves.
+const kept = new Map<string, string>()
+const localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
+Object.assign(globalThis, { localStorage })
+Object.assign(window, { localStorage })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
 
 let fake: State
