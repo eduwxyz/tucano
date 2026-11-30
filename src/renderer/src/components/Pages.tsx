@@ -3940,12 +3940,12 @@ export function SettingsPage(): ReactNode {
                 <Icon name="eye" />
                 <div className="grow">
                   <strong>{L('Jeito de ver', 'How it looks')}</strong>
-                  <p className="muted small">{L('O Leve mostra só o dia a dia, sem canais, modelos nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.', 'Leve shows only the day to day, without channels, models or tools. The team, the routines and the files are the same in both.')}</p>
+                  <p className="muted small">{L('O Leve mostra só o dia a dia, sem canais, modelos nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.', 'Simple shows only the day to day, without channels, models or tools. The team, the routines and the files are the same in both.')}</p>
                 </div>
                 <div className="segmented" role="radiogroup" aria-label={L('Jeito de ver', 'How it looks')}>
                   {(['leve', 'completo'] as const).map((m) => (
                     <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
-                      {m === 'leve' ? 'Leve' : L('Completo', 'Complete')}
+                      {m === 'leve' ? L('Leve', 'Simple') : L('Completo', 'Complete')}
                     </button>
                   ))}
                 </div>

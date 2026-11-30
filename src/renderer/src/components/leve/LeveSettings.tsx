@@ -257,7 +257,7 @@ function SoloSettings(): ReactNode {
       )}
 
       <Group title={L('Jeito de ver', 'How it looks')} note={L('O seu time, as rotinas e os arquivos continuam os mesmos. Dá pra voltar quando quiser.', 'Your team, routines and files stay the same. You can come back whenever you want.')}>
-        <Row icon="layers" color="var(--text)" title={L('Mostrar tudo (modo Completo)', 'Show everything (Completo mode)')} sub={L('Canais, ferramentas e os detalhes técnicos', 'Channels, tools and the technical details')} right={<Toggle on={ask} label={L('Mostrar tudo (modo Completo)', 'Show everything (Completo mode)')} onChange={(v) => setAsk(v)} />} />
+        <Row icon="layers" color="var(--text)" title={L('Mostrar tudo (modo Completo)', 'Show everything (Complete mode)')} sub={L('Canais, ferramentas e os detalhes técnicos', 'Channels, tools and the technical details')} right={<Toggle on={ask} label={L('Mostrar tudo (modo Completo)', 'Show everything (Complete mode)')} onChange={(v) => setAsk(v)} />} />
       </Group>
 
       <div className="lv-set__foot">
@@ -294,7 +294,7 @@ function FullSheet({ onClose }: { onClose: () => void }): ReactNode {
         <h2 id="lv-full" className="lv-h2">
           {L('Mostrar tudo?', 'Show everything?')}
         </h2>
-        <p className="lv-muted">{L('O Tucano passa a mostrar o modo Completo, o mesmo que times técnicos usam.', 'Tucano switches to Completo mode, the one technical teams use.')}</p>
+        <p className="lv-muted">{L('O Tucano passa a mostrar o modo Completo, o mesmo que times técnicos usam.', 'Tucano switches to Complete mode, the one technical teams use.')}</p>
         <p className="lv-sheet__line">
           <b className="lv-sheet__plus">+</b>
           <span>
@@ -408,7 +408,7 @@ function TeamSettings(): ReactNode {
   }, [you])
   const rename = (text: string): void => void setMyName(text).catch((e: unknown) => toast(errorText(e)))
   const openLogins = (): void => navigate({ kind: 'vault', tab: 'logins' })
-  const full = L('Mostrar tudo (modo Completo)', 'Show everything (Completo mode)')
+  const full = L('Mostrar tudo (modo Completo)', 'Show everything (Complete mode)')
   return (
     <div className="lv-page lv-narrow lv-settings lvt-settings">
       <PageHead title={L('Ajustes', 'Settings')} />
@@ -429,7 +429,7 @@ function TeamSettings(): ReactNode {
         <AccountsRow />
         {!admin && <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Os seus, pra o time entrar nos sites sem ver a sua senha', 'Yours, so the team signs in to sites without seeing your password')} right={logins?.mine ? <span className="lv-set__value">{logins.mine}</span> : undefined} onClick={openLogins} />}
         <SignedInRow />
-        <Row icon="layers" color="var(--text)" title={L('Jeito de ver', 'How it looks')} sub={L('Leve, sem as partes técnicas', 'Leve, without the technical parts')} right={<span className="lv-set__value">Leve</span>} onClick={() => setAsk(true)} />
+        <Row icon="layers" color="var(--text)" title={L('Jeito de ver', 'How it looks')} sub={L('Leve, sem as partes técnicas', 'Simple, without the technical parts')} right={<span className="lv-set__value">{L('Leve', 'Simple')}</span>} onClick={() => setAsk(true)} />
       </TeamGroup>
 
       {admin && (
