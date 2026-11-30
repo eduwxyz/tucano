@@ -98,6 +98,7 @@ import { canEditChannel,
   personById,
   mentionsOnly,
   teamMode,
+  useWholeSteps,
   type Person,
   type State
 } from '../store'
@@ -1969,6 +1970,18 @@ function useNow(on: boolean): number {
   return now
 }
 
+// While the whole steps come (a finished reply sends them in brief): one muted line, and a retry if they did not.
+export function StepsLoading({ failed, retry }: { failed: boolean; retry: () => void }): ReactNode {
+  return failed ? (
+    <p className="muted small">
+      {L('Não deu para carregar os passos.', 'Could not load the steps.')}{' '}
+      <button className="link" onClick={retry}>{L('Tentar de novo', 'Try again')}</button>
+    </p>
+  ) : (
+    <p className="muted small">{L('Carregando os passos…', 'Loading the steps…')}</p>
+  )
+}
+
 // One quiet line: what the agent is doing now (and for how long), or how many
 // steps it took. The steps themselves open on a click.
 export function RunSteps({ message }: { message: Message }): ReactNode {
@@ -1990,6 +2003,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
     setSteerNote('')
   }
   const open = toggled ?? (working && stepsOpen)
+  const whole = useWholeSteps([message.id], open && !!run.brief)
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
   const justDone = useJustEnded(working, 1600) && run.status === 'done'
@@ -2083,11 +2097,15 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
               }}
               onDoubleClick={fold}
             />
-            <ol className="steps__list">
-              {run.steps.map((st) => (
-                <StepRow key={st.id} step={st} />
-              ))}
-            </ol>
+            {run.brief ? (
+              <StepsLoading failed={whole.failed} retry={whole.retry} />
+            ) : (
+              <ol className="steps__list">
+                {run.steps.map((st) => (
+                  <StepRow key={st.id} step={st} />
+                ))}
+              </ol>
+            )}
           </div>
         )}
         <Thought message={message} working={working} />

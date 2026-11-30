@@ -90,6 +90,7 @@ export const NEEDS: Record<Method, Need> = {
   typing: 'anyone',
   olderMessages: 'anyone',
   threadMessages: 'anyone',
+  runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
   stopRun: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
