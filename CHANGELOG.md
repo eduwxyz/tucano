@@ -17,6 +17,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Mudou:** o Tuca faz o que ninguém do time faz, sem perguntar antes: nasce com a web e um computador só dele, e lê os serviços ligados. Escrever num serviço continua pedindo o seu ok.
 > - **Mudou:** o personagem desenhado usa os estados do Open Bot Avatar 0.5: **trabalhando** enquanto o agente trabalha e um olhar feliz quando termina.
 > - **Mudou:** no Claude Code e no Codex, uma conversa que cresce não recomeça mais do zero aos 60 mil tokens: ela segue até 150 mil e aí o próprio harness resume a conversa, logo depois da resposta, enquanto você lê, sem esquecer o que o agente viu nas ferramentas. E, quando o app abre de novo, as conversas da última hora seguem de onde estavam, em vez de mandar tudo outra vez.
+> - **Corrigido:** no Leve, ao abrir um arquivo de texto em **Arquivos**, aparecia uma caixa escura de cantos retos dentro do cartão arredondado. Agora o cartão é a própria folha: o texto fica direto nele, sem a moldura quadrada.
 > - **Corrigido:** no Leve, em **Hoje**, a linha do **agora** saía do cartão conforme o dia passava (à noite ficava inteira do lado de fora). Agora ela anda em cima da linha do dia, junto com as horas.
 
 ### Added
@@ -42,6 +43,7 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- **Leve: a file being read is one rounded card.** A text, Markdown or table file opened from Files showed the viewer's own box, darker and with square corners, inside the rounded card: a frame in a frame, the only square one on the page. The card is now the sheet, and the text sits right on it.
 - **Leve's day line: "now" stays on the track.** The marker was placed as a share of the whole row (face and gap included) and then pushed 31px further, so it ran ahead of the hours as the day went and, from 8pm on, sat outside the card. It is now placed along the track itself, the same way the hours under it are.
 - **An approval decided in a channel with several people goes on for whoever asked.** Once the ok was given, the agent's next reply took whoever had written last in the channel as the person it worked for: a question it asked went to them, what it asked an ok for next carried their name, and it read with their access. It now goes on for the person who asked. A routine's approval is unchanged.
 - **An agent says whose ok it waits for.** With several people, an agent that asked for an approval was told the person it works for would decide, and ended its reply with "after your ok" to someone who could not give it. It is now told when the ok belongs to whoever looks after it, says so, and, once someone else decides, tells the result to the person who asked. The same for a request for access to a connector.

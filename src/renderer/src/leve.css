@@ -4011,6 +4011,12 @@ button.lv-grow-row:hover {
   box-shadow: var(--lv-shadow);
   overflow: hidden;
 }
+/* The card is the sheet: what is read sits on it, without the viewer's own square box inside. */
+.lv-doc__paper .side-panel__doc,
+.lv-doc__paper .side-panel__text {
+  padding: 0;
+  background: transparent;
+}
 .lv-answer {
   padding: 18px 20px;
   border-radius: 18px;
