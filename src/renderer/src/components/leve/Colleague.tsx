@@ -9,10 +9,10 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
-import { ENGINES, modelInfo } from '../../../../shared/types'
+import { ENGINES, customModel, modelInfo, type EngineId } from '../../../../shared/types'
 import { amAdmin, browserProfiles, navigate, openDm, patchAgent, setAgentModels, teamMode, useStore, type View } from '../../store'
 import { AutonomyPick } from '../AutonomyPick'
-import { ModelPicker } from '../Harness'
+import { usableEngines, useEngineModels } from '../Harness'
 import { message as errorText } from '../Invite'
 import { toolWords } from '../Conversation'
 import { scheduleWords } from '../routines-view'
@@ -254,50 +254,110 @@ export function Colleague({ id }: { id: string }): ReactNode {
   )
 }
 
-// Which harness and model this colleague runs on, and for an admin the same picker Completo has. The change
-// is the same call as Completo's agent models panel: it applies to the next replies.
+// Which harness and model this colleague runs on. For an admin, "Trocar" opens the choice the Leve way: the
+// programs ready on this computer as chips, then that program's models as a list (name and one line), a tap
+// on one saves it. Same lists as Completo's picker and the same call as its agent models panel.
 function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId: string; name: string; admin: boolean }): ReactNode {
-  const [open, setOpen] = useState(false)
-  const [value, setValue] = useState(modelId)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const usable = useStore((s) => usableEngines(s.settings))
   const m = modelInfo(modelId)
-  const now = m ? `${ENGINES[m.engine].label} · ${m.label}` : L('Escolha um modelo', 'Pick a model')
-  const save = async (): Promise<void> => {
+  const [open, setOpen] = useState(false)
+  const [engine, setEngine] = useState<EngineId | undefined>(m?.engine)
+  const [find, setFind] = useState('')
+  const [typing, setTyping] = useState(false)
+  const [custom, setCustom] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const shown = engine && usable.includes(engine) ? engine : usable[0]
+  const { options, loading } = useEngineModels(open ? shown : undefined)
+  const q = find.trim().toLocaleLowerCase()
+  const list = q ? options.filter((o) => `${o.label} ${o.hint ?? ''}`.toLocaleLowerCase().includes(q)) : options
+  const close = (): void => {
+    setOpen(false)
+    setFind('')
+    setTyping(false)
+    setError('')
+  }
+  const use = async (value: string): Promise<void> => {
     if (busy || !modelInfo(value)?.id) return
-    setBusy(true)
+    if (value === modelId) return close()
+    setBusy(value)
     setError('')
     try {
       await setAgentModels([agentId], value)
-      setOpen(false)
+      close()
     } catch (e) {
       setError(errorText(e))
     } finally {
-      setBusy(false)
+      setBusy('')
     }
   }
   return (
     <section className="lv-rule lv-brain">
       <h2>{L('Inteligência', 'Intelligence')}</h2>
-      <p>{now}</p>
-      {admin && !open && (
-        <button className="lv-btn lv-btn--small lv-btn--white" onClick={() => { setValue(modelId); setOpen(true) }}>
-          {L('Trocar', 'Change')}
-        </button>
+      {!open && (
+        <div className="lv-brain__now">
+          <span className="lv-brain__text">
+            <b>{m?.label ?? L('Nenhum modelo', 'No model')}</b>
+            <span>{m ? ENGINES[m.engine].label : L('Escolha um pra começar', 'Pick one to start')}</span>
+          </span>
+          {admin && (
+            <button className="lv-btn lv-btn--small lv-btn--white" onClick={() => { setEngine(m?.engine); setOpen(true) }}>
+              {L('Trocar', 'Change')}
+            </button>
+          )}
+        </div>
       )}
-      {admin && open && (
+      {open && (
         <div className="lv-brain__pick">
-          <ModelPicker value={value} onChange={setValue} />
-          <p className="lv-muted lv-small">{L(`Vale pras próximas respostas de ${name}. Trocar de programa usa o login padrão dele.`, `Applies to ${name}’s next replies. Switching programs uses its default login.`)}</p>
+          {usable.length > 1 && (
+            <div className="lv-chips" role="radiogroup" aria-label={L('Programa', 'Program')}>
+              {usable.map((e) => (
+                <button key={e} role="radio" aria-checked={e === shown} className={`lv-chip ${e === shown ? 'is-on' : ''}`} onClick={() => { setEngine(e); setFind(''); setTyping(false) }}>
+                  {ENGINES[e].label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!shown && <p className="lv-muted lv-small">{L('Nenhum programa de IA pronto neste computador.', 'No AI program ready on this computer.')}</p>}
+          {shown && options.length > 8 && (
+            <input className="lv-brain__find" value={find} placeholder={L('Procurar um modelo', 'Find a model')} spellCheck={false} onChange={(e) => setFind(e.target.value)} />
+          )}
+          {shown && (
+            <div className="lv-brain__list" role="radiogroup" aria-label={L('Modelo', 'Model')}>
+              {loading && <p className="lv-muted lv-small">{L('Buscando os modelos…', 'Fetching the models…')}</p>}
+              {list.map((o) => {
+                const on = o.value === modelId
+                return (
+                  <button key={o.value} role="radio" aria-checked={on} className={`lv-brain__opt ${on ? 'is-on' : ''}`} disabled={!!busy} onClick={() => void use(o.value)}>
+                    <span className="lv-brain__text">
+                      <b>{o.label}</b>
+                      {o.hint && <span>{o.hint}</span>}
+                    </span>
+                    {busy === o.value ? <span className="lv-muted lv-small">{L('Trocando…', 'Switching…')}</span> : on && <Icon name="check" size={16} />}
+                  </button>
+                )
+              })}
+              {!typing ? (
+                <button className="lv-brain__opt lv-brain__opt--other" onClick={() => setTyping(true)}>
+                  <span className="lv-brain__text">
+                    <b>{L('Outro modelo…', 'Other model…')}</b>
+                  </span>
+                </button>
+              ) : (
+                <form className="lv-brain__custom" onSubmit={(e) => { e.preventDefault(); if (custom.trim()) void use(customModel(shown, custom)) }}>
+                  <input autoFocus value={custom} spellCheck={false} placeholder={L('O nome exato do modelo', 'The exact model name')} onChange={(e) => setCustom(e.target.value)} />
+                  <button className="lv-btn lv-btn--go lv-btn--small" disabled={!custom.trim() || !!busy}>
+                    {L('Usar', 'Use')}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+          {shown && m && shown !== m.engine && <p className="lv-muted lv-small">{L(`Trocando de programa, ${name} passa a usar o login padrão dele.`, `Switching programs, ${name} uses its default login.`)}</p>}
           {error && <p className="lv-brain__error lv-small">{error}</p>}
-          <div className="lv-brain__acts">
-            <button className="lv-btn lv-btn--go lv-btn--small" disabled={busy || !modelInfo(value)?.id || value === modelId} onClick={() => void save()}>
-              {L('Usar este', 'Use this one')}
-            </button>
-            <button className="lv-btn lv-btn--small" onClick={() => setOpen(false)}>
-              {L('Agora não', 'Not now')}
-            </button>
-          </div>
+          <button className="lv-link lv-brain__close" onClick={close}>
+            {L('Agora não', 'Not now')}
+          </button>
         </div>
       )}
     </section>
