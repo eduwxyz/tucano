@@ -75,10 +75,10 @@ describe('who the Tuca is now', () => {
     db0.saveAgent({ ...tucaAgent('sonnet', []), id: 't0', limit: 50_000, memory: 'read' })
     db0.saveAgent(agent('duda', { limit: 50_000, memory: 'read' }))
     db0.close()
-    // As a database from before this: its two migrations not run yet (nor the kept sessions' one after them).
+    // As a database from before this: its two migrations not run yet (nor the four that came after them).
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 4}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 6}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ limit: 0, memory: 'auto' })
@@ -94,7 +94,7 @@ describe('who the Tuca is now', () => {
     db0.close()
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 3}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 5}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ web: true, computer: true, computerKind: 'linux' })

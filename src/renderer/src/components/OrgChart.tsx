@@ -47,7 +47,8 @@ export function OrgPage(): ReactNode {
   const agents = all.filter(isTeam)
   const byId = new Map(agents.map((a) => [a.id, a]))
   const { roots, loose } = orgTree(agents)
-  const open = delegations.filter((d) => d.state === 'open' && byId.has(d.from) && byId.has(d.to))
+  // An agent going on by itself in its DM with whoever asked (a private hand-off) is no request between two agents.
+  const open = delegations.filter((d) => d.state === 'open' && !d.private && byId.has(d.from) && byId.has(d.to))
   // The one the person talks to, when one agent tops teams of their own: the sectors hang from it.
   const entries = entriesOf(agents)
   const entry = entries[0]

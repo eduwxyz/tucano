@@ -1014,7 +1014,6 @@
 .lv-bar__stack span {
   display: block;
   min-height: 4px;
-  border-radius: 5px;
 }
 .lv-bar__day {
   height: 18px;
@@ -1090,8 +1089,10 @@
   position: absolute;
   top: 6px;
   bottom: 20px;
+  /* Along the track, not the whole row: past the face and its gap (32px), short of the track's end (8px). */
+  left: calc(32px + (100% - 40px) * var(--lv-at, 0));
   width: 2px;
-  margin-left: 31px;
+  margin-left: -1px;
   background: var(--lv-go);
   border-radius: 1px;
   z-index: 1;
@@ -1259,7 +1260,6 @@
 .lv-weeks__stack span {
   display: block;
   min-height: 3px;
-  border-radius: 4px;
 }
 .lv-weeks__label {
   font-size: 10.5px;
@@ -3690,6 +3690,166 @@ button.lv-grow-row:hover {
   padding: 0 14px;
 }
 
+/* ---------- whose each account is (with more people here) ---------- */
+/* The reader's own account on a service: its name and how it is, then Ligar or Desligar, under it on a narrow page. */
+.lv-set__row.lv-mine {
+  flex-wrap: wrap;
+}
+.lv-mine .lv-set__text {
+  flex: 1 1 220px;
+}
+.lv-mine__error {
+  font-size: 13px;
+  color: var(--lv-bad);
+}
+/* A token of one's own, pasted where the account is linked. */
+.lv-mine__token {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lv-fill-2);
+  font: inherit;
+  color: var(--lv-ink);
+}
+.lv-sheet__box .lv-mine__token {
+  margin-top: 12px;
+}
+.lv-svc__none {
+  padding: 0 4px;
+}
+/* One service: the two choices of whose its account is, and who already linked theirs. */
+.lv-svc__whose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lv-svc__whose + .lv-draft__error {
+  margin: 8px 4px 0;
+}
+.lv-svc__count {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lv-svc__count span + span {
+  font-weight: 400;
+}
+/* Suas contas: where a colleague uses the reader's account ("Usam") and where it never does ("Nunca"). */
+.lv-acc__h2 {
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+.lv-acc__mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  display: grid;
+  place-items: center;
+}
+.lv-acc__mark.is-yes {
+  background: color-mix(in srgb, var(--lv-good) 14%, transparent);
+  color: var(--lv-good);
+}
+.lv-acc__word {
+  flex: none;
+  font-weight: 600;
+  color: var(--lv-ink-2);
+}
+.lv-acc__word.is-yes {
+  color: var(--lv-good);
+}
+/* In the conversation: whose account a step ran on, and the card asking the person to link their own. */
+.lvw__account {
+  flex: none;
+}
+.lvq--connect .lvq__actions {
+  flex-wrap: wrap;
+}
+/* A colleague carrying on in someone's private conversation: who works for whom, how it stands, and where. */
+.lvh--private .lvh__what .lvh__state {
+  display: inline;
+}
+.lvh__state.is-wait {
+  color: var(--lv-go);
+}
+.lvh__what .lvh__where {
+  display: block;
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- Onde você entrou (where each colleague's browser is signed in) ---------- */
+.lv-in .lv-head {
+  flex-wrap: wrap;
+}
+.lv-in__all {
+  flex: none;
+}
+.lv-in__list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+/* One colleague: the face, the name and what they do, over the sites open in their browser. */
+.lv-in__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-in__who {
+  min-width: 0;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv-in__who > span:first-child {
+  flex: none;
+  display: inline-flex;
+}
+.lv-in__who h3.lv-h2 {
+  font-size: 17px;
+}
+.lv-in__role {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+.lv-in__row {
+  min-height: 62px;
+  gap: 14px;
+}
+.lv-in__row .lv-set__text > span:first-child {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.lv-in__row .lv-btn {
+  flex: none;
+}
+.lv-in__icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  display: grid;
+  place-items: center;
+}
+.lv-in__icon--company {
+  background: var(--lvt-blue-bg);
+  color: var(--lvt-blue);
+}
+
 /* One routine. */
 .lv-routine__head {
   display: flex;
@@ -3850,6 +4010,12 @@ button.lv-grow-row:hover {
   border-radius: 18px;
   box-shadow: var(--lv-shadow);
   overflow: hidden;
+}
+/* The card is the sheet: what is read sits on it, without the viewer's own square box inside. */
+.lv-doc__paper .side-panel__doc,
+.lv-doc__paper .side-panel__text {
+  padding: 0;
+  background: transparent;
 }
 .lv-answer {
   padding: 18px 20px;

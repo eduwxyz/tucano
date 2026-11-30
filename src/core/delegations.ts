@@ -137,6 +137,21 @@ export function askMessage(to: Agent, ask: { text: string; done?: string; dueAt?
   return [`@${to.handle}, ${L('um pedido', 'a request')}:`, ask.text, ask.dueAt && `**${L('Prazo', 'By')}:** ${clock(ask.dueAt)}`].filter(Boolean).join('\n\n')
 }
 
+// A private hand-off (seguir_na_dm): the agent goes on, in its DM with whoever asked, with what was asked where
+// other people read. Where that was, as a sentence says it; the message that opens its thread there, in the
+// agent's name; and what the agent is told beyond it.
+export const fromPlace = (c: (Pick<Conversation, 'kind' | 'name'> & Partial<Pick<Conversation, 'pair'>>) | undefined): string =>
+  !c ? L('em outra conversa', 'in another conversation') : c.pair ? L('numa conversa entre duas pessoas', 'in a conversation between two people') : L(`em #${c.name}`, `in #${c.name}`)
+
+export const followMessage = (from: string, text: string): string => `${L(`Continuando aqui o que você pediu ${from}`, `Going on here with what you asked ${from}`)}:\n\n${text}`
+
+export function followTask(me: string, from: string): string {
+  return L(
+    `A mensagem acima é sua: você trouxe pra esta conversa direta com ${me} o que ${me} pediu ${from}, porque precisa da conta de ${me} num serviço que é de cada pessoa, e lá outras pessoas leem. Aqui só ${me} lê. Faça o pedido agora, com a conta de ${me}, e escreva o resultado inteiro nesta thread, pra ${me}. O que faltar saber ou aprovar, peça a ${me} aqui mesmo. Nada do que você escrever aqui volta pra lá: quando terminar, o app deixa lá só uma linha dizendo que o resultado está nesta conversa. Não leve o resultado pra lá, nem um resumo dele.`,
+    `The message above is yours: you brought to this direct conversation with ${me} what ${me} asked ${from}, because it needs ${me}'s account on a service that is each person's, and other people read that one. Only ${me} reads here. Do the request now, on ${me}'s account, and write the whole result in this thread, for ${me}. What you need to know or have approved, ask ${me} right here. Nothing you write here goes back there: when you finish, the app leaves only a line there saying the result is in this conversation. Do not take the result there, nor a summary of it.`
+  )
+}
+
 // What the one doing it is told beyond the thread: whose request it is, and where its answer and its doubts go.
 export function askTask(from: Agent, me: string, done?: string, kind: AskKind = 'down', sector?: string, head = true, context?: AskContext): string {
   const until = done ? ` ${L(`Conta como terminado: ${done.replace(/[.\s]+$/, '')}.`, `It counts as finished when: ${done.replace(/[.\s]+$/, '')}.`)}` : ''

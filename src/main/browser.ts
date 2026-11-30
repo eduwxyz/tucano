@@ -7,6 +7,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, session, type DownloadItem, type WebContents } from 'electron'
 import { L } from '../shared/lang'
+import { cookieOfSite, onSite, siteOrigins } from '../shared/lane'
 import { fillRefused, FILL, HIDE_SECRETS, POINT, PICK, SNAPSHOT, TEXT } from '../shared/page'
 import { MAX_FILE_BYTES, type BrowserOp, type BrowserReply as Reply } from '../shared/types'
 import { land, partialFolder, refuse } from '../core/downloads'
@@ -30,6 +31,9 @@ const KEYS: Record<string, { code: string; char?: string }> = {
   pageup: { code: 'PageUp' }
 }
 
+// Every `agentId` below is a lane: one profile of one agent (shared/lane.ts). Alone that is the agent's id, as
+// it always was; with several people an agent has one per person and one for the team, each with a session,
+// a window and downloads of its own.
 export class Browsers {
   private wins = new Map<string, BrowserWindow>()
   private reopening = new Map<string, Promise<void>>()
@@ -40,7 +44,7 @@ export class Browsers {
   constructor(
     private onShown: (agentId: string, shown: boolean) => void,
     private namespace = '',
-    // Where each agent's downloads land (core/downloads.ts); without it, nothing downloads.
+    // Where each lane's downloads land (core/downloads.ts); without it, nothing downloads.
     private downloads?: (agentId: string) => string
   ) {}
 
@@ -130,6 +134,25 @@ export class Browsers {
       this.wins.delete(agentId)
       if (op === 'clear') await session.fromPartition(this.partition(agentId)).clearData()
       return { url: '', title: '' }
+    }
+    // Signs this profile out of one site: its cookies (the site's, its parts' and its domain's) and what it
+    // stored there go; every other site stays signed in. No window is made for it: the session is enough.
+    if (op === 'forget') {
+      const site = String(args['site'] ?? '')
+      const open = this.wins.get(agentId)
+      const wc = open && !open.isDestroyed() ? open.webContents : undefined
+      if (!site) return { url: wc?.getURL() ?? '', title: '' }
+      // A page of that site left open would write its storage back, and still show who was signed in.
+      // Its own origin is cleared by name too: it may be a part of the site, or on a port of its own.
+      const here = wc && onSite(wc.getURL(), site) ? new URL(wc.getURL()).origin : undefined
+      if (wc && here) await wc.loadURL('about:blank').catch(() => {})
+      const ses = session.fromPartition(this.partition(agentId))
+      for (const c of await ses.cookies.get({})) {
+        if (!c.domain || !cookieOfSite(c.domain, site)) continue
+        await ses.cookies.remove(`http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path ?? '/'}`, c.name).catch(() => {})
+      }
+      for (const origin of new Set([...siteOrigins(site), ...(here ? [here] : [])])) await ses.clearStorageData({ origin }).catch(() => {})
+      return { url: wc?.getURL() ?? '', title: '' }
     }
     const win = this.win(agentId)
     const wc = win.webContents
