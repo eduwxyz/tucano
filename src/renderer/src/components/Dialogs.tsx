@@ -249,7 +249,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
           const on = mayEdit ? everyone || picked.includes(p.id) : true
           return (
             <button key={p.id} className={`member ${on ? 'is-on' : ''}`} disabled={!mayEdit || everyone} onClick={() => toggle(p.id)}>
-              <MeAvatar initials={initials(p.name)} size={28} />
+              <MeAvatar initials={initials(p.name)} picture={p.picture} size={28} />
               <span className="member__text grow">
                 <strong>{p.id === you ? L('Você', 'You') : p.name}</strong>
                 <span className="muted small">{[roleLabel(p.role), conv.people && p.id === keptBy ? L('cuida do canal', 'looks after the channel') : ''].filter(Boolean).join(' · ')}</span>

@@ -26,7 +26,8 @@ vi.mock('../src/renderer/src/store', () => ({
   openThread: (id: string) => go({ thread: id }),
   openTuca: () => go('tuca'),
   makeWithTuca: () => go('tuca'),
-  workingOn: () => busy
+  workingOn: () => busy,
+  youPerson: () => undefined // my own picture on my card: none here
 }))
 vi.mock('../src/renderer/src/components/ui', () => ({ AgentAvatar: () => null, MeAvatar: () => null, Icon: () => null, ago: () => 'há 2 min', ownColor: () => ({}) }))
 vi.mock('../src/renderer/src/components/Select', () => ({ Select: ({ value, onChange, options, disabled }: { value: string | null; onChange: (v: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) => <select aria-label="Responde a" disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select> }))
