@@ -12,7 +12,7 @@ import { scheduleWords } from '../routines-view'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
 import { DoneRow, Face, startWithTuca } from './Home'
-import { clock, DAY, dayStart, dayTitle, type Done as DoneItem } from './leve-data'
+import { clock, DAY, dayStart, dayTitle, mostActive, type Done as DoneItem } from './leve-data'
 import { PageHead, Tabs } from './Leve'
 import { ActivityLog } from './team/ActivityLog'
 import { ActivityRoutines } from './team/ActivityRoutines'
@@ -30,7 +30,7 @@ export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: 
       ? L('O trabalho do time na empresa: o que já fez, o que faz sozinho e quem mexeu no quê.', 'The team’s work in the company: what it did, what it does on its own and who changed what.')
       : L('O trabalho do time na empresa: o que já fez e o que faz sozinho.', 'The team’s work in the company: what it did and what it does on its own.')
   return (
-    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : 'lv-mid'}`}>
+    <div className={`lv-page ${tab === 'rotinas' ? 'lv-wide lv-routines' : ''}`}>
       <PageHead
         title={L('O que foi feito', 'What was done')}
         lead={lead}
@@ -70,6 +70,9 @@ export function Done({ tab: route, agent }: { tab: 'feito' | 'rotinas'; agent?: 
 
 // ---------- the history ----------
 
+// How many rows of a day the history shows before "Ver as outras".
+const DAY_ROWS = 15
+
 function History({ agent }: { agent?: string }): ReactNode {
   const colleagues = useStore((s) => s.agents.filter(isTeam))
   const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
@@ -107,12 +110,18 @@ function History({ agent }: { agent?: string }): ReactNode {
   const bad = week.filter((d) => d.failed).length
   const weeks = Array.from({ length: 5 }, (_, i) => weekStart - (4 - i) * 7 * DAY)
   const max = Math.max(1, ...weeks.map((w) => done.filter((d) => !d.failed && d.at >= w && d.at < w + 7 * DAY).length))
+  // A big team: the six who did the most in these weeks, and the others together in gray (as Início's week).
+  const lanes = mostActive(agents, (a) => done.filter((d) => !d.failed && d.agentId === a.id && d.at >= weeks[0]!).length, agents.length <= 7 ? 7 : 6)
   const shown = team ? filterDone(done, filter, { you, askers, areas }) : who ? done.filter((d) => d.agentId === who) : done
   const days = useMemo(() => {
     const by = new Map<number, DoneItem[]>()
     for (const d of shown) by.set(dayStart(d.at), [...(by.get(dayStart(d.at)) ?? []), d])
     return [...by.entries()].sort((a, b) => b[0] - a[0])
   }, [done, team, filter, who, askers, areas])
+  // Five weeks of a busy team are thousands of rows: a week of days at a time, the next on a click.
+  const [shownDays, setShownDays] = useState(7)
+  // and a busy day its first rows (and whatever failed), the rest on a click.
+  const [openDays, setOpenDays] = useState<number[]>([])
   const line = ok === 0 ? L('Semana começando: nada terminado ainda.', 'The week is starting: nothing finished yet.') : bad === 0 ? L('Semana boa:', 'A good week:') : L('Semana com tropeços:', 'A week with a few stumbles:')
   return (
     <>
@@ -135,10 +144,15 @@ function History({ agent }: { agent?: string }): ReactNode {
             return (
               <span key={w} className="lv-weeks__col">
                 <span className="lv-weeks__stack" style={{ height: 64 }}>
-                  {agents.map((a) => {
+                  {lanes.top.map((a) => {
                     const n = inWeek.filter((d) => d.agentId === a.id).length
                     return n ? <span key={a.id} style={{ height: `${(n / max) * 100}%`, background: agentHex(a) }} /> : null
                   })}
+                  {(() => {
+                    const rest = new Set(lanes.rest.map((a) => a.id))
+                    const n = inWeek.filter((d) => rest.has(d.agentId)).length
+                    return n ? <span key="others" style={{ height: `${(n / max) * 100}%`, background: 'var(--lv-ink-4)' }} /> : null
+                  })()}
                 </span>
                 <span className={`lv-weeks__label ${i === 4 ? 'is-now' : ''}`}>{i === 4 ? L('esta', 'this') : `${new Date(w).getDate()}/${new Date(w).getMonth() + 1}`}</span>
               </span>
@@ -179,20 +193,34 @@ function History({ agent }: { agent?: string }): ReactNode {
           {loading ? L('Lendo o histórico…', 'Reading the history…') : team && filter !== 'todos' && done.length > 0 ? L('Nada por aqui nas últimas semanas.', 'Nothing here in the last few weeks.') : L('Nada feito nas últimas semanas.', 'Nothing done in the last few weeks.')}
         </p>
       ) : (
-        days.map(([day, items]) => (
-          <section key={day} className="lv-sec lv-day">
-            <h2 className="lv-h3">{dayTitle(day, now)}</h2>
-            <div className="lv-list">
-              {items.map((d) =>
-                team ? (
-                  <AskedRow key={d.id} done={d} asked={asked(d.id)} />
-                ) : (
-                  <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
-                )
+        days.slice(0, shownDays).map(([day, items]) => {
+          const open = openDays.includes(day)
+          const rows = open ? items : items.filter((d, i) => i < DAY_ROWS || d.failed)
+          return (
+            <section key={day} className="lv-sec lv-day">
+              <h2 className="lv-h3">{dayTitle(day, now)}</h2>
+              <div className="lv-list">
+                {rows.map((d) =>
+                  team ? (
+                    <AskedRow key={d.id} done={d} asked={asked(d.id)} />
+                  ) : (
+                    <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
+                  )
+                )}
+              </div>
+              {items.length > rows.length && (
+                <button type="button" className="lv-more" onClick={() => setOpenDays([...openDays, day])}>
+                  {L(`Ver as outras ${items.length - rows.length} deste dia`, `See the other ${items.length - rows.length} of this day`)}
+                </button>
               )}
-            </div>
-          </section>
-        ))
+            </section>
+          )
+        })
+      )}
+      {days.length > shownDays && (
+        <button type="button" className="lv-more" onClick={() => setShownDays(shownDays + 7)}>
+          {L('Ver a semana anterior', 'See the week before')}
+        </button>
       )}
     </>
   )

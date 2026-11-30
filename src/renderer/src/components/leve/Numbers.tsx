@@ -8,7 +8,7 @@ import { canDecide, navigate, teamMode, useStore } from '../../store'
 import { windowNow } from '../../../../shared/quota-window'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
-import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, tallyOf, things, totalOf } from './leve-data'
+import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, tallyOf, things, totalOf } from './leve-data'
 
 type Page = 'week' | 'month' | 'day'
 const PAGES: Page[] = ['week', 'month', 'day']
@@ -131,9 +131,11 @@ function PlanLine(): ReactNode {
   )
 }
 
-function Legend({ agents, per }: { agents: Agent[]; per?: (a: Agent) => number }): ReactNode {
+// The colleagues a chart has room for, and the others of a big team in one gray entry.
+function Legend({ agents, per, rest, lead }: { agents: Agent[]; per?: (a: Agent) => number; rest?: Agent[]; lead?: ReactNode }): ReactNode {
   return (
     <div className="lv-legend">
+      {lead}
       {agents.map((a) => (
         <span key={a.id}>
           <AgentAvatar agent={a} size={16} still />
@@ -141,9 +143,19 @@ function Legend({ agents, per }: { agents: Agent[]; per?: (a: Agent) => number }
           {per && <span className="lv-muted">{per(a)}</span>}
         </span>
       ))}
+      {!!rest?.length && (
+        <span>
+          <span className="lv-legend__rest" aria-hidden />
+          <b>{rest.length === 1 ? L('Outro colega', 'One other') : L(`Outros ${rest.length} colegas`, `${rest.length} others`)}</b>
+          {per && <span className="lv-muted">{rest.reduce((n, a) => n + per(a), 0)}</span>}
+        </span>
+      )}
     </div>
   )
 }
+
+// Past seven, a week's bar keeps the six who did the most in it; the others stack together in gray.
+const OTHERS = 'var(--lv-ink-4)'
 
 function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typeof countByDay>; now: number }): ReactNode {
   const [pick, setPick] = useState<number | null>(null)
@@ -152,6 +164,7 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
   const scale = (d: number): number => Math.min(19, 100 / Math.max(1, totalOf(counts.get(d))))
   const sum = (a: Agent): number => (pick === null ? days : [pick]).reduce((n, d) => n + (counts.get(d)?.get(a.id) ?? 0), 0)
   const total = agents.reduce((n, a) => n + sum(a), 0)
+  const { top, rest } = mostActive(agents, (a) => days.reduce((n, d) => n + (counts.get(d)?.get(a.id) ?? 0), 0), agents.length <= 7 ? 7 : 6)
   return (
     <div className="lv-num">
       <div className="lv-num__top">
@@ -167,17 +180,21 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
           return (
             <button key={d} className={`lv-bar ${pick !== null && pick !== d ? 'is-dim' : ''}`} aria-pressed={pick === d} aria-label={`${label}: ${things(totalOf(per))}`} onClick={() => setPick(pick === d ? null : d)}>
               <span className="lv-bar__stack">
-                {agents.map((a) => {
+                {top.map((a) => {
                   const n = per?.get(a.id) ?? 0
                   return n ? <span key={a.id} style={{ height: `${n * scale(d)}px`, background: agentHex(a) }} /> : null
                 })}
+                {(() => {
+                  const n = rest.reduce((m, a) => m + (per?.get(a.id) ?? 0), 0)
+                  return n ? <span key="others" style={{ height: `${n * scale(d)}px`, background: OTHERS }} /> : null
+                })()}
               </span>
               <span className={`lv-bar__day ${i === days.length - 1 ? 'is-today' : ''}`}>{label}</span>
             </button>
           )
         })}
       </div>
-      <Legend agents={agents} per={sum} />
+      <Legend agents={top} per={sum} rest={rest} />
       <Tally from={pick ?? days[0]!} to={(pick ?? days.at(-1)!) + DAY} />
     </div>
   )
@@ -263,15 +280,16 @@ function Month({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<ty
         })}
       </div>
       </div>
-      <div className="lv-legend">
-        <span className="lv-muted lv-legend__lead">{L('Quem mais fez no dia', 'Who did the most that day')}</span>
-        {agents.map((a) => (
-          <span key={a.id}>
-            <AgentAvatar agent={a} size={16} still />
-            <b>{a.name}</b>
-          </span>
-        ))}
-      </div>
+      {(() => {
+        // Who led a day of the month, the most days first; past six, the others in one entry.
+        const led = new Map<string, number>()
+        for (const d of days) {
+          const who = lead(d)
+          if (who && totalOf(counts.get(d))) led.set(who.id, (led.get(who.id) ?? 0) + 1)
+        }
+        const { top, rest } = mostActive(agents.filter((a) => led.has(a.id)), (a) => led.get(a.id) ?? 0, 6)
+        return <Legend agents={top} rest={rest} lead={<span className="lv-muted lv-legend__lead">{L('Quem mais fez no dia', 'Who did the most that day')}</span>} />
+      })()}
       <Tally from={days[0]!} to={today + DAY} />
     </div>
   )
@@ -291,7 +309,8 @@ function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
   const waiting = Object.values(messages)
     .flat()
     .filter((m) => m.author.kind === 'agent' && (m.run?.status === 'waiting_approval' || m.run?.status === 'waiting_input'))
-  const lanes = agents.slice(0, 5)
+  // Five lanes: whoever has the most on today's line (the team's order when nobody has anything).
+  const lanes = mostActive(agents, (a) => today.filter((d) => d.agentId === a.id).length + later.filter((l) => l.routine.agentId === a.id).length + waiting.filter((m) => m.author.kind === 'agent' && m.author.id === a.id).length, 5).top
   return (
     <div className="lv-num">
       <div className="lv-num__top">
@@ -302,7 +321,7 @@ function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
         {later.length > 0 && <span className="lv-muted lv-num__later">{L(`mais ${later.length} até a noite`, `${later.length} more by tonight`)}</span>}
       </div>
       <div className="lv-line" role="img" aria-label={L('A linha do dia, das 7h às 20h, com o que cada um fez e o que vem mais tarde.', 'The day from 7am to 9pm, with what each did and what comes later.')}>
-        <span className="lv-line__now" style={{ left: `${x(now)}%` }}>
+        <span className="lv-line__now" style={{ '--lv-at': x(now) / 100 } as CSSProperties}>
           <span>{L('agora', 'now')}</span>
         </span>
         {lanes.map((a) => (

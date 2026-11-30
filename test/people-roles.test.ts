@@ -352,7 +352,7 @@ describe('questions, mentions and memory between people', () => {
     await runner.send('ch', 'sexta', [], asked!.threadId, carl.id)
     await runner.idle()
     expect(db.message(asked!.id)?.run?.status).toBe('waiting_input')
-    await runner.send('ch', 'até quinta', [], asked!.threadId, bia.id)
+    await runner.send('ch', '@lia até quinta', [], asked!.threadId, bia.id) // with more than one person, an answer typed in the field names the agent too
     await runner.idle()
     expect(db.message(asked!.id)?.run?.status).toBe('done')
     expect(db.question(asked!.id)).toMatchObject({ state: 'answered', answeredBy: bia.id })

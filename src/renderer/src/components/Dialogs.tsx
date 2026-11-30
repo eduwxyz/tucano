@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { agentById, amAdmin, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
@@ -110,6 +110,8 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
   // A channel's name and topic are its maker's and the admins'; anyone else only sees them.
   // Where a DM's agent answers is up to whoever is in it.
   const editable = useStore((s) => !conv || conv.kind === 'dm' || canEditChannel(s, conv))
+  // With more than one person, a channel's agents answer in a thread of the message that called them: no choice to make.
+  const calledOnly = useStore(mentionsOnly) && channel
   const [name, setName] = useState(conv?.name ?? '')
   const [topic, setTopicText] = useState(conv?.topic ?? '')
   const [threads, setThreadsOn] = useState(!!conv?.threads)
@@ -163,7 +165,13 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
           </span>
         </label>
       )}
-      {editable && <div className="field">
+      {editable && calledOnly && (
+        <div className="field">
+          <span className="field__label">{L('Onde os agentes respondem', 'Where the agents answer')}</span>
+          <span className="hint">{L('Com mais de uma pessoa no Tucano, um agente só age quando alguém marca ele com @, e responde numa thread daquela mensagem.', 'With more than one person in the Tucano, an agent acts only when someone @s it, and answers in a thread of that message.')}</span>
+        </div>
+      )}
+      {editable && !calledOnly && <div className="field">
         <span className="field__label" id="answers-where">
           {L('Onde os agentes respondem', 'Where the agents answer')}
         </span>

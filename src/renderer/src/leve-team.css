@@ -99,15 +99,11 @@
 }
 
 /* ---------- the sidebar, with a team ---------- */
-.lv-side__name small,
 .lv-side__who small {
   display: block;
   font-size: 12px;
   font-weight: 400;
   color: var(--lv-warm-3);
-}
-.lv-side__name {
-  line-height: 1.2;
 }
 .lv-side__who {
   display: flex;
@@ -126,9 +122,6 @@
 }
 
 /* ---------- Conversas ---------- */
-.lv-page.lvt-talks {
-  max-width: 924px;
-}
 .lvt-sec-head {
   display: flex;
   flex-wrap: wrap;
