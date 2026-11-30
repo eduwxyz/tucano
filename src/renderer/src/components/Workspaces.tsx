@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { sortWorkspaces, workspaceLabel, type WorkspaceList } from '../../../shared/workspaces'
-import { amAdmin, amOwner, getState, navigate, openDialog, shortcut, teamMode, updateSettings, useStore, type State } from '../store'
+import type { DesktopPlaces } from '../../../shared/servers'
+import { amAdmin, amOwner, getState, navigate, openDialog, shortcut, teamMode, updateSettings, useStore, windowless, type State } from '../store'
 import { Icon } from './ui'
 import { useServers } from './Servers'
 import { useSidebarParts } from './Missions'
@@ -22,6 +23,32 @@ export function useWorkspaceList(): { list: WorkspaceList | null; error: string 
   return { list, error }
 }
 
+// A workspace's mark in the header or switcher: its own picture when it loads, else the name's first
+// letter. The key at the call site remounts the mark when the picture value changes, clearing a failed one.
+function WorkspaceMark({ name, picture, className, decorative = false }: { name: string; picture?: string; className: string; decorative?: boolean }): ReactNode {
+  const [failed, setFailed] = useState(false)
+  return <span className={className} aria-hidden={decorative || undefined}>{picture && !failed ? <img src={picture} alt="" onError={() => setFailed(true)} /> : name.slice(0, 1)}</span>
+}
+
+// On a server's page in the desktop app: this computer's workspaces and the servers, for the menu.
+// Elsewhere (the app's own page, a browser) none: null.
+function useDesktopPlaces(): DesktopPlaces | null {
+  const api = window.tucano?.places
+  const [places, setPlaces] = useState<DesktopPlaces | null>(null)
+  useEffect(() => {
+    if (!api) return
+    let alive = true
+    const load = (): void => void api.list().then((p) => alive && setPlaces(p), () => {})
+    load()
+    const off = api.onChanged(load)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [api])
+  return places
+}
+
 // What needs the person on the connectors' side: one line for the menu, empty when nothing does.
 // A string, so the sidebar redraws only when it changes.
 function connectorsHint(s: State): string {
@@ -37,7 +64,10 @@ function connectorsHint(s: State): string {
 // The workspace's name at the top of the sidebar opens this menu: the workspaces (switch, create,
 // manage), pausing the agents, the theme, and the missions when they were hidden. Conectores and
 // Configurações sit at the sidebar's foot (SidebarFoot), where people look for them.
-export function WorkspaceMenu(): ReactNode {
+// `leve`: Leve's sidebar, where the workspace and the person are one card. `face` goes on the
+// workspace's mark, `who` under its name, and `me` opens the menu (it is handed what closes it).
+// "Na barra" stays out there: Leve has no top of the sidebar to pick the parts of.
+export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode } } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const platform = useStore((s) => s.platform)
   const paused = useStore((s) => !!s.settings.paused)
@@ -52,6 +82,19 @@ export function WorkspaceMenu(): ReactNode {
   const selectedId = list?.selected
   const workspaces = sortWorkspaces(list?.workspaces)
   const servers = useServers()
+  // A server's page in the desktop app lists the app's workspaces and servers here, as the app's own
+  // menu does, and once it does, the app takes away its bar over the page (src/main/servers.ts).
+  const desktop = window.tucano?.places
+  const places = useDesktopPlaces()
+  const onServer = windowless()
+  // The header wears the selected workspace's own picture. A server page has no local workspace to
+  // draw: it keeps the initial, the way it did before pictures.
+  const selectedPicture = onServer ? undefined : list?.workspaces.find((w) => w.id === selectedId)?.picture
+  useEffect(() => {
+    if (!desktop || !places) return
+    desktop.own(true)
+    return () => desktop.own(false)
+  }, [desktop, !!places])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -81,8 +124,25 @@ export function WorkspaceMenu(): ReactNode {
   return (
     <div className="workspace-picker ws-menu" ref={root}>
       <button ref={button} className="workspace-picker__button" title={name} aria-label={L(`${name}: workspaces e ajustes`, `${name}: workspaces and settings`)} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="workspace__logo">{name.slice(0, 1)}</span>
-        <span className="workspace__name">{name}</span>
+        <WorkspaceMark key={selectedPicture ?? ''} className="workspace__logo" name={name} picture={selectedPicture} />
+        {leve ? (
+          <>
+            <span className="workspace__face">{leve.face}</span>
+            <span className="workspace__text">
+              <span className="workspace__name">{name}</span>
+              <span className="workspace__where">
+                {onServer && <Icon name="globe" size={11} />} {leve.who}
+              </span>
+            </span>
+          </>
+        ) : onServer ? (
+          <span className="workspace__text">
+            <span className="workspace__name">{name}</span>
+            <span className="workspace__where"><Icon name="globe" size={11} /> {L('no servidor', 'on the server')}</span>
+          </span>
+        ) : (
+          <span className="workspace__name">{name}</span>
+        )}
         <span className="ws-menu__caret">
           <Icon name="caret" size={12} />
         </span>
@@ -97,16 +157,18 @@ export function WorkspaceMenu(): ReactNode {
           items[next]?.focus()
         }
       }}>
+        {leve && leve.me(() => setOpen(false))}
+        {leve && <div className="menu__sep" role="separator" />}
         {/* The workspaces, where this window can switch them (not in a browser on a server). */}
         {api && <>
           <div className="workspace-picker__head">
-            <span className="ws-menu__label">Workspaces</span>
+            <span className="ws-menu__label">{servers.length ? L('Neste computador', 'On this computer') : 'Workspaces'}</span>
             <div className="workspace-picker__actions">
               <button className="icon-btn icon-btn--sm" role="menuitem" disabled={busy} title={L('Criar workspace', 'Create Workspace')} aria-label={L('Criar workspace', 'Create Workspace')} onClick={pick(() => openDialog({ kind: 'workspaces', create: true }))}><Icon name="plus" size={14} /></button>
             </div>
           </div>
           {workspaces.map((w) => <button key={w.id} className="menu__item" role="menuitemradio" aria-checked={w.id === selectedId} disabled={busy} onClick={() => void perform(() => api.switch(w.id))}>
-            <span className="ws-menu__logo" aria-hidden="true">{w.name.slice(0, 1)}</span>
+            <WorkspaceMark key={w.picture ?? ''} className="ws-menu__logo" name={w.name} picture={w.picture} decorative />
             <span className="grow">{w.name}</span>
             {w.status === 'failed' ? <span className="muted small">{L('Tentar de novo', 'Retry')}</span> : <>
               {!!w.approvals && <span className="badge" title={L('Aprovações', 'Approvals')}>{w.approvals}</span>}
@@ -124,6 +186,21 @@ export function WorkspaceMenu(): ReactNode {
           <button className="menu__item ws-menu__quiet" role="menuitem" disabled={busy} onClick={pick(() => openDialog({ kind: 'workspaces' }))}>
             {L('Gerenciar workspaces…', 'Manage workspaces…')}
           </button>
+          <div className="menu__sep" role="separator" />
+        </>}
+        {/* A server's page in the desktop app: the way back, the app's workspaces and the other servers. */}
+        {!api && desktop && places && <>
+          <div className="workspace-picker__head"><span className="ws-menu__label">{L('Neste computador', 'On this computer')}</span></div>
+          {places.workspaces.map((w) => <button key={w.id} className="menu__item" role="menuitem" onClick={pick(() => desktop.go({ kind: 'workspace', id: w.id }))}>
+            <span className="ws-menu__logo" aria-hidden="true">{w.name.slice(0, 1)}</span>
+            <span className="grow">{w.name}</span>
+          </button>)}
+          <div className="workspace-picker__head workspace-picker__head--servers"><span className="ws-menu__label">{L('Servidores', 'Servers')}</span></div>
+          {places.servers.map((s) => <button key={s.id} className="menu__item" role="menuitemradio" aria-checked={s.open} onClick={pick(() => { if (!s.open) desktop.go({ kind: 'server', id: s.id }) })}>
+            <span className="ws-menu__logo is-server" aria-hidden="true"><Icon name="globe" size={12} /></span>
+            {s.open ? <span className="grow">{name} <span className="muted small">{s.name}</span></span> : <span className="grow">{s.name}</span>}
+            <span className="workspace-picker__check" aria-hidden="true">{s.open && <Icon name="check" size={14} />}</span>
+          </button>)}
           <div className="menu__sep" role="separator" />
         </>}
         {admin && (
@@ -147,9 +224,9 @@ export function WorkspaceMenu(): ReactNode {
             <span className="grow">{L('Mostrar as missões', 'Show the missions')}</span>
           </button>
         )}
-        <div className="menu__sep" role="separator" />
-        <div className="workspace-picker__head"><span className="ws-menu__label">{L('Na barra', 'In the sidebar')}</span></div>
-        {available.map((item) => {
+        {!leve && <div className="menu__sep" role="separator" />}
+        {!leve && <div className="workspace-picker__head"><span className="ws-menu__label">{L('Na barra', 'In the sidebar')}</span></div>}
+        {!leve && available.map((item) => {
           const on = !hidden.includes(item)
           return (
             <button key={item} className="menu__item ws-menu__part" role="menuitemcheckbox" aria-checked={on} onClick={() => setHidden(item, on, true)}>
@@ -168,11 +245,13 @@ export function WorkspaceMenu(): ReactNode {
 }
 
 // The sidebar's foot: Conectores by name (it's what a new person needs to find) with what needs them
-// there, and Configurações as the gear everyone looks for in this corner.
+// there, the Cofre under it (what the agents may reach outside, both), and Configurações as the gear
+// everyone looks for in this corner.
 export function SidebarFoot(): ReactNode {
   const platform = useStore((s) => s.platform)
   const hint = useStore(connectorsHint)
   const onConnectors = useStore((s) => s.view?.kind === 'connectors')
+  const onVault = useStore((s) => s.view?.kind === 'vault')
   const onSettings = useStore((s) => s.view?.kind === 'settings')
   const parts = useSidebarParts()
   const fresh = parts.fresh('connectors')
@@ -184,11 +263,15 @@ export function SidebarFoot(): ReactNode {
         <Icon name="ask" size={15} />
         <span className="grow">{L('Enviar feedback', 'Send feedback')}</span>
       </button>
-    <div className="sidebar__tools">
-      <button className={`sidebar__tool ${onConnectors ? 'is-active' : ''}`} title={hint || undefined} onClick={() => (fresh && parts.seen('connectors'), navigate({ kind: 'connectors' }))}>
+      <button className={`sidebar__tool sidebar__tool--connectors ${onConnectors ? 'is-active' : ''}`} title={hint || undefined} onClick={() => (fresh && parts.seen('connectors'), navigate({ kind: 'connectors' }))}>
         <Icon name="plug" size={15} />
         <span className="grow">{L('Conectores', 'Connectors')}</span>
         {hint ? <span className="ws-dot" aria-label={hint} /> : fresh ? <span className="nav-item__new">{L('NOVO', 'NEW')}</span> : null}
+      </button>
+    <div className="sidebar__tools">
+      <button className={`sidebar__tool ${onVault ? 'is-active' : ''}`} onClick={() => navigate({ kind: 'vault' })}>
+        <Icon name="key" size={15} />
+        <span className="grow">{L('Cofre', 'Vault')}</span>
       </button>
       <button className={`icon-btn sidebar__gear ${onSettings ? 'is-active' : ''}`} title={L(`Configurações (${shortcut(platform, ',')})`, `Settings (${shortcut(platform, ',')})`)} aria-label={L('Configurações', 'Settings')} onClick={() => navigate({ kind: 'settings' })}>
         <Icon name="gear" size={16} />

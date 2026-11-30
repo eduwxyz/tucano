@@ -2,7 +2,8 @@
 // and the arrows go through the others.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { closeLightbox, moveLightbox, useStore } from '../store'
+import { canSaveArtifact, closeLightbox, moveLightbox, saveArtifact, saveLabel, useStore } from '../store'
+import { imageMenuState, openImageMenu } from '../image-menu'
 import { Icon } from './ui'
 
 const MAX = 8
@@ -12,6 +13,7 @@ const FIT: View = { scale: 1, x: 0, y: 0 }
 export function Lightbox(): ReactNode {
   const box = useStore((s) => s.lightbox)
   const item = box?.items[box.index]
+  const canSave = useStore(canSaveArtifact)
   const [view, setView] = useState<View>(FIT)
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
@@ -35,6 +37,7 @@ export function Lightbox(): ReactNode {
   useEffect(() => {
     if (!box) return
     const onKey = (e: KeyboardEvent): void => {
+      if (imageMenuState()) return // the picture's right-click menu is open: Esc is for that
       const keys: Record<string, () => void> = {
         Escape: closeLightbox,
         ArrowLeft: () => moveLightbox(-1),
@@ -82,6 +85,11 @@ export function Lightbox(): ReactNode {
             <button className="icon-btn" title={L('Aproximar (+)', 'Zoom in (+)')} aria-label={L('Aproximar', 'Zoom in')} onClick={() => zoomBy(1.4)}>+</button>
           </>
         )}
+        {item.artifact && canSave && (
+          <button className="btn btn--sm btn--ghost" title={item.artifact.name} onClick={() => saveArtifact(item.artifact!)}>
+            <Icon name="down" size={14} /> {saveLabel()}
+          </button>
+        )}
         <button className="icon-btn" title={L('Fechar (Esc)', 'Close (Esc)')} aria-label={L('Fechar', 'Close')} onClick={closeLightbox}>
           <Icon name="x" size={16} />
         </button>
@@ -117,6 +125,11 @@ export function Lightbox(): ReactNode {
             src={item.url}
             alt={item.title}
             draggable={false}
+            // Right-click here: the two ways out of the app. (In a reply there is a third, the prompt.)
+            onContextMenu={(e) => {
+              e.preventDefault()
+              openImageMenu({ url: item.url, title: item.title, surface: 'gallery' }, { x: e.clientX, y: e.clientY })
+            }}
             style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
             onDoubleClick={(e) => {
               if (view.scale > 1) return setView(FIT)

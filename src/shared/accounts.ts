@@ -4,6 +4,8 @@
 // left of its subscription, so no account runs dry while another sits idle.
 // A session lives in its login's folder: changing login sends the whole conversation again. So the
 // login in use is kept until another has clearly more left, or it is nearly out.
+import { windowNow } from './quota-window'
+import { SPENT_MS } from './primary-login'
 import type { Account, CodexQuota, EngineId, Quota, Settings } from './types'
 
 export interface QuotaWindow {
@@ -25,7 +27,7 @@ export const USUAL_LOGIN = ''
 export const checkKey = (engine: EngineId, id: string): string => id || `usual:${engine}`
 export const SWITCH_GAP = 0.15 // how much more another login must have left to take over
 export const NEARLY_OUT = 0.05 // with this little left, the login in use is given up
-export const SPENT_MS = 30 * 60_000 // how long a login that hit its limit sits out, when no window was near its end
+export { SPENT_MS } // how long a login that hit its limit sits out, when no window was near its end (shared/primary-login)
 export const NEARLY_FULL = 0.9 // a window this used is the one a limit error is about
 
 export const quotaWindows = (q: Quota | CodexQuota | undefined): QuotaWindow[] | undefined => {
@@ -36,7 +38,7 @@ export const quotaWindows = (q: Quota | CodexQuota | undefined): QuotaWindow[] |
 }
 
 // A window that already reset counts as empty: what it said was about the one before.
-export const usedOf = (w: QuotaWindow, now: number): number => (w.resetsAt > 0 && w.resetsAt <= now ? 0 : Math.min(1, Math.max(0, w.utilization)))
+export const usedOf = (w: QuotaWindow, now: number): number => windowNow(w, now).used
 
 // How much of its tightest window a login has left, 0..1. A login that never reported counts as
 // full here, but isn't picked while another has reported (see pickLogin): the app checks it first.

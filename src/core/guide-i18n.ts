@@ -37,19 +37,39 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   conectores: {
     title: 'Connectors',
-    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, the custom ones, sign-in, tool classes and errors.'
+    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, custom ones, sign-in, whose account, classes and errors.'
+  },
+  cofre: {
+    title: 'Cofre (vault)',
+    summary: 'API keys, tokens and site logins the agents use without ever seeing the value: who may use one, approval per use, the browser sessions, the log and .env import.'
   },
   conversas: {
     title: 'Conversations, channels and threads',
-    summary: 'Channels, direct messages, threads, mentions, who answers, passing the turn between agents, stop and try again, images and dictation.'
+    summary: 'Channels, direct messages, threads, mentions, who answers, work that goes on until it is done, who joins on their own, stop and try again, images and dictation.'
+  },
+  harnesses: {
+    title: 'Harnesses (MCP)',
+    summary: 'Connect your harness (Claude Code, Codex, Cursor, OpenCode) to Tucano over MCP: from there it understands the team, talks to the agents and sets Tucano up.'
+  },
+  documentos: {
+    title: 'Documents',
+    summary: "The team's files, each in its folder: the folder rule, who sees it (people and agents), showing versus saving, versions, the trash and the accepted types."
+  },
+  'documentos-aprovacao': {
+    title: 'Approval, Chegada and dates in Documents',
+    summary: 'Folders that ask for approval, drafts and the official version, living documents, Chegada for dropping files in, dates and reminders, and asking the documents questions.'
   },
   google: {
     title: 'Google: Gmail, Calendar, Drive, Docs and Sheets',
     summary: 'Connecting the Google services: the app the person creates in Google Cloud once, the 6 steps (with the Developer Preview enrolment), the unverified-app warning and what to check when Google refuses.'
   },
+  microsoft: {
+    title: 'Microsoft: Outlook, OneDrive, Teams and SharePoint',
+    summary: "Connecting a Microsoft account: Outlook.com (personal) or Microsoft 365 (work or school), the sign-in by code, Softeria's app, what a company may require and what is left out."
+  },
   limites: {
     title: 'Limits, usage and pause',
-    summary: "Each agent's monthly limit, the ceiling per reply, when a reply is cut, Usage and limits, Report, pausing everything and quiet hours."
+    summary: "Each agent's monthly limit, the ceiling per reply, when a piece of work stops, replies that are cut or try again, Usage and limits, Report, pausing everything and quiet hours."
   },
   memoria: {
     title: 'Memory',
@@ -61,7 +81,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   organograma: {
     title: 'Team (who answers to whom)',
-    summary: 'An agent above the others hands work to those below, each in its own channel, and gets the answer back. How to set it up, what happens in a request, questions, cancelling, deadlines and limits.'
+    summary: 'Who splits the work with whom: a map, not a fence. How to set it up, what happens in a request, questions, cancelling, failures and limits.'
   },
   problemas: {
     title: 'When something goes wrong',
@@ -77,7 +97,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   setores: {
     title: "Sectors (when the subject is another area's)",
-    summary: 'Each team on the board is a sector with a head. How to name it, say what it solves and how a request passes from one sector to another.'
+    summary: 'Each team on the board is a sector with a head. How to name it, say what it solves and how a request goes from one sector to another (straight to whoever knows, or to the head).'
   },
   servidor: {
     title: 'Tucano on a server',
@@ -94,6 +114,22 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   time: {
     title: 'Team (several people in one Tucano)',
     summary: 'Using the same Tucano with other people: inviting, roles, what belongs to whom, For you, calling a person, who covers for me, routines, Activity, removing someone and the first invite.'
+  },
+  'leve-time': {
+    title: 'Simple mode with a team',
+    summary: 'Simple mode when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, Where you signed in, who did what, folders.'
+  },
+  'canais-fechados': {
+    title: 'Closed channels, a conversation between two people, and whose ok it is',
+    summary: 'With a team: the channel only the people picked read, who looks after it and what happens when they leave, the conversation between two people, and whose ok each kind of action of an agent waits for.'
+  },
+  leve: {
+    title: 'Simple mode',
+    summary: 'The simple way to see Tucano, without channels, models or tools: what changes, where each thing is and how to go back to Complete mode.'
+  },
+  tuca: {
+    title: 'The Tuca',
+    summary: 'What the Tuca does with a request, when he asks leave to do it himself, and the conversations with him.'
   },
   'wiki-git': {
     title: 'Wiki in git',

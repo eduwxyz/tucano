@@ -368,9 +368,12 @@ export class Memories {
     return (m) => !m.privateTo || m.privateTo === only
   }
 
-  // Who alone may read a memory learned in `conv`: a DM's person; anywhere else, no one in particular.
-  private privateIn(conv?: Pick<Conversation, 'kind' | 'owner'>): string | undefined {
-    return conv?.kind === 'dm' ? (conv.owner ?? this.deps.db.ownerId()) : undefined
+  // Who alone may read a memory learned in `conv`: a DM's person; in a closed channel (or a conversation between
+  // two people), the person it is about or for, since what is said there is its people's and no one else's;
+  // anywhere else, no one in particular.
+  private privateIn(conv?: Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'people'>>, person?: string): string | undefined {
+    if (conv?.kind === 'dm') return conv.owner ?? this.deps.db.ownerId()
+    return conv?.people ? person : undefined
   }
 
   // What a turn sees of the conversation (contextWindow): in a thread, the thread and its own
@@ -601,8 +604,8 @@ export class Memories {
   private applyExtraction(ops: Op[], chunk: Message[], conversationId: string, learners: string[], learning: 'approve' | 'auto', counts: (m: Message) => boolean = () => true): void {
     const conv = this.deps.db.conversationOwner(conversationId) ?? { kind: 'channel' as const }
     const known = new Map(this.about(learners, conv).map((m) => [m.id, m]))
-    // Learned in a DM: that person's, for their DMs alone.
-    const privateTo = this.privateIn(conv)
+    // Learned in a DM: that person's, for their DMs alone. In a closed channel, whoever it is about (below).
+    const inDm = this.privateIn(conv)
     const backing = (nums: number[]): Message[] => nums.map((n) => chunk[n - 1]).filter((m): m is Message => m?.author.kind === 'person' && learners.includes(m.author.id) && counts(m))
     const by = (msgs: Message[], person: string): string[] => msgs.filter((m) => m.author.kind === 'person' && m.author.id === person).map((m) => m.id)
     for (const op of ops) {
@@ -620,6 +623,7 @@ export class Memories {
       if (!about || ids.length === 0) continue
       // What one person says about another isn't a fact about either: it would reach prompts as one.
       if (op.op === 'add' && this.namesSomeoneElse(op.text, about)) continue
+      const privateTo = inDm ?? this.privateIn(conv, about)
       this.propose({ scope: personScope(about), text: op.text, origin: 'extraction', conversationId, messageIds: ids, replaces: replaces?.id, active: learning === 'auto', ...(privateTo ? { privateTo } : {}) })
     }
   }
@@ -674,7 +678,7 @@ export class Memories {
     if (scope === theirs && this.namesSomeoneElse(text, personId))
       return { reply: L('Não guardei: uma memória "usuario" é sobre a pessoa com quem você fala, e esta fala de outra pessoa do Tucano. O que alguém diz de outra pessoa não vira fato sobre ninguém.', "Not saved: a \"usuario\" memory is about the person you talk to, and this one is about someone else in this Tucano. What someone says about another person isn't a fact about anyone."), error: true }
     // Made in a DM, an agent's note, or what it learned about the person, is that DM's person's alone ("só você vê").
-    const privateTo = this.privateIn(conv)
+    const privateTo = this.privateIn(conv, personId)
     let replaces: string | undefined
     if (typeof args['substitui'] === 'string' && args['substitui'].trim()) {
       const old = this.deps.db.memory(args['substitui'].trim())
@@ -698,6 +702,13 @@ export class Memories {
   add(scope: MemoryScope, text: string): void {
     const clean = text.trim().slice(0, MAX_MEMORY_CHARS)
     if (clean) this.propose({ scope, text: clean, origin: 'me', messageIds: [], active: true })
+  }
+
+  // Sent by a person's harness over MCP (src/core/mcp.ts): their AI wrote it and may have read it
+  // elsewhere, so it waits for them to accept it, like an agent's proposal does.
+  suggest(scope: MemoryScope, text: string): void {
+    const clean = text.trim().slice(0, MAX_MEMORY_CHARS)
+    if (clean) this.propose({ scope, text: clean, origin: 'me', messageIds: [], active: false })
   }
 
   edit(id: string, text: string): void {

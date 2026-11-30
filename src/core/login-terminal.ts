@@ -59,6 +59,9 @@ export interface LoginDeps {
   bin: (engine: EngineId) => string
   env: (engine: EngineId, account?: string) => NodeJS.ProcessEnv // where the login goes
   signedIn: (engine: EngineId, account?: string) => Promise<boolean>
+  // The models the harness lists, as of the last check (signedIn checks again). For a harness that
+  // signs in to providers (OpenCode, Pi), already signed in to one when another is being added.
+  models?: (engine: EngineId, account?: string) => string[] | undefined
   timeoutMs?: number
   pollMs?: number
   pasteGapMs?: number
@@ -90,17 +93,28 @@ export class LoginTerminal {
     this.pty = pty
     this.session = { id, engine, ...(account ? { account } : {}), ...(cmd.hint ? { hint: cmd.hint } : {}), state: 'running' }
     pty.output((text) => this.session?.id === id && screen.write(text))
+    // Adding a provider to a harness that already lists models (OpenCode 2 lists its free ones with
+    // no sign-in at all): "signed in" is true from the start, so done is a model that wasn't there.
+    const before = this.deps.models?.(engine, account)
+    const adding = !!before?.length
+    const landed = async (): Promise<boolean> => {
+      const yes = await this.deps.signedIn(engine, account)
+      if (!yes || !adding) return yes
+      const had = new Set(before)
+      return (this.deps.models?.(engine, account) ?? []).some((m) => !had.has(m))
+    }
     // Signed in: done, whatever the CLI does next (Gemini and Pi stay open on their own screens).
     this.poll = setInterval(() => {
-      void this.deps.signedIn(engine, account).then((yes) => yes && this.finish(id, 'done'), () => {})
+      void landed().then((yes) => yes && this.finish(id, 'done'), () => {})
     }, this.deps.pollMs ?? 4_000)
     this.poll.unref?.()
     this.late = setTimeout(() => this.finish(id, 'failed', L('O login passou de 15 minutos. Comece de novo.', 'The sign-in went past 15 minutes. Start again.')), this.deps.timeoutMs ?? 15 * 60_000)
     this.late.unref?.()
-    void pty.exit.then(async () => {
+    void pty.exit.then(async (code) => {
       if (this.session?.id !== id || this.session.state !== 'running') return
-      const yes = await this.deps.signedIn(engine, account).catch(() => false)
-      if (yes) return this.finish(id, 'done')
+      const yes = await landed().catch(() => false)
+      // A provider signed in again (its new key) lists no new model: the CLI ending well says it.
+      if (yes || (adding && code === 0)) return this.finish(id, 'done')
       const last = screen.lines().filter(Boolean).slice(-2).join(' ').trim()
       this.finish(id, 'failed', last ? L(`O login não terminou: ${last}`, `The sign-in didn't finish: ${last}`) : L('O login não terminou.', "The sign-in didn't finish."))
     })
