@@ -4,6 +4,8 @@
 // process. "demore" in the message: it takes 5 s before answering, unless interrupted. A thread
 // not ephemeral is written to CODEX_HOME/sessions as Codex does, and thread/delete takes it away.
 // FAKE_CODEX_OLD=1: a CLI with no app-server. FAKE_CODEX_LOG: every request goes there, one per line.
+// thread/compact/start runs as a turn of its own, as Codex 0.153 does: a contextCompaction item and
+// the thread's size after it (tokenUsage's last.totalTokens, 6000 here).
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -66,6 +68,19 @@ if (process.argv[2] === 'exec') {
         if (!f) return fail(`no rollout found for thread id ${m.params.threadId}`)
         rmSync(join(day, f))
         return reply({})
+      }
+      case 'thread/compact/start': {
+        const threadId = m.params.threadId
+        if (!threads.get(threadId)) return fail(`thread not loaded: ${threadId}`)
+        reply({})
+        const turnId = randomUUID()
+        const say = (method, params) => out({ method, params: { threadId, turnId, ...params } })
+        say('turn/started', { turn: { id: turnId, status: 'inProgress' } })
+        say('item/started', { item: { type: 'contextCompaction', id: 'c1' } })
+        say('thread/tokenUsage/updated', { tokenUsage: { total: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, totalTokens: 0 }, last: { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, totalTokens: 6000 } } })
+        say('item/completed', { item: { type: 'contextCompaction', id: 'c1' } })
+        out({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed', items: [], error: null } } })
+        return
       }
       case 'turn/interrupt': {
         const t = threads.get(m.params.threadId)

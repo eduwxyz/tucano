@@ -254,7 +254,7 @@ export function TaskPanel({ t, team, conversations, routine, run, now, onClose, 
           {kind === 'repeated' && <RunLine run={run} routine={routine} />}
           <label>
             {mine ? L('Anotações', 'Notes') : L('Detalhes pro agente', 'Details for the agent')}
-            <textarea value={notes} maxLength={MAX_TASK_NOTES} onChange={(e) => setNotes(e.target.value)} onBlur={() => void words()} placeholder={mine ? L('O que você quer lembrar sobre isso.', 'What you want to remember about it.') : L('O que ele precisa saber: contexto, o que conta como pronto, onde estão as coisas.', 'What it needs to know: context, what counts as done, where things are.')} />
+            <textarea value={notes} maxLength={MAX_TASK_NOTES} onChange={(e) => setNotes(e.target.value)} onBlur={() => void words()} placeholder={mine ? L('O que você quer lembrar sobre isso.', 'What you want to remember about it.') : L('O que ele precisa saber: contexto, o que conta como pronto, onde estão as coisas.', 'Include context, completion criteria and relevant locations.')} />
           </label>
           {(kind === 'todo' || kind === 'own') && (
             <>

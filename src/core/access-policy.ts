@@ -25,9 +25,11 @@ export function assertAgentVisible(db: Db, person: Who, agentId: string): void {
   if (!agent || !seesAgent(person, db.agents(), agentId)) throw new Error(hiddenAgentError())
 }
 
-// Whether a conversation is within this person's access: a channel they were given, a DM with an
-// agent they see. (Whose a DM is, stays with dmOwner.) Not asked for someone who sees everything.
-export function withinAccess(db: Db, person: Who, c: Pick<Conversation, 'kind'> & Partial<Pick<Conversation, 'id' | 'name'>>): boolean {
+// Whether a conversation is within this person's access: a closed channel they are in (and no one else, the
+// owner and admins included); an open channel they were given; a DM with an agent they see. (Whose a DM is,
+// stays with dmOwner.) An open channel and a DM aren't asked for someone who sees everything.
+export function withinAccess(db: Db, person: Who & Pick<Person, 'id'>, c: Pick<Conversation, 'kind'> & Partial<Pick<Conversation, 'id' | 'name' | 'people'>>): boolean {
+  if (c.kind !== 'dm' && c.people) return c.people.some((p) => p.id === person.id)
   if (!restricted(person)) return true
   if (c.kind === 'dm') return !!c.name && seesAgent(person, db.agents(), c.name)
   return !!c.id && seesChannel(person, c.id)
@@ -65,8 +67,12 @@ export function assertReplyVisible(db: Db, person: Who, messageId: string): void
 }
 
 // A routine whose person (its owner) can no longer see its agent, or the channel it posts in: it doesn't run.
-export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conversationId'>): boolean {
+export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conversationId'> & Partial<Pick<Routine, 'scope'>>): boolean {
   const owner = r.owner ? db.person(r.owner) : undefined
+  // A person's own routine in a closed channel they are no longer in. The channel's routines are its people's,
+  // whoever made them: they go on for the ones still there.
+  const where = owner ? db.conversationOwner(r.conversationId) : undefined
+  if (owner && r.scope !== 'channel' && where?.kind === 'channel' && where.people && !where.people.some((p) => p.id === owner.id)) return true
   if (!restricted(owner)) return false
   if (!seesAgent(owner, db.agents(), r.agentId)) return true
   const c = db.conversation(r.conversationId)
@@ -76,16 +82,37 @@ export function routineCut(db: Db, r: Pick<Routine, 'agentId' | 'owner' | 'conve
 // The people whose view is cut down now: their open pages read it again when what they see changes.
 export const restrictedIds = (db: Db): string[] => db.people().filter((p) => restricted(p)).map((p) => p.id)
 
-// A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided elsewhere).
-export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'>>(db: Db, person: Who | undefined, cs: T[]): T[] {
-  if (!restricted(person)) return cs
+// The agents either person of a conversation between two people may call in there: the ones both see (never the
+// Tuca, who is each person's own).
+export function pairAgents(db: Db, c: Pick<Conversation, 'people'>): Agent[] {
+  const all = db.agents().filter((a) => !a.archived && a.kind !== 'tuca')
+  const two = (c.people ?? []).map((p) => db.person(p.id)).filter((p): p is Person => !!p)
+  return two.reduce((left, p) => agentsFor(p, left), all)
+}
+
+// A conversation between two people, named for whoever reads it: the other person's name, as its label and its
+// name. A screen that knows pairs names it itself; one that doesn't (the phone app, which shows a channel's name)
+// shows that instead of its "pair-…" slug. What the core keeps is the slug: this is only what goes out.
+export function pairLabelFor<T extends Partial<Pick<Conversation, 'pair' | 'people' | 'label' | 'name'>>>(db: Db, viewerId: string, c: T): T {
+  if (!c.pair) return c
+  const other = c.people?.find((p) => p.id !== viewerId)?.id
+  const name = other ? (db.person(other) ?? db.removedPerson(other))?.name : undefined
+  return name ? { ...c, label: name, name } : c
+}
+
+// A restricted viewer's channels, with the members they can't see left out (a DM is its one agent's, decided
+// elsewhere). A conversation between two people has no agents of its own: what it shows as members is who may be
+// called in there.
+export function viewedConversations<T extends Pick<Conversation, 'kind' | 'members'> & Partial<Pick<Conversation, 'pair' | 'people'>>>(db: Db, person: Who | undefined, cs: T[]): T[] {
+  const withPairs = cs.map((c) => (c.pair ? { ...c, members: pairAgents(db, c).map((a) => a.id) } : c))
+  if (!restricted(person)) return withPairs
   const seen = visibleAgentIds(person, db.agents())!
-  return cs.map((c) => (c.kind === 'dm' ? c : { ...c, members: c.members.filter((m) => seen.has(m)) }))
+  return withPairs.map((c) => (c.kind === 'dm' ? c : { ...c, members: c.members.filter((m) => seen.has(m)) }))
 }
 
 // Changing a channel (its name, topic, agents): only one this person still sees, even one they made.
 // Read again: the same request may have just given it to them (a channel card makes one, then fills it).
-export function assertChannelVisible(db: Db, person: Person, c: Pick<Conversation, 'id' | 'kind'>): void {
+export function assertChannelVisible(db: Db, person: Person, c: Pick<Conversation, 'id' | 'kind'> & Partial<Pick<Conversation, 'people'>>): void {
   const now = db.person(person.id) ?? person
   if (!withinAccess(db, now, c)) throw new Error(L('Esse canal não está disponível pra você.', "That channel isn't available to you."))
 }

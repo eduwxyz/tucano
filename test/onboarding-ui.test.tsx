@@ -115,6 +115,9 @@ describe('the first run', () => {
     await render(<Intro />)
     expect(text()).toContain('Seu time de IA')
     await click(/^Começar$/)
+    // Nothing installed: the three ways to use the Tucano first; free goes on as always.
+    expect(text()).toContain('Como você quer usar o Tucano?')
+    await click(/^Usar grátis$/)
     expect(text()).toContain('Conectar a IA')
     expect(text()).toContain('O login é feito no site deles. O Tucano nunca vê a sua senha.')
     expect(text()).toContain('Uso OpenRouter, Ollama, chave de API, gateway da empresa ou outro programa')
@@ -162,6 +165,11 @@ describe('the first run', () => {
     expect(text()).not.toMatch(/Google/)
     await click(/Chamar Lia pro time/)
     await act(async () => new Promise((r) => setTimeout(r, 700)))
+    // Last: how to see it. A harness was found here, so Completo comes recommended.
+    expect(text()).toContain('Como você quer ver o Tucano?')
+    expect(document.querySelector('.intro-view.is-on')?.textContent).toMatch(/^Completo/)
+    expect(store.updateSettings).not.toHaveBeenCalledWith(expect.objectContaining({ onboarding: expect.objectContaining({ done: true }) }))
+    await click(/^Entrar$/)
     expect(store.newChannel).toHaveBeenCalledWith('geral')
     const [saved, channels] = vi.mocked(store.saveAgent).mock.calls[0]! as [Agent, string[]]
     expect(channels).toEqual(['ch1'])
@@ -170,8 +178,39 @@ describe('the first run', () => {
     // Normal, the recommended answer, untouched: the agent follows Settings ("Padrão").
     expect(saved.autonomy).toBeUndefined()
     // The models picked behind the scenes, the tour started in #geral, and nothing sent.
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', onboarding: { fresh: true, done: true, channel: 'ch1', tour: { done: [] } } }))
+    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', onboarding: { fresh: true, done: true, channel: 'ch1', tour: { done: [] } } }))
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
+  })
+
+  it('nothing installed: the plans side by side; Pro opens its waitlist and takes the cloud link', async () => {
+    await render(<Intro />)
+    await click(/^Começar$/)
+    expect(text()).toContain('Como você quer usar o Tucano?')
+    expect(text()).toContain('de dois jeitos')
+    for (const plan of ['Grátis', 'Pro', 'R$ 0', 'R$ 99', 'Só com o computador ligado', 'Trabalha com o computador desligado']) expect(text()).toContain(plan)
+    // Pro + AI isn't sold yet: no card for it, and nothing that opens its payment.
+    for (const gone of ['Pro + IA', 'R$ 189', 'IA inclusa']) expect(text()).not.toContain(gone)
+    // Pro comes by invite for now: no payment is promised, the waitlist opens.
+    expect(text()).toContain('O Pro entra por convite')
+    await click(/^Entrar na lista do Pro$/)
+    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/#lista')
+    expect(text()).toContain('Falta entrar na lista')
+    expect(text()).not.toContain('Abri o pagamento')
+    expect(text()).toContain('Cole aqui o link do seu Tucano na nuvem')
+    await click(/Usar grátis neste computador por enquanto/)
+    expect(text()).toContain('Conectar a IA')
+    expect(text()).not.toContain('Conhecer o Tucano Pro')
+  })
+
+  it('a harness installed, even without its login: no plans, as today, with a discreet line about Pro', async () => {
+    fake = state({ settings: { engines: engines({ codex: { installed: true, loggedIn: false } }) } })
+    await render(<Intro />)
+    await click(/^Começar$/)
+    expect(text()).not.toContain('Como você quer usar o Tucano?')
+    expect(text()).toContain('Conectar a IA')
+    expect(text()).toContain('Tem muita gente deixando o Tucano na nuvem')
+    await click(button(/Conhecer o Tucano Pro/))
+    expect(store.openExternal).toHaveBeenCalledWith('https://tucano.sh/pro/')
   })
 
   it('a harness that fails its test says why in one line, and the one that works carries on', async () => {
@@ -386,13 +425,13 @@ describe('the sidebar and the missions', () => {
     expect(labels()).toEqual(['Tuca', 'Aprovações', 'geral', 'Lia'])
     expect(text()).toContain('Missões')
     expect(text()).toContain('Próxima: fale com Lia')
-    expect(document.querySelector('.sidebar__tools .sidebar__tool')?.textContent).toBe('Conectores')
+    expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
     await click(document.querySelector('.sidebar__gear')!)
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'settings' })
     await openMenu()
     expect(menuItems().join(' | ')).not.toMatch(/Conectores|Configurações/)
     // Enviar feedback is at the foot from the start, for everyone, always in sight; not in the menu.
-    expect([...document.querySelectorAll('.sidebar__foot .sidebar__tool')].map((x) => x.textContent)).toEqual(['Enviar feedback', 'Conectores'])
+    expect([...document.querySelectorAll('.sidebar__foot .sidebar__tool')].map((x) => x.textContent)).toEqual(['Enviar feedback', 'Conectores', 'Cofre'])
     expect(menuItems()).not.toContain('Enviar feedback')
   })
 
@@ -400,7 +439,7 @@ describe('the sidebar and the missions', () => {
     fake = state({ agents: [lia], conversations: [geral], connectors: [{ id: 'c1' } as State['connectors'][number]], settings: { onboarding: { done: true, fresh: true } } })
     await render(<Sidebar />)
     expect(text()).toContain('Você liberou Conectores')
-    const connectors = document.querySelector('.sidebar__tools .sidebar__tool')!
+    const connectors = document.querySelector('.sidebar__tool--connectors')!
     expect(connectors.textContent).toContain('NOVO')
     await click(connectors)
     expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, fresh: true, seen: ['connectors'] } })
@@ -426,9 +465,9 @@ describe('the sidebar and the missions', () => {
       fake = state({ agents: [lia], conversations: [geral], settings: { onboarding } })
       await render(<Sidebar />)
       expect(labels()).toEqual(expect.arrayContaining(['Conhecimento', 'Operação']))
-      expect(document.querySelector('.sidebar__tools .sidebar__tool')?.textContent).toBe('Conectores')
+      expect(document.querySelector('.sidebar__tool--connectors')?.textContent).toBe('Conectores')
       await render(<Hub tab="memory">{null}</Hub>)
-      expect(tabs()).toEqual(['Memória', 'Wiki', 'Skills'])
+      expect(tabs()).toEqual(['Memória', 'Wiki', 'Skills', 'Documentos'])
       await render(<Hub tab="usage">{null}</Hub>)
       expect(tabs()).toEqual(['Rotinas', 'Boletim', 'Uso e limites'])
     }

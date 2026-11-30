@@ -120,7 +120,11 @@ export function classifyAction(a: InnerAction): ToolClass {
   if (a.kind === 'tool') {
     const w = words(a.slug)
     if (neverForGood(a.slug) || w.some((x) => SENSITIVE_WORDS.has(x)) || outbound(w, 1)) return 'sensitive'
-    return w[1] && READ_WORDS.has(w[1]) ? 'read' : 'write'
+    if (w[1] && READ_WORDS.has(w[1])) return 'read'
+    // Some apps put the verb last ("GOOGLECALENDAR_EVENTS_LIST"): a read verb there, with nothing that changes
+    // anything in the name, reads too.
+    const last = w.at(-1)
+    return w.length > 2 && last && READ_WORDS.has(last) && !w.some((x) => CHANGE_WORDS.has(x)) ? 'read' : 'write'
   }
   // A raw request: DELETE, or a sensitive word anywhere in it (path, query, headers), is sensitive.
   // GET and HEAD read, unless the path or a parameter's name names a change (a value may be a search:

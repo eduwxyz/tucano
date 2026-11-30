@@ -112,7 +112,9 @@ describe('approvals: who decides', () => {
     expect(people.inbox(carl).approvals.map((x) => x.id)).toEqual(['p1'])
     expect(db.person(bia.id)).toMatchObject({ delegateTo: carl.id })
     // Over: no longer.
-    people.setDelegation(bia, carl.id, Date.now() + 1, Date.now())
+    // One clock reading for both: read twice, a millisecond can pass in between and make `until` already over.
+    const now = Date.now()
+    people.setDelegation(bia, carl.id, now + 1, now)
     db.setDelegation(bia.id, carl.id, Date.now() - 1)
     expect(people.canDecide(carl, a)).toBe(false)
     expect(() => people.setDelegation(bia, bia.id, Date.now() + 1000)).toThrow()
@@ -229,10 +231,10 @@ describe('what a DM leaks: browsers, computers, files', () => {
     const [pa, pb] = [new FakePort(), new FakePort()]
     hub.add(pa, null)
     hub.add(pb, { person: bia.id })
-    const view = { agentId: 'a1', url: 'https://banco.example/extrato', title: 'Extrato', shown: false, log: [{ label: 'Abriu', detail: 'extrato', at: 1 }], conversationId: 'bia-dm', at: 2 }
+    const view = { agentId: 'a1', lane: 'a1', url: 'https://banco.example/extrato', title: 'Extrato', shown: false, log: [{ label: 'Abriu', detail: 'extrato', at: 1 }], conversationId: 'bia-dm', at: 2 }
     hub.emit({ type: 'browser', view })
     expect(pb.got).toEqual([{ type: 'browser', view }])
-    expect(pa.got).toEqual([{ type: 'browser', view: { agentId: 'a1', url: '', title: '', shown: false, log: [], at: 2 } }])
+    expect(pa.got).toEqual([{ type: 'browser', view: { agentId: 'a1', lane: 'a1', url: '', title: '', shown: false, log: [], at: 2 } }])
     const computer = { agentId: 'a1', state: 'running' as const, folder: '/work', services: [{ name: 'dash', command: 'x', port: 3000, running: true, startedAt: 1, conversationId: 'bia-dm' }, { name: 'site', command: 'y', port: 3001, running: true, startedAt: 1, conversationId: 'ch' }] }
     hub.emit({ type: 'computer', computer })
     expect((pa.got.at(-1) as { computer: { services: { name: string }[] } }).computer.services.map((s) => s.name)).toEqual(['site'])
@@ -243,7 +245,7 @@ describe('what a DM leaks: browsers, computers, files', () => {
 
   it('a cited file on a server is signed for one person', () => {
     const url = new URL(localUrl('chave', '/tmp/a.png', 'tucano://local', 'bia'))
-    expect(verifyLocal('chave', url)).toEqual({ path: '/tmp/a.png', person: 'bia' })
+    expect(verifyLocal('chave', url)).toMatchObject({ path: '/tmp/a.png', person: 'bia' })
     expect(verifyLocalUrl('chave', url)).toBeNull() // not an unsigned (desktop) address
     const forged = new URL(url.href.replace(/\/[^/]+$/, `/${Buffer.from('ana').toString('base64url')}`))
     expect(verifyLocal('chave', forged)).toBeNull()
@@ -313,6 +315,30 @@ describe('questions, mentions and memory between people', () => {
 
   const lia = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
 
+  it('an approval decided in a channel goes on for whoever asked, not for whoever wrote there last', async () => {
+    db.saveMessage({ id: 'ask', conversationId: 'ch', author: { kind: 'person', id: carl.id }, text: '@lia abra o chamado', at: 1 })
+    db.saveMessage({ id: 'x', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'pedi', at: 2, run: { status: 'waiting_approval', steps: [], replyTo: 'ask' } })
+    db.saveMessage({ id: 'other', conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 3 })
+    // A busy channel since: more than the agent reads at once, none of it Carl's.
+    for (let i = 0; i < 40; i++) db.saveMessage({ id: `busy${i}`, conversationId: 'ch', author: { kind: 'person', id: dani.id }, text: 'tenho uma pergunta', at: 10 + i })
+    db.createApproval(approval('p1', 'ch', carl.id))
+    // The fake engine asks a question when the task says so: the question is the requester's to answer.
+    await runner.decide('p1', 'refused', 'pergunte o prazo antes', false, ana.id)
+    await runner.idle()
+    const q = db.openQuestions().at(-1)
+    expect(q).toMatchObject({ askedTo: carl.id, requestedBy: carl.id })
+    // Ana decided, Carl asked: the agent is told whom the result is for.
+    expect(turns.some((t) => t.prompt.includes('O pedido era de Carl: é a Carl que você conta o resultado'))).toBe(true)
+
+    // A routine's stays as it was: no person is put in its place.
+    db.saveMessage({ id: 'r', conversationId: 'ch', author: { kind: 'routine', id: 'none' }, text: 'a pergunta da semana', at: Date.now() + 5 })
+    db.saveMessage({ id: 'y', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'pedi', at: Date.now() + 6, run: { status: 'waiting_approval', steps: [] } })
+    db.createApproval({ ...approval('p2', 'ch', carl.id), hash: 'h2', messageId: 'y' })
+    await runner.decide('p2', 'refused', 'pergunte o prazo antes', false, ana.id)
+    await runner.idle()
+    expect(db.openQuestions().filter((x) => x.id !== q!.id).map((x) => x.requestedBy)).not.toContain(carl.id)
+  })
+
   it('in a channel, a question to Bia waits for her: someone else writing there does not answer it', async () => {
     await runner.send('ch', '@lia pergunte a Bia', [], undefined, ana.id)
     await runner.idle()
@@ -326,7 +352,7 @@ describe('questions, mentions and memory between people', () => {
     await runner.send('ch', 'sexta', [], asked!.threadId, carl.id)
     await runner.idle()
     expect(db.message(asked!.id)?.run?.status).toBe('waiting_input')
-    await runner.send('ch', 'até quinta', [], asked!.threadId, bia.id)
+    await runner.send('ch', '@lia até quinta', [], asked!.threadId, bia.id) // with more than one person, an answer typed in the field names the agent too
     await runner.idle()
     expect(db.message(asked!.id)?.run?.status).toBe('done')
     expect(db.question(asked!.id)).toMatchObject({ state: 'answered', answeredBy: bia.id })
@@ -419,6 +445,20 @@ describe('questions, mentions and memory between people', () => {
     await runner.send('ch', '@lia peça pra bia', [], undefined, ana.id)
     await runner.idle()
     expect(notes.find((n) => n.title === 'Lia te mencionou')).toMatchObject({ to: [bia.id] })
+  })
+
+  it('cancelling a decisions card: only who may answer it; the question leaves the inbox without waking the agent', async () => {
+    await runner.send('ch', '@lia me ajuda a decidir, decida com a Bia', [], undefined, ana.id)
+    await runner.idle()
+    const [asked] = lia()
+    const before = turns.length
+    expect(() => runner.cancelQuestion(asked!.id, carl)).toThrow('Essa pergunta não é pra você.')
+    runner.cancelQuestion(asked!.id, bia)
+    await runner.idle()
+    expect(db.message(asked!.id)?.run).toMatchObject({ status: 'done', cancelled: true })
+    expect(db.question(asked!.id)?.state).toBe('closed')
+    expect(people.inbox(bia).questions).toHaveLength(0)
+    expect(turns).toHaveLength(before)
   })
 
   // ask_user with options (decisions): answered on the card, one at a time, only by who may answer the question.

@@ -6,7 +6,7 @@ import { parseHTML } from 'linkedom'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Conversation, Message, Person, RunStatus } from '../src/shared/types'
+import type { Agent, Conversation, Inbox, Message, Person, RunStatus } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -28,6 +28,8 @@ const bia: Person = { id: 'bia', name: 'Bia', role: 'member', about: '' }
 const agent = (p: Partial<Agent>): Agent => ({ id: 'a1', name: 'Lia', handle: 'lia', role: 'Pesquisadora', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...p })
 const dm = (p: Partial<Conversation>): Conversation => ({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'], ...p })
 const msg = (id: string, conversationId: string, agentId: string, status: RunStatus): Message => ({ id, conversationId, author: { kind: 'agent', id: agentId }, text: '', at: 0, run: { status, steps: [] } })
+// A reply with a next-steps card, but no ask or approval: it does not need the person's eye.
+const steps = (id: string, conversationId: string, agentId: string): Message => ({ ...msg(id, conversationId, agentId, 'done'), run: { status: 'done', steps: [], stepsOpen: true } })
 
 let root: Root
 const render = async (s: Partial<State>): Promise<void> => {
@@ -38,6 +40,9 @@ const render = async (s: Partial<State>): Promise<void> => {
 const section = (label: string): Element => [...document.querySelectorAll('.section')].find((x) => x.querySelector('.section__head')?.textContent?.includes(label))!
 const agentRows = (): Element[] => [...section('Agentes').querySelectorAll('.agent-row > .nav-item')]
 const row = (name: string): Element => agentRows().find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
+const channelRow = (name: string): Element => [...section('Canais').querySelectorAll('.channel-row > .nav-item')].find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
+// The fold CSS keeps a row when it is active or marked as waiting on the person (a question or an approval).
+const shown = (nav: Element): boolean => ['is-active', 'is-attention'].some((c) => nav.classList.contains(c))
 const click = (el: Element): Promise<void> => act(async () => void el.dispatchEvent(new window.Event('click', { bubbles: true })))
 
 beforeEach(() => (root = createRoot(document.getElementById('root')!)))
@@ -113,10 +118,13 @@ describe("an agent's row in the sidebar", () => {
     expect(row('Lia').querySelector('.nav-item__role')!.getAttribute('title')).toBe('Pesquisadora')
   })
 
-  it('keeps a DM with an archived agent reachable, and the archived entry', async () => {
-    await render({ agents: [agent({}), agent({ id: 'a2', name: 'Duda', handle: 'duda', archived: true })], conversations: [dm({}), dm({ id: 'd2', name: 'a2', members: ['a2'] })] })
-    expect(row('Duda').parentElement!.className).toContain('is-archived')
-    expect(section('Agentes').textContent).toContain('Arquivados')
+  it('puts the laptop last, so the working dots and the unread count come before it and it stays put', async () => {
+    const mac = agent({ computer: true, computerKind: 'mac' })
+    await render({ agents: [mac], conversations: [dm({ unread: 2 })], messages: { d1: [msg('m1', 'd1', 'a1', 'working')] } })
+    const parts = [...row('Lia').children].map((x) => x.className)
+    expect(parts.at(-1)).toBe('nav-item__mac')
+    expect(parts.findIndex((c) => c.includes('working-dots'))).toBeLessThan(parts.indexOf('nav-item__mac'))
+    expect(parts.findIndex((c) => c.includes('badge'))).toBeLessThan(parts.indexOf('nav-item__mac'))
   })
 
   it('has the org chart behind an icon in the header, where "Time" was', async () => {
@@ -124,6 +132,48 @@ describe("an agent's row in the sidebar", () => {
     expect([...document.querySelectorAll('.nav-item__label')].map((x) => x.textContent)).not.toContain('Time')
     await click(section('Agentes').querySelector('.section__head [aria-label="Organograma"]')!)
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'org' })
+  })
+})
+
+describe('the archived agents', () => {
+  // Lia is active; Duda (with a DM) and Rui (without) are archived.
+  const agents = [agent({}), agent({ id: 'a2', name: 'Duda', handle: 'duda', archived: true }), agent({ id: 'a3', name: 'Rui', handle: 'rui', archived: true })]
+  const conversations = [dm({}), dm({ id: 'd2', name: 'a2', members: ['a2'] })]
+  const group = (): Element => [...document.querySelectorAll('.agent-sector')].find((g) => g.querySelector('.agent-sector__head')?.textContent?.includes('Arquivados'))!
+
+  it('are a group at the end, its head first and its agents below it, never among the active ones', async () => {
+    await render({ agents, conversations })
+    const all = [...section('Agentes').querySelectorAll('.agent-sector__head, .agent-row')]
+    expect(all.map((x) => x.querySelector('.fold-toggle, .nav-item__label')!.textContent)).toEqual(['Lia', 'Arquivados', 'Duda', 'Rui'])
+    expect([...group().querySelectorAll('.agent-row')].map((r) => r.className)).toEqual(['agent-row is-archived', 'agent-row is-archived'])
+  })
+
+  it('start folded, with how many; opening is remembered like a sector', async () => {
+    await render({ agents, conversations })
+    expect(group().className).toContain('is-folded')
+    expect(group().querySelector('.agent-sector__count')!.textContent).toBe('2')
+    await click(group().querySelector('.fold-toggle')!)
+    expect(store.updateSettings).toHaveBeenCalledWith({ folded: ['+sector:archived'] })
+    await render({ agents, conversations, settings: { folded: ['+sector:archived'] } as State['settings'] })
+    expect(group().className).not.toContain('is-folded')
+    expect(group().querySelector('.agent-sector__count')).toBeNull()
+    await click(group().querySelector('.fold-toggle')!)
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ folded: [] })
+  })
+
+  it('open the DM, or the page when there is none, and still lead to reactivating', async () => {
+    await render({ agents, conversations, settings: { folded: ['+sector:archived'] } as State['settings'] })
+    await click(row('Duda'))
+    expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'd2' })
+    await click(row('Rui'))
+    expect(store.navigate).toHaveBeenCalledWith({ kind: 'agent', id: 'a3' })
+    expect(store.openDm).not.toHaveBeenCalled()
+    expect(group().querySelector('.agent-sector__more')!.textContent).toBe('Reativar…')
+  })
+
+  it('no archived agent, no group', async () => {
+    await render({ agents: [agent({})], conversations: [dm({})] })
+    expect(section('Agentes').textContent).not.toContain('Arquivados')
   })
 })
 
@@ -152,5 +202,152 @@ describe('the agents grouped by sector', () => {
     await render({ agents: [agent({}), agent({ id: 'a2', name: 'Theo', handle: 'theo' })], conversations: [] })
     expect(document.querySelector('.agent-sector')).toBeNull()
     expect(agentRows()).toHaveLength(2)
+  })
+})
+
+// The person's own order (reorder.ts, list-order.ts): the agents within each sector, the sectors, and
+// the items at the top, where one taken out of the sidebar stays out.
+describe('the sidebar in the order the person left it', () => {
+  const team = [agent({ sectorName: 'Pesquisa' }), agent({ id: 'a2', name: 'Theo', handle: 'theo', reportsTo: 'a1' }), agent({ id: 'a3', name: 'Duda', handle: 'duda' })]
+  const keyOn = (el: Element, key: string): Promise<void> =>
+    act(async () => {
+      const ev = new window.Event('keydown', { bubbles: true, cancelable: true })
+      Object.defineProperties(ev, { key: { value: key }, altKey: { value: true } })
+      el.dispatchEvent(ev)
+    })
+
+  it('keeps each sector in its order, and the sectors in theirs', async () => {
+    await render({ agents: team, conversations: [], settings: { agentOrder: ['a2', 'a1'], sectorOrder: ['none'] } as State['settings'] })
+    const groups = [...document.querySelectorAll('.agent-sector')].map((g) => [...g.querySelectorAll('.nav-item__label')].map((x) => x.textContent))
+    expect(groups).toEqual([['Duda'], ['Theo', 'Lia']])
+  })
+
+  it('steps an agent with Alt+arrows within its sector, never into the next one', async () => {
+    await render({ agents: team, conversations: [] })
+    await keyOn(row('Theo'), 'ArrowUp')
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ agentOrder: ['a2', 'a1', 'a3'] })
+    vi.mocked(store.updateSettings).mockClear()
+    await keyOn(row('Theo'), 'ArrowDown') // last in its sector: Duda is in another one
+    expect(store.updateSettings).toHaveBeenLastCalledWith({ agentOrder: ['a1', 'a2', 'a3'] })
+  })
+
+  it('draws the top items in their order, and one taken out stays out', async () => {
+    await render({ agents: [agent({})], conversations: [], settings: { navOrder: ['operations', 'board', 'approvals'], sidebarHidden: ['approvals'] } as State['settings'] })
+    const top = [...document.querySelectorAll('.top-row')].map((r) => r.getAttribute('data-order-id'))
+    expect(top).toEqual([null, 'operations', 'board', 'knowledge']) // the Tuca stays first, unsortable; Aprovações stays out
+  })
+})
+
+describe('rows that stay in a folded sidebar', () => {
+  const ch = (id: string, name: string, unread = 0): Conversation => ({ id, kind: 'channel', name, members: ['a1'], unread })
+  const inGroup = (channels: string[]): State['settings'] => ({ channelLayout: { loose: [], groups: [{ id: 'g1', name: 'Projetos', channels }] } }) as unknown as State['settings']
+  const folder = (): Element => [...document.querySelectorAll('.channel-group.is-folded')].find((g) => g.querySelector('.fold-toggle span')?.textContent === 'Projetos')!
+  const sector = (): Element => [...document.querySelectorAll('.agent-sector.is-folded')].find((g) => g.querySelector('.fold-toggle span')?.textContent === 'Pesquisa')!
+
+  it('keeps a channel with a question in a folded group, but not a working or a quiet one', async () => {
+    await render({
+      conversations: [ch('c1', 'geral'), ch('c2', 'aleatorio'), ch('c3', 'pedidos')],
+      messages: { c1: [msg('m1', 'c1', 'a1', 'working')], c3: [msg('m3', 'c3', 'a1', 'waiting_input')] },
+      settings: { ...inGroup(['c1', 'c2', 'c3']), folded: ['group:g1'] } as State['settings']
+    })
+    expect(folder()).toBeDefined()
+    expect(channelRow('pedidos').className).toContain('is-attention')
+    expect(shown(channelRow('pedidos'))).toBe(true)
+    // Work going on doesn't wait on the person: the fold keeps it out of sight.
+    expect(channelRow('geral').className).not.toContain('is-attention')
+    expect(shown(channelRow('geral'))).toBe(false)
+    expect(shown(channelRow('aleatorio'))).toBe(false)
+  })
+
+  it('keeps a DM with a question in a folded section, but not a reply with only next steps', async () => {
+    await render({
+      agents: [agent({}), agent({ id: 'a2', name: 'Theo', handle: 'theo' })],
+      conversations: [dm({}), dm({ id: 'd2', name: 'a2', members: ['a2'] })],
+      messages: { d1: [msg('m1', 'd1', 'a1', 'waiting_input')], d2: [steps('m2', 'd2', 'a2')] },
+      settings: { folded: ['section:agents'] } as State['settings']
+    })
+    expect(section('Agentes').className).toContain('is-folded')
+    expect(row('Lia').className).toContain('is-attention')
+    expect(shown(row('Lia'))).toBe(true)
+    expect(row('Theo').className).not.toContain('is-attention')
+    expect(shown(row('Theo'))).toBe(false)
+  })
+
+  it('keeps a DM with an approval in a folded agent sector, but not a quiet one', async () => {
+    const team = [agent({ sectorName: 'Pesquisa' }), agent({ id: 'a2', name: 'Theo', handle: 'theo', reportsTo: 'a1' })]
+    await render({
+      agents: team,
+      conversations: [dm({}), dm({ id: 'd2', name: 'a2', members: ['a2'] })],
+      messages: { d2: [msg('m1', 'd2', 'a2', 'waiting_approval')] },
+      settings: { folded: ['sector:a1'] } as State['settings']
+    })
+    expect(sector()).toBeDefined()
+    expect(row('Theo').className).toContain('is-attention')
+    expect(shown(row('Theo'))).toBe(true)
+    expect(shown(row('Lia'))).toBe(false)
+  })
+
+  it('folds away a channel and a DM with unread only: the header badge counts them', async () => {
+    await render({
+      agents: [agent({})],
+      conversations: [ch('c1', 'geral', 2), dm({ unread: 3 })],
+      settings: { ...inGroup(['c1']), folded: ['section:channels', 'group:g1', 'section:agents'] } as State['settings']
+    })
+    expect(section('Canais').className).toContain('is-folded')
+    expect(section('Agentes').className).toContain('is-folded')
+    expect(folder()).toBeDefined()
+    expect(channelRow('geral').className).toContain('is-unread')
+    expect(shown(channelRow('geral'))).toBe(false)
+    expect(row('Lia').className).toContain('is-unread')
+    expect(shown(row('Lia'))).toBe(false)
+  })
+
+  it('a thread reply that raises the unread count does not bring the row back', async () => {
+    const conversation = ch('c1', 'geral')
+    const messages = { c1: [msg('m1', 'c1', 'a1', 'done'), { ...msg('m2', 'c1', 'a1', 'done'), threadId: 'm1' }] }
+    const state = { conversations: [conversation], messages, settings: { ...inGroup(['c1']), folded: ['group:g1'] } as State['settings'] }
+    await render(state)
+    expect(shown(channelRow('geral'))).toBe(false)
+    await render({ ...state, conversations: [{ ...conversation, unread: 1 }] })
+    expect(channelRow('geral').className).toContain('is-unread')
+    expect(shown(channelRow('geral'))).toBe(false)
+  })
+
+  it('still keeps the channel row the person is in, in a folded section and group', async () => {
+    await render({
+      conversations: [ch('c1', 'geral'), ch('c2', 'outro')],
+      settings: { ...inGroup(['c1', 'c2']), folded: ['section:channels', 'group:g1'] } as State['settings'],
+      view: { kind: 'conversation', id: 'c2' }
+    })
+    expect(channelRow('outro').className).toContain('is-active')
+    expect(shown(channelRow('outro'))).toBe(true)
+    expect(shown(channelRow('geral'))).toBe(false)
+  })
+
+  it('still keeps the DM row the person is in, in a folded section', async () => {
+    await render({
+      agents: [agent({}), agent({ id: 'a2', name: 'Theo', handle: 'theo' })],
+      conversations: [dm({}), dm({ id: 'd2', name: 'a2', members: ['a2'] })],
+      settings: { folded: ['section:agents'] } as State['settings'],
+      view: { kind: 'conversation', id: 'd2' }
+    })
+    expect(row('Theo').className).toContain('is-active')
+    expect(shown(row('Theo'))).toBe(true)
+    expect(shown(row('Lia'))).toBe(false)
+  })
+
+  const team = { people: [ana, bia], you: 'ana' }
+  const teamState = { ...team, agents: [agent({ id: 'a2', name: 'Theo', handle: 'theo' })], conversations: [dm({ id: 'd2', name: 'a2', members: ['a2'] })], messages: { d2: [msg('m1', 'd2', 'a2', 'waiting_input')] }, settings: { folded: ['section:agents'] } as State['settings'] }
+  const inbox: Inbox = { approvals: [], questions: [{ id: 'm1', agentId: 'a2', text: 'Qual?', askedTo: 'me', requestedBy: 'me', state: 'open', deadlineAt: 0, createdAt: 0 }] }
+
+  it('with a team, does not light a question handed to someone else', async () => {
+    await render(teamState)
+    expect(shown(row('Theo'))).toBe(false)
+  })
+
+  it('with a team, lights a question in my inbox', async () => {
+    await render({ ...teamState, inbox })
+    expect(row('Theo').className).toContain('is-attention')
+    expect(shown(row('Theo'))).toBe(true)
   })
 })
