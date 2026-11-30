@@ -98,6 +98,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
   const splitter = new Map<string, string>() // agent|place → the card whose reply there split work on
   const lastAgent = new Map<string, Message>() // place → the latest agent message there
   const routineWaiting = new Map<string, Message>() // conversation → a routine message no reply took yet
+  const loose = new Set<string>() // cards for a reply nothing here asked for
   const delegationOf = new Map(delegations.map((d) => [d.id, d]))
 
   const open = (key: string, d: Draft): string => {
@@ -163,7 +164,12 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
           routineWaiting.delete(m.conversationId)
           key = open(`m:${r.id}`, { id: `m:${r.id}`, agentId: m.author.id, title: titleOf(r.routine?.name ?? r.text) || L('Rotina', 'Routine'), by: asker(r), conversationId: m.conversationId, requestId: r.id, replies: [], at: r.at })
         } else if (follow) key = follow
-        else key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('Trabalho do agente', 'Agent’s work'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
+        // One more reply of a piece of work that is already a card (agents passing the turn among themselves).
+        else if (run.job && (byRequest.has(run.job) || cardOf.has(run.job))) key = byRequest.get(run.job) ?? cardOf.get(run.job)
+        else {
+          loose.add(`m:${m.id}`)
+          key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('Trabalho do agente', 'Agent’s work'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
+        }
       }
       if (!key) continue
       const card = cards.get(key)!
@@ -194,6 +200,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
 
   const out: BoardCard[] = []
   const start = dayStart(now)
+  const gone = new Set<string>() // loose cards left out
   for (const draft of cards.values()) {
     const last = draft.replies.at(-1)
     const run = last?.run
@@ -226,15 +233,26 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     if (resting && endedAt! < start) continue
     // A reply that said nothing and did nothing (an answer to its team's question, a hand-off alone) isn't work to show.
     if (column === 'done' && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
+    // Work nobody asked for here (no request, no task, no routine that the board knows): not a card, unless it waits on me.
+    if (loose.has(draft.id) && column !== 'you') {
+      gone.add(draft.id)
+      continue
+    }
     out.push({ ...draft, column, state, ...(last ? { last } : {}), parts: kids, ...(endedAt ? { endedAt } : {}), ...(waitingOn ? { waitingOn } : {}), ...(parentOf.has(draft.id) ? { parent: parentOf.get(draft.id) } : {}) })
   }
+  // What a card left out handed on goes with it, the same way: only what waits on me stays.
+  const under = (id: string): boolean => {
+    for (let at = parentOf.get(id), i = 0; at && i < 6; at = parentOf.get(at), i++) if (gone.has(at)) return true
+    return false
+  }
+  const shown = gone.size ? out.filter((c) => c.column === 'you' || !under(c.id)) : out
   // A part whose parent didn't make it in (older than the board's day): it stands alone.
-  const kept = new Set(out.map((c) => c.id))
-  for (const c of out) {
+  const kept = new Set(shown.map((c) => c.id))
+  for (const c of shown) {
     if (c.parent && !kept.has(c.parent)) delete c.parent
     c.parts = c.parts.filter((p) => kept.has(p))
   }
-  return out.sort(order)
+  return shown.sort(order)
 }
 
 // Within a column: what waits on me, oldest first (it waited longest); the rest, newest first.
