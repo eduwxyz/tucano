@@ -528,7 +528,7 @@ export function Sidebar(): ReactNode {
 
       {team && me && (
         <button className="me-row" title={L('Seu nome e quem te cobre: Configurações › Pessoas', 'Your name and who covers for you: Settings › People')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
-          <MeAvatar initials={initials(me.name)} size={24} />
+          <MeAvatar initials={initials(me.name)} picture={me.picture} size={24} />
           <span className="me-row__who">
             <strong>{me.name}</strong>
             <span>{roleLabel(me.role)}</span>
