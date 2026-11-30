@@ -394,11 +394,16 @@ export class People {
         return this.canSeeApproval(person, event.approval) ? event : undefined
       case 'memory':
         return this.canSeeMemory(person, event.memory) ? event : undefined
+      // A person's own profile of an agent's browser reaches them alone: for anyone else it isn't there at all.
       case 'browser':
-        return this.agentHidden(person, event.view.agentId) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
+        return this.agentHidden(person, event.view.agentId) || !this.browserReaches(person, event.view) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
       // The screen of a browser working for an agent or a conversation this person doesn't see: not theirs.
       case 'browser_frame':
-        return !this.agentHidden(person, event.agentId) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+        return !this.agentHidden(person, event.agentId) && this.browserReaches(person, event) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+      // Where a person's own profiles are signed in changed: theirs to read again. The team's: everyone's (each
+      // reads over the API what they may: the sites for an admin, a count for anyone else).
+      case 'browser_sessions':
+        return event.for !== undefined && event.for !== person.id ? undefined : { type: 'browser_sessions' }
       case 'computer':
         return this.agentHidden(person, event.computer.agentId) ? undefined : { type: 'computer', computer: this.computerFor(person, event.computer) }
       case 'inbox':
@@ -454,11 +459,17 @@ export class People {
     return restricted(person) && !seesAgent(person, this.db.agents(), agentId)
   }
 
+  // One person's profile of an agent's browser (several people: what they signed in to) is theirs alone to
+  // watch: not an admin's, not the owner's. The team's profile goes on to browserFor.
+  browserReaches(person: Pick<Person, 'id'>, v: Pick<BrowserView, 'person'>): boolean {
+    return !v.person || v.person === person.id
+  }
+
   // An agent's browser working for a conversation this person doesn't see: that it exists, no more
   // (no page, no address, no log).
   browserFor(person: Person, v: BrowserView): BrowserView {
     if (!v.conversationId || this.canSeeConversation(person, this.conversationOf(v.conversationId))) return v
-    return { agentId: v.agentId, url: '', title: '', shown: false, log: [], at: v.at }
+    return { agentId: v.agentId, lane: v.lane, ...(v.person ? { person: v.person } : {}), url: '', title: '', shown: false, log: [], at: v.at }
   }
 
   // A computer's services started for a conversation this person doesn't see aren't theirs to see.
@@ -664,7 +675,7 @@ export class People {
       approvals: base.approvals.filter((a) => this.canSeeApproval(person, a)),
       memories: base.memories.filter((m) => this.canSeeMemory(person, m)),
       agents: agentsFor(person, base.agents),
-      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId)).map((v) => this.browserFor(person, v)),
+      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId) && this.browserReaches(person, v)).map((v) => this.browserFor(person, v)),
       computers: base.computers.filter((c) => !this.agentHidden(person, c.agentId)).map((c) => this.computerFor(person, c)),
       people: peopleFor(person, this.db.people()),
       ...(this.db.formerPeople().length ? { former: this.db.formerPeople() } : {}),

@@ -3782,6 +3782,72 @@ button.lv-grow-row:hover {
   color: var(--lv-ink-3);
 }
 
+/* ---------- Onde você entrou (where each colleague's browser is signed in) ---------- */
+.lv-in .lv-head {
+  flex-wrap: wrap;
+}
+.lv-in__all {
+  flex: none;
+}
+.lv-in__list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+/* One colleague: the face, the name and what they do, over the sites open in their browser. */
+.lv-in__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-in__who {
+  min-width: 0;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lv-in__who > span:first-child {
+  flex: none;
+  display: inline-flex;
+}
+.lv-in__who h3.lv-h2 {
+  font-size: 17px;
+}
+.lv-in__role {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+.lv-in__row {
+  min-height: 62px;
+  gap: 14px;
+}
+.lv-in__row .lv-set__text > span:first-child {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.lv-in__row .lv-btn {
+  flex: none;
+}
+.lv-in__icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  display: grid;
+  place-items: center;
+}
+.lv-in__icon--company {
+  background: var(--lvt-blue-bg);
+  color: var(--lvt-blue);
+}
+
 /* One routine. */
 .lv-routine__head {
   display: flex;

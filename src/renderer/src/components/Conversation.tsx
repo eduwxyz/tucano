@@ -726,7 +726,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             </div>
           )}
           {agent && run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
-          {agent && run?.browser && <BrowserCard agentId={agent.id} big={liveBrowser} />}
+          {agent && run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
           {run?.status === 'stopped' && <p className="lvm__note">{L('Você parou aqui.', 'You stopped it here.')}</p>}
           {run?.status === 'interrupted' && <p className="lvm__note">{L('Parou no meio: o app fechou.', 'It stopped halfway: the app closed.')}</p>}
           {run?.error && <p className="lvm__note lvm__note--bad">{run.error}</p>}
@@ -865,7 +865,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           </div>
         )}
         {agent && message.run?.services?.map((name) => <ServiceCard key={name} agentId={agent.id} name={name} />)}
-        {agent && message.run?.browser && <BrowserCard agentId={agent.id} big={liveBrowser} />}
+        {agent && message.run?.browser && <BrowserCard agentId={agent.id} conversationId={message.conversationId} big={liveBrowser} />}
         {message.run?.status === 'stopped' && <div className="note">{L('Interrompido por você.', 'Stopped by you.')}</div>}
         {message.run?.status === 'interrupted' && <div className="note">{L('Interrompido: o app fechou no meio da resposta.', 'Interrupted: the app closed in the middle of the reply.')}</div>}
         {message.run?.error && <div className="note note--error">{message.run.error}</div>}
@@ -2220,9 +2220,20 @@ export function RunBlock({ message }: { message: Message }): ReactNode {
   return <RunSteps message={message} />
 }
 
+// Every tool of the agent's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'navegador_'
+
 function StepRow({ step }: { step: Step }): ReactNode {
   // A call that ran on a person's own account (a connector each person connects) says whose: "sua conta" to them.
-  const account = useStore((s) => (!step.account ? undefined : step.account === s.you ? L('sua conta', 'your account') : L(`conta de ${personName(s, step.account).split(' ')[0]}`, `${personName(s, step.account).split(' ')[0]}’s account`)))
+  // A step of the agent's browser that ran in a person's own profile says it the same way: "seu perfil".
+  const inBrowser = !!step.tool?.startsWith(BROWSER_TOOL)
+  const you = useStore((s) => s.you)
+  const account = useStore((s) => {
+    if (!step.account) return undefined
+    const theirs = personName(s, step.account).split(' ')[0]
+    if (inBrowser) return step.account === s.you ? L('seu perfil', 'your profile') : L(`perfil de ${theirs}`, `${theirs}’s profile`)
+    return step.account === s.you ? L('sua conta', 'your account') : L(`conta de ${theirs}`, `${theirs}’s account`)
+  })
   const [whole, setWhole] = useState(false)
   const [allInput, setAllInput] = useState(false)
   // A steer is not a prompt and not a tool: it is the person's direction for this reply, handed over
@@ -2257,7 +2268,16 @@ function StepRow({ step }: { step: Step }): ReactNode {
         </span>
       ))}
       {account && (
-        <span className="step__key step__account" title={L('Esta chamada rodou na conta da própria pessoa, não na do time', 'This call ran on the person’s own account, not the team’s')}>
+        <span
+          className="step__key step__account"
+          title={
+            !inBrowser
+              ? L('Esta chamada rodou na conta da própria pessoa, não na do time', 'This call ran on the person’s own account, not the team’s')
+              : step.account === you
+                ? L('Rodou no seu perfil do navegador, não no do time', 'It ran in your profile of the browser, not the team’s')
+                : L('Rodou no perfil da própria pessoa no navegador, não no do time', 'It ran in the person’s own profile of the browser, not the team’s')
+          }
+        >
           {account}
         </span>
       )}
@@ -2386,6 +2406,8 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   // A call on a person's own account (a connector each person connects): theirs alone to decide, and never
   // allowed for good (the core ignores "always" there, so the card doesn't offer it).
   const accountOf = useStore((s) => (approval.account ? personById(s, approval.account) : undefined))
+  // A click in a person's own profile of the agent's browser is theirs the same way, and says so about the profile.
+  const inProfile = !!approval.account && approval.connectorId === 'navegador'
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState('')
   // One decision at a time: the controls stay disabled until the core acknowledges it, and when it
@@ -2553,7 +2575,9 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
       ) : !mayDecide ? (
         <div className="approval__decided">
           {approval.account
-            ? L(`A conta é de ${accountOf?.name ?? 'outra pessoa'}: só ${accountOf?.name ?? 'essa pessoa'} decide.`, `The account is ${accountOf?.name ?? 'someone else'}’s: only ${accountOf?.name ?? 'that person'} decides.`)
+            ? inProfile
+              ? L(`É no perfil de ${accountOf?.name ?? 'outra pessoa'}: só ${accountOf?.name ?? 'essa pessoa'} decide.`, `It is in ${accountOf?.name ?? 'someone else'}’s profile: only ${accountOf?.name ?? 'that person'} decides.`)
+              : L(`A conta é de ${accountOf?.name ?? 'outra pessoa'}: só ${accountOf?.name ?? 'essa pessoa'} decide.`, `The account is ${accountOf?.name ?? 'someone else'}’s: only ${accountOf?.name ?? 'that person'} decides.`)
             : approval.requestedBy === you
             ? L(`Você pediu. Esperando ${decider?.name ?? 'um admin'} decidir.`, `You asked. Waiting for ${decider?.name ?? 'an admin'} to decide.`)
             : L(`Esperando ${decider?.name ?? 'um admin'} decidir. Só ${decider ? `${decider.name} e os admins aprovam` : 'os admins aprovam'}.`, `Waiting for ${decider?.name ?? 'an admin'} to decide. Only ${decider ? `${decider.name} and the admins approve` : 'the admins approve'}.`)}
@@ -2654,11 +2678,14 @@ export function peopleHandles(people: Person[]): { person: Person; handle: strin
 
 // Whose request it is and whose decision: "Pedido do Bruno · Vai pro Edu, dono do Leo", or a routine's.
 // On a person's own account (`account`: their name), it goes to no one else: "A conta é sua: só você decide".
+// A click in their own profile of the agent's browser says the same of the profile.
 function ApprovalRoute({ approval, agent, requester, decider, you, account }: { approval: Approval; agent?: Agent; requester?: Person; decider?: Person; you: string; account?: string }): ReactNode {
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
   const asked = approval.behalf ? cap(approval.behalf) : requester ? (requester.id === you ? L('Pedido seu', 'Your request') : L(`Pedido de ${requester.name}`, `Asked by ${requester.name}`)) : undefined
   const goes = approval.account
-    ? approval.account === you ? L('A conta é sua: só você decide', 'The account is yours: only you decide') : L(`A conta é de ${account}: só ${account} decide`, `The account is ${account}’s: only ${account} decides`)
+    ? approval.connectorId === 'navegador'
+      ? approval.account === you ? L('É no seu perfil do navegador: só você decide', 'It is in your profile of the browser: only you decide') : L(`É no perfil de ${account}: só ${account} decide`, `It is in ${account}’s profile: only ${account} decides`)
+      : approval.account === you ? L('A conta é sua: só você decide', 'The account is yours: only you decide') : L(`A conta é de ${account}: só ${account} decide`, `The account is ${account}’s: only ${account} decides`)
     : decider ? (decider.id === you ? L(`Vai pra você, dono de ${agent?.name ?? 'o agente'}`, `Goes to you, ${agent?.name ?? 'the agent'}'s owner`) : L(`Vai pra ${decider.name}, dono de ${agent?.name ?? 'o agente'}`, `Goes to ${decider.name}, ${agent?.name ?? 'the agent'}'s owner`)) : L('Vai pros admins', 'Goes to the admins')
   return (
     <div className="approval__route">

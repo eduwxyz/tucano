@@ -14,6 +14,7 @@ import { NameModal } from '../People'
 import { UsagePage } from '../Usage'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
+import { SignedIn } from './SignedIn'
 import { RoutinePage } from './Routine'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
@@ -110,7 +111,8 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'settings':
       return <LeveSettings />
     case 'vault':
-      return <LeveLogins />
+      // The Cofre's Sessões, as Leve has it: Onde você entrou. Its other tabs are Logins guardados here.
+      return view.tab === 'sessions' ? <SignedIn /> : <LeveLogins />
     case 'usage':
       return (
         <Frame title={L('Uso', 'Usage')}>

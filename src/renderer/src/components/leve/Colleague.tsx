@@ -5,10 +5,11 @@
 // and how the month went. Nothing about models or tools.
 // With a team (more than one person), the card also says where the colleague is (their area), who looks
 // after them, and whose ok each kind of action waits for (team/KeeperCards.tsx), in place of the two lists.
+// With more people here the colleague's browser is one per person and one for the company: its row says so.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { autonomyChosen, storedAutonomy } from '../../../../shared/onboarding'
-import { amAdmin, navigate, openDm, patchAgent, teamMode, useStore, type View } from '../../store'
+import { amAdmin, browserProfiles, navigate, openDm, patchAgent, teamMode, useStore, type View } from '../../store'
 import { AutonomyPick } from '../AutonomyPick'
 import { toolWords } from '../Conversation'
 import { scheduleWords } from '../routines-view'
@@ -35,6 +36,8 @@ export function Colleague({ id }: { id: string }): ReactNode {
   // With a team: the way back is the whole team, and the card says who looks after this one.
   const team = useStore(teamMode)
   const everyone = useStore((s) => s.agents)
+  // With more people here, each has their own browser of this colleague, and the company has one.
+  const profiles = useStore(browserProfiles)
   const back: { to: View; label: string } = team ? { to: { kind: 'time' }, label: L('Todo o time', 'The whole team') } : { to: { kind: 'home' }, label: L('Início', 'Home') }
   const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
   const { done } = useDone(31)
@@ -60,13 +63,22 @@ export function Colleague({ id }: { id: string }): ReactNode {
   }
   const paragraphs = agent.instructions.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
   const does = whole ? agent.instructions.trim() : (paragraphs[0] ?? '')
-  const uses = [
+  const uses: { name: string; how: string; note?: string; to?: View }[] = [
     ...connectors.flatMap((c) => {
       const g = agent.grants[c.id] ?? 'none'
       return g === 'none' ? [] : [{ name: c.name, how: g === 'read_write' ? L('lê e escreve', 'reads and writes') : L('só lê', 'only reads') }]
     }),
     ...(agent.web !== false ? [{ name: L('A internet', 'The web'), how: L('pesquisa e lê páginas', 'searches and reads pages') }] : []),
-    ...(agent.browser ? [{ name: L('Um navegador', 'A browser'), how: L('entra nos sites e clica', 'opens sites and clicks') }] : []),
+    ...(agent.browser
+      ? [
+          {
+            name: L('Um navegador', 'A browser'),
+            how: L('entra nos sites e clica', 'opens sites and clicks'),
+            // Where the reader signed in through it is theirs to see and close: the row leads there.
+            ...(profiles ? { note: L('Onde você entra fica só pra você. Nos grupos, usa o da empresa.', 'Where you sign in stays only for you. In groups, it uses the company’s.'), to: { kind: 'vault', tab: 'sessions' } as const } : {})
+          }
+        ]
+      : []),
     ...(agent.computer ? [{ name: L('Um computador', 'A computer'), how: L('roda programas', 'runs programs') }] : [])
   ]
   const month = new Date(dayStart(Date.now())).setDate(1)
@@ -156,8 +168,11 @@ export function Colleague({ id }: { id: string }): ReactNode {
 
           <Group title={L('O que usa', 'What it uses')} empty={L('Só o que você mandar na conversa.', 'Only what you send in the conversation.')}>
             {uses.map((u) => (
-              <button key={u.name} className="lv-grow-row" onClick={() => navigate({ kind: 'connectors' })}>
-                <span className="grow">{u.name}</span>
+              <button key={u.name} className="lv-grow-row" onClick={() => navigate(u.to ?? { kind: 'connectors' })}>
+                <span className={`grow ${u.note ? 'lv-grow-row__text' : ''}`}>
+                  {u.name}
+                  {u.note && <small>{u.note}</small>}
+                </span>
                 <span className="lv-grow-row__side">{u.how}</span>
                 <Icon name="chevron" size={15} />
               </button>

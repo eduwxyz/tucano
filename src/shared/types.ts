@@ -190,7 +190,7 @@ export interface Step {
   output?: string // what came back, in a few words ("120 rows")
   keys?: string[] // the Cofre's keys the command used, by name (src/core/vault.ts)
   tool?: string // the tool that ran, by its own name (no connector): set on tool calls since Execuções
-  account?: string // the person whose own account the call ran on (a connector each person connects), for its label; unset: the team's
+  account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
   ms?: number
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
@@ -744,6 +744,7 @@ export type BrowserOp =
   | 'clear'
   | 'input'
   | 'headful' // the page is a bot check: the same lane, in a real window (chrome.ts)
+  | 'forget' // signs the profile out of one site ({ site }): its cookies and what it stored go, the rest stays
 
 // What I do on the agent's browser from the panel, when it has no window of its own
 // (Tucano as a server): x and y are fractions of the screen.
@@ -779,8 +780,12 @@ export interface BrowserReply {
 }
 
 // An agent's browser as the side panel shows it (spec §24): the last frame and what it did.
+// With several people an agent has one per person and one for the team (shared/lane.ts): `lane` tells
+// them apart, and a person's own reaches no one else.
 export interface BrowserView {
   agentId: string
+  lane: string // which profile of the agent this is
+  person?: string // whose profile, when it is one person's (several people); unset: the team's, or the only one
   url: string
   title: string
   frame?: string // data:image/jpeg URL of the page as it is now
@@ -790,6 +795,22 @@ export interface BrowserView {
   cursor?: { x: number; y: number; at: number } // where the agent last clicked or typed, as a fraction of the screen
   conversationId?: string // the conversation whose reply drives it now: only who sees that one sees the page
   at: number
+}
+
+// A site an agent's browser is signed in to, in one profile ("where you signed in").
+export interface BrowserSession {
+  agentId: string
+  site: string // the host, without www
+  since: number
+  used: number // when that profile was last on it
+}
+
+// What a person reads of the open sessions: their own profiles' (alone, everything); the team's, an admin;
+// anyone else with several people, only how many there are.
+export interface BrowserSessions {
+  mine: BrowserSession[]
+  team?: BrowserSession[]
+  teamCount?: { sites: number; agents: number }
 }
 
 export interface Quota {

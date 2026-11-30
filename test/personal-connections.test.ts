@@ -136,9 +136,9 @@ describe('the database', () => {
   it('a workspace that already had several people keeps every connector the team’s after the update', () => {
     const file = join(dir, 'before.db')
     const raw = new DatabaseSync(file)
-    // As a database from before accounts had owners: neither the table nor the column.
-    for (const m of MIGRATIONS.slice(0, -1)) raw.exec(m)
-    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    // As a database from before accounts had owners: neither the table nor the column (nor the one migration after it).
+    for (const m of MIGRATIONS.slice(0, -2)) raw.exec(m)
+    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 2}`)
     raw.exec("INSERT INTO people (id, name, role, about, created_at) VALUES ('p2', 'Bia', 'member', '', 1)")
     raw.exec("INSERT INTO connectors (id, name, kind, url, auth, created_at) VALUES ('g1', 'Gmail', 'remote', 'https://gmailmcp.googleapis.com/mcp/v1', 'oauth', 1)")
     raw.exec("INSERT INTO secrets (key, value) VALUES ('connector:g1:oauth_tokens', 'plain:{}')")

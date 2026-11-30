@@ -304,6 +304,18 @@ export function ago(t: number, now: number): string {
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
 }
 
+// How long ago by the day, for what lasts days or weeks (where a browser is signed in): "hoje", "ontem",
+// "há 6 dias", "há 3 semanas", and past two months the date ("em 03/09").
+export function daysAgo(t: number, now: number): string {
+  const days = Math.max(0, Math.round((dayStart(now) - dayStart(t)) / DAY))
+  if (days === 0) return L('hoje', 'today')
+  if (days === 1) return L('ontem', 'yesterday')
+  if (days < 14) return L(`há ${days} dias`, `${days} days ago`)
+  if (days < 60) return L(`há ${Math.floor(days / 7)} semanas`, `${Math.floor(days / 7)} weeks ago`)
+  const date = new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
+  return L(`em ${date}`, `on ${date}`)
+}
+
 export function dayTitle(day: number, now: number): string {
   if (day === dayStart(now)) return L('Hoje', 'Today')
   if (day === dayStart(now) - DAY) return L('Ontem', 'Yesterday')

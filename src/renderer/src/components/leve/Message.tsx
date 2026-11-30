@@ -6,6 +6,7 @@
 // With more people here, whose account each thing ran on shows where it matters: a step on the person's own
 // account says so, an ok on it is theirs alone, a request to link it has its own card (leve/Connect.tsx), and work
 // a colleague carried on in someone's private conversation is one line in the group, with a way in only for them.
+// The same for the colleague's browser, which each person has their own of: a step and an ok there say so.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
@@ -13,7 +14,7 @@ import { proposalsOf, type Agent, type Approval, type DelegationRef, type Messag
 import { AnswersSummary } from '../Decisions'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
-import { agentById, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
+import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
 import { LeveConnect } from './Connect'
 import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
@@ -22,9 +23,17 @@ import { clock, firstLine } from './leve-data'
 
 const shown = (steps: Step[]): Step[] => steps.filter((s) => s.kind !== 'steer' && s.label.trim())
 
+// Every tool of the colleague's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'navegador_'
+
 // Whose account a step ran on, when people share this Tucano: "Seu Google" on the reader's own, "da empresa" on a
 // service of the company's. The step names its service first ("Gmail · search_messages"); anything else says nothing.
+// A step of the colleague's browser carries no account of a service: it ran in the browser that person has there.
 function stepAccount(s: State, step: Step): string | undefined {
+  if (step.account && step.tool?.startsWith(BROWSER_TOOL)) {
+    if (!browserProfiles(s)) return undefined
+    return step.account === s.you ? L('No seu navegador', 'In your browser') : L(`No navegador de ${firstName(personName(s, step.account))}`, `In ${firstName(personName(s, step.account))}’s browser`)
+  }
   if (!sharesConnectors(s)) return undefined
   const service = step.tool ? step.detail?.split(' · ')[0]?.trim() : undefined
   if (step.account) {
@@ -356,7 +365,10 @@ function LeveOk({ approval, agent }: { approval: Approval; agent?: Agent | undef
         {approval.why && <span className="lvq__why">{approval.why}</span>}
         {approval.account && (
           <span className="lv-lock">
-            <Icon name="lock" size={12} /> {L('É uma ação na sua conta: só você decide.', 'It is an action on your account: only you decide.')}
+            <Icon name="lock" size={12} />{' '}
+            {approval.connectorId === 'navegador'
+              ? L(`É no navegador de ${agent?.name ?? 'um colega'} com você: só você decide.`, `It is in ${agent?.name ?? 'a colleague'}’s browser with you: only you decide.`)
+              : L('É uma ação na sua conta: só você decide.', 'It is an action on your account: only you decide.')}
           </span>
         )}
       </div>

@@ -16,7 +16,7 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -78,7 +78,7 @@ import { Telegram } from './telegram'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
-import { Browser, browserTools, CHAT_ONLY_BROWSER_TOOLS, type BrowserHost } from './browser'
+import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, type BrowserHost } from './browser'
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { ChromeBrowsers, hasChrome } from './chrome'
@@ -732,7 +732,8 @@ process.parentPort.on('message', (e) => {
       const agents = db.agents()
       for (const a of agents) if (a.computer) await computers.erase(a.id)
       chrome?.quit()
-      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.map((a) => a.id) })
+      // Every browser profile there is, for the main process to clear: with several people an agent has one each.
+      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.flatMap((a) => browser.lanes(a.id)) })
     })().catch((e: unknown) => process.parentPort.postMessage({ type: 'workspace-cleaned', error: e instanceof Error ? e.message : String(e) }))
     return
   }
@@ -909,11 +910,12 @@ const electronShoot: Shooter = (opts) =>
     process.parentPort.postMessage({ type: 'screenshot', id, ...opts })
   })
 
-const electronHost: BrowserHost = (agentId, op, args) =>
+// `lane`: which profile of which agent (shared/lane.ts); the main process keeps a session and a window for each.
+const electronHost: BrowserHost = (lane, op, args) =>
   new Promise((resolve, reject) => {
     const id = randomUUID()
     pages.set(id, { resolve, reject })
-    process.parentPort.postMessage({ type: 'browser', id, agentId, op, args })
+    process.parentPort.postMessage({ type: 'browser', id, agentId: lane, op, args })
     setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('o navegador não respondeu em 60 s', "the browser didn't answer in 60 s")))), 60_000).unref()
   })
 // Google Chrome when the Mac has it (Google refuses logins in embedded browsers); Electron's Chromium otherwise.
@@ -921,15 +923,15 @@ const chrome =
   !fake && hasChrome()
     ? new ChromeBrowsers(
         join(dataDir, 'navegador'),
-        (agentId, shown) => browser.setShown(agentId, shown),
+        (lane, shown) => browser.setShown(lane, shown),
         undefined,
-        (agentId, jpeg) => browser.frame(agentId, jpeg),
+        (lane, jpeg) => browser.frame(lane, jpeg),
         serverMode,
         serverMode ? 10 * 60_000 : undefined, // on a server, an idle agent's Chrome gives its memory back
-        (agentId) => downloadsFolder(dataDir, agentId)
+        (lane) => downloadsFolder(dataDir, lane)
       )
     : undefined
-const host: BrowserHost = chrome ? (agentId, op, args) => chrome.run(agentId, op, args) : electronHost
+const host: BrowserHost = chrome ? (lane, op, args) => chrome.run(lane, op, args) : electronHost
 
 const transcriber = new Transcriber()
 // Dictation's places: the whisper-cli inside the app, and the folder for the models it downloads. That
@@ -973,14 +975,28 @@ const browser = new Browser({
   dataDir,
   emit,
   logins: vault,
+  // Which profile of an agent a piece of work uses: alone, the one it always had; with several people, the
+  // person's it is for in their own DM, the team's anywhere else.
+  laneFor: laneOf(db),
   me: () => settings().workspaceName,
   jev: {
     key: () => classifierKeyOf(classifierFor(settings(), 'browser') ?? JEV_CLASSIFIER),
     on: () => !!classifierFor(settings(), 'browser'),
     target: () => classifierFor(settings(), 'browser')
   },
-  onHandback: (agentId) => void runner.handedBack(agentId)
+  onHandback: (agentId, person) => void runner.handedBack(agentId, person)
 })
+// Once, for a Tucano that became a team's before browser profiles had owners (an invite sent, never taken) and
+// has only ever had one person: no one else used its agents' browsers, so each profile stays that person's, as
+// a first invite leaves it today (inherit), and whoever joins starts on an empty team profile. With other
+// people already here, the profile they shared is the team's (laneOf).
+if (!db.meta('browserLanes')) {
+  if (db.teamMode() && !db.meta(BROWSER_OWNER) && db.people({ removed: true }).length <= 1) {
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+  }
+  db.setMeta('browserLanes', '1')
+}
 const connectors = new ConnectorManager({
   db,
   secrets,
@@ -2128,10 +2144,37 @@ const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): 
 const refreshRestricted = (): void => {
   for (const id of restrictedIds(db)) setTimeout(() => hub.closeFor(id), 200)
 }
-// A browser working for a conversation this person sees is theirs to take over; any other, the admins'.
-function mayBrowser(ctx: Ctx, agentId: string): void {
+// Whether this person may take over, drive or clear an agent's browser, and in which profile: returns whose
+// (unset: the team's, or the only one).
+// Alone, as always: one working for a conversation they see is theirs to take over; any other, and clearing, the admins'.
+// With several people: their own profile of an agent they see is theirs for everything, and no one else's; the
+// team's is the admins' (a member working in a channel never signs in there: the agent carries on in their DM).
+function mayBrowser(ctx: Ctx, agentId: string, whose: 'mine' | 'team' | undefined, action: 'show' | 'hide' | 'clear' | 'input'): string | undefined {
+  if (db.teamMode()) {
+    assertAgentVisible(db, ctx.person, agentId)
+    if (whose === 'mine') return ctx.person.id
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
+  if (action === 'clear') {
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
   assertAgentVisible(db, ctx.person, agentId)
-  if (!people.canSeeFrom(ctx.person, browser.view(agentId)?.conversationId) || !browser.view(agentId)?.conversationId) must(ctx.person, { kind: 'admin' })
+  const working = browser.view(browser.lane(agentId))?.conversationId
+  if (!working || !people.canSeeFrom(ctx.person, working)) must(ctx.person, { kind: 'admin' })
+  return undefined
+}
+// Where the agents' browsers are signed in, as this person reads it (BrowserSessions): alone, everything; with
+// several people, their own profiles' sites, and the team's for an admin (anyone else, how many there are).
+// Never an agent they don't see, or one that is gone.
+function browserSessionsFor(person: Person): BrowserSessions {
+  const seen = new Set(agentsFor(person, db.agents().filter((a) => !a.deleted)).map((a) => a.id))
+  const rows = db.browserSites().filter((r) => seen.has(r.agentId))
+  const shown = (of: typeof rows): BrowserSession[] => of.map(({ personId: _p, ...r }) => r)
+  if (!db.teamMode()) return { mine: shown(rows) }
+  const team = rows.filter((r) => !r.personId)
+  return { mine: shown(rows.filter((r) => r.personId === person.id)), ...(isAdmin(person) ? { team: shown(team) } : { teamCount: { sites: team.length, agents: new Set(team.map((r) => r.agentId)).size } }) }
 }
 // What a removed person's DMs had running stops; their files go from the disk, and what the wiki
 // took from those DMs goes too. Only they could see any of it: no one else is told (not even the ids).
@@ -2162,8 +2205,15 @@ function inherit(): void {
   // The services that are each person's (mail, calendar, documents: the catalog says which) were signed in by
   // whoever was alone here: they become that person's own account, so their mailbox doesn't turn into the team's.
   // Only from a Tucano of one: a team from before accounts had owners keeps every connector as it set it up.
-  if (db.people({ removed: true }).length <= 1)
+  if (db.people({ removed: true }).length <= 1) {
     for (const c of db.connectors()) if (c.scope !== 'person' && entryOf(c)?.scope === 'person') bg(connectors.handToOwner(c.id, db.ownerId()), 'handToOwner')
+    // The same for what they signed in to in the agents' browsers: each agent's profile stays theirs, where
+    // it is, with its list of sites, and the team's profile starts empty. A team from before keeps the
+    // profile it shared as the team's (no one is named here), and each person's starts empty.
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+    browser.retag()
+  }
   wiki.inherit(db.ownerId(), at)
   // What a channel held before stays the owner's (People.visibleAt): the team's summaries start here.
   for (const c of db.conversations()) if (c.kind === 'channel') bg(memory.rebuild(c.id, at), 'heritage')
@@ -2367,7 +2417,7 @@ const api: Handlers = {
       }), 'saveAgent')
     if (mac(before) && !mac(clean)) bg(computers.mac.stopAll(clean.id).then(() => computers.refresh(clean)), 'saveAgent')
     if (mac(clean) && !mac(before)) bg(computers.refresh(clean), 'saveAgent')
-    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // its logins stay, for when it's turned back on
+    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // every profile of it stops; its logins stay, for when it's turned back on
     const changed = db.setAgentChannels(clean.id, channelIds, (c) => mayEditChannel(ctx.person, c, db.ownerId()))
     emit({ type: 'agent', agent: db.agent(clean.id)! })
     emitConversations(changed)
@@ -2419,7 +2469,7 @@ const api: Handlers = {
     for (const r of db.routines()) if (r.agentId === id) routines.remove(r.id)
     runner.forgetSessions({ agentId: id })
     if (agent.computer) bg(computers.erase(id), 'deleteAgent')
-    bg(browser.action(agent, 'clear'), 'deleteAgent')
+    bg(browser.clearAgent(id), 'deleteAgent') // every profile it had: each person's and the team's
     rmSync(join(dataDir, 'agents', id), { recursive: true, force: true })
     const channels = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(id)).map((c) => c.id)
     const reports = db.agents().filter((a) => a.reportsTo === id).map((a) => a.id)
@@ -3214,10 +3264,10 @@ const api: Handlers = {
     bg(computers.stopService(agentId, name), 'stopService')
   },
   // Driving a taken-over browser from the panel (Tucano as a server: no window to open).
-  browserInput: async ({ agentId, input }, ctx) => {
+  browserInput: async ({ agentId, input, whose }, ctx) => {
     if (!serverMode || !chrome) throw new Error(L('Só no Tucano em servidor.', 'Only on Tucano as a server.'))
-    mayBrowser(ctx, agentId)
-    await chrome.run(agentId, 'input', input)
+    const profile = mayBrowser(ctx, agentId, whose, 'input')
+    await chrome.run(browser.lane(agentId, profile), 'input', input)
   },
 
   // The logins the person saves for an agent's browser (browser-logins.ts): the page lists sites and
@@ -3287,11 +3337,32 @@ const api: Handlers = {
     await runner.decide(a.id, 'approved', undefined, false, ctx.person.id)
   },
 
-  browserAction: ({ agentId, action }, ctx) => {
-    if (action === 'clear') must(ctx.person, { kind: 'admin' })
-    else mayBrowser(ctx, agentId)
+  // The page never names a profile: it says mine or the team's, and the profile is made here from who is asking.
+  browserAction: ({ agentId, action, whose }, ctx) => {
+    const profile = mayBrowser(ctx, agentId, whose, action)
     const agent = db.agent(agentId)
-    if (agent) void browser.action(agent, action).catch((e: unknown) => console.error('[navegador]', e))
+    if (agent) void browser.action(agent, action, { profile }).catch((e: unknown) => console.error('[navegador]', e))
+  },
+  browserSessions: (_, ctx) => browserSessionsFor(ctx.person),
+  // Signing out: one site of one agent's profile, an agent's whole profile, or every profile. Mine unless
+  // `team` says the team's, which is the admins' (alone there is only one, and it is both).
+  browserSignOut: async ({ agentId, site, team }, ctx) => {
+    const shared = db.teamMode() && team === true
+    if (shared || !db.teamMode()) must(ctx.person, { kind: 'admin' })
+    const profile = db.teamMode() && !shared ? ctx.person.id : undefined
+    // Left out, or null: what is optional may come either way (rpc-shapes.ts).
+    if (agentId == null) {
+      if (site != null) throw new Error(L('Diga de qual agente é esse navegador.', 'Say which agent’s browser that is.'))
+      // Every profile of mine (or every one of the team's): the agents that are gone were cleared when they went.
+      return browser.clearAll(db.agents().filter((a) => !a.deleted).map((a) => a.id), { profile })
+    }
+    assertAgentVisible(db, ctx.person, agentId)
+    const agent = db.agent(agentId)
+    if (!agent || agent.deleted) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (site == null) return browser.action(agent, 'clear', { profile })
+    const clean = site.trim().toLowerCase().replace(/^www\./, '')
+    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(clean)) throw new Error(L('Esse site não é um endereço válido.', 'That site isn’t a valid address.'))
+    await browser.forget(agentId, clean, { profile })
   },
 
   // Lending or returning a folder remakes the computer with the new mounts (what it installed stays).
@@ -3702,6 +3773,7 @@ const api: Handlers = {
     const { agents, routines: given, channels } = people.remove(ctx.person, id)
     // The accounts they connected went with their access (Db.removePerson); what was open of them closes now.
     bg(connectors.forgetPerson(id), 'forgetPerson')
+    bg(browser.forgetPerson(id), 'forgetPerson') // and their own profile of every agent's browser, with what they signed in to
     hub.closeFor(id)
     viewing.delete(id)
     toMain({ type: 'person-removed', id })
@@ -3736,6 +3808,7 @@ const api: Handlers = {
     const id = ctx.person.id
     const { agents, routines: given, channels, purged: gone } = people.leave(ctx.person)
     bg(connectors.forgetPerson(id), 'forgetPerson') // the accounts they connected, with their credentials
+    bg(browser.forgetPerson(id), 'forgetPerson') // their own profile of every agent's browser
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })

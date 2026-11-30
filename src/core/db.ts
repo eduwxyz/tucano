@@ -703,6 +703,19 @@ export const MIGRATIONS = [
     connected_at INTEGER NOT NULL,
     PRIMARY KEY (connector_id, person_id)
   );
+  `,
+  // Where each profile of an agent's browser is signed in (shared/lane.ts): the site, since when and when it
+  // was last on it. person_id '' is the team's profile (or the only one, alone); nothing of the session itself
+  // is kept here, only that there is one, so a person can see it and sign out of it.
+  `
+  CREATE TABLE IF NOT EXISTS browser_sites (
+    agent_id TEXT NOT NULL,
+    person_id TEXT NOT NULL DEFAULT '',
+    site TEXT NOT NULL,
+    since INTEGER NOT NULL,
+    used INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, person_id, site)
+  );
   `
 ]
 
@@ -880,6 +893,7 @@ export class Db {
           UPDATE agents SET account = NULL, fallback_account = NULL;
           DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
           DELETE FROM connector_accounts WHERE person_id <> (SELECT id FROM people WHERE role = 'owner');
+          DELETE FROM browser_sites;
           DELETE FROM secrets WHERE key LIKE 'connector:%:person:%' AND key NOT LIKE 'connector:%:person:' || (SELECT id FROM people WHERE role = 'owner') || ':%';
           DELETE FROM person_keys;
           DELETE FROM harness_keys;
@@ -998,6 +1012,7 @@ export class Db {
       this.db.exec(`
         DELETE FROM secrets;
         DELETE FROM connector_accounts;
+        DELETE FROM browser_sites;
         DELETE FROM person_keys;
         DELETE FROM harness_keys;
         DELETE FROM mcp_creations;
@@ -1431,6 +1446,7 @@ export class Db {
       this.db.prepare('UPDATE agents SET reports_to = NULL WHERE reports_to = ?').run(id)
       this.db.prepare('DELETE FROM memories WHERE scope = ?').run(id)
       this.db.prepare('DELETE FROM services WHERE agent_id = ?').run(id)
+      this.db.prepare('DELETE FROM browser_sites WHERE agent_id = ?').run(id)
       // Off the Cofre's keys it was given; the log of what it used stays.
       this.db
         .prepare("UPDATE vault_keys SET agents = (SELECT json_group_array(value) FROM json_each(vault_keys.agents) WHERE value <> ?) WHERE EXISTS (SELECT 1 FROM json_each(vault_keys.agents) WHERE value = ?)")
@@ -1920,6 +1936,35 @@ export class Db {
       for (const c of this.db.prepare('SELECT id FROM connectors').all() as Row[]) this.removeConnectorAccount(str(c['id']), personId)
       return had
     })
+  }
+
+  // ---------- where an agent's browser is signed in ----------
+
+  // Every site of every profile, oldest sign-in first. `personId` '' is the team's profile (or the only one).
+  browserSites(): { agentId: string; personId: string; site: string; since: number; used: number }[] {
+    return (this.db.prepare('SELECT * FROM browser_sites ORDER BY since, site').all() as Row[]).map((r) => ({ agentId: str(r['agent_id']), personId: str(r['person_id']), site: str(r['site']), since: Number(r['since']), used: Number(r['used']) }))
+  }
+
+  // Signed in (again): a site already there keeps since when, and was used now.
+  addBrowserSite(agentId: string, personId: string, site: string, at = Date.now()): void {
+    this.db.prepare('INSERT INTO browser_sites (agent_id, person_id, site, since, used) VALUES (?, ?, ?, ?, ?) ON CONFLICT (agent_id, person_id, site) DO UPDATE SET used = excluded.used').run(agentId, personId, site, at, at)
+  }
+
+  // The profile was on a site it is signed in to. Says whether it is one.
+  touchBrowserSite(agentId: string, personId: string, site: string, at = Date.now()): boolean {
+    return Number(this.db.prepare('UPDATE browser_sites SET used = ? WHERE agent_id = ? AND person_id = ? AND site = ?').run(at, agentId, personId, site).changes) > 0
+  }
+
+  // What matches goes: one site of a profile, a whole profile, everything of an agent or of a person.
+  removeBrowserSites(of: { agentId?: string; personId?: string; site?: string }): number {
+    const where = [of.agentId !== undefined ? 'agent_id = ?' : '', of.personId !== undefined ? 'person_id = ?' : '', of.site !== undefined ? 'site = ?' : ''].filter(Boolean)
+    const values = [of.agentId, of.personId, of.site].filter((v): v is string => v !== undefined)
+    return Number(this.db.prepare(`DELETE FROM browser_sites${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`).run(...values).changes)
+  }
+
+  // The first invite (inherit in index.ts): what the person who was alone signed in to becomes their own.
+  giveBrowserSites(personId: string): void {
+    this.db.prepare("UPDATE OR REPLACE browser_sites SET person_id = ? WHERE person_id = ''").run(personId)
   }
 
   removeConnector(id: string): void {
@@ -2563,6 +2608,7 @@ export class Db {
       this.db.prepare('DELETE FROM tasks WHERE owner = ?').run(id) // their to-dos: never started, only theirs
       this.db.prepare('DELETE FROM tuca_leaves WHERE person = ?').run(id) // what they let the Tuca do himself
       if (id !== this.ownerId()) this.removeConnectorAccountsOf(id) // the accounts they connected, and their credentials, never outlast their access
+      if (id !== this.ownerId()) this.removeBrowserSites({ personId: id }) // nor does the list of where they signed in (the profiles themselves: Browser.forgetPerson)
     })
   }
 

@@ -4624,6 +4624,31 @@ body.is-resizing webview {
   background: var(--accent);
 }
 
+/* Whose profile of the agent's browser this is, beside its title (several people). On a narrow panel the
+   title gives way first, and the tag only after it. */
+.browser-profile {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-panel--browser .side-panel__title,
+.browser-live__title {
+  flex-shrink: 8;
+}
+/* Under the browser in the side panel: whose profile it is, where the other one is used, where to sign out. */
+.browser-view__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.5;
+}
+/* Under the live card, where "Assumir" would be for an admin. */
+.browser-live > .browser-admins {
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+}
+
 /* in the side panel: a browser window */
 .browser-view {
   flex: 1;
@@ -17305,6 +17330,92 @@ button.agent-card__now:hover {
 }
 .vault-drawer__head .link {
   margin-left: auto;
+}
+.vault-drawer__head .link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Sessões: the sites each agent's browser is signed in to. The columns line up under the header; on a
+   narrow page the header goes, each value says what it is, and a row folds under its site. */
+.vault-sessions {
+  margin-top: 12px;
+  container-type: inline-size;
+}
+.vault-sessions__none {
+  margin-top: 10px;
+}
+.vault-sessions__count {
+  font-weight: 400;
+}
+.vault-sessions__head {
+  padding-block: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.vault-sessions__site {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.table__row:not(.vault-sessions__head) > .vault-sessions__site {
+  font: 600 13px/1.4 var(--mono);
+}
+.vault-sessions__agent {
+  flex: 0 0 130px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vault-sessions__when {
+  flex: 0 0 120px;
+  color: var(--text-2);
+}
+.vault-sessions__head .vault-sessions__when {
+  color: inherit;
+}
+.vault-sessions__out {
+  flex: 0 0 84px;
+  display: flex;
+  justify-content: flex-end;
+}
+.vault-sessions__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.vault-sessions__foot {
+  display: block;
+  max-width: 720px;
+  margin-top: 18px;
+  line-height: 1.5;
+}
+@container (max-width: 620px) {
+  .vault-sessions__head {
+    display: none;
+  }
+  .vault-sessions .table__row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .vault-sessions__site {
+    flex-basis: 100%;
+  }
+  .vault-sessions__agent,
+  .vault-sessions__when {
+    flex: 0 1 auto;
+  }
+  .vault-sessions__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+  .vault-sessions__out {
+    flex: 1 0 auto;
+  }
 }
 .vault-editor {
   display: flex;

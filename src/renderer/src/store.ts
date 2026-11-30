@@ -20,6 +20,7 @@ import {
   modelInfo,
   type EngineId,
   type BrowserInput,
+  type BrowserSessions,
   type Agent,
   type Approval,
   type Artifact,
@@ -70,6 +71,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
@@ -85,7 +87,7 @@ export type View =
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
   | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
-  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'log' } // the Cofre (components/Vault.tsx)
+  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'sessions' | 'log' } // the Cofre (components/Vault.tsx); in Leve, Logins guardados, and Onde você entrou for 'sessions'
   | { kind: 'memory' }
   | { kind: 'wiki'; title?: string; edit?: boolean; tab?: 'pages' | 'pending' | 'sources' | 'review'; source?: string } // the wiki's home (a tab), a page (being edited), or a source
   | { kind: 'routines' }
@@ -146,6 +148,7 @@ export interface State {
   skills: Skill[]
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
+  browserSessionsRev: number // goes up when where the agents' browsers are signed in changes: whoever lists it reads again
   voiceRev: number // goes up when dictation's model changes (downloading, done, removed)
   platform: Os
   packaged: boolean
@@ -198,6 +201,7 @@ let state: State = {
   threadSeen: loadSeen(),
   wikiRev: 0,
   docsRev: 0,
+  browserSessionsRev: 0,
   voiceRev: 0,
   navOpen: false,
   view: null,
@@ -601,20 +605,21 @@ export function useLiveText(m: Message, every = 0): string {
 
 // ---------- browser frames ----------
 // An agent's browser sends its screen up to ten times a second: kept apart, like the streamed words.
+// By lane (BrowserView.lane): with several people an agent has a profile per person and one for the team.
 
 const frames = new Map<string, string>()
 const frameListeners = new Map<string, Set<() => void>>()
 
-function showFrame(agentId: string, frame: string | undefined): void {
-  if (frames.get(agentId) === frame) return
-  if (frame) frames.set(agentId, frame)
-  else frames.delete(agentId)
-  wake(frameListeners, agentId)
+function showFrame(lane: string, frame: string | undefined): void {
+  if (frames.get(lane) === frame) return
+  if (frame) frames.set(lane, frame)
+  else frames.delete(lane)
+  wake(frameListeners, lane)
 }
 
-export function useFrame(agentId: string): string | undefined {
-  const subscribe = useCallback((l: () => void) => listen(frameListeners, agentId, l), [agentId])
-  return useSyncExternalStore(subscribe, () => frames.get(agentId))
+export function useFrame(lane: string): string | undefined {
+  const subscribe = useCallback((l: () => void) => listen(frameListeners, lane, l), [lane])
+  return useSyncExternalStore(subscribe, () => frames.get(lane))
 }
 
 // ---------- core sync ----------
@@ -638,7 +643,7 @@ function apply(e: CoreEvent): void {
   // The model's reasoning is kept only when this person asked for it (Settings › General): off, the
   // text never lands in memory, so nothing of it can be drawn or read back later.
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
-  if (e.type === 'browser_frame') return showFrame(e.agentId, e.frame)
+  if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
   set((s) => {
     switch (e.type) {
@@ -691,9 +696,11 @@ function apply(e: CoreEvent): void {
         return { ...s, computers: [...others, e.computer] }
       }
       case 'browser': {
-        const others = s.browsers.filter((b) => b.agentId !== e.view.agentId)
+        const others = s.browsers.filter((b) => b.lane !== e.view.lane)
         return { ...s, browsers: [...others, e.view] }
       }
+      case 'browser_sessions':
+        return { ...s, browserSessionsRev: s.browserSessionsRev + 1 }
       case 'routine':
         return { ...s, routines: upsert(s.routines, e.routine) }
       case 'conversation_removed': {
@@ -741,7 +748,7 @@ function apply(e: CoreEvent): void {
   })
   // A full message carries all its text so far: what streamed before it is in there.
   if (e.type === 'message' && live.delete(e.message.id)) wake(liveListeners, e.message.id)
-  if (e.type === 'browser') showFrame(e.view.agentId, e.view.frame)
+  if (e.type === 'browser') showFrame(e.view.lane, e.view.frame)
 }
 
 // A screen from the address, only if it's still there (a conversation that was removed, an agent gone).
@@ -790,7 +797,7 @@ export async function start(): Promise<void> {
   await connect(apply)
   const snap = await call('snapshot')
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
-  for (const b of snap.browsers) showFrame(b.agentId, b.frame)
+  for (const b of snap.browsers) showFrame(b.lane, b.frame)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : undefined
@@ -835,7 +842,45 @@ export const agentById = (s: State, id: string): Agent | undefined => s.agents.f
 export const modelById = (s: State, id: string): Model | undefined => s.models.find((m) => m.id === id) ?? modelInfo(id)
 export const pendingApprovals = (s: State): Approval[] => s.approvals.filter((a) => a.state === 'pending')
 export const computerOf = (s: State, agentId: string): ComputerInfo | undefined => s.computers.find((c) => c.agentId === agentId)
-export const browserOf = (s: State, agentId: string): BrowserView | undefined => s.browsers.find((b) => b.agentId === agentId)
+// Whether the agents' browsers have a profile per person here, as the core has it (db.teamMode): several people,
+// or a profile that already says whose it is (after the first invite, before anyone joined). Alone, on a desktop
+// or on a server, an agent has the one browser it always had and nothing on screen speaks of profiles.
+export const browserProfiles = (s: Pick<State, 'people' | 'browsers'>): boolean => s.people.length > 1 || s.browsers.some((b) => !!b.person || laneSuffix(b.lane) === TEAM_LANE)
+// Whose DM with an agent a conversation is: mine, or someone else's. A channel is neither.
+const dmOf = (s: Pick<State, 'conversations' | 'people' | 'you'>, conversationId: string | undefined): 'mine' | 'theirs' | undefined => {
+  const conv = conversationId ? s.conversations.find((c) => c.id === conversationId) : undefined
+  if (conv?.kind !== 'dm') return undefined
+  const owner = s.people.find((p) => p.role === 'owner')?.id
+  return (conv.owner ?? owner) === (s.you || owner) ? 'mine' : 'theirs'
+}
+// An agent's browser as a conversation has it. Alone it has one. With several people it has a profile per
+// person and one for the team: the one working for that conversation; else, in my own DM, mine; in a channel
+// (or with no conversation: the agent's page), the team's. A DM uses its person's profile, so with none of
+// mine open yet it shows none: the team's page never stands in for it. Someone else's never gets here: the
+// core keeps it from everyone but them.
+export const browserOf = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): BrowserView | undefined => {
+  const all = s.browsers.filter((b) => b.agentId === agentId)
+  const working = conversationId ? all.find((b) => b.conversationId === conversationId) : undefined
+  if (working) return working
+  const teams = all.find((b) => !b.person)
+  const dm = dmOf(s, conversationId)
+  if (!dm) return teams
+  const mine = dm === 'mine' ? all.find((b) => !!b.person && b.person === s.you) : undefined
+  return mine ?? (browserProfiles(s) ? undefined : teams)
+}
+// Which profile of an agent's browser a conversation shows, for what the screen says of it: mine, the team's,
+// or nothing to say (alone). The open view's own; with none open yet, the one that conversation uses.
+export const browserProfile = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): 'mine' | 'team' | undefined => {
+  if (!browserProfiles(s)) return undefined
+  const view = browserOf(s, agentId, conversationId)
+  if (view) return browserWhose(s, view)
+  const dm = dmOf(s, conversationId)
+  return dm === 'mine' ? 'mine' : dm ? undefined : 'team'
+}
+// The conversation on screen, for the browser a panel or a card shows there.
+export const conversationOnScreen = (s: Pick<State, 'view'>): string | undefined => (s.view?.kind === 'conversation' ? s.view.id : undefined)
+// Whose profile an action on a browser is for, as the core asks it: mine, or the team's (alone, the only one).
+export const browserWhose = (s: Pick<State, 'you'>, view: Pick<BrowserView, 'person'> | undefined): 'mine' | 'team' => (view?.person && view.person === s.you ? 'mine' : 'team')
 // The browser shows big and live on an agent's latest message that used it, while there is something to
 // watch there: that reply still at work (or held on an approval), or a person in control of it. Otherwise,
 // and while it's open on the side, the small card: an idle browser doesn't take half the screen.
@@ -844,7 +889,7 @@ export const liveBrowserOn = (s: State, message: Message): boolean => {
   if (!agentId || !message.run?.browser || lastBrowserIn(s, message.conversationId, agentId) !== message.id) return false
   if (s.panel?.kind === 'browser' && s.panel.agentId === agentId) return false
   const status = message.run.status
-  return status === 'working' || status === 'waiting_approval' || !!browserOf(s, agentId)?.shown
+  return status === 'working' || status === 'waiting_approval' || !!browserOf(s, agentId, message.conversationId)?.shown
 }
 export const pendingMemories = (s: State): Memory[] => s.memories.filter((m) => m.state === 'pending')
 // A message of this window's person (one from before people has no id to compare, and was the owner's: theirs too).
@@ -1351,7 +1396,12 @@ export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, t
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
   void fire(L('Não consegui mexer no computador do agente.', "I couldn't act on the agent's computer."), 'computerAction', { agentId, action })
 export const stopService = (agentId: string, name: string): void => void fire(L('Não consegui parar o serviço.', "I couldn't stop the service."), 'stopService', { agentId, name })
-export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear'): void => void fire(L('Não consegui mexer no navegador do agente.', "I couldn't act on the agent's browser."), 'browserAction', { agentId, action })
+// `whose`: my own profile of the agent's browser, or the team's (browserWhose says which a view is). Left out: the team's.
+export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear', whose: 'mine' | 'team' = 'team'): void =>
+  void fire(L('Não consegui mexer no navegador do agente.', "I couldn't act on the agent's browser."), 'browserAction', { agentId, action, whose })
+// Where the agents' browsers are signed in, as I may read it; and signing out: one site, one agent's profile, or all of mine.
+export const browserSessions = (): Promise<BrowserSessions> => call('browserSessions')
+export const browserSignOut = (p: { agentId?: string; site?: string; team?: boolean } = {}): Promise<void> => call('browserSignOut', p)
 // The Cofre (src/core/vault.ts): keys by name, never their values.
 export const vaultKeys = (): Promise<VaultKey[]> => call('vaultKeys')
 export const vaultUses = (): Promise<VaultUse[]> => call('vaultUses')
@@ -1379,7 +1429,7 @@ export const reachable = (url: string): string => {
   if (!m) return url
   return location.protocol === 'https:' ? `${location.origin}/preview/${m[1]}${m[2] || '/'}` : `http://${location.hostname}:${m[1]}${m[2]}`
 }
-export const browserInput = (agentId: string, input: BrowserInput): void => void call('browserInput', { agentId, input }).catch(() => {})
+export const browserInput = (agentId: string, input: BrowserInput, whose: 'mine' | 'team' = 'team'): void => void call('browserInput', { agentId, input, whose }).catch(() => {})
 // In a browser (Tucano as a server) the page opens it itself: the server has no screen.
 export const openExternal = (url: string): void =>
   (window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? void window.open(url, '_blank', 'noopener') : void fire(L('Não consegui abrir o link.', "I couldn't open the link."), 'openExternal', { url })

@@ -1916,6 +1916,12 @@ export class Runner {
     // for, in a conversation only they read, which is their DM (a routine of their own there counts). In a channel,
     // between two people or on a routine of the team's, no one's: what came from one person's mailbox would be read by the others.
     const accountOf: string | undefined = conv.kind === 'dm' && docsAsker && docsAsker.id === dmOwner(conv, db.ownerId()) ? docsAsker.id : undefined
+    // Whose profile of the agent's browser this reply uses, by the same rule: with several people, that person's
+    // own in their DM, and the team's (unset) anywhere else. Alone there is one profile, and no one's name on it.
+    const profileOf: string | undefined = db.teamMode() ? accountOf : undefined
+    // Whose own logins of the Cofre the browser may type: with several people, only into that person's own
+    // profile; alone, as always, those of whoever the work is for.
+    const loginsOf: string | undefined = db.teamMode() ? accountOf : requester.id
 
     const control: Control = { ctl: new AbortController(), msg }
     control.flush = () => flush() // a steer's row goes in after the words streamed so far
@@ -2100,13 +2106,21 @@ export class Runner {
     // carries on in its DM with them, as a request it hands itself, and only a fixed line comes back (settlePrivate).
     // Only for someone named (a routine of the team's is no one's) who sees this agent; never from work that is
     // already such a hand-off, so it can't go round; and not the Tuca, who talks only in each person's own conversations.
-    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && ownAccounts.others.length > 0 && computerFor === requester.id && agentsFor(requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
+    // The browser too: with several people, here it is the team's profile, and a site where whoever asked signs in
+    // with their own account is open only in their own profile, which is used in their DM.
+    const ownBrowser = !!browser && db.teamMode() && !profileOf
+    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && (ownAccounts.others.length > 0 || ownBrowser) && computerFor === requester.id && agentsFor(requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
+    // What it needs of theirs, as the tool says it: a service each person connects, a site they sign in to, or both.
+    const ofTheirs = {
+      pt: [ownAccounts.others.length ? `de um serviço que é de cada pessoa (${ownAccounts.others.join(', ')})` : '', ownBrowser ? `de um site onde ${settings.workspaceName} entra com a própria conta` : ''].filter(Boolean).join(' ou '),
+      en: [ownAccounts.others.length ? `a service that is each person's (${ownAccounts.others.join(', ')})` : '', ownBrowser ? `a site where ${settings.workspaceName} signs in with their own account` : ''].filter(Boolean).join(' or ')
+    }
     const followTool: ToolDef | undefined = follows
       ? {
           name: SEGUIR_NA_DM,
           description: L(
-            `Continua o que ${settings.workspaceName} pediu na sua conversa direta com ${settings.workspaceName}, quando o pedido precisa de um serviço que é de cada pessoa (${ownAccounts.others.join(', ')}): aqui outras pessoas leem, então a conta de ${settings.workspaceName} não é usada. Lá você trabalha com a conta de ${settings.workspaceName}, pergunta e pede aprovação só a ${settings.workspaceName}, e entrega o resultado lá. Aqui fica só uma linha dizendo que terminou: nada do que você ler lá volta pra cá. Depois de chamar, encerre com uma frase curta dizendo que segue com ${settings.workspaceName} na conversa direta de vocês.`,
-            `Carries on with what ${settings.workspaceName} asked in your direct conversation with ${settings.workspaceName}, when the request needs a service that is each person's (${ownAccounts.others.join(', ')}): other people read this conversation, so ${settings.workspaceName}'s account isn't used here. There you work on ${settings.workspaceName}'s account, ask and get approval from ${settings.workspaceName} alone, and deliver the result there. Only a line saying it is done stays here: nothing you read there comes back here. After calling it, end with one short sentence saying you go on with ${settings.workspaceName} in your direct conversation.`
+            `Continua o que ${settings.workspaceName} pediu na sua conversa direta com ${settings.workspaceName}, quando o pedido precisa ${ofTheirs.pt}: aqui outras pessoas leem, então a conta de ${settings.workspaceName} não é usada. Lá você trabalha com a conta de ${settings.workspaceName}, pergunta e pede aprovação só a ${settings.workspaceName}, e entrega o resultado lá. Aqui fica só uma linha dizendo que terminou: nada do que você ler lá volta pra cá. Depois de chamar, encerre com uma frase curta dizendo que segue com ${settings.workspaceName} na conversa direta de vocês.`,
+            `Carries on with what ${settings.workspaceName} asked in your direct conversation with ${settings.workspaceName}, when the request needs ${ofTheirs.en}: other people read this conversation, so ${settings.workspaceName}'s account isn't used here. There you work on ${settings.workspaceName}'s account, ask and get approval from ${settings.workspaceName} alone, and deliver the result there. Only a line saying it is done stays here: nothing you read there comes back here. After calling it, end with one short sentence saying you go on with ${settings.workspaceName} in your direct conversation.`
           ),
           inputSchema: {
             type: 'object',
@@ -3064,23 +3078,26 @@ ${note}`,
           if (!current?.browser) return textResult(L('Seu navegador foi desligado.', 'Your browser was turned off.'), true)
           const t0 = Date.now()
           const { label, detail } = browserStep(name, args)
-          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running' }
+          // In a person's own profile the step says whose, as a call on their own account does (the chat reads "seu perfil").
+          const step: Step = { id: randomUUID(), label, detail, tool: name, status: 'running', ...(profileOf ? { account: profileOf } : {}) }
           flush()
           msg.run = { ...msg.run!, browser: true, steps: [...closeThinking('done', THOUGHT()), step] }
           save()
-          const out = await browser.call(current, name, args, { conversationId: conv.id, messageId: msg.id, personId: requester.id })
+          const out = await browser.call(current, name, args, { conversationId: conv.id, messageId: msg.id, personId: requester.id, ...(profileOf ? { profile: profileOf } : {}) })
           sawOutside() // a page is someone else's text
           if (out.artifact) artifactIds.push(out.artifact.id)
           const close = (status: Step['status'], patch: Partial<Step> = {}): Step[] => msg.run!.steps.map((s) => (s.id === step.id ? { ...s, ...patch, status, ms: Date.now() - t0 } : s))
           // A risky click or key: by how far this agent goes on its own, it waits for me, runs now, or never.
-          const risky = out.approval ? verdict({ cls: 'write', kinds: ['browser'], p: await policyNow(), outside, askByDefault: true }) : undefined
+          // In a person's own profile it asks them at every level, as a sensitive call on their own account does:
+          // the agent's rules are for everyone it works for, and what is signed in there is theirs alone.
+          const risky = out.approval ? verdict({ cls: 'write', kinds: ['browser'], p: await policyNow(), highRisk: !!profileOf, outside, askByDefault: true }) : undefined
           if (out.approval && risky?.off) {
             msg.run = { ...msg.run!, steps: andThink(close('error', { detail: out.approval.detail })) }
             save()
             return textResult(L(`Não fiz: cliques arriscados no navegador estão desligados pra você (${settings.workspaceName} decide isso). Siga sem isso, ou diga a ${settings.workspaceName} o que falta.`, `I didn't: risky clicks in the browser are turned off for you (${settings.workspaceName} decides that). Go on without it, or tell ${settings.workspaceName} what's missing.`), true)
           }
           if (out.approval && risky?.run) {
-            const done = await browser.approved(current, out.approval.args)
+            const done = await browser.approved(current, out.approval.args, profileOf ? { profile: profileOf } : {})
             msg.run = { ...msg.run!, artifactIds: artifactIds.length ? [...artifactIds] : undefined, steps: andThink(close(done.ok ? 'done' : 'error', { label: L('Clicou (sem pedir: autonomia)', 'Clicked (no ask: autonomy)'), detail: out.approval.detail })) }
             stepStarted = Date.now()
             save()
@@ -3108,7 +3125,9 @@ ${note}`,
               createdAt: Date.now(),
               expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
               requestedBy: requester.id,
-              ...(behalf ? { behalf } : {})
+              ...(behalf ? { behalf } : {}),
+              // In their own profile: theirs alone to see and to answer, and the click runs there (decide).
+              ...(profileOf ? { account: profileOf } : {})
             }
             db.createApproval(approval)
             emit({ type: 'approval', approval })
@@ -3116,11 +3135,12 @@ ${note}`,
               ...msg.run!,
               approvalId: approval.id,
               artifactIds: artifactIds.length ? [...artifactIds] : undefined,
-              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined }))
+              // Nothing ran yet: the step is the asking, with no tool's use and no profile it ran in.
+              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined, account: undefined }))
             }
             stepStarted = Date.now()
             save()
-            notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
+            notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`, profileOf)
             return textResult(
               L(
                 `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
@@ -3223,7 +3243,7 @@ ${note}`,
           const origin = site ? loginOrigin(site) : undefined
           if (site && !origin) return textResult(L('Esse endereço não serve pra um login: use o do site, com https.', "That address won't do for a login: use the site's, with https."), true)
           if (nome && vault.usable(agent.id, requester.id).some((k) => k.name === nome)) return textResult(L(`Você já tem ${nome} no Cofre: use no bash com keys: ["${nome}"].`, `You already have ${nome} in the Cofre: use it in bash with keys: ["${nome}"].`), true)
-          if (origin && vault.loginSites(agent.id, requester.id).includes(origin)) return textResult(L(`Você já tem o login de ${origin} no Cofre: use navegador_login na página de login.`, `You already have the login for ${origin} in the Cofre: use navegador_login on the sign-in page.`), true)
+          if (origin && vault.loginSites(agent.id, loginsOf).includes(origin)) return textResult(L(`Você já tem o login de ${origin} no Cofre: use navegador_login na página de login.`, `You already have the login for ${origin} in the Cofre: use navegador_login on the sign-in page.`), true)
           if (questions || approval) return textResult(L('Já existe um pedido esperando decisão nesta mensagem. Encerre agora.', 'There is already a request waiting for a decision in this message. End now.'), true)
           const what = nome ? { nome } : { site: origin! }
           approval = {
@@ -3612,7 +3632,8 @@ ${note}`,
       hasComputer: !!computers,
       computerOff,
       browser: !!browser,
-      browserLogins: browser?.loginSites?.(agent.id, requester.id),
+      browserLogins: browser?.loginSites?.(agent.id, loginsOf),
+      ...(browser && db.teamMode() ? { browserProfile: profileOf ? ('person' as const) : ('team' as const) } : {}),
       apps: apps ? agent.apps : undefined,
       offline: (this.deps.connectors?.list() ?? []).filter((c) => (c.status === 'error' || c.status === 'needs_auth') && (agent.grants[c.id] ?? 'none') !== 'none').map((c) => c.name),
       ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts: { ...ownAccounts, ...(accountTool ? { ask: true } : {}), ...(followTool ? { follow: true } : {}) } } : {}),
@@ -4137,7 +4158,8 @@ ${note}`,
       const what = key ? L(`apertar ${key} em "${alvo}"`, `pressing ${key} on "${alvo}"`) : L(`clicar em "${alvo}"`, `clicking "${alvo}"`)
       if (decision === 'approved' && agent?.browser && this.deps.browser) {
         attempted = true
-        const r = await this.deps.browser.approved(agent, ap.args)
+        // In the profile it was asked in: a person's own, when the approval was theirs alone.
+        const r = await this.deps.browser.approved(agent, ap.args, ap.account ? { profile: ap.account } : {})
         ok = r.ok
         outcome = r.ok ? ran : L(`Não executou: ${r.text}`, `Didn't run: ${r.text}`)
         task = r.ok
@@ -4159,7 +4181,12 @@ ${note}`,
       const site = typeof ap.args['site'] === 'string' ? ap.args['site'] : ''
       const what = nome ? L(`a chave ${nome}`, `the ${nome} key`) : L(`o login de ${site}`, `the login for ${site}`)
       const vault = this.deps.vault
-      const has = !!agent && !!vault && (nome ? vault.usable(agent.id, ap.requestedBy).some((k) => k.name === nome) : vault.loginSites(agent.id, ap.requestedBy).includes(site))
+      // A site's login is typed into the browser profile the conversation uses: with several people, a person's
+      // own counts only in their own DM with the agent, and anywhere else only the team's do.
+      const ownLogins = !db.teamMode() ? ap.requestedBy : conv && ap.requestedBy && dmOwner(conv, db.ownerId()) === ap.requestedBy ? ap.requestedBy : undefined
+      const has = !!agent && !!vault && (nome ? vault.usable(agent.id, ap.requestedBy).some((k) => k.name === nome) : vault.loginSites(agent.id, ownLogins).includes(site))
+      // Saved among whoever answered's own, in a conversation other people read: it is there, for their DM.
+      const inTheirDm = !nome && db.teamMode() && !!agent && !!vault && !has && vault.loginSites(agent.id, who).includes(site)
       if (decision === 'approved' && has) {
         ok = true
         outcome = L('Salvo no Cofre e liberado.', 'Saved in the Vault and given.')
@@ -4172,6 +4199,12 @@ ${note}`,
               `${me} salvou ${what} no Cofre e liberou pra você. Na página de login, use navegador_login: o app digita, e você não vê a senha. Continue de onde parou.`,
               `${me} saved ${what} in the Cofre and gave it to you. On the sign-in page, use navegador_login: the app types it, and you don't see the password. Pick up where you left off.`
             )
+      } else if (decision === 'approved' && inTheirDm) {
+        outcome = L('Salvo, mas só vale na conversa direta.', 'Saved, but it only works in the direct conversation.')
+        task = L(
+          `${me} salvou ${what} no Cofre, mas entre os logins de ${me}: ele só vale na sua conversa direta com ${me}, onde o navegador é o de ${me}. Aqui o navegador é o do time. Avise em uma frase.`,
+          `${me} saved ${what} in the Cofre, but among ${me}'s own: it only works in your direct conversation with ${me}, where the browser is ${me}'s. Here the browser is the team's. Say so in one sentence.`
+        )
       } else if (decision === 'approved') {
         outcome = L('Salvo, mas não vale pra este pedido.', "Saved, but it doesn't count for this request.")
         task = L(
@@ -4281,7 +4314,7 @@ ${note}`,
       const connects = ap.tool === LIGAR_CONTA // nothing was approved or refused: an account was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('Conta ligada', 'Account connected') : L('Aprovado', 'Approved')) : decision === 'refused' ? (connects ? L('Agora não', 'Not now') : L('Recusado', 'Refused')) : L('Expirou', 'Expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
-      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) }
+      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps.push(step)
         this.update(live, {})
@@ -4607,13 +4640,19 @@ ${note}`,
   // The user took over the agent's browser ("Assumir") and handed it back
   // ("Devolver" or closing the window) — exactly what the agent asked for with
   // ask_user, so it goes on by itself instead of waiting for a message.
-  async handedBack(agentId: string): Promise<void> {
+  // `person`: whose profile of the browser it was, with several people (unset: the team's, or the only one).
+  // A profile is used in one kind of place: a person's own, in their DM with the agent; the team's, anywhere
+  // else. Only a question asked where that profile works goes on: handing the team's back never wakes what
+  // waits in someone's DM, nor the reverse.
+  async handedBack(agentId: string, person?: string): Promise<void> {
     // Paused, nobody starts working: the question stays pending, as a message would leave it.
     if (this.paused) return
     const agent = this.deps.db.agent(agentId)
     if (!agent || agent.archived) return
-    let hit: { conv: Conversation; asked: Message } | undefined // the latest pending question of this agent, any conversation
+    const lanes = this.deps.db.teamMode()
+    let hit: { conv: Conversation; asked: Message } | undefined // the latest pending question of this agent, where that profile is used
     for (const conv of this.deps.db.conversations()) {
+      if (lanes && (person ? dmOwner(conv, this.deps.db.ownerId()) !== person : conv.kind === 'dm')) continue
       const asked = this.deps.db
         .recentMessages(conv.id, 50)
         .reverse()
@@ -4628,7 +4667,8 @@ ${note}`,
       this.deps.db.saveQuestion({ ...q, state: 'closed' })
       this.deps.emit({ type: 'inbox' })
     }
-    const { workspaceName } = await this.deps.settings()
+    const theirs = person && person !== this.deps.db.ownerId() ? this.deps.db.person(person)?.name : undefined
+    const workspaceName = theirs ?? (await this.deps.settings()).workspaceName
     void this.startReply(
       agent,
       conv,
