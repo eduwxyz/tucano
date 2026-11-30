@@ -31,7 +31,7 @@ export function Requests(): ReactNode {
   const now = useNow()
   const [text, setText] = useState('')
   return (
-    <div className="lv-page lv-narrow">
+    <div className="lv-page">
       <PageHead title={L('Pedidos ao Tuca', 'Requests to Tuca')} lead={L('Você pede, o Tuca passa pra quem do time faz.', 'You ask, Tuca passes it to whoever on the team does it.')} />
       <form
         className="lv-ask__box"

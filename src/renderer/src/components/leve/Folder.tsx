@@ -33,7 +33,7 @@ export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: strin
   const home = useFilesName()
   if (!tree)
     return (
-      <div className="lv-page lv-mid">
+      <div className="lv-page">
         <Back to={{ kind: 'arquivos' }} label={home} />
         {loading ? (
           <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
@@ -53,7 +53,7 @@ export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: strin
   if (doc && folder) return <LeveDoc key={doc.id} tree={tree} doc={doc} folder={folder} />
   if (folder && !docId) return <LeveFolder key={folder.id} tree={tree} folder={folder} />
   return (
-    <div className="lv-page lv-mid">
+    <div className="lv-page">
       <Back to={{ kind: 'arquivos' }} label={home} />
       <p className="lv-calm">{L('Esse arquivo ou pasta não está mais aqui, ou você não tem acesso a ele.', "That file or folder isn't here anymore, or you don't have access to it.")}</p>
     </div>
@@ -83,7 +83,7 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
   }
   return (
     <div
-      className={`lv-page lv-mid lv-drop lv-fold ${over ? 'is-over' : ''}`}
+      className={`lv-page lv-drop lv-fold ${over ? 'is-over' : ''}`}
       onDragOver={(e) => {
         if (!may || ![...e.dataTransfer.types].includes('Files')) return
         e.preventDefault()

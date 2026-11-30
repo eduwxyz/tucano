@@ -359,6 +359,8 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  /* Room for the scrollbar whether or not the page scrolls, so a long page sits where a short one does. */
+  scrollbar-gutter: stable;
   margin: 10px 10px 10px 0;
   border-radius: 22px;
   background: var(--lv-page);
