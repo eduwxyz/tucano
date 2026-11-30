@@ -27,6 +27,12 @@ describe('the Tuca proposals', () => {
     expect(actual).toMatch(/ END\n$/)
   })
 
+  it('keeps a rehearsal on a real case, and none without one', () => {
+    const { draft } = draftFrom({ nome: 'Nina', instrucoes: 'Você lembra dos remédios.', ensaio: ' Bom dia! Hoje a Losartana às 8h. ' }, ctx)
+    expect(draft?.rehearsal).toBe('Bom dia! Hoje a Losartana às 8h.')
+    expect(draftFrom({ nome: 'Nina', instrucoes: 'x', ensaio: '  ' }, ctx).draft?.rehearsal).toBeUndefined()
+  })
+
   it('says what to fix', () => {
     expect(draftFrom({ nome: 'Rafa' }, ctx).error).toContain('instrucoes')
     expect(draftFrom({ nome: 'Rafa', instrucoes: 'x', conectores: [{ conector: 'Jira' }] }, ctx).error).toContain('"Jira"')

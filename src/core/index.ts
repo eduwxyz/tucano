@@ -1,6 +1,7 @@
 // The core runs in an Electron utility process: database, engines and runs
 // live here so the window never waits on agent work. The renderer talks to it
 // over a MessagePort handed out by the main process.
+import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
 import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
@@ -15,10 +16,10 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, accountsOn, EXECUTION_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
-import { restricted } from '../shared/access'
-import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds } from './access-policy'
+import { restricted, seesAgent } from '../shared/access'
+import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
@@ -39,7 +40,7 @@ import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from '.
 import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
 import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from './engine-setup'
 import { asdfEnv, codexEnv } from './engines/codex'
-import { CATALOG, CATEGORIES, catalogInput, catalogView, entryOf, ownAppGuide } from '../shared/connector-catalog'
+import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
@@ -77,7 +78,7 @@ import { Telegram } from './telegram'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
-import { Browser, browserTools, CHAT_ONLY_BROWSER_TOOLS, type BrowserHost } from './browser'
+import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, type BrowserHost } from './browser'
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { CHROME, ChromeBrowsers, hasChrome } from './chrome'
@@ -301,7 +302,8 @@ const loginTerminal = new LoginTerminal({
     engineCheck.setAccounts(Object.fromEntries(accountLogins))
     emit({ type: 'settings', settings: settings() })
     return accountLogins.get(account)?.loggedIn === true
-  }
+  },
+  models: (e, account) => (account ? undefined : listed[e])
 })
 
 // The same steps with the test engines: no network, no CLI; the harness is "signed in" at the end.
@@ -637,7 +639,10 @@ const notifyAll = (title: string, shortText: string, conversationId?: string, fu
 function notifyTo(conversationId: string | undefined, to: string[] | undefined): string[] | undefined {
   const c = conversationId ? db.conversationOwner(conversationId) : undefined
   const dm = c && dmOwner(c, db.ownerId())
-  return dm ? (to ?? [dm]) : to
+  if (dm) return to ?? [dm]
+  // A closed channel's news is its people's: never past them, whoever it was meant for.
+  if (c?.people) return to ? to.filter((id) => inChannel(c, id)) : c.people.map((p) => p.id)
+  return to
 }
 
 // Asks the main process to do what only it can: open the browser or a folder, show a notification.
@@ -658,6 +663,7 @@ type ToMain =
   | { type: 'person-removed'; id: string }
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
+  | { type: 'dock'; hide: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -665,13 +671,14 @@ const toMain = (msg: ToMain): void =>
 // The menu is the main process's: it follows the language picked here.
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
+if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
@@ -681,6 +688,11 @@ process.parentPort.on('message', (e) => {
     } catch (error) {
       process.parentPort.postMessage({ type: 'workspace-paused', error: error instanceof Error ? error.message : String(error) })
     }
+    return
+  }
+  // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
+  if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
+    api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
     return
   }
   if (r?.type === 'workspace-theme' && isTheme(r.theme)) {
@@ -724,7 +736,8 @@ process.parentPort.on('message', (e) => {
       const agents = db.agents()
       for (const a of agents) if (a.computer) await computers.erase(a.id)
       chrome?.quit()
-      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.map((a) => a.id) })
+      // Every browser profile there is, for the main process to clear: with several people an agent has one each.
+      process.parentPort.postMessage({ type: 'workspace-cleaned', agentIds: agents.flatMap((a) => browser.lanes(a.id)) })
     })().catch((e: unknown) => process.parentPort.postMessage({ type: 'workspace-cleaned', error: e instanceof Error ? e.message : String(e) }))
     return
   }
@@ -771,7 +784,10 @@ process.parentPort.on('message', (e) => {
   // A server's invite page: the name of whom a restoring invite brings back, to fill in.
   if (r?.type === 'invite-info') {
     const name = people.inviteName(r.code)
-    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: name ? { name } : {} })
+    // The company's name, for the page's badge: only its label, and only for a code that still lets someone in
+    // (a made-up one learns nothing).
+    const team = people.inviteOpen(r.code) ? settings().workspaceLabel?.trim() : undefined
+    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
   }
   // A server's /join: an invite's code and a name become a person with a key.
   if (r?.type === 'join') {
@@ -898,11 +914,12 @@ const electronShoot: Shooter = (opts) =>
     process.parentPort.postMessage({ type: 'screenshot', id, ...opts })
   })
 
-const electronHost: BrowserHost = (agentId, op, args) =>
+// `lane`: which profile of which agent (shared/lane.ts); the main process keeps a session and a window for each.
+const electronHost: BrowserHost = (lane, op, args) =>
   new Promise((resolve, reject) => {
     const id = randomUUID()
     pages.set(id, { resolve, reject })
-    process.parentPort.postMessage({ type: 'browser', id, agentId, op, args })
+    process.parentPort.postMessage({ type: 'browser', id, agentId: lane, op, args })
     setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('o navegador não respondeu em 60 s', "the browser didn't answer in 60 s")))), 60_000).unref()
   })
 // Google Chrome when the Mac has it (Google refuses logins in embedded browsers); Electron's Chromium otherwise.
@@ -910,15 +927,15 @@ const chrome =
   !fake && hasChrome()
     ? new ChromeBrowsers(
         join(dataDir, 'navegador'),
-        (agentId, shown) => browser.setShown(agentId, shown),
+        (lane, shown) => browser.setShown(lane, shown),
         undefined,
-        (agentId, jpeg) => browser.frame(agentId, jpeg),
+        (lane, jpeg) => browser.frame(lane, jpeg),
         serverMode,
         serverMode ? 10 * 60_000 : undefined, // on a server, an idle agent's Chrome gives its memory back
-        (agentId) => downloadsFolder(dataDir, agentId)
+        (lane) => downloadsFolder(dataDir, lane)
       )
     : undefined
-const host: BrowserHost = chrome ? (agentId, op, args) => chrome.run(agentId, op, args) : electronHost
+const host: BrowserHost = chrome ? (lane, op, args) => chrome.run(lane, op, args) : electronHost
 
 const transcriber = new Transcriber()
 // Dictation's places: the whisper-cli inside the app, and the folder for the models it downloads. That
@@ -975,14 +992,28 @@ const browser = new Browser({
   dataDir,
   emit,
   logins: vault,
+  // Which profile of an agent a piece of work uses: alone, the one it always had; with several people, the
+  // person's it is for in their own DM, the team's anywhere else.
+  laneFor: laneOf(db),
   me: () => settings().workspaceName,
   jev: {
     key: () => classifierKeyOf(classifierFor(settings(), 'browser') ?? JEV_CLASSIFIER),
     on: () => !!classifierFor(settings(), 'browser'),
     target: () => classifierFor(settings(), 'browser')
   },
-  onHandback: (agentId) => void runner.handedBack(agentId)
+  onHandback: (agentId, person) => void runner.handedBack(agentId, person)
 })
+// Once, for a Tucano that became a team's before browser profiles had owners (an invite sent, never taken) and
+// has only ever had one person: no one else used its agents' browsers, so each profile stays that person's, as
+// a first invite leaves it today (inherit), and whoever joins starts on an empty team profile. With other
+// people already here, the profile they shared is the team's (laneOf).
+if (!db.meta('browserLanes')) {
+  if (db.teamMode() && !db.meta(BROWSER_OWNER) && db.people({ removed: true }).length <= 1) {
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+  }
+  db.setMeta('browserLanes', '1')
+}
 const connectors = new ConnectorManager({
   db,
   secrets,
@@ -1010,6 +1041,8 @@ const oauthCallback = async (url: URL): Promise<string> => {
     : L('Esse pedido de autorização expirou. Tente de novo pelo app.', 'This authorization request expired. Try again from the app.')
 }
 gateway.route('/oauth/callback', oauthCallback)
+// What each person reads of a connector that is each person's: their own account, from the manager that holds it.
+people.accountOf = (id, personId) => connectors.accountStatus(id, personId)
 
 const memory = new Memories({ db, engines: operationEngines(engineImpls, { operation: 'memory' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
 titles = new Titles({ db, engines: operationEngines(engineImpls, { operation: 'title' }), settings: () => enginesReady.then(settings), emit, workDir: join(dataDir, 'agents') })
@@ -1033,7 +1066,8 @@ if (!db.meta('lentReal')) {
 // their keys (it keeps them in the keychain): only the default workspace lends, and never a server's own core.
 const nodeLog = new NodeLog(join(dataDir, 'node', 'log.jsonl'))
 const nodeServer = new NodeServer(new MacComputer({ db, dataDir, emit, shoot }), {
-  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url)), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
+  // Not a connector that is each person's: a server's agents get the team's accounts here, never someone's own.
+  connectors: { list: () => connectors.list().filter((c) => !nodeOf(c.url) && c.scope !== 'person'), tools: (id) => db.tools(id), call: (id, name, args) => connectors.call(id, name, args) },
   // Not the tools that hand files to this app's chat or type the logins saved here: the server's agents have neither.
   browser: { tools: () => browserTools().filter((t) => !CHAT_ONLY_BROWSER_TOOLS.has(t.name)), call: (agent, name, args, ctx) => browser.call(agent, name, args, ctx), approved: (agent, args) => browser.approved(agent, args) },
   apps: { tools: appTools, call: (agent, name, args) => desktopApps.call(agent, name, args), approved: (agent, args) => desktopApps.approved(agent, args), lent: () => settings().node?.apps ?? [] },
@@ -1499,6 +1533,42 @@ function emitConversations(ids?: string[]): void {
   for (const c of db.conversations()) if (!ids || ids.includes(c.id)) emit({ type: 'conversation', conversation: c })
 }
 
+// Whether a channel has this #name already (another one than `except`).
+const takenBy = (name: string, except?: string): boolean => db.conversations().some((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+// A #name no channel has: the one asked, or it with a number.
+function freeChannelName(name: string, except?: string): string {
+  if (!name) return name
+  let free = name
+  for (let n = 2; takenBy(free, except); n++) free = `${name.slice(0, 56)}-${n}`
+  return free
+}
+// The #name a person asked for by hand. Taken by a channel they see: that is said. Taken only by closed channels
+// they aren't in: it gets a number without a word (that those exist is not theirs to know).
+function askedChannelName(ctx: Ctx, name: string, except?: string): string {
+  const clash = db.conversations().filter((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+  if (clash.some((c) => people.canSeeConversation(ctx.person, c))) throw new Error(L(`Já existe o canal #${name}.`, `There's already a #${name} channel.`))
+  return clash.length ? freeChannelName(name, except) : name
+}
+const personNamed = (id: string): string => db.person(id)?.name ?? L('outra pessoa', 'someone else')
+// A line of the Tucano's own in a conversation ("Agora quem cuida deste grupo é a Júlia").
+function systemLine(conversationId: string, text: string): void {
+  const m: Message = { id: randomUUID(), conversationId, author: { kind: 'system' }, text, at: Date.now() }
+  db.saveMessage(m)
+  emit({ type: 'message', message: m })
+}
+// A closed channel gets a new keeper: said in the channel, and told to them.
+function keepChannel(id: string, to: string, line: string): void {
+  db.setChannelKeeper(id, to)
+  systemLine(id, line)
+  const c = db.conversation(id)
+  notifyAll(L('Agora você cuida de um grupo', 'You look after a group now'), L(`${c?.label ?? `#${c?.name}`}: você põe e tira gente e muda os ajustes.`, `${c?.label ?? `#${c?.name}`}: you add and remove people and change its settings.`), id, undefined, { to: [to] })
+}
+// Someone no longer reads a channel: their open pages drop it, with what was theirs alone there.
+function leftChannel(id: string, personId: string): void {
+  db.unwatchIn(id, personId)
+  emit({ type: 'conversation_removed', id, for: personId })
+}
+
 const demoPath = join(process.cwd(), 'scripts', 'demo-mcp-server.mjs')
 
 // The Tuca, made once (the introduction, or the first start after it) and kept
@@ -1853,7 +1923,7 @@ function applyNow(messageId: string, personId: string): void {
 // routines and its pending approvals go.
 function dropConversation(ctx: Ctx, c: Conversation): void {
   const id = c.id
-  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? { name: c.name } : undefined)
+  record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? (c.people ? { closed: true } : { name: c.name }) : undefined)
   for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.conversationId === id) runner.stop(m.id)
   for (const r of db.routines()) if (r.conversationId === id) routines.remove(r.id)
   for (const a of db.approvals()) if (a.conversationId === id && a.state === 'pending' && db.decideApproval(a.id, 'expired', L('O canal foi excluído.', 'The channel was deleted.'))) emit({ type: 'approval', approval: db.approvals().find((x) => x.id === a.id)! })
@@ -2073,6 +2143,14 @@ const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
 // Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
 // Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
 const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
+// The card of pedir_conta a person connects their account from names its request: theirs, still waiting, and for
+// that connector. Anything else is refused before an account is connected in its name.
+function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
+  if (!approval) return
+  const a = db.approval(approval)
+  if (!a || a.tool !== LIGAR_CONTA || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+}
+
 const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void => {
   const all = ctx?.via ? { ...detail, via: ctx.via } : detail
   void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
@@ -2084,10 +2162,37 @@ const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): 
 const refreshRestricted = (): void => {
   for (const id of restrictedIds(db)) setTimeout(() => hub.closeFor(id), 200)
 }
-// A browser working for a conversation this person sees is theirs to take over; any other, the admins'.
-function mayBrowser(ctx: Ctx, agentId: string): void {
+// Whether this person may take over, drive or clear an agent's browser, and in which profile: returns whose
+// (unset: the team's, or the only one).
+// Alone, as always: one working for a conversation they see is theirs to take over; any other, and clearing, the admins'.
+// With several people: their own profile of an agent they see is theirs for everything, and no one else's; the
+// team's is the admins' (a member working in a channel never signs in there: the agent carries on in their DM).
+function mayBrowser(ctx: Ctx, agentId: string, whose: 'mine' | 'team' | undefined, action: 'show' | 'hide' | 'clear' | 'input'): string | undefined {
+  if (db.teamMode()) {
+    assertAgentVisible(db, ctx.person, agentId)
+    if (whose === 'mine') return ctx.person.id
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
+  if (action === 'clear') {
+    must(ctx.person, { kind: 'admin' })
+    return undefined
+  }
   assertAgentVisible(db, ctx.person, agentId)
-  if (!people.canSeeFrom(ctx.person, browser.view(agentId)?.conversationId) || !browser.view(agentId)?.conversationId) must(ctx.person, { kind: 'admin' })
+  const working = browser.view(browser.lane(agentId))?.conversationId
+  if (!working || !people.canSeeFrom(ctx.person, working)) must(ctx.person, { kind: 'admin' })
+  return undefined
+}
+// Where the agents' browsers are signed in, as this person reads it (BrowserSessions): alone, everything; with
+// several people, their own profiles' sites, and the team's for an admin (anyone else, how many there are).
+// Never an agent they don't see, or one that is gone.
+function browserSessionsFor(person: Person): BrowserSessions {
+  const seen = new Set(agentsFor(person, db.agents().filter((a) => !a.deleted)).map((a) => a.id))
+  const rows = db.browserSites().filter((r) => seen.has(r.agentId))
+  const shown = (of: typeof rows): BrowserSession[] => of.map(({ personId: _p, ...r }) => r)
+  if (!db.teamMode()) return { mine: shown(rows) }
+  const team = rows.filter((r) => !r.personId)
+  return { mine: shown(rows.filter((r) => r.personId === person.id)), ...(isAdmin(person) ? { team: shown(team) } : { teamCount: { sites: team.length, agents: new Set(team.map((r) => r.agentId)).size } }) }
 }
 // What a removed person's DMs had running stops; their files go from the disk, and what the wiki
 // took from those DMs goes too. Only they could see any of it: no one else is told (not even the ids).
@@ -2115,6 +2220,18 @@ function inherit(): void {
   if (db.meta('heritageAt')) return
   const at = Date.now()
   db.setMeta('heritageAt', String(at))
+  // The services that are each person's (mail, calendar, documents: the catalog says which) were signed in by
+  // whoever was alone here: they become that person's own account, so their mailbox doesn't turn into the team's.
+  // Only from a Tucano of one: a team from before accounts had owners keeps every connector as it set it up.
+  if (db.people({ removed: true }).length <= 1) {
+    for (const c of db.connectors()) if (c.scope !== 'person' && entryOf(c)?.scope === 'person') bg(connectors.handToOwner(c.id, db.ownerId()), 'handToOwner')
+    // The same for what they signed in to in the agents' browsers: each agent's profile stays theirs, where
+    // it is, with its list of sites, and the team's profile starts empty. A team from before keeps the
+    // profile it shared as the team's (no one is named here), and each person's starts empty.
+    db.setMeta(BROWSER_OWNER, db.ownerId())
+    db.giveBrowserSites(db.ownerId())
+    browser.retag()
+  }
   wiki.inherit(db.ownerId(), at)
   // What a channel held before stays the owner's (People.visibleAt): the team's summaries start here.
   for (const c of db.conversations()) if (c.kind === 'channel') bg(memory.rebuild(c.id, at), 'heritage')
@@ -2231,6 +2348,7 @@ const api: Handlers = {
 
   sendMessage: ({ conversationId, text, images, files, videos, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
+    if (db.conversationOwner(conversationId)?.archived) throw new Error(L('Este grupo está guardado. Traga ele de volta pra escrever aqui.', 'This group is set aside. Bring it back to write here.'))
     // A video by its path on this computer only from this computer's own window, as with any local file.
     const clips = videoUploads(videos, !serverMode && !ctx.device && ctx.person.role === 'owner')
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
@@ -2323,8 +2441,8 @@ const api: Handlers = {
       }), 'saveAgent')
     if (mac(before) && !mac(clean)) bg(computers.mac.stopAll(clean.id).then(() => computers.refresh(clean)), 'saveAgent')
     if (mac(clean) && !mac(before)) bg(computers.refresh(clean), 'saveAgent')
-    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // its logins stay, for when it's turned back on
-    const changed = db.setAgentChannels(clean.id, channelIds)
+    if (before?.browser && !clean.browser) bg(browser.close(clean.id), 'saveAgent') // every profile of it stops; its logins stay, for when it's turned back on
+    const changed = db.setAgentChannels(clean.id, channelIds, (c) => mayEditChannel(ctx.person, c, db.ownerId()))
     emit({ type: 'agent', agent: db.agent(clean.id)! })
     emitConversations(changed)
     record(ctx, before ? 'agent.updated' : 'agent.created', clean.id, { name: clean.name })
@@ -2332,6 +2450,19 @@ const api: Handlers = {
 
   // Archived, an agent keeps its history and receipts but stops: replies running end,
   // its routines turn off, its browser closes. Its channels and settings stay for when it comes back.
+  // Who looks after an agent: its approvals go to them (and to the admins, and to whoever covers for them).
+  setAgentOwner: ({ id, owner }, ctx) => {
+    const agent = db.agent(id)
+    const to = db.person(owner)
+    if (!agent || agent.kind === 'tuca') throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!to) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    if (!seesAgent(to, db.agents(), id)) throw new Error(L(`${to.name} não vê esse agente. Mude o que essa pessoa vê antes.`, `${to.name} doesn't see that agent. Change what they see first.`))
+    if (agent.owner === to.id) return
+    db.setAgentOwner(id, to.id)
+    record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })
+    emit({ type: 'agent', agent: db.agent(id)! })
+    emit({ type: 'inbox' })
+  },
   archiveAgent: ({ id, archived }, ctx) => {
     const agent = db.agent(id)
     if (!agent || agent.archived === archived) return
@@ -2362,7 +2493,7 @@ const api: Handlers = {
     for (const r of db.routines()) if (r.agentId === id) routines.remove(r.id)
     runner.forgetSessions({ agentId: id })
     if (agent.computer) bg(computers.erase(id), 'deleteAgent')
-    bg(browser.action(agent, 'clear'), 'deleteAgent')
+    bg(browser.clearAgent(id), 'deleteAgent') // every profile it had: each person's and the team's
     rmSync(join(dataDir, 'agents', id), { recursive: true, force: true })
     const channels = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(id)).map((c) => c.id)
     const reports = db.agents().filter((a) => a.reportsTo === id).map((a) => a.id)
@@ -2371,16 +2502,93 @@ const api: Handlers = {
     for (const a of [id, ...reports]) emit({ type: 'agent', agent: db.agent(a)! })
     emitConversations(channels)
   },
-  renameChannel: ({ id, name }, ctx) => {
+  renameChannel: ({ id, name, label }, ctx) => {
     const conv = db.conversation(id)
     if (conv?.kind !== 'channel') return
     if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
     assertChannelVisible(db, ctx.person, conv)
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean && c.id !== id)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+    const typed = label?.trim()
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked, id) : askedChannelName(ctx, asked, id)
     db.renameConversation(id, clean)
+    if (label !== undefined) db.setLabel(id, typed)
     emitConversations([id])
+  },
+  // Who reads a channel: exactly these people (whoever looks after it always stays), or everyone again.
+  setChannelPeople: ({ id, people: who }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    assertChannelVisible(db, ctx.person, conv)
+    // Whoever looks after it: its maker while they are here. One whose maker left is taken by whoever closes it now,
+    // or no one could change it again (an admin doesn't edit a closed channel).
+    const made = conv.createdBy ?? db.ownerId()
+    const keeper = db.person(made) ? made : ctx.person.id
+    if (who === null) {
+      if (!conv.people) return
+      // What was said there was said to its people: it doesn't become everyone's afterwards.
+      if (conv.people.length > 1 || db.othersWrote(id, keeper)) throw new Error(L('Um grupo fechado que já teve outras pessoas não vira de toda a empresa. Crie um grupo novo, aberto a todos.', "A closed group that had other people in it can't be opened to the whole company. Make a new one, open to everyone."))
+      db.setChannelPeople(id, null)
+      emitConversations([id])
+      return
+    }
+    const known = new Set(db.people().map((p) => p.id))
+    const next = [...new Set([keeper, ...who.filter((p) => known.has(p))])]
+    // Whoever read it and is left out drops it now, as they would one that was deleted.
+    const before = conv.people ? conv.people.map((p) => p.id) : [...known]
+    db.setChannelPeople(id, next)
+    if (keeper !== made) db.setChannelKeeper(id, keeper)
+    for (const p of before) if (!next.includes(p)) leftChannel(id, p)
+    emitConversations([id])
+    emit({ type: 'inbox' })
+  },
+  // Out of a closed channel. Whoever looks after it says who does next; its only person sets it aside.
+  leaveChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people || !inChannel(conv, ctx.person.id)) throw new Error(L('Só dá pra sair de um grupo fechado em que você está.', "You can only leave a closed group you're in."))
+    const others = conv.people.filter((p) => p.id !== ctx.person.id)
+    if (!others.length) {
+      db.setArchived(id, true)
+      for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+      emitConversations([id])
+      return
+    }
+    if ((conv.createdBy ?? db.ownerId()) === ctx.person.id) {
+      if (!to || !others.some((p) => p.id === to)) throw new Error(L('Antes de sair, escolha quem fica cuidando do grupo.', 'Before leaving, pick who looks after the group.'))
+      keepChannel(id, to, L(`${ctx.person.name} saiu do grupo. Agora quem cuida dele é ${personNamed(to)}.`, `${ctx.person.name} left the group. ${personNamed(to)} looks after it now.`))
+    }
+    db.setChannelPeople(id, others.map((p) => p.id))
+    leftChannel(id, ctx.person.id)
+    emitConversations([id])
+  },
+  passChannel: ({ id, to }, ctx) => {
+    const conv = db.conversation(id)
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people) return
+    if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
+    if (to === ctx.person.id || !inChannel(conv, to)) throw new Error(L('Escolha uma pessoa que está no grupo.', "Pick someone who's in the group."))
+    keepChannel(id, to, L(`Agora quem cuida deste grupo é ${personNamed(to)}.`, `${personNamed(to)} looks after this group now.`))
+    emitConversations([id])
+  },
+  restoreChannel: ({ id }, ctx) => {
+    const conv = db.conversation(id)
+    if (!conv?.archived || !inChannel(conv, ctx.person.id)) return
+    routines.resume(db.setArchived(id, false))
+    for (const r of db.routines()) if (r.conversationId === id) emit({ type: 'routine', routine: r })
+    emitConversations([id])
+  },
+  // A conversation between two people: one per pair, and only the two of them read it (the owner and the
+  // admins don't). No agent lives there; either of them calls one in with @.
+  openPair: ({ personId }, ctx) => {
+    const other = db.person(personId)
+    if (!other || other.id === ctx.person.id) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    const name = pairName(ctx.person.id, other.id)
+    const has = db.conversations().find((c) => c.kind === 'channel' && c.pair && c.name === name)
+    if (has) return has.id
+    const id = randomUUID()
+    db.createConversation({ id, kind: 'channel', name, members: [], createdBy: ctx.person.id, people: [{ id: ctx.person.id, since: 0 }, { id: other.id, since: 0 }], pair: true })
+    emitConversations([id])
+    return id
   },
   setTopic: ({ id, topic }, ctx) => {
     const conv = db.conversation(id)
@@ -2425,19 +2633,30 @@ const api: Handlers = {
     const c = db.conversation(id)
     if (!c) return
     reach(ctx, id)
-    if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
+    // An open channel is the admins' to delete; a closed one, its keeper's (no admin outside it sees it). A
+    // conversation between two people is neither's to delete: it is the other's too.
+    if (c.kind === 'channel' && c.pair) throw new Error(L('Uma conversa entre duas pessoas não é apagada: ela também é da outra pessoa.', "A conversation between two people isn't deleted: it is the other person's too."))
+    if (c.kind === 'channel' && c.people) {
+      if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
+    } else if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
     dropConversation(ctx, c)
   },
 
-  createChannel: ({ name, threads }, ctx) => {
-    const clean = channelName(name)
-    if (!clean) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
-    if (db.conversations().some((c) => c.kind === 'channel' && c.name === clean)) throw new Error(L(`Já existe o canal #${clean}.`, `There's already a #${clean} channel.`))
+  createChannel: ({ name, threads, label, topic, people: who, agentIds }, ctx) => {
+    const typed = label?.trim()
+    // With a name as it was typed, the #slug is made free without asking: nobody picked it.
+    const asked = channelName(name) || channelName(typed ?? '')
+    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    const clean = typed ? freeChannelName(asked) : askedChannelName(ctx, asked)
     const id = randomUUID()
-    db.createConversation({ id, kind: 'channel', name: clean, members: [], createdBy: ctx.person.id, ...(threads ? { threads } : {}) })
+    const known = new Set(db.people().map((p) => p.id))
+    const people = who ? [...new Set([ctx.person.id, ...who.filter((p) => known.has(p))])].map((p) => ({ id: p, since: 0 })) : undefined
+    const agents = new Set(agentsFor(ctx.person, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
+    db.createConversation({ id, kind: 'channel', name: clean, members: (agentIds ?? []).filter((a) => agents.has(a)), createdBy: ctx.person.id, ...(threads ? { threads } : {}), ...(typed ? { label: typed } : {}), ...(topic?.trim() ? { topic: topic.trim() } : {}), ...(people ? { people } : {}) })
     grantOwnChannel(db, ctx.person, id)
     emitConversations([id])
-    record(ctx, 'channel.created', id, { name: clean })
+    // A closed channel's name is its people's: the team's log says only that one was made.
+    record(ctx, 'channel.created', id, people ? { closed: true } : { name: clean })
     return id
   },
 
@@ -2710,7 +2929,7 @@ const api: Handlers = {
     return usage(db)
   },
   executions: (q, ctx) => {
-    if (!EXECUTION_DAYS.includes(q.days)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
+    if (!EXECUTION_DAYS.includes(q.days) && !(Number.isInteger(q.days) && q.days >= 1 && q.days <= EXECUTION_MAX_DAYS)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
     return executions(db, readsReply(ctx), q)
   },
   traces: () => tracesView(),
@@ -2928,17 +3147,41 @@ const api: Handlers = {
     if (!serverMode && patch.theme !== undefined) toMain({ type: 'theme', theme: patch.theme })
     if (patch.paused !== undefined) runner.setPaused(patch.paused)
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
+    if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })
   },
 
   // Validation errors come back to the form; connecting continues in the background.
+  // Alone, every connector is the team's; with people, mail, calendar and documents are each person's (the catalog says which).
   addConnector: async ({ input }, ctx) => {
-    const id = await connectors.add(input, !serverMode) // a server hands the sign-in page over with Authorize instead
+    const id = await connectors.add(input, !serverMode, defaultScope(input, db.teamMode())) // a server hands the sign-in page over with Authorize instead
     record(ctx, 'connector.created', id, { name: input.name })
     return id
   },
+  // Whose a connector's account is: the team's, or each person's. Nothing saved is deleted either way.
+  setConnectorScope: async ({ id, scope }, ctx) => {
+    const c = connectors.get(id)
+    await connectors.setScope(id, scope)
+    if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
+  },
+  // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
+  // `approval`: the card of pedir_conta it was clicked on, which has to be the caller's own, still waiting, for
+  // this connector. Named or not, every request of theirs waiting on that account is settled when it connects
+  // (runner.accountConnected, told by the connector manager); the call here covers one that was connected already.
+  connectMyAccount: async ({ id, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    const url = await connectors.connectAccount(id, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+    return serverMode && url ? { url } : {}
+  },
+  setMyConnectorToken: async ({ id, token, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    await connectors.setToken(id, token, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+  },
+  disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
@@ -2954,7 +3197,7 @@ const api: Handlers = {
     const entry = CATALOG.find((c) => c.id === id)
     if (!entry) throw new Error(L('Esse conector não está mais na loja.', 'That connector is no longer in the store.'))
     const input = catalogInput(entry, Object.fromEntries(Object.entries(values ?? {}).filter((v): v is [string, string] => typeof v[1] === 'string')))
-    const added = await connectors.add(input, !serverMode)
+    const added = await connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team')
     record(ctx, 'connector.created', added, { name: input.name })
     return added
   },
@@ -2968,13 +3211,25 @@ const api: Handlers = {
     const url = await connectors.authorize(id)
     return serverMode && url ? { url } : {}
   },
-  finishConnectorAuth: ({ url }) => connectors.finishOAuthFromUrl(url),
+  // A person finishes their own account's sign-in, and no one another's; the team's is the admins' to finish.
+  finishConnectorAuth: ({ url }, ctx) => connectors.finishOAuthFromUrl(url, { person: ctx.person.id, admin: isAdmin(ctx.person) }),
+  // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
+  linkApps: async ({ id, apps }, ctx) => {
+    const c = connectors.list().find((x) => x.id === id)
+    if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
+    const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
+    // On one that is each person's, the apps linked are the caller's own.
+    const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000, ...(c.scope === 'person' ? { person: ctx.person.id } : {}) })
+    const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
+    if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
+    return appLinks(text, wanted)
+  },
   harnessMcps: async () => (await foundMcps()).map(publicMcp),
   importHarnessMcp: async ({ key }, ctx) => {
     const m = (await foundMcps()).find((x) => x.key === key)
     if (!m) throw new Error(L('Esse servidor não está mais na configuração do harness.', "That server is no longer in the harness's configuration."))
     if (m.added) throw new Error(L(`${m.name} já é um conector.`, `${m.name} is already a connector.`))
-    const id = await connectors.add(m.input)
+    const id = await connectors.add(m.input, false, defaultScope(m.input, db.teamMode()))
     record(ctx, 'connector.created', id, { name: m.name })
     return id
   },
@@ -2989,10 +3244,17 @@ const api: Handlers = {
     const a = db.approval(id)
     if (!a) return
     if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('Esse pedido não existe mais.', 'That request no longer exists.'))
-    must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
-    if (!people.canDecide(ctx.person, a)) throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+    // Whoever looks after the agent (with the admins and whoever covers for them); or, for a kind of action the
+    // agent leaves to whoever asked, the person who asked. "Always allow" stays with the first.
+    const keeps = can(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+    if (!people.canDecide(ctx.person, a)) {
+      must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
+      throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+    }
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('Cole a chave no card, ou libere uma do Cofre.', 'Paste the key in the card, or give one from the Vault.'))
-    bg(runner.decide(id, decision, reason?.trim() || undefined, always, ctx.person.id), 'decideApproval')
+    // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
+    if (a.tool === LIGAR_CONTA && decision === 'approved') throw new UserError(L('Ligue a sua conta no card.', 'Connect your account in the card.'))
+    bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
   },
 
   // "About me" ('me', from screens of before people) is the person's own scope; no one writes in another's.
@@ -3036,10 +3298,10 @@ const api: Handlers = {
     bg(computers.stopService(agentId, name), 'stopService')
   },
   // Driving a taken-over browser from the panel (Tucano as a server: no window to open).
-  browserInput: async ({ agentId, input }, ctx) => {
+  browserInput: async ({ agentId, input, whose }, ctx) => {
     if (!serverMode || !chrome) throw new Error(L('Só no Tucano em servidor.', 'Only on Tucano as a server.'))
-    mayBrowser(ctx, agentId)
-    await chrome.run(agentId, 'input', input)
+    const profile = mayBrowser(ctx, agentId, whose, 'input')
+    await chrome.run(browser.lane(agentId, profile), 'input', input)
   },
 
   // The logins the person saves for an agent's browser (browser-logins.ts): the page lists sites and
@@ -3109,11 +3371,32 @@ const api: Handlers = {
     await runner.decide(a.id, 'approved', undefined, false, ctx.person.id)
   },
 
-  browserAction: ({ agentId, action }, ctx) => {
-    if (action === 'clear') must(ctx.person, { kind: 'admin' })
-    else mayBrowser(ctx, agentId)
+  // The page never names a profile: it says mine or the team's, and the profile is made here from who is asking.
+  browserAction: ({ agentId, action, whose }, ctx) => {
+    const profile = mayBrowser(ctx, agentId, whose, action)
     const agent = db.agent(agentId)
-    if (agent) void browser.action(agent, action).catch((e: unknown) => console.error('[navegador]', e))
+    if (agent) void browser.action(agent, action, { profile }).catch((e: unknown) => console.error('[navegador]', e))
+  },
+  browserSessions: (_, ctx) => browserSessionsFor(ctx.person),
+  // Signing out: one site of one agent's profile, an agent's whole profile, or every profile. Mine unless
+  // `team` says the team's, which is the admins' (alone there is only one, and it is both).
+  browserSignOut: async ({ agentId, site, team }, ctx) => {
+    const shared = db.teamMode() && team === true
+    if (shared || !db.teamMode()) must(ctx.person, { kind: 'admin' })
+    const profile = db.teamMode() && !shared ? ctx.person.id : undefined
+    // Left out, or null: what is optional may come either way (rpc-shapes.ts).
+    if (agentId == null) {
+      if (site != null) throw new Error(L('Diga de qual agente é esse navegador.', 'Say which agent’s browser that is.'))
+      // Every profile of mine (or every one of the team's): the agents that are gone were cleared when they went.
+      return browser.clearAll(db.agents().filter((a) => !a.deleted).map((a) => a.id), { profile })
+    }
+    assertAgentVisible(db, ctx.person, agentId)
+    const agent = db.agent(agentId)
+    if (!agent || agent.deleted) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (site == null) return browser.action(agent, 'clear', { profile })
+    const clean = site.trim().toLowerCase().replace(/^www\./, '')
+    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(clean)) throw new Error(L('Esse site não é um endereço válido.', 'That site isn’t a valid address.'))
+    await browser.forget(agentId, clean, { profile })
   },
 
   // Lending or returning a folder remakes the computer with the new mounts (what it installed stays).
@@ -3520,12 +3803,19 @@ const api: Handlers = {
   // Access ends now: keys, open connections, the server's remembered sign-ins. Their agents and
   // routines go to the owner; their DMs and memories wait 30 days for a re-invite (the daily sweep).
   removePerson: ({ id }, ctx) => {
-    const { agents, routines: given } = people.remove(ctx.person, id)
+    const gone = db.formerPeople().find((p) => p.id === id)?.name ?? db.person(id)?.name ?? ''
+    const { agents, routines: given, channels } = people.remove(ctx.person, id)
+    // The accounts they connected went with their access (Db.removePerson); what was open of them closes now.
+    bg(connectors.forgetPerson(id), 'forgetPerson')
+    bg(browser.forgetPerson(id), 'forgetPerson') // and their own profile of every agent's browser, with what they signed in to
     hub.closeFor(id)
     viewing.delete(id)
     toMain({ type: 'person-removed', id })
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    // A closed channel they looked after is its oldest person's now: said there, and told to them.
+    for (const c of channels) keepChannel(c.id, c.to, L(`${gone || 'Quem cuidava deste grupo'} saiu da empresa. Agora quem cuida dele é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${gone || 'Whoever looked after this group'} left the company. ${personNamed(c.to)}, who has been here the longest, looks after it now.`))
+    emitConversations()
     emitPeople()
     emit({ type: 'inbox' })
   },
@@ -3550,10 +3840,14 @@ const api: Handlers = {
   // the answer, so the app hears that it worked.
   leave: (_, ctx) => {
     const id = ctx.person.id
-    const { agents, routines: given, purged: gone } = people.leave(ctx.person)
+    const { agents, routines: given, channels, purged: gone } = people.leave(ctx.person)
+    bg(connectors.forgetPerson(id), 'forgetPerson') // the accounts they connected, with their credentials
+    bg(browser.forgetPerson(id), 'forgetPerson') // their own profile of every agent's browser
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
+    for (const c of channels) keepChannel(c.id, c.to, L(`${ctx.person.name} saiu da empresa. Agora quem cuida deste grupo é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${ctx.person.name} left the company. ${personNamed(c.to)}, who has been here the longest, looks after this group now.`))
+    emitConversations()
     setTimeout(() => {
       hub.closeFor(id)
       viewing.delete(id)
@@ -3594,8 +3888,10 @@ const api: Handlers = {
     // On a server, for a page or a phone that can show it: the sign-in in a terminal of the server's.
     const shown = screen && engines[engine].installed ? loginTerminal.start(engine) : undefined
     if (shown) return { opened: true, command: ENGINES[engine].login, screen: shown }
-    // The sign-in happens in a terminal: check again until it lands, wherever the person is.
-    watchEngine(engine, (s) => s.loggedIn)
+    // The sign-in happens in a terminal: check again until it lands, wherever the person is. A harness
+    // that already lists models is getting one more provider: it lands as a model that wasn't there.
+    const had = new Set(engines[engine].loggedIn ? (listed[engine] ?? []) : [])
+    watchEngine(engine, (s) => s.loggedIn && (!had.size || (listed[engine] ?? []).some((m) => !had.has(m))))
     return openLogin(engine, engine === 'codex' ? { HOME: codexHome, CODEX_HOME: join(codexHome, '.codex'), ...asdfEnv(engines.codex.path) } : engine === 'cline' ? clineLoginEnv(clineLogin) : {})
   },
 

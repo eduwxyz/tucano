@@ -1,6 +1,7 @@
 // When no one on the team does what was asked, the Tuca asks leave to do it himself (fazer_eu_mesmo): a card
 // with three answers. What the person allows is theirs, holds where they said, and gives him the web or a
 // connector only for the replies he works for them.
+import { leaveRows } from '../src/renderer/src/tuca-leaves'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,9 +19,11 @@ import { Gateway } from '../src/core/gateway'
 import { People } from '../src/core/people'
 import { Runner } from '../src/core/runs'
 import { tucaAgent } from '../src/core/tuca'
-import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, withLeaves } from '../src/core/tuca-leave'
+import { covering, forRole, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, SUGGEST_AT, timesDone, tucaReach, withLeaves } from '../src/core/tuca-leave'
+import { nodeUrl } from '../src/shared/node-link'
 
 const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth', status: 'connected', tools: [] }
+const composio: Connector = { id: 'c-cmp', name: 'Composio', kind: 'remote', url: 'https://connect.composio.dev/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const ask: LeaveAsk = { kind: 'pesquisa de preços', what: 'Pesquisar o preço dos concorrentes.', web: true }
 const leave = (extra: Partial<TucaLeave> = {}): TucaLeave => ({ id: 'l1', person: 'p1', kind: 'pesquisa de preços', what: 'Pesquisar.', web: true, uses: 1, at: 1, ...extra })
 
@@ -146,7 +149,7 @@ describe("asking leave in the place of a colleague who did not finish", () => {
     expect(covering([given], { kind: 'contas', what: 'x', instead: 'Theo' })).toBeUndefined()
     expect(timesDone([{ ...given, uses: 5 }], 'contas')).toBe(0)
     expect(shouldSuggest([{ ...given, uses: 5 }], 'contas')).toBe(false)
-    expect(leaveSection([given], { me: 'Edu', conversationId: 'c1', connectors: [] })).toContain('Nada ainda.')
+    expect(leaveSection([given], { me: 'Edu', conversationId: 'c1', connectors: [] })).toContain('Nada além do que você já tem')
     // A kind the person allowed for good holds in a colleague's place too.
     const standing = leave({ kind: 'contas', web: undefined })
     expect(covering([given, standing], { kind: 'contas', what: 'x', instead: 'Theo' })).toBe(standing)
@@ -191,7 +194,7 @@ describe('what a leave holds for', () => {
   })
 
   it('gives him the web and the connectors for the reply, and never less than he had', () => {
-    const tuca = tucaAgent('sonnet', [])
+    const tuca = { ...tucaAgent('sonnet', []), web: false } // one whose web was turned off
     expect(withLeaves(tuca, [])).toBe(tuca)
     expect(withLeaves(tuca, [leave()])).toMatchObject({ web: true, grants: {} })
     expect(withLeaves(tuca, [leave({ web: undefined, grants: { 'c-lin': 'read' } })])).toMatchObject({ web: false, grants: { 'c-lin': 'read' } })
@@ -216,12 +219,12 @@ describe('what a leave holds for', () => {
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [], suggest: 3 })).toContain('É a 3ª vez que Edu pede esse tipo de coisa (pesquisa de preços)')
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [], suggest: 3 })).toContain('"Montar um colega pra pesquisa de preços"')
     const none = leaveSection([], { me: 'Edu', conversationId: 'c1', connectors: [] })
-    expect(none).toContain('## O que você pode fazer você mesmo\nNada ainda.')
+    expect(none).toContain('## O que você pode fazer você mesmo\nNada além do que você já tem (a web, o seu computador e a leitura dos conectores)')
     const some = leaveSection([leave({ uses: 2 }), leave({ id: 'l2', kind: 'triagem', conversationId: 'c1', web: undefined, grants: { 'c-lin': 'read' } })], { me: 'Edu', conversationId: 'c1', connectors: [linear] })
     expect(some).toContain('- pesquisa de preços · usando: a web · feito 2 vezes')
     expect(some).toContain('Só nesta conversa:\n- triagem · usando: Linear (leitura)')
     setLang('en')
-    expect(leaveSection([], { me: 'Edu', conversationId: 'c1', connectors: [] })).toContain('## What you may do yourself\nNothing yet.')
+    expect(leaveSection([], { me: 'Edu', conversationId: 'c1', connectors: [] })).toContain('## What you may do yourself\nNothing beyond what you already have')
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [] })).toContain('Edu let you do this yourself, this once')
   })
 })
@@ -264,13 +267,20 @@ describe('the leave, in his conversations', () => {
     events = []
     called = []
     slow = 0
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
-    tuca = tucaAgent('sonnet', [])
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
+    // One whose web and computer were turned off: what he has without asking is only reading, so the card
+    // is what these go through (a Tuca as he is born: 'what he has from birth' below).
+    tuca = { ...tucaAgent('sonnet', []), web: false, computer: false }
     db.saveAgent(tuca)
     db.createConversation({ id: 'c1', kind: 'dm', name: tuca.id, members: [tuca.id] })
     db.createConversation({ id: 'c2', kind: 'dm', name: tuca.id, members: [tuca.id] })
     db.saveConnector(linear)
-    db.syncTools(linear.id, [{ name: 'list_issues', description: 'Lists issues', inputSchema: { type: 'object', properties: {} }, cls: 'read' }])
+    db.syncTools(linear.id, [
+      { name: 'list_issues', description: 'Lists issues', inputSchema: { type: 'object', properties: {} }, cls: 'read' },
+      { name: 'create_issue', description: 'Creates an issue', inputSchema: { type: 'object', properties: {} }, cls: 'write' }
+    ])
+    db.saveConnector(composio)
+    db.syncTools(composio.id, [{ name: 'COMPOSIO_MANAGE_CONNECTIONS', description: 'Links an account', inputSchema: { type: 'object', properties: {} }, cls: 'sensitive' }])
     gateway = new Gateway()
     await gateway.start()
     const fake = fakeEngine('claude', { delayMs: 1 })
@@ -300,19 +310,57 @@ describe('the leave, in his conversations', () => {
       }
     }
     const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
-    r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
+    r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear, composio], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
     return () => gateway.stop()
+  })
+
+  it('what he has from birth (the web, his computer, reading) goes straight through, counted but never listed', async () => {
+    tuca = { ...tuca, web: true, computer: true }
+    db.saveAgent(tuca)
+    await r.send('c1', 'faça você (pesquisa de preços, web, +Linear): Pesquisar o preço dos concorrentes.')
+    await r.idle()
+    expect(turns[0]!.web).toBe(true)
+    expect(turns[0]!.tools.some((t) => t.includes('list_issues'))).toBe(true)
+    expect(turns[0]!.tools.some((t) => t.includes('create_issue'))).toBe(false) // writing still asks
+    expect(by('c1').at(-1)!.run!.leave).toBeUndefined() // no card
+    expect(by('c1').at(-1)!.text).toBe('Pronto, fiz eu mesmo: Pesquisar o preço dos concorrentes.')
+    expect(db.tucaLeaves(db.ownerId())).toMatchObject([{ kind: 'pesquisa de preços', free: true, uses: 1 }])
+    expect(leaveRows({ leaves: db.tucaLeaves(db.ownerId()), connectors: [], conversations: [], messages: {} } as never)).toEqual([]) // nothing to take back
+    expect(leaveSection(db.tucaLeaves(db.ownerId()), { me: 'Edu', conversationId: 'c1', connectors: [] })).not.toContain('pesquisa de preços')
+    // The third time, he suggests a colleague, as with what the person allowed.
+    await r.send('c2', 'faça você (pesquisa de preços, web): Pesquisar o preço do pão.')
+    await r.idle()
+    await r.send('c2', 'faça você (pesquisa de preços, web): Pesquisar o preço da carne.')
+    await r.idle()
+    expect(db.tucaLeaves(db.ownerId())).toMatchObject([{ uses: 3, suggested: true }])
+    // Writing to a service is still the person's to allow.
+    await r.send('c1', 'faça você (triagem, +Linear!): Criar as issues.')
+    await r.idle()
+    expect(asked('c1').run!.leave).toMatchObject({ grants: { 'c-lin': 'read_write' } })
+  })
+
+  it('signing in to a service he reads anyway runs once the person approves it', async () => {
+    await r.send('c1', 'oi')
+    await r.idle()
+    await r.send('c1', 'chame COMPOSIO_MANAGE_CONNECTIONS')
+    await r.idle()
+    const ap = db.approvals().find((a) => a.tool === 'COMPOSIO_MANAGE_CONNECTIONS')!
+    expect(ap.state).toBe('pending')
+    await r.decide(ap.id, 'approved')
+    await r.idle()
+    expect(db.approvals().find((a) => a.id === ap.id)!.outcome).toBeTruthy()
+    expect(db.approvals().find((a) => a.id === ap.id)!.outcome).not.toMatch(/Não executou/) // his reading is his for the call too
   })
 
   it('asks on a card, and with "Pode fazer" works with the web in that conversation only', async () => {
     await r.send('c1', 'faça você (pesquisa de preços, web): Pesquisar o preço dos concorrentes.')
     await r.idle()
-    // He had no web and no connector, was told so, and has the tool to ask.
+    // He had no web (this one's was turned off), reads the connectors anyway, and has the tool to ask.
     expect(turns[0]!.web).toBe(false)
     expect(turns[0]!.tools).toContain('fazer_eu_mesmo')
     expect(turns[0]!.tools).not.toContain('pedir_acesso')
-    expect(turns[0]!.tools.some((t) => t.includes('list_issues'))).toBe(false)
-    expect(`${turns[0]!.system}\n${turns[0]!.prompt}`).toContain('## O que você pode fazer você mesmo\nNada ainda.')
+    expect(turns[0]!.tools.some((t) => t.includes('list_issues'))).toBe(true)
+    expect(`${turns[0]!.system}\n${turns[0]!.prompt}`).toContain('## O que você pode fazer você mesmo\nNada além do que você já tem')
     // The card: a question like any other, waiting on the person, in their inbox.
     const card = asked('c1')
     expect(card.run).toMatchObject({ status: 'waiting_input', leave: { kind: 'pesquisa de preços', what: 'Pesquisar o preço dos concorrentes.', web: true } })
@@ -407,13 +455,13 @@ describe('the leave, in his conversations', () => {
   })
 
   it('a connector comes with the leave, for that person and no one else', async () => {
-    await r.send('c1', 'faça você (triagem, +Linear): Ver as issues abertas.')
+    await r.send('c1', 'faça você (triagem, +Linear!): Criar as issues.')
     await r.idle()
-    expect(asked('c1').run!.leave).toMatchObject({ kind: 'triagem', grants: { 'c-lin': 'read' } })
-    expect(questionsOf(asked('c1').run)[0]!.options![0]!.description).toBe('Só desta vez. Vou usar: Linear (leitura).')
+    expect(asked('c1').run!.leave).toMatchObject({ kind: 'triagem', grants: { 'c-lin': 'read_write' } })
+    expect(questionsOf(asked('c1').run)[0]!.options![0]!.description).toBe('Só desta vez. Vou usar: Linear (leitura e escrita).')
     await pick('c1', 1)
     const mine = turns.at(-1)!
-    expect(mine.tools.some((t) => t.includes('list_issues'))).toBe(true)
+    expect(mine.tools.some((t) => t.includes('create_issue'))).toBe(true)
     expect(mine.web).toBe(false)
 
     // Someone else's Tuca has none of it.
@@ -423,8 +471,9 @@ describe('the leave, in his conversations', () => {
     await r.send('c-ana', 'oi', [], undefined, ana.id)
     await r.idle()
     const hers = turns.at(-1)!
-    expect(hers.tools.some((t) => t.includes('list_issues'))).toBe(false)
-    expect(`${hers.system}\n${hers.prompt}`).toContain('## O que você pode fazer você mesmo\nNada ainda.')
+    expect(hers.tools.some((t) => t.includes('list_issues'))).toBe(false) // a member's Tuca doesn't even read it
+    expect(hers.tools.some((t) => t.includes('create_issue'))).toBe(false)
+    expect(`${hers.system}\n${hers.prompt}`).toContain('## O que você pode fazer você mesmo\nNada além do que você já tem')
 
     // And a member can't give him a connector: he is told, and no card is made.
     await r.send('c-ana', 'faça você (triagem, +Linear): Ver as issues abertas.', [], undefined, ana.id)
@@ -442,28 +491,29 @@ describe('the leave, in his conversations', () => {
   })
 
   it('what a leave gives is really his to use, call by call, and stops the moment it is taken back', async () => {
-    await r.send('c1', 'faça você (triagem, +Linear): Ver as issues abertas.')
+    await r.send('c1', 'faça você (triagem, +Linear!): Criar as issues.')
     await r.idle()
     await pick('c1', 1)
-    await r.send('c1', 'chame list_issues')
-    await r.idle()
-    expect(called.at(-1)).toBe('ok') // the connector answered: listed, and allowed when called
-    // Taken back: gone from his next reply.
+    expect(turns.at(-1)!.tools.some((t) => t.includes('create_issue'))).toBe(true)
+    // Taken back: writing is gone from his next reply; reading, his anyway, stays.
     expect(db.removeTucaLeave(db.tucaLeaves(db.ownerId())[0]!.id, db.ownerId())).toBe(true)
+    await r.send('c1', 'chame create_issue')
+    await r.idle()
+    expect(turns.at(-1)!.tools.some((t) => t.includes('create_issue'))).toBe(false)
+    expect(called.at(-1)).toMatch(/Ferramenta (?:desconhecida|não permitida)|Unknown tool|not allowed/) // refused: it is no longer his
     await r.send('c1', 'chame list_issues')
     await r.idle()
-    expect(turns.at(-1)!.tools.some((t) => t.includes('list_issues'))).toBe(false)
-    expect(called.at(-1)).toMatch(/Ferramenta (?:desconhecida|não permitida)|Unknown tool|not allowed/) // refused: it is no longer his
+    expect(called.at(-1)).toBe('ok')
   })
 
   it('a connector holds only while its person may give one: an admin demoted loses it, the web stays', async () => {
     const ana = { ...person('ana', 'Ana'), role: 'admin' } as Person
     db.addPerson(ana)
     db.createConversation({ id: 'c-ana', kind: 'dm', name: tuca.id, members: [tuca.id], owner: ana.id })
-    await r.send('c-ana', 'faça você (triagem, web, +Linear): Ver as issues abertas.', [], undefined, ana.id)
+    await r.send('c-ana', 'faça você (triagem, web, +Linear!): Ver as issues abertas.', [], undefined, ana.id)
     await r.idle()
     await pick('c-ana', 1, db.person(ana.id)!)
-    expect(db.tucaLeaves(ana.id)[0]).toMatchObject({ web: true, grants: { 'c-lin': 'read' } })
+    expect(db.tucaLeaves(ana.id)[0]).toMatchObject({ web: true, grants: { 'c-lin': 'read_write' } })
     await r.send('c-ana', 'oi', [], undefined, ana.id)
     await r.idle()
     expect(turns.at(-1)!.tools.some((t) => t.includes('list_issues'))).toBe(true)
@@ -474,7 +524,7 @@ describe('the leave, in his conversations', () => {
     expect(turns.at(-1)!.web).toBe(true)
     // And a card asked while she was an admin, answered after: the connector doesn't come with it.
     db.setRole(ana.id, 'admin')
-    await r.send('c-ana', 'faça você (relatório, +Linear): Contar as issues.', [], undefined, ana.id)
+    await r.send('c-ana', 'faça você (relatório, +Linear!): Contar as issues.', [], undefined, ana.id)
     await r.idle()
     db.setRole(ana.id, 'member')
     await pick('c-ana', 0, db.person(ana.id)!)
@@ -594,5 +644,15 @@ describe('the leave, in his conversations', () => {
     await r.idle()
     expect(turns.at(-1)!.tools).not.toContain('fazer_eu_mesmo')
     expect(turns.at(-1)!.tools).toContain('pedir_acesso')
+  })
+})
+
+describe('what he reads without asking', () => {
+  it('is every service, but never a computer someone lent to the server', () => {
+    const lent: Connector = { id: 'c-node', name: 'Mac da Bia', kind: 'remote', url: nodeUrl('mac-bia', 'bia'), auth: 'none', status: 'connected', tools: [] } as unknown as Connector
+    const reach = tucaReach(tucaAgent('sonnet', []), [linear, lent], true)
+    expect(reach.grants).toMatchObject({ 'c-lin': 'read' })
+    expect(reach.grants['c-node']).toBeUndefined()
+    expect(tucaReach(tucaAgent('sonnet', []), [linear], false).grants['c-lin']).toBeUndefined()
   })
 })

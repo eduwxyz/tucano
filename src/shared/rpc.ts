@@ -8,7 +8,7 @@ import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion,
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { VideoUpload, VideoStatus } from './video'
-import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
 export interface Snapshot {
@@ -56,8 +56,16 @@ export interface Api {
   continueJob(p: { messageId: string }): void // the note where a job stopped on its brakes: its work goes on (src/core/jobs.ts)
   setAgentModels(p: { agentIds: string[]; modelId: string }): number
   saveAgent(p: { agent: Agent; channelIds: string[] }): void
-  createChannel(p: { name: string; threads?: boolean }): string
-  renameChannel(p: { id: string; name: string }): void // throws a message when the name is taken
+  // label: the name as it was typed (the #slug comes from it, made free when taken); people: a closed channel,
+  // read only by them and by whoever makes it; agentIds: the agents it starts with.
+  createChannel(p: { name: string; threads?: boolean; label?: string; topic?: string; people?: string[]; agentIds?: string[] }): string
+  renameChannel(p: { id: string; name: string; label?: string }): void // throws a message when the name is taken
+  setChannelPeople(p: { id: string; people: string[] | null }): void // exactly these people (its keeper always stays), which closes it; null opens it to everyone, while no one else was ever in it
+  leaveChannel(p: { id: string; to?: string }): void // out of a closed channel; its keeper names who looks after it next (`to`); its only person sets it aside instead
+  passChannel(p: { id: string; to: string }): void // a closed channel's keeper hands it to another of its people
+  restoreChannel(p: { id: string }): void // a channel set aside comes back, with its routines as they were
+  openPair(p: { personId: string }): string // my conversation with this person, made when there is none: only the two of us read it
+  setAgentOwner(p: { id: string; owner: string }): void // who looks after an agent (its approvals are theirs): any person who sees it
   archiveAgent(p: { id: string; archived: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void
@@ -114,6 +122,10 @@ export interface Api {
   reconnectConnector(p: { id: string }): void
   setConnectorToken(p: { id: string; token: string }): Promise<void>
   setConnectorIcon(p: { id: string; icon: string }): Promise<void> // the picture it wears; empty goes back
+  setConnectorScope(p: { id: string; scope: ConnectorScope }): Promise<void> // whose its account is: the team's, or each person's (nothing saved is deleted)
+  connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the pedir_conta card it was clicked on
+  setMyConnectorToken(p: { id: string; token: string; approval?: string }): Promise<void> // the same, for one that takes a token
+  disconnectMyAccount(p: { id: string }): Promise<void> // my own account off it, with its credentials
   connectorCatalog(): { categories: { id: CatalogCategory; name: string }[]; entries: CatalogView[]; added: string[] } // the store, as data (the phone); added: the entries already connected
   addCatalogConnector(p: { id: string; values?: Record<string, string> }): Promise<string> // a store entry, with what it asks, filled in by the core
   ownAppGuide(p: { provider: AppProvider }): Promise<{ guide: OwnAppGuide; clientId?: string }> // the steps to make one's own Google or Slack app (the phone)
@@ -121,6 +133,7 @@ export interface Api {
   setOwnApp(p: { provider: AppProvider; clientId: string; clientSecret: string }): Promise<void>
   authorizeConnector(p: { id: string }): Promise<{ url?: string }> // url: on a server, the page to open in the person's browser
   finishConnectorAuth(p: { url: string }): Promise<boolean> // on a server: the address the authorization page ended on
+  linkApps(p: { id: string; apps: string[] }): Promise<{ app: string; url?: string; linked?: boolean }[]> // on Composio: the sign-in link of each app (Gmail, the calendar…), or that it's linked already
   harnessMcps(): Promise<HarnessMcp[]> // the MCP servers set up in Claude Code, Codex and OpenCode
   importHarnessMcp(p: { key: string }): Promise<string> // adds one as a connector; its secrets never pass through the screen
   updateTool(p: { connectorId: string; name: string; patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>> }): void
@@ -149,8 +162,10 @@ export interface Api {
   removeVaultLogin(p: { id: string }): Promise<void>
   setVaultLoginAgent(p: { id: string; agentId: string; on: boolean }): VaultLogin // one per site per agent: giving this one takes it off the others
   answerKeyRequest(p: { answer: KeyRequestAnswer }): Promise<void> // pedir_chave's card: the key or login pasted, or one in the Cofre given
-  browserAction(p: { agentId: string; action: 'show' | 'hide' | 'clear' }): void
-  browserInput(p: { agentId: string; input: BrowserInput }): Promise<void> // a server's taken-over browser, driven from the panel // show: I take over the agent's browser; clear: logins and history go
+  browserAction(p: { agentId: string; action: 'show' | 'hide' | 'clear'; whose?: 'mine' | 'team' }): void // show: I take over the agent's browser; clear: logins and history go. whose (several people): my own profile of it, or the team's (admins; the default)
+  browserInput(p: { agentId: string; input: BrowserInput; whose?: 'mine' | 'team' }): Promise<void> // a server's taken-over browser, driven from the panel
+  browserSessions(): BrowserSessions // where the agents' browsers are signed in: my own profiles; the team's for an admin, a count for anyone else
+  browserSignOut(p: { agentId?: string; site?: string; team?: boolean }): Promise<void> // one site of an agent's profile; an agent's whole profile; or, with neither, every profile of mine. team: the team's profiles instead (admins)
   lendFolder(p: { agentId: string; path: string }): void // throws why it can't, for the page
   folderAction(p: { agentId: string; name: string; action: 'read_only' | 'read_write' | 'return' }): void
   openExternal(p: { url: string }): void
@@ -342,7 +357,8 @@ export type CoreEvent =
   | { type: 'memory_removed'; id: string; for?: string } // for: whose it was, when it was someone's own (no one else hears of it)
   | { type: 'computer'; computer: ComputerInfo }
   | { type: 'browser'; view: BrowserView }
-  | { type: 'browser_frame'; agentId: string; frame: string; conversationId?: string } // the browser's screen as it changes, without the rest of its view (conversationId: whom it works for, who may see it)
+  | { type: 'browser_frame'; agentId: string; lane: string; person?: string; frame: string; conversationId?: string } // the browser's screen as it changes, without the rest of its view (lane: which profile; person: whose, when it is one person's; conversationId: whom it works for, who may see it)
+  | { type: 'browser_sessions'; for?: string } // where the browsers are signed in changed: read browserSessions() again (for: the person whose profile it was; unset: the team's)
   | { type: 'artifact'; artifact: Artifact; video?: VideoStatus }
   | { type: 'routine'; routine: Routine }
   | { type: 'routine_removed'; id: string; for?: string } // for: a DM's person, the only one who saw it
@@ -357,7 +373,7 @@ export type CoreEvent =
   | { type: 'leaves'; leaves?: TucaLeave[] } // what a person let the Tuca do himself changed (each gets their own)
 
 // Every kind of event, so a test can go through them all (people.ts's eventFor decides each one's audience).
-export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves'] as const satisfies readonly CoreEvent['type'][]
+export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves'] as const satisfies readonly CoreEvent['type'][]
 // …and none left out: a new kind of event fails to compile here until it's listed.
 type _AllListed = Exclude<CoreEvent['type'], (typeof CORE_EVENT_TYPES)[number]> extends never ? true : never
 export const _allEventsListed: _AllListed = true

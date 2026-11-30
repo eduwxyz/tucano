@@ -6,7 +6,7 @@
 // and the live context again only when it changed.
 import { L, lang, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
-import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PROJECTS_DIR, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
+import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PEDIR_CONTA, PROJECTS_DIR, proposalsOf, SEGUIR_NA_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
@@ -24,10 +24,18 @@ export type PromptOpts = {
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
   offline?: string[] // connectors it has access to that aren't connected right now
+  // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
+  // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
+  // `ask`: it may ask them to connect, in a card (pedir_conta). `follow`: it may carry on in its DM with whoever
+  // asked (seguir_na_dm), where their account is used.
+  ownAccounts?: { mine: string[]; others: string[]; ask?: boolean; follow?: boolean }
   macFolder?: string // a computer on this Mac (spec §23): where its commands start in this conversation
   web?: boolean
   browser?: boolean // drives a browser of its own (spec §24)
   browserLogins?: string[] // the sites the Cofre has a login for it on (never the logins)
+  // With several people its browser has a profile per person and one for the team: which one this conversation
+  // uses. `person`: that of whoever it is for (their own DM); `team`: the team's. Unset alone: there is only one.
+  browserProfile?: 'person' | 'team'
   apps?: AgentApp[] // the person's own apps it may use
   routines?: Routine[] // its own, when it can schedule
   skills?: Skill[] // the active ones it follows, when it has skill tools
@@ -58,12 +66,17 @@ export interface GitHubAccess {
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
 export function systemPrompt(opts: PromptOpts): string {
-  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, browser, browserLogins, apps, routines, skills, connectors, builderGuide, people } = opts
+  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
+  // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
+  // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
+  const here = conversation.kind !== 'dm' && conversation.people ? conversation.people.map((x) => people?.find((p) => p.id === x.id)?.name).filter(Boolean).join(', ') : ''
   const where =
     conversation.kind === 'dm'
       ? L(`Você está numa conversa direta (DM) com ${me}.`, `You're in a direct conversation (DM) with ${me}.`)
-      : `${L(`Você está no canal #${conversation.name}.`, `You're in the #${conversation.name} channel.`)}${peers.length ? ` ${L('Outros agentes aqui', 'Other agents here')}: ${peers.map((p) => `${p.name} (@${p.handle}${p.role ? `, ${p.role}` : ''})`).join('; ')}.` : ''}`
+      : conversation.pair && here
+        ? L(`Você foi chamado numa conversa entre duas pessoas, ${here}. Só as duas leem o que se escreve aqui.`, `You were called into a conversation between two people, ${here}. Only the two of them read what is written here.`)
+      : `${L(`Você está no canal #${conversation.name}.`, `You're in the #${conversation.name} channel.`)}${here ? ` ${L(`É um canal fechado: só estas pessoas leem o que se escreve aqui: ${here}.`, `It is a closed channel: only these people read what is written here: ${here}.`)}` : ''}${peers.length ? ` ${L('Outros agentes aqui', 'Other agents here')}: ${peers.map((p) => `${p.name} (@${p.handle}${p.role ? `, ${p.role}` : ''})`).join('; ')}.` : ''}`
 
   return [
     L(
@@ -109,7 +122,7 @@ export function systemPrompt(opts: PromptOpts): string {
         .filter(Boolean)
         .join('\n'),
     opts.github && githubSection(me, opts.github, hasComputer ? (macFolder ? 'mac' : computerOff ? undefined : 'linux') : undefined),
-    browser && browserSection(me, browserLogins ?? []),
+    browser && browserSection(me, browserLogins ?? [], browserProfile),
     apps?.length && appsSection(me, apps),
     builderGuide,
     [
@@ -191,8 +204,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
   const parts = [
     builder,
@@ -220,6 +233,16 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       L(
         `## Conectores desconectados\nVocê tem acesso a ${offline.join(', ')}, mas ${offline.length > 1 ? 'eles estão desconectados' : 'ele está desconectado'} agora, então as ferramentas não aparecem pra você. Se precisar, peça a ${me} pra reconectar em Conectores (não é falta de permissão).`,
         `## Disconnected connectors\nYou have access to ${offline.join(', ')}, but ${offline.length > 1 ? "they're disconnected" : "it's disconnected"} right now, so the tools don't show up for you. If you need them, ask ${me} to reconnect in Connectors (it's not a lack of permission).`
+      ),
+    ownAccounts?.mine.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.mine.join(', ')}: aqui cada pessoa liga a própria conta, e ${me} ainda não ligou a dela (ou ela precisa entrar de novo), então as ferramentas não aparecem pra você. ${ownAccounts.ask ? `Quando o que ${me} pediu precisar de uma delas, chame ${PEDIR_CONTA}: vira um card nesta conversa, onde ${me} liga a conta, e você continua sozinho assim que ela ligar. Não mande ${me} ir a outra tela nem explique o passo a passo.` : `Se precisar, peça a ${me} pra ligar a conta dela em Conectores (Serviços ligados).`} Nunca peça a senha: quem entra na conta é a própria pessoa, pelo app.`,
+        `## Each person's accounts\n${ownAccounts.mine.join(', ')}: here each person connects their own account, and ${me} hasn't connected theirs yet (or it needs signing in again), so the tools don't show up for you. ${ownAccounts.ask ? `When what ${me} asked needs one of them, call ${PEDIR_CONTA}: it becomes a card in this conversation, where ${me} connects the account, and you go on by yourself as soon as they do. Don't send ${me} to another screen or explain the steps.` : `If you need them, ask ${me} to connect their account in Connectors (Linked services).`} Never ask for a password: the person signs in themselves, in the app.`
+      ),
+    ownAccounts?.others.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.others.join(', ')}: são de cada pessoa. Cada uma liga a própria conta, e ela só é usada na conversa direta dessa pessoa com você. Aqui outras pessoas leem (ou a rotina é do time), então você não usa a conta de ninguém e as ferramentas não aparecem. ${ownAccounts.follow ? `Quando o que ${me} pediu precisar de uma delas, chame ${SEGUIR_NA_DM} com o pedido inteiro: você continua na sua conversa direta com ${me}, com a conta de ${me}, e aqui fica só uma linha dizendo que terminou. Nada do que você ler lá volta pra cá.` : 'Se pedirem algo que precisa delas, diga pra pedir na conversa direta com você.'}`,
+        `## Each person's accounts\n${ownAccounts.others.join(', ')}: they are each person's. Each one connects their own account, and it is used only in that person's direct conversation with you. Other people read this one (or the routine is the team's), so you use no one's account here and the tools don't show up. ${ownAccounts.follow ? `When what ${me} asked needs one of them, call ${SEGUIR_NA_DM} with the whole request: you carry on in your direct conversation with ${me}, on ${me}'s account, and only a line saying it is done stays here. Nothing you read there comes back here.` : 'If someone asks for something that needs them, tell them to ask in their direct conversation with you.'}`
       )
   ].filter(Boolean)
   if (!parts.length) return ''
@@ -312,14 +335,26 @@ export function appsSection(me: string, apps: AgentApp[], os = osOf()): string {
 }
 
 // Its own browser: what it's for, logins (saved ones it types without seeing, the rest handed to me),
-// verification codes, downloads, and the clicks that wait for me.
-function browserSection(me: string, logins: string[]): string {
+// verification codes, downloads, and the clicks that wait for me. With several people, also whose profile
+// this conversation uses: an agent that isn't told asks someone to sign in where the others would find it open.
+function browserSection(me: string, logins: string[], profile?: 'person' | 'team'): string {
   return [
     L('## Seu navegador', '## Your browser'),
     L(
       `Você tem um navegador só seu (um Chrome), que guarda os logins entre conversas, separados dos de ${me}. Use quando precisar mexer numa página como uma pessoa (clicar, preencher, buscar, entrar numa área logada) ou quando a leitura pela web for bloqueada: navegador_abrir, navegador_clicar, navegador_digitar, navegador_tecla, navegador_rolar e navegador_voltar. Cada ação devolve os elementos da tela, numerados: diga o alvo pelo texto que aparece ("o botão Buscar") ou pelo número (#12). Pra tirar informação da página, use navegador_ler; quando a lista não basta (gráfico, calendário), navegador_ver.`,
       `You have a browser of your own (a Chrome), which keeps its logins between conversations, separate from ${me}'s. Use it when you need to work a page like a person (click, fill in, search, get into a logged-in area) or when reading through the web is blocked: navegador_abrir, navegador_clicar, navegador_digitar, navegador_tecla, navegador_rolar and navegador_voltar. Each action returns the elements on screen, numbered: name the target by the text that shows ("the Search button") or by its number (#12). To get information out of the page, use navegador_ler; when the list isn't enough (a chart, a calendar), navegador_ver.`
     ),
+    profile === 'person'
+      ? L(
+          `Nesta conversa o seu navegador é o perfil de ${me}: os sites onde ${me} entrou ficam abertos só aqui, na conversa direta de vocês, e os logins do Cofre que são de ${me} funcionam. Nos canais e nas outras conversas você usa o perfil do time, sem nada de ${me}.`,
+          `In this conversation your browser is ${me}'s profile: the sites ${me} signed in to stay open only here, in your direct conversation, and ${me}'s own logins in the Cofre work. In channels and other conversations you use the team's profile, with nothing of ${me}'s.`
+        )
+      : profile === 'team'
+        ? L(
+            `Aqui o seu navegador é o perfil do time: só os logins do time funcionam, e nada do que alguém entrou na conversa direta com você está aberto. Se o pedido depende de um site onde quem pediu entra com a própria conta, nunca peça pra entrar aqui: siga na sua conversa direta com essa pessoa, onde o navegador é o dela (com ${SEGUIR_NA_DM}, quando você tiver essa ferramenta; senão, diga pra pedir lá). Só um admin pode assumir o navegador do time.`,
+            `Here your browser is the team's profile: only the team's logins work, and nothing anyone signed in to in their direct conversation with you is open. If the request depends on a site where whoever asked signs in with their own account, never ask them to sign in here: carry on in your direct conversation with that person, where the browser is theirs (with ${SEGUIR_NA_DM}, when you have that tool; otherwise, tell them to ask there). Only an admin can take over the team's browser.`
+          )
+        : '',
     logins.length
       ? L(
           `No Cofre há login liberado pra você nestes sites: ${logins.join(', ')}. Numa página de login de um deles, use navegador_login com o número do campo de usuário e o do campo de senha: o app digita, e você não vê a senha (não peça nem tente ler). Depois clique no botão de entrar.`,
@@ -522,6 +557,21 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
     return L(`(próximos passos que você propôs num card: ${steps})`, `(next steps you proposed on a card: ${steps})`)
   }
 
+  // The cards an agent proposed and how each stands now: one the person set aside isn't still waiting.
+  const cardsLine = (m: Message): string | false => {
+    if (m.author.kind !== 'agent') return false
+    const state = (st: string | undefined): string =>
+      st === 'applied' || st === 'created' ? L('aplicado', 'applied') : st === 'dismissed' ? L('a pessoa deixou de lado, não insista', 'the person set it aside, don’t insist') : st === 'undone' ? L('desfeito pela pessoa', 'undone by the person') : L('esperando a pessoa', 'waiting for the person')
+    const cards = [
+      ...(m.run?.agentDraft ? [`${L('agente novo', 'new agent')} ${m.run.agentDraft.name} (${state(m.run.agentDraft.state)})`] : []),
+      ...proposalsOf(m.run).map((p) => {
+        const what = p.kind === 'agent' ? L(`mudar ${agents.find((a) => a.id === p.agentId)?.name ?? 'um agente'}`, `change ${agents.find((a) => a.id === p.agentId)?.name ?? 'an agent'}`) : p.kind === 'routine' ? L(`rotina ${p.routine.name}`, `routine ${p.routine.name}`) : p.kind === 'channel' ? `#${p.name}` : L('um time', 'a team')
+        return `${what} (${state(p.state)})`
+      })
+    ]
+    return cards.length > 0 && L(`(cards que você propôs: ${cards.join('; ')})`, `(cards you proposed: ${cards.join('; ')})`)
+  }
+
   // A question asked with ask_user is part of what the agent said.
   const body = (m: Message): string =>
     [
@@ -531,7 +581,8 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
       ...(videos?.get(m.id) ?? []).map((n) => L(`[vídeo anexado: ${n}]`, `[attached video: ${n}]`)),
       questionsOf(m.run).some(isNextSteps) && nextStepsLine(m),
       questionsOf(m.run).length > 0 && !questionsOf(m.run).some(isNextSteps) && L(`(pergunta enviada a ${m.run?.askedTo ? personName(m.run.askedTo) : me} pela ferramenta ask_user: ${describeQuestions(questionsOf(m.run))})`, `(question sent to ${m.run?.askedTo ? personName(m.run.askedTo) : me} with the ask_user tool: ${describeQuestions(questionsOf(m.run))})`),
-      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('(a pergunta foi cancelada: ninguém respondeu, siga sem a resposta)', '(the question was cancelled: no one answered, go on without the answer)')
+      m.run?.cancelled && !questionsOf(m.run).some(isNextSteps) && L('(a pergunta foi cancelada: ninguém respondeu, siga sem a resposta)', '(the question was cancelled: no one answered, go on without the answer)'),
+      cardsLine(m)
     ]
       .filter(Boolean)
       .join('\n\n')

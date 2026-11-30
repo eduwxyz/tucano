@@ -167,7 +167,7 @@ function findAgent(snap: Snapshot, ref: string): Agent {
   const a = agents.find((x) => x.id === ref) ?? agents.find((x) => x.handle === ref.replace(/^@/, '').toLowerCase()) ?? agents.find((x) => key(x.name) === k)
   return a ?? fail(`No agent "${ref}". Agents: ${names(agents)}.`)
 }
-const channels = (snap: Snapshot): Conversation[] => snap.conversations.filter((c) => c.kind === 'channel')
+const channels = (snap: Snapshot): Conversation[] => snap.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived) // a conversation between two people is no channel to list
 function findChannel(snap: Snapshot, ref: string): Conversation {
   const c = channels(snap).find((x) => x.id === ref) ?? channels(snap).find((x) => x.name === key(ref))
   return c ?? fail(`No channel "${ref}". Channels: ${names(channels(snap))}.`)

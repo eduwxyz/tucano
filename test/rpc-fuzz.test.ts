@@ -63,7 +63,8 @@ describe('every RPC with junk params', () => {
     ]
     const hung: string[] = []
     for (const m of methods) {
-      if (['installDesktop', 'desktopPermissions', 'openBackups', 'openWikiFolder'].includes(m.name)) continue // no params: it would really do it
+      // No params, or none it can't do without (signing every browser out): it would really do it.
+      if (['installDesktop', 'desktopPermissions', 'openBackups', 'openWikiFolder', 'browserSignOut'].includes(m.name)) continue
       for (const [label, params, typed] of junk(m.name, m.fields)) {
         if (typed && OUTSIDE.has(m.name)) continue
         if (m.fields.length === 0 && label !== 'nothing' && label !== '{}') continue

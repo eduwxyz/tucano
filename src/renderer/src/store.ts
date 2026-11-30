@@ -21,6 +21,7 @@ import {
   modelInfo,
   type EngineId,
   type BrowserInput,
+  type BrowserSessions,
   type Agent,
   type Approval,
   type Artifact,
@@ -28,6 +29,7 @@ import {
   type ComputerInfo,
   type Connector,
   type ConnectorInput,
+  type ConnectorScope,
   type ConnectorTool,
   type HarnessMcp,
   type Conversation,
@@ -70,6 +72,8 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import { laneSuffix, TEAM_LANE } from '../../shared/lane'
+import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
@@ -83,8 +87,8 @@ export type View =
   | { kind: 'tuca'; from?: View; making?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat
   | { kind: 'approvals' }
   | { kind: 'usage'; executions?: { agentId?: string; days?: number } } // `executions`: go to that list, filtered
-  | { kind: 'connectors' }
-  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'log' } // the Cofre (components/Vault.tsx)
+  | { kind: 'connectors'; mine?: boolean } // mine: in Leve, the reader's own accounts (Ajustes › Suas contas)
+  | { kind: 'vault'; tab?: 'keys' | 'logins' | 'sessions' | 'log' } // the Cofre (components/Vault.tsx); in Leve, Logins guardados, and Onde você entrou for 'sessions'
   | { kind: 'memory' }
   | { kind: 'wiki'; title?: string; edit?: boolean; tab?: 'pages' | 'pending' | 'sources' | 'review'; source?: string } // the wiki's home (a tab), a page (being edited), or a source
   | { kind: 'routines' }
@@ -95,6 +99,19 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
+  | { kind: 'home' } // Início: what needs me, what was done, the team now
+  | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
+  | { kind: 'feito'; tab?: 'feito' | 'rotinas'; agent?: string } // O que foi feito: the history, and the routines' week
+  | { kind: 'rotina'; id: string } // one routine, in Leve: what it does, when, its last runs
+  | { kind: 'arquivos'; tab?: 'arquivos' | 'sabe'; page?: string } // Meus arquivos: the files, and what the team knows (page: a wiki page open)
+  | { kind: 'decide'; id: string } // one approval, on its own: what the agent wants to do, its browser if it has one, and the buttons
+  // Leve with a team (more people in the same Tucano):
+  | { kind: 'conversas'; saved?: boolean } // Conversas: people and groups in one list (saved: the groups set aside)
+  | { kind: 'time' } // Todo o time: every colleague, by area
+  | { kind: 'pessoas'; id?: string } // Pessoas: who is here, what each one sees (id: the person open)
+  | { kind: 'espera'; id: string } // an approval I asked for that waits on someone else
+  | { kind: 'pergunta'; id: string } // a colleague's question for me, on its own
 
 export interface State {
   webhookPort: number
@@ -133,6 +150,7 @@ export interface State {
   skills: Skill[]
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
+  browserSessionsRev: number // goes up when where the agents' browsers are signed in changes: whoever lists it reads again
   voiceRev: number // goes up when dictation's model changes (downloading, done, removed)
   platform: Os
   packaged: boolean
@@ -154,7 +172,7 @@ export interface Toast {
   leaving?: boolean // fading out
 }
 
-export type Dialog = { kind: 'members' | 'settings'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
@@ -185,6 +203,7 @@ let state: State = {
   threadSeen: loadSeen(),
   wikiRev: 0,
   docsRev: 0,
+  browserSessionsRev: 0,
   voiceRev: 0,
   navOpen: false,
   view: null,
@@ -589,20 +608,21 @@ export function useLiveText(m: Message, every = 0): string {
 
 // ---------- browser frames ----------
 // An agent's browser sends its screen up to ten times a second: kept apart, like the streamed words.
+// By lane (BrowserView.lane): with several people an agent has a profile per person and one for the team.
 
 const frames = new Map<string, string>()
 const frameListeners = new Map<string, Set<() => void>>()
 
-function showFrame(agentId: string, frame: string | undefined): void {
-  if (frames.get(agentId) === frame) return
-  if (frame) frames.set(agentId, frame)
-  else frames.delete(agentId)
-  wake(frameListeners, agentId)
+function showFrame(lane: string, frame: string | undefined): void {
+  if (frames.get(lane) === frame) return
+  if (frame) frames.set(lane, frame)
+  else frames.delete(lane)
+  wake(frameListeners, lane)
 }
 
-export function useFrame(agentId: string): string | undefined {
-  const subscribe = useCallback((l: () => void) => listen(frameListeners, agentId, l), [agentId])
-  return useSyncExternalStore(subscribe, () => frames.get(agentId))
+export function useFrame(lane: string): string | undefined {
+  const subscribe = useCallback((l: () => void) => listen(frameListeners, lane, l), [lane])
+  return useSyncExternalStore(subscribe, () => frames.get(lane))
 }
 
 // ---------- core sync ----------
@@ -626,7 +646,7 @@ function apply(e: CoreEvent): void {
   // The model's reasoning is kept only when this person asked for it (Settings › General): off, the
   // text never lands in memory, so nothing of it can be drawn or read back later.
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
-  if (e.type === 'browser_frame') return showFrame(e.agentId, e.frame)
+  if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
   set((s) => {
     switch (e.type) {
@@ -679,9 +699,11 @@ function apply(e: CoreEvent): void {
         return { ...s, computers: [...others, e.computer] }
       }
       case 'browser': {
-        const others = s.browsers.filter((b) => b.agentId !== e.view.agentId)
+        const others = s.browsers.filter((b) => b.lane !== e.view.lane)
         return { ...s, browsers: [...others, e.view] }
       }
+      case 'browser_sessions':
+        return { ...s, browserSessionsRev: s.browserSessionsRev + 1 }
       case 'routine':
         return { ...s, routines: upsert(s.routines, e.routine) }
       case 'conversation_removed': {
@@ -729,7 +751,7 @@ function apply(e: CoreEvent): void {
   })
   // A full message carries all its text so far: what streamed before it is in there.
   if (e.type === 'message' && live.delete(e.message.id)) wake(liveListeners, e.message.id)
-  if (e.type === 'browser') showFrame(e.view.agentId, e.view.frame)
+  if (e.type === 'browser') showFrame(e.view.lane, e.view.frame)
 }
 
 // A screen from the address, only if it's still there (a conversation that was removed, an agent gone).
@@ -754,7 +776,7 @@ export async function start(): Promise<void> {
     const id = state.view?.kind === 'conversation' ? state.view.id : null
     if (id !== viewing) {
       window.tucano.viewing((viewing = id))
-      if (id && state.ready) void call('markRead', { conversationId: id })
+      if (id && state.ready) markRead(id)
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
@@ -778,11 +800,11 @@ export async function start(): Promise<void> {
   await connect(apply)
   const snap = await call('snapshot')
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
-  for (const b of snap.browsers) showFrame(b.agentId, b.frame)
+  for (const b of snap.browsers) showFrame(b.lane, b.frame)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : undefined
-    const view = s.view ?? there ?? (first ? { kind: 'conversation' as const, id: first.id } : { kind: 'new-agent' as const })
+    const view: View = s.view ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
@@ -823,7 +845,45 @@ export const agentById = (s: State, id: string): Agent | undefined => s.agents.f
 export const modelById = (s: State, id: string): Model | undefined => s.models.find((m) => m.id === id) ?? modelInfo(id)
 export const pendingApprovals = (s: State): Approval[] => s.approvals.filter((a) => a.state === 'pending')
 export const computerOf = (s: State, agentId: string): ComputerInfo | undefined => s.computers.find((c) => c.agentId === agentId)
-export const browserOf = (s: State, agentId: string): BrowserView | undefined => s.browsers.find((b) => b.agentId === agentId)
+// Whether the agents' browsers have a profile per person here, as the core has it (db.teamMode): several people,
+// or a profile that already says whose it is (after the first invite, before anyone joined). Alone, on a desktop
+// or on a server, an agent has the one browser it always had and nothing on screen speaks of profiles.
+export const browserProfiles = (s: Pick<State, 'people' | 'browsers'>): boolean => s.people.length > 1 || s.browsers.some((b) => !!b.person || laneSuffix(b.lane) === TEAM_LANE)
+// Whose DM with an agent a conversation is: mine, or someone else's. A channel is neither.
+const dmOf = (s: Pick<State, 'conversations' | 'people' | 'you'>, conversationId: string | undefined): 'mine' | 'theirs' | undefined => {
+  const conv = conversationId ? s.conversations.find((c) => c.id === conversationId) : undefined
+  if (conv?.kind !== 'dm') return undefined
+  const owner = s.people.find((p) => p.role === 'owner')?.id
+  return (conv.owner ?? owner) === (s.you || owner) ? 'mine' : 'theirs'
+}
+// An agent's browser as a conversation has it. Alone it has one. With several people it has a profile per
+// person and one for the team: the one working for that conversation; else, in my own DM, mine; in a channel
+// (or with no conversation: the agent's page), the team's. A DM uses its person's profile, so with none of
+// mine open yet it shows none: the team's page never stands in for it. Someone else's never gets here: the
+// core keeps it from everyone but them.
+export const browserOf = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): BrowserView | undefined => {
+  const all = s.browsers.filter((b) => b.agentId === agentId)
+  const working = conversationId ? all.find((b) => b.conversationId === conversationId) : undefined
+  if (working) return working
+  const teams = all.find((b) => !b.person)
+  const dm = dmOf(s, conversationId)
+  if (!dm) return teams
+  const mine = dm === 'mine' ? all.find((b) => !!b.person && b.person === s.you) : undefined
+  return mine ?? (browserProfiles(s) ? undefined : teams)
+}
+// Which profile of an agent's browser a conversation shows, for what the screen says of it: mine, the team's,
+// or nothing to say (alone). The open view's own; with none open yet, the one that conversation uses.
+export const browserProfile = (s: Pick<State, 'browsers' | 'conversations' | 'people' | 'you'>, agentId: string, conversationId?: string): 'mine' | 'team' | undefined => {
+  if (!browserProfiles(s)) return undefined
+  const view = browserOf(s, agentId, conversationId)
+  if (view) return browserWhose(s, view)
+  const dm = dmOf(s, conversationId)
+  return dm === 'mine' ? 'mine' : dm ? undefined : 'team'
+}
+// The conversation on screen, for the browser a panel or a card shows there.
+export const conversationOnScreen = (s: Pick<State, 'view'>): string | undefined => (s.view?.kind === 'conversation' ? s.view.id : undefined)
+// Whose profile an action on a browser is for, as the core asks it: mine, or the team's (alone, the only one).
+export const browserWhose = (s: Pick<State, 'you'>, view: Pick<BrowserView, 'person'> | undefined): 'mine' | 'team' => (view?.person && view.person === s.you ? 'mine' : 'team')
 // The browser shows big and live on an agent's latest message that used it, while there is something to
 // watch there: that reply still at work (or held on an approval), or a person in control of it. Otherwise,
 // and while it's open on the side, the small card: an idle browser doesn't take half the screen.
@@ -832,7 +892,7 @@ export const liveBrowserOn = (s: State, message: Message): boolean => {
   if (!agentId || !message.run?.browser || lastBrowserIn(s, message.conversationId, agentId) !== message.id) return false
   if (s.panel?.kind === 'browser' && s.panel.agentId === agentId) return false
   const status = message.run.status
-  return status === 'working' || status === 'waiting_approval' || !!browserOf(s, agentId)?.shown
+  return status === 'working' || status === 'waiting_approval' || !!browserOf(s, agentId, message.conversationId)?.shown
 }
 export const pendingMemories = (s: State): Memory[] => s.memories.filter((m) => m.state === 'pending')
 // A message of this window's person (one from before people has no id to compare, and was the owner's: theirs too).
@@ -856,16 +916,31 @@ export const amAdmin = (s: Pick<State, 'people' | 'you'>): boolean => {
 }
 export const amOwner = (s: Pick<State, 'people' | 'you'>): boolean => (youPerson(s)?.role ?? 'owner') === 'owner'
 // A channel's name, topic and agents: whoever made it (the owner, for one from before) and the admins.
-export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
-  c.kind === 'channel' && (amAdmin(s) || (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === s.you)
+// A closed one (only its people read it) is its keeper's alone; a conversation between two people has nothing to change.
+export const keepsChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy'>): boolean =>
+  c.kind === 'channel' && (c.createdBy ?? s.people.find((p) => p.role === 'owner')?.id) === (s.you || s.people.find((p) => p.role === 'owner')?.id)
+export const canEditChannel = (s: Pick<State, 'people' | 'you'>, c: Pick<Conversation, 'kind' | 'createdBy' | 'people' | 'pair'>): boolean =>
+  c.kind === 'channel' && !c.pair && (keepsChannel(s, c) || (!c.people && amAdmin(s)))
+// A conversation between two people: the other one.
+export const pairOther = (s: Pick<State, 'people' | 'you'> & { former?: State['former'] }, c: Pick<Conversation, 'people'>): string | undefined => c.people?.find((p) => p.id !== s.you)?.id
+// What a channel is called where people read it: its name as it was typed, or its #name.
+export const channelTitle = (c: Pick<Conversation, 'name' | 'label'>): string => c.label || c.name
 // A Tucano with a team: more than one person, or a server (where people come in). A desktop alone
 // shows nothing of people, as always.
 export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length > 1 || windowless()
+// With more than one person here, a group's agents act only when someone calls them with @, and answer in
+// the thread of that message (src/core/runs.ts, send). Alone, on a computer or a server, as always.
+export const mentionsOnly = (s: Pick<State, 'people'>): boolean => s.people.length > 1
 export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
-export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'>): boolean => {
+// A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).
+// A call on someone's own account (a connector each person connects) is theirs alone, even over an admin.
+export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean => {
+  if (a.account) return a.account === s.you
   if (amAdmin(s)) return true
-  const owner = personById(s, s.agents.find((x) => x.id === a.agentId)?.owner)
+  const agent = s.agents.find((x) => x.id === a.agentId)
+  if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
+  const owner = personById(s, agent?.owner)
   return !!owner && (owner.id === s.you || covers(owner, personById(s, s.you)))
 }
 // How many things wait on me (approvals I decide, questions, cards members sent).
@@ -874,6 +949,8 @@ export const docsWaitingCount = (s: Pick<State, 'inbox'>): number => (s.inbox.do
 export const inboxCount = (s: Pick<State, 'inbox'>): number => s.inbox.approvals.length + s.inbox.questions.length + (s.inbox.proposals?.length ?? 0) + (s.inbox.documents?.length ?? 0) + (s.inbox.docDates?.length ?? 0)
 
 export function conversationTitle(s: State, c: Conversation): string {
+  // Between two people, it is called by the other one's name.
+  if (c.pair) return personName(s, pairOther(s, c) ?? '')
   if (c.kind === 'channel') return c.name
   return agentById(s, c.name)?.name ?? L('Agente', 'Agent')
 }
@@ -1007,6 +1084,19 @@ export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void 
   void fire(L('Não consegui salvar a configuração.', "I couldn't save the setting."), 'updateSettings', { patch })
 }
 
+// Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
+// other: switching lands on Leve's Início, or on Completo's first channel.
+export const LEVE_KINDS: readonly View['kind'][] = ['home', 'pedidos', 'feito', 'arquivos', 'decide', 'conversas', 'time', 'pessoas', 'espera', 'pergunta', 'rotina']
+export const isLeve = (s: Pick<State, 'settings'>): boolean => s.settings.viewMode === 'leve'
+export function completoStart(s: Pick<State, 'conversations'>): View {
+  const first = s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived) ?? s.conversations[0]
+  return first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' }
+}
+export function setViewMode(mode: 'leve' | 'completo'): void {
+  updateSettings({ viewMode: mode })
+  navigate(mode === 'leve' ? { kind: 'home' } : completoStart(state))
+}
+
 export const refreshEngines = (): void => void fire(L('Não consegui conferir os modelos.', "I couldn't check the models."), 'refreshEngines')
 export const voiceStatus = (): Promise<VoiceStatus> => call('voiceStatus')
 export const voiceDownload = (model: VoiceModelId): Promise<void> => call('voiceDownload', { model })
@@ -1133,6 +1223,8 @@ export const updateTool = (connectorId: string, name: string, patch: Partial<Pic
   void fire(L('Não consegui salvar a ferramenta.', "I couldn't save the tool."), 'updateTool', { connectorId, name, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
+// On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.
+export const linkApps = (id: string, apps: string[]): Promise<{ app: string; url?: string; linked?: boolean }[]> => call('linkApps', { id, apps })
 // A computer lent to this server: exactly these agents use it (its person decides, even without being an admin).
 export const shareComputer = (connectorId: string, agentIds: string[]): void =>
   void fire(L('Não consegui mudar quem usa o computador.', "I couldn't change who uses the computer."), 'shareComputer', { connectorId, agentIds })
@@ -1149,10 +1241,38 @@ export const authorizeConnector = (id: string): void =>
     (e: unknown) => state.coreDown || toast(`${L('Não consegui abrir a autorização.', "I couldn't open the authorization.")} ${e instanceof Error ? e.message : ''}`.trim())
   )
 export const finishConnectorAuth = (url: string): Promise<boolean> => call('finishConnectorAuth', { url })
+// Whose a connector's account is: the team's, or each person's (an admin's choice; the core says why it can't be).
+export const setConnectorScope = (id: string, scope: ConnectorScope): Promise<void> => call('setConnectorScope', { id, scope })
+// My own account on a connector that is each person's. On a server its sign-in page comes back to be opened
+// here and pasted back, as the team's does. `approval`: the card the agent asked for it with.
+export const connectMyAccount = (id: string, approval?: string): Promise<void> =>
+  call('connectMyAccount', { id, ...(approval ? { approval } : {}) }).then((r) => {
+    if (r.url) openDialog({ kind: 'oauth', id, url: r.url })
+  })
+export const setMyConnectorToken = (id: string, token: string, approval?: string): Promise<void> => call('setMyConnectorToken', { id, token, ...(approval ? { approval } : {}) })
+export const disconnectMyAccount = (id: string): Promise<void> => call('disconnectMyAccount', { id })
+// A connector each person connects for themselves, and whether the reader's own account on it is connected.
+// A server that runs here (stdio) only starts when the account is used: at rest it is connected all the same.
+export const isPersonal = (c: Pick<Connector, 'scope'>): boolean => c.scope === 'person'
+// Whose each connector's account is only shows with several people here (or once one is each person's already):
+// alone, on a desktop or on a server, every connector is the team's and nothing on screen says so.
+export const sharesConnectors = (s: Pick<State, 'people' | 'connectors'>): boolean => s.people.length > 1 || s.connectors.some(isPersonal)
+export const myAccountOn = (c: Pick<Connector, 'mine' | 'kind'>): boolean => !!c.mine && (c.mine.status === 'connected' || (c.kind === 'stdio' && c.mine.status === 'disconnected'))
 export const harnessMcps = (): Promise<HarnessMcp[]> => call('harnessMcps')
 export const importHarnessMcp = (key: string): Promise<string> => call('importHarnessMcp', { key })
 
-export const renameChannel = (id: string, name: string): Promise<void> => call('renameChannel', { id, name })
+export const renameChannel = (id: string, name: string, label?: string): Promise<void> => call('renameChannel', { id, name, ...(label !== undefined ? { label } : {}) })
+// A group, as Leve makes one: its name as typed, what it is about, who reads it (none: everyone) and its agents.
+export const createGroup = (p: { label: string; topic?: string; people?: string[]; agentIds?: string[] }): Promise<string> => call('createChannel', { name: '', ...p })
+export const setChannelPeople = (id: string, people: string[] | null): Promise<void> => call('setChannelPeople', { id, people })
+export const leaveChannel = (id: string, to?: string): Promise<void> => call('leaveChannel', { id, ...(to ? { to } : {}) })
+export const passChannel = (id: string, to: string): Promise<void> => call('passChannel', { id, to })
+export const restoreChannel = (id: string): Promise<void> => call('restoreChannel', { id })
+// My conversation with a person, opened.
+export async function openPair(personId: string): Promise<void> {
+  const id = await call('openPair', { personId })
+  navigate({ kind: 'conversation', id })
+}
 export const archiveAgent = (id: string, archived: boolean): Promise<void> => call('archiveAgent', { id, archived })
 export const deleteAgent = (id: string): Promise<void> => call('deleteAgent', { id })
 export const setTopic = (id: string, topic: string): Promise<void> => call('setTopic', { id, topic })
@@ -1160,7 +1280,8 @@ export const setTopic = (id: string, topic: string): Promise<void> => call('setT
 export const setThreads = (conversationId: string, on: boolean): Promise<void> => call('setThreads', { conversationId, on })
 export const setChannelMembers = (id: string, agentIds: string[]): Promise<void> => call('setChannelMembers', { id, agentIds })
 export const deleteConversation = (id: string): Promise<void> => call('deleteConversation', { id })
-export const markRead = (id: string): void => { void call('markRead', { conversationId: id }) }
+// A conversation just left (or set aside) may still be on screen for a moment: nothing to mark then.
+export const markRead = (id: string): void => { void call('markRead', { conversationId: id }).catch(() => undefined) }
 
 // A message sent outside threads, in a conversation that answers in them: its thread opens when it
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
@@ -1281,7 +1402,12 @@ export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, t
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
   void fire(L('Não consegui mexer no computador do agente.', "I couldn't act on the agent's computer."), 'computerAction', { agentId, action })
 export const stopService = (agentId: string, name: string): void => void fire(L('Não consegui parar o serviço.', "I couldn't stop the service."), 'stopService', { agentId, name })
-export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear'): void => void fire(L('Não consegui mexer no navegador do agente.', "I couldn't act on the agent's browser."), 'browserAction', { agentId, action })
+// `whose`: my own profile of the agent's browser, or the team's (browserWhose says which a view is). Left out: the team's.
+export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear', whose: 'mine' | 'team' = 'team'): void =>
+  void fire(L('Não consegui mexer no navegador do agente.', "I couldn't act on the agent's browser."), 'browserAction', { agentId, action, whose })
+// Where the agents' browsers are signed in, as I may read it; and signing out: one site, one agent's profile, or all of mine.
+export const browserSessions = (): Promise<BrowserSessions> => call('browserSessions')
+export const browserSignOut = (p: { agentId?: string; site?: string; team?: boolean } = {}): Promise<void> => call('browserSignOut', p)
 // The Cofre (src/core/vault.ts): keys by name, never their values.
 export const vaultKeys = (): Promise<VaultKey[]> => call('vaultKeys')
 export const vaultUses = (): Promise<VaultUse[]> => call('vaultUses')
@@ -1309,7 +1435,7 @@ export const reachable = (url: string): string => {
   if (!m) return url
   return location.protocol === 'https:' ? `${location.origin}/preview/${m[1]}${m[2] || '/'}` : `http://${location.hostname}:${m[1]}${m[2]}`
 }
-export const browserInput = (agentId: string, input: BrowserInput): void => void call('browserInput', { agentId, input }).catch(() => {})
+export const browserInput = (agentId: string, input: BrowserInput, whose: 'mine' | 'team' = 'team'): void => void call('browserInput', { agentId, input, whose }).catch(() => {})
 // In a browser (Tucano as a server) the page opens it itself: the server has no screen.
 export const openExternal = (url: string): void =>
   (window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? void window.open(url, '_blank', 'noopener') : void fire(L('Não consegui abrir o link.', "I couldn't open the link."), 'openExternal', { url })

@@ -2,7 +2,7 @@
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, amOwner, canSaveArtifact, getState, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
+import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
 import { call } from '../rpc'
@@ -32,7 +32,8 @@ function showImages(a: Artifact): void {
   openLightbox(images.map((x) => ({ url: artifactUrl(x), title: x.title, artifact: { id: x.id, name: x.name } })), Math.max(0, images.findIndex((x) => x.id === a.id)))
 }
 
-export function ArtifactCard({ id }: { id: string }): ReactNode {
+// `plain` (Leve): what kind of file it is and where it was kept, without the file name and size.
+export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolean }): ReactNode {
   const a = useStore((s) => s.artifacts.find((x) => x.id === id))
   const open = useStore((s) => s.panel?.kind === 'artifact' && s.panel.id === id)
   const canSave = useStore(canSaveArtifact)
@@ -97,15 +98,15 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
     </>
   )
   return (
-    <div className={`artifact-card ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
+    <div className={`artifact-card ${plain ? 'artifact-card--plain' : ''} ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
       <button className="artifact-card__main" onClick={show}>
         <span className="artifact-card__icon">
-          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : 'edit'} size={16} />
+          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : plain ? 'doc' : 'edit'} size={16} />
         </span>
         <span className="artifact-card__text" ref={textRef}>
           <strong>{a.title}</strong>
           <span className="muted small">
-            {KIND_LABEL()[a.kind]} · {a.name} · {bytes(a.size)}
+            {plain ? KIND_LABEL()[a.kind] : `${KIND_LABEL()[a.kind]} · ${a.name} · ${bytes(a.size)}`}
           </span>
           {kept && (
             // On its own line: at the end of the line above it was the first thing a narrow chat cut off.
@@ -229,20 +230,72 @@ const LOG_ICON: Record<string, IconName> = {
 const logIcon = (label: string): IconName => LOG_ICON[label] ?? (/assumiu|devolveu|took over|handed/i.test(label) ? 'hand' : 'spark')
 const clock = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-// Live while the agent is answering with it, or while I drive it.
-function useLive(agentId: string): boolean {
-  const working = useStore((s) => workingAgents(s).has(agentId))
-  const view = useStore((s) => browserOf(s, agentId))
+// The agent's browser as a conversation has it: with several people an agent has a profile per person and one
+// for the team, and this is the one that conversation uses (the store's browserOf). `conversationId`: the
+// conversation a card belongs to; left out, the one on screen (the side panel).
+type Where = { agentId: string; conversationId?: string | undefined }
+const useBrowser = ({ agentId, conversationId }: Where): ReturnType<typeof browserOf> => useStore((s) => browserOf(s, agentId, conversationId ?? conversationOnScreen(s)))
+// Whose profile that is, for what I do on it: mine, or the team's.
+const useWhose = ({ agentId, conversationId }: Where): 'mine' | 'team' => useStore((s) => browserWhose(s, browserOf(s, agentId, conversationId ?? conversationOnScreen(s))))
+// …and for what the screen says of it. Alone there is one profile, and nothing to say.
+const useProfile = ({ agentId, conversationId }: Where): ReturnType<typeof browserProfile> => useStore((s) => browserProfile(s, agentId, conversationId ?? conversationOnScreen(s)))
+// Taking over: my own profile is mine alone; the team's is the admins' (the core refuses anyone else).
+const useMayTake = (where: Where): boolean => {
+  const profile = useProfile(where)
+  const admin = useStore(amAdmin)
+  return profile !== 'team' || admin
+}
+
+// Live while the agent is answering with it, or while someone drives it.
+function useLive(where: Where): boolean {
+  const working = useStore((s) => workingAgents(s).has(where.agentId))
+  const view = useBrowser(where)
   return working || !!view?.doing || !!view?.shown
 }
 
-function LiveBadge({ agentId }: { agentId: string }): ReactNode {
-  return useLive(agentId) ? (
+function LiveBadge(where: Where): ReactNode {
+  return useLive(where) ? (
     <span className="live-badge">
       <i />
       {L('ao vivo', 'live')}
     </span>
   ) : null
+}
+
+// Whose profile of the agent's browser this is, beside its title: mine, in the tone of what is each person's own,
+// or the team's. Alone, nothing. Leve says it in its own words: "Seu", or "Da empresa".
+function ProfileTag(where: Where): ReactNode {
+  const profile = useProfile(where)
+  const leve = useStore(isLeve)
+  if (!profile) return null
+  return profile === 'mine' ? (
+    <span
+      className="tag tag--agent browser-profile"
+      title={leve ? L('É só desta conversa. Onde você entra aqui não abre pra mais ninguém do time.', 'It is only this conversation’s. Where you sign in here opens for no one else on the team.') : L('Só você vê e usa este perfil, nas suas conversas diretas', 'Only you see and use this profile, in your direct conversations')}
+    >
+      {leve ? L('Seu', 'Yours') : L('seu perfil', 'your profile')}
+    </span>
+  ) : (
+    <span
+      className="tag browser-profile"
+      title={leve ? L('É o dos grupos. Entra só com logins da empresa, e quem está no grupo pode ver.', 'It is the one groups use. It signs in only with the company’s logins, and whoever is in the group can watch.') : L('O perfil dos canais: entra só com logins do time', 'The profile channels use: it signs in only with the team’s logins')}
+    >
+      {leve ? L('Da empresa', 'The company’s') : L('perfil do time', 'the team’s profile')}
+    </span>
+  )
+}
+
+// Who is in control of the team's profile while it is taken over, for whoever may not take it: an admin
+// (in Leve, whoever looks after the Tucano).
+const adminInControl = (leve: boolean): string => (leve ? L('Quem cuida do Tucano está no controle', 'Whoever looks after Tucano is in control') : L('Um admin está no controle', 'An admin is in control'))
+
+// Where the button would be, for whoever may not take the team's profile over.
+function AdminsTakeOver(where: Where): ReactNode {
+  const view = useBrowser(where)
+  const may = useMayTake(where)
+  const leve = useStore(isLeve)
+  if (may || !view?.url) return null
+  return <p className="browser-admins muted small">{leve ? L('Só quem cuida do Tucano assume o navegador da empresa.', 'Only who looks after Tucano takes over the company’s browser.') : L('Só um admin assume o navegador do time.', 'Only an admin takes over the team’s browser.')}</p>
 }
 
 // The address as a browser shows it: the site in bold, the rest muted.
@@ -268,11 +321,16 @@ function UrlBar({ url }: { url: string }): ReactNode {
 }
 
 // The screen: what Chrome streams, with the agent's cursor where it last clicked or typed.
-function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => void }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId) // apart from the view: it changes many times a second
+function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: () => void }): ReactNode {
+  const where = { agentId, conversationId }
+  const view = useBrowser(where)
+  const frame = useFrame(view?.lane ?? agentId) // apart from the view: it changes many times a second
   const agent = useStore((s) => agentById(s, agentId))
-  const live = useLive(agentId)
+  const live = useLive(where)
+  const whose = useWhose(where)
+  // While someone is in control: it is me, unless this is the team's profile and I am no admin (then an admin is).
+  const me = useMayTake(where)
+  const leve = useStore(isLeve)
   if (!view || !frame)
     return (
       <div className="screen screen--empty">
@@ -283,7 +341,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
   const c = view.cursor
   // Taken over on a server: the picture is the browser. Clicks land where I click,
   // keys and pastes go to the page, the wheel scrolls it.
-  if (view.shown && windowless() && !onOpen) return <DrivenScreen agentId={agentId} frame={frame} title={view.title} />
+  if (view.shown && me && windowless() && !onOpen) return <DrivenScreen agentId={agentId} whose={whose} frame={frame} title={view.title} />
   return (
     <div className={`screen ${onOpen ? 'screen--button' : ''}`} onClick={onOpen} role={onOpen ? 'button' : undefined}>
       <img className="screen__frame" src={frame} alt={view.title} draggable={false} />
@@ -307,7 +365,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
       {view.shown && (
         <span className="screen__status screen__status--you">
           <Icon name="hand" size={13} />
-          {L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.')}
+          {me ? L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.') : `${adminInControl(leve)}.`}
         </span>
       )}
     </div>
@@ -316,7 +374,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
 
 const PAGE_KEYS = new Set(['Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'])
 
-function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: string; title: string }): ReactNode {
+function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose: 'mine' | 'team'; frame: string; title: string }): ReactNode {
   return (
     <div
       className="screen screen--driven"
@@ -324,21 +382,21 @@ function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: strin
       onClick={(e) => {
         const r = (e.currentTarget.querySelector('img') ?? e.currentTarget).getBoundingClientRect()
         e.currentTarget.focus()
-        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, whose)
       }}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey) return // paste and the app's own shortcuts
-        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key })
-        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key })
+        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key }, whose)
+        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key }, whose)
         else return
         e.preventDefault()
       }}
       onPaste={(e) => {
         const text = e.clipboardData.getData('text')
-        if (text) browserInput(agentId, { kind: 'text', text })
+        if (text) browserInput(agentId, { kind: 'text', text }, whose)
         e.preventDefault()
       }}
-      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY })}
+      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY }, whose)}
     >
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">
@@ -349,8 +407,8 @@ function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: strin
   )
 }
 
-function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+function BrowserLog({ agentId, conversationId, max }: Where & { max?: number }): ReactNode {
+  const view = useBrowser({ agentId, conversationId })
   if (!view) return null
   const log = [...view.log].reverse().slice(0, max)
   return (
@@ -384,16 +442,20 @@ function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactN
   )
 }
 
-function TakeOver({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  if (!view?.url) return null
+function TakeOver(where: Where): ReactNode {
+  const { agentId } = where
+  const view = useBrowser(where)
+  const whose = useWhose(where)
+  const may = useMayTake(where)
+  const leve = useStore(isLeve)
+  if (!view?.url || !may) return null
   return (
     <button
       className={`btn btn--sm ${view.shown ? 'btn--primary' : 'btn--ghost'}`}
-      title={view.shown ? L('Devolve o navegador ao agente', 'Hands the browser back to the agent') : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
+      title={view.shown ? (leve ? L('Devolve o navegador ao colega', 'Hands the browser back to the colleague') : L('Devolve o navegador ao agente', 'Hands the browser back to the agent')) : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
       onClick={(e) => {
         e.stopPropagation()
-        browserAction(agentId, view.shown ? 'hide' : 'show')
+        browserAction(agentId, view.shown ? 'hide' : 'show', whose)
       }}
     >
       <Icon name="hand" size={13} />
@@ -404,13 +466,18 @@ function TakeOver({ agentId }: { agentId: string }): ReactNode {
 
 // In the chat, on the agent's latest message that used it: the browser live,
 // with what it did. Older messages get a small card.
-export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId)
-  const name = useStore((s) => agentById(s, agentId)?.name ?? L('agente', 'agent'))
+// `conversationId`: the conversation the card is in, whose profile it shows (left out: the one on screen).
+export function BrowserCard({ agentId, big, conversationId }: { agentId: string; big?: boolean; conversationId?: string }): ReactNode {
+  const where = { agentId, conversationId }
+  const view = useBrowser(where)
+  const frame = useFrame(view?.lane ?? agentId)
+  const leve = useStore(isLeve) // Leve says the same in its own words: a colleague, the company's, whoever looks after the Tucano
+  const name = useStore((s) => agentById(s, agentId)?.name ?? (leve ? L('colega', 'colleague') : L('agente', 'agent')))
   const open = useStore((s) => s.panel?.kind === 'browser' && s.panel.agentId === agentId)
+  const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
-  const status = view?.shown ? L('você está no controle', 'you’re in control') : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('em espera', 'idle')
+  const inControl = me ? L('Você está no controle', 'You’re in control') : adminInControl(leve)
+  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('em espera', 'idle')
 
   if (big)
     return (
@@ -421,9 +488,10 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
             <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
             <span className="muted"> · {status}</span>
           </span>
-          <LiveBadge agentId={agentId} />
+          <ProfileTag {...where} />
+          <LiveBadge {...where} />
           <span className="grow" />
-          <TakeOver agentId={agentId} />
+          <TakeOver {...where} />
           <button className="icon-btn" title={L('Abrir ao lado', 'Open on the side')} onClick={show}>
             <Icon name="expand" size={14} />
           </button>
@@ -431,10 +499,11 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
         <div className="browser-live__body">
           <div className="browser-live__screen">
             <UrlBar url={view?.url ?? ''} />
-            <BrowserScreen agentId={agentId} onOpen={show} />
+            <BrowserScreen {...where} onOpen={show} />
           </div>
-          <BrowserLog agentId={agentId} max={7} />
+          <BrowserLog {...where} max={7} />
         </div>
+        <AdminsTakeOver {...where} />
       </div>
     )
 
@@ -449,15 +518,19 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
       )}
       <span className="artifact-card__text">
         <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
-        <span className="muted small">{view?.shown ? L('Você está no controle', 'You’re in control') : view?.title || view?.url || L('Nenhuma página aberta', 'No page open')}</span>
+        <span className="muted small">{view?.shown ? inControl : view?.title || view?.url || L('Nenhuma página aberta', 'No page open')}</span>
       </span>
+      <ProfileTag {...where} />
       <span className="artifact-card__open">{L('Ver', 'See')}</span>
     </button>
   )
 }
 
 function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+  const where = { agentId }
+  const view = useBrowser(where)
+  const profile = useProfile(where)
+  const name = useStore((s) => agentById(s, agentId)?.name ?? L('o agente', 'the agent'))
   return (
     <div className="browser-view">
       <div className="browser-window">
@@ -475,6 +548,31 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
         <h4>{L('O que fez', 'What it did')}</h4>
         <BrowserLog agentId={agentId} />
       </section>
+      {profile && (
+        // With several people: whose profile this is, where the other one is used, and where to sign out.
+        <footer className="browser-view__foot muted small">
+          <AdminsTakeOver {...where} />
+          {profile === 'mine' ? (
+            <p>
+              {L(
+                `Cada pessoa tem o seu perfil neste navegador, usado só nas conversas dela. Num canal ${name} abre o perfil do time, que entra só com logins do time. As sessões abertas ficam em `,
+                `Each person has their own profile in this browser, used only in their own conversations. In a channel ${name} opens the team’s profile, which signs in only with the team’s logins. The open sessions are in `
+              )}
+              <button type="button" className="link" onClick={() => navigate({ kind: 'vault', tab: 'sessions' })}>
+                {L('Cofre › Sessões', 'Vault › Sessions')}
+              </button>
+              .
+            </p>
+          ) : (
+            <p>
+              {L(
+                `Este é o perfil do time, o dos canais: entra só com logins do time, e quem está na conversa pode ver. O que cada pessoa entra na conversa direta com ${name} fica no perfil dela.`,
+                `This is the team’s profile, the one channels use: it signs in only with the team’s logins, and whoever is in the conversation can watch. What each person signs in to in their direct conversation with ${name} stays in their own profile.`
+              )}
+            </p>
+          )}
+        </footer>
+      )}
     </div>
   )
 }
@@ -524,7 +622,7 @@ export function SidePanel(): ReactNode {
   const service = useStore((s) =>
     s.panel?.kind === 'service' ? computerOf(s, s.panel.agentId)?.services.find((x) => x.name === (s.panel as { name: string }).name) : undefined
   )
-  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId) : undefined))
+  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId, conversationOnScreen(s)) : undefined))
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)
@@ -540,6 +638,7 @@ export function SidePanel(): ReactNode {
         <Icon name={panel.kind === 'service' || panel.kind === 'browser' ? 'globe' : 'edit'} size={14} />
         <strong className="side-panel__title">{title}</strong>
         {service?.url && <code className="side-panel__url">{reachable(service.url)}</code>}
+        {panel.kind === 'browser' && <ProfileTag agentId={panel.agentId} />}
         {panel.kind === 'browser' && <LiveBadge agentId={panel.agentId} />}
         <span className="grow" />
         {artifact && <SaveToDocs artifact={artifact} />}

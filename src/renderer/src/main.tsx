@@ -8,6 +8,12 @@ import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/nunito/wght.css' // the first run's headings
 import './styles.css'
 import './docs.css'
+import './leve.css'
+import './leve-team.css'
+import './leve-team-home.css'
+import './leve-team-org.css'
+import './leve-team-people.css'
+import './leve-team-shared.css'
 
 void start()
 

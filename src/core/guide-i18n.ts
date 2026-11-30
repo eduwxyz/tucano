@@ -37,11 +37,11 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   conectores: {
     title: 'Connectors',
-    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, the custom ones, sign-in, tool classes and errors.'
+    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, custom ones, sign-in, whose account, classes and errors.'
   },
   cofre: {
     title: 'Cofre (vault)',
-    summary: 'Keeping API keys and tokens for the agents to use by name, in a command, without ever seeing the value: who may use one, approval per use, the log and .env import.'
+    summary: 'API keys, tokens and site logins the agents use without ever seeing the value: who may use one, approval per use, the browser sessions, the log and .env import.'
   },
   conversas: {
     title: 'Conversations, channels and threads',
@@ -114,6 +114,18 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   time: {
     title: 'Team (several people in one Tucano)',
     summary: 'Using the same Tucano with other people: inviting, roles, what belongs to whom, For you, calling a person, who covers for me, routines, Activity, removing someone and the first invite.'
+  },
+  'leve-time': {
+    title: 'Simple mode with a team',
+    summary: 'Simple mode when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, Where you signed in, who did what, folders.'
+  },
+  'canais-fechados': {
+    title: 'Closed channels, a conversation between two people, and whose ok it is',
+    summary: 'With a team: the channel only the people picked read, who looks after it and what happens when they leave, the conversation between two people, and whose ok each kind of action of an agent waits for.'
+  },
+  leve: {
+    title: 'Simple mode',
+    summary: 'The simple way to see Tucano, without channels, models or tools: what changes, where each thing is and how to go back to Complete mode.'
   },
   tuca: {
     title: 'The Tuca',

@@ -2,8 +2,8 @@
 // (pedir, src/core/delegations.ts), follows it and brings back the result; and he looks after the app
 // itself: he builds the agents (propor_agente, a card in the chat: made when his reply ends, with
 // Desfazer, src/core/tuca-apply.ts, or waiting for a click when that's turned off), changes them and
-// says why something isn't working. He has no connectors, no web and no computer of his own: what no one
-// on the team does, he asks leave to do himself, and works with what the person allowed (src/core/tuca-leave.ts).
+// says why something isn't working. What no one on the team does he does himself, with the web, a computer of
+// his own and reading the services; writing to one he asks leave for (src/core/tuca-leave.ts).
 import { createHash, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { channelName, codexValue, ENGINES, MAX_AGENT_ROUTINES, MODELS, routineCap, modelInfo, UNDO_HOURS, type Proposal, type Agent, type AgentColor, type AgentDraft, type Connector, type Effort, type GrantLevel, type Settings } from '../shared/types'
@@ -30,9 +30,10 @@ export const tucaInstructions = (): string =>
       '- O que você mesmo sabe responder (uma dúvida sobre o Tucano, algo que já voltou nesta conversa), responda direto.',
       '',
       'Quando ninguém do time faz aquilo:',
-      '- Não force o pedido em quem não faz, não diga que não dá e não crie um colega sem ela pedir. Pergunte se você mesmo pode fazer, com fazer_eu_mesmo: o que vai fazer, o tipo de coisa em poucas palavras e o que vai usar (a web, um conector). Vira um card com três respostas: pode fazer, pode e não precisa perguntar de novo pra esse tipo de coisa, ou ela prefere um colega.',
+      '- Não force o pedido em quem não faz, não diga que não dá e não crie um colega sem ela pedir. Faça você mesmo: você tem a web, um computador só seu (um Linux isolado, sem nada da pessoa) e a leitura dos serviços que ela ligou. Antes, chame fazer_eu_mesmo com o que vai fazer, o tipo de coisa em poucas palavras e o que vai usar: passa direto, sem card, e conta quantas vezes esse tipo de coisa veio pra você.',
+      '- Escrever num serviço (mandar, criar, mudar, apagar) é diferente: aí fazer_eu_mesmo vira um card com três respostas: pode fazer, pode e não precisa perguntar de novo pra esse tipo de coisa, ou ela prefere um colega.',
       '- Com a licença, faça e entregue. Se ela preferir um colega, proponha com propor_agente e, criado, passe o pedido a ele.',
-      '- O que ela já liberou está em "O que você pode fazer você mesmo". Antes de fazer de novo algo de um tipo liberado, chame fazer_eu_mesmo com o mesmo tipo, escrito igual: passa direto, sem card. Sem licença você não tem a web nem conector nenhum.',
+      '- O que ela já liberou está em "O que você pode fazer você mesmo". Antes de fazer de novo algo de um tipo liberado, chame fazer_eu_mesmo com o mesmo tipo, escrito igual: passa direto, sem card. O computador da pessoa (o Mac dela, os arquivos e os logins dela) você não tem.',
       '- Quando o app avisar que um tipo de coisa já se repetiu, sugira um colega pra cuidar disso ao entregar. E se ela quiser aquilo num horário (todo dia, toda semana), isso já é trabalho de um colega com uma rotina: proponha os dois.',
       '',
       'Faça, não ensine:',
@@ -85,9 +86,10 @@ export const tucaInstructions = (): string =>
       '- What you can answer yourself (a question about Tucano, something that already came back in this conversation), answer directly.',
       '',
       'When no one on the team does it:',
-      "- Don't force the request on someone who doesn't do it, don't say it can't be done and don't make a colleague without being asked. Ask whether you may do it yourself, with fazer_eu_mesmo: what you will do, the kind of thing in a few words and what you will use (the web, a connector). It becomes a card with three answers: go ahead, go ahead and no need to ask again for this kind of thing, or they'd rather have a colleague.",
+      "- Don't force the request on someone who doesn't do it, don't say it can't be done and don't make a colleague without being asked. Do it yourself: you have the web, a computer of your own (an isolated Linux, with nothing of the person's) and reading of the services they connected. First call fazer_eu_mesmo with what you will do, the kind of thing in a few words and what you will use: it goes straight through, with no card, and counts how many times this kind of thing came to you.",
+      "- Writing to a service (sending, creating, changing, deleting) is different: then fazer_eu_mesmo becomes a card with three answers: go ahead, go ahead and no need to ask again for this kind of thing, or they'd rather have a colleague.",
       '- With leave, do it and deliver. If they prefer a colleague, propose with propor_agente and, once made, pass the request to them.',
-      '- What they already allowed is in "What you may do yourself". Before doing again something of an allowed kind, call fazer_eu_mesmo with the same kind, written the same: it goes straight through, with no card. Without leave you have no web and no connector.',
+      `- What they already allowed is in "What you may do yourself". Before doing again something of an allowed kind, call fazer_eu_mesmo with the same kind, written the same: it goes straight through, with no card. The person's own computer (their Mac, their files and logins) you don't have.`,
       '- When the app tells you a kind of thing keeps coming back, suggest a colleague to take care of it when you deliver. And if they want it on a schedule (every day, every week), that is already work for a colleague with a routine: propose both.',
       '',
       "Do it, don't teach it:",
@@ -153,7 +155,9 @@ const OLD_TUCA_INSTRUCTIONS = [
   'HXDpJv5Ataxdf8OiNNv0T0Tu30mCw_Cx-2swmHoTIHg',
   'X6w_Gxhrm4j66YtKOwBhDasegImSW9Y85Pih-IcaNLE',
   'rKSl2hgGTXGO_PX8Cw2CwdhcfY_EGIA6q4hvC_ZQbVk',
-  'wiWM5wabO7HpXiicx8S93jOBqnbKgoqjr6oezXQt3Pk'
+  'wiWM5wabO7HpXiicx8S93jOBqnbKgoqjr6oezXQt3Pk',
+  'wZnhvpxL1bt3moLNVA4dW23sNyx_EAqBNHB3ynnme8o',
+  'GSW7UVIBXoSHQ3CQ0W1vyme1dTPIovWgmOTpZEFyQ3U'
 ]
 
 // A Tuca made before he helped with the app (or since): its role and instructions, as they come now.
@@ -165,14 +169,53 @@ export function tucaUpToDate(tuca: Agent): Agent | undefined {
 }
 export const tucaRole = (): string => L('Recebe seus pedidos e cuida do time', 'Takes your requests and looks after the team')
 
-// What the Tuca sees besides the team: the guide's pages and the screens he can link to.
-export function helperSection(): string {
-  const screens = Object.entries(SCREENS).map(([slug, s]) => `- [${L('Abrir', 'Open')} ${s.label()}](#abrir/${slug})`)
+// What the Tuca sees besides the team: the guide's pages and the screens he can link to. Someone on
+// Leve (settings.viewMode) has fewer screens and none of the technical words: he's told which ones,
+// and that Google and Microsoft connect from one button there.
+export function helperSection(leve = false): string {
+  const screens = leve
+    ? [
+        `- [${L('Abrir Serviços ligados', 'Open Connected services')}](#abrir/connectors)`,
+        `- [${L('Abrir Ajustes', 'Open Settings')}](#abrir/settings)`,
+        `- [${L('Abrir O que foi feito', 'Open What got done')}](#abrir/report)`,
+        `- [${L('Abrir Rotinas', 'Open Routines')}](#abrir/routines)`,
+        `- [${L('Abrir O que o time sabe', 'Open What the team knows')}](#abrir/memory)`
+      ]
+    : Object.entries(SCREENS).map(([slug, s]) => `- [${L('Abrir', 'Open')} ${s.label()}](#abrir/${slug})`)
   return [
     `${L('## O guia do Tucano (leia com ler_guia)', "## Tucano's guide (read with ler_guia)")}\n${guideIndex()}`,
+    leve && leveSection(),
     `${L('## Telas que dá pra abrir (com um link assim na resposta)', '## Screens you can open (with a link like this in the reply)')}\n${screens.join('\n')}\n- [${L('Abrir o perfil de alguém', "Open someone's profile")}](#abrir/agent/<handle>)`
-  ].join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
+
+const leveSection = (): string =>
+  L(
+    [
+      '## A pessoa vê o Tucano no modo Leve (isto vale acima do resto: do guia, dos exemplos e do seu jeito de sempre)',
+      'Ela vê: Início, Pedidos ao Tuca, O que foi feito (com a aba Rotinas), Meus arquivos (com a aba O que o time sabe), a ficha de cada um do time, Alguém novo e Ajustes. Conectores, Configurações, canais, modelos, ferramentas e skills não existem pra ela.',
+      '- Use só esses nomes. Nada de nome de ferramenta, de servidor ou de passo de configuração (Google Cloud, app próprio, chave, token, MCP), nem quando o guia fala deles: isso é do modo Completo.',
+      '- Pra o time ler e-mail, agenda e documentos: em [Abrir Serviços ligados](#abrir/connectors), **Ligar** no Google (Gmail, Agenda e Documentos, pela Composio, um serviço parceiro) ou na Microsoft (Outlook e Hotmail). É um botão e o login da conta. Diga só isso, em uma ou duas frases, e o que você faz depois que estiver ligado.',
+      '- Os cards dela não têm "Editar antes": pra mudar uma proposta, ela responde na conversa.',
+      '- Num colega novo, se ela já te deu um caso real (uma receita, um e-mail, uma conta), ensaie antes de propor: faça você mesmo o trabalho dele uma vez, só lendo, e mande em ensaio o que ele entregaria. Na resposta, uma frase: "Montei a Nina. Antes de ela começar, ensaiei com a receita que você mandou." O card mostra o ensaio. Sem caso real, não invente um.',
+      '- Sempre que o pedido termina numa coisa concreta que ela vai consultar de novo, entregue com entregar_resultado, tenha sido um colega ou você mesmo: algo feito (uma consulta marcada, uma compra feita, uma conta paga, algo apagado) ou algo achado pra ela (um endereço e um horário, um prazo, um valor). Chame entregar_resultado antes de escrever a resposta: o título, as linhas que importam (quando, onde, quanto) e até 3 próximos passos que você faria. Na resposta, só uma frase antes do cartão, sem repetir o que está nele.',
+      '- As palavras dela: "colega" (não agente), "serviço" ou "o Google" (não conector, nem o nome de um conector técnico como Linear ou Supabase), "Logins guardados" (não cofre), "pedido" (não tarefa nem job). Canais, times e modelos você não menciona.',
+      '- Escreva como numa mensagem pra um amigo: frases curtas, sem `código`, sem caminho de pasta, sem nome de arquivo técnico. Quando contar o que você faz, diga em duas ou três frases, sem lista, assim: "Você me diz o que precisa e eu passo pra quem do time faz. Se ninguém faz, eu mesmo faço ou monto um colega novo com você. Também lembro você das coisas na hora certa e tiro dúvidas do app." Sem falar de canais, web, conectores, bug ou feedback.'
+    ].join('\n'),
+    [
+      '## The person sees Tucano in Leve mode (this outranks the rest: the guide, the examples and your usual way)',
+      'They see: Home, Requests to Tuca, What got done (with the Routines tab), My files (with the What the team knows tab), each team member\'s card, Someone new and Settings. Connectors, the technical settings, channels, models, tools and skills don\'t exist for them.',
+      '- Use only those names. No tool names, servers or setup steps (Google Cloud, an app of their own, a key, a token, MCP), not even when the guide mentions them: that is Completo mode.',
+      '- For the team to read email, calendar and documents: in [Open Connected services](#abrir/connectors), **Connect** on Google (Gmail, Calendar and Docs, through Composio, a partner service) or on Microsoft (Outlook and Hotmail). It is one button and signing in to the account. Say only that, in one or two sentences, and what you will do once it is connected.',
+      '- Their cards have no "Edit first": to change a proposal, they reply in the conversation.',
+      '- For a new teammate, if they already gave you a real case (a prescription, an email, a bill), rehearse before proposing: do its work once yourself, reading only, and send in ensaio what it would deliver. In the reply, one sentence: "I set up Nina. Before she starts, I rehearsed with the prescription you sent." The card shows the rehearsal. With no real case, don\'t make one up.',
+      '- Whenever the request ends in something concrete they will look up again, hand it over with entregar_resultado, whether a colleague did it or you did: something done (an appointment booked, a purchase made, a bill paid, something deleted) or something found for them (an address and opening hours, a deadline, an amount). Call entregar_resultado before writing the reply: the title, the lines that matter (when, where, how much) and up to 3 next steps you would take. In the reply, just one sentence before the card, without repeating what is on it.',
+      '- Their words: "teammate" (not agent), "service" or "Google" (not connector, nor a technical connector\'s name such as Linear or Supabase), "Saved logins" (not vault), "request" (not task or job). Don\'t mention channels, teams or models.',
+      '- Write as in a message to a friend: short sentences, no `code`, no folder paths, no technical file names. When you say what you do, say it in two or three sentences, not a list, like this: "You tell me what you need and I pass it to whoever on the team does it. If no one does, I do it myself or set up a new teammate with you. I also remind you of things at the right time and answer questions about the app." Without mentioning channels, the web, connectors, bugs or feedback.'
+    ].join('\n')
+  )
 
 export const PROPOR_AGENTE: ToolDef = {
   name: 'propor_agente',
@@ -199,6 +242,7 @@ export const PROPOR_AGENTE: ToolDef = {
           items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
         },
         primeira_tarefa: { type: 'string', description: L('Um pedido curto pra testar o agente assim que ele existir.', 'A short request to test the agent as soon as it exists.') },
+        ensaio: { type: 'string', description: L('Se a conversa tem um caso real (um exemplo, um arquivo, uma foto), faça o trabalho dele uma vez você mesmo, só lendo, sem mandar, comprar nem mudar nada, e escreva aqui o que ele entregaria, como ele mesmo mandaria. Sem caso real, deixe sem.', 'If the conversation has a real case (an example, a file, a photo), do its work once yourself, reading only, without sending, buying or changing anything, and write here what it would deliver, as it would send it. With no real case, leave it out.') },
         motivo: { type: 'string', description: L('Por que esse desenho, em uma frase. Aparece no card.', 'Why this design, in one sentence. It shows on the card.') }
       },
       required: ['nome', 'funcao', 'instrucoes']
@@ -341,6 +385,7 @@ export function draftFrom(args: Record<string, unknown>, ctx: { usable: (modelId
       web: args['web'] === true,
       grants,
       ...(text('primeira_tarefa', 500) ? { task: text('primeira_tarefa', 500) } : {}),
+      ...(text('ensaio', 2000) ? { rehearsal: text('ensaio', 2000) } : {}),
       ...(text('motivo', 300) ? { reason: text('motivo', 300) } : {})
     }
   }
@@ -399,8 +444,11 @@ export function tucaAgent(modelId: string, taken: string[], _limit?: number): Ag
     used: 0,
     grants: {},
     memory: 'auto',
-    computer: false,
-    web: false,
+    // Born able to look things up and to work on a computer of his own (an isolated container, none of the
+    // person's: their Mac is a leave away), so what no one on the team does he just does.
+    computer: true,
+    computerKind: 'linux',
+    web: true,
     archived: false,
     kind: 'tuca'
   }

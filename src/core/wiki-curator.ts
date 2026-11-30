@@ -18,7 +18,7 @@ const DOC_PART = 30_000 // a long document is read in parts this size, one after
 
 export interface CuratorDeps {
   wiki: Wiki
-  db: { conversation(id: string): { id: string; kind: string; name: string; wikiCapture?: boolean; owner?: string } | undefined; messagesAfter(conversationId: string, at: number): Message[]; messagesSaidAfter(conversationId: string, at: number): Message[]; message(id: string): Message | undefined; saveMessage(m: Message): void; agents(): Agent[]; ownerId?(): string; people?(opts: { removed?: boolean }): Person[]; teamMode?(): boolean }
+  db: { conversation(id: string): { id: string; kind: string; name: string; wikiCapture?: boolean; owner?: string; people?: unknown[] } | undefined; messagesAfter(conversationId: string, at: number): Message[]; messagesSaidAfter(conversationId: string, at: number): Message[]; message(id: string): Message | undefined; saveMessage(m: Message): void; agents(): Agent[]; ownerId?(): string; people?(opts: { removed?: boolean }): Person[]; teamMode?(): boolean }
   settings: () => Settings
   llm: (system: string, prompt: string) => Promise<string> // a cheap model, chosen inside; throws when none is ready
   emitMessage: (m: Message) => void
@@ -174,6 +174,8 @@ export class WikiCurator {
     // A DM is its person's alone: once the Tucano is a team (its first invite on), no DM (the owner's
     // either) goes into the team's wiki on its own. One person alone keeps what it always did.
     if (conv.kind === 'dm' && ((db.teamMode?.() ?? (db.people?.({}).length ?? 1) > 1) || (conv.owner && db.ownerId && conv.owner !== db.ownerId()))) return
+    // A closed channel, or a conversation between two people, is its people's: it never goes into the team's wiki on its own either.
+    if (conv.people) return
     const since = wiki.mark(conversationId)
     // what was already kept on purpose ("Keep in the wiki") isn't read a second time
     const kept = wiki.readMessages(conversationId)
