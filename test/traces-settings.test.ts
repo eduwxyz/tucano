@@ -3,6 +3,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { flushTelemetry } from '../src/core/telemetry'
@@ -16,6 +17,7 @@ let owner: Client
 let member: Client
 let admin: Client
 let db: Db
+let dataDir = ''
 
 const agent: Agent = { id: 'screen', name: 'Screen', handle: 'screen', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, grants: {} } as unknown as Agent
 const base = (): string => sink.url.replace(/\/v1\/traces$/, '')
@@ -26,6 +28,7 @@ beforeAll(async () => {
   delete process.env['TUCANO_OTEL']
   const core = await bootCore()
   owner = core.connect()
+  dataDir = core.dataDir
   db = new Db(join(core.dataDir, 'tucano.db'))
   db.addPerson({ id: 'screen-member', name: 'Bia', role: 'member', about: '' })
   member = core.connect('screen-member')
@@ -253,8 +256,23 @@ describe('the conversation text', () => {
     const own = (): Received[] => sink.spans.filter((s) => ['router', 'chime', 'handoff', 'title'].includes(String(attrsOf(s)['tucano.operation'])))
     const before = own().length
 
-    await owner.call('sendMessage', { conversationId: 'screen-dois', text: 'alguém consegue revisar o orçamento de março?' })
-    await arrived(() => own().length > before, 9_000)
+    // The router runs only where one person is alone with the agents (with more, an agent is called with @):
+    // the other two step out for this message, keys and all left as they are.
+    const raw = new DatabaseSync(join(dataDir, 'tucano.db'))
+    const heritage = raw.prepare("SELECT value FROM meta WHERE key = 'heritageAt'").get() as { value: string } | undefined
+    const away = (at: number | null): void => {
+      raw.prepare("UPDATE people SET removed_at = ? WHERE id IN ('screen-member', 'screen-admin')").run(at)
+      if (at) raw.prepare("DELETE FROM meta WHERE key = 'heritageAt'").run()
+      else if (heritage) raw.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('heritageAt', ?)").run(heritage.value)
+    }
+    away(Date.now())
+    try {
+      await owner.call('sendMessage', { conversationId: 'screen-dois', text: 'alguém consegue revisar o orçamento de março?' })
+      await arrived(() => own().length > before, 9_000)
+    } finally {
+      away(null)
+      raw.close()
+    }
 
     for (const s of own()) expect(Object.keys(attrsOf(s)).filter((k) => k.endsWith('.messages'))).toEqual([])
   }, 15_000)

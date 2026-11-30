@@ -925,6 +925,9 @@ export const channelTitle = (c: Pick<Conversation, 'name' | 'label'>): string =>
 // A Tucano with a team: more than one person, or a server (where people come in). A desktop alone
 // shows nothing of people, as always.
 export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length > 1 || windowless()
+// With more than one person here, a group's agents act only when someone calls them with @, and answer in
+// the thread of that message (src/core/runs.ts, send). Alone, on a computer or a server, as always.
+export const mentionsOnly = (s: Pick<State, 'people'>): boolean => s.people.length > 1
 export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
 // A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).

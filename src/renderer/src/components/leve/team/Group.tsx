@@ -29,6 +29,7 @@ import {
   setTopic,
   timelineOf,
   toast,
+  mentionsOnly,
   useStore,
   watchRoutine
 } from '../../../store'
@@ -48,10 +49,12 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const conv = useStore((s) => s.conversations.find((c) => c.id === id))
   const state = useStore((s) => s)
   const timeline = useStore((s) => timelineOf(s, id))
-  const replies = useStore((s) => conversationIndex(s, id).replies)
+  // The index, not its Map: the store compares a Map as always equal, and a reply that came in wouldn't show under its message.
+  const { replies } = useStore((s) => conversationIndex(s, id))
   const thread = useStore((s) => (s.panel?.kind === 'thread' ? s.panel.id : undefined))
   const [side, setSide] = useState(true)
   const [sheet, setSheet] = useState<SheetKind>(null)
+  const calledOnly = useStore(mentionsOnly) // with more than one person, a colleague acts only when @'d
   const count = useStore((s) => (s.messages[id] ?? []).length)
   useEffect(() => markRead(id), [id, count])
   // The replies on the side belong to the conversation that opened them.
@@ -127,7 +130,7 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
           </div>
           {!conv.archived && (
             <div className="lv-chat__compose lvt-compose">
-              <Composer conversationId={id} members={members} placeholder={conv.pair ? L(`Escreva pra ${firstName(title)}`, `Write to ${firstName(title)}`) : L('Escreva pro grupo', 'Write to the group')} plain />
+              <Composer conversationId={id} members={members} placeholder={conv.pair ? L(`Escreva pra ${firstName(title)}`, `Write to ${firstName(title)}`) : calledOnly ? L('Escreva pro grupo · pra um colega fazer algo, marque com @', 'Write to the group · to have a colleague do something, @ them') : L('Escreva pro grupo', 'Write to the group')} plain />
               <span className="lvt-compose__hint">{hint}</span>
             </div>
           )}
@@ -336,6 +339,7 @@ function PairSide({ conv, other, members, onGroup }: { conv: Conversation; other
 function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string; members: Agent[] }): ReactNode {
   const root = useStore((s) => messageById(s, rootId, conv.id))
   const replies = useStore((s) => repliesOf(s, conv.id, rootId))
+  const calledOnly = useStore(mentionsOnly)
   const latest = replies.at(-1)?.at
   useEffect(() => {
     if (!root) void loadThread(rootId)
@@ -379,7 +383,9 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
         <span className="lvt-compose__hint">
           {conv.pair
             ? L('Só vocês leem. Um colega chamado aqui lê só esta mensagem e as respostas dela.', 'Only the two of you read it. A colleague called in here reads only this message and its replies.')
-            : L('Todo o grupo pode ler. Um colega chamado aqui lê só esta mensagem e as respostas dela.', 'The whole group can read it. A colleague called in here reads only this message and its replies.')}
+            : calledOnly && !conv.threads
+              ? L('Todo o grupo pode ler. Um colega chamado aqui lê esta mensagem, as respostas dela e o que o grupo disse antes.', 'The whole group can read it. A colleague called in here reads this message, its replies and what the group said before.')
+              : L('Todo o grupo pode ler. Um colega chamado aqui lê só esta mensagem e as respostas dela.', 'The whole group can read it. A colleague called in here reads only this message and its replies.')}
         </span>
       </div>
     </aside>
@@ -392,6 +398,7 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
   const [name, setName] = useState(channelTitle(conv))
   const [topic, setTopicText] = useState(conv.topic ?? '')
   const [way, setWay] = useState<'chat' | 'each'>(conv.threads ? 'each' : 'chat')
+  const calledOnly = useStore(mentionsOnly)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const save = (): void => {
@@ -418,6 +425,12 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
         <span>{L('Do que é o grupo', 'What the group is about')}</span>
         <input value={topic} maxLength={200} onChange={(e) => setTopicText(e.target.value)} />
       </label>
+      {calledOnly ? (
+        <div className="lvt-group">
+          <span className="lvt-group__label">{L('Onde as respostas aparecem', 'Where the replies show')}</span>
+          <span className="lvt-sheet__hint">{L('Com mais de uma pessoa no Tucano, um colega só faz algo quando alguém marca ele com @, e responde dentro daquela mensagem.', 'With more than one person in the Tucano, a colleague does something only when someone @s them, and answers inside that message.')}</span>
+        </div>
+      ) : (
       <div className="lvt-group" role="radiogroup" aria-labelledby="lvt-where">
         <span id="lvt-where" className="lvt-group__label">
           {L('Onde as respostas aparecem', 'Where the replies show')}
@@ -426,6 +439,7 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
         <Choice on={way === 'each'} pick={() => setWay('each')} title={L('Cada mensagem guarda as respostas dela', 'Each message keeps its own replies')} text={L('A lista mostra só o que foi pedido. O que os colegas fazem fica dentro de cada mensagem.', 'The list shows only what was asked. What the colleagues do stays inside each message.')} />
         <span className="lvt-sheet__hint">{L('Nos dois jeitos, qualquer pessoa pode responder a uma mensagem em separado.', 'Either way, anyone can reply to one message apart.')}</span>
       </div>
+      )}
       {conv.people && (
         <div className="lvt-sheet__row">
           <span>{L('Pra sair, escolha antes quem fica cuidando do grupo.', 'To leave, first pick who looks after the group.')}</span>
