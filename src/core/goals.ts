@@ -358,6 +358,8 @@ export function beginEpicWork(db: Db, task: Task): string {
   if (blocker) throw new UserError(L(`Essa tarefa espera por "${blocker.title}", que ainda não foi aceita.`, `This task waits for "${blocker.title}", which has not been accepted yet.`))
   if (task.state === 'done') throw new UserError(L('Essa tarefa já foi aceita.', 'This task was already accepted.'))
   if (task.state === 'review') throw new UserError(L('Essa tarefa já foi entregue e está esperando o ok.', 'This task was already handed in and is waiting for the ok.'))
+  // Started already: a second start would open another conversation for the same work, with the first still going.
+  if (task.state === 'doing' && task.workMessageId) throw new UserError(L('Essa tarefa já começou.', 'This task has already started.'))
   const id = randomUUID()
   db.saveTask({ ...task, state: 'doing', doneAt: undefined, result: undefined, workMessageId: id, startedAt: Date.now() })
   return id

@@ -629,7 +629,8 @@ function TasksBoard({ epic }: { epic?: Epic }): ReactNode {
           </div>
           <div className="bd-grow" />
           <div className="bd-tools">
-            <BoardSeg mode="tasks" />
+            {/* An epic's page is part of Épicos: it is reached from there and goes back there. */}
+            <BoardSeg mode={epic ? 'epics' : 'tasks'} />
             <div className="bd-seg" role="group" aria-label={L('Agrupar', 'Group')}>
               <button aria-pressed={group === 'none'} onClick={() => setGroup('none')}>{L('Tudo', 'All')}</button>
               <button aria-pressed={group === 'agent'} onClick={() => setGroup('agent')}>{L('Por agente', 'By agent')}</button>

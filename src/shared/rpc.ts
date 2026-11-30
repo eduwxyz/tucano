@@ -7,7 +7,7 @@ import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTes
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
-import type { Epic, EpicInput, Goal, GoalInput, GoalsState, Reading } from './goals'
+import type { Epic, Goal, GoalsState, GoalState, Guard, Measure, Reading } from './goals'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Schedule, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
@@ -79,10 +79,10 @@ export interface Api {
   acceptTask(p: { id: string }): Task // a task an agent suggested goes on my list; throws when it's gone
   repeatTask(p: { id: string; schedule: Schedule | null }): Task // a routine works on it at those times until it's done (it needs an agent); null takes the routine away and puts it back in the list
   goals(): GoalsState // my goals, their epics, the epics' notes and the readings of each goal
-  saveGoal(input: GoalInput): Goal // new (no id) or changed
+  saveGoal(p: { id?: string; title: string; measure: Measure; guard?: Guard | null; state?: GoalState }): Goal // a GoalInput: new (no id) or changed
   removeGoal(p: { id: string }): void // its epics go with it; their tasks stay on the list
   focusGoal(p: { id: string }): void // puts it first: the one in focus
-  saveEpic(input: EpicInput): Epic
+  saveEpic(p: { id?: string; goalId: string; title: string; why?: string; doneWhen?: string; outOfScope?: string; agentId?: string | null; bet?: number | null; state?: 'open' | 'done'; position?: number }): Epic // an EpicInput
   removeEpic(p: { id: string }): void // its tasks stay on the list
   addReading(p: { goalId: string; value: number; note?: string; guardValue?: number }): Reading
   decideDelivery(p: { taskId: string; decision: 'accepted' | 'adjust'; note?: string }): void // the person accepts a delivery or sends it back
