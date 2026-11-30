@@ -1,6 +1,6 @@
 // O que foi feito: the team's work in two tabs. "O que foi feito" is the history (a line on how the
-// week went, five weeks of bars by who did it, then day by day). "Rotinas" is the routines' week by
-// who does them (RoutineTracks): a row per colleague, a strip per day, failures in red.
+// week went, five weeks of bars by who did it, then day by day). "Rotinas" is today by the hour on top
+// (RoutineToday) and the week by colleague below (RoutineTracks), failures in red.
 // With a team: the history is filtered by who asked and by area, and says under each line who asked for
 // it; the routines are listed by whose they are; and whoever looks after the Tucano gets a third tab,
 // "Quem fez o quê" (the team's log).

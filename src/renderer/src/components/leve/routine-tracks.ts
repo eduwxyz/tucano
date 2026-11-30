@@ -1,9 +1,11 @@
-// The pure side of the Rotinas tab (RoutineToday.tsx, RoutineTracks.tsx): families of routines, today
-// by the hour, what a day's cell says, how a failed reply is tied to the run it answers, and the words
-// for how often a family runs.
+// The pure side of the Rotinas tab (RoutineToday.tsx, RoutineTracks.tsx), kept apart so it can be tested
+// without React: families of routines ("Ronda 09:00" and "Ronda 09:30" are one), the runs there were
+// and how a failed reply is tied to the run it answers, today grouped by the hour, what a day's cell
+// says, and the words for when a family runs, read from its schedules and never from when runs happened.
 import { L } from '../../../../shared/lang'
-import type { Message, Routine } from '../../../../shared/types'
-import { clock } from './leve-data'
+import { timesOf, type Message, type Routine } from '../../../../shared/types'
+import { scheduleWords } from '../routines-view'
+import { clock, stoppedWords } from './leve-data'
 
 
 export interface Run {
@@ -21,9 +23,15 @@ export interface Family {
   runs: Run[]
 }
 // "Ronda WhatsApp 09:30" and "Ronda WhatsApp 10:00" are the same work: the name without its time.
+// A time of day goes: "09:30" and "9h30" anywhere, and a bare hour ("9h", "às 9h", "at 9h") only when it is
+// below 24 and either follows "às "/"at " or is the first or last word. "24h" is never one ("Backup 24h",
+// "Plantão 24h"), and neither are numbers without the h ("Relatório 2024", "Top 10 clientes").
+const bareHour = (m: string, n: string): string => (Number(n) < 24 ? '' : m)
 export const familyName = (name: string): string =>
   name
-    .replace(/(?<![\p{L}\d])(às\s+|at\s+)?\d{1,2}(:\d{2}|h\d{2}|h)(?![\p{L}\d])/giu, '')
+    .replace(/(?<![\p{L}\d])(às\s+|at\s+)?\d{1,2}(:\d{2}|h\d{2})(?![\p{L}\d])/giu, '')
+    .replace(/(?<![\p{L}\d])(?:às|at)\s+(\d{1,2})h(?![\p{L}\d])/giu, (m, n: string) => bareHour(m, n))
+    .replace(/^\s*(\d{1,2})h(?![\p{L}\d])|(?<![\p{L}\d])(\d{1,2})h\s*$/giu, (m, a?: string, b?: string) => bareHour(m, (a ?? b)!))
     .replace(/^[\s·\-–—:|]+|[\s·\-–—:|]+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim() || name
@@ -47,11 +55,19 @@ export const addDays = (from: number, n: number): number => {
 export const dayIndex = (monday: number, at: number): number => Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(monday).setHours(12, 0, 0, 0)) / 86_400_000)
 
 // The runs there were between `from` and `to`: each message a routine posted, at the time it was set
-// for (one that ran late, with the app closed, stays in its hour), and failed when the reply that
-// answered it did not finish. The reply says which run it answers (`run.routineAsk`).
+// for (one that ran late, with the app closed, stays in its hour). The reply that answers it says which
+// run it is (`run.routineAsk`), and the latest of those replies decides how the run went, so a run retried
+// after a failure counts as the retry.
+const STOPPED = ['failed', 'limit_reached', 'interrupted']
+const RUNNING = ['working', 'waiting_input', 'waiting_approval', 'paused']
 export function pastRuns(messages: Message[], routines: Routine[], from: number, to: number, dayOf: (at: number) => number): Run[] {
-  const failed = new Map<string, Message>()
-  for (const m of messages) if (m.run?.routineAsk && m.run.status === 'failed') failed.set(m.run.routineAsk, m)
+  const latest = new Map<string, Message>()
+  for (const m of messages) {
+    const ask = m.run?.routineAsk
+    if (!ask) continue
+    const seen = latest.get(ask)
+    if (!seen || m.at > seen.at) latest.set(ask, m)
+  }
   const out: Run[] = []
   for (const m of messages) {
     if (m.author.kind !== 'routine') continue
@@ -60,8 +76,13 @@ export function pastRuns(messages: Message[], routines: Routine[], from: number,
     const id = m.author.id
     const routine = routines.find((r) => r.id === id)
     if (!routine) continue
-    const reply = failed.get(m.id)
-    out.push({ routine, at, past: true, day: dayOf(at), ...(reply ? { failed: true, reply: { id: reply.id, conversationId: reply.conversationId, ...(reply.run?.error ? { why: reply.run.error } : {}) } } : {}) })
+    const reply = latest.get(m.id)
+    const status = reply?.run?.status
+    if (reply?.run && status && STOPPED.includes(status)) {
+      out.push({ routine, at, past: true, day: dayOf(at), failed: true, reply: { id: reply.id, conversationId: reply.conversationId, why: reply.run.error || stoppedWords(status) } })
+    } else {
+      out.push({ routine, at, past: !(reply?.run && status && RUNNING.includes(status)), day: dayOf(at) })
+    }
   }
   return out
 }
@@ -121,6 +142,7 @@ export function cellFace(runs: Run[]): CellFace {
   const t = tally(runs)
   if (!t.n) return { text: '', kind: 'none', fill: 0, failed: false }
   const one = t.n === 1 ? clock(runs[0]!.at) : ''
+  if (one && t.failed) return { text: one, kind: 'partial', fill: 0, failed: true } // the one run failed: its time, not "0/1"
   if (t.later === t.n) return { text: one || String(t.n), kind: 'later', fill: 0, failed: false }
   if (t.later === 0 && t.failed === 0) return { text: one ? '✓' : String(t.n), kind: 'done', fill: 1, failed: false }
   return { text: `${t.done}/${t.n}`, kind: 'partial', fill: t.done / t.n, failed: t.failed > 0 }
@@ -137,14 +159,18 @@ export function daysWords(days: number[], weekday: (i: number) => string): strin
   return names.length === 1 ? L(`toda ${names[0]}`, `every ${names[0]}`) : `${names.slice(0, -1).join(', ')} ${L('e', 'and')} ${names.at(-1)}`
 }
 
-// "20 vezes por dia, das 09:00 às 18:30, de segunda a sexta", or the one time it runs.
+// When a family runs, from its schedules: "seg a sex, 12:00" for one routine (the app's own words), else
+// "10 vezes por dia, das 09:00 às 18:00, de segunda a sexta" from every time of day and day of the week of the
+// routines that are on. One that runs once, on a date or on a day of the month, or a family all paused, is
+// said by the first routine's own words.
 export function cadence(f: Family, weekday: (i: number) => string): string {
-  const byDay = Array.from({ length: 7 }, (_, i) => f.runs.filter((r) => r.day === i).sort((a, b) => a.at - b.at))
-  const busiest = byDay.reduce((a, b) => (b.length > a.length ? b : a))
-  const first = clock(busiest[0]?.at ?? 0)
-  const last = clock(busiest.at(-1)?.at ?? 0)
-  const per = busiest.length
-  if (!per) return L('nada nesta semana', 'nothing this week')
-  const when = per > 1 ? L(`${per} vezes por dia, das ${first} às ${last}`, `${per} times a day, ${first} to ${last}`) : L(`às ${first}`, `at ${first}`)
-  return `${when}, ${daysWords(byDay.flatMap((d, i) => (d.length ? [i] : [])), weekday)}`
+  const live = f.routines.filter((r) => r.enabled)
+  const list = live.length ? live : f.routines
+  const first = list[0]!
+  if (first.trigger) return L('quando algo chega', 'when something arrives')
+  if (list.length === 1 || !live.length || list.some((r) => r.schedule.once || r.schedule.date !== undefined || r.schedule.monthDay !== undefined)) return scheduleWords(first.schedule)
+  const times = [...new Set(list.flatMap((r) => timesOf(r.schedule)))].sort()
+  const days = daysWords(list.flatMap((r) => r.schedule.days.map((d) => (d + 6) % 7)), weekday)
+  const when = times.length > 1 ? L(`${times.length} vezes por dia, das ${times[0]} às ${times.at(-1)}`, `${times.length} times a day, ${times[0]} to ${times.at(-1)}`) : L(`às ${times[0]}`, `at ${times[0]}`)
+  return days ? `${when}, ${days}` : when
 }

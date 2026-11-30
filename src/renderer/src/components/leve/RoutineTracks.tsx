@@ -1,14 +1,13 @@
-// Rotinas › A semana: "is everything running?". Under today by the hour (RoutineToday.tsx), the week is
-// a table: one row per colleague, one cell per day, and in the cell how many times they ran, full
-// where it is done, an outline where it is still to come, red where something failed. Routines that
-// are the same work at different times ("Ronda 09:00", "Ronda 09:30"…) count as one, a colleague
-// opens into their routines with the schedule in full, and one with a failure this week goes to the top.
+// Rotinas › A semana: "is everything running?". Under today by the hour (RoutineToday.tsx), the week is a
+// table: a row per colleague, a cell per day with how many times they ran (full when done, an outline while
+// to come, red when something failed). A colleague opens into their routines, the same work at different times
+// counted as one, each with its schedule in full and a row even when paused; a day opens into its times,
+// what each routine asks for and the actions. One with a failure this week goes to the top.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { nextRun, type Agent, type Routine } from '../../../../shared/types'
 import { navigate, runRoutine, saveRoutine, toast, useStore } from '../../store'
 import { AgentAvatar, agentHex, Icon } from '../ui'
-import { scheduleWords } from '../routines-view'
 import { useNow } from './hooks'
 import { clock, dayStart } from './leve-data'
 import { RoutineToday } from './RoutineToday'
@@ -37,12 +36,18 @@ function Face({ runs }: { runs: Run[] }): ReactNode {
   return (
     <span className={`lv-trk__count is-${f.kind} ${f.failed ? 'is-failed' : ''}`} style={{ '--done': f.fill } as CSSProperties}>
       {f.text}
-      {f.failed && <b aria-hidden>!</b>}
+      {f.failed && <b aria-hidden>{runs.length === 1 ? '✕' : '!'}</b>}
     </span>
   )
 }
 
 const weekday = (i: number): string => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'long' }).replace(/-feira$/, '')
+
+// "2 rotinas · 5 rodadas na semana"; without runs this week, only the routines.
+const colleagueWords = (n: number, m: number): string =>
+  m
+    ? L(`${n} ${n === 1 ? 'rotina' : 'rotinas'} · ${m} ${m === 1 ? 'rodada' : 'rodadas'} na semana`, `${n} ${n === 1 ? 'routine' : 'routines'} · ${m} ${m === 1 ? 'run' : 'runs'} this week`)
+    : L(`${n} ${n === 1 ? 'rotina' : 'rotinas'}`, `${n} ${n === 1 ? 'routine' : 'routines'}`)
 
 // "Clara, sexta-feira 27: 18 rodadas, 17 feitas, 1 falhou"
 function cellLabel(who: string, day: number, runs: Run[]): string {
@@ -128,14 +133,8 @@ function DayPanel({ row, pick, day, now, close }: { row: Row; pick: Pick; day: n
           <div key={f.key} className="lv-trk__times">
             <span className="lv-trk__times-name">
               <strong>{f.name}</strong>
-              {only ? (
-                <>
-                  <span className="lv-muted">{scheduleWords(only.schedule).replace(/^./, (c) => c.toUpperCase())}</span>
-                  <p className="lv-quote">“{only.prompt}”</p>
-                </>
-              ) : (
-                <span className="lv-muted">{cadence(f, weekday)}</span>
-              )}
+              <span className="lv-muted">{cadence(f, weekday).replace(/^./, (c) => c.toUpperCase())}</span>
+              {only && <p className="lv-quote">“{only.prompt}”</p>}
               <span className="lv-muted">
                 {t.done} {L('de', 'of')} {t.n} {t.n === 1 ? L('feita', 'done') : L('feitas', 'done')}
                 {t.failed > 0 && <span className="lv-trk__bad"> · {failedWords(t.failed)}</span>}
@@ -177,8 +176,8 @@ export function RoutineTracks(): ReactNode {
     for (const r of routines) {
       if (r.trigger || !r.enabled) continue
       let after = Math.max(todayStart, monday)
-      // 500, not 80: a routine every few minutes runs well over 80 times in a week.
-      for (let i = 0; i < 500; i++) {
+      // 2000 is only a guard against a schedule that never advances: a routine every few minutes, or a busy week, is never cut short.
+      for (let i = 0; i < 2000; i++) {
         const at = nextRun(r.schedule, after)
         if (!at || at >= end) break
         out.push({ routine: r, at, past: false, day: dayIndex(monday, at) })
@@ -188,8 +187,10 @@ export function RoutineTracks(): ReactNode {
     return out
   }, [routines, monday, end, todayStart])
 
+  // What ran this week is worked out when messages change, not every minute the clock ticks.
+  const past = useMemo(() => pastRuns(Object.values(messages).flat(), routines, monday, end, (at) => dayIndex(monday, at)), [messages, routines, monday, end])
+
   const rows = useMemo(() => {
-    const past = pastRuns(Object.values(messages).flat(), routines, monday, end, (at) => dayIndex(monday, at))
     const runs = [...past, ...coming.filter((r) => r.at > now)]
     const out: Row[] = []
     for (const agent of agents) {
@@ -211,7 +212,7 @@ export function RoutineTracks(): ReactNode {
       out.push({ agent, runs: mine, families: list, failed: mine.filter((r) => r.failed).length, idle: own.length > 0 && own.every((r) => r.enabled === false) })
     }
     return out.sort((a, b) => Number(b.failed > 0) - Number(a.failed > 0) || b.runs.length - a.runs.length)
-  }, [routines, agents, messages, monday, end, now, coming])
+  }, [routines, agents, past, now, coming])
 
   // Escape closes the day panel.
   useEffect(() => {
@@ -224,7 +225,10 @@ export function RoutineTracks(): ReactNode {
   }, [pick])
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
-  const range = `${new Date(monday).toLocaleDateString(locale(), { day: 'numeric' })} ${L('a', 'to')} ${new Date(addDays(monday, 6)).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}`
+  // The month of the first day shows only when the week crosses into another month.
+  const lastDay = addDays(monday, 6)
+  const sameMonth = new Date(monday).getMonth() === new Date(lastDay).getMonth()
+  const range = `${new Date(monday).toLocaleDateString(locale(), sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'long' })} ${L('a', 'to')} ${new Date(lastDay).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}`
   const triggered = routines.filter((r) => r.trigger && r.enabled)
   const onlyTriggered = routines.every((r) => r.trigger)
   const toggle = (id: string): void => setOpen(open.includes(id) ? open.filter((o) => o !== id) : [...open, id])
@@ -300,7 +304,7 @@ export function RoutineTracks(): ReactNode {
                       <span className="lv-trk__name">
                         <strong>{row.agent.name}</strong>
                         <span className="lv-muted">
-                          {row.idle ? L('todas pausadas', 'all paused') : `${row.families.length} ${row.families.length === 1 ? L('rotina', 'routine') : L('rotinas', 'routines')} · ${row.runs.length} ${L('na semana', 'this week')}`}
+                          {row.idle ? L('todas pausadas', 'all paused') : colleagueWords(row.families.length, row.runs.length)}
                           {row.failed > 0 && <span className="lv-trk__bad"> · {failedWords(row.failed)}</span>}
                         </span>
                       </span>

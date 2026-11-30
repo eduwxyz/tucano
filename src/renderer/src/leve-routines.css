@@ -1,12 +1,12 @@
 .lv-trk {
-  --who: 216px;
+  --who: 264px;
   padding: 6px 14px 12px 6px;
   overflow: hidden;
 }
 .lv-trk__row {
   display: grid;
   grid-template-columns: var(--who) repeat(7, minmax(0, 1fr));
-  align-items: center;
+  align-items: start;
 }
 .lv-trk__head {
   height: 44px;
@@ -37,8 +37,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  height: 56px;
-  padding: 0 10px;
+  min-height: 56px;
+  padding: 8px 10px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -53,8 +53,9 @@
 }
 .lv-trk__famname {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 .lv-trk__famname .lv-tag {
@@ -89,22 +90,18 @@
 .lv-trk__fam {
   flex: 1;
   min-width: 0;
-}
-.lv-trk__name,
-.lv-trk__fam {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
   gap: 1px;
 }
+/* Names and schedules are read whole: they wrap at their spaces, the row grows. */
 .lv-trk__name strong,
 .lv-trk__fam strong,
 .lv-trk__name .lv-muted,
 .lv-trk__fam .lv-muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .lv-trk__name strong {
   font-size: 14.5px;
@@ -112,9 +109,10 @@
 .lv-trk__name .lv-muted,
 .lv-trk__fam .lv-muted {
   font-size: 12px;
+  line-height: 1.3;
 }
 .lv-trk__fam {
-  height: 46px;
+  min-height: 46px;
   padding-left: 48px;
 }
 .lv-trk__fam strong {
@@ -130,11 +128,13 @@
   border-radius: 10px;
   background: transparent;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 3px;
   font: inherit;
   cursor: pointer;
+}
+.lv-trk__cell:focus-visible {
+  outline: 2px solid var(--lv-go);
 }
 .lv-trk__cell:disabled {
   cursor: default;
@@ -239,7 +239,7 @@
 }
 @media (max-width: 860px) {
   .lv-trk {
-    --who: 132px;
+    --who: 168px;
     padding-right: 8px;
   }
   .lv-trk__cell {
@@ -259,11 +259,15 @@
 }
 @media (max-width: 560px) {
   .lv-trk {
-    --who: 96px;
+    --who: 128px;
   }
   .lv-trk__who {
     gap: 6px;
-    padding: 0 6px;
+    padding: 8px 6px;
+  }
+  /* the colleague's avatar goes, so a short name keeps the width it has */
+  .lv-trk__who > :first-child {
+    display: none;
   }
   .lv-trk__fam {
     padding-left: 30px;
@@ -274,9 +278,6 @@
 }
 
 /* a day's cell: how many times, or the one time */
-.lv-trk__cell {
-  align-items: center;
-}
 .lv-trk__dot {
   width: 4px;
   height: 4px;
@@ -293,7 +294,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   font-size: 12.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -333,25 +334,8 @@
   min-width: 30px;
   font-size: 12px;
 }
-/* The names and the schedule are read whole: they wrap, the row grows. */
-.lv-trk__who,
-.lv-trk__fam {
-  height: auto;
-  min-height: 56px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-.lv-trk__fam {
-  min-height: 46px;
-}
-.lv-trk__name .lv-muted,
-.lv-trk__fam .lv-muted {
-  white-space: normal;
-  overflow: visible;
-  line-height: 1.3;
-}
-.lv-trk__row {
-  align-items: start;
+.lv-trk__bad {
+  color: var(--lv-bad);
 }
 .lv-trk__row > .lv-trk__cell {
   align-self: center;
@@ -426,9 +410,22 @@
 }
 .lv-hr__failtext .lv-muted {
   font-size: 12.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+}
+/* when more failed than fit above */
+.lv-hr__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0 12px;
+  font-size: 13.5px;
+  color: var(--lv-bad);
 }
 .lv-hr__rows {
   display: flex;
@@ -525,6 +522,10 @@
   text-align: left;
   cursor: pointer;
 }
+.lv-hr__fold:focus-visible {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 1px;
+}
 .lv-hr__fold:hover {
   background: var(--lv-fill);
 }
@@ -533,6 +534,7 @@
 }
 .lv-hr__fold svg {
   color: var(--lv-ink-4);
+  transition: transform 0.15s ease;
 }
 .lv-hr__fold.is-open svg {
   transform: rotate(90deg);
@@ -567,6 +569,12 @@
   margin: 2px 0 0 52px;
   font-size: 13.5px;
   color: var(--lv-ink-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-hr__chip,
+  .lv-hr__fold svg {
+    transition: none;
+  }
 }
 @media (max-width: 560px) {
   .lv-hr {
