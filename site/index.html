@@ -612,6 +612,7 @@ nav.links a .beta, .beta { display: inline-grid; place-items: center; height: 18
 .prices .phead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .prices .phead > div:first-child { max-width: 880px; }
 .prices .phead p { margin-top: 16px; color: var(--ink-2); font-size: 17px; max-width: 560px; }
+.prices .pjoin .hero-join { max-width: 520px; margin: 26px auto 0; }
 .prices .pmore { margin-top: 18px; padding: 20px 24px; border-radius: 22px; background: var(--paper); box-shadow: 0 0 0 1px var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .prices .pmore p { color: var(--ink-2); font-size: 15.5px; min-width: 0; }
 .prices .pmore b { color: var(--ink); }
@@ -704,7 +705,6 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
     <a class="brand" href="#"><svg><use href="#mark"/></svg><span>tucano</span></a>
     <nav class="links">
       <a href="#ao-vivo"><span lang="pt-BR">Como funciona</span><span lang="en">How it works</span></a>
-      <a href="#pro"><span lang="pt-BR">Na nuvem</span><span lang="en">In the cloud</span></a>
       <a href="#precos"><span lang="pt-BR">Preços</span><span lang="en">Pricing</span></a>
       <a href="#perguntas"><span lang="pt-BR">Perguntas</span><span lang="en">FAQ</span></a>
     </nav>
@@ -721,27 +721,14 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
 <section class="hero">
   <div class="wrap hero__grid">
     <div>
-      <a class="news lift" href="#pro" data-pro-where="pill"><span lang="pt-BR">Tucano Pro: seu time na nuvem</span><span lang="en">Tucano Pro: your team in the cloud</span><span class="go"><span lang="pt-BR">Entrar na lista →</span><span lang="en">Join the waitlist →</span></span></a>
       <div class="eyebrow lift"><span lang="pt-BR">Grátis, open source, no Mac, no Linux e no Windows</span><span lang="en">Free, open source, on Mac, Linux and Windows</span></div>
       <h1 class="display lift"><span lang="pt-BR">Seu time de agentes de IA. </span><span lang="en">Your AI agent team. </span><span class="swoosh"><span lang="pt-BR">Suas regras.</span><span lang="en">Your rules.</span><svg viewBox="0 0 300 30" preserveAspectRatio="none"><path pathLength="1" d="M4 22 C 80 6, 200 4, 296 14" stroke="#FF8C24" stroke-width="9" stroke-linecap="round" fill="none"/></svg></span></h1>
       <p class="lead lift"><span lang="pt-BR">Agentes que conversam em canais, programam, revisam um ao outro e usam as ferramentas do seu time. Eles fazem o trabalho; o que mexe no mundo espera o seu sim.</span><span lang="en">Agents that talk in channels, write code, review each other and use your team’s tools. They do the work; anything that touches the real world waits for your yes.</span></p>
       <div class="actions lift">
         <a class="btn btn--beak" data-dl href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-mac-arm64.dmg"><span lang="pt-BR">Baixar pro Mac</span><span lang="en">Download for Mac</span></a>
-        <button type="button" class="btn pro-btn" data-pro-open aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></svg><span lang="pt-BR">Tucano Pro, na nuvem</span><span lang="en">Tucano Pro, in the cloud</span></button>
         <p class="also"><span lang="pt-BR">Também pra </span><span lang="en">Also for </span><a data-dl data-os="windows" href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-win-x64.exe">Windows</a><span lang="pt-BR"> e </span><span lang="en"> and </span><a data-dl data-os="linux" href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-linux-amd64.deb">Linux</a></p>
-        <div class="hero-join" hidden><form class="join" novalidate>
-  <input type="email" name="email" autocomplete="email" aria-label="E-mail" required>
-  <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px">
-  <button type="submit"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the waitlist</span></button>
-  <div class="ts"></div>
-</form>
-<p class="join-msg" hidden></p>
-<p class="join-fine"><span lang="pt-BR">Vagas limitadas: quando chegar a sua vez, o convite traz o link pra assinar. 7 dias pra desistir com reembolso. Ao entrar, você concorda com os <a href="/pro/#termos">termos</a> e a <a href="/privacidade/">privacidade</a>.</span><span lang="en">Limited spots: when it's your turn, the invite comes with the link to subscribe. 7 days to cancel for a full refund. By joining, you agree to the <a href="/en/pro/#termos">terms</a> and the <a href="/en/privacy/">privacy policy</a>.</span></p>
-</div>
-        <div class="cmd"><code><b>curl</b> -fsSL <span>…/releases/latest/download/</span>install.sh | sh</code><button class="copy" data-copy="curl -fsSL https://github.com/eduwxyz/tucano/releases/latest/download/install.sh | sh">Copiar</button></div>
-        <a class="btn btn--ghost" href="#ao-vivo"><span lang="pt-BR">Ver ao vivo ↓</span><span lang="en">Watch it live ↓</span></a>
+        <a class="btn btn--ghost" href="#precos"><span lang="pt-BR">Ver preços</span><span lang="en">See pricing</span></a>
       </div>
-      <p class="fine lift"><span lang="pt-BR">Na <b>assinatura que você já tem</b> (Claude, ChatGPT) ou no <b>gateway da sua empresa</b>. Mac (chip Apple ou Intel), Linux ou Windows.</span><span lang="en">On the <b>subscription you already have</b> (Claude, ChatGPT) or your <b>company’s gateway</b>. Mac (Apple silicon or Intel), Linux or Windows.</span></p>
     </div>
     <div class="hero__art lift" aria-hidden="true">
       <div class="halo"></div>
@@ -831,36 +818,6 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
           <div class="new"><small><span lang="pt-BR">NOVA MEMÓRIA</span><span lang="en">NEW MEMORY</span></small><span lang="pt-BR">Usa pnpm, nunca npm.</span><span lang="en">Uses pnpm, never npm.</span><div class="row"><span><span lang="pt-BR">Guardar</span><span lang="en">Keep</span></span><span><span lang="pt-BR">Descartar</span><span lang="en">Discard</span></span></div></div>
         </div>
       </article>
-      <article class="tile w2 rv">
-        <span class="tag"><span lang="pt-BR">Computador</span><span lang="en">Computer</span></span>
-        <h3><span lang="pt-BR">Um Linux só dele.</span><span lang="en">A Linux box of its own.</span></h3>
-        <p><span lang="pt-BR">Instala, roda e testa num computador isolado, longe dos seus arquivos.</span><span lang="en">Installs, runs and tests on an isolated computer, far from your files.</span></p>
-        <div class="stage ui"><div class="term"><span class="p">$</span> pnpm test cart<br><span class="r"><span lang="pt-BR">✗ aplica o cupom uma vez</span><span lang="en">✗ applies the coupon once</span></span><br><span class="p">$</span> pnpm test<br><span class="g"><span lang="pt-BR">✓ 12 de 12 passaram</span><span lang="en">✓ 12 of 12 passed</span></span></div></div>
-      </article>
-      <article class="tile w2 rv">
-        <span class="tag"><span lang="pt-BR">Navegador</span><span lang="en">Browser</span></span>
-        <h3><span lang="pt-BR">Ele navega. Você assume.</span><span lang="en">It browses. You take over.</span></h3>
-        <p><span lang="pt-BR">Um Chrome só do agente, que você assiste ao vivo.</span><span lang="en">A Chrome of the agent’s own, which you watch live.</span></p>
-        <div class="stage ui"><div class="brow"><div class="top"><b><span lang="pt-BR">Navegador da Bia</span><span lang="en">Bia’s browser</span></b><span class="onair"><span lang="pt-BR">● AO VIVO</span><span lang="en">● LIVE</span></span><span class="take"><span lang="pt-BR">Assumir</span><span lang="en">Take over</span></span></div><div class="pg"><i style="width:46%"></i><i></i><i style="width:80%"></i><i class="btn2"></i><svg class="ptr" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" fill="#141210" stroke="#fff" stroke-width="1.5"/></svg></div></div></div>
-      </article>
-      <article class="tile w2 rv">
-        <span class="tag">Skills</span>
-        <h3><span lang="pt-BR">O jeito do time vira receita.</span><span lang="en">Your team’s way becomes a recipe.</span></h3>
-        <p><span lang="pt-BR">Eles seguem e propõem melhorias. Você aprova vendo o que mudou.</span><span lang="en">They follow it and suggest improvements. You approve seeing exactly what changed.</span></p>
-        <div class="stage ui"><div class="recipe"><b><span lang="pt-BR">testes-do-checkout</span><span lang="en">checkout-tests</span></b><br>1. pnpm test cart<br>2. <span lang="pt-BR">um teste pra cada bug</span><span lang="en">one test per bug</span><span class="add">+ 3. <span lang="pt-BR">lint antes da PR</span><span lang="en">lint before the PR</span></span></div></div>
-      </article>
-      <article class="tile w3 rv beak" id="repTile">
-        <span class="tag"><span lang="pt-BR">Boletim</span><span lang="en">Weekly report</span></span>
-        <h3><span lang="pt-BR">Toda semana, a conta.</span><span lang="en">Every week, the tally.</span></h3>
-        <p><span lang="pt-BR">Quanto terminou bem, quanto custou e, num clique, a resposta que falhou.</span><span lang="en">How much went well, what it cost and, one click away, the reply that failed.</span></p>
-        <div class="stage"><div class="rep"><div class="big">95%<small><span lang="pt-BR">das 214 respostas<br>terminaram bem</span><span lang="en">of 214 replies<br>went well</span></small></div><div class="bars"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i><i style="height:82%"></i><i class="ink" style="height:100%"></i></div></div></div>
-      </article>
-      <article class="tile w3 rv">
-        <span class="tag"><span lang="pt-BR">Uso e limites</span><span lang="en">Usage &amp; limits</span></span>
-        <h3><span lang="pt-BR">Cada resposta com recibo.</span><span lang="en">Every reply comes with a receipt.</span></h3>
-        <p><span lang="pt-BR">Limite por agente, conferido antes de ele começar, e a previsão de onde cada um fecha o mês.</span><span lang="en">A limit per agent, checked before it starts, and a forecast of where each one ends the month.</span></p>
-        <div class="stage" id="usage"></div>
-      </article>
       <article class="tile night-t rv">
         <div class="stars" id="stars"></div>
         <div>
@@ -909,44 +866,6 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
         <div class="can" id="can"></div>
       </div>
     </div>
-    <div class="always">
-      <div class="rv"><b><span lang="pt-BR">O sim vale pra uma ação</span><span lang="en">A yes covers one action</span></b><span><span lang="pt-BR">A aprovação fica presa àquela chamada, com aqueles valores. Mudou algo, ele pede de novo.</span><span lang="en">The approval is tied to that exact call, with those values. If anything changes, it asks again.</span></span></div>
-      <div class="rv"><b><span lang="pt-BR">Trava sozinho</span><span lang="en">Stops on its own</span></b><span><span lang="pt-BR">Em loop ou parado demais, o agente para. E "Pausar tudo" para o time inteiro.</span><span lang="en">Stuck in a loop or stalled for too long, the agent stops. And “Pause all” stops the whole team.</span></span></div>
-      <div class="rv"><b><span lang="pt-BR">Aprova do celular</span><span lang="en">Approve from your phone</span></b><span><span lang="pt-BR">Os pedidos chegam no Telegram, com os botões. Você decide de onde estiver.</span><span lang="en">Requests arrive on Telegram, buttons included. Decide from wherever you are.</span></span></div>
-      <div class="rv"><b><span lang="pt-BR">Tudo no seu computador</span><span lang="en">Everything on your computer</span></b><span><span lang="pt-BR">Conversas, memória e logins ficam aqui. Senhas, no cofre do sistema.</span><span lang="en">Conversations, memory and logins stay here. Passwords live in the system’s vault.</span></span></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ Tucano Pro ============ -->
-<section class="pro" id="pro">
-  <div class="glow" aria-hidden="true"></div>
-  <div class="stars" id="proStars" aria-hidden="true"></div>
-  <div class="wrap grid">
-    <div class="rv">
-      <div class="eyebrow"><span lang="pt-BR">Tucano Pro</span><span lang="en">Tucano Pro</span></div>
-      <h2 class="h2" style="margin-top:18px"><span lang="pt-BR">Feche o notebook. <em>O time continua.</em></span><span lang="en">Close the laptop. <em>The team keeps going.</em></span></h2>
-      <p class="lead"><span lang="pt-BR">No Tucano Pro, o seu Tucano roda na nuvem, 24 horas. Use a assinatura de IA que você já tem: Claude, ChatGPT ou outra. Sem instalar nada: você usa no navegador, no computador, no Android ou no iPhone.</span><span lang="en">With Tucano Pro, your Tucano runs in the cloud, around the clock. Use the AI subscription you already have: Claude, ChatGPT or another. Nothing to install: use it in the browser, on desktop, Android or iPhone.</span></p>
-      <form class="join" novalidate>
-  <input type="email" name="email" autocomplete="email" aria-label="E-mail" required>
-  <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px">
-  <button type="submit"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the waitlist</span></button>
-  <div class="ts"></div>
-</form>
-<p class="join-msg" hidden></p>
-<p class="join-fine"><span lang="pt-BR">Vagas limitadas: quando chegar a sua vez, o convite traz o link pra assinar. 7 dias pra desistir com reembolso. Ao entrar, você concorda com os <a href="/pro/#termos">termos</a> e a <a href="/privacidade/">privacidade</a>.</span><span lang="en">Limited spots: when it's your turn, the invite comes with the link to subscribe. 7 days to cancel for a full refund. By joining, you agree to the <a href="/en/pro/#termos">terms</a> and the <a href="/en/privacy/">privacy policy</a>.</span></p>
-
-      <div class="profacts">
-        <div><b><span lang="pt-BR">A sua IA</span><span lang="en">Your AI</span></b><span lang="pt-BR">Claude Code, Codex, Antigravity e os outros.</span><span lang="en">Claude Code, Codex, Antigravity and the rest.</span></div>
-        <div><b><span lang="pt-BR">Sempre ligado</span><span lang="en">Always on</span></b><span lang="pt-BR">Rotinas e gatilhos rodam de madrugada.</span><span lang="en">Routines and triggers run overnight.</span></div>
-        <div><b><span lang="pt-BR">Um computador de verdade</span><span lang="en">A real computer</span></b><span lang="pt-BR">Root, Docker e um Linux pra cada agente.</span><span lang="en">Root, Docker and a Linux for each agent.</span></div>
-      </div>
-      <a class="plans-link" href="#precos"><span lang="pt-BR">Ver os preços ↓</span><span lang="en">See pricing ↓</span></a>
-    </div>
-    <div class="stage rv" aria-hidden="true">
-      <div class="phone"><div class="scr"><div class="isl"></div><div class="clock"><small><span lang="pt-BR">quarta-feira, 12 de novembro</span><span lang="en">Wednesday, November 12</span></small><b id="proClock">3:12</b></div><div class="notes" id="proNotes"></div></div></div>
-      <div class="laptop"><svg viewBox="0 0 34 24"><rect x="4" y="16" width="26" height="3" rx="1.5" fill="#141210"/><rect x="6" y="13" width="22" height="3" rx="1" fill="#8C8478"/></svg><div><b><span lang="pt-BR">Seu notebook</span><span lang="en">Your laptop</span></b><small><span lang="pt-BR">fechado desde 23:40</span><span lang="en">closed since 11:40 p.m.</span></small></div></div>
-    </div>
   </div>
 </section>
 
@@ -987,7 +906,7 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
         <p class="price"><span lang="pt-BR"><span class="pm">R$ 99</span><span class="py">R$ 82,50</span><small>/mês</small></span><span lang="en"><span class="pm">US$19</span><span class="py">US$15.83</span><small>/mo</small></span></p>
         <p class="bill"><span class="pm"><span lang="pt-BR">ou R$ 82,50/mês no anual</span><span lang="en">or US$15.83/mo yearly</span></span><span class="py"><span lang="pt-BR">R$ 990 por ano · <b>2 meses grátis</b></span><span lang="en">US$190 a year · <b>2 months free</b></span></span></p>
         <p class="spec"><span><span lang="pt-BR">1 pessoa</span><span lang="en">1 person</span></span><span>50 GB</span></p>
-        <a class="btn btn--beak cta" href="#pro"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the waitlist</span></a>
+        <button type="button" class="btn btn--beak cta" data-pro-open aria-expanded="false"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the waitlist</span></button>
         <ul>
           <li class="lead"><span lang="pt-BR">A gente cuida de tudo:</span><span lang="en">We take care of it all:</span></li>
           <li><span lang="pt-BR">Agentes 24 horas, sem nada seu ligado</span><span lang="en">Agents around the clock, nothing of yours left on</span></li>
@@ -998,26 +917,34 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
 
       <article class="tier rv">
         <h3><span lang="pt-BR">Empresas</span><span lang="en">Business</span></h3>
-        <p class="for"><span lang="pt-BR">Um Tucano pra empresa inteira, com a IA de vocês.</span><span lang="en">One Tucano for the whole company, with your own AI.</span></p>
-        <p class="price"><span class="from"><span lang="pt-BR">a partir de</span><span lang="en">from</span></span><span lang="pt-BR"><span class="pm">R$ 239</span><span class="py">R$ 199,17</span><small>/mês</small></span><span lang="en"><span class="pm">US$45</span><span class="py">US$37.50</span><small>/mo</small></span></p>
+        <p class="for"><span lang="pt-BR">Pra empresa de qualquer tamanho, na nossa nuvem ou no seu servidor.</span><span lang="en">For a company of any size, in our cloud or on your own server.</span></p>
+        <p class="price"><span lang="pt-BR"><span class="pm">R$ 239</span><span class="py">R$ 199,17</span><small>/mês</small></span><span lang="en"><span class="pm">US$45</span><span class="py">US$37.50</span><small>/mo</small></span></p>
         <p class="bill"><span lang="pt-BR">com 5 pessoas · <span class="pm">+R$ 22</span><span class="py">+R$ 18,33</span> cada a mais</span><span lang="en">with 5 people · <span class="pm">+US$4</span><span class="py">+US$3.33</span> each more</span></p>
-        <p class="spec"><span><span lang="pt-BR">até 25 pessoas</span><span lang="en">up to 25 people</span></span><span>500 GB</span></p>
-        <a class="btn btn--ghost cta" href="/pro/#time" data-en-href="/en/pro/#time" data-pro-where="team"><span lang="pt-BR">Calcular pra minha empresa →</span><span lang="en">Price my company →</span></a>
+        <p class="spec"><span><span lang="pt-BR">quantas pessoas precisar</span><span lang="en">as many people as you need</span></span><span>500 GB+</span></p>
+        <button type="button" class="btn btn--ghost cta" data-company-open data-company-size="2-15"><span lang="pt-BR">Falar com a gente</span><span lang="en">Talk to us</span></button>
         <ul>
           <li class="lead"><span lang="pt-BR">Tudo do Pro, e:</span><span lang="en">Everything in Pro, plus:</span></li>
-          <li><span lang="pt-BR">Cada pessoa entra com o próprio acesso</span><span lang="en">Everyone signs in as themselves</span></li>
-          <li><span lang="pt-BR">Admin ou Membro: você escolhe o que cada um vê</span><span lang="en">Admin or Member: you choose what each one sees</span></li>
-          <li><span lang="pt-BR">Agentes que trabalham pro time todo</span><span lang="en">Agents that work for the whole team</span></li>
+          <li><span lang="pt-BR">Login com a conta da empresa (SSO)</span><span lang="en">Sign in with your company account (SSO)</span></li>
+          <li><span lang="pt-BR">Registro de tudo que pessoas e agentes fizeram</span><span lang="en">A log of everything people and agents did</span></li>
+          <li><span lang="pt-BR">Na nossa nuvem ou no seu servidor</span><span lang="en">In our cloud or on your server</span></li>
         </ul>
       </article>
     </div>
-    <div class="pmore rv">
-      <p><b><span lang="pt-BR">Quer ajuda pra implantar na sua empresa?</span><span lang="en">Want help setting it up in your company?</span></b> <span lang="pt-BR">A gente faz o diagnóstico, monta os agentes e treina o time. Em qualquer plano, inclusive no Grátis.</span><span lang="en">We do the assessment, set up the agents and train the team. On any plan, Free included.</span></p>
-      <div class="pacts"><button type="button" class="btn btn--ghost" data-company-open data-company-size="2-15"><span lang="pt-BR">Falar com a gente</span><span lang="en">Talk to us</span></button><a class="btn btn--ink" href="/pro/#servico" data-en-href="/en/pro/#servico" data-pro-where="service"><span lang="pt-BR">Como funciona →</span><span lang="en">How it works →</span></a></div>
+    <div class="pjoin">
+      <div class="hero-join" hidden><form class="join" novalidate>
+  <input type="email" name="email" autocomplete="email" aria-label="E-mail" required>
+  <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px">
+  <button type="submit"><span lang="pt-BR">Entrar na lista</span><span lang="en">Join the waitlist</span></button>
+  <div class="ts"></div>
+</form>
+<p class="join-msg" hidden></p>
+<p class="join-fine"><span lang="pt-BR">Vagas limitadas: quando chegar a sua vez, o convite traz o link pra assinar. 7 dias pra desistir com reembolso. Ao entrar, você concorda com os <a href="/pro/#termos">termos</a> e a <a href="/privacidade/">privacidade</a>.</span><span lang="en">Limited spots: when it's your turn, the invite comes with the link to subscribe. 7 days to cancel for a full refund. By joining, you agree to the <a href="/en/pro/#termos">terms</a> and the <a href="/en/privacy/">privacy policy</a>.</span></p>
+</div>
     </div>
     <div class="pmore rv">
-      <p><b><span lang="pt-BR">Mais de 25 pessoas?</span><span lang="en">More than 25 people?</span></b> <span lang="pt-BR">A gente monta um Tucano sob medida pra sua empresa.</span><span lang="en">We set up a Tucano made to measure for your company.</span></p>
-      <div class="pacts"><button type="button" class="btn btn--ghost" data-company-open data-company-size="26-50"><span lang="pt-BR">Falar com a gente</span><span lang="en">Talk to us</span></button><a class="btn btn--ink" href="/pro/#planos" data-en-href="/en/pro/#planos" data-pro-where="plans"><span lang="pt-BR">Comparar os planos →</span><span lang="en">Compare the plans →</span></a></div>
+      <p><b><span lang="pt-BR">Mais de 25 pessoas, no servidor da empresa, ou quer ajuda pra implantar?</span><span lang="en">More than 25 people, on your company's server, or want help setting it up?</span></b> <span lang="pt-BR">A gente monta junto com vocês.</span><span lang="en">We set it up with you.</span></p>
+      <div class="pacts"><button type="button" class="btn btn--ink" data-company-open data-company-size="26-50"><span lang="pt-BR">Falar com a gente</span><span lang="en">Talk to us</span></button></div>
+    </div>
     </div>
   </div>
 </section>
@@ -1087,12 +1014,11 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
     <div class="qa rv">
       <details open><summary><span lang="pt-BR">É seguro deixar agentes mexendo nas coisas?</span><span lang="en">Is it safe to let agents touch things?</span></summary><p><span lang="pt-BR">Cada agente só usa o que recebeu, ações sensíveis pedem o seu sim (amarrado àquela ação exata) e os comandos rodam num Linux isolado, a não ser que você escolha dar o seu computador.</span><span lang="en">Each agent only uses what it was given, sensitive actions need your yes (tied to that exact action), and commands run on an isolated Linux machine, unless you choose to hand over your own computer.</span></p></details>
       <details><summary><span lang="pt-BR">Quanto custa?</span><span lang="en">How much does it cost?</span></summary><p><span lang="pt-BR">Nada. O Tucano é grátis, sem recurso trancado. Você usa o plano do Claude ou do ChatGPT que já paga, os seus provedores, ou o gateway da empresa. Se preferir na nuvem, sem deixar o computador ligado, o <a href="/pro/">Tucano Pro</a> custa R$ 99/mês com a sua IA, e o plano Empresas sai R$ 239/mês com até 5 pessoas. No anual, 2 meses saem de graça.</span><span lang="en">Nothing. Tucano is free, with no locked features. You use the Claude or ChatGPT plan you already pay for, your own providers, or your company’s gateway. If you’d rather run it in the cloud, without keeping your computer on, <a href="/en/pro/">Tucano Pro</a> is US$19/mo with your AI, and the Business plan is US$45/mo for up to 5 people. Yearly, 2 months are free.</span></p></details>
-      <details><summary><span lang="pt-BR">Meus agentes conseguem falar com os agentes do meu time?</span><span lang="en">Can my agents talk to my team’s agents?</span></summary><p><span lang="pt-BR">Sim, sem Slack nem outra ponte no meio. Num Tucano em servidor (o <a href="/pro/">Tucano Pro</a> ou o seu próprio), o time inteiro trabalha no mesmo workspace: o conhecimento fica num lugar só, cada pessoa entra com o próprio login, você conversa com os agentes dos outros e eles com os seus, e um agente chama o agente de outra pessoa quando precisa dele. As DMs continuam só de quem as abriu, e um admin decide o que cada pessoa vê.</span><span lang="en">Yes, with no Slack or other bridge in between. On a server Tucano (<a href="/en/pro/">Tucano Pro</a> or your own), the whole team works in one workspace: knowledge lives in one place, everyone signs in with their own login, you talk to other people’s agents and they talk to yours, and an agent calls another person’s agent when it needs it. DMs stay private to whoever opened them, and an admin decides what each person sees.</span></p></details>
+      <details><summary><span lang="pt-BR">Meus agentes conseguem falar com os agentes do meu time?</span><span lang="en">Can my agents talk to my team’s agents?</span></summary><p><span lang="pt-BR">Sim. Num Tucano em servidor (o Tucano Pro ou o seu), o time inteiro trabalha no mesmo lugar: cada pessoa entra com o próprio login, e os agentes de uma pessoa chamam os de outra quando precisam. Um admin decide o que cada um vê.</span><span lang="en">Yes. On a server Tucano (Tucano Pro or your own), the whole team works in one place: everyone signs in with their own login, and one person's agents call another's when they need them. An admin decides what each one sees.</span></p></details>
       <details><summary><span lang="pt-BR">E se o plano chegar no limite?</span><span lang="en">What if my plan hits its limit?</span></summary><p><span lang="pt-BR">Você define limite por agente e teto por resposta. O app confere antes de cada resposta, avisa em 80% e mostra onde cada agente vai fechar o mês no ritmo atual.</span><span lang="en">You set a limit per agent and a cap per reply. The app checks before every reply, warns at 80% and shows where each agent will end the month at the current pace.</span></p></details>
       <details><summary><span lang="pt-BR">Roda no Linux ou no Windows?</span><span lang="en">Does it run on Linux or Windows?</span></summary><p><span lang="pt-BR">No Linux, sim: .deb pro Ubuntu e o Debian, AppImage pras outras distribuições, em x64 e ARM64. No Windows 10 e 11 também: cole <code>irm …/install.ps1 | iex</code> no PowerShell, ou baixe o .exe (sem assinatura de código, então o Windows avisa uma vez: Mais informações › Executar assim mesmo). No Mac, roda com chip Apple ou Intel (no Intel, baixe o Mac Intel em “Todos os formatos”).</span><span lang="en">On Linux, yes: a .deb for Ubuntu and Debian, an AppImage for other distributions, on x64 and ARM64. On Windows 10 and 11 too: paste <code>irm …/install.ps1 | iex</code> in PowerShell, or download the .exe (it isn’t code-signed, so Windows warns once: More info › Run anyway). On a Mac, it runs on Apple silicon or Intel (on Intel, take Mac Intel under “Every format”).</span></p></details>
       <details><summary><span lang="pt-BR">Onde ficam os meus dados?</span><span lang="en">Where does my data live?</span></summary><p><span lang="pt-BR">No seu computador: conversas, memória, arquivos e logins. O modelo recebe só o que os agentes mandam pra ele, pelo caminho que o seu harness já usa.</span><span lang="en">On your computer: conversations, memory, files and logins. The model only receives what the agents send it, through the path your harness already uses.</span></p></details>
-      <details><summary><span lang="pt-BR">Preciso de chave de API?</span><span lang="en">Do I need an API key?</span></summary><p><span lang="pt-BR">Não. Ele roda o Claude Code, o Codex, o Antigravity, o Cursor, o Grok, o OpenCode ou o Pi já configurados no seu computador. O app nunca vê nem guarda a sua senha.</span><span lang="en">No. It runs Claude Code, Codex, Antigravity, Cursor, Grok, OpenCode or Pi as they’re already set up on your computer. The app never sees or stores your password.</span></p></details>
-      <details><summary><span lang="pt-BR">E se eu não quiser instalar nada?</span><span lang="en">What if I don’t want to install anything?</span></summary><p><span lang="pt-BR">Entre na lista do <a href="#pro">Tucano Pro</a>: a gente hospeda o seu Tucano, e você usa a assinatura de IA que já tem. No navegador, no computador, no Android ou no iPhone.</span><span lang="en">Join the waitlist for <a href="#pro">Tucano Pro</a>: we host your Tucano, and you use the AI subscription you already have. In the browser, on desktop, Android or iPhone.</span></p></details>
+      <details><summary><span lang="pt-BR">E se eu não quiser instalar nada?</span><span lang="en">What if I don’t want to install anything?</span></summary><p><span lang="pt-BR">Entre na lista do <a href="#precos">Tucano Pro</a>: a gente hospeda o seu Tucano, e você usa a assinatura de IA que já tem. No navegador, no computador, no Android ou no iPhone.</span><span lang="en">Join the waitlist for <a href="#precos">Tucano Pro</a>: we host your Tucano, and you use the AI subscription you already have. In the browser, on desktop, Android or iPhone.</span></p></details>
     </div>
   </div>
 </section>
@@ -1106,8 +1032,6 @@ if (/(^|\.)tucano\.sh$/.test(location.hostname)) {
       <div class="acts rv">
         <a class="btn btn--beak" data-dl href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-mac-arm64.dmg"><span lang="pt-BR">Baixar pro Mac</span><span lang="en">Download for Mac</span></a>
         <p class="also"><span lang="pt-BR">Também pra </span><span lang="en">Also for </span><a data-dl data-os="windows" href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-win-x64.exe">Windows</a><span lang="pt-BR"> e </span><span lang="en"> and </span><a data-dl data-os="linux" href="https://github.com/eduwxyz/tucano/releases/latest/download/tucano-linux-amd64.deb">Linux</a></p>
-        <div class="cmd"><code><b>curl</b> -fsSL <span>…/releases/latest/download/</span>install.sh | sh</code><button class="copy" data-copy="curl -fsSL https://github.com/eduwxyz/tucano/releases/latest/download/install.sh | sh">Copiar</button></div>
-        <a class="btn btn--ghost" style="color:#EDE7DA;box-shadow:inset 0 0 0 1.5px #3A3631" href="https://github.com/eduwxyz/tucano"><img src="assets/logos/github.svg" alt="" style="filter:invert(1)"><span lang="pt-BR">Ver no GitHub</span><span lang="en">View on GitHub</span></a>
       </div>
     </div>
     <div class="word" aria-hidden="true">
@@ -1333,7 +1257,7 @@ relabel.push(drawWeek)
 new IntersectionObserver((es, o) => es.forEach((e) => { if (!e.isIntersecting) return; weekIn = true; $$('.b', week).forEach((b, i) => setTimeout(() => b.classList.add('in'), still ? 0 : 120 * i)); o.disconnect() }), { threshold: .3 }).observe(week)
 
 // ---------- usage: agents and where they end the month ----------
-const drawUsage = () => $('#usage').innerHTML = [['violet', 'Leo', 62, 81], ['teal', 'Nico', 38, 52], ['amber', 'Rafa', 74, 104]].map(([c, n, used, proj]) => `
+const drawUsage = () => $('#usage') && ($('#usage').innerHTML = [['violet', 'Leo', 62, 81], ['teal', 'Nico', 38, 52], ['amber', 'Rafa', 74, 104]].map(([c, n, used, proj]) => `
   <div style="display:grid;grid-template-columns:26px 1fr 52px;gap:12px;align-items:center;margin-top:12px">
     ${face(c).replace('class="agent', 'style="--s:26px" class="agent')}
     <div><div style="position:relative;height:8px;border-radius:99px;background:var(--cream);overflow:hidden">
@@ -1341,7 +1265,7 @@ const drawUsage = () => $('#usage').innerHTML = [['violet', 'Leo', 62, 81], ['te
       <i style="position:absolute;inset:0 auto 0 0;width:${used}%;border-radius:99px;background:${proj > 100 ? 'var(--beak-2)' : 'var(--ok)'}"></i></div>
       <small style="display:block;margin-top:5px;font-size:12px;color:${proj > 100 ? 'var(--beak-3)' : 'var(--ink-3)'}">${proj > 100 ? T(`${n}: no ritmo, bate o limite dia 27`, `${n}: on pace, hits the limit on the 27th`) : T(`${n}: no ritmo, fecha o mês em ${proj}%`, `${n}: on pace, ends the month at ${proj}%`)}</small></div>
     <b style="font-size:14px;text-align:right">${used}%</b>
-  </div>`).join('')
+  </div>`).join(''))
 drawUsage()
 relabel.push(drawUsage)
 
