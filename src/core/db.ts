@@ -724,6 +724,8 @@ export const MIGRATIONS = [
 // How far each agent goes on its own: a rule per kind of action, its level, the outside-content guard
 // (src/shared/actions.ts). Empty: Settings decide, which out of the box is how Tucano always worked.
 const COLUMNS: [string, string, string][] = [
+  // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
+  ['people', 'picture', 'TEXT'],
   ['agents', 'action_rules', "TEXT NOT NULL DEFAULT '{}'"],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
@@ -2499,7 +2501,7 @@ export class Db {
   private toPerson(r: Row): Person {
     const until = r['delegate_until'] == null ? undefined : Number(r['delegate_until'])
     const access = parseAccess(r['access'])
-    return { id: str(r['id']), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
+    return { id: str(r['id']), name: str(r['name']), role: str(r['role']) as Role, about: str(r['about']), ...(r['picture'] ? { picture: str(r['picture']) } : {}), ...(r['delegate_to'] && until ? { delegateTo: str(r['delegate_to']), delegateUntil: until } : {}), ...(access ? { access } : {}) }
   }
 
   // The one owner, from the migration on; read once (every legacy message row asks).
@@ -2766,6 +2768,11 @@ export class Db {
   }
 
   // ---------- delegation, removal ----------
+
+  // Null takes it off: the initials come back.
+  setPersonPicture(id: string, picture: string | null): void {
+    this.db.prepare('UPDATE people SET picture = ? WHERE id = ?').run(picture, id)
+  }
 
   setAbout(id: string, about: string): void {
     this.db.prepare('UPDATE people SET about = ? WHERE id = ?').run(about, id)

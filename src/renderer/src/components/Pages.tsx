@@ -1,4 +1,7 @@
 import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, PROVIDERS, providerSpec, type ClassifierConfig, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { squarePicture } from '../picture-file'
+import { useWorkspacePicture } from './PersonPicture'
+import { WorkspaceMark } from './Workspaces'
 import { L, locale, type Lang } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit } from '../../../shared/limits'
@@ -220,15 +223,7 @@ export function Sheet({
 // ---------- Agent profile / creation ----------
 
 // A square of 128 px: enough for any place it shows.
-async function pictureFrom(file: File): Promise<string> {
-  const image = await createImageBitmap(file)
-  const side = Math.min(image.width, image.height)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  canvas.getContext('2d')!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128)
-  image.close()
-  return canvas.toDataURL('image/webp', 0.85)
-}
+const pictureFrom = squarePicture
 
 const COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
 
@@ -3891,6 +3886,7 @@ export function SettingsPage(): ReactNode {
                   </Field>
                 )}
               </div>
+              {windowless() && <ServerPictureRow />}
               <div className="field">
                 <span className="field__label">Idioma · Language</span>
                 <LanguagePicker />
@@ -4422,6 +4418,30 @@ function NotifyTest(): ReactNode {
           {L('Mandar uma', 'Send one')}
         </button>
       )}
+    </div>
+  )
+}
+
+// On a server: the picture at the top of everyone's sidebar, in place of the workspace's initial.
+function ServerPictureRow(): ReactNode {
+  const name = useStore((s) => workspaceLabel(s.settings))
+  const pic = useWorkspacePicture()
+  return (
+    <div className="key-row server-picture">
+      <WorkspaceMark className="workspace__logo server-picture__mark" name={name} picture={pic.picture} />
+      <div className="grow">
+        <strong>{L('Imagem do workspace', 'Workspace picture')}</strong>
+        <p className="muted small">{L('Aparece no topo da barra lateral de todo mundo, no lugar da inicial.', "Shows at the top of everyone's sidebar, in place of the initial.")}</p>
+      </div>
+      <button className="btn btn--sm" onClick={pic.pick}>
+        {pic.picture ? L('Trocar', 'Change') : L('Escolher uma imagem', 'Pick a picture')}
+      </button>
+      {pic.picture && (
+        <button className="btn btn--sm btn--ghost" onClick={pic.clear}>
+          {L('Tirar', 'Remove')}
+        </button>
+      )}
+      {pic.field}
     </div>
   )
 }
