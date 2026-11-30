@@ -302,7 +302,7 @@ function Day({ agents, now }: { agents: Agent[]; now: number }): ReactNode {
         {later.length > 0 && <span className="lv-muted lv-num__later">{L(`mais ${later.length} até a noite`, `${later.length} more by tonight`)}</span>}
       </div>
       <div className="lv-line" role="img" aria-label={L('A linha do dia, das 7h às 20h, com o que cada um fez e o que vem mais tarde.', 'The day from 7am to 9pm, with what each did and what comes later.')}>
-        <span className="lv-line__now" style={{ left: `${x(now)}%` }}>
+        <span className="lv-line__now" style={{ '--lv-at': x(now) / 100 } as CSSProperties}>
           <span>{L('agora', 'now')}</span>
         </span>
         {lanes.map((a) => (
