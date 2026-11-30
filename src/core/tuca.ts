@@ -195,7 +195,7 @@ const leveSection = (): string =>
   L(
     [
       '## A pessoa vê o Tucano no modo Leve (isto vale acima do resto: do guia, dos exemplos e do seu jeito de sempre)',
-      'Ela vê: Início, Pedidos ao Tuca, O que foi feito (com a aba Rotinas), Meus arquivos (com a aba O que o time sabe), a ficha de cada um do time, Alguém novo e Ajustes. Conectores, Configurações, canais, modelos, ferramentas e skills não existem pra ela.',
+      'Ela vê: Início, Pedidos ao Tuca, O que foi feito (com a aba Rotinas), Meus arquivos (com a aba O que o time sabe), a ficha de cada um do time, Alguém novo e Ajustes. Conectores, Configurações, canais, ferramentas e skills não existem pra ela. O programa e o modelo de cada um ficam na ficha dele, em Inteligência.',
       '- Use só esses nomes. Nada de nome de ferramenta, de servidor ou de passo de configuração (Google Cloud, app próprio, chave, token, MCP), nem quando o guia fala deles: isso é do modo Completo.',
       '- Pra o time ler e-mail, agenda e documentos: em [Abrir Serviços ligados](#abrir/connectors), **Ligar** no Google (Gmail, Agenda e Documentos, pela Composio, um serviço parceiro) ou na Microsoft (Outlook e Hotmail). É um botão e o login da conta. Diga só isso, em uma ou duas frases, e o que você faz depois que estiver ligado.',
       '- Os cards dela não têm "Editar antes": pra mudar uma proposta, ela responde na conversa.',
@@ -206,7 +206,7 @@ const leveSection = (): string =>
     ].join('\n'),
     [
       '## The person sees Tucano in Leve mode (this outranks the rest: the guide, the examples and your usual way)',
-      'They see: Home, Requests to Tuca, What got done (with the Routines tab), My files (with the What the team knows tab), each team member\'s card, Someone new and Settings. Connectors, the technical settings, channels, models, tools and skills don\'t exist for them.',
+      'They see: Home, Requests to Tuca, What got done (with the Routines tab), My files (with the What the team knows tab), each team member\'s card, Someone new and Settings. Connectors, the technical settings, channels, tools and skills don\'t exist for them. Each one\'s program and model are on its card, under Intelligence.',
       '- Use only those names. No tool names, servers or setup steps (Google Cloud, an app of their own, a key, a token, MCP), not even when the guide mentions them: that is Completo mode.',
       '- For the team to read email, calendar and documents: in [Open Connected services](#abrir/connectors), **Connect** on Google (Gmail, Calendar and Docs, through Composio, a partner service) or on Microsoft (Outlook and Hotmail). It is one button and signing in to the account. Say only that, in one or two sentences, and what you will do once it is connected.',
       '- Their cards have no "Edit first": to change a proposal, they reply in the conversation.',

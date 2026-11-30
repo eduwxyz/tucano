@@ -14,6 +14,7 @@ import { ago, AgentAvatar, Icon, MeAvatar } from '../ui'
 import { StatusChip } from './DocStatus'
 import type { useDocUpload } from './upload'
 import { childFolders, folderColor, kindWords, mayEdit, pathText, useActors, useDocs, type Who } from './useDocs'
+import { PersonAvatar } from '../PersonPicture'
 
 // ---------- badge ----------
 
@@ -56,7 +57,7 @@ export function WhoAvatar({ who, size = 20 }: { who: Who; size?: number }): Reac
         <Icon name="folder" size={Math.round(size * 0.6)} />
       </span>
     )
-  return <MeAvatar initials={initials(who.name)} size={size} />
+  return <PersonAvatar id={who.person} initials={initials(who.name)} size={size} />
 }
 
 // Where a menu of a button opens: under it, its right edge on the button's.
