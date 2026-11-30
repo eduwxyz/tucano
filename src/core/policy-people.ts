@@ -234,6 +234,7 @@ export const NEEDS: Record<Method, Need> = {
   wikiGitDisconnect: 'admin',
   // one's own
   setMyName: 'anyone',
+  setMyPicture: 'anyone',
   setDelegation: 'anyone',
   inbox: 'anyone',
   answerQuestion: 'target',

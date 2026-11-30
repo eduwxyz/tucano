@@ -1511,6 +1511,8 @@ export const testTraces = (p: { endpoint: string; headers?: string }): Promise<T
 export const removeRoutine = (id: string): void => void fire(L('Não consegui remover a rotina.', "I couldn't remove the routine."), 'removeRoutine', { id })
 // People: who I am, who comes in (admins), who covers for me.
 export const setMyName = (name: string, about?: string): Promise<void> => call('setMyName', { name, ...(about !== undefined ? { about } : {}) })
+// My own picture, beside my name wherever I show; none takes it off (the initials come back).
+export const setMyPicture = (picture?: string): Promise<void> => call('setMyPicture', picture ? { picture } : {})
 export const doneNaming = (): void => set((s) => ({ ...s, needsName: false }))
 export const setDelegation = (to: string | null, until?: number): Promise<void> => call('setDelegation', { to, ...(until ? { until } : {}) })
 export const createInvite = (role: 'admin' | 'member', about: string, restore?: string, access?: PersonAccess): Promise<{ code: string; expiresAt: number }> => call('createInvite', { role, about, ...(restore ? { restore } : {}), ...(access ? { access } : {}) })
