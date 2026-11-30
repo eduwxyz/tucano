@@ -33,6 +33,9 @@ export type PromptOpts = {
   web?: boolean
   browser?: boolean // drives a browser of its own (spec §24)
   browserLogins?: string[] // the sites the Cofre has a login for it on (never the logins)
+  // With several people its browser has a profile per person and one for the team: which one this conversation
+  // uses. `person`: that of whoever it is for (their own DM); `team`: the team's. Unset alone: there is only one.
+  browserProfile?: 'person' | 'team'
   apps?: AgentApp[] // the person's own apps it may use
   routines?: Routine[] // its own, when it can schedule
   skills?: Skill[] // the active ones it follows, when it has skill tools
@@ -63,7 +66,7 @@ export interface GitHubAccess {
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
 export function systemPrompt(opts: PromptOpts): string {
-  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, browser, browserLogins, apps, routines, skills, connectors, builderGuide, people } = opts
+  const { agent, settings, conversation, peers, canRemember, hasComputer, computerOff, macFolder, web, browser, browserLogins, browserProfile, apps, routines, skills, connectors, builderGuide, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
   // A closed channel and a conversation between two people say who reads them: an agent that takes everyone
   // in the Tucano as present tells someone who is there that they "aren't in this conversation", or the reverse.
@@ -119,7 +122,7 @@ export function systemPrompt(opts: PromptOpts): string {
         .filter(Boolean)
         .join('\n'),
     opts.github && githubSection(me, opts.github, hasComputer ? (macFolder ? 'mac' : computerOff ? undefined : 'linux') : undefined),
-    browser && browserSection(me, browserLogins ?? []),
+    browser && browserSection(me, browserLogins ?? [], browserProfile),
     apps?.length && appsSection(me, apps),
     builderGuide,
     [
@@ -332,14 +335,26 @@ export function appsSection(me: string, apps: AgentApp[], os = osOf()): string {
 }
 
 // Its own browser: what it's for, logins (saved ones it types without seeing, the rest handed to me),
-// verification codes, downloads, and the clicks that wait for me.
-function browserSection(me: string, logins: string[]): string {
+// verification codes, downloads, and the clicks that wait for me. With several people, also whose profile
+// this conversation uses: an agent that isn't told asks someone to sign in where the others would find it open.
+function browserSection(me: string, logins: string[], profile?: 'person' | 'team'): string {
   return [
     L('## Seu navegador', '## Your browser'),
     L(
       `Você tem um navegador só seu (um Chrome), que guarda os logins entre conversas, separados dos de ${me}. Use quando precisar mexer numa página como uma pessoa (clicar, preencher, buscar, entrar numa área logada) ou quando a leitura pela web for bloqueada: navegador_abrir, navegador_clicar, navegador_digitar, navegador_tecla, navegador_rolar e navegador_voltar. Cada ação devolve os elementos da tela, numerados: diga o alvo pelo texto que aparece ("o botão Buscar") ou pelo número (#12). Pra tirar informação da página, use navegador_ler; quando a lista não basta (gráfico, calendário), navegador_ver.`,
       `You have a browser of your own (a Chrome), which keeps its logins between conversations, separate from ${me}'s. Use it when you need to work a page like a person (click, fill in, search, get into a logged-in area) or when reading through the web is blocked: navegador_abrir, navegador_clicar, navegador_digitar, navegador_tecla, navegador_rolar and navegador_voltar. Each action returns the elements on screen, numbered: name the target by the text that shows ("the Search button") or by its number (#12). To get information out of the page, use navegador_ler; when the list isn't enough (a chart, a calendar), navegador_ver.`
     ),
+    profile === 'person'
+      ? L(
+          `Nesta conversa o seu navegador é o perfil de ${me}: os sites onde ${me} entrou ficam abertos só aqui, na conversa direta de vocês, e os logins do Cofre que são de ${me} funcionam. Nos canais e nas outras conversas você usa o perfil do time, sem nada de ${me}.`,
+          `In this conversation your browser is ${me}'s profile: the sites ${me} signed in to stay open only here, in your direct conversation, and ${me}'s own logins in the Cofre work. In channels and other conversations you use the team's profile, with nothing of ${me}'s.`
+        )
+      : profile === 'team'
+        ? L(
+            `Aqui o seu navegador é o perfil do time: só os logins do time funcionam, e nada do que alguém entrou na conversa direta com você está aberto. Se o pedido depende de um site onde quem pediu entra com a própria conta, nunca peça pra entrar aqui: siga na sua conversa direta com essa pessoa, onde o navegador é o dela (com ${SEGUIR_NA_DM}, quando você tiver essa ferramenta; senão, diga pra pedir lá). Só um admin pode assumir o navegador do time.`,
+            `Here your browser is the team's profile: only the team's logins work, and nothing anyone signed in to in their direct conversation with you is open. If the request depends on a site where whoever asked signs in with their own account, never ask them to sign in here: carry on in your direct conversation with that person, where the browser is theirs (with ${SEGUIR_NA_DM}, when you have that tool; otherwise, tell them to ask there). Only an admin can take over the team's browser.`
+          )
+        : '',
     logins.length
       ? L(
           `No Cofre há login liberado pra você nestes sites: ${logins.join(', ')}. Numa página de login de um deles, use navegador_login com o número do campo de usuário e o do campo de senha: o app digita, e você não vê a senha (não peça nem tente ler). Depois clique no botão de entrar.`,

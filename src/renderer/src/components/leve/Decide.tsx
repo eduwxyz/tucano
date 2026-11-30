@@ -7,7 +7,7 @@
 // An ok on the person's own account (a service each person links) is theirs alone: it says so, and names no one else.
 import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
-import { browserAction, browserOf, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
+import { browserAction, browserOf, browserWhose, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
 import { requesterDecides } from '../../../../shared/actions'
 import { toolWords } from '../Conversation'
@@ -134,7 +134,9 @@ function whyWords(why: Why, paying: boolean, colleague: string, keeper: Person |
 export function Decide({ id }: { id: string }): ReactNode {
   const approval = useStore((s) => s.approvals.find((a) => a.id === id) ?? s.inbox.approvals.find((a) => a.id === id))
   const name = useStore((s) => s.agents.find((a) => a.id === approval?.agentId)?.name ?? L('O agente', 'The agent'))
-  const browser = useStore((s) => (approval ? browserOf(s, approval.agentId) : undefined))
+  const browser = useStore((s) => (approval ? browserOf(s, approval.agentId, approval.conversationId) : undefined))
+  // Whose profile of the browser the click waits in: mine when it was asked in my own conversation with the agent.
+  const whose = useStore((s) => browserWhose(s, browser ?? (approval?.account ? { person: approval.account } : undefined)))
   // With a team, and asked by someone else: who, what they wrote, and why it is mine to decide.
   const asker = useStore((s) => (teamMode(s) && approval ? personById(s, otherThan(approval.requestedBy, s.you)) : undefined))
   const ask = useStore((s) => {
@@ -260,7 +262,7 @@ export function Decide({ id }: { id: string }): ReactNode {
               <span>{money ? what : app}</span>
             </span>
             {inBrowser && (
-              <button className="lv-btn lv-btn--tall lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show')}>
+              <button className="lv-btn lv-btn--tall lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show', whose)}>
                 {L('Eu mesmo clico', 'I’ll click it myself')}
               </button>
             )}
@@ -316,7 +318,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           </button>
           {askThem}
           {inBrowser && (
-            <button className="lv-btn lv-btn--tall" onClick={() => browserAction(approval.agentId, 'show')}>
+            <button className="lv-btn lv-btn--tall" onClick={() => browserAction(approval.agentId, 'show', whose)}>
               {L('Eu mesmo faço', 'I’ll do it myself')}
             </button>
           )}

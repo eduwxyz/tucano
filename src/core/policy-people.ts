@@ -158,8 +158,12 @@ export const NEEDS: Record<Method, Need> = {
   removeVaultLogin: 'anyone',
   setVaultLoginAgent: 'anyone',
   answerKeyRequest: 'anyone', // anyone who sees the card's conversation (checked inside)
-  browserAction: 'target', // a browser working for a conversation one sees; otherwise admins
+  // An agent's browser. Alone: one working for a conversation one sees, otherwise admins. With several people:
+  // one's own profile of an agent one sees, or the team's, which is the admins' (mayBrowser in the core).
+  browserAction: 'target',
   browserInput: 'target',
+  browserSessions: 'anyone', // each reads their own profiles' sites; the team's are an admin's (checked inside)
+  browserSignOut: 'anyone', // one's own profiles; the team's, an admin (checked inside)
   // the team's knowledge: anyone reads and writes pages; the curator's decisions and the wiki's place are the admins'
   wiki: 'anyone',
   wikiPage: 'anyone',

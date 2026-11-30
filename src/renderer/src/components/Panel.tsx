@@ -2,7 +2,7 @@
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, amOwner, canSaveArtifact, getState, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
+import { agentById, amAdmin, amOwner, canSaveArtifact, getState, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
 import { call } from '../rpc'
@@ -227,10 +227,16 @@ const LOG_ICON: Record<string, IconName> = {
 const logIcon = (label: string): IconName => LOG_ICON[label] ?? (/assumiu|devolveu|took over|handed/i.test(label) ? 'hand' : 'spark')
 const clock = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
+// The agent's browser as the conversation on screen has it: with several people an agent has a profile per
+// person and one for the team, and this is the one that conversation uses (the store's browserOf).
+const useBrowser = (agentId: string): ReturnType<typeof browserOf> => useStore((s) => browserOf(s, agentId, conversationOnScreen(s)))
+// Whose profile that is, for what I do on it: mine, or the team's.
+const useWhose = (agentId: string): 'mine' | 'team' => useStore((s) => browserWhose(s, browserOf(s, agentId, conversationOnScreen(s))))
+
 // Live while the agent is answering with it, or while I drive it.
 function useLive(agentId: string): boolean {
   const working = useStore((s) => workingAgents(s).has(agentId))
-  const view = useStore((s) => browserOf(s, agentId))
+  const view = useBrowser(agentId)
   return working || !!view?.doing || !!view?.shown
 }
 
@@ -267,10 +273,11 @@ function UrlBar({ url }: { url: string }): ReactNode {
 
 // The screen: what Chrome streams, with the agent's cursor where it last clicked or typed.
 function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => void }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId) // apart from the view: it changes many times a second
+  const view = useBrowser(agentId)
+  const frame = useFrame(view?.lane ?? agentId) // apart from the view: it changes many times a second
   const agent = useStore((s) => agentById(s, agentId))
   const live = useLive(agentId)
+  const whose = useWhose(agentId)
   if (!view || !frame)
     return (
       <div className="screen screen--empty">
@@ -281,7 +288,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
   const c = view.cursor
   // Taken over on a server: the picture is the browser. Clicks land where I click,
   // keys and pastes go to the page, the wheel scrolls it.
-  if (view.shown && windowless() && !onOpen) return <DrivenScreen agentId={agentId} frame={frame} title={view.title} />
+  if (view.shown && windowless() && !onOpen) return <DrivenScreen agentId={agentId} whose={whose} frame={frame} title={view.title} />
   return (
     <div className={`screen ${onOpen ? 'screen--button' : ''}`} onClick={onOpen} role={onOpen ? 'button' : undefined}>
       <img className="screen__frame" src={frame} alt={view.title} draggable={false} />
@@ -314,7 +321,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
 
 const PAGE_KEYS = new Set(['Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'])
 
-function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: string; title: string }): ReactNode {
+function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose: 'mine' | 'team'; frame: string; title: string }): ReactNode {
   return (
     <div
       className="screen screen--driven"
@@ -322,21 +329,21 @@ function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: strin
       onClick={(e) => {
         const r = (e.currentTarget.querySelector('img') ?? e.currentTarget).getBoundingClientRect()
         e.currentTarget.focus()
-        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, whose)
       }}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey) return // paste and the app's own shortcuts
-        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key })
-        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key })
+        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key }, whose)
+        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key }, whose)
         else return
         e.preventDefault()
       }}
       onPaste={(e) => {
         const text = e.clipboardData.getData('text')
-        if (text) browserInput(agentId, { kind: 'text', text })
+        if (text) browserInput(agentId, { kind: 'text', text }, whose)
         e.preventDefault()
       }}
-      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY })}
+      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY }, whose)}
     >
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">
@@ -348,7 +355,7 @@ function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: strin
 }
 
 function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+  const view = useBrowser(agentId)
   if (!view) return null
   const log = [...view.log].reverse().slice(0, max)
   return (
@@ -383,7 +390,8 @@ function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactN
 }
 
 function TakeOver({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+  const view = useBrowser(agentId)
+  const whose = useWhose(agentId)
   if (!view?.url) return null
   return (
     <button
@@ -391,7 +399,7 @@ function TakeOver({ agentId }: { agentId: string }): ReactNode {
       title={view.shown ? L('Devolve o navegador ao agente', 'Hands the browser back to the agent') : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
       onClick={(e) => {
         e.stopPropagation()
-        browserAction(agentId, view.shown ? 'hide' : 'show')
+        browserAction(agentId, view.shown ? 'hide' : 'show', whose)
       }}
     >
       <Icon name="hand" size={13} />
@@ -403,8 +411,8 @@ function TakeOver({ agentId }: { agentId: string }): ReactNode {
 // In the chat, on the agent's latest message that used it: the browser live,
 // with what it did. Older messages get a small card.
 export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId)
+  const view = useBrowser(agentId)
+  const frame = useFrame(view?.lane ?? agentId)
   const name = useStore((s) => agentById(s, agentId)?.name ?? L('agente', 'agent'))
   const open = useStore((s) => s.panel?.kind === 'browser' && s.panel.agentId === agentId)
   const show = (): void => openPanel({ kind: 'browser', agentId })
@@ -455,7 +463,7 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
 }
 
 function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+  const view = useBrowser(agentId)
   return (
     <div className="browser-view">
       <div className="browser-window">
@@ -522,7 +530,7 @@ export function SidePanel(): ReactNode {
   const service = useStore((s) =>
     s.panel?.kind === 'service' ? computerOf(s, s.panel.agentId)?.services.find((x) => x.name === (s.panel as { name: string }).name) : undefined
   )
-  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId) : undefined))
+  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId, conversationOnScreen(s)) : undefined))
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)
