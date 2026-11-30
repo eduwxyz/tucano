@@ -4301,6 +4301,7 @@ ${note}`,
       const wa = this.deps.whatsapp
       const what = wa ? wa.what(ap.args, ap.tool) : L('enviar uma mensagem no WhatsApp', 'sending a WhatsApp message')
       if (decision === 'approved' && wa) {
+        attempted = true
         let r: { ok: boolean; text: string }
         try {
           r = await wa.approved(ap.agentId, ap.args, ap.tool)
