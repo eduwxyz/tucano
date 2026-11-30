@@ -231,10 +231,10 @@ describe('what a DM leaks: browsers, computers, files', () => {
     const [pa, pb] = [new FakePort(), new FakePort()]
     hub.add(pa, null)
     hub.add(pb, { person: bia.id })
-    const view = { agentId: 'a1', url: 'https://banco.example/extrato', title: 'Extrato', shown: false, log: [{ label: 'Abriu', detail: 'extrato', at: 1 }], conversationId: 'bia-dm', at: 2 }
+    const view = { agentId: 'a1', lane: 'a1', url: 'https://banco.example/extrato', title: 'Extrato', shown: false, log: [{ label: 'Abriu', detail: 'extrato', at: 1 }], conversationId: 'bia-dm', at: 2 }
     hub.emit({ type: 'browser', view })
     expect(pb.got).toEqual([{ type: 'browser', view }])
-    expect(pa.got).toEqual([{ type: 'browser', view: { agentId: 'a1', url: '', title: '', shown: false, log: [], at: 2 } }])
+    expect(pa.got).toEqual([{ type: 'browser', view: { agentId: 'a1', lane: 'a1', url: '', title: '', shown: false, log: [], at: 2 } }])
     const computer = { agentId: 'a1', state: 'running' as const, folder: '/work', services: [{ name: 'dash', command: 'x', port: 3000, running: true, startedAt: 1, conversationId: 'bia-dm' }, { name: 'site', command: 'y', port: 3001, running: true, startedAt: 1, conversationId: 'ch' }] }
     hub.emit({ type: 'computer', computer })
     expect((pa.got.at(-1) as { computer: { services: { name: string }[] } }).computer.services.map((s) => s.name)).toEqual(['site'])

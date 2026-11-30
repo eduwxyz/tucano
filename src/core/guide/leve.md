@@ -15,7 +15,7 @@ Dois jeitos de ver: **Leve** e **Completo**. Os dados são os mesmos; muda só o
 - **Meus arquivos**: pastas, o que chegou por último e a busca. Uma pergunta na busca ganha a resposta e o arquivo de onde saiu. A aba **O que o time sabe** tem o que sabe sobre você e a wiki.
 - **Seu time**: a ficha de cada um, com **Sempre pede pra você** e **Faz sem pedir**.
 - **Alguém novo**: a pessoa conta o que quer, o Tuca mostra **O combinado com …** e **Começar a trabalhar** cria. Com um caso real (uma receita, um e-mail), o Tuca ensaia antes: o cartão mostra o que o colega mandaria, sem enviar nada.
-- **Ajustes**: serviços ligados (**Ligar** no Google liga Gmail, Agenda e Drive de uma vez), avisos, tema, **Logins guardados**, o uso e o jeito de ver.
+- **Ajustes**: serviços ligados (**Ligar** no Google liga Gmail, Agenda e Drive de uma vez), avisos, tema, **Logins guardados**, **Onde você entrou**, o uso e o jeito de ver.
 - **Logins guardados**: site, usuário, senha e **Quem pode usar**. O Tucano digita a senha no site certo; ninguém do time vê, nem o Tuca.
 
 ## Precisa de você
