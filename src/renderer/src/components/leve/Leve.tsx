@@ -7,6 +7,7 @@ import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
 import { navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
 import { AgentAvatar, Icon, type IconName } from '../ui'
+import { WorkspaceMenu } from '../Workspaces'
 import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
@@ -33,7 +34,6 @@ import { QuestionPage } from './team/Question'
 import { PersonFace, personLine } from './team/bits'
 import { talksUnread } from './team/talk-data'
 import { lastSaid } from '../../tuca-conversations'
-import { LevePlace, usePlaceName } from './Place'
 
 export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
@@ -156,15 +156,6 @@ function mostAsked(s: Pick<State, 'agents' | 'conversations' | 'messages' | 'you
   return [...team].sort((a, b) => (when.get(b.id) ?? 0) - (when.get(a.id) ?? 0)).slice(0, max)
 }
 
-// "Costa & Lima" → "CL": a company's mark is its two first letters.
-const markOf = (name: string): string =>
-  name
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w.charAt(0).toUpperCase())
-    .join('') || 'T'
-
 const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label: L('Conversas', 'Conversations'), icon: 'thread', to: { kind: 'conversas' }, also: [] })
 
 function LeveSidebar(): ReactNode {
@@ -176,9 +167,7 @@ function LeveSidebar(): ReactNode {
   const me = useStore((s) => s.me)
   const myself = useStore(youPerson)
   const you = useStore((s) => s.you)
-  const count = useStore((s) => s.people.length)
   const unread = useStore(talksUnread)
-  const place = usePlaceName()
   const needs = useNeeds().length
   // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
   const whose = useStore((s) => {
@@ -198,7 +187,27 @@ function LeveSidebar(): ReactNode {
   return (
     <nav className="lv-side" aria-label={L('Principal', 'Main')}>
       <div className="sidebar__drag" />
-      <LevePlace name={place} mark={team ? markOf(place) : place.trim().charAt(0).toUpperCase() || 'T'} sub={team && count > 1 ? <small>{L(`${count} pessoas`, `${count} people`)}</small> : undefined} />
+      {/* One card for where I am and who I am: the workspace's mark with my face on it, its name, and
+          me under it. It opens Completo's own menu (the other workspaces and the servers, pausing the
+          team, the theme), which here starts with my own line. */}
+      <div className="lv-side__top">
+        <WorkspaceMenu
+          leve={{
+            face: team && you ? <PersonFace id={you} name={me.name} size={20} /> : <span className="lv-me">{me.initials}</span>,
+            // Only the name fits on the card; the role goes on the menu's own line.
+            who: me.name,
+            me: (close) => (
+              <button className="menu__item lv-side__mine" role="menuitem" onClick={() => (close(), navigate({ kind: 'settings' }))}>
+                {team && you ? <PersonFace id={you} name={me.name} size={26} /> : <span className="lv-me">{me.initials}</span>}
+                <span className="grow lv-side__who">
+                  {me.name}
+                  <small>{team && myself ? personLine(myself) : L('Seu nome e os seus ajustes', 'Your name and your settings')}</small>
+                </span>
+              </button>
+            )
+          }}
+        />
+      </div>
       {nav.map((n) => (
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />
@@ -238,19 +247,6 @@ function LeveSidebar(): ReactNode {
         <Icon name="sun" size={18} />
         <span>{L('Ajustes', 'Settings')}</span>
       </button>
-      <div className="lv-side__me">
-        {team && you ? (
-          <PersonFace id={you} name={me.name} size={30} />
-        ) : (
-          <span className="lv-me" aria-hidden>
-            {me.initials}
-          </span>
-        )}
-        <span className="lv-side__who">
-          {me.name}
-          {team && myself && <small>{personLine(myself)}</small>}
-        </span>
-      </div>
     </nav>
   )
 }

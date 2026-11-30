@@ -159,109 +159,128 @@
   user-select: none;
   font-size: 15px;
 }
-.lv-side__place {
+/* The top: one card for where I am and who I am. The workspace's mark carries my face, its name
+   has me under it, and the whole card opens Completo's menu. */
+.lv-side__top {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 8px 14px;
-  font-weight: 600;
+  padding: 2px 0 12px;
 }
-.lv-side__mark {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 8px;
+.lv-side__top .workspace-picker__button {
+  position: relative;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 10px 10px 10px;
+  gap: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+  transition: background 0.15s ease;
+}
+.lv-side__top .workspace-picker__button:hover,
+.lv-side__top .workspace-picker__button[aria-expanded='true'] {
+  background: var(--lv-fill);
+}
+.lv-side__top .workspace__logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   background: var(--lv-mark);
   color: #fff;
-  font-weight: 700;
-  font-size: 12px;
+  font-size: 15px;
+}
+/* My face, on the corner of the workspace's mark. */
+.lv-side__top .workspace__face {
+  position: absolute;
+  left: 34px;
+  top: 32px;
+  display: grid;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2.5px var(--lv-card);
+}
+.lv-side__top .workspace-picker__button:hover .workspace__face,
+.lv-side__top .workspace-picker__button[aria-expanded='true'] .workspace__face {
+  box-shadow: 0 0 0 2.5px var(--lv-bg);
+}
+.lv-side__top .workspace__face .lv-me,
+.lv-side__mine .lv-me {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--lv-me-bg);
+  color: var(--lv-me-ink);
+  font-size: 9.5px;
+  font-weight: 600;
   display: grid;
   place-items: center;
 }
-.lv-side__name {
+.lv-side__mine .lv-me {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+.lv-side__top .workspace__text {
+  gap: 2px;
+  padding-left: 4px;
+}
+.lv-side__top .workspace__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv-side__top .workspace__where {
+  font-size: 12px;
+  color: var(--lv-ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: block;
 }
-/* With several workspaces, the name opens a short list to switch. */
-.lv-place {
-  position: relative;
+.lv-side__top .workspace__where svg {
+  vertical-align: -1px;
 }
-.lv-place__button {
-  width: 100%;
-  margin: 0 0 12px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.lv-place__button > .lv-side__name {
-  flex: 1;
-}
-.lv-place__button:hover,
-.lv-place__button[aria-expanded='true'] {
-  background: var(--lv-line);
-}
-.lv-place__menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% - 8px);
-  left: 0;
+/* The menu keeps to the sidebar's width: the sidebar scrolls, so anything wider would be cut. */
+.lv-side__top .workspace-picker__menu {
   right: 0;
-  padding: 6px;
+  width: auto;
   border-radius: 14px;
-  background: var(--lv-card);
-  box-shadow: var(--lv-shadow), 0 12px 32px -12px rgba(0, 0, 0, 0.25);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
-.lv-place__label {
-  padding: 6px 8px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--lv-ink-2);
+/* In Leve a line of the menu lights up quietly, as the rest of the sidebar does. Completo fills it
+   with the accent, and over that a line's second text (a server's address) could not be read. */
+.lv-side__top .ws-menu__list .menu__item:hover,
+.lv-side__top .ws-menu__list .menu__item:focus-visible,
+.lv-side__top .ws-menu__list .menu__item:active {
+  background: var(--lv-fill);
+  color: var(--lv-ink);
 }
-.lv-place__item {
-  display: flex;
-  align-items: center;
+.lv-side__top .ws-menu__list .menu__item:hover .icon {
+  color: var(--text-2);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__logo {
+  background: var(--border-strong);
+  color: var(--text);
+}
+.lv-side__top .ws-menu__list [aria-checked='true']:hover .ws-menu__logo {
+  background: var(--text);
+  color: var(--panel);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__logo.is-server {
+  background: transparent;
+  color: var(--text-2);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .workspace-picker__check {
+  color: var(--accent);
+}
+.lv-side__top .ws-menu__list .menu__item:hover .ws-menu__hint {
+  color: var(--text-3);
+}
+.lv-side__mine {
   gap: 10px;
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
 }
-.lv-place__item:hover,
-.lv-place__item:focus-visible {
-  background: var(--lv-line);
-}
-.lv-place__mark {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: 6px;
-  background: var(--lv-mark);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-}
-.lv-place__error {
-  margin: 0 8px 8px;
+.lv-side__mine .lv-side__who small {
+  display: block;
   font-size: 12px;
-  color: var(--lv-bad, #b42318);
+  font-weight: 400;
+  color: var(--lv-ink-3);
 }
 .lv-nav {
   display: flex;
@@ -332,13 +351,6 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lv-warm-3);
-}
-.lv-side__me {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px 2px;
-  font-weight: 500;
 }
 .lv-badge {
   min-width: 22px;
@@ -2844,18 +2856,6 @@ button.lv-grow-row:hover {
 .lv-chat__compose .composer-wrap {
   padding: 0;
   max-width: none;
-}
-.lv-side__me .lv-me {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--lv-me-bg);
-  color: var(--lv-me-ink);
-  font-size: 12px;
-  font-weight: 600;
-  display: grid;
-  place-items: center;
 }
 
 /* Início's "Feito hoje", as the prototype: 15px title, rows on warm lines, a soft "Ver" */
