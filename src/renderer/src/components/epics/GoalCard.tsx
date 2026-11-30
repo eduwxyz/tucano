@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { goalAlerts, progressOf, tasksOfEpic, type Epic, type Goal, type GoalAlert, type Reading } from '../../../../shared/goals'
 import type { Task } from '../../../../shared/types'
-import type { Agent } from '../../store'
+import { navigate, runRoutine, useStore, type Agent } from '../../store'
 import { scheduleWords } from '../routines-view'
 import { Check, Face } from '../BoardTasks'
 import { ago } from '../ui'
@@ -34,6 +34,39 @@ const Dot = (): ReactNode => <span className="dot" />
 const Person = (): ReactNode => <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.4" r="2.6" fill="none" stroke="var(--text-3)" strokeWidth="1.5" /><path d="M3 13.2c.6-2.4 2.5-3.6 5-3.6s4.4 1.2 5 3.6" fill="none" stroke="var(--text-3)" strokeWidth="1.5" strokeLinecap="round" /></svg>
 const Warn = (): ReactNode => <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="var(--warn)" /></svg>
 
+// Readings asked for by hand, by routine: the reading and the run that were the latest then. Kept outside the
+// card, so leaving the page and coming back still says one is on its way.
+const asked = new Map<string, { at: number; reading: string | undefined; ran: number | undefined }>()
+const GIVE_UP = 10 * 60_000 // a run that never said how it ended stops being waited for
+
+// "Medir agora" for a goal an agent measures: runs its routine, says so while it runs, and says so when it
+// ended without a reading.
+function MeasureNow({ goal, last }: { goal: Goal; last: Reading | undefined }): ReactNode {
+  const routine = useStore((s) => s.routines.find((r) => r.id === goal.measure.routineId))
+  const [, redraw] = useState(0)
+  if (!routine || goal.state !== 'active') return null
+  const ask = asked.get(routine.id)
+  const waiting = !!ask && ask.reading === last?.id && Date.now() - ask.at < GIVE_UP
+  const state = !waiting ? 'idle' : routine.lastAt === ask.ran ? 'running' : 'missed'
+  const run = (): void => {
+    asked.set(routine.id, { at: Date.now(), reading: last?.id, ran: routine.lastAt })
+    redraw((n) => n + 1)
+    runRoutine(routine.id)
+  }
+  if (state === 'running') return <span className="ep-measuring" role="status"><i />{L('Medindo agora…', 'Measuring now…')}</span>
+  return (
+    <>
+      {state === 'missed' && (
+        <span className="ep-missed" role="status">
+          {L('Rodou, mas não anotou a medição.', 'It ran, but wrote no reading down.')}
+          <button className="ep-edit-btn" onClick={() => navigate({ kind: 'conversation', id: routine.conversationId, message: routine.lastMessageId })}>{L('Ver o que aconteceu', 'See what happened')}</button>
+        </span>
+      )}
+      <button className="ep-edit-btn" onClick={run}>{state === 'missed' ? L('Medir de novo', 'Measure again') : L('Medir agora', 'Measure now')}</button>
+    </>
+  )
+}
+
 // The agent that takes the readings, or the person.
 function Source({ goal, last, agents, onUpdate }: { goal: Goal; last: Reading | undefined; agents: Map<string, Agent>; onUpdate: () => void }): ReactNode {
   const agent = goal.measure.agentId ? agents.get(goal.measure.agentId) : undefined
@@ -43,7 +76,7 @@ function Source({ goal, last, agents, onUpdate }: { goal: Goal; last: Reading | 
     return (
       <>
         <Face agent={agent} />
-        <span><b>{agent?.name ?? L('Um agente', 'An agent')}</b> {when ? L(`faz a medição (${when}).`, `takes the readings (${when}).`) : L('faz a medição.', 'takes the readings.')} {lastWords}</span>
+        <span><b>{agent?.name ?? L('Um agente', 'An agent')}</b> {when ? L(`faz a medição (${when}).`, `takes the readings (${when}).`) : L('faz a medição.', 'takes the readings.')} {lastWords}<MeasureNow goal={goal} last={last} /></span>
       </>
     )
   return (

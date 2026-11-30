@@ -139,6 +139,13 @@
 .ep-bet b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .bd .ep-edit-btn { margin-left: 6px; color: var(--accent); font-weight: 600; font-size: 12.5px; }
 .bd .ep-edit-btn:hover { text-decoration: underline; }
+.ep-measuring { display: inline-flex; align-items: center; gap: 7px; margin-left: 6px; color: var(--text-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.ep-measuring i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: ep-pulse 1.1s ease-in-out infinite; }
+.ep-missed { display: block; margin-top: 4px; color: var(--text); }
+.ep-missed .ep-edit-btn { margin-left: 6px; }
+.ep-missed + .ep-edit-btn { margin-left: 0; }
+@keyframes ep-pulse { 50% { opacity: 0.3; transform: scale(0.8); } }
+@media (prefers-reduced-motion: reduce) { .ep-measuring i { animation: none; } }
 
 /* recording a reading by hand */
 .ep-read { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--bd-bg2); box-shadow: inset 0 0 0 1px var(--bd-line); }
