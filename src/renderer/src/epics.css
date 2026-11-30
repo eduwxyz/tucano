@@ -288,3 +288,14 @@
 .rv-fix textarea { display: block; width: 100%; box-sizing: border-box; min-height: 84px; padding: 11px 12px; border: 0; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); font: inherit; font-size: 13.5px; color: var(--text); outline: none; resize: vertical; }
 .rv-fix .ng-err { margin-top: 6px; }
 .rv-foot-note { margin-right: auto; font-size: 12px; color: var(--text-3); }
+
+/* A goal's or an epic's card under a Tuca reply (components/epics/GoalProposal.tsx). */
+.gp-facts { display: grid; gap: 6px; }
+.gp-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.gp-facts > div > span:last-child { overflow-wrap: anywhere; white-space: pre-line; }
+.gp-tasks { display: grid; gap: 4px; margin-top: 8px; }
+.gp-tasks ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; counter-reset: gp; }
+.gp-tasks li { display: flex; align-items: baseline; gap: 8px; counter-increment: gp; }
+.gp-tasks li::before { content: counter(gp); flex: none; width: 18px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.gp-tasks li > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .gp-facts > div, .proposal-rows > div { grid-template-columns: 1fr; gap: 0; } }

@@ -4,7 +4,7 @@ import type { AvatarDefinition } from 'open-bot-avatar'
 import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
-import type { Delivery } from './goals'
+import type { Delivery, Guard, Measure } from './goals'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
@@ -448,7 +448,23 @@ export type Proposal = (
   | { kind: 'routine'; routine: RoutineInput }
   | { kind: 'channel'; name: string; topic?: string; members: string[]; threads?: boolean }
   | { kind: 'team'; agents: AgentDraft[]; channel?: { name: string; topic?: string; threads?: boolean }; agentIds?: string[] } // several agents at once, and a channel with them; agentIds: the ones it made, in order
+  | GoalProposal
+  | EpicProposal
 ) & { id?: string; reason?: string; state?: 'applied' | 'dismissed' | 'undone'; appliedId?: string; error?: string; needs?: string[]; auto?: true; undo?: UndoInfo } // id: given when proposed, the core applies a card once by it (unset on cards from before); auto: applied by itself, as the Tuca proposed it; undo: how to take it back
+
+// A goal or an epic of the board, new or changed (src/core/goal-proposals.ts). They are one person's
+// (`for`): only that person applies the card, and always by clicking. With `goalId`/`epicId` it changes
+// that one, and holds only what changes; `before`: those fields as they were. An epic names its goal by
+// title, found when applied (it may be a card of the same reply); `tasks`: its first tasks, made with it
+// (`taskIds`, once made). `was`: the title of the one it changes, as it was when proposed; `from`: the goal an epic leaves, when the change moves it.
+export type GoalChange = { title?: string; measure?: Measure; guard?: Guard | null; state?: 'active' | 'archived' }
+export type EpicChange = { title?: string; why?: string; doneWhen?: string; outOfScope?: string; agentId?: string | null; bet?: number | null; state?: 'open' | 'done' }
+export type GoalProposal = { kind: 'goal'; for: string; goalId?: string; was?: string; goal: GoalChange; focus?: boolean; before?: GoalChange }
+export type EpicProposal = { kind: 'epic'; for: string; epicId?: string; was?: string; from?: { id: string; title: string }; goalTitle: string; epic: EpicChange; tasks?: { title: string; agentId?: string; notes?: string }[]; before?: EpicChange; taskIds?: string[] }
+
+// The two as cards: with what every card carries (its state, what it made, how to take it back).
+export type GoalCard = Extract<Proposal, { kind: 'goal' }>
+export type EpicCard = Extract<Proposal, { kind: 'epic' }>
 
 // What "apply all" did, card by card: applied, failed (with why), sent to the admins (a member's
 // agents and teams); `draft`: the reply's new-agent card, when it went too.
@@ -470,12 +486,15 @@ export function proposalKey(p: Proposal): string {
   if (p.kind === 'agent') return `agent:${p.agentId}`
   if (p.kind === 'routine') return `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
   if (p.kind === 'channel') return `channel:${p.name}`
+  const plain = (t: string | undefined): string => (t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  if (p.kind === 'goal') return `goal:${p.goalId ?? plain(p.goal.title)}`
+  if (p.kind === 'epic') return `epic:${p.epicId ?? plain(p.epic.title)}`
   return `team:${p.channel?.name ?? p.agents.map((a) => a.name.toLowerCase()).sort().join(',')}`
 }
 
 // The order "apply all" goes in: what makes agents first (a team), then changes to agents, then
 // channels and routines, which may need an agent made just before. Same kind: as proposed.
-const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3 }
+const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3, goal: 4, epic: 5 }
 export const applyOrder = (ps: Proposal[]): number[] => ps.map((_, i) => i).sort((a, b) => RANK[ps[a]!.kind] - RANK[ps[b]!.kind] || a - b)
 
 export type Author = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'system' } | { kind: 'routine'; id: string }

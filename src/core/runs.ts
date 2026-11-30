@@ -28,6 +28,7 @@ import { CONCLUIR_TAREFA, concludeTask, routineTaskLine, CRIAR_TAREFA, createTas
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
 import { epicBriefing, goalOfRoutine } from './goals'
 import { ANOTAR_NO_EPICO, GOAL_TOOL_NAMES, noteToEpic, recordMeasure, REGISTRAR_MEDIDA } from './goal-tools'
+import { GOAL_PROPOSAL_TOOL_NAMES, GOAL_PROPOSAL_TOOLS, goalProposalFrom, goalsReport, VER_OBJETIVOS } from './goal-proposals'
 import { afterAccept, workingTask, reviewedTask, type DeliveryDeps } from './delivery'
 import { DELIVERY_TOOL_NAMES, deliverWork, ENTREGAR_TAREFA, REVISAR_ENTREGA, reviewWork } from './delivery-tools'
 import { LER_SKILL, PROPOR_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
@@ -1939,6 +1940,7 @@ export class Runner {
     // epic task this thread works on, and the delivery a reviewer was asked to look at.
     const board = this.deliveryDeps()
     const boardOn = !!board && isTeam(agent)
+    const plans = helps && !!board && conv.kind === 'dm' // the Tuca reads and proposes goals and epics for the person he works for, where only they see it
     const measuredGoal = boardOn && routineOf ? goalOfRoutine(db, routineOf) : undefined
     const epicTask = boardOn && !routineOf ? workingTask(db, requester.id, { threadId: msg.threadId, replyTo }) : undefined
     const reviewing = boardOn && !routineOf ? reviewedTask(db, requester.id, agent.id, { threadId: msg.threadId, replyTo }) : undefined
@@ -2050,7 +2052,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, PEDIR_CONTA, SEGUIR_NA_DM, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...TASK_TOOL_NAMES, ...GOAL_TOOL_NAMES, ...DELIVERY_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, PEDIR_CONTA, SEGUIR_NA_DM, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES, ...TASK_TOOL_NAMES, ...GOAL_TOOL_NAMES, ...GOAL_PROPOSAL_TOOL_NAMES, ...DELIVERY_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -2267,6 +2269,7 @@ ${note}`,
       ...(canSeeImages ? [VER_IMAGEM] : []),
       ...(canReadFiles ? [LER_ANEXO] : []),
       ...(proposes ? [PROPOR_AGENTE, PROPOR_TIME, ...PROPOSAL_TOOLS()] : []),
+      ...(plans ? [VER_OBJETIVOS, ...GOAL_PROPOSAL_TOOLS()] : []),
       ...(helps ? [LER_GUIA, VER_ESTADO, ...(leaveAsks ? [FAZER_EU] : []), ...(this.deps.feedbackOn?.() ? [PROPOR_FEEDBACK] : [])] : []),
       ...(team.length ? DELEGATION_TOOLS : []),
       ...(computers ? computerTools(agent).map((t) => withKeys(t.name === 'bash' ? withRules(t) : t)) : []),
@@ -2713,11 +2716,18 @@ ${note}`,
           )
         }
 
-        if ((name === PROPOR_TIME.name || PROPOSAL_TOOLS().some((t) => t.name === name)) && proposes) {
+        if (name === VER_OBJETIVOS.name && plans) {
+          addSteps({ id: randomUUID(), label: L('Olhou os objetivos', 'Looked at the goals'), status: 'done' })
+          return textResult(goalsReport(db, requester.id))
+        }
+
+        const goalCard = plans && GOAL_PROPOSAL_TOOLS().some((t) => t.name === name)
+        if ((name === PROPOR_TIME.name || goalCard || PROPOSAL_TOOLS().some((t) => t.name === name)) && proposes) {
           const now = await this.deps.settings()
           const usable = (id: string): boolean => { const m = modelInfo(id); return !!m?.id && now.engines[m.engine].loggedIn }
-          const r =
-            name === PROPOR_TIME.name
+          const r = goalCard
+            ? goalProposalFrom(name, args, { db, owner: requester.id, agents: agentsFor(requester, db.agents()).filter((a) => !a.archived && isTeam(a)) }, proposalsOf(msg.run).flatMap((x) => (x.kind === 'goal' && !x.state && !x.goalId && x.goal.title ? [x.goal.title] : [])))
+            : name === PROPOR_TIME.name
               ? teamFrom(args, { usable, fallbackModel: (db.agent(agent.id) ?? agent).modelId, connectors: this.deps.connectors?.list() ?? [], channels: db.conversations().filter((c) => c.kind === 'channel').map((c) => c.name) })
               : proposalFrom(name, args, { agents: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), connectors: this.deps.connectors?.list() ?? [], usable, pending: pendingAgents(msg.run), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
           if (!r.proposal) return textResult(r.error!, true)
@@ -2745,15 +2755,16 @@ ${note}`,
           const draft = msg.run.agentDraft
           if (r.proposal.kind === 'team' && draft && !draft.state && r.proposal.agents.some((a) => a.name.toLowerCase() === draft.name.toLowerCase())) delete msg.run.agentDraft
           const p = r.proposal
-          const what = p.kind === 'agent' ? L(`Propôs mudar ${db.agent(p.agentId)?.name ?? ''}`, `Proposed changing ${db.agent(p.agentId)?.name ?? ''}`) : p.kind === 'routine' ? L('Propôs uma rotina', 'Proposed a routine') : p.kind === 'team' ? L('Propôs um time', 'Proposed a team') : L('Propôs um canal', 'Proposed a channel')
-          const detail = p.kind === 'routine' ? p.routine.name : p.kind === 'channel' ? `#${p.name}` : p.kind === 'team' ? p.agents.map((a) => a.name).join(', ') : Object.keys(p.changes).join(', ')
+          const what = p.kind === 'agent' ? L(`Propôs mudar ${db.agent(p.agentId)?.name ?? ''}`, `Proposed changing ${db.agent(p.agentId)?.name ?? ''}`) : p.kind === 'routine' ? L('Propôs uma rotina', 'Proposed a routine') : p.kind === 'team' ? L('Propôs um time', 'Proposed a team') : p.kind === 'goal' ? (p.goalId ? L('Propôs mudar um objetivo', 'Proposed changing a goal') : L('Propôs um objetivo', 'Proposed a goal')) : p.kind === 'epic' ? (p.epicId ? L('Propôs mudar um épico', 'Proposed changing an epic') : L('Propôs um épico', 'Proposed an epic')) : L('Propôs um canal', 'Proposed a channel')
+          const detail = p.kind === 'routine' ? p.routine.name : p.kind === 'channel' ? `#${p.name}` : p.kind === 'team' ? p.agents.map((a) => a.name).join(', ') : p.kind === 'goal' ? (p.goal.title ?? db.goal(p.goalId ?? '')?.title ?? '') : p.kind === 'epic' ? (p.epic.title ?? db.epic(p.epicId ?? '')?.title ?? '') : Object.keys(p.changes).join(', ')
           addSteps({ id: randomUUID(), label: what, detail, status: 'done' })
           const needs = p.needs?.length ? L(` Ela depende de ${p.needs.join(', ')}, proposto antes nesta resposta: o app cria primeiro.`, ` It depends on ${p.needs.join(', ')}, proposed earlier in this reply: the app makes that first.`) : ''
           const access = p.kind === 'team' ? p.agents.some((a) => Object.keys(a.grants).length) : p.kind === 'agent' && Object.keys(p.changes).some(isAccessChange)
           // Applied when the reply ends, as applyNow will: agents are the admins', and a change only to
           // what grants access (connectors, the month's limit) always waits on its card.
           const onlyAccess = p.kind === 'agent' && onlyAccessChanges(p.changes)
-          const auto = helps && !!this.deps.applyNow && appliesNow(now) && !onlyAccess && (isAdmin(requester) || (p.kind !== 'agent' && p.kind !== 'team'))
+          // A goal's or an epic's card always waits for its person's click.
+          const auto = !goalCard && helps && !!this.deps.applyNow && appliesNow(now) && !onlyAccess && (isAdmin(requester) || (p.kind !== 'agent' && p.kind !== 'team'))
           return textResult(
             auto
               ? L(
@@ -3760,7 +3771,7 @@ ${note}`,
       builder: proposes
         ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
         : undefined,
-      builderGuide: proposes ? [builderGuide({ tuca: helps, me: settings.workspaceName, applyNow: helps && !!this.deps.applyNow && appliesNow(settings), admin: isAdmin(requester) }), helps && helperSection((requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve')].filter(Boolean).join('\n\n') : undefined
+      builderGuide: proposes ? [builderGuide({ tuca: helps, me: settings.workspaceName, applyNow: helps && !!this.deps.applyNow && appliesNow(settings), admin: isAdmin(requester), goals: helps && !!this.deliveryDeps() && conv.kind === 'dm' }), helps && helperSection((requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve')].filter(Boolean).join('\n\n') : undefined
     }
     const system = systemPrompt(promptOpts)
     const live = liveContext(promptOpts)

@@ -110,6 +110,20 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const texto = /(?:mande|send) (?:um |a )?feedback: (.+)/i.exec(last)![1]!.trim()
           const r = await callTool(turn.mcpUrl, 'propor_feedback', { tipo: /bug|erro|quebr/i.test(texto) ? 'bug' : 'idea', texto })
           reply = textOf(r).includes('card') ? L('Escrevi o feedback no card: revise e envie por ele.', 'I wrote the feedback on the card: review it and send it from there.') : textOf(r)
+        } else if (/^ver objetivos/i.test(last)) {
+          // The board's goals and epics from the conversation: read, proposed as cards, changed.
+          reply = textOf(await callTool(turn.mcpUrl, 'ver_objetivos', {}))
+        } else if (/^propor objetivo: (.+)/i.test(last)) {
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_objetivo', { titulo: /^propor objetivo: (.+)/i.exec(last)![1]!.trim(), como: 'epicos' }))
+          reply = r.includes('card') ? L('Deixei o objetivo no card: é só aplicar.', 'I left the goal on the card: just apply it.') : r
+        } else if (/^propor epico: ([^|]+)\|(.+)/i.test(last)) {
+          const [, titulo, objetivo] = /^propor epico: ([^|]+)\|(.+)/i.exec(last)!
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_epico', { titulo: titulo!.trim(), objetivo: objetivo!.trim(), porque: L('Teste do card.', 'Trying the card.'), pronto_quando: L('As duas tarefas aceitas.', 'Both tasks accepted.'), tarefas: [{ titulo: L('Primeira tarefa', 'First task') }, { titulo: L('Segunda tarefa', 'Second task') }] }))
+          reply = r.includes('card') ? L('Deixei o épico no card, com as primeiras tarefas.', 'I left the epic on the card, with its first tasks.') : r
+        } else if (/^mudar epico: ([^|]+)\|\s*(\d+)/i.test(last)) {
+          const [, epico, aposta] = /^mudar epico: ([^|]+)\|\s*(\d+)/i.exec(last)!
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_epico', { epico: epico!.trim(), aposta: Number(aposta), pronto_quando: L('Quando o time aprovar.', 'When the team approves.') }))
+          reply = r.includes('card') ? L('Deixei a mudança no card.', 'I left the change on the card.') : r
         } else if (/time de conte[uú]do/i.test(last)) {
           // A team with a channel, one of them with a connector to write to, and a routine for the other.
           const each = (nome: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ nome, funcao: L('Conteúdo', 'Content'), cor: 'violet', instrucoes: L(`Você é ${nome}.\nCuida do conteúdo do time.\nResponde curto.`, `You are ${nome}.\nLook after the team's content.\nAnswer briefly.`), esforco: 'low', web: false, ...extra })

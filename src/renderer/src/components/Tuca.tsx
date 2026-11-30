@@ -4,6 +4,7 @@
 // What he changes inside the app is applied by itself when his reply ends
 // (Settings.tucaApplyNow): its card is then a receipt of what was done, with
 // Desfazer for a while; what grants access stays a card to confirm.
+import { goalProposalLabel, goalProposalParts } from './epics/GoalProposal'
 import { L } from '../../../shared/lang'
 import { onlyAccessChanges, type LentFolder } from '../../../shared/types'
 import { createContext, useContext, useState, type ReactNode } from 'react'
@@ -230,6 +231,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   const connectors = useStore((s) => s.connectors)
   const conversations = useStore((s) => s.conversations)
   const replaced = useStore((s) => replacedLater(s, message, p))
+  const boardTitle = p.kind === 'goal' || p.kind === 'epic' ? (p.was ?? '') : ''
   const platform = useStore((s) => s.platform)
   const server = windowless()
   const [busy, setBusy] = useState(false)
@@ -282,6 +284,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   let head: ReactNode
   let body: ReactNode
   let done: ReactNode
+  let applyLabel = ''
   if (p.kind === 'agent') {
     const agent = agentOf(p.agentId)
     const rows: [string, string, string][] = []
@@ -388,6 +391,9 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         {L('Ver em Rotinas', 'See in Routines')}
       </button>
     )
+  } else if (p.kind === 'goal' || p.kind === 'epic') {
+    ;({ head, body, done } = goalProposalParts(p, agentOf, boardTitle))
+    applyLabel = goalProposalParts(p, agentOf, boardTitle).apply
   } else if (p.kind === 'team') {
     const channel = p.appliedId ? conversations.find((c) => c.id === p.appliedId) : undefined
     head = (
@@ -456,6 +462,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     }
     if (p.kind === 'routine') return L(`Criei a rotina “${p.routine.name}”.`, `I made the routine “${p.routine.name}”.`)
     if (p.kind === 'channel') return L(`Criei o canal #${p.name}.`, `I made the #${p.name} channel.`)
+    if (p.kind === 'goal' || p.kind === 'epic') return goalProposalLabel(p, boardTitle, true)
     const names = p.agents.map((a) => a.name).join(', ')
     return p.channel ? L(`Criei o time: ${names}, no #${p.channel.name}.`, `I made the team: ${names}, in #${p.channel.name}.`) : L(`Criei o time: ${names}.`, `I made the team: ${names}.`)
   }
@@ -503,7 +510,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         ) : (
           <>
             <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void apply()}>
-              {forAdmin ? L('Pedir a um admin', 'Ask an admin') : p.kind === 'team' ? L('Criar time', 'Create team') : L('Aplicar', 'Apply')}
+              {forAdmin ? L('Pedir a um admin', 'Ask an admin') : applyLabel || (p.kind === 'team' ? L('Criar time', 'Create team') : L('Aplicar', 'Apply'))}
             </button>
             <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => dismissProposal(message.id, index)}>
               {L('Descartar', 'Discard')}
@@ -599,6 +606,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     if (p.kind === 'agent') return L(`Ajustar ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`, `Change ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
     if (p.kind === 'team') return L(`Criar o time ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` e #${p.channel.name}` : ''}`, `Create the team ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` and #${p.channel.name}` : ''}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
     if (p.kind === 'channel') return L(`Criar o canal #${p.name}`, `Create the #${p.name} channel`)
+    if (p.kind === 'goal' || p.kind === 'epic') return goalProposalLabel(p, p.was ?? '', false)
     const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('um agente', 'an agent'))
     return L(`Criar a rotina “${p.routine.name}” de ${who} (${describeRoutine(p.routine)})`, `Create the routine “${p.routine.name}” for ${who} (${describeRoutine(p.routine)})`)
   }

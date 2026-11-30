@@ -7,6 +7,7 @@
 // account says so, an ok on it is theirs alone, a request to link it has its own card (leve/Connect.tsx), and work
 // a colleague carried on in someone's private conversation is one line in the group, with a way in only for them.
 // The same for the colleague's browser, which each person has their own of: a step and an ok there say so.
+import { goalProposalLabel } from '../epics/GoalProposal'
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
@@ -260,12 +261,14 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
   const items: { key: string; icon: 'clock' | 'doc' | 'user' | 'users'; text: string; undo?: () => void; open?: () => void }[] = [
     ...applied.map(({ p, index }) => ({
       key: `p${index}`,
-      icon: p.kind === 'routine' ? ('clock' as const) : p.kind === 'team' ? ('users' as const) : ('user' as const),
+      icon: p.kind === 'routine' ? ('clock' as const) : p.kind === 'team' ? ('users' as const) : p.kind === 'goal' || p.kind === 'epic' ? ('doc' as const) : ('user' as const),
       text:
         p.kind === 'routine'
           ? L(`${capital(describeRoutine(p.routine))}, ${nameOf(p.routine.agentId)} faz: ${firstLine(p.routine.prompt, 80)}`, `${capital(describeRoutine(p.routine))}, ${nameOf(p.routine.agentId)} does: ${firstLine(p.routine.prompt, 80)}`)
           : p.kind === 'agent'
             ? L(`Ajustei ${nameOf(p.agentId)} do jeito que você pediu.`, `I changed ${nameOf(p.agentId)} the way you asked.`)
+            : p.kind === 'goal' || p.kind === 'epic'
+              ? goalProposalLabel(p, p.was ?? '', true)
             : p.kind === 'team'
               ? L(`Montei o time: ${p.agents.map((a) => a.name).join(', ')}.`, `I put the team together: ${p.agents.map((a) => a.name).join(', ')}.`)
               : L(`Abri a conversa ${p.name}.`, `I opened the ${p.name} conversation.`),

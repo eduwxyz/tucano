@@ -16,7 +16,7 @@ import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type GoalChange, type EpicChange, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -95,6 +95,7 @@ import { Routines } from './routines'
 import { cleanSchedule, cleanTaskText, cleanTaskTitle, DONE_KEEP_MS, taskBody, taskState, topPosition } from './task-tools'
 import { addReading, beginEpicWork, carriedWork, focusGoal, isBlocked, listGoals, removeEpic, removeGoal, saveEpic, saveGoal, taskLinks } from './goals'
 import { afterAccept, askDelivery, decideDelivery, deliverTask, type DeliveryDeps } from './delivery'
+import { applyGoalProposal, checkGoalUndo, undoGoalProposal } from './goal-proposals'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
 import { guideIndex, readGuide } from './guide'
@@ -1640,7 +1641,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; before?: GoalChange | EpicChange; taskIds?: string[] }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -1801,6 +1802,12 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     id = made.id
     record(ctx, 'routine.created', id, routineDetail(db, made))
     extra.undo = { until, stamps: { [id]: routineStamp(db.routine(id) ?? made) } }
+  } else if (p.kind === 'goal' || p.kind === 'epic') {
+    // The agents it names, as the board's own forms check them.
+    for (const a of p.kind === 'goal' ? [p.goal.measure?.agentId] : [p.epic.agentId, ...(p.tasks ?? []).map((t) => t.agentId)]) if (a) assertAgentVisible(db, ctx.person, a)
+    const made = applyGoalProposal(deliveryDeps, p, ctx.person.id)
+    id = made.id
+    Object.assign(extra, made.patch, { undo: { until } })
   } else if (p.kind === 'channel') {
     id = api.createChannel({ name: p.name, ...(p.threads ? { threads: true } : {}) }, ctx)
     api.setChannelMembers({ id, agentIds: [...new Set([...p.members, ...needed])] }, ctx)
@@ -1870,6 +1877,7 @@ function applyNow(messageId: string, personId: string): void {
     const p = before[index]
     if (!p || p.state) continue
     if ((p.kind === 'agent' || p.kind === 'team') && !admin) continue
+    if (p.kind === 'goal' || p.kind === 'epic') continue // a goal's or an epic's card always waits for its person's click
     // What applies now, and the access it carried, set apart for a card of its own.
     let now: Proposal = p
     const access: Proposal[] = []
@@ -1982,7 +1990,7 @@ function checkUndo(ctx: Ctx, p: Proposal): void {
     if (!c) return
     if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
     if (db.hasMessages(c.id)) throw new Error(undoErrors.talked(c.name))
-  }
+  } else if (p.kind === 'goal' || p.kind === 'epic') checkGoalUndo(db, p, ctx.person.id)
 }
 // …and taking it back, once checked: what it made goes (gone already: nothing to do).
 function takeBack(ctx: Ctx, p: Proposal): void {
@@ -1994,7 +2002,7 @@ function takeBack(ctx: Ctx, p: Proposal): void {
   } else if (p.kind === 'channel') {
     const c = p.appliedId ? db.conversation(p.appliedId) : undefined
     if (c) dropConversation(ctx, c)
-  }
+  } else if (p.kind === 'goal' || p.kind === 'epic') undoGoalProposal(deliveryDeps, p, ctx.person.id)
 }
 
 // One card taken back: refused, saying why, when its time is up or what it touched changed since.
