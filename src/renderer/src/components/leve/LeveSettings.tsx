@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { windowNow } from '../../../../shared/quota-window'
-import { amAdmin, amOwner, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
+import { amAdmin, amOwner, browserSessions, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
 import { message as errorText } from '../Invite'
 import { Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
@@ -177,6 +177,28 @@ function AccountsRow(): ReactNode {
   )
 }
 
+// Onde você entrou: the sites the colleagues' browsers have an account open on, the reader's own (alone, all of
+// them). One row, for everyone, with how many there are; it counts again when one opens or closes.
+function SignedInRow(): ReactNode {
+  const rev = useStore((s) => s.browserSessionsRev)
+  const [sites, setSites] = useState(0)
+  useEffect(() => {
+    void browserSessions()
+      .then((d) => setSites(d.mine.length))
+      .catch(() => {})
+  }, [rev])
+  return (
+    <Row
+      icon="globe"
+      color="#7a5af5"
+      title={L('Onde você entrou', 'Where you signed in')}
+      sub={L('Os sites abertos no navegador de cada colega', 'The sites open in each colleague’s browser')}
+      right={sites ? <span className="lv-set__value">{sites}</span> : undefined}
+      onClick={() => navigate({ kind: 'vault', tab: 'sessions' })}
+    />
+  )
+}
+
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }): ReactNode {
   return (
     <section className="lv-set">
@@ -225,6 +247,7 @@ function SoloSettings(): ReactNode {
 
       <Group title={L('Segurança', 'Security')}>
         <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} right={logins ? <span className="lv-set__value">{logins}</span> : undefined} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
+        <SignedInRow />
       </Group>
 
       {admin && (
@@ -405,6 +428,7 @@ function TeamSettings(): ReactNode {
         />
         <AccountsRow />
         {!admin && <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Os seus, pra o time entrar nos sites sem ver a sua senha', 'Yours, so the team signs in to sites without seeing your password')} right={logins?.mine ? <span className="lv-set__value">{logins.mine}</span> : undefined} onClick={openLogins} />}
+        <SignedInRow />
         <Row icon="layers" color="var(--text)" title={L('Jeito de ver', 'How it looks')} sub={L('Leve, sem as partes técnicas', 'Leve, without the technical parts')} right={<span className="lv-set__value">Leve</span>} onClick={() => setAsk(true)} />
       </TeamGroup>
 

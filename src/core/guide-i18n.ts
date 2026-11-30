@@ -41,7 +41,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   cofre: {
     title: 'Cofre (vault)',
-    summary: 'Keeping API keys and tokens for the agents to use by name, in a command, without ever seeing the value: who may use one, approval per use, the log and .env import.'
+    summary: 'API keys, tokens and site logins the agents use without ever seeing the value: who may use one, approval per use, the browser sessions, the log and .env import.'
   },
   conversas: {
     title: 'Conversations, channels and threads',
@@ -117,7 +117,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   'leve-time': {
     title: 'Leve with a team',
-    summary: 'Leve when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, who did what and who gets into a folder.'
+    summary: 'Leve when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, Where you signed in, who did what, folders.'
   },
   'canais-fechados': {
     title: 'Closed channels, a conversation between two people, and whose ok it is',

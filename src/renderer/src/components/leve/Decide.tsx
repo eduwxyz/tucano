@@ -5,9 +5,11 @@
 // With a team, an approval someone else asked for also shows their own words, why it waits for me (I look
 // after the colleague, answer for whoever does, or look after the Tucano) and a way to ask them about it.
 // An ok on the person's own account (a service each person links) is theirs alone: it says so, and names no one else.
+// So is a click in the colleague's browser as the person has it, in their own conversation with it. Taking the
+// browser over is theirs there; the company's browser, used in groups, only whoever looks after the Tucano takes.
 import { useState, type ReactNode } from 'react'
 import { L, lang, locale } from '../../../../shared/lang'
-import { browserAction, browserOf, browserWhose, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
+import { amAdmin, browserAction, browserOf, browserProfiles, browserWhose, decideApproval, navigate, openExternal, openPair, personById, sendMessage, teamMode, toast, useStore } from '../../store'
 import type { Approval, ApprovalSource, Message, Person } from '../../../../shared/types'
 import { requesterDecides } from '../../../../shared/actions'
 import { toolWords } from '../Conversation'
@@ -137,6 +139,9 @@ export function Decide({ id }: { id: string }): ReactNode {
   const browser = useStore((s) => (approval ? browserOf(s, approval.agentId, approval.conversationId) : undefined))
   // Whose profile of the browser the click waits in: mine when it was asked in my own conversation with the agent.
   const whose = useStore((s) => browserWhose(s, browser ?? (approval?.account ? { person: approval.account } : undefined)))
+  // Taking it over: my own is mine alone. With more people here, the company's is for whoever looks after the Tucano
+  // (the core refuses anyone else), and the browser's card says so in the button's place.
+  const mayTake = useStore((s) => whose === 'mine' || !browserProfiles(s) || amAdmin(s))
   // With a team, and asked by someone else: who, what they wrote, and why it is mine to decide.
   const asker = useStore((s) => (teamMode(s) && approval ? personById(s, otherThan(approval.requestedBy, s.you)) : undefined))
   const ask = useStore((s) => {
@@ -202,10 +207,14 @@ export function Decide({ id }: { id: string }): ReactNode {
   const card = <ApprovalCard approval={approval} />
   // An action on my own account: mine alone to allow, whoever looks after the colleague or the Tucano.
   const own = !!approval.account
+  // …or a click in the colleague's browser as I have it: no account of a service, the browser of my own conversation.
+  const ownBrowser = own && approval.connectorId === 'navegador'
   const ownWhy = (
     <p className="lv-why">
       <strong>{L('Só você decide:', 'Only you decide:')}</strong>{' '}
-      {L(`é uma ação na sua conta. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is an action on your account. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)}
+      {ownBrowser
+        ? L(`é no navegador de ${name} com você. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is in ${name}’s browser with you. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)
+        : L(`é uma ação na sua conta. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is an action on your account. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)}
     </p>
   )
   const asked = asker ? <Asked person={asker} ask={ask} now={now} /> : null
@@ -245,7 +254,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           </header>
           {asked}
           {inBrowser ? (
-            <section className="lv-decide__browser" aria-label={L('O navegador do agente, parado nesse passo', 'The agent’s browser, stopped at this step')}>
+            <section className="lv-decide__browser" aria-label={L(`O navegador de ${name}, parado nesse passo`, `${name}’s browser, stopped at this step`)}>
               <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
             </section>
           ) : (
@@ -261,7 +270,7 @@ export function Decide({ id }: { id: string }): ReactNode {
               <strong>{money ?? what}</strong>
               <span>{money ? what : app}</span>
             </span>
-            {inBrowser && (
+            {inBrowser && mayTake && (
               <button className="lv-btn lv-btn--tall lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show', whose)}>
                 {L('Eu mesmo clico', 'I’ll click it myself')}
               </button>
@@ -288,12 +297,12 @@ export function Decide({ id }: { id: string }): ReactNode {
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
             <h1 className="lv-decide__h1">{L(`${name} quer ${what.charAt(0).toLowerCase()}${what.slice(1)}`, `${name} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`)}</h1>
-            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : own ? L('Na sua conta. Precisa do seu ok pra seguir.', 'On your account. It needs your ok to go on.') : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
+            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : ownBrowser ? L(`No navegador de ${name} com você. Precisa do seu ok pra seguir.`, `In ${name}’s browser with you. It needs your ok to go on.`) : own ? L('Na sua conta. Precisa do seu ok pra seguir.', 'On your account. It needs your ok to go on.') : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
           </div>
         </header>
         {asked}
         {inBrowser && (
-          <section className="lv-decide__browser" aria-label={L('O navegador do agente, parado nesse passo', 'The agent’s browser, stopped at this step')}>
+          <section className="lv-decide__browser" aria-label={L(`O navegador de ${name}, parado nesse passo`, `${name}’s browser, stopped at this step`)}>
             <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
           </section>
         )}
@@ -317,7 +326,7 @@ export function Decide({ id }: { id: string }): ReactNode {
             {yes}
           </button>
           {askThem}
-          {inBrowser && (
+          {inBrowser && mayTake && (
             <button className="lv-btn lv-btn--tall" onClick={() => browserAction(approval.agentId, 'show', whose)}>
               {L('Eu mesmo faço', 'I’ll do it myself')}
             </button>

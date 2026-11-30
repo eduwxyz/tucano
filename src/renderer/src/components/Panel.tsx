@@ -2,7 +2,7 @@
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { agentById, amAdmin, amOwner, canSaveArtifact, getState, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
+import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
 import { openImageMenu } from '../image-menu'
 import { call } from '../rpc'
@@ -260,27 +260,39 @@ function LiveBadge(where: Where): ReactNode {
 }
 
 // Whose profile of the agent's browser this is, beside its title: mine, in the tone of what is each person's own,
-// or the team's. Alone, nothing.
+// or the team's. Alone, nothing. Leve says it in its own words: "Seu", or "Da empresa".
 function ProfileTag(where: Where): ReactNode {
   const profile = useProfile(where)
+  const leve = useStore(isLeve)
   if (!profile) return null
   return profile === 'mine' ? (
-    <span className="tag tag--agent browser-profile" title={L('Só você vê e usa este perfil, nas suas conversas diretas', 'Only you see and use this profile, in your direct conversations')}>
-      {L('seu perfil', 'your profile')}
+    <span
+      className="tag tag--agent browser-profile"
+      title={leve ? L('É só desta conversa. Onde você entra aqui não abre pra mais ninguém do time.', 'It is only this conversation’s. Where you sign in here opens for no one else on the team.') : L('Só você vê e usa este perfil, nas suas conversas diretas', 'Only you see and use this profile, in your direct conversations')}
+    >
+      {leve ? L('Seu', 'Yours') : L('seu perfil', 'your profile')}
     </span>
   ) : (
-    <span className="tag browser-profile" title={L('O perfil dos canais: entra só com logins do time', 'The profile channels use: it signs in only with the team’s logins')}>
-      {L('perfil do time', 'the team’s profile')}
+    <span
+      className="tag browser-profile"
+      title={leve ? L('É o dos grupos. Entra só com logins da empresa, e quem está no grupo pode ver.', 'It is the one groups use. It signs in only with the company’s logins, and whoever is in the group can watch.') : L('O perfil dos canais: entra só com logins do time', 'The profile channels use: it signs in only with the team’s logins')}
+    >
+      {leve ? L('Da empresa', 'The company’s') : L('perfil do time', 'the team’s profile')}
     </span>
   )
 }
+
+// Who is in control of the team's profile while it is taken over, for whoever may not take it: an admin
+// (in Leve, whoever looks after the Tucano).
+const adminInControl = (leve: boolean): string => (leve ? L('Quem cuida do Tucano está no controle', 'Whoever looks after Tucano is in control') : L('Um admin está no controle', 'An admin is in control'))
 
 // Where the button would be, for whoever may not take the team's profile over.
 function AdminsTakeOver(where: Where): ReactNode {
   const view = useBrowser(where)
   const may = useMayTake(where)
+  const leve = useStore(isLeve)
   if (may || !view?.url) return null
-  return <p className="browser-admins muted small">{L('Só um admin assume o navegador do time.', 'Only an admin takes over the team’s browser.')}</p>
+  return <p className="browser-admins muted small">{leve ? L('Só quem cuida do Tucano assume o navegador da empresa.', 'Only who looks after Tucano takes over the company’s browser.') : L('Só um admin assume o navegador do time.', 'Only an admin takes over the team’s browser.')}</p>
 }
 
 // The address as a browser shows it: the site in bold, the rest muted.
@@ -315,6 +327,7 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
   const whose = useWhose(where)
   // While someone is in control: it is me, unless this is the team's profile and I am no admin (then an admin is).
   const me = useMayTake(where)
+  const leve = useStore(isLeve)
   if (!view || !frame)
     return (
       <div className="screen screen--empty">
@@ -349,7 +362,7 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
       {view.shown && (
         <span className="screen__status screen__status--you">
           <Icon name="hand" size={13} />
-          {me ? L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.') : L('Um admin está no controle.', 'An admin is in control.')}
+          {me ? L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.') : `${adminInControl(leve)}.`}
         </span>
       )}
     </div>
@@ -431,11 +444,12 @@ function TakeOver(where: Where): ReactNode {
   const view = useBrowser(where)
   const whose = useWhose(where)
   const may = useMayTake(where)
+  const leve = useStore(isLeve)
   if (!view?.url || !may) return null
   return (
     <button
       className={`btn btn--sm ${view.shown ? 'btn--primary' : 'btn--ghost'}`}
-      title={view.shown ? L('Devolve o navegador ao agente', 'Hands the browser back to the agent') : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
+      title={view.shown ? (leve ? L('Devolve o navegador ao colega', 'Hands the browser back to the colleague') : L('Devolve o navegador ao agente', 'Hands the browser back to the agent')) : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
       onClick={(e) => {
         e.stopPropagation()
         browserAction(agentId, view.shown ? 'hide' : 'show', whose)
@@ -454,11 +468,12 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
   const where = { agentId, conversationId }
   const view = useBrowser(where)
   const frame = useFrame(view?.lane ?? agentId)
-  const name = useStore((s) => agentById(s, agentId)?.name ?? L('agente', 'agent'))
+  const leve = useStore(isLeve) // Leve says the same in its own words: a colleague, the company's, whoever looks after the Tucano
+  const name = useStore((s) => agentById(s, agentId)?.name ?? (leve ? L('colega', 'colleague') : L('agente', 'agent')))
   const open = useStore((s) => s.panel?.kind === 'browser' && s.panel.agentId === agentId)
   const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
-  const inControl = me ? L('Você está no controle', 'You’re in control') : L('Um admin está no controle', 'An admin is in control')
+  const inControl = me ? L('Você está no controle', 'You’re in control') : adminInControl(leve)
   const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('em espera', 'idle')
 
   if (big)
