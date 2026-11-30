@@ -23,7 +23,7 @@ Ligado numa chave, todo comando que a usa espera alguém aprovar, com o comando 
 ## Do time e minhas
 Num Tucano com pessoas, o Cofre tem duas gavetas:
 - **Do time:** só um admin cria, muda e libera. Os agentes usam em qualquer trabalho.
-- **Minhas:** qualquer pessoa cria as suas. Ninguém mais vê que existem, e um agente só usa uma delas num trabalho que aquela pessoa pediu. Uma chave sua com o mesmo nome de uma do time vale no lugar da do time, nos seus pedidos.
+- **Minhas:** qualquer pessoa cria as suas. Ninguém mais vê que existem, e um agente só usa uma delas num trabalho que aquela pessoa pediu. Uma chave sua com o mesmo nome de uma do time vale no lugar da do time, nos seus pedidos. Nos conectores é parecido: veja **conectores**.
 
 ## Importar um .env
 **Importar .env** mostra cada linha antes de guardar: nova, já existe (só troca o valor se você marcar) ou não entra. Nenhuma chave importada é liberada pra agente nenhum.

@@ -339,7 +339,11 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
 function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: () => void }): ReactNode {
   const name = useStore((s) => s.connectors.find((c) => c.id === id)?.name ?? L('o conector', 'the connector'))
   // Connected some other way (the callback reached the server after all): nothing left to paste.
-  const connected = useStore((s) => s.connectors.find((c) => c.id === id)?.status === 'connected')
+  // On a connector that is each person's, it is my own account that connects: the connector itself has none.
+  const connected = useStore((s) => {
+    const c = s.connectors.find((x) => x.id === id)
+    return (c?.scope === 'person' ? c.mine?.status : c?.status) === 'connected'
+  })
   useEffect(() => {
     if (connected) onClose()
   }, [connected, onClose])

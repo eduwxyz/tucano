@@ -6,7 +6,7 @@
 // and the live context again only when it changed.
 import { L, lang, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
-import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PROJECTS_DIR, proposalsOf, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
+import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PEDIR_CONTA, PROJECTS_DIR, proposalsOf, SEGUIR_NA_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
@@ -24,6 +24,11 @@ export type PromptOpts = {
   hasComputer?: boolean
   computerOff?: string // it has a computer, but Docker is off right now: what the person has to do
   offline?: string[] // connectors it has access to that aren't connected right now
+  // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
+  // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
+  // `ask`: it may ask them to connect, in a card (pedir_conta). `follow`: it may carry on in its DM with whoever
+  // asked (seguir_na_dm), where their account is used.
+  ownAccounts?: { mine: string[]; others: string[]; ask?: boolean; follow?: boolean }
   macFolder?: string // a computer on this Mac (spec §23): where its commands start in this conversation
   web?: boolean
   browser?: boolean // drives a browser of its own (spec §24)
@@ -196,8 +201,8 @@ function docsSection(folders: { path: string; rule: string }[], routine = false)
 // What changes on its own between replies: it goes at the top of the transcript, and a kept session
 // gets it again (whole, after what it already has) only when it changed, so a new memory or a page
 // in the wiki doesn't end every agent's session. '' when there's nothing.
-export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
-  const { settings, memories, offline, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
+export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'offline' | 'ownAccounts' | 'routines' | 'skills' | 'builder' | 'team' | 'wiki' | 'docs' | 'docsRoutine' | 'people'>): string {
+  const { settings, memories, offline, ownAccounts, routines, skills, builder, team, wiki, docs, docsRoutine, people } = opts
   const me = settings.workspaceName || L('o usuário', 'the user')
   const parts = [
     builder,
@@ -225,6 +230,16 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
       L(
         `## Conectores desconectados\nVocê tem acesso a ${offline.join(', ')}, mas ${offline.length > 1 ? 'eles estão desconectados' : 'ele está desconectado'} agora, então as ferramentas não aparecem pra você. Se precisar, peça a ${me} pra reconectar em Conectores (não é falta de permissão).`,
         `## Disconnected connectors\nYou have access to ${offline.join(', ')}, but ${offline.length > 1 ? "they're disconnected" : "it's disconnected"} right now, so the tools don't show up for you. If you need them, ask ${me} to reconnect in Connectors (it's not a lack of permission).`
+      ),
+    ownAccounts?.mine.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.mine.join(', ')}: aqui cada pessoa liga a própria conta, e ${me} ainda não ligou a dela (ou ela precisa entrar de novo), então as ferramentas não aparecem pra você. ${ownAccounts.ask ? `Quando o que ${me} pediu precisar de uma delas, chame ${PEDIR_CONTA}: vira um card nesta conversa, onde ${me} liga a conta, e você continua sozinho assim que ela ligar. Não mande ${me} ir a outra tela nem explique o passo a passo.` : `Se precisar, peça a ${me} pra ligar a conta dela em Conectores (Serviços ligados).`} Nunca peça a senha: quem entra na conta é a própria pessoa, pelo app.`,
+        `## Each person's accounts\n${ownAccounts.mine.join(', ')}: here each person connects their own account, and ${me} hasn't connected theirs yet (or it needs signing in again), so the tools don't show up for you. ${ownAccounts.ask ? `When what ${me} asked needs one of them, call ${PEDIR_CONTA}: it becomes a card in this conversation, where ${me} connects the account, and you go on by yourself as soon as they do. Don't send ${me} to another screen or explain the steps.` : `If you need them, ask ${me} to connect their account in Connectors (Linked services).`} Never ask for a password: the person signs in themselves, in the app.`
+      ),
+    ownAccounts?.others.length &&
+      L(
+        `## Contas de cada pessoa\n${ownAccounts.others.join(', ')}: são de cada pessoa. Cada uma liga a própria conta, e ela só é usada na conversa direta dessa pessoa com você. Aqui outras pessoas leem (ou a rotina é do time), então você não usa a conta de ninguém e as ferramentas não aparecem. ${ownAccounts.follow ? `Quando o que ${me} pediu precisar de uma delas, chame ${SEGUIR_NA_DM} com o pedido inteiro: você continua na sua conversa direta com ${me}, com a conta de ${me}, e aqui fica só uma linha dizendo que terminou. Nada do que você ler lá volta pra cá.` : 'Se pedirem algo que precisa delas, diga pra pedir na conversa direta com você.'}`,
+        `## Each person's accounts\n${ownAccounts.others.join(', ')}: they are each person's. Each one connects their own account, and it is used only in that person's direct conversation with you. Other people read this one (or the routine is the team's), so you use no one's account here and the tools don't show up. ${ownAccounts.follow ? `When what ${me} asked needs one of them, call ${SEGUIR_NA_DM} with the whole request: you carry on in your direct conversation with ${me}, on ${me}'s account, and only a line saying it is done stays here. Nothing you read there comes back here.` : 'If someone asks for something that needs them, tell them to ask in their direct conversation with you.'}`
       )
   ].filter(Boolean)
   if (!parts.length) return ''

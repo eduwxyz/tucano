@@ -37,7 +37,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   conectores: {
     title: 'Connectors',
-    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, the custom ones, sign-in, tool classes and errors.'
+    summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, custom ones, sign-in, whose account, classes and errors.'
   },
   cofre: {
     title: 'Cofre (vault)',
@@ -117,7 +117,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   'leve-time': {
     title: 'Leve with a team',
-    summary: 'Leve when more people share the same Tucano: Conversations (people and groups), Replies, who looks after a group, each person\'s Home, The whole team, People, who did what and who gets into each folder.'
+    summary: 'Leve when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, who did what and who gets into a folder.'
   },
   'canais-fechados': {
     title: 'Closed channels, a conversation between two people, and whose ok it is',

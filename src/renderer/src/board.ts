@@ -73,7 +73,9 @@ export const dayStart = (now: number): number => {
 }
 
 export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
-  const { you, agents, messages, delegations, inbox, name } = input
+  const { you, agents, messages, inbox, name } = input
+  // Someone else's private hand-off (an agent going on in its DM with them) is none of my work: no card for it.
+  const delegations = input.delegations.filter((d) => !d.private || d.requestedBy === you)
   const team = new Map(agents.filter(isTeam).map((a) => [a.id, a]))
   const byId = new Map<string, Message>()
   for (const list of Object.values(messages)) for (const m of list) byId.set(m.id, m)
