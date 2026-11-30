@@ -35,6 +35,9 @@ export async function startWithTuca(start: string): Promise<void> {
   navigate({ kind: 'conversation', id: conversationId })
 }
 
+// How many of what needs the person Início shows before "Ver as outras".
+const FIRST_NEEDS = 5
+
 // The kinds that always pass through the person, whatever the level: their lock says so on the card.
 const ALWAYS = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir']
 
@@ -56,6 +59,10 @@ export function Home(): ReactNode {
   const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
   const waiting = useWaiting()
   const [onlyMine, setOnlyMine] = useState(false)
+  // After months, dozens can wait: the first few here, the rest one click away, so what was done today
+  // stays in sight.
+  const [allNeeds, setAllNeeds] = useState(false)
+  const shownNeeds = allNeeds ? needs : needs.slice(0, FIRST_NEEDS)
   const all = done.filter((d) => d.at >= dayStart(now))
   const today = team && (!admin || onlyMine) ? all.filter((d) => doneForMe(d, you, routines)) : all
   const forWhom = (d: (typeof done)[number]): string | undefined => {
@@ -94,7 +101,16 @@ export function Home(): ReactNode {
                   </span>
                 </div>
               ) : (
-                needs.map((n) => <NeedCard key={n.key} need={n} now={now} />)
+                <>
+                  {shownNeeds.map((n) => (
+                    <NeedCard key={n.key} need={n} now={now} />
+                  ))}
+                  {needs.length > FIRST_NEEDS && (
+                    <button type="button" className="lv-more" aria-expanded={allNeeds} onClick={() => setAllNeeds(!allNeeds)}>
+                      {allNeeds ? L('Mostrar só as primeiras', 'Show only the first ones') : L(`Ver as outras ${needs.length - FIRST_NEEDS}`, `See the other ${needs.length - FIRST_NEEDS}`)}
+                    </button>
+                  )}
+                </>
               )}
             </section>
             {team && <WaitingOthers pending={waiting.pending} decided={waiting.decided} now={now} />}

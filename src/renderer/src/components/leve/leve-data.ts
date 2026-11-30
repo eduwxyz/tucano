@@ -232,6 +232,19 @@ export function countByDay(done: Pick<Done, 'agentId' | 'at' | 'failed'>[]): Day
 
 export const totalOf = (per: Map<string, number> | undefined): number => [...(per?.values() ?? [])].reduce((a, b) => a + b, 0)
 
+// A big team in a small chart: everyone when they fit, else the `max` who did the most, most first (the
+// team's order on a tie), and the rest apart, in the team's order, to show together.
+export function mostActive<T>(agents: T[], rank: (a: T) => number, max: number): { top: T[]; rest: T[] } {
+  if (agents.length <= max) return { top: agents, rest: [] }
+  const top = agents
+    .map((a, i) => ({ a, i, n: rank(a) }))
+    .sort((x, y) => y.n - x.n || x.i - y.i)
+    .slice(0, max)
+    .map((x) => x.a)
+  const keep = new Set(top)
+  return { top, rest: agents.filter((a) => !keep.has(a)) }
+}
+
 // The agent who did the most that day (the first one on a tie, in the team's order).
 export function leaderOf(per: Map<string, number> | undefined, order: string[]): string | undefined {
   let best: string | undefined

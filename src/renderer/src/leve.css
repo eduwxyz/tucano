@@ -1017,6 +1017,7 @@
 }
 .lv-bar__stack {
   height: 100px;
+  overflow: hidden;
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-start;
@@ -1026,6 +1027,13 @@
 .lv-bar__stack span {
   display: block;
   min-height: 4px;
+}
+/* a mark for "the others" of a big team, beside the colleagues' faces in a legend */
+.lv-legend__rest {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--lv-ink-4);
 }
 .lv-bar__day {
   height: 18px;
@@ -4235,4 +4243,23 @@ button.lv-grow-row:hover {
 /* A kind of action turned off for the colleague: said apart, quieter. */
 .lv-rule__never {
   color: var(--lv-ink-2);
+}
+
+/* "Ver as outras 36": the rest of a long list (what needs the person, a busy day of the history) */
+.lv-more {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  padding: 12px 16px;
+  border: 1px dashed var(--lv-dash);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--lv-link);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lv-more:hover {
+  background: var(--lv-fill);
 }
