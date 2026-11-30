@@ -25,7 +25,7 @@ export function useWorkspaceList(): { list: WorkspaceList | null; error: string 
 
 // A workspace's mark in the header or switcher: its own picture when it loads, else the name's first
 // letter. The key at the call site remounts the mark when the picture value changes, clearing a failed one.
-function WorkspaceMark({ name, picture, className, decorative = false }: { name: string; picture?: string; className: string; decorative?: boolean }): ReactNode {
+export function WorkspaceMark({ name, picture, className, decorative = false }: { name: string; picture?: string; className: string; decorative?: boolean }): ReactNode {
   const [failed, setFailed] = useState(false)
   return <span className={className} aria-hidden={decorative || undefined}>{picture && !failed ? <img src={picture} alt="" onError={() => setFailed(true)} /> : name.slice(0, 1)}</span>
 }
@@ -87,9 +87,10 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
   const desktop = window.tucano?.places
   const places = useDesktopPlaces()
   const onServer = windowless()
-  // The header wears the selected workspace's own picture. A server page has no local workspace to
-  // draw: it keeps the initial, the way it did before pictures.
-  const selectedPicture = onServer ? undefined : list?.workspaces.find((w) => w.id === selectedId)?.picture
+  // The header wears the selected workspace's own picture; a server's is in its settings (whoever looks
+  // after it picks it in Settings), and without one it keeps the initial.
+  const serverPicture = useStore((s) => s.settings.workspacePicture || undefined)
+  const selectedPicture = onServer ? serverPicture : list?.workspaces.find((w) => w.id === selectedId)?.picture
   useEffect(() => {
     if (!desktop || !places) return
     desktop.own(true)

@@ -546,7 +546,7 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
 function PickView({ agent, recommend, onEnter }: { agent: Agent; recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo') => void }): ReactNode {
   const [mode, setMode] = useState<'leve' | 'completo'>(recommend)
   const options: { id: 'leve' | 'completo'; title: string; text: string }[] = [
-    { id: 'leve', title: L('Leve', 'Simple'), text: L('Só o dia a dia: o que precisa de você, o que o time fez, seus arquivos. Sem canais, modelos nem ferramentas.', 'Just the day to day: what needs you, what the team did, your files. No channels, models or tools.') },
+    { id: 'leve', title: L('Leve', 'Simple'), text: L('Só o dia a dia: o que precisa de você, o que o time fez, seus arquivos. Sem canais nem ferramentas.', 'Just the day to day: what needs you, what the team did, your files. No channels or tools.') },
     { id: 'completo', title: L('Completo', 'Complete'), text: L('Tudo: canais, aprovações em lista, as ferramentas e o modelo de cada agente. Como o Tucano sempre foi.', 'Everything: channels, approvals as a list, each agent’s tools and model. As Tucano has always been.') }
   ]
   return (

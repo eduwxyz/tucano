@@ -6,14 +6,16 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { windowNow } from '../../../../shared/quota-window'
-import { amAdmin, amOwner, browserSessions, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
+import { windowless, amAdmin, amOwner, browserSessions, isPersonal, myAccountOn, navigate, setMyName, setViewMode, sharesConnectors, teamMode, toast, updateSettings, useStore, vaultLogins, youPerson } from '../../store'
 import { message as errorText } from '../Invite'
 import { Toggle } from '../Pages'
 import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
 import { startWithTuca } from './Home'
 import { ServiceRows } from './Services'
-import { Calm } from './team/bits'
+import { Calm, PersonFace } from './team/bits'
+import { useMyPicture, useWorkspacePicture } from '../PersonPicture'
+import { WorkspaceMark } from '../Workspaces'
 import { SharedDevicesSheet, deviceName, useDevices } from './team/SharedDevices'
 
 function Row({ icon, color, title, sub, right, onClick }: { icon: IconName; color: string; title: string; sub?: string; right?: ReactNode; onClick?: () => void }): ReactNode {
@@ -298,7 +300,7 @@ function FullSheet({ onClose }: { onClose: () => void }): ReactNode {
         <p className="lv-sheet__line">
           <b className="lv-sheet__plus">+</b>
           <span>
-            <b>{L('Aparecem', 'Appearing:')}</b> {L('canais, aprovações em lista, as ferramentas e o modelo de cada um, e o uso em detalhe.', 'channels, approvals as a list, each one’s tools and model, and usage in detail.')}
+            <b>{L('Aparecem', 'Appearing:')}</b> {L('canais, aprovações em lista, as ferramentas de cada um e o uso em detalhe.', 'channels, approvals as a list, each one’s tools, and usage in detail.')}
           </span>
         </p>
         <p className="lv-sheet__line">
@@ -407,6 +409,7 @@ function TeamSettings(): ReactNode {
     void vaultLogins().then((l) => setLogins({ mine: l.filter((x) => x.owner === you).length, company: l.filter((x) => !x.owner).length }), () => {})
   }, [you])
   const rename = (text: string): void => void setMyName(text).catch((e: unknown) => toast(errorText(e)))
+  const photo = useMyPicture()
   const openLogins = (): void => navigate({ kind: 'vault', tab: 'logins' })
   const full = L('Mostrar tudo (modo Completo)', 'Show everything (Complete mode)')
   return (
@@ -414,6 +417,22 @@ function TeamSettings(): ReactNode {
       <PageHead title={L('Ajustes', 'Settings')} />
 
       <TeamGroup title={L('Você', 'You')} lead={L('Vale só pra você, neste e nos seus outros aparelhos.', 'Only for you, on this and your other devices.')}>
+        <div className="lv-set__row lv-set__photo">
+          {you ? <PersonFace id={you} name={name} size={40} /> : null}
+          <span className="lv-set__text">
+            <span>{L('Foto', 'Picture')}</span>
+            <span className="lv-muted lv-small">{L('No lugar das suas iniciais, pro time saber quem é você', 'In place of your initials, so the team knows who you are')}</span>
+          </span>
+          <button className="lv-btn lv-btn--quiet lv-btn--small" onClick={photo.pick}>
+            {photo.picture ? L('Trocar', 'Change') : L('Escolher', 'Pick one')}
+          </button>
+          {photo.picture && (
+            <button className="lv-link lv-small" onClick={photo.clear}>
+              {L('Tirar', 'Remove')}
+            </button>
+          )}
+          {photo.field}
+        </div>
         <EditRow icon="user" color="#8e8e93" title={L('Nome', 'Name')} sub={L('Como o time e as outras pessoas te chamam', 'What the team and the other people call you')} value={name} save={rename} />
         <LanguageRow />
         <SoundRow />
@@ -435,6 +454,7 @@ function TeamSettings(): ReactNode {
       {admin && (
         <TeamGroup title={L('Da empresa', 'The company’s')} lead={place ? L(`Vale pra todo mundo em ${place}.`, `For everyone at ${place}.`) : L('Vale pra todo mundo na empresa.', 'For everyone in the company.')} only>
           <EditRow icon="home" color="#1f5a96" title={L('Nome da empresa', 'Company name')} sub={L('Aparece no topo e nos convites', 'Shows at the top and on invites')} value={place} empty={L('Dar um nome', 'Give it a name')} save={(text) => updateSettings({ workspaceLabel: text })} />
+          {windowless() && <CompanyPictureRow name={place} />}
           <Row
             icon="link"
             color="#2f7a4d"
@@ -483,6 +503,29 @@ function TeamSettings(): ReactNode {
 
       {ask && <FullSheet onClose={() => setAsk(false)} />}
       {showDevices && <SharedDevicesSheet devices={devices ?? []} reload={reload} onClose={() => setShowDevices(false)} />}
+    </div>
+  )
+}
+
+// On a server, the company's picture at the top of everyone's sidebar (in place of its initial).
+function CompanyPictureRow({ name }: { name: string }): ReactNode {
+  const pic = useWorkspacePicture()
+  return (
+    <div className="lv-set__row lv-set__photo">
+      <WorkspaceMark className="workspace__logo lv-set__mark" name={name || 'T'} picture={pic.picture} />
+      <span className="lv-set__text">
+        <span>{L('Imagem da empresa', 'Company picture')}</span>
+        <span className="lv-muted lv-small">{L('No topo da barra lateral de todo mundo, no lugar da inicial', "At the top of everyone's sidebar, in place of the initial")}</span>
+      </span>
+      <button className="lv-btn lv-btn--quiet lv-btn--small" onClick={pic.pick}>
+        {pic.picture ? L('Trocar', 'Change') : L('Escolher', 'Pick one')}
+      </button>
+      {pic.picture && (
+        <button className="lv-link lv-small" onClick={pic.clear}>
+          {L('Tirar', 'Remove')}
+        </button>
+      )}
+      {pic.field}
     </div>
   )
 }

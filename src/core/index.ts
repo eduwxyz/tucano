@@ -13,6 +13,8 @@ import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { MessagePortMain } from 'electron'
 import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
+import { isPersonPicture } from '../shared/person-picture'
+import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
@@ -3210,6 +3212,8 @@ const api: Handlers = {
       if (clean.length > MAX_NAME) throw new Error(nameLongError())
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
+    // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
+    if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
     if (all.language !== undefined && all.language !== 'pt' && all.language !== 'en') throw new Error('Invalid language')
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
@@ -3813,6 +3817,14 @@ const api: Handlers = {
     await gitSync.disconnect()
     record(ctx, 'wiki.git_disconnected')
     return gitSync.status()
+  },
+
+  // Each person's own picture, and only theirs: a small square image (the app shrinks it to 128 px).
+  setMyPicture: ({ picture }, ctx) => {
+    const clean = picture?.trim()
+    if (clean && !isPersonPicture(clean)) throw new Error(L('Essa imagem não serve: use PNG, JPEG ou WebP, de até 30 KB.', "That image won't do: use a PNG, JPEG or WebP of up to 30 KB."))
+    db.setPersonPicture(ctx.person.id, clean || null)
+    emitPeople()
   },
 
   // The owner's name is also the settings' (what the agents have always called them).
