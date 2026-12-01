@@ -45,7 +45,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   conversas: {
     title: 'Conversations, channels and threads',
-    summary: 'Channels, direct messages, threads, mentions, who answers (and an agent that keeps a conversation going without an @), work that goes on until it is done, who joins on their own, stop and try again, images and dictation.'
+    summary: 'Channels, direct messages, threads, mentions, who answers, work that goes on until it is done, who joins on their own, stop and try again, images and dictation.'
   },
   harnesses: {
     title: 'Harnesses (MCP)',

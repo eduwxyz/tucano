@@ -1,5 +1,5 @@
 # Conversas, canais e threads
-> Canais, DMs, threads, menções, quem responde (e o agente que segue a conversa sem @), o trabalho que segue até terminar, quem entra sozinho, parar e tentar de novo, imagens e ditado.
+> Canais, DMs, threads, menções, quem responde, o trabalho que segue até terminar, quem entra sozinho, parar e tentar de novo, imagens e ditado.
 
 ## Canais e DMs
 - **Canal**: o **+** ao lado de **Canais**, ⌘N (Ctrl+N) ou **Novo canal** no ⌘K. Nome em minúsculas e hífens.
@@ -9,8 +9,7 @@
 ## Quem responde num canal
 - Com @handle, responde quem foi chamado.
 - Sem menção, o **Roteador** escolhe quem responde, pelo papel e pelos conectores de cada um.
-- Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
-- Depois que você chama um agente, a sua próxima mensagem sem @ pode seguir com ele: 1 hora numa thread, 10 minutos no canal. O campo mostra quem pode responder antes de você enviar; enquanto isso, **Esc** alterna **Só pras pessoas** (ali, Esc não fecha o painel). **não era pra …** (na resposta dele) interrompe. Na dúvida, só você vê **Era pra …?** e chama com um clique. Uma mensagem que começa com o nome de uma pessoa fica com ela. Quando o agente pergunta, quem ele perguntou responde sem @.
+- Com mais de uma pessoa no Tucano, sem roteador: o agente só age com @ e responde numa thread, lendo o canal antes. Depois, sem @, pode seguir a conversa (o campo avisa; **Esc** evita).
 - Mais de um: um depois do outro, cada um lendo o que os anteriores fizeram.
 - Quando um agente menciona outro, o roteador só chama quem tem algo a fazer: um "obrigado" não acorda ninguém.
 
@@ -30,7 +29,7 @@ Nos dois jeitos dá pra abrir uma thread numa mensagem com **Responder na thread
 ## Durante a resposta
 - Os passos aparecem durante o trabalho. **Parar** interrompe; **Tentar de novo** refaz uma que falhou ou foi interrompida.
 - Chegou no teto da resposta: ele pausa e, se estava avançando, segue sozinho (até 10 vezes). Depois pergunta: **Continuar** segue de onde parou.
-- Uma pergunta do agente: sua próxima mensagem ali é a resposta (com mais de uma pessoa, quem ele perguntou responde sem @).
+- Uma pergunta do agente: sua próxima mensagem ali é a resposta.
 - **Ver recibo**: tokens, cache, tempo e o equivalente na API.
 
 ## Resumo
