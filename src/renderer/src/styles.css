@@ -2477,6 +2477,102 @@ h3 {
   font-size: 11.5px;
   color: var(--text-3);
 }
+/* Following without an @ (components/FollowBits.tsx): who may reply, over the field; the pill under a reply
+   that continued; the question only its writer sees. */
+.follow-chip {
+  margin: 0 0 6px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 3px 10px 3px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  animation: follow-in 0.18s var(--ease-out);
+}
+button.follow-chip {
+  cursor: pointer;
+}
+.follow-chip kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text-2);
+}
+.follow-chip__aside {
+  color: var(--text-2);
+}
+.follow-chip--quiet {
+  padding-left: 10px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-2);
+}
+.follow-chip--people {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-2);
+}
+.follow-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.follow-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.follow-pill__icon {
+  color: var(--ok);
+}
+.follow-line__stop {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.follow-offer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 12.5px;
+  animation: follow-in 0.18s var(--ease-out);
+}
+.follow-offer small {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+@keyframes follow-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .follow-chip,
+  .follow-offer {
+    animation: none;
+  }
+}
 .mention-menu {
   position: absolute;
   bottom: calc(100% - 4px);

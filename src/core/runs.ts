@@ -42,6 +42,8 @@ import { sessionConfig, Sessions, type SessionPlan, type Shown } from './session
 import { formatAnswers, MAX_DESCRIPTION_LENGTH, MAX_LABEL_LENGTH, MAX_OPTIONS, MAX_QUESTION_LENGTH, MAX_QUESTIONS, MAX_STEPS, MIN_OPTIONS, hasOpenSteps, isNextSteps, parseNextSteps, parseQuestions, questionHeadline, questionsAsText, questionsOf, type Answer, type Decision } from '../shared/questions'
 import { classifierFor, providerSpec, type ClassifierJob, type ClassifierConfig } from '../shared/classifiers'
 import { JEV_MODEL, routeJev } from './jev'
+import { decideFollow, FOLLOW_OFFER_AT, FOLLOW_RUN_AT } from './continuation'
+import { followCandidate, type FollowCandidate } from '../shared/continuation'
 import { chimeIn, ROUTER_HISTORY, route, routerTurn, screenHandoff } from './router'
 import { allowed, approvalHash, callClass, canonical, neverAllowedForGood, permits, runnerAllowed, runnerRules } from './policy'
 import { checksLinks, forReaders, innerActions, linksAccounts, perCallTool } from '../shared/composio'
@@ -85,6 +87,7 @@ export const MAX_CONCURRENT_URGENT = 6
 const MAX_TURN_IMAGES = 6 // attached images a reply sees as images; older ones only by name
 const mimeOf = (name: string): string => ({ png: 'image/png', gif: 'image/gif', webp: 'image/webp' })[name.split('.').pop()!.toLowerCase()] ?? 'image/jpeg'
 const MAX_MENTIONS = 3
+const FOLLOW_MUTE_MS = 10 * 60_000
 // A request whose thread has nothing after it at all: the one asked never got going. It's knocked on
 // once, and if that comes to nothing either it ends as failed, so whoever asked always hears (delegations).
 const FIRST_NUDGE_MS = 4 * 60_000
@@ -460,7 +463,7 @@ const tracedTools = (session: Session, reply: ReplyTrace, where: { sessionId: st
 // `replyTo`: the message a person wrote that this reply answers (a mention's, a DM's), kept on its run.
 // `routineAsk`: on a routine's run, the message the routine posted (the reply keeps it, so the conversation shows them together).
 // `askedIn`: the agent's reply that handed this one the turn or called it in, for its trace's link.
-type ReplyOpts = { askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; handed?: string } // for: whom it's for, when it isn't read from the conversation (an answer back)
+type ReplyOpts = { askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; handed?: string; followed?: boolean } // for: whom it's for, when it isn't read from the conversation (an answer back)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -508,6 +511,7 @@ export class Runner {
   private active = 0
   private soloRunning = new Set<string>() // agents that go one at a time, with a reply running now
   private routing = 0
+  private followMuted = new Map<string, number>() // `conversation:thread:person` → until when no one follows them there without an @ (they said it wasn't for the agent)
   private spent = new Spent() // logins that ran out lately, by harness: see shared/primary-login
   private controllers = new Map<string, Control>()
   private held = new Map<string, Promise<void>>() // by agent: its replies on an engine that keeps the MCP connection
@@ -685,7 +689,7 @@ export class Runner {
   // `answers`: the question this answers, from the inbox or the decisions card (its asker answers,
   // wherever the person writes from). The caller checked that they may answer it.
   // `id`: the message's, chosen by the caller (src/core/mcp.ts waits on its replies); `via`: a harness sent it over MCP.
-  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string } = {}): Promise<void> {
+  async send(conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, by?: string, opts: { answers?: string; files?: FileUpload[]; id?: string; via?: string; mode?: 'steer'; steerTo?: string; quiet?: boolean } = {}): Promise<void> {
     const { db, emit } = this.deps
     const conv = db.conversation(conversationId)
     // "/objetivo …" from before: every message now runs until it's done, so it reads as the message itself.
@@ -709,9 +713,14 @@ export class Runner {
     // agent's question names it too, unless it comes from its card. Their answers go in the thread of
     // the message that called them. A DM is still its agent's; alone, nothing of this applies.
     const team = conv.kind === 'channel' && db.severalPeople()
+    // The rules that find, without a model, whether a message with no @ may go on with an agent that was called
+    // lately (shared/continuation.ts). `quiet` is the composer's Esc: for people only. Read before this message is saved.
+    const follow = team && !opts.quiet && !conv.pair ? this.followFor(conv, writer, thread, typed) : undefined
     if (team && !opts.answers && asked?.author.kind === 'agent') {
       const askerId = asked.author.id
-      if (!mentioned(typed, conv.pair ? this.pairAgents(conv) : this.members(conv)).some((a) => a.id === askerId)) asked = undefined
+      // Answering its own question in its thread is going on with it: no @ needed there.
+      const goingOn = follow?.kind === 'question' && follow.agentId === askerId
+      if (!goingOn && !mentioned(typed, conv.pair ? this.pairAgents(conv) : this.members(conv)).some((a) => a.id === askerId)) asked = undefined
     }
     // An open next-steps card is answered only from the card (`named`): what's written in the field is a new message.
     if (asked?.run?.status !== 'waiting_input' && !hasOpenSteps(asked?.run)) asked = undefined
@@ -833,7 +842,11 @@ export class Runner {
     const toPeople = calledPeople.length > 0 || (db.people().length > 1 && toPeopleOnly(typed, db.people({ removed: true }), db.agents()))
     // No agent called in a group with more than one person: it's the people's, and nothing is said about it.
     const quiet = team && responders.length === 0
-    if (quiet && !toPeople) return
+    if (quiet && !toPeople) {
+      // No @, but the person called an agent a moment ago: a classifier decides in the background, and nothing is posted meanwhile.
+      if (follow && follow.kind !== 'question' && !this.paused && !this.mutedFollow(conv.id, thread, writer.id)) this.followUp(conv, writer, mine, follow, replyIn)
+      return
+    }
     if (members.length === 0 && !quiet) {
       this.post(conv.id, replyIn, L('Ninguém está neste canal ainda. Adicione agentes na página de cada um (Canais) e mande de novo.', "No one is in this channel yet. Add agents on each one's page (Channels) and send it again."))
       return
@@ -888,6 +901,135 @@ export class Runner {
   }
 
 
+  // ---------- following without an @ (team mode) ----------
+
+  // The agent a message with no @ may go on with, by the shared rules. Reads this conversation's last messages
+  // from before `before`; a question counts only for someone who may answer it.
+  private followFor(conv: Conversation, writer: Person, threadId: string | undefined, text: string, before = Infinity): FollowCandidate | undefined {
+    const { db } = this.deps
+    if (conv.kind !== 'channel' || conv.pair || !db.severalPeople()) return undefined
+    const may = agentsFor(writer, this.members(conv))
+    if (!may.length) return undefined
+    const canAnswer = (q: Message): boolean => {
+      const row = db.question(q.id)
+      if (row) return new People(db).canAnswer(writer, row)
+      // An ask with no question row: for whoever wrote the thread's first message, or the one it answered.
+      const root = q.threadId ? db.message(q.threadId) : undefined
+      const to = q.run?.replyTo ? db.message(q.run.replyTo) : undefined
+      return [root, to].some((x) => x?.author.kind === 'person' && x.author.id === writer.id)
+    }
+    return followCandidate({ conv, several: true, ...(threadId ? { threadId } : {}), writerId: writer.id, text, messages: db.recentMessages(conv.id, 80).filter((m) => m.at < before), people: db.people(), agents: may, canAnswer, now: Date.now() })
+  }
+
+  private followKey = (conversationId: string, threadId: string | undefined, personId: string): string => `${conversationId}:${threadId ?? ''}:${personId}`
+
+  private mutedFollow(conversationId: string, threadId: string | undefined, personId: string): boolean {
+    return (this.followMuted.get(this.followKey(conversationId, threadId, personId)) ?? 0) > Date.now()
+  }
+
+  // The classifier is asked in the background and the runner isn't idle until it has answered. Nothing
+  // is posted in the channel while it decides. It runs the agent's reply as an @ would, or offers it to the person.
+  // The prompt's waiting mark stays only while its reply sits in the queue (runIn); every other way out clears it.
+  private followUp(conv: Conversation, writer: Person, mine: Message, follow: FollowCandidate, replyIn: string | undefined): void {
+    this.routing++
+    void this.followDecide(conv, writer, mine, follow, replyIn)
+      .catch((e: unknown) => {
+        console.warn('[follow]', e instanceof Error ? e.message : e)
+        return false
+      })
+      .then((queued) => {
+        if (!queued) this.clearWaiting(mine.id)
+        this.routing--
+        this.checkIdle()
+      })
+  }
+
+  // Resolves true when a reply was started or queued for this prompt (runIn), false otherwise.
+  private async followDecide(conv: Conversation, writer: Person, mine: Message, follow: FollowCandidate, replyIn: string | undefined): Promise<boolean> {
+    const { db, emit } = this.deps
+    // Built first, before any await, so the message being decided is still the newest line.
+    const agent = db.agent(follow.agentId)
+    const transcript = agent ? this.followTranscript(conv, writer, mine, follow, agent) : []
+    const settings = await this.deps.settings()
+    const routing = classifierFor(settings, 'routing')
+    const key = routing ? await this.deps.jev?.key('routing') : undefined
+    if (!routing || !key || !agent || agent.archived) return false // no classifier chosen: silence, as before
+    const p = await during({ operation: 'classifier', sessionId: mine.id, conversationId: conv.id }, () => decideFollow({ target: this.deps.jev?.target?.('routing') ?? routing, key, agent, transcript, fetch: this.deps.jev?.fetch }))
+    if (p === undefined || this.paused || this.mutedFollow(conv.id, mine.threadId, writer.id)) return false
+    // Members may have changed while the classifier answered: the agent must still be one this writer may call.
+    const now = db.conversation(conv.id)
+    const stillHere = !!now && agentsFor(writer, this.members(now)).some((a) => a.id === agent.id) && !db.agent(agent.id)?.archived
+    if (!stillHere) return false
+    if (p >= FOLLOW_RUN_AT) {
+      const cap = await this.repliesAtOnce()
+      this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(replyIn ? { threadId: replyIn } : {}), replyTo: mine.id, followed: true }, { urgent: true, parallel: true }), mine, cap)
+      return true
+    }
+    if (p >= FOLLOW_OFFER_AT) emit({ type: 'follow_offer', for: writer.id, conversationId: conv.id, messageId: mine.id, agentId: agent.id })
+    return false
+  }
+
+  // What the classifier reads: the thread (or, outside threads, the call and what came after it), only what
+  // the writer sees, oldest first; the last line is the message being decided.
+  private followTranscript(conv: Conversation, writer: Person, mine: Message, follow: FollowCandidate, agent: Agent): { who: string; text: string }[] {
+    const { db } = this.deps
+    const seen = new People(db)
+    let lines: Message[]
+    if (follow.kind === 'recent') {
+      const outside = db.recentMessages(conv.id, 40, null)
+      const call = outside.findLast((m) => m.at < mine.at && m.author.kind === 'person' && m.author.id === writer.id && mentioned(m.text, [agent]).length > 0)
+      const since = call ? outside.filter((m) => m.at >= call.at) : [mine]
+      lines = call ? [...since, ...db.recentMessages(conv.id, 12, call.id)] : since
+    } else {
+      const rootId = mine.threadId
+      const root = rootId ? db.message(rootId) : undefined
+      lines = [...(root ? [root] : []), ...db.recentMessages(conv.id, 12, rootId ?? null)]
+    }
+    const named = (m: Message): string => (m.author.kind === 'agent' ? db.agent(m.author.id)?.name : m.author.kind === 'person' ? db.person(m.author.id)?.name : undefined) ?? '?'
+    // Messages newer than the one decided are left out, and that one is always there, last.
+    return [...new Map([...lines, mine].map((m) => [m.id, m])).values()]
+      .filter((m) => (m.id === mine.id || m.at <= mine.at) && (m.author.kind === 'person' || m.author.kind === 'agent') && m.text.trim() && seen.visibleAt(writer, m))
+      .sort((a, b) => a.at - b.at)
+      .slice(-12)
+      .map((m) => ({ who: named(m), text: snip(m.text, 600) }))
+  }
+
+  // The person says yes to an offer: the agent answers their message as if called with @ (so it never counts as "followed").
+  async followAccept(messageId: string, agentId: string, by: string): Promise<void> {
+    const { db } = this.deps
+    const m = db.message(messageId)
+    const person = db.person(by)
+    const conv = m ? db.conversation(m.conversationId) : undefined
+    if (!m || !person || !conv || conv.kind !== 'channel' || conv.pair || m.author.kind !== 'person' || m.author.id !== by || this.paused) return
+    const agent = agentsFor(person, this.members(conv)).find((a) => a.id === agentId)
+    if (!agent || agent.archived) return
+    const threadId = m.threadId ?? m.id
+    // Pressed twice: one reply.
+    if (db.recentMessages(conv.id, 40, threadId).some((x) => x.author.kind === 'agent' && x.author.id === agentId && x.run?.replyTo === m.id)) return
+    this.followMuted.delete(this.followKey(conv.id, m.threadId, by))
+    const cap = await this.repliesAtOnce()
+    this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, threadId, replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
+  }
+
+  // No to an offer, or "that wasn't for you" to an agent that followed on its own: it stops, and this person
+  // isn't followed in that place for FOLLOW_MUTE_MS. Theirs to say (or an admin's).
+  followDecline(messageId: string, by: string): void {
+    const { db } = this.deps
+    const m = db.message(messageId)
+    if (!m) return
+    const followed = m.author.kind === 'agent' && m.run?.followed
+    if (m.author.kind === 'agent' && !followed) return
+    const asked = followed ? (m.run?.replyTo ? db.message(m.run.replyTo) : undefined) : m
+    if (asked?.author.kind !== 'person') return
+    const who = db.person(by)
+    if (!who || (by !== asked.author.id && !isAdmin(who))) return
+    if (followed && m.run?.status === 'working') this.stop(m.id)
+    const until = Date.now() + FOLLOW_MUTE_MS
+    this.followMuted.set(this.followKey(asked.conversationId, asked.threadId, asked.author.id), until)
+    // A follow outside threads answers in the thread of the person's own message (asked.id), so that key is muted too.
+    if (followed) this.followMuted.set(this.followKey(asked.conversationId, asked.threadId ?? asked.id, asked.author.id), until)
+  }
+
   // A prompt that was waiting its turn when the app closed: its message is here, its reply never started
   // (db.ts, queuedMessages). Each one goes in the order I wrote them, after whatever runs there now.
   async resumeQueued(): Promise<void> {
@@ -901,8 +1043,17 @@ export class Runner {
       const named = mentioned(m.text, members).slice(0, MAX_MENTIONS)
       // With more than one person, a group's agents answer only when called, in the message's thread (send).
       const team = conv.kind === 'channel' && db.severalPeople()
-      if (team && !named.length) continue
       const threadId = m.threadId ?? ((team && !conv.pair) || conv.threads ? m.id : undefined)
+      if (team && !named.length) {
+        // No @: only a message that goes on with an agent called lately is answered (the same rules as in send).
+        const writer = db.person(m.author.id)
+        const f = writer && !conv.pair ? this.followFor(conv, writer, m.threadId, m.text, m.at) : undefined
+        const agent = f && members.find((a) => a.id === f.agentId)
+        if (!f || !writer || !agent || this.mutedFollow(conv.id, m.threadId, writer.id)) continue
+        if (f.kind === 'question') this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(m.threadId ? { threadId: m.threadId } : {}), replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
+        else this.followUp(conv, writer, m, f, threadId)
+        continue
+      }
       if (!named.length && conv.kind !== 'dm' && members.length > 1) this.runIn(conv.id, () => this.routeAndRun(conv, members, m.threadId, m.id, true), m, cap)
       else for (const agent of named.length ? named : members) this.runIn(conv.id, () => this.startReply(agent, conv, { depth: 1, ...(threadId ? { threadId } : {}), replyTo: m.id }, { urgent: true, parallel: true }), m, cap)
     }
@@ -1670,7 +1821,8 @@ export class Runner {
     const retries = opts.existing?.run?.retries
     // Tried again, the message keeps its first `at`: how long this attempt took is counted from here.
     const attempt = opts.existing ? { startedAt: started } : {}
-    const again = { ...attempt, ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
+    const followedOn = opts.followed ?? opts.existing?.run?.followed // answered a message with no @ (followUp)
+    const again = { ...attempt, ...(followedOn ? { followed: true as const } : {}), ...(task ? { task } : {}), ...(handedId ? { handed: handedId } : {}), ...(autoContinued ? { autoContinued } : {}), ...(retries ? { retries } : {}) }
     const replyTo = opts.trigger ?? opts.replyTo ?? opts.existing?.run?.replyTo
     // The job this reply is part of: handed along (a hand-off, a request, what came back), kept on a retry, or
     // set off by the message it answers. One with none starts its own (a routine's run, an approval's outcome).

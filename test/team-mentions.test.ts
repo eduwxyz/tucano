@@ -5,6 +5,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { JEV_CLASSIFIER } from '../src/shared/classifiers'
+import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Person, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -38,7 +40,11 @@ function place(withBruno: boolean): { db: Db; ana: Person; bruno?: Person } {
 }
 
 // The router answers "leo"; every agent says who it is.
-function rig(db: Db) {
+// `classifier`: Settings › Classifiers has one chosen for "who replies", answering the follow question with `chance.p`.
+function rig(db: Db, opts: { classifier?: boolean } = {}) {
+  const events: CoreEvent[] = []
+  const chance = { p: 0.9 }
+  let fetched = 0
   const replied: string[] = []
   const prompts: string[] = []
   let routed = 0
@@ -63,8 +69,13 @@ function rig(db: Db) {
     }
   }
   const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') } as Record<EngineId, Engine>
-  const runner = new Runner({ db, engines, settings: async () => settings(), emit: () => {}, workDir: dir() })
-  return { runner, replied, prompts, routed: () => routed, chimes: () => chimed }
+  const answer = async (): Promise<Response> => {
+    fetched++
+    return new Response(JSON.stringify({ answers: { follow: { choice: chance.p >= 0.5 ? 'continua' : 'novo', probabilities: { continua: chance.p, novo: 1 - chance.p } } } }))
+  }
+  const chosen = (): Settings => ({ ...settings(), classifiers: [JEV_CLASSIFIER], classifierJobs: { routing: JEV_CLASSIFIER.id } })
+  const runner = new Runner({ db, engines, settings: async () => (opts.classifier ? chosen() : settings()), emit: (e) => void events.push(e), workDir: dir(), jev: { key: async () => 'k', target: () => JEV_CLASSIFIER, fetch: answer as typeof fetch } })
+  return { runner, replied, prompts, events, chance, routed: () => routed, chimes: () => chimed, fetched: () => fetched }
 }
 
 const after = (db: Db, conversationId: string, text: string): Message[] => {
@@ -115,21 +126,24 @@ describe('with more than one person, in a group', () => {
     expect(nico.threadId).toBe(root.id)
   })
 
-  it("answering an agent's question takes an @ too, unless it is answered on its card", async () => {
-    const { db, ana } = place(true)
+  it("answering an agent's question in its thread needs no @ from whoever called it, and one from anyone else; its card never does", async () => {
+    const { db, ana, bruno } = place(true)
     const { runner, replied } = rig(db)
     const root: Message = { id: 'root', conversationId: 'ch', author: { kind: 'person', id: ana.id }, text: '@leo paga a gráfica', at: 1 }
     db.saveMessage(root)
     const asking: Message = { id: 'q1', conversationId: 'ch', author: { kind: 'agent', id: 'a1' }, text: 'Pago hoje ou na sexta?', at: 2, threadId: 'root', run: { status: 'waiting_input', steps: [], question: 'Pago hoje ou na sexta?' } as unknown as Message['run'] }
     db.saveMessage(asking)
+    // Answering in the thread where the agent asked is going on with it: no @ needed there.
     await runner.send('ch', 'hoje', [], 'root', ana.id)
-    await runner.idle()
-    expect(replied).toEqual([])
-    expect(db.message('q1')!.run!.status).toBe('waiting_input')
-    await runner.send('ch', '@leo hoje', [], 'root', ana.id)
     await runner.idle()
     expect(replied).toEqual(['Leo'])
     expect(db.message('q1')!.run!.status).toBe('done')
+    // Someone who didn't call it and can't answer it doesn't take its question without an @.
+    db.saveMessage({ ...asking, id: 'q3', text: 'E o vencimento?', at: Date.now() + 500 })
+    await runner.send('ch', 'sexta', [], 'root', bruno!.id)
+    await runner.idle()
+    expect(replied).toEqual(['Leo'])
+    expect(db.message('q3')!.run!.status).toBe('waiting_input')
     // On the card (or the question's page), the answer says which question it is: no @ needed.
     db.saveMessage({ ...asking, id: 'q2', text: 'E a nota, mando pra quem?', at: Date.now() + 1000 })
     await runner.send('ch', 'pro financeiro', [], 'root', ana.id, { answers: 'q2' })
@@ -186,6 +200,141 @@ describe('with more than one person, in a group', () => {
     await runner.send('dm', 'confere os boletos de amanhã?', [], undefined, ana.id)
     await runner.idle()
     expect(replied).toEqual(['Leo'])
+  })
+})
+
+describe('following without @, with more than one person', () => {
+  const call = '@leo faz as capas do lançamento'
+  async function called(db: Db, ana: Person, r: ReturnType<typeof rig>): Promise<Message> {
+    await r.runner.send('ch', call, [], undefined, ana.id)
+    await r.runner.idle()
+    return db.recentMessages('ch', 100).find((m) => m.text === call)!
+  }
+
+  it('in the thread where the agent answered, a message with no @ it is likely for goes on with it', async () => {
+    const { db, ana } = place(true)
+    const r = rig(db, { classifier: true })
+    const root = await called(db, ana, r)
+    await r.runner.send('ch', 'deixa o título mais forte', [], root.id, ana.id)
+    await r.runner.idle()
+    expect(r.replied).toEqual(['Leo', 'Leo'])
+    const again = db.recentMessages('ch', 100).findLast((m) => m.author.kind === 'agent')!
+    expect(again.threadId).toBe(root.id)
+    expect(again.run?.followed).toBe(true)
+    expect(db.message(root.id)!.run?.followed).toBeUndefined()
+    expect(db.recentMessages('ch', 100).some((m) => m.author.kind === 'system')).toBe(false)
+  })
+
+  it('a doubtful one is offered to the writer only, and nothing is said in the channel', async () => {
+    const { db, ana } = place(true)
+    const r = rig(db, { classifier: true })
+    const root = await called(db, ana, r)
+    r.chance.p = 0.5
+    await r.runner.send('ch', 'deixa o título mais forte', [], root.id, ana.id)
+    await r.runner.idle()
+    expect(r.replied).toEqual(['Leo'])
+    const offers = r.events.filter((e) => e.type === 'follow_offer')
+    expect(offers).toHaveLength(1)
+    expect(offers[0]).toMatchObject({ for: ana.id, conversationId: 'ch', agentId: 'a1' })
+    expect(db.recentMessages('ch', 100).some((m) => m.author.kind === 'system')).toBe(false)
+    // Accepting it is an @: the agent answers there, as called.
+    const mine = db.recentMessages('ch', 100).find((m) => m.text === 'deixa o título mais forte')!
+    await r.runner.followAccept(mine.id, 'a1', ana.id)
+    await r.runner.idle()
+    expect(r.replied).toEqual(['Leo', 'Leo'])
+    expect(db.recentMessages('ch', 100).findLast((m) => m.author.kind === 'agent')!.run?.followed).toBeUndefined()
+  })
+
+  it('a message that talks to a person, written quietly, or with no classifier chosen asks no one', async () => {
+    const { db, ana } = place(true)
+    const r = rig(db, { classifier: true })
+    const root = await called(db, ana, r)
+    await r.runner.send('ch', 'Bruno, você viu o título?', [], root.id, ana.id)
+    await r.runner.send('ch', 'deixa o título mais forte', [], root.id, ana.id, { quiet: true })
+    await r.runner.idle()
+    expect(r.fetched()).toBe(0)
+    expect(r.replied).toEqual(['Leo'])
+    const off = place(true)
+    const none = rig(off.db)
+    const top = await called(off.db, off.ana, none)
+    await none.runner.send('ch', 'deixa o título mais forte', [], top.id, off.ana.id)
+    await none.runner.idle()
+    expect(none.fetched()).toBe(0)
+    expect(none.replied).toEqual(['Leo'])
+  })
+
+  it('declining a follow stops asking about that person there for a while', async () => {
+    const { db, ana } = place(true)
+    const r = rig(db, { classifier: true })
+    const root = await called(db, ana, r)
+    await r.runner.send('ch', 'deixa o título mais forte', [], root.id, ana.id)
+    await r.runner.idle()
+    const again = db.recentMessages('ch', 100).findLast((m) => m.author.kind === 'agent')!
+    r.runner.followDecline(again.id, ana.id)
+    const before = r.fetched()
+    await r.runner.send('ch', 'e a cor também', [], root.id, ana.id)
+    await r.runner.idle()
+    expect(r.fetched()).toBe(before)
+    expect(r.replied).toEqual(['Leo', 'Leo'])
+  })
+
+  const seed = (db: Db, ana: Person, bruno: Person, minutes: number, between: boolean): void => {
+    const at = Date.now() - minutes * 60_000
+    db.saveMessage({ id: 'c0', conversationId: 'ch', author: { kind: 'person', id: ana.id }, text: call, at })
+    if (between) db.saveMessage({ id: 'b0', conversationId: 'ch', author: { kind: 'person', id: bruno.id }, text: 'alguém tem o logo?', at: at + 1000 })
+  }
+
+  it('outside threads, only right after the call and with no one else in between', async () => {
+    for (const [minutes, between] of [[11, false], [2, true]] as const) {
+      const { db, ana, bruno } = place(true)
+      const r = rig(db, { classifier: true })
+      seed(db, ana, bruno!, minutes, between)
+      await r.runner.send('ch', 'deixa o título mais forte', [], undefined, ana.id)
+      await r.runner.idle()
+      expect(r.fetched()).toBe(0)
+      expect(r.replied).toEqual([])
+    }
+  })
+
+  it('outside threads, within the window, it goes on in the thread of the new message', async () => {
+    const { db, ana, bruno } = place(true)
+    const r = rig(db, { classifier: true })
+    seed(db, ana, bruno!, 2, false)
+    await r.runner.send('ch', 'deixa o título mais forte', [], undefined, ana.id)
+    await r.runner.idle()
+    expect(r.replied).toEqual(['Leo'])
+    const mine = db.recentMessages('ch', 100).find((m) => m.text === 'deixa o título mais forte')!
+    const reply = db.recentMessages('ch', 100).findLast((m) => m.author.kind === 'agent')!
+    expect(reply.threadId).toBe(mine.id)
+    expect(reply.run?.followed).toBe(true)
+  })
+
+  it('declining a follow outside threads mutes the next message in that reply’s thread', async () => {
+    const { db, ana, bruno } = place(true)
+    const r = rig(db, { classifier: true })
+    seed(db, ana, bruno!, 2, false)
+    await r.runner.send('ch', 'deixa o título mais forte', [], undefined, ana.id)
+    await r.runner.idle()
+    const mine = db.recentMessages('ch', 100).find((m) => m.text === 'deixa o título mais forte')!
+    const reply = db.recentMessages('ch', 100).findLast((m) => m.author.kind === 'agent')!
+    r.runner.followDecline(reply.id, ana.id)
+    const before = r.fetched()
+    await r.runner.send('ch', 'e a cor também', [], mine.id, ana.id)
+    await r.runner.idle()
+    expect(r.fetched()).toBe(before)
+    expect(r.replied).toEqual(['Leo'])
+  })
+
+  it('two follow-ups in a row, outside threads, within the window: both get the agent’s reply', async () => {
+    const { db, ana, bruno } = place(true)
+    const r = rig(db, { classifier: true })
+    seed(db, ana, bruno!, 2, false)
+    await r.runner.send('ch', 'deixa o título mais forte', [], undefined, ana.id)
+    await r.runner.idle()
+    await r.runner.send('ch', 'e a cor também', [], undefined, ana.id)
+    await r.runner.idle()
+    expect(r.fetched()).toBe(2)
+    expect(r.replied).toEqual(['Leo', 'Leo'])
   })
 })
 

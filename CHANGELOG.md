@@ -4,6 +4,12 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **An agent keeps the conversation going without an @.** With more than one person, after you call an agent your next message without an @ may go on with it: in its thread, right after your call in the channel, or as the answer to its question. A classifier decides, and only when an agent could be meant, so what people say to each other stays among them.
+- **The field shows who may reply.** Before you send, **Esc** keeps that message among the people, and a message that starts with a person's name stays with them.
+- **A reply that continued says so.** It shows **kept the conversation going**, with **not for …** to stop it. When the core isn't sure, only you see **Was this for …?** with **Call** and **No**.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

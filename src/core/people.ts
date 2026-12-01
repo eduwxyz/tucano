@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
+import { fold, plainWords } from '../shared/continuation'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
 import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
@@ -207,8 +208,6 @@ export function toPeopleOnly(text: string, everyone: Pick<Person, 'name'>[], age
   }
   return person
 }
-const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const plainWords = (s: string): string[] => fold(s).split(/\s+/).filter(Boolean)
 
 // A person ask_user names ("Bia", "@bia", "Bia Souza"), among those with access.
 // Names as people read them: case, accents and spacing aside. Two people never share one (the
@@ -415,6 +414,7 @@ export class People {
         return { type: 'leaves', leaves: this.db.tucaLeaves(person.id) }
       // One's own to-dos: theirs alone.
       case 'tasks':
+      case 'follow_offer':
         return event.for === person.id ? event : undefined
       case 'settings':
         return { type: 'settings', settings: this.settingsFor(person, event.settings) }

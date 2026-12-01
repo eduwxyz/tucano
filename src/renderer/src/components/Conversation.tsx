@@ -127,6 +127,8 @@ import { AnswersSummary, AskCard, asShown, cardAnswers, NextStepsCard, ReplacedS
 import { AskStrip } from './AskStrip'
 import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../shared/questions'
 import { AgentCardButton } from './AgentCard'
+import { FollowChip, FollowMessageBits, type FollowChipState } from './FollowBits'
+import { addressedPerson, followCandidate, hasMention } from '../../../shared/continuation'
 
 // Something exact a person may want to check (the raw error, a tool's arguments), folded until asked.
 export function Details({ label, initiallyOpen = false, children }: { label: string; initiallyOpen?: boolean; children: ReactNode }): ReactNode {
@@ -687,6 +689,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               ))}
             </div>
           )}
+          <FollowMessageBits message={message} />
           {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       )
@@ -747,6 +750,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               )}
             </div>
           )}
+          <FollowMessageBits message={message} />
           {replies && <LeveReplyLink message={message} replies={replies} />}
         </div>
       </div>
@@ -907,6 +911,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             )}
           </div>
         )}
+        <FollowMessageBits message={message} />
         {message.author.kind === 'person' && !message.threadId && <AskedFromHere message={message} />}
         {replies && <ThreadLink message={message} replies={replies} noReply={!!message.run} />}
         {/* The routine's message had a thread of its own: still there, under the reply that carries it. */}
@@ -3015,6 +3020,24 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const threadAsker = useStore((s) => (inThreads?.q.author.kind === 'agent' ? agentById(s, inThreads.q.author.id)?.name : undefined))
   const strip = asked ? { q: asked, who: asker, n: 1 } : inThreads && { q: inThreads.q, who: threadAsker, n: inThreads.n }
 
+  // Following without an @ (src/shared/continuation.ts): who may reply to what's typed, shown before sending.
+  // Esc (or a click on the line) keeps this message among the people. A person's name at the start of the
+  // text is for them: the rule is asked without it, only to know whose absence to say.
+  const [quiet, setQuiet] = useState(false)
+  const addressed = calledOnly && !pair ? addressedPerson(text, people) : undefined
+  // The chip's time windows are re-read only when the store changes or the person types; the server decides anyway.
+  const follow = useStore((s) => {
+    if (!calledOnly || pair || isDm || hasMention(text)) return ''
+    // Only to learn the agent's name for the "Só X · Y não responde" state: a leading name is stripped from the text.
+    const basis = addressed ? text.replace(/^[^,:;!?]*[,:;!?]\s*/, '').trim() || 'ok' : text
+    const c = followCandidate({ conv: { kind: 'channel' }, several: true, ...(threadId ? { threadId } : {}), writerId: s.you, text: basis, messages: messagesIn(s, conversationId).slice(-200), people: s.people, agents: members, canAnswer: (q) => mayAnswer(s, q), now: Date.now() })
+    return c ? `${c.agentId} ${c.kind}` : ''
+  })
+  const [followAgentId, followKind] = follow.split(' ')
+  const followAgent = followAgentId ? members.find((a) => a.id === followAgentId) : undefined
+  const chip: FollowChipState | undefined = !followAgent ? undefined : addressed ? { mode: 'people', person: addressed, agentName: followAgent.name } : quiet ? { mode: 'quiet' } : { mode: 'agent', agent: followAgent, question: followKind === 'question' }
+  const canQuiet = !!followAgent && !addressed
+
   // What's typed but not sent, per conversation, so leaving a channel and coming
   // back keeps it (like a draft). In memory: closing the app drops the drafts.
   const live = useRef({ text, images })
@@ -3049,6 +3072,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     setText(draft?.text ?? '')
     setImages(draft?.images ?? [])
     setNote('')
+    setQuiet(false)
     if (!touchScreen()) ref.current?.focus()
     return () => {
       const { text, images } = live.current
@@ -3170,7 +3194,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const submit = (): void => {
     if (!text.trim() && images.length === 0) return
     const { images: pics, files } = uploadsOf(images)
-    sendMessage(conversationId, text, pics, threadId, files)
+    sendMessage(conversationId, text, pics, threadId, files, undefined, undefined, canQuiet && quiet)
+    setQuiet(false)
     drafts.delete(key)
     live.current = { text: '', images: [] } // gone with the message, even if the field goes before it draws again
     setText('')
@@ -3247,6 +3272,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
       {notice}
       {/* Only where it can take you to the card: the intro's short chats have it in plain sight. */}
       {strip && onJump && <AskStrip asked={strip.q} who={strip.who} inThread={!asked} more={strip.n - 1} onOpen={() => onJump(strip.q.id, strip.q.threadId)} />}
+      <FollowChip chip={chip} onToggle={() => canQuiet && setQuiet(!quiet)} />
       <div className={`composer ${plain ? 'composer--plain' : ''}`}>
         <AttachedList items={images} onRemove={(i) => setImages(images.filter((_, j) => j !== i))} />
         <div className="composer__field">
@@ -3284,6 +3310,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
                 if (e.key === 'Enter' || e.key === 'Tab') return (e.preventDefault(), pick(options[active]!))
                 if (e.key === 'Escape') return setMention(null)
               }
+              if (e.key === 'Escape' && canQuiet) return (e.preventDefault(), setQuiet(!quiet))
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 submit()
@@ -3296,7 +3323,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           <AttachButton add={(files) => void addFiles(files)} />
           {tools}
           <span className={`composer__hint ${note ? 'composer__hint--warn' : ''}`}>
-            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : calledOnly ? (pair ? L('Um agente só responde se você marcar com @', 'An agent replies only when you @ it') : L('Um agente só responde se você marcar com @ · a resposta vem numa thread', 'An agent replies only when you @ it · the reply comes in a thread')) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
+            {note || (plain || tools ? '' : members[0]?.kind === 'tuca' ? L('O Tuca passa pra quem do time faz', 'Tuca passes it to whoever on the team does it') : threadId ? L('Fica nesta thread · @ chama alguém', 'Stays in this thread · @ calls someone') : isDm ? L(`${members[0]?.name ?? 'O agente'} sempre responde aqui`, `${members[0]?.name ?? 'The agent'} always replies here`) : calledOnly ? (pair ? L('Um agente só responde se você marcar com @', 'An agent replies only when you @ it') : L('Marque com @ pra chamar um agente · depois ele segue a conversa', '@ an agent to call it · then it keeps the conversation going')) : L('Quem estiver no canal responde · pra chamar alguém, use @', 'Whoever is in the channel replies · to call on someone, use @'))}
           </span>
           {working.length > 0 ? (
             <button className="btn btn--sm" onClick={() => working.forEach((id) => stopRun(id))}>

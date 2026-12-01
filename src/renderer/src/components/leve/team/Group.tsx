@@ -74,11 +74,13 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const people = groupPeople(conv, state.people)
   const title = conv.pair ? (other ? personName(state, other) : L('Alguém', 'Someone')) : channelTitle(conv)
   const threadHere = thread && messageById(state, thread, id) ? thread : undefined
+  // Called once, a colleague keeps the conversation going without another @ (the field shows who).
+  const more = (pt: string, en: string): string => L(calledOnly ? `${pt} Depois de chamado, o colega segue a conversa.` : pt, calledOnly ? `${en} Once called, a colleague keeps the conversation going.` : en)
   const hint = conv.pair
     ? L('Só vocês leem. Escreva @ pra chamar um colega.', 'Only the two of you read it. Type @ to call a colleague in.')
     : conv.people
-      ? L('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know.')
-      : L('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know.')
+      ? more('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know.')
+      : more('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know.')
 
   return (
     <div className={`lv-chat lvt-group-page ${side || threadHere ? 'has-side' : ''}`}>

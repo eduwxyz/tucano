@@ -2326,11 +2326,11 @@ const api: Handlers = {
     return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)])
   },
 
-  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
+  sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo, quiet }, ctx) => {
     reach(ctx, conversationId)
     if (db.conversationOwner(conversationId)?.archived) throw new Error(L('Este grupo está guardado. Traga ele de volta pra escrever aqui.', 'This group is set aside. Bring it back to write here.'))
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
-    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+    bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}), ...(quiet ? { quiet: true } : {}) }), 'sendMessage')
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -2339,6 +2339,10 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+
+  followAccept: ({ messageId, agentId }, ctx) => (reachMessage(ctx, messageId), bg(runner.followAccept(messageId, agentId, ctx.person.id), 'followAccept')),
+
+  followDecline: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.followDecline(messageId, ctx.person.id)),
 
   retryRun: ({ messageId, note }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId, note ?? undefined)),
 

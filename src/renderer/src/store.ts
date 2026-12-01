@@ -130,6 +130,7 @@ export interface State {
   delegations: Delegation[] // work handed down the tree (src/shared/org.ts): open, or ended in the last day
   leaves: TucaLeave[] // what I let the Tuca do himself (src/core/tuca-leave.ts)
   tasks: Task[] | null // my to-dos on the board (Quadro), in order; null until the board first asks
+  followOffers: Record<string, { agentId: string; conversationId: string; at: number }> // my message id → the agent that may have been meant ("Era pra Nina?"); gone after a minute, and not kept
   needsName: boolean // a server's first access: the owner says what the agents call them
   settings: Settings
   models: Model[]
@@ -215,6 +216,7 @@ let state: State = {
   delegations: [],
   leaves: [],
   tasks: null,
+  followOffers: {},
   needsName: false,
   settings: {
     workspaceName: '',
@@ -637,6 +639,9 @@ function withSettings(s: State, settings: Settings): State {
   return withMe({ ...s, settings })
 }
 
+// The minute each "Era pra …?" offer waits before it's dropped, so a newer offer for the same message can cancel it.
+const followOfferTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
 function apply(e: CoreEvent): void {
   // Streamed words and the browser's screen come many times a second: they wake only what shows them.
   if (e.type === 'delta') return stream(e.id, e.text)
@@ -645,6 +650,13 @@ function apply(e: CoreEvent): void {
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
   if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
+  if (e.type === 'follow_offer') {
+    const { messageId, agentId, conversationId } = e
+    set((s) => ({ ...s, followOffers: { ...s.followOffers, [messageId]: { agentId, conversationId, at: Date.now() } } }))
+    clearTimeout(followOfferTimers.get(messageId))
+    followOfferTimers.set(messageId, setTimeout(() => dropFollowOffer(messageId), 60_000))
+    return
+  }
   set((s) => {
     switch (e.type) {
       case 'node':
@@ -1284,11 +1296,28 @@ export const markRead = (id: string): void => { void call('markRead', { conversa
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
 let openNext: { conversationId: string; until: number } | null = null
 // `threadId`: a reply in the thread that message started. `mode` 'steer': from a running reply's own pill, for it (`steerTo`).
-export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): void => {
+// `quiet`: this message is for the people only, even if an agent could have followed it (Esc in the field).
+export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string, quiet?: boolean): void => {
   if (!(text.trim() || images.length || files.length)) return
   const threads = !threadId && state.conversations.find((c) => c.id === conversationId)?.threads
   openNext = threads ? { conversationId, until: Date.now() + 15_000 } : null
-  void fire(L('Não consegui enviar a mensagem.', "I couldn't send the message."), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+  void fire(L('Não consegui enviar a mensagem.', "I couldn't send the message."), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}), ...(quiet ? { quiet: true } : {}) })
+}
+
+const dropFollowOffer = (messageId: string): void => {
+  clearTimeout(followOfferTimers.get(messageId))
+  followOfferTimers.delete(messageId)
+  if (state.followOffers[messageId]) set((s) => ({ ...s, followOffers: Object.fromEntries(Object.entries(s.followOffers).filter(([id]) => id !== messageId)) }))
+}
+// "Era pra Nina?": yes starts the agent's reply as if it had been called with @; no (or a followed reply that
+// wasn't for it) leaves the message among the people. Either way the offer is done.
+export const followAccept = (messageId: string, agentId: string): void => {
+  dropFollowOffer(messageId)
+  void fire(L('Não consegui chamar o agente.', "I couldn't call the agent."), 'followAccept', { messageId, agentId })
+}
+export const followDecline = (messageId: string): void => {
+  dropFollowOffer(messageId)
+  void fire(L('Não consegui avisar o agente.', "I couldn't tell the agent."), 'followDecline', { messageId })
 }
 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
