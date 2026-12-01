@@ -815,6 +815,29 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+/* One time column per done list: the widest label in the list sets the width of every row's time,
+   so 3:05 PM stays whole at 420px while the words beside it wrap. The rest of the row keeps its
+   own flex layout, face and button included. */
+.lv-list--done {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 14px;
+}
+.lv-list--done > .lv-done {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.lv-list--done .lv-done__at {
+  width: auto;
+  white-space: nowrap;
+}
+.lv-done__rest {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
 .lv-done__text {
   flex: 1;
   min-width: 0;

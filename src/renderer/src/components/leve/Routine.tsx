@@ -10,7 +10,7 @@ import { useNow } from './hooks'
 import { clock, DAY, dayStart, firstLine } from './leve-data'
 import { Back } from './Leve'
 
-const when = (t: number, now: number): string =>
+export const when = (t: number, now: number): string =>
   dayStart(t) === dayStart(now) ? L(`hoje, ${clock(t)}`, `today, ${clock(t)}`) : dayStart(t) === dayStart(now) + DAY ? L(`amanhã, ${clock(t)}`, `tomorrow, ${clock(t)}`) : dayStart(t) === dayStart(now) - DAY ? L(`ontem, ${clock(t)}`, `yesterday, ${clock(t)}`) : `${new Date(t).toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')}, ${clock(t)}`
 
 export function RoutinePage({ id }: { id: string }): ReactNode {

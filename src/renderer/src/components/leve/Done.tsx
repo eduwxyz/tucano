@@ -5,7 +5,7 @@
 // it; the routines are listed by whose they are; and whoever looks after the Tucano gets a third tab,
 // "Quem fez o quê" (the team's log).
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { L, lang, locale } from '../../../../shared/lang'
+import { L, locale } from '../../../../shared/lang'
 import { isTeam, nextRun, type Agent, type Routine } from '../../../../shared/types'
 import { amAdmin, channelTitle, navigate, personName, runRoutine, saveRoutine, teamMode, toast, useStore } from '../../store'
 import { scheduleWords } from '../routines-view'
@@ -199,7 +199,7 @@ function History({ agent }: { agent?: string }): ReactNode {
           return (
             <section key={day} className="lv-sec lv-day">
               <h2 className="lv-h3">{dayTitle(day, now)}</h2>
-              <div className="lv-list">
+              <div className="lv-list lv-list--done">
                 {rows.map((d) =>
                   team ? (
                     <AskedRow key={d.id} done={d} asked={asked(d.id)} />
@@ -233,26 +233,25 @@ function AskedRow({ done: d, asked }: { done: DoneItem; asked?: AskedLine }): Re
   return (
     <div className="lv-done lvt-done">
       <span className="lv-done__at">{clock(d.at)}</span>
-      <Face agentId={d.agentId} size={28} />
-      <span className="lv-done__text lvt-done__text">
-        <span>
-          <strong>{name}</strong> {d.text}
+      <span className="lv-done__rest">
+        <Face agentId={d.agentId} size={28} />
+        <span className="lv-done__text lvt-done__text">
+          <span>
+            <strong>{name}</strong> {d.text}
+          </span>
+          {asked && <span className={`lvt-done__for ${asked.person ? 'is-person' : ''}`}>{asked.text}</span>}
         </span>
-        {asked && <span className={`lvt-done__for ${asked.person ? 'is-person' : ''}`}>{asked.text}</span>}
+        {d.failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
+        <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })}>
+          {L('Ver', 'See')}
+        </button>
       </span>
-      {d.failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
-      <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })}>
-        {L('Ver', 'See')}
-      </button>
     </div>
   )
 }
 
-// "7h", "8h30": a time the way the prototype's agenda writes it (pt); the clock elsewhere.
-const hours = (t: number): string => {
-  const d = new Date(t)
-  return lang() === 'pt' ? `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}` : clock(t)
-}
+// The agenda reads the same clock as every other time in the app: no more "7h" in Portuguese.
+export const hours = (t: number): string => clock(t)
 
 // ---------- the routines' week ----------
 
