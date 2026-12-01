@@ -75,6 +75,24 @@ describe('the panel under the toucan', () => {
     expect(menuBarTitle(t, now)).toBe('86% ↑')
   })
 
+  it('without a plan that reports limits, adds each harness up and puts today in the menu bar', () => {
+    const db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-tray-')), 'test.db'))
+    const add = (engine: string, hour: number, tokens: number, apiCostUsd?: number): void =>
+      db.addReceipt({ agentId: 'lia', model: 'm', engine, inputTokens: tokens, cacheReadTokens: 0, outputTokens: 0, ms: 1000, apiCostUsd, messageId: `${engine}${hour}`, at: new Date(2026, 11, 1, hour).getTime() })
+    add('opencode', 9, 4000, 1.5)
+    add('opencode', 10, 2000, 0.7)
+    add('cursor', 11, 9000)
+    // Claude on an API key: its usual login has no windows to report.
+    const t = trayUsage(db, settingsWith({ engines: { claude: { loggedIn: true, route: 'apikey' }, opencode: { loggedIn: true } } } as Partial<Settings>), NOW)
+    expect(t.engines).toEqual([])
+    expect(t.providers).toEqual([
+      { engine: 'cursor', tokens: 9000, usd: 0, priced: false },
+      { engine: 'opencode', tokens: 6000, usd: expect.closeTo(2.2), priced: true }
+    ])
+    expect(menuBarTitle(t, now)).toBe('US$ 2,20')
+    expect(menuBarTitle({ ...t, days: t.days.map((d) => ({ ...d, usd: 0 })) }, now)).toBe(new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(15000))
+  })
+
   it('has nothing to show before a login reports its windows', () => {
     const db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-tray-')), 'test.db'))
     const t = trayUsage(db, settingsWith({}), NOW)

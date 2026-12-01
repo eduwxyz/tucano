@@ -1,13 +1,15 @@
 // The panel under the toucan in a Mac's menu bar (src/main/tray-panel.ts): first whether the
 // subscriptions last until they reset, then each one's windows against an even pace, then what
-// today and the last 30 days would cost on the API, and the way into the app.
+// today and the last 30 days would cost on the API, by harness, and the way into the app. With no
+// subscription that reports its limits (only OpenCode, Cursor…), it opens on the spend.
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter/opsz.css'
 import '../styles.css'
 import './tray.css'
 import { L, locale, setLang } from '../../../shared/lang'
-import { trayBlocks, windowMeter, type TrayBlock, type TrayLogin, type TrayMeter, type TrayUsage } from '../../../shared/tray-usage'
+import { trayBlocks, windowMeter, type TrayBlock, type TrayLogin, type TrayMeter, type TrayProvider, type TrayUsage } from '../../../shared/tray-usage'
+import { ENGINES, type EngineId } from '../../../shared/types'
 import type { Lang } from '../../../shared/lang'
 
 interface PanelData {
@@ -155,29 +157,35 @@ function Block({ block, logins, now }: { block: TrayBlock; logins: TrayLogin[]; 
   )
 }
 
-function Spend({ usage }: { usage: TrayUsage }): ReactNode {
+// `first`: nothing above it (no subscription reports its limits), so no line to set it apart.
+function Spend({ usage, first }: { usage: TrayUsage; first: boolean }): ReactNode {
   const today = usage.days.at(-1)
   if (!today) return null
   const label = usage.costLabel === 'worth' ? L('valeria na API', 'worth on the API') : usage.costLabel === 'billed' ? L('custo na API', 'API cost') : L('preço de tabela', 'list price')
-  const peak = Math.max(...usage.days.map((d) => d.usd), 0.01)
+  const monthUsd = usage.days.reduce((a, d) => a + d.usd, 0)
+  const monthTokens = usage.days.reduce((a, d) => a + d.tokens, 0)
+  // Harnesses that don't tell a price (Codex, Cursor…) leave only the tokens to count.
+  const priced = monthUsd >= 0.01
+  const value = (d: { usd: number; tokens: number }): number => (priced ? d.usd : d.tokens)
+  const peak = Math.max(...usage.days.map(value), priced ? 0.01 : 1)
   return (
     <>
-      <hr className="tray-sep" />
+      {!first && <hr className="tray-sep" />}
       <div className="tray-stats">
         <div>
-          <small>{L('Hoje', 'Today')} · {label}</small>
-          <strong>{usd(today.usd)}</strong>
-          <span>{tokens(today.tokens)}</span>
+          <small>{L('Hoje', 'Today')}{priced ? ` · ${label}` : ''}</small>
+          <strong>{priced ? usd(today.usd) : tokens(today.tokens)}</strong>
+          {priced && <span>{tokens(today.tokens)}</span>}
         </div>
         <div>
-          <small>{L('30 dias', '30 days')} · {label}</small>
-          <strong>{usd(usage.days.reduce((a, d) => a + d.usd, 0))}</strong>
-          <span>{tokens(usage.days.reduce((a, d) => a + d.tokens, 0))}</span>
+          <small>{L('30 dias', '30 days')}{priced ? ` · ${label}` : ''}</small>
+          <strong>{priced ? usd(monthUsd) : tokens(monthTokens)}</strong>
+          {priced && <span>{tokens(monthTokens)}</span>}
         </div>
       </div>
-      <div className="tray-chart" role="img" aria-label={L('Valor por dia nos últimos 30 dias', 'Value per day over the last 30 days')}>
+      <div className="tray-chart" role="img" aria-label={priced ? L('Valor por dia nos últimos 30 dias', 'Value per day over the last 30 days') : L('Tokens por dia nos últimos 30 dias', 'Tokens per day over the last 30 days')}>
         {usage.days.map((d, i) => (
-          <i key={d.start} className={i === usage.days.length - 1 ? 'is-today' : ''} style={{ height: `${Math.max(4, (d.usd / peak) * 100)}%` }} title={`${new Date(d.start).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })}: ${usd(d.usd)}`} />
+          <i key={d.start} className={i === usage.days.length - 1 ? 'is-today' : ''} style={{ height: `${Math.max(4, (value(d) / peak) * 100)}%` }} title={`${new Date(d.start).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })}: ${priced ? usd(d.usd) : tokens(d.tokens)}`} />
         ))}
       </div>
       <div className="tray-chart__axis">
@@ -185,6 +193,24 @@ function Spend({ usage }: { usage: TrayUsage }): ReactNode {
         <span>{L('hoje', 'today')}</span>
       </div>
     </>
+  )
+}
+
+// The last 30 days by harness, most used first.
+function Providers({ providers }: { providers: TrayProvider[] }): ReactNode {
+  return (
+    <section className="tray-providers" aria-label={L('Uso por ferramenta nos últimos 30 dias', 'Use by tool over the last 30 days')}>
+      <small className="tray-providers__title">{L('Por ferramenta · 30 dias', 'By tool · 30 days')}</small>
+      {providers.map((p) => (
+        <div key={p.engine} className="tray-provider">
+          <b>{ENGINES[p.engine as EngineId]?.label ?? p.engine}</b>
+          <span>{tokens(p.tokens)}</span>
+          <span className={p.priced ? '' : 'tray-provider__none'} title={p.priced ? undefined : L('Esta ferramenta não informa o preço das respostas.', "This tool doesn't tell what its replies cost.")}>
+            {p.priced ? usd(p.usd) : L('sem preço', 'no price')}
+          </span>
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -222,12 +248,15 @@ function Panel(): ReactNode {
 
   const usage = data?.usage
   const blocks = usage ? trayBlocks(usage, now) : []
-  const read = usage ? Math.max(0, ...usage.engines.flatMap((e) => e.logins.map((l) => l.at ?? 0))) : 0
+  // A plan whose limits Claude Code or Codex report; without one the panel is about the spend alone.
+  const plans = !!usage?.engines.length
+  const read = usage ? (plans ? Math.max(0, ...usage.engines.flatMap((e) => e.logins.map((l) => l.at ?? 0))) : usage.at) : 0
+  const used = usage ? usage.days.some((d) => d.tokens > 0) : false
   return (
     <div ref={root} className="tray-panel">
       <header className="tray-head">
         <img src="./favicon.png" alt="" />
-        <strong>{L('Assinaturas', 'Subscriptions')}</strong>
+        <strong>{!usage || plans ? L('Assinaturas', 'Subscriptions') : L('Uso', 'Usage')}</strong>
         <span className="tray-head__read">
           {data?.refreshing ? L('lendo…', 'reading…') : read ? L(`lido ${ago(read, now)}`, `read ${ago(read, now)}`) : ''}
           <button type="button" className={`tray-icon-btn${data?.refreshing ? ' is-spinning' : ''}`} title={L('Ler de novo', 'Read again')} aria-label={L('Ler de novo', 'Read again')} disabled={!usage || data?.refreshing} onClick={() => window.trayPanel.refresh()}>
@@ -250,13 +279,20 @@ function Panel(): ReactNode {
         <>
           {blocks.length ? (
             <Verdict blocks={blocks} now={now} />
-          ) : (
+          ) : plans ? (
             <p className="tray-empty">{L('Nenhuma assinatura informou o uso ainda. Faça um pedido a um agente ou toque em ler de novo.', 'No subscription has reported its use yet. Ask an agent something, or tap read again.')}</p>
-          )}
+          ) : null}
           {blocks.map((b) => (
             <Block key={b.engine} block={b} logins={usage.engines.find((e) => e.engine === b.engine)?.logins ?? []} now={now} />
           ))}
-          <Spend usage={usage} />
+          {used ? (
+            <>
+              <Spend usage={usage} first={!plans} />
+              {(usage.providers.length >= 2 || !plans) && <Providers providers={usage.providers} />}
+            </>
+          ) : (
+            !plans && <p className="tray-empty">{L('Nenhum uso nos últimos 30 dias. Peça algo a um agente e o gasto aparece aqui.', 'No use in the last 30 days. Ask an agent something and the spend shows up here.')}</p>
+          )}
         </>
       )}
       <button type="button" className="tray-open" onClick={() => window.trayPanel.open()}>

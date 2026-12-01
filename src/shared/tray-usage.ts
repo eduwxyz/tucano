@@ -20,6 +20,14 @@ export interface TrayDay {
   usd: number // what the day's replies would cost on the API, where the CLI tells
   tokens: number
 }
+// One harness's last 30 days. `priced`: it tells what its replies cost; a harness that doesn't (Codex,
+// Cursor…) shows its tokens alone, never $0.
+export interface TrayProvider {
+  engine: string
+  tokens: number
+  usd: number
+  priced: boolean
+}
 export interface TrayUsage {
   at: number
   language: Lang
@@ -27,6 +35,7 @@ export interface TrayUsage {
   costLabel: 'worth' | 'billed' | 'list' // what the Claude Code price means: on the plan, on an API key, through a gateway
   engines: TrayEngine[]
   days: TrayDay[] // the last 30, oldest first; the last one is today
+  providers: TrayProvider[] // the same 30 days by harness, most tokens first
 }
 
 export const TRAY_DAYS = 30
@@ -83,11 +92,18 @@ export function trayBlock(e: TrayEngine, now: number): TrayBlock | null {
 export const trayBlocks = (t: TrayUsage, now: number): TrayBlock[] => t.engines.flatMap((e) => trayBlock(e, now) ?? [])
 
 // Next to the toucan: the longest window's use of the first subscription with one ("64%"), marked when
-// some window of any subscription runs over the pace.
+// some window of any subscription runs over the pace. With no subscription that reports its limits
+// (only OpenCode, Cursor…), today's spend: its value where the harnesses tell it, else its tokens.
 export function menuBarTitle(t: TrayUsage, now: number): string {
   const blocks = trayBlocks(t, now)
   const longest = blocks[0]?.meters.at(-1)
-  if (!longest) return ''
+  if (!longest) {
+    const today = t.days.at(-1)
+    const where = t.language === 'en' ? 'en-US' : 'pt-BR'
+    if (!today) return ''
+    if (today.usd >= 0.01) return `${t.language === 'en' ? '$' : 'US$ '}${today.usd.toLocaleString(where, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    return today.tokens ? new Intl.NumberFormat(where, { notation: 'compact', maximumFractionDigits: 1 }).format(today.tokens) : ''
+  }
   const over = blocks.some((b) => b.meters.some((m) => m.over))
   return `${Math.round(longest.used * 100)}%${over ? ' ↑' : ''}`
 }

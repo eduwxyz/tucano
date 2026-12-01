@@ -3962,7 +3962,7 @@ export function SettingsPage(): ReactNode {
                   <Icon name="chart" />
                   <div className="grow">
                     <strong>{L('Uso na barra de menus', 'Use in the menu bar')}</strong>
-                    <p className="muted small">{L('Mostra ao lado do tucano quanto da semana das assinaturas já foi usado, com uma seta (↑) quando o gasto passa do ritmo.', 'Shows next to the toucan how much of the subscriptions’ week is used, with an arrow (↑) when spending runs over the pace.')}</p>
+                    <p className="muted small">{L('Mostra ao lado do tucano quanto da semana das assinaturas já foi usado, com uma seta (↑) quando o gasto passa do ritmo. Sem assinatura do Claude ou do Codex, mostra o gasto de hoje.', 'Shows next to the toucan how much of the subscriptions’ week is used, with an arrow (↑) when spending runs over the pace. With no Claude or Codex subscription, it shows today’s spend.')}</p>
                   </div>
                   <Toggle on={!!settings.menuBarUsage} onChange={(v) => updateSettings({ menuBarUsage: v })} />
                 </div>
