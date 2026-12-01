@@ -42,8 +42,8 @@ export function FollowChip({ chip, onToggle }: { chip: FollowChipState | undefin
   )
 }
 
-// Under a message: the pill and "not for X" under a reply that continued a conversation (the "not for" only
-// while it works, and only for whoever it answers), and "Was this for X?" under my own message when the core
+// Under a message: "not for X" under a reply that continued a conversation on its own (only while it works,
+// and only for whoever it answers), and "Was this for X?" under my own message when the core
 // wasn't sure (only the writer gets it).
 export function FollowMessageBits({ message }: { message: Message }): ReactNode {
   const run = message.run
@@ -56,17 +56,13 @@ export function FollowMessageBits({ message }: { message: Message }): ReactNode 
   const offer = useStore((s) => (message.author.kind === 'person' ? s.followOffers[message.id] : undefined))
   const offered = useStore((s) => (offer ? agentById(s, offer.agentId) : undefined))
   const name = first(agent?.name ?? L('o agente', 'the agent'))
-  if (message.author.kind === 'agent' && run?.followed)
+  // That it went on is plain from the thread itself: only the way to stop it is shown, while it works.
+  if (mineToStop)
     return (
       <div className="follow-line">
-        <span className="follow-pill">
-          <span className="follow-pill__icon" aria-hidden="true">↳</span> {L('continuou a conversa', 'kept the conversation going')}
-        </span>
-        {mineToStop && (
-          <button type="button" className="link follow-line__stop" onClick={() => followDecline(message.id)}>
-            {L(`não era pra ${name}`, `not for ${name}`)}
-          </button>
-        )}
+        <button type="button" className="link follow-line__stop" onClick={() => followDecline(message.id)}>
+          {L(`não era pra ${name}`, `not for ${name}`)}
+        </button>
       </div>
     )
   if (offer && offered)

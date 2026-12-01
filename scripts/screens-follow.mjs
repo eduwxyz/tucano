@@ -1,6 +1,6 @@
 // Screenshots of following a conversation without an @, in a Tucano with two people: the line over the
 // field saying who may reply in a thread, the person's name taking the agent out, Esc keeping it among
-// people, an answer to an agent's question, and a reply that followed on its own.
+// people, and an answer to an agent's question.
 // Run after `npm run build`: node scripts/screens-follow.mjs [out-dir]
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'

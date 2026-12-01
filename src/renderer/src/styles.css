@@ -2529,16 +2529,6 @@ button.follow-chip {
   margin-top: 4px;
   font-size: 12px;
 }
-.follow-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--ok-soft);
-  color: var(--text);
-  font-weight: 600;
-}
-.follow-pill__icon {
-  color: var(--ok);
-}
 .follow-line__stop {
   color: var(--text-2);
   text-decoration: underline;
