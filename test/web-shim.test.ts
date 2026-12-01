@@ -109,7 +109,7 @@ describe('the page when its access ends', () => {
     expect(web).toContain('${ACCESS_SHIM}')
     expect(web).toMatch(/if \(access\.answer\(r\.status\)\) return/)
     expect(web).toMatch(/es\.onerror = /)
-    expect(web).toMatch(/const restart = \(\) => \{\n\s+if \(access\.gone\) return/)
+    expect(web).toMatch(/const restart = \(\) => \{\n\s+if \(access\.gone(?: \|\| restarting)?\) return/)
   })
 })
 
