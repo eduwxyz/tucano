@@ -100,7 +100,7 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
   const want = new Set(agentIds)
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
-  for (const a of agentsFor(person, db.agents())) {
+  for (const a of agentsFor(db, person, db.agents())) {
     if (a.archived || a.kind === 'tuca') continue
     const has = (a.grants[connectorId] ?? 'none') !== 'none'
     if (want.has(a.id) === has) continue
@@ -674,7 +674,7 @@ export class People {
       routines: base.routines.filter((r) => seen.has(r.conversationId)),
       approvals: base.approvals.filter((a) => this.canSeeApproval(person, a)),
       memories: base.memories.filter((m) => this.canSeeMemory(person, m)),
-      agents: agentsFor(person, base.agents),
+      agents: agentsFor(this.db, person, base.agents),
       browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId) && this.browserReaches(person, v)).map((v) => this.browserFor(person, v)),
       computers: base.computers.filter((c) => !this.agentHidden(person, c.agentId)).map((c) => this.computerFor(person, c)),
       people: peopleFor(person, this.db.people()),

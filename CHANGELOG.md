@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **A member who sees a sector now gets answers from every agent in it.** In a direct conversation with any agent of the sector, not only its head, what a member sees is read from the whole team, wherever they write. Where they write to an agent they can't use, a line says so instead of silence.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**
