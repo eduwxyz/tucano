@@ -12,7 +12,7 @@ import { useNow } from './hooks'
 import { clock, DAY, dayStart, firstLine } from './leve-data'
 import { Back } from './Leve'
 
-const when = (t: number, now: number): string =>
+export const when = (t: number, now: number): string =>
   dayStart(t) === dayStart(now) ? L('ui.leve.routine.todayClock', { clock: clock(t) }) : dayStart(t) === dayStart(now) + DAY ? L('ui.leve.routine.tomorrowClock', { clock: clock(t) }) : dayStart(t) === dayStart(now) - DAY ? L('ui.leve.routine.yesterdayClock', { clock: clock(t) }) : `${new Date(t).toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')}, ${clock(t)}`
 
 export function RoutinePage({ id }: { id: string }): ReactNode {
