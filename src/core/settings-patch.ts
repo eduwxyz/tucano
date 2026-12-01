@@ -57,6 +57,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   sounds: { kind: 'boolean', max: 10, nullable: true },
   stepsOpen: { kind: 'boolean', max: 10, nullable: true },
   showThinking: { kind: 'boolean', max: 10, nullable: true },
+  clock: { kind: ['24', '12'], max: 4, nullable: true },
   emailReminderAt: { kind: 'number', max: 30 },
   seenVersion: { kind: 'string', max: 100, nullable: true },
   surveys: { kind: 'boolean', max: 10, nullable: true },
