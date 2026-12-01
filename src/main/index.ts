@@ -10,7 +10,7 @@ import { copyFile } from 'node:fs/promises'
 import { basename, dirname, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { homedir, hostname } from 'node:os'
-import { L, langOf, setLang, type Lang } from '../shared/lang'
+import { L, lang, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
@@ -26,6 +26,8 @@ import { homePhone } from './home-phone'
 import { suggestWorkspaceCopyName, workspaceParts, type Workspace, type WorkspaceList, type WorkspaceSummary } from '../shared/workspaces'
 import { autostartEntry, autostartFile, electronPasswordStore, onPath } from '../core/platform'
 import { proxyFromPac } from '../core/network'
+import { trayPanel } from './tray-panel'
+import type { TrayUsage } from '../shared/tray-usage'
 
 const NAME = 'Tucano'
 app.setName(NAME)
@@ -195,6 +197,8 @@ type CoreRequest =
   | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean }
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
+  | { type: 'menu-bar-usage'; on: boolean }
+  | { type: 'tray-usage-result'; id: string; data: TrayUsage }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
@@ -292,12 +296,37 @@ function setTray(): void {
   tray.setToolTip(NAME)
   tray.removeAllListeners('click')
   tray.removeAllListeners('right-click')
-  tray.on('click', toggleWindow)
-  // A Mac's menu bar icon would open its menu on any click: there, a click shows or hides the
-  // window, and the menu waits for a right-click (or a Control-click), made then, so it's current.
-  if (process.platform !== 'darwin') return tray.setContextMenu(trayMenu())
+  // A Mac's menu bar icon would open its menu on any click: there, a click opens the panel with the
+  // subscriptions' use (tray-panel.ts), and the menu waits for a right-click (or a Control-click), made
+  // then, so it's current. Elsewhere a click shows or hides the window.
+  if (process.platform !== 'darwin') {
+    tray.on('click', toggleWindow)
+    return tray.setContextMenu(trayMenu())
+  }
+  tray.on('click', () => tray && panel.toggle(tray))
   tray.on('right-click', () => tray?.popUpContextMenu(trayMenu()))
+  panel.title(tray, menuBarUsage)
 }
+
+// The panel's numbers, from the core of the workspace on screen.
+let menuBarUsage = false
+const trayAsks = new Map<string, (usage: TrayUsage) => void>()
+function askTrayUsage(refresh: boolean): Promise<TrayUsage | undefined> {
+  const runtime = cores.get(registry.selected().id)
+  if (!runtime || runtime.summary.status !== 'ready') return Promise.resolve(undefined)
+  const id = randomBytes(8).toString('hex')
+  return new Promise((done) => {
+    const timer = setTimeout(() => finish(undefined), 30_000)
+    const finish = (usage: TrayUsage | undefined): void => {
+      clearTimeout(timer)
+      trayAsks.delete(id)
+      done(usage)
+    }
+    trayAsks.set(id, finish)
+    runtime.child.postMessage({ type: 'tray-usage', id, refresh })
+  })
+}
+const panel = trayPanel({ ask: askTrayUsage, openApp: () => showWindow(), language: lang })
 function trayMenu(): Menu {
   return Menu.buildFromTemplate([
     { label: L(`Abrir o ${NAME}`, `Open ${NAME}`), click: () => showWindow() },
@@ -429,6 +458,12 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
     n.show()
   } else if (msg.type === 'dock') {
     if (workspace.isDefault) setDock(msg.hide)
+  } else if (msg.type === 'menu-bar-usage') {
+    if (!workspace.isDefault) return
+    menuBarUsage = msg.on
+    if (tray && process.platform === 'darwin') panel.title(tray, msg.on)
+  } else if (msg.type === 'tray-usage-result') {
+    trayAsks.get(msg.id)?.(msg.data)
   } else if (msg.type === 'busy') {
     runtime.busy = msg.busy
     syncBusy()

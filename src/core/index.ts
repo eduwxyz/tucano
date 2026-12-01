@@ -60,6 +60,7 @@ import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
+import { trayUsage } from './tray-usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
@@ -104,7 +105,8 @@ import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcp
 import { accessCard, agentStamp, appliesNow, changedSince, routineStamp, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { workspacePorts } from './ports'
-import { checkKey, hasQuota, loginsOf, quotaWindows, spentQuota } from '../shared/accounts'
+import { checkKey, hasQuota, loginsOf, QUOTA_ENGINES, quotaWindows, spentQuota } from '../shared/accounts'
+import type { TrayUsage } from '../shared/tray-usage'
 import { readQuota } from './account-check'
 import { outOfQuota } from './engines/cli'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
@@ -766,6 +768,8 @@ type ToMain =
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
+  | { type: 'menu-bar-usage'; on: boolean }
+  | { type: 'tray-usage-result'; id: string; data: TrayUsage }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -774,13 +778,14 @@ const toMain = (msg: ToMain): void =>
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
+if (!serverMode && defaultWorkspace) toMain({ type: 'menu-bar-usage', on: !!db.getSettings(DEFAULTS).menuBarUsage })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown; refresh?: unknown } | undefined
   if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
@@ -795,6 +800,16 @@ process.parentPort.on('message', (e) => {
   // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
   if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
     api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
+    return
+  }
+  // The panel under the toucan (src/main/tray-panel.ts). Read again first: each login's windows and Codex's quota.
+  if (r?.type === 'tray-usage' && typeof r.id === 'string') {
+    const reply = (): void => toMain({ type: 'tray-usage-result', id: r.id, data: trayUsage(db, settings()) })
+    if (r.refresh !== true) return reply()
+    refreshCodexQuota()
+    const s = settings()
+    const reads = QUOTA_ENGINES.flatMap((engine) => loginsOf(s, engine).filter((l) => l.id !== '' || s.engines[engine]?.route === 'plan').map((l) => checkLogin(engine, l.id).catch(() => {})))
+    void Promise.race([Promise.allSettled(reads), new Promise((done) => setTimeout(done, 20_000))]).then(reply)
     return
   }
   if (r?.type === 'workspace-theme' && isTheme(r.theme)) {
@@ -3222,6 +3237,7 @@ const api: Handlers = {
     if (patch.paused !== undefined) runner.setPaused(patch.paused)
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
     if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
+    if (!serverMode && defaultWorkspace && patch.menuBarUsage !== undefined) toMain({ type: 'menu-bar-usage', on: !!patch.menuBarUsage })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })

@@ -25,6 +25,9 @@ Aí fica a nota **Parei este trabalho**: por quê, o que ficou pronto e onde par
 ## Uso e limites
 A tela **Uso e limites** (Usage and limits) mostra quanto cada agente gastou no mês e onde vai fechar no ritmo atual, o uso por modelo, os **Bastidores** (o que o próprio app gasta: o roteador, a memória e o Tuca) e os **Recibos recentes**. Com o Claude na assinatura, mostra também a **Janela de 5 horas** e a **Semana** do plano. **Valeria na API** é quanto custaria pagando a API; na assinatura, não é cobrado.
 
+## Na barra de menus (Mac)
+Um clique no tucano da barra de menus abre um painel com o uso das assinaturas (Claude e Codex): primeiro se **Dá até zerar** ou se está **Acima do ritmo**, depois a **Sessão de 5 horas** e a **Semana** de cada uma, somando as contas quando o Tucano equilibra entre elas. A linha verde é o ritmo: onde o uso estaria se fosse gasto por igual até zerar. **Ver por conta** abre cada conta; o botão de ler de novo confere todas. Embaixo, quanto o dia de hoje e os últimos 30 dias valeriam na API, e **Abrir o Tucano**. O botão direito no tucano abre o menu de sempre. Em **Configurações › Geral** › **Uso na barra de menus**, a porcentagem da semana fica ao lado do tucano, com uma seta (↑) quando passa do ritmo.
+
 ## Boletim
 O **Boletim** (Report) mostra a semana: quantas respostas terminaram bem, por agente e por tarefa, e o que falhou, foi cortado ou recusado, com link pra resposta. Setas ← → trocam a semana.
 
