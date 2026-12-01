@@ -13,6 +13,7 @@ import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { MessagePortMain } from 'electron'
 import { L, inLang, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
+import { setClock, type Clock } from '../shared/clock'
 import { isPersonPicture } from '../shared/person-picture'
 import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
@@ -156,6 +157,7 @@ const clineDir = clineAppDir(dataDir)
 const clineLogin = clineLoginDir(clineDir)
 // Until the settings are read, the language of a new install: the Mac's.
 setLang(langOf(process.env['TUCANO_LOCALE']))
+setClock(undefined) // the clock follows the language until a workspace says otherwise
 initializeWorkspace(db)
 // A workspace made from the switcher starts with the name it was given there.
 if (db.created && process.env['TUCANO_WORKSPACE_LABEL']) db.setSettings({ workspaceLabel: process.env['TUCANO_WORKSPACE_LABEL'] })
@@ -463,6 +465,7 @@ const settleClassifiers = (patch: Partial<Settings>): ClassifierConfig[] => {
 const settings = (): Settings => {
   const s = db.getSettings(DEFAULTS)
   setLang(s.language)
+  setClock(s.clock)
   const stored = classifierSettings(s)
   const classifiers = classifierList(stored)
   return {
@@ -755,13 +758,13 @@ type ToMain =
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
   | { type: 'busy'; busy: boolean }
-  | { type: 'lang'; lang: Lang }
+  | { type: 'lang'; lang: Lang; clock?: Clock }
   | { type: 'usage-pending'; any: boolean } // usage data waits to leave: the app gives it a second when it quits
   | { type: 'usage-flushed' }
 const toMain = (msg: ToMain): void =>
   process.parentPort.postMessage(msg)
 // The menu is the main process's: it follows the language picked here.
-toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
+toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language, clock: db.getSettings(DEFAULTS).clock })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
@@ -3886,7 +3889,7 @@ const api: Handlers = {
     if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
-    if (patch.language) toMain({ type: 'lang', lang: patch.language })
+    if (patch.language || 'clock' in patch) toMain({ type: 'lang', lang: patch.language ?? db.getSettings(DEFAULTS).language, clock: patch.clock ?? db.getSettings(DEFAULTS).clock })
     // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
     if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
     emit({ type: 'settings', settings: settings() })
