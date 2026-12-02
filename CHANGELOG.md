@@ -4,9 +4,23 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
+> **Em português:**
+> - **Novo:** um documento em Markdown aberto no painel do lado tem o botão **`</>`**, que troca entre o texto formatado e o Markdown puro, do jeito que o agente escreveu.
+> - **Corrigido:** numa pergunta de um agente, a resposta escrita em **Outra coisa** era uma linha só: um texto comprido corria pro lado e parecia sumir. Agora o campo cresce com o texto, e Shift+Enter quebra a linha.
+> - **Corrigido:** num Tucano com mais pessoas, quem vê um setor mandava mensagem direta pra um agente desse setor e não recebia resposta (só o chefe do setor respondia). Agora todos os agentes do setor respondem, e quem escreve pra um agente que não pode usar vê uma linha dizendo isso, em vez de silêncio.
+> - O README ganhou uma versão em turco.
+
+### Added
+
+- **Markdown source in the side panel.** A Markdown document opened in the side panel has a **`</>`** button that switches between the formatted text and the raw Markdown the agent wrote. Thanks to @apoapostolov (#646).
+- **The README in Turkish** (`README.tr.md`), linked from the language switcher. Thanks to @Burakceliks (#741).
+
 ### Fixed
 
-- **A member who sees a sector now gets answers from every agent in it.** In a direct conversation with any agent of the sector, not only its head, what a member sees is read from the whole team, wherever they write. Where they write to an agent they can't use, a line says so instead of silence.
+- **"Something else" grows with the answer.** On an agent's question card, the answer typed under Something else was a single line, so a long one scrolled sideways out of view and looked gone. It is now a box that grows with the text; Enter still sends and Shift+Enter breaks the line (#759).
+- **A member who sees a sector now gets answers from every agent in it.** In a direct conversation with any agent of the sector, not only its head, what a member sees is read from the whole team, wherever they write. Where they write to an agent they can't use, a line says so instead of silence. Thanks to @eialanjones (#758).
 
 ## [0.3.0] - 2026-11-30
 
