@@ -2370,7 +2370,7 @@ export function ConnectorsPage(): ReactNode {
 }
 
 // A connector's state, who uses it and its tools, in a window over the page.
-function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
+export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
   const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
   const entry = entryOf(c)
   const own = entry?.app // signs in with the person's own app: it can be changed here
@@ -2421,7 +2421,8 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
         )}
         {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
         <div className="row connector__actions">
-          {!personal && c.status === 'needs_auth' && (
+          {/* An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser. */}
+          {!personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth')) && (
             <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
               {L('Autorizar no navegador', 'Authorize in the browser')}
             </button>
