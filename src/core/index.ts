@@ -2171,7 +2171,7 @@ function mayBrowser(ctx: Ctx, agentId: string, whose: 'mine' | 'team' | undefine
 // several people, their own profiles' sites, and the team's for an admin (anyone else, how many there are).
 // Never an agent they don't see, or one that is gone.
 function browserSessionsFor(person: Person): BrowserSessions {
-  const seen = new Set(agentsFor(person, db.agents().filter((a) => !a.deleted)).map((a) => a.id))
+  const seen = new Set(agentsFor(db, person, db.agents().filter((a) => !a.deleted)).map((a) => a.id))
   const rows = db.browserSites().filter((r) => seen.has(r.agentId))
   const shown = (of: typeof rows): BrowserSession[] => of.map(({ personId: _p, ...r }) => r)
   if (!db.teamMode()) return { mine: shown(rows) }
@@ -2629,7 +2629,7 @@ const api: Handlers = {
     const id = randomUUID()
     const known = new Set(db.people().map((p) => p.id))
     const people = who ? [...new Set([ctx.person.id, ...who.filter((p) => known.has(p))])].map((p) => ({ id: p, since: 0 })) : undefined
-    const agents = new Set(agentsFor(ctx.person, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
+    const agents = new Set(agentsFor(db, ctx.person, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
     db.createConversation({ id, kind: 'channel', name: clean, members: (agentIds ?? []).filter((a) => agents.has(a)), createdBy: ctx.person.id, ...(threads ? { threads } : {}), ...(typed ? { label: typed } : {}), ...(topic?.trim() ? { topic: topic.trim() } : {}), ...(people ? { people } : {}) })
     grantOwnChannel(db, ctx.person, id)
     emitConversations([id])
