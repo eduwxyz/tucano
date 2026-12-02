@@ -9,7 +9,7 @@
 ## Quem responde num canal
 - Com @handle, responde quem foi chamado.
 - Sem menção, o **Roteador** escolhe quem responde, pelo papel e pelos conectores de cada um.
-- Com mais de uma pessoa no Tucano, sem roteador: o agente só age quando marcado com @ e responde numa thread da mensagem, lendo o canal antes.
+- Com mais de uma pessoa no Tucano, sem roteador: o agente só age com @ e responde numa thread, lendo o canal antes. Depois, sem @, pode seguir a conversa (o campo avisa; **Esc** evita).
 - Mais de um: um depois do outro, cada um lendo o que os anteriores fizeram.
 - Quando um agente menciona outro, o roteador só chama quem tem algo a fazer: um "obrigado" não acorda ninguém.
 
@@ -29,7 +29,7 @@ Nos dois jeitos dá pra abrir uma thread numa mensagem com **Responder na thread
 ## Durante a resposta
 - Os passos aparecem durante o trabalho. **Parar** interrompe; **Tentar de novo** refaz uma que falhou ou foi interrompida.
 - Chegou no teto da resposta: ele pausa e, se estava avançando, segue sozinho (até 10 vezes). Depois pergunta: **Continuar** segue de onde parou.
-- Uma pergunta do agente: sua próxima mensagem ali é a resposta (com mais de uma pessoa, marque ele com @).
+- Uma pergunta do agente: sua próxima mensagem ali é a resposta.
 - **Ver recibo**: tokens, cache, tempo e o equivalente na API.
 
 ## Resumo

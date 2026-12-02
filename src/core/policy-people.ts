@@ -91,6 +91,8 @@ export const NEEDS: Record<Method, Need> = {
   olderMessages: 'anyone',
   threadMessages: 'anyone',
   stopRun: 'anyone',
+  followAccept: 'anyone',
+  followDecline: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
   continueJob: 'anyone',

@@ -74,11 +74,16 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const people = groupPeople(conv, state.people)
   const title = conv.pair ? (other ? personName(state, other) : L('Alguém', 'Someone')) : channelTitle(conv)
   const threadHere = thread && messageById(state, thread, id) ? thread : undefined
+  // Called once, a colleague keeps the conversation going without another @ (the field shows who).
   const hint = conv.pair
     ? L('Só vocês leem. Escreva @ pra chamar um colega.', 'Only the two of you read it. Type @ to call a colleague in.')
     : conv.people
-      ? L('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know.')
-      : L('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know.')
+      ? calledOnly
+        ? L('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa. Depois de chamado, o colega segue a conversa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know. Once called, a colleague keeps the conversation going.')
+        : L('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know.')
+      : calledOnly
+        ? L('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa. Depois de chamado, o colega segue a conversa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know. Once called, a colleague keeps the conversation going.')
+        : L('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know.')
 
   return (
     <div className={`lv-chat lvt-group-page ${side || threadHere ? 'has-side' : ''}`}>

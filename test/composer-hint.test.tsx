@@ -24,8 +24,8 @@ const hint = (id: string, people: Person[]): string => {
 }
 
 describe("a group's field", () => {
-  it('with more than one person, says an agent answers only when called with @, in a thread', () => {
-    expect(hint('ch', [ana, bruno])).toContain('Um agente só responde se você marcar com @ · a resposta vem numa thread')
+  it('with more than one person, says an agent is called with @ and then keeps the conversation going', () => {
+    expect(hint('ch', [ana, bruno])).toContain('Marque com @ pra chamar um agente · depois ele segue a conversa')
     expect(hint('ch', [ana, bruno])).not.toContain('Quem estiver no canal responde')
   })
   it('between two people, says only the @ part: the answer stays in the conversation', () => {
