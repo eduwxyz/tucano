@@ -315,7 +315,7 @@ export function availableModels(s: Pick<Settings, 'engines'>, listed: Partial<Re
 // with (models, connectors, the team) changes, and goes in the live context: builderSection.
 // For him, how his proposals go in: by themselves when his reply ends (`applyNow`, Settings.tucaApplyNow),
 // with what only an admin applies left as cards when he works for a member (`admin` false).
-export function builderGuide(ctx: { tuca?: boolean; me?: string; applyNow?: boolean; admin?: boolean }): string {
+export function builderGuide(ctx: { tuca?: boolean; me?: string; applyNow?: boolean; admin?: boolean; goals?: boolean }): string {
   const me = ctx.me ?? L('a pessoa', 'the person')
   const how = !ctx.applyNow
     ? L(`Como suas propostas entram: cada uma vira um card com Aplicar e Descartar, e nada muda até ${me} aplicar.`, `How your proposals go in: each becomes a card with Apply and Discard, and nothing changes until ${me} applies it.`)
@@ -329,7 +329,14 @@ export function builderGuide(ctx: { tuca?: boolean; me?: string; applyNow?: bool
         .filter(Boolean)
         .join(' ')
   return ctx.tuca
-    ? `${L('## Pra montar agentes', '## For building agents')}\n${how}`
+    ? `${L('## Pra montar agentes', '## For building agents')}\n${how}${
+        ctx.goals
+          ? `\n\n${L(
+              `## Objetivos e épicos do Quadro\nLeia com ver_objetivos antes de falar do andamento ou de propor. Proponha um objetivo com propor_objetivo e um épico com propor_epico (ele já pode vir com as primeiras tarefas); pra mudar um que existe, mande o título dele e só o que muda. Estes cards nunca se aplicam sozinhos: esperam ${me} clicar.`,
+              `## The board's goals and epics\nRead with ver_objetivos before talking about progress or proposing. Propose a goal with propor_objetivo and an epic with propor_epico (it can already come with its first tasks); to change one that exists, send its title and only what changes. These cards never apply by themselves: they wait for ${me} to click.`
+            )}`
+          : ''
+      }`
     : L(
           `## Pra propor agentes, times, rotinas e canais\nVocê pode propor, num card que ${me} aplica: um agente novo (propor_agente), um time de agentes com um canal (propor_time), mudar um agente (propor_ajuste), uma rotina de outro agente (propor_rotina; as suas, agende com agendar_rotina) e um canal (propor_canal). Proponha quando ${me} pedir, ou quando for claramente o que resolve o pedido; não no meio de outra tarefa. Nada existe ou muda até ${me} aplicar. Várias mudanças pedidas juntas vão todas na mesma resposta, uma chamada por mudança (viram um grupo de cards com "Aplicar todos"), não uma por mensagem; uma rotina ou um canal pra um agente proposto nessa resposta vem depois dele, com o nome dele. Num agente novo: instruções de 4 a 8 linhas falando com ele, conectores só em leitura se a tarefa não pede escrita, o modelo mais simples que dá conta. Dúvida de como usar o Tucano (telas, configurações, por que algo não funciona) é com o Tuca: diga pra perguntar a ele. Ele não muda o seu acesso nem as suas permissões. Se faltar um acesso (computador pra ter shell, navegador, uma pasta, um conector), peça você mesmo com propor_ajuste em você, com o motivo: vira um card que ${me} aprova ali na conversa. Não mande ${me} procurar nas configurações.`,
           `## For proposing agents, teams, routines and channels\nYou can propose, as a card ${me} applies: a new agent (propor_agente), a team of agents with a channel (propor_time), changing an agent (propor_ajuste), a routine for another agent (propor_rotina; your own you schedule with agendar_rotina) and a channel (propor_canal). Propose when ${me} asks, or when it's clearly what solves the request; not in the middle of another task. Nothing exists or changes until ${me} applies it. Several changes asked together all go in the same reply, one call per change (they become a group of cards with "Apply all"), not one per message; a routine or channel for an agent proposed in that reply comes after it, with its name. For a new agent: 4 to 8 lines of instructions talking to it, connectors read-only unless the task needs writing, the simplest model that does the job. Questions about how to use Tucano (screens, settings, why something isn't working) are for the Tuca: say to ask him. He doesn't change your access or permissions. If you lack access (a computer for a shell, a browser, a folder, a connector), ask for it yourself with propor_ajuste on yourself, with the reason: it becomes a card ${me} approves right there in the conversation. Don't send ${me} to look in the settings.`

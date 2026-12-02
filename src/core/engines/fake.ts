@@ -110,6 +110,20 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const texto = /(?:mande|send) (?:um |a )?feedback: (.+)/i.exec(last)![1]!.trim()
           const r = await callTool(turn.mcpUrl, 'propor_feedback', { tipo: /bug|erro|quebr/i.test(texto) ? 'bug' : 'idea', texto })
           reply = textOf(r).includes('card') ? L('Escrevi o feedback no card: revise e envie por ele.', 'I wrote the feedback on the card: review it and send it from there.') : textOf(r)
+        } else if (/^ver objetivos/i.test(last)) {
+          // The board's goals and epics from the conversation: read, proposed as cards, changed.
+          reply = textOf(await callTool(turn.mcpUrl, 'ver_objetivos', {}))
+        } else if (/^propor objetivo: (.+)/i.test(last)) {
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_objetivo', { titulo: /^propor objetivo: (.+)/i.exec(last)![1]!.trim(), como: 'epicos' }))
+          reply = r.includes('card') ? L('Deixei o objetivo no card: é só aplicar.', 'I left the goal on the card: just apply it.') : r
+        } else if (/^propor epico: ([^|]+)\|(.+)/i.test(last)) {
+          const [, titulo, objetivo] = /^propor epico: ([^|]+)\|(.+)/i.exec(last)!
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_epico', { titulo: titulo!.trim(), objetivo: objetivo!.trim(), porque: L('Teste do card.', 'Trying the card.'), pronto_quando: L('As duas tarefas aceitas.', 'Both tasks accepted.'), tarefas: [{ titulo: L('Primeira tarefa', 'First task') }, { titulo: L('Segunda tarefa', 'Second task') }] }))
+          reply = r.includes('card') ? L('Deixei o épico no card, com as primeiras tarefas.', 'I left the epic on the card, with its first tasks.') : r
+        } else if (/^mudar epico: ([^|]+)\|\s*(\d+)/i.test(last)) {
+          const [, epico, aposta] = /^mudar epico: ([^|]+)\|\s*(\d+)/i.exec(last)!
+          const r = textOf(await callTool(turn.mcpUrl, 'propor_epico', { epico: epico!.trim(), aposta: Number(aposta), pronto_quando: L('Quando o time aprovar.', 'When the team approves.') }))
+          reply = r.includes('card') ? L('Deixei a mudança no card.', 'I left the change on the card.') : r
         } else if (/time de conte[uú]do/i.test(last)) {
           // A team with a channel, one of them with a connector to write to, and a routine for the other.
           const each = (nome: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ nome, funcao: L('Conteúdo', 'Content'), cor: 'violet', instrucoes: L(`Você é ${nome}.\nCuida do conteúdo do time.\nResponde curto.`, `You are ${nome}.\nLook after the team's content.\nAnswer briefly.`), esforco: 'low', web: false, ...extra })
@@ -240,6 +254,29 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const ok = textOf(await callTool(turn.mcpUrl, 'ask_user', { question: 'Ok' }))
           reply = [saved, again, ok].join('\n')
         }
+      } else if (turn.mcpUrl && /^(?:crie tarefa|create task)(?: (?:pr[ao]|to) @?([\w-]+))?: ([^\n]+)/i.test(last)) {
+        // "crie tarefa: responder os comentários" (or "crie tarefa pra nina: …"): put straight on the person's list.
+        const [, who, what] = /^(?:crie tarefa|create task)(?: (?:pr[ao]|to) @?([\w-]+))?: ([^\n]+)/i.exec(last)!
+        reply = textOf(await callTool(turn.mcpUrl, 'criar_tarefa', { titulo: what!, ...(who ? { para: who } : {}) }))
+      } else if (turn.mcpUrl && /(?:sugira|suggest)(?: (?:pr[ao]|to) @?([\w-]+))?: ([^\n]+)/i.test(last)) {
+        // "sugira: responder os comentários" (or "sugira pra nina: …"): work it noticed, left for the person to accept on the board.
+        const [, who, what] = /(?:sugira|suggest)(?: (?:pr[ao]|to) @?([\w-]+))?: ([^\n]+)/i.exec(last)!
+        reply = textOf(await callTool(turn.mcpUrl, 'sugerir_tarefa', { titulo: what!, ...(who ? { para: who } : {}) }))
+      } else if (turn.mcpUrl && /^(?:conclua|conclude): ([^\n]+)/im.test(turn.prompt)) {
+        // "conclua: os 8 pagaram" in a task's notes: the routine working on it ends it with that result. Read off
+        // the whole prompt: the task's words are followed there by the line that says which task it is.
+        reply = textOf(await callTool(turn.mcpUrl, 'concluir_tarefa', { resultado: /^(?:conclua|conclude): ([^\n]+)/im.exec(turn.prompt)![1]! }))
+      } else if (turn.mcpUrl && /revisar_entrega/.test(last)) {
+        // The board's automatic request to review a delivery. "(ajustar: falta o estado vazio)" in the task's
+        // notes sends it back with that note, every round; without it the delivery passes.
+        // The request has several paragraphs (the briefing, the task, the delivery): read from where it starts.
+        const back = /\((?:ajustar|adjust): ([^)\n]+)\)/i.exec(turn.prompt.slice(turn.prompt.lastIndexOf(last)))
+        reply = textOf(await callTool(turn.mcpUrl, 'revisar_entrega', back ? { veredito: 'ajustar', nota: back[1]! } : { veredito: 'passou', nota: L('Cumpre o que a tarefa e o épico pedem.', 'It meets what the task and the epic ask for.') }))
+      } else if (turn.mcpUrl && /^(?:entregue|deliver): ([^\n]+)/im.test(turn.prompt)) {
+        // "entregue: a tela nova está pronta" in an epic task's notes: the agent working on it hands it in with
+        // that result. A line "arquivo boas-vindas.html: <h1>Oi</h1>" under it goes along as the delivery's file.
+        const file = /^(?:arquivo|file) ([^\n:]+\.(html|md)): ([^\n]+)/im.exec(turn.prompt)
+        reply = textOf(await callTool(turn.mcpUrl, 'entregar_tarefa', { resultado: /^(?:entregue|deliver): ([^\n]+)/im.exec(turn.prompt)![1]!, ...(file ? { arquivo: { nome: file[1]!, conteudo: file[3]!, tipo: file[2] === 'html' ? 'html' : 'markdown' } } : {}) }))
       } else if (turn.mcpUrl && /^continue (?:com|with) @?([\w-]+): (.+)/i.test(last)) {
         // "continue com clara: e mande também pro Beltrano": the request that came back from her, in its thread.
         const [, who, what] = /^continue (?:com|with) @?([\w-]+): (.+)/i.exec(last)!

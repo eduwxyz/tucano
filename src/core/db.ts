@@ -32,6 +32,7 @@ import {
   type Conversation,
   type Delegation,
   type Task,
+  type TaskState,
   type Effort,
   type Invite,
   type LentFolder,
@@ -58,6 +59,7 @@ import {
 } from '../shared/types'
 import { stricter } from '../shared/classify'
 import type { Job } from './jobs'
+import type { Delivery, Epic, EpicNote, Goal, GoalState, Measure, Guard, Reading } from '../shared/goals'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -716,6 +718,58 @@ export const MIGRATIONS = [
     used INTEGER NOT NULL,
     PRIMARY KEY (agent_id, person_id, site)
   );
+  `,
+  // Goals and their epics on the board (src/shared/goals.ts): what a person wants to reach, the readings that
+  // show how far, and each epic's memory.
+  `
+  CREATE TABLE IF NOT EXISTS goals (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    title TEXT NOT NULL,
+    measure TEXT NOT NULL,
+    guard TEXT,
+    position REAL NOT NULL,
+    state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    reached_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS goals_by_owner ON goals (owner, position);
+  CREATE TABLE IF NOT EXISTS goal_readings (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    value REAL NOT NULL,
+    note TEXT,
+    by TEXT NOT NULL,
+    guard_value REAL
+  );
+  CREATE INDEX IF NOT EXISTS goal_readings_by_goal ON goal_readings (goal_id, at);
+  CREATE TABLE IF NOT EXISTS epics (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    title TEXT NOT NULL,
+    why TEXT,
+    done_when TEXT,
+    out_of_scope TEXT,
+    agent_id TEXT,
+    bet REAL,
+    position REAL NOT NULL,
+    state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS epics_by_owner ON epics (owner, position);
+  CREATE INDEX IF NOT EXISTS epics_by_goal ON epics (goal_id);
+  CREATE TABLE IF NOT EXISTS epic_notes (
+    id TEXT PRIMARY KEY,
+    epic_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    by TEXT NOT NULL,
+    task_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS epic_notes_by_epic ON epic_notes (epic_id, at);
   `
 ]
 
@@ -774,6 +828,23 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'one_at_a_time', 'INTEGER'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
   ['conversations', 'title', 'TEXT'],
+  // An agent that puts tasks straight on its person's board (Agent.createsTasks): 1; unset, it only suggests them.
+  ['agents', 'creates_tasks', 'INTEGER'],
+  // The agent that put a task straight on the list (Task.createdBy, `criar_tarefa`).
+  ['tasks', 'created_by', 'TEXT'],
+  // Epic work and its delivery (src/shared/goals.ts).
+  ['tasks', 'epic_id', 'TEXT'],
+  ['tasks', 'work_message_id', 'TEXT'],
+  ['tasks', 'started_at', 'INTEGER'],
+  ['tasks', 'blocked_by', 'TEXT'],
+  ['tasks', 'reviewer_agent_id', 'TEXT'],
+  ['tasks', 'person_ok', 'INTEGER'],
+  ['tasks', 'review_stage', 'TEXT'],
+  ['tasks', 'delivery', 'TEXT'],
+  ['tasks', 'review_round', 'INTEGER'],
+  ['tasks', 'review_note', 'TEXT'],
+  ['tasks', 'accepted_at', 'INTEGER'],
+  ['tasks', 'accepted_by', 'TEXT'],
   // What became of an approved call: 'done', 'error' or 'not_run' (src/shared/types.ts).
   ['approvals', 'result', 'TEXT'],
   // What the agent checked before asking, and where it got that from (JSON), shown on the approval (src/core/result-card.ts).
@@ -799,7 +870,15 @@ const COLUMNS: [string, string, string][] = [
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
-  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0']
+  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // A board task's state and what it carries: when and how it ended, who suggested it, the routine that works on it (and that routine's back-reference).
+  ['tasks', 'state', 'TEXT'],
+  ['tasks', 'done_at', 'INTEGER'],
+  ['tasks', 'result', 'TEXT'],
+  ['tasks', 'suggested_by', 'TEXT'],
+  ['tasks', 'from_routine', 'TEXT'],
+  ['tasks', 'routine_id', 'TEXT'],
+  ['routines', 'task_id', 'TEXT']
 ]
 
 
@@ -914,6 +993,12 @@ export class Db {
           DELETE FROM delegations;
           DELETE FROM jobs;
           DELETE FROM tasks;
+          DELETE FROM routines WHERE task_id IS NOT NULL;
+          DELETE FROM routines WHERE id IN (SELECT json_extract(measure, '$.routineId') FROM goals);
+          DELETE FROM goal_readings;
+          DELETE FROM epic_notes;
+          DELETE FROM epics;
+          DELETE FROM goals;
           DELETE FROM activity;
           DELETE FROM kept_sessions;
         `)
@@ -961,6 +1046,8 @@ export class Db {
     const connectors = new Set(this.connectors().map((c) => c.id))
     for (const r of this.routines())
       if (!this.agent(r.agentId) || !this.conversation(r.conversationId) || (r.trigger?.kind === 'poll' && !connectors.has(r.trigger.connectorId))) this.removeRoutine(r.id)
+    // The routines above may have been the only ones working on some kept tasks: those go back to the list.
+    this.releaseOrphanTasks()
   }
 
   private migrate(file: string): void {
@@ -1134,7 +1221,8 @@ export class Db {
       ...(r['sector_does'] ? { sectorDoes: str(r['sector_does']) } : {}),
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
-      ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {})
+      ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(r['creates_tasks'] === 1 ? { createsTasks: true as const } : {})
     }
   }
 
@@ -1166,7 +1254,7 @@ export class Db {
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
-    this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.id)
+    this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, creates_tasks = ?, avatar_finish = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.createsTasks ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.id)
   }
 
   // Kept apart from saveAgent: folders change only after the core checks them.
@@ -2290,6 +2378,7 @@ export class Db {
       createdAt: Number(r['created_at']),
       ...(str(r['scope']) === 'channel' ? { scope: 'channel' as const } : {}),
       ...(r['owner'] ? { owner: str(r['owner']) } : {}),
+      ...(r['task_id'] ? { taskId: str(r['task_id']) } : {}),
       ...(watchers.has(str(r['id'])) ? { watchers: watchers.get(str(r['id']))! } : {})
     }))
   }
@@ -2334,7 +2423,7 @@ export class Db {
         r.schedule.times && r.schedule.times.length > 1 ? JSON.stringify(r.schedule.times) : null
       )
     // A routine nobody says is the team's is a person's own: the Tucano owner's when no one is named.
-    this.db.prepare('UPDATE routines SET scope = ?, owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(r.scope === 'channel' ? 'channel' : 'me', r.owner ?? null, 'owner', r.id)
+    this.db.prepare('UPDATE routines SET scope = ?, owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)), task_id = ? WHERE id = ?').run(r.scope === 'channel' ? 'channel' : 'me', r.owner ?? null, 'owner', r.taskId ?? null, r.id)
   }
 
   removeRoutine(id: string): void {
@@ -2614,7 +2703,16 @@ export class Db {
       this.db.prepare('INSERT OR IGNORE INTO removed_keys (hash, person_id, removed_at) SELECT hash, person_id, ? FROM person_keys WHERE person_id = ?').run(Date.now(), id)
       this.db.prepare('DELETE FROM person_keys WHERE person_id = ?').run(id)
       this.db.prepare('DELETE FROM harness_keys WHERE person_id = ?').run(id) // their harnesses stop at once too
+      // Routines that work on their to-dos go first: a routine left behind would point at a task that is gone.
+      this.db.prepare('DELETE FROM routine_watchers WHERE routine_id IN (SELECT id FROM routines WHERE task_id IN (SELECT id FROM tasks WHERE owner = ?))').run(id)
+      this.db.prepare('DELETE FROM routines WHERE task_id IN (SELECT id FROM tasks WHERE owner = ?)').run(id)
       this.db.prepare('DELETE FROM tasks WHERE owner = ?').run(id) // their to-dos: never started, only theirs
+      // The routines that take their goals' readings go too: nothing else would remove them.
+      for (const g of this.goals(id)) if (g.measure.routineId) this.removeRoutine(g.measure.routineId)
+      this.db.prepare('DELETE FROM epic_notes WHERE epic_id IN (SELECT id FROM epics WHERE owner = ?)').run(id)
+      this.db.prepare('DELETE FROM goal_readings WHERE goal_id IN (SELECT id FROM goals WHERE owner = ?)').run(id)
+      this.db.prepare('DELETE FROM epics WHERE owner = ?').run(id)
+      this.db.prepare('DELETE FROM goals WHERE owner = ?').run(id)
       this.db.prepare('DELETE FROM tuca_leaves WHERE person = ?').run(id) // what they let the Tuca do himself
       if (id !== this.ownerId()) this.removeConnectorAccountsOf(id) // the accounts they connected, and their credentials, never outlast their access
       if (id !== this.ownerId()) this.removeBrowserSites({ personId: id }) // nor does the list of where they signed in (the profiles themselves: Browser.forgetPerson)
@@ -3009,7 +3107,11 @@ export class Db {
   // ---------- the board's to-dos ----------
 
   tasks(owner: string): Task[] {
-    return (this.db.prepare('SELECT * FROM tasks WHERE owner = ? ORDER BY position, created_at').all(owner) as Row[]).map((r) => ({
+    return (this.db.prepare('SELECT * FROM tasks WHERE owner = ? ORDER BY position, created_at').all(owner) as Row[]).map((r) => this.toTask(r))
+  }
+
+  private toTask(r: Row): Task {
+    return {
       id: str(r['id']),
       owner: str(r['owner']),
       title: str(r['title']),
@@ -3018,22 +3120,215 @@ export class Db {
       ...(r['conversation_id'] ? { conversationId: str(r['conversation_id']) } : {}),
       ...(r['due_at'] ? { dueAt: Number(r['due_at']) } : {}),
       position: Number(r['position']),
-      createdAt: Number(r['created_at'])
-    }))
+      createdAt: Number(r['created_at']),
+      ...(r['state'] ? { state: str(r['state']) as TaskState } : {}),
+      ...(r['done_at'] ? { doneAt: Number(r['done_at']) } : {}),
+      ...(r['result'] ? { result: str(r['result']) } : {}),
+      ...(r['suggested_by'] ? { suggestedBy: str(r['suggested_by']) } : {}),
+      ...(r['from_routine'] ? { fromRoutine: str(r['from_routine']) } : {}),
+      ...(r['routine_id'] ? { routineId: str(r['routine_id']) } : {}),
+      ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
+      ...(r['epic_id'] ? { epicId: str(r['epic_id']) } : {}),
+      ...(r['work_message_id'] ? { workMessageId: str(r['work_message_id']) } : {}),
+      ...(r['started_at'] ? { startedAt: Number(r['started_at']) } : {}),
+      ...(r['blocked_by'] ? { blockedBy: str(r['blocked_by']) } : {}),
+      ...(r['reviewer_agent_id'] ? { reviewerAgentId: str(r['reviewer_agent_id']) } : {}),
+      ...(r['person_ok'] ? { personOk: true } : {}),
+      ...(r['review_stage'] ? { reviewStage: str(r['review_stage']) as 'agent' | 'person' } : {}),
+      ...(r['delivery'] ? { delivery: JSON.parse(str(r['delivery'])) as Delivery } : {}),
+      ...(r['review_round'] ? { reviewRound: Number(r['review_round']) } : {}),
+      ...(r['review_note'] ? { reviewNote: str(r['review_note']) } : {}),
+      ...(r['accepted_at'] ? { acceptedAt: Number(r['accepted_at']) } : {}),
+      ...(r['accepted_by'] ? { acceptedBy: str(r['accepted_by']) } : {})
+    }
   }
 
   task(id: string): Task | undefined {
-    const r = this.db.prepare('SELECT owner FROM tasks WHERE id = ?').get(id) as Row | undefined
-    return r ? this.tasks(str(r['owner'])).find((t) => t.id === id) : undefined
+    const r = this.db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined
+    return r && this.toTask(r)
   }
 
   saveTask(t: Task): void {
     this.db
       .prepare(
-        `INSERT INTO tasks (id, owner, title, notes, agent_id, conversation_id, due_at, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET title = excluded.title, notes = excluded.notes, agent_id = excluded.agent_id, conversation_id = excluded.conversation_id, due_at = excluded.due_at, position = excluded.position`
+        `INSERT INTO tasks (id, owner, title, notes, agent_id, conversation_id, due_at, position, created_at, state, done_at, result, suggested_by, from_routine, routine_id, created_by,
+           epic_id, work_message_id, started_at, blocked_by, reviewer_agent_id, person_ok, review_stage, delivery, review_round, review_note, accepted_at, accepted_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET title = excluded.title, notes = excluded.notes, agent_id = excluded.agent_id, conversation_id = excluded.conversation_id, due_at = excluded.due_at, position = excluded.position,
+           state = excluded.state, done_at = excluded.done_at, result = excluded.result, suggested_by = excluded.suggested_by, from_routine = excluded.from_routine, routine_id = excluded.routine_id, created_by = excluded.created_by,
+           epic_id = excluded.epic_id, work_message_id = excluded.work_message_id, started_at = excluded.started_at, blocked_by = excluded.blocked_by, reviewer_agent_id = excluded.reviewer_agent_id, person_ok = excluded.person_ok,
+           review_stage = excluded.review_stage, delivery = excluded.delivery, review_round = excluded.review_round, review_note = excluded.review_note, accepted_at = excluded.accepted_at, accepted_by = excluded.accepted_by`
       )
-      .run(t.id, t.owner, t.title, t.notes ?? null, t.agentId ?? null, t.conversationId ?? null, t.dueAt ?? null, t.position, t.createdAt)
+      .run(
+        t.id, t.owner, t.title, t.notes ?? null, t.agentId ?? null, t.conversationId ?? null, t.dueAt ?? null, t.position, t.createdAt, t.state ?? null, t.doneAt ?? null, t.result ?? null, t.suggestedBy ?? null, t.fromRoutine ?? null, t.routineId ?? null, t.createdBy ?? null,
+        t.epicId ?? null, t.workMessageId ?? null, t.startedAt ?? null, t.blockedBy ?? null, t.reviewerAgentId ?? null, t.personOk ? 1 : null, t.reviewStage ?? null, t.delivery ? JSON.stringify(t.delivery) : null, t.reviewRound ?? null, t.reviewNote ?? null, t.acceptedAt ?? null, t.acceptedBy ?? null
+      )
+  }
+
+  // The task a message opened the work of (epic work stays on the board while it's done).
+  taskByWorkMessage(messageId: string): Task | undefined {
+    const r = this.db.prepare('SELECT * FROM tasks WHERE work_message_id = ?').get(messageId) as Row | undefined
+    return r && this.toTask(r)
+  }
+
+  tasksOfEpic(epicId: string): Task[] {
+    return (this.db.prepare('SELECT * FROM tasks WHERE epic_id = ? ORDER BY position, created_at').all(epicId) as Row[]).map((r) => this.toTask(r))
+  }
+
+  // ---------- goals, epics and their readings ----------
+
+  goals(owner: string): Goal[] {
+    return (this.db.prepare('SELECT * FROM goals WHERE owner = ? ORDER BY position, created_at').all(owner) as Row[]).map((r) => this.toGoal(r))
+  }
+
+  goal(id: string): Goal | undefined {
+    const r = this.db.prepare('SELECT * FROM goals WHERE id = ?').get(id) as Row | undefined
+    return r && this.toGoal(r)
+  }
+
+  private toGoal(r: Row): Goal {
+    return {
+      id: str(r['id']),
+      owner: str(r['owner']),
+      title: str(r['title']),
+      measure: JSON.parse(str(r['measure'])) as Measure,
+      ...(r['guard'] ? { guard: JSON.parse(str(r['guard'])) as Guard } : {}),
+      position: Number(r['position']),
+      state: str(r['state']) as GoalState,
+      createdAt: Number(r['created_at']),
+      ...(r['reached_at'] ? { reachedAt: Number(r['reached_at']) } : {})
+    }
+  }
+
+  saveGoal(g: Goal): void {
+    this.db
+      .prepare(
+        `INSERT INTO goals (id, owner, title, measure, guard, position, state, created_at, reached_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET title = excluded.title, measure = excluded.measure, guard = excluded.guard, position = excluded.position, state = excluded.state, reached_at = excluded.reached_at`
+      )
+      .run(g.id, g.owner, g.title, JSON.stringify(g.measure), g.guard ? JSON.stringify(g.guard) : null, g.position, g.state, g.createdAt, g.reachedAt ?? null)
+  }
+
+  // Its readings, its epics and their notes go; the tasks stay on the list, no longer in an epic.
+  removeGoal(id: string): void {
+    this.tx(() => {
+      const epics = '(SELECT id FROM epics WHERE goal_id = ?)'
+      this.db.prepare(`DELETE FROM epic_notes WHERE epic_id IN ${epics}`).run(id)
+      this.db.prepare(`UPDATE tasks SET epic_id = NULL WHERE epic_id IN ${epics}`).run(id)
+      this.db.prepare('DELETE FROM epics WHERE goal_id = ?').run(id)
+      this.db.prepare('DELETE FROM goal_readings WHERE goal_id = ?').run(id)
+      this.db.prepare('DELETE FROM goals WHERE id = ?').run(id)
+    })
+  }
+
+  epics(owner: string): Epic[] {
+    return (this.db.prepare('SELECT * FROM epics WHERE owner = ? ORDER BY position, created_at').all(owner) as Row[]).map((r) => this.toEpic(r))
+  }
+
+  epic(id: string): Epic | undefined {
+    const r = this.db.prepare('SELECT * FROM epics WHERE id = ?').get(id) as Row | undefined
+    return r && this.toEpic(r)
+  }
+
+  private toEpic(r: Row): Epic {
+    return {
+      id: str(r['id']),
+      goalId: str(r['goal_id']),
+      owner: str(r['owner']),
+      title: str(r['title']),
+      ...(r['why'] ? { why: str(r['why']) } : {}),
+      ...(r['done_when'] ? { doneWhen: str(r['done_when']) } : {}),
+      ...(r['out_of_scope'] ? { outOfScope: str(r['out_of_scope']) } : {}),
+      ...(r['agent_id'] ? { agentId: str(r['agent_id']) } : {}),
+      ...(r['bet'] !== null && r['bet'] !== undefined ? { bet: Number(r['bet']) } : {}),
+      position: Number(r['position']),
+      state: r['state'] === 'done' ? 'done' : 'open',
+      createdAt: Number(r['created_at']),
+      ...(r['done_at'] ? { doneAt: Number(r['done_at']) } : {})
+    }
+  }
+
+  saveEpic(e: Epic): void {
+    this.db
+      .prepare(
+        `INSERT INTO epics (id, goal_id, owner, title, why, done_when, out_of_scope, agent_id, bet, position, state, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET goal_id = excluded.goal_id, title = excluded.title, why = excluded.why, done_when = excluded.done_when, out_of_scope = excluded.out_of_scope, agent_id = excluded.agent_id,
+           bet = excluded.bet, position = excluded.position, state = excluded.state, done_at = excluded.done_at`
+      )
+      .run(e.id, e.goalId, e.owner, e.title, e.why ?? null, e.doneWhen ?? null, e.outOfScope ?? null, e.agentId ?? null, e.bet ?? null, e.position, e.state, e.createdAt, e.doneAt ?? null)
+  }
+
+  // Its notes go; the tasks stay on the list, no longer in an epic.
+  removeEpic(id: string): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM epic_notes WHERE epic_id = ?').run(id)
+      this.db.prepare('UPDATE tasks SET epic_id = NULL WHERE epic_id = ?').run(id)
+      this.db.prepare('DELETE FROM epics WHERE id = ?').run(id)
+    })
+  }
+
+  private toEpicNote(r: Row): EpicNote {
+    return {
+      id: str(r['id']),
+      epicId: str(r['epic_id']),
+      at: Number(r['at']),
+      text: str(r['text']),
+      by: str(r['by']),
+      ...(r['task_id'] ? { taskId: str(r['task_id']) } : {})
+    }
+  }
+
+  epicNotes(owner: string): EpicNote[] {
+    return (this.db.prepare('SELECT n.* FROM epic_notes n JOIN epics e ON e.id = n.epic_id WHERE e.owner = ? ORDER BY n.at DESC').all(owner) as Row[]).map((r) => this.toEpicNote(r))
+  }
+
+  // Newest first.
+  notesOf(epicId: string): EpicNote[] {
+    return (this.db.prepare('SELECT * FROM epic_notes WHERE epic_id = ? ORDER BY at DESC').all(epicId) as Row[]).map((r) => this.toEpicNote(r))
+  }
+
+  addEpicNote(n: EpicNote): void {
+    this.db.prepare('INSERT INTO epic_notes (id, epic_id, at, text, by, task_id) VALUES (?, ?, ?, ?, ?, ?)').run(n.id, n.epicId, n.at, n.text, n.by, n.taskId ?? null)
+  }
+
+  private toReading(r: Row): Reading {
+    return {
+      id: str(r['id']),
+      goalId: str(r['goal_id']),
+      at: Number(r['at']),
+      value: Number(r['value']),
+      ...(r['note'] ? { note: str(r['note']) } : {}),
+      by: str(r['by']),
+      ...(r['guard_value'] !== null && r['guard_value'] !== undefined ? { guardValue: Number(r['guard_value']) } : {})
+    }
+  }
+
+  readings(owner: string): Reading[] {
+    return (this.db.prepare('SELECT r.* FROM goal_readings r JOIN goals g ON g.id = r.goal_id WHERE g.owner = ? ORDER BY r.at').all(owner) as Row[]).map((r) => this.toReading(r))
+  }
+
+  // Oldest first.
+  readingsOf(goalId: string): Reading[] {
+    return (this.db.prepare('SELECT * FROM goal_readings WHERE goal_id = ? ORDER BY at').all(goalId) as Row[]).map((r) => this.toReading(r))
+  }
+
+  addReading(r: Reading): void {
+    this.db.prepare('INSERT INTO goal_readings (id, goal_id, at, value, note, by, guard_value) VALUES (?, ?, ?, ?, ?, ?, ?)').run(r.id, r.goalId, r.at, r.value, r.note ?? null, r.by, r.guardValue ?? null)
+  }
+
+  // A task whose routine is gone (deleted, or its conversation or agent was) goes back on the list as it was before
+  // it was repeated, so nothing points at a routine that doesn't exist. Returns the owners to tell.
+  releaseOrphanTasks(): string[] {
+    const orphaned = 'routine_id IS NOT NULL AND routine_id NOT IN (SELECT id FROM routines)'
+    const owners = (this.db.prepare(`SELECT DISTINCT owner FROM tasks WHERE ${orphaned}`).all() as Row[]).map((r) => str(r['owner']))
+    if (owners.length) this.db.prepare(`UPDATE tasks SET routine_id = NULL, state = NULL WHERE ${orphaned}`).run()
+    return owners
+  }
+
+  // One person's done tasks that ended before `before`: the board doesn't keep them forever. Epic work stays:
+  // its dates draw the burndown.
+  pruneDoneTasks(owner: string, before: number): void {
+    this.db.prepare("DELETE FROM tasks WHERE owner = ? AND state = 'done' AND done_at < ? AND epic_id IS NULL").run(owner, before)
   }
 
   removeTask(id: string): void {

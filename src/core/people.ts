@@ -415,6 +415,7 @@ export class People {
         return { type: 'leaves', leaves: this.db.tucaLeaves(person.id) }
       // One's own to-dos: theirs alone.
       case 'tasks':
+      case 'goals':
         return event.for === person.id ? event : undefined
       case 'settings':
         return { type: 'settings', settings: this.settingsFor(person, event.settings) }

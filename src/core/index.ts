@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type GoalChange, type EpicChange, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -94,6 +94,10 @@ import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
 import { nodeOf } from '../shared/node-link'
 import { findLocalSkills } from './local-skills'
 import { Routines } from './routines'
+import { cleanSchedule, cleanTaskText, cleanTaskTitle, DONE_KEEP_MS, taskBody, taskState, topPosition } from './task-tools'
+import { addReading, beginEpicWork, carriedWork, focusGoal, isBlocked, listGoals, removeEpic, removeGoal, saveEpic, saveGoal, taskLinks } from './goals'
+import { afterAccept, askDelivery, decideDelivery, deliverTask, type DeliveryDeps } from './delivery'
+import { applyGoalProposal, checkGoalUndo, undoGoalProposal } from './goal-proposals'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
 import { guideIndex, readGuide } from './guide'
@@ -1639,7 +1643,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; before?: GoalChange | EpicChange; taskIds?: string[] }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -1800,6 +1804,12 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     id = made.id
     record(ctx, 'routine.created', id, routineDetail(db, made))
     extra.undo = { until, stamps: { [id]: routineStamp(db.routine(id) ?? made) } }
+  } else if (p.kind === 'goal' || p.kind === 'epic') {
+    // The agents it names, as the board's own forms check them.
+    for (const a of p.kind === 'goal' ? [p.goal.measure?.agentId] : [p.epic.agentId, ...(p.tasks ?? []).map((t) => t.agentId)]) if (a) assertAgentVisible(db, ctx.person, a)
+    const made = applyGoalProposal(deliveryDeps, p, ctx.person.id)
+    id = made.id
+    Object.assign(extra, made.patch, { undo: { until } })
   } else if (p.kind === 'channel') {
     id = api.createChannel({ name: p.name, ...(p.threads ? { threads: true } : {}) }, ctx)
     api.setChannelMembers({ id, agentIds: [...new Set([...p.members, ...needed])] }, ctx)
@@ -1869,6 +1879,7 @@ function applyNow(messageId: string, personId: string): void {
     const p = before[index]
     if (!p || p.state) continue
     if ((p.kind === 'agent' || p.kind === 'team') && !admin) continue
+    if (p.kind === 'goal' || p.kind === 'epic') continue // a goal's or an epic's card always waits for its person's click
     // What applies now, and the access it carried, set apart for a card of its own.
     let now: Proposal = p
     const access: Proposal[] = []
@@ -1981,7 +1992,7 @@ function checkUndo(ctx: Ctx, p: Proposal): void {
     if (!c) return
     if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
     if (db.hasMessages(c.id)) throw new Error(undoErrors.talked(c.name))
-  }
+  } else if (p.kind === 'goal' || p.kind === 'epic') checkGoalUndo(db, p, ctx.person.id)
 }
 // …and taking it back, once checked: what it made goes (gone already: nothing to do).
 function takeBack(ctx: Ctx, p: Proposal): void {
@@ -1993,7 +2004,7 @@ function takeBack(ctx: Ctx, p: Proposal): void {
   } else if (p.kind === 'channel') {
     const c = p.appliedId ? db.conversation(p.appliedId) : undefined
     if (c) dropConversation(ctx, c)
-  }
+  } else if (p.kind === 'goal' || p.kind === 'epic') undoGoalProposal(deliveryDeps, p, ctx.person.id)
 }
 
 // One card taken back: refused, saying why, when its time is up or what it touched changed since.
@@ -2059,8 +2070,26 @@ function dmFor(ctx: Ctx, agentId: string): string {
   emitConversations([id])
   return id
 }
-// A to-do's text as kept: no control characters but newlines, no longer than `max`.
-const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '')
+// Who does a task and where it's posted: the agent, and the task's channel when the agent is in it, else
+// the agent's DM with this person. Starting a task and repeating it resolve it the same way.
+function taskTarget(ctx: Ctx, t: Task, agentId: string): { agent: Agent; conversationId: string; channel?: Conversation } {
+  assertAgentVisible(db, ctx.person, agentId)
+  const agent = db.agent(agentId)
+  if (!agent || !isTeam(agent)) throw new UserError(L('Esse agente não está mais no time.', 'That agent is no longer on the team.'))
+  const channel = t.conversationId ? db.conversation(t.conversationId) : undefined
+  if (t.conversationId) reach(ctx, t.conversationId)
+  const inChannel = channel?.kind === 'channel' && channel.members.includes(agent.id)
+  return { agent, conversationId: inChannel ? channel.id : dmFor(ctx, agent.id), ...(inChannel ? { channel } : {}) }
+}
+// What the goals and the deliveries need from the app (src/core/goals.ts, src/core/delivery.ts).
+const deliveryDeps: DeliveryDeps = {
+  db,
+  emit,
+  routines,
+  dataDir,
+  send: (conversationId, text, threadId, by, id) => bg(runner.send(conversationId, text, [], threadId, by, id ? { id } : {}), 'delivery')
+}
+const taskGone = (): UserError => new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
 
 function reachMessage(ctx: Ctx, messageId: string): void {
   reach(ctx, db.messageConversation(messageId))
@@ -2390,6 +2419,7 @@ const api: Handlers = {
     if (typeof clean.outsideGuard !== 'boolean') delete clean.outsideGuard
     if (clean.proactive !== false) delete clean.proactive // on unless turned off
     if (clean.oneAtATime !== true) delete clean.oneAtATime // as many at once unless turned on
+    if (clean.createsTasks !== true) delete clean.createsTasks // it only suggests tasks unless turned on
     // Whom it answers to (src/shared/org.ts): another agent that isn't itself, below it, archived or the Tuca. Anything else: no one.
     // One that already answered to the same agent keeps doing so: only a change is checked.
     if (!clean.reportsTo || clean.kind === 'tuca' || (db.agent(clean.id)?.reportsTo !== clean.reportsTo && !possibleBosses(db.agents(), clean.id).some((a) => a.id === clean.reportsTo))) delete clean.reportsTo
@@ -2753,8 +2783,8 @@ const api: Handlers = {
   tasks: (_p, ctx) => db.tasks(ctx.person.id),
   saveTask: ({ task }, ctx) => {
     const prev = task.id ? db.task(task.id) : undefined
-    if (task.id && prev?.owner !== ctx.person.id) throw new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
-    const title = cleanTaskText(task.title, MAX_TASK_TITLE).replace(/\s+/g, ' ')
+    if (task.id && prev?.owner !== ctx.person.id) throw taskGone()
+    const title = cleanTaskTitle(task.title)
     if (!title) throw new UserError(L('Escreva o que é pra fazer.', 'Write what is to be done.'))
     const notes = task.notes === undefined ? prev?.notes : cleanTaskText(task.notes, MAX_TASK_NOTES) || undefined
     const agentId = task.agentId === undefined ? prev?.agentId : task.agentId || undefined
@@ -2770,37 +2800,126 @@ const api: Handlers = {
       if (conv?.kind !== 'channel') throw new UserError(L('Escolha um canal, ou deixe na DM do agente.', 'Pick a channel, or leave it in the agent’s DM.'))
       if (agentId && !conv.members.includes(agentId)) throw new UserError(L('Esse agente não está nesse canal.', 'That agent isn’t in that channel.'))
     }
+    // The routine works with this agent and in this place: moving the task would leave it working somewhere else.
+    if (prev?.routineId && (agentId !== prev.agentId || conversationId !== prev.conversationId)) throw new UserError(L('Uma rotina trabalha nessa tarefa. Pare de repetir antes de trocar quem faz ou onde.', 'A routine works on this task. Stop repeating before changing who does it or where.'))
+    const now = Date.now()
+    const state = taskState(prev, task.state, now)
     const mine = db.tasks(ctx.person.id)
-    const position = Number.isFinite(task.position) ? Number(task.position) : (prev?.position ?? (mine.length ? Math.min(...mine.map((t) => t.position)) - 1 : 0))
+    const position = Number.isFinite(task.position) ? Number(task.position) : (prev?.position ?? topPosition(mine))
     const dueAt = task.dueAt === undefined ? prev?.dueAt : Number.isFinite(task.dueAt) && task.dueAt! > 0 ? Math.round(task.dueAt!) : undefined
-    const saved: Task = { id: prev?.id ?? randomUUID(), owner: ctx.person.id, title, position, createdAt: prev?.createdAt ?? Date.now(), ...(notes ? { notes } : {}), ...(agentId ? { agentId } : {}), ...(conversationId ? { conversationId } : {}), ...(dueAt ? { dueAt } : {}) }
+    // What marks a task as someone's suggestion or a routine's is never set from here: it comes from the stored one.
+    const finishing = state.state === 'done' && prev?.state !== 'done'
+    const routineId = finishing ? undefined : prev?.routineId
+    const links = taskLinks(db, ctx.person.id, prev, task)
+    if (links.reviewerAgentId && links.reviewerAgentId !== prev?.reviewerAgentId) assertAgentVisible(db, ctx.person, links.reviewerAgentId)
+    // A person marking epic work done by hand accepts it.
+    const acceptedByHand = finishing && !!links.epicId
+    const saved: Task = { id: prev?.id ?? randomUUID(), owner: ctx.person.id, title, position, createdAt: prev?.createdAt ?? now, ...(notes ? { notes } : {}), ...(agentId ? { agentId } : {}), ...(conversationId ? { conversationId } : {}), ...(dueAt ? { dueAt } : {}), ...state, ...(prev?.suggestedBy ? { suggestedBy: prev.suggestedBy } : {}), ...(prev?.fromRoutine ? { fromRoutine: prev.fromRoutine } : {}), ...(prev?.createdBy ? { createdBy: prev.createdBy } : {}), ...(routineId ? { routineId } : {}), ...links, ...carriedWork(prev, state.state), ...(acceptedByHand ? { acceptedAt: now, acceptedBy: ctx.person.id } : {}) }
     db.saveTask(saved)
+    if (acceptedByHand) afterAccept(deliveryDeps, saved, ctx.person.id)
+    if (finishing) {
+      if (prev?.routineId) routines.remove(prev.routineId) // after the save above, which no longer points at it
+      db.pruneDoneTasks(ctx.person.id, now - DONE_KEEP_MS)
+    } else if (routineId) {
+      // The routine's request is the task's text: an edit goes to it too.
+      const r = db.routine(routineId)
+      if (r) {
+        const synced = { ...r, name: saved.title, prompt: taskBody(saved) }
+        db.saveRoutine(synced)
+        emit({ type: 'routine', routine: synced })
+      }
+    }
     emit({ type: 'tasks', for: ctx.person.id })
     return saved
   },
   removeTask: ({ id }, ctx) => {
-    if (db.task(id)?.owner !== ctx.person.id) return
+    const t = db.task(id)
+    if (t?.owner !== ctx.person.id) return
     db.removeTask(id)
+    if (t.routineId) routines.remove(t.routineId) // its routine goes with it
+    // Tasks that waited on this one are no longer blocked by it.
+    for (const other of db.tasks(ctx.person.id)) if (other.blockedBy === id) db.saveTask({ ...other, blockedBy: undefined })
     emit({ type: 'tasks', for: ctx.person.id })
   },
   // Posted as the person's own message: in the agent's DM, or in the channel set, addressed to it.
   startTask: ({ id }, ctx) => {
     const t = db.task(id)
-    if (t?.owner !== ctx.person.id) throw new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
+    if (t?.owner !== ctx.person.id) throw taskGone()
+    if (t.suggestedBy) throw new UserError(L('Aceite essa sugestão antes de começar.', 'Accept this suggestion before starting it.'))
+    if (t.routineId) throw new UserError(L('Uma rotina já trabalha nessa tarefa. Pare de repetir antes de começar agora.', 'A routine already works on this task. Stop repeating before starting it now.'))
     if (!t.agentId) throw new UserError(L('Escolha quem faz antes de começar.', 'Pick who does it before starting.'))
-    assertAgentVisible(db, ctx.person, t.agentId)
-    const agent = db.agent(t.agentId)
-    if (!agent || !isTeam(agent)) throw new UserError(L('Esse agente não está mais no time.', 'That agent is no longer on the team.'))
-    const channel = t.conversationId ? db.conversation(t.conversationId) : undefined
-    if (t.conversationId) reach(ctx, t.conversationId)
-    const conversationId = channel?.kind === 'channel' && channel.members.includes(agent.id) ? channel.id : dmFor(ctx, agent.id)
-    const body = `${t.title}${t.notes ? `\n\n${t.notes}` : ''}${t.dueAt ? `\n\n${L('Prazo', 'Due')}: ${new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}` : ''}`
+    const { agent, conversationId, channel } = taskTarget(ctx, t, t.agentId)
+    const body = taskBody(t)
     const text = conversationId === channel?.id ? `@${agent.handle} ${body}` : body
-    db.removeTask(id)
+    // An epic's task stays on the board, in "doing", tied to the message that opens the work; any other is taken off the list.
+    const workId = t.epicId ? beginEpicWork(db, t) : undefined
+    if (!workId) db.removeTask(id)
     emit({ type: 'tasks', for: ctx.person.id })
-    bg(runner.send(conversationId, text, [], undefined, ctx.person.id), 'startTask')
+    bg(runner.send(conversationId, text, [], undefined, ctx.person.id, workId ? { id: workId } : {}), 'startTask')
     return { conversationId }
   },
+  // A suggestion an agent left goes on the person's list, at its top.
+  acceptTask: ({ id }, ctx) => {
+    const t = db.task(id)
+    if (t?.owner !== ctx.person.id) throw taskGone()
+    if (!t.suggestedBy) return t
+    const saved: Task = { ...t, suggestedBy: undefined, position: topPosition(db.tasks(ctx.person.id)) }
+    db.saveTask(saved)
+    emit({ type: 'tasks', for: ctx.person.id })
+    return db.task(id) ?? saved
+  },
+  // A routine works on the task at those times until it's done; null takes it away.
+  repeatTask: ({ id, schedule }, ctx) => {
+    const t = db.task(id)
+    if (t?.owner !== ctx.person.id) throw taskGone()
+    if (t.suggestedBy) throw new UserError(L('Aceite essa sugestão antes de repetir.', 'Accept this suggestion before repeating it.'))
+    if (schedule === null) {
+      // Nothing repeats it: leave the task as it is, so a done one stays done (clearing its state would send it back to "to do").
+      if (!t.routineId) return t
+      const saved: Task = { ...t, routineId: undefined, state: undefined }
+      db.saveTask(saved)
+      if (t.routineId) routines.remove(t.routineId)
+      emit({ type: 'tasks', for: ctx.person.id })
+      return db.task(id) ?? saved
+    }
+    // A task waiting on another, under review or already done has nothing to repeat.
+    if (isBlocked(db, t)) throw new UserError(L('Essa tarefa espera outra ser aceita. Repita depois que ela estiver liberada.', 'This task is waiting for another one to be accepted. Repeat it once it is free.'))
+    if (t.state === 'review' || t.state === 'done') throw new UserError(L('Essa tarefa já foi entregue. Não dá pra repetir agora.', 'This task has already been handed in. It cannot be repeated now.'))
+    const clean = cleanSchedule(schedule)
+    if (!t.agentId) throw new UserError(L('Escolha quem faz antes de repetir.', 'Pick who does it before repeating.'))
+    const { agent, conversationId } = taskTarget(ctx, t, t.agentId)
+    const prev = t.routineId ? db.routine(t.routineId) : undefined
+    let routine: Routine
+    try {
+      // The same path as a person's own routine; the task's id goes in separately, since a routine's input can't carry it.
+      routine = routines.save({ id: prev?.id, name: t.title, agentId: agent.id, conversationId, prompt: taskBody(t), schedule: clean, enabled: true }, ctx.person.id, t.id)
+    } catch (e) {
+      throw new UserError(e instanceof Error ? e.message : String(e))
+    }
+    const saved: Task = { ...t, routineId: routine.id, state: 'doing', doneAt: undefined, result: undefined }
+    db.saveTask(saved)
+    record(ctx, prev ? 'routine.updated' : 'routine.created', routine.id, routineDetail(db, routine))
+    emit({ type: 'tasks', for: ctx.person.id })
+    return db.task(id) ?? saved
+  },
+
+  // ---------- goals, epics and deliveries (Quadro) ----------
+  goals: (_p, ctx) => listGoals(db, ctx.person.id),
+  saveGoal: (input, ctx) => {
+    if (input.measure?.agentId) assertAgentVisible(db, ctx.person, input.measure.agentId)
+    return saveGoal(deliveryDeps, input, ctx.person.id)
+  },
+  removeGoal: ({ id }, ctx) => removeGoal(deliveryDeps, id, ctx.person.id),
+  focusGoal: ({ id }, ctx) => focusGoal(deliveryDeps, id, ctx.person.id),
+  saveEpic: (input, ctx) => {
+    if (input.agentId) assertAgentVisible(db, ctx.person, input.agentId)
+    return saveEpic(deliveryDeps, input, ctx.person.id)
+  },
+  removeEpic: ({ id }, ctx) => removeEpic(deliveryDeps, id, ctx.person.id),
+  addReading: (p, ctx) => addReading(deliveryDeps, p, ctx.person.id, ctx.person.id),
+  decideDelivery: (p, ctx) => decideDelivery(deliveryDeps, p, ctx.person.id),
+  deliverTask: ({ taskId }, ctx) => deliverTask(deliveryDeps, taskId, ctx.person.id),
+  askDelivery: ({ taskId }, ctx) => askDelivery(deliveryDeps, taskId, ctx.person.id),
 
   saveSkill: ({ skill }, ctx) => {
     const saved = skills.save(skill)

@@ -4,6 +4,16 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+>
+> - **Novo:** o Quadro ganha **objetivos e épicos**. Um objetivo é uma frase com o jeito de saber que chegamos lá (contar tarefas aceitas, um número até a meta, ou uma condição que um agente confere e prova), e pode ter uma rotina que mede sozinha. O épico guarda o porquê, o que é "pronto" e o que fica de fora, e o agente que pega uma tarefa dele lê isso, mais o que a equipe já decidiu. A tarefa de um épico não some ao começar: o agente a **entrega**, outro agente e/ou você revisam, e só o que foi aceito conta. Uma tarefa pode esperar por outra.
+> - **Novo:** dá pra montar e cuidar de **objetivos e épicos conversando com o Tuca**. Na sua conversa com ele, o Tuca lê como os objetivos estão e propõe, em cards que você aplica, um objetivo novo, um épico já com as primeiras tarefas, ou uma mudança num que existe (mostrando o antes e o depois). Esses cards nunca se aplicam sozinhos, e dá pra desfazer.
+
+### Added
+- **Goals and epics on the board.** A goal is a sentence plus how we know we got there: accepted tasks counted (`work`), a number toward a target (`number`) or a condition an agent checks and proves (`check`), with an optional guard (what must not get worse) and a measuring routine that takes the readings (`registrar_medida`). An epic keeps its why, its done-when and what is out of scope, plus a memory of notes (`anotar_no_epico`); the agent working on one of its tasks reads that briefing. `criar_tarefa` and `sugerir_tarefa` take an optional `epico`.
+- **Goals and epics from a conversation with the Tuca.** In your own conversation with him, the Tuca reads where your goals stand (`ver_objetivos`) and proposes, as cards you apply, a new goal, an epic that already comes with its first tasks, or a change to one that exists, shown as before and after (`propor_objetivo`, `propor_epico`). These cards never apply by themselves, and can be undone.
+- **Delivery with review.** A task of an epic stays on the board when started (`workMessageId`, `startedAt`), so its dates draw the burndown, and it is no longer pruned after 30 days. The agent hands the work in with `entregar_tarefa` (result and an optional html or markdown file); a reviewer agent answers with `revisar_entrega` (an automatic request in its DM, at most two refusals before the person decides) and/or the person accepts or sends it back; only accepted work counts, and it can unblock a task that waited on it (`blockedBy`). New task state `review`.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

@@ -4,6 +4,7 @@ import type { AvatarDefinition } from 'open-bot-avatar'
 import type { ActionKind, ActionRules, Autonomy } from './actions'
 import type { ClassifierConfig, ClassifierJob } from './classifiers'
 import type { ChannelLayout } from './channel-layout'
+import type { Delivery, Guard, Measure } from './goals'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
@@ -109,6 +110,7 @@ export interface Agent {
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
   proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
+  createsTasks?: true // puts tasks straight on its person's board (criar_tarefa) instead of only suggesting them; off unless true
 }
 
 // One of the person's apps given to an agent, by the name the system shows.
@@ -308,20 +310,55 @@ export interface DelegationRef {
   person?: string
 }
 
-// A to-do on the board (Quadro): written before it starts, by one person, for an agent. Starting it posts it
-// as that person's message to the agent (its DM, or a channel it's in), and from there it's that reply's card.
+// A to-do on the board (Quadro): written by one person, or suggested to them by an agent. Three ways it goes on:
+// - started: posted as that person's message to its agent (its DM, or a channel it's in). The to-do ends
+//   there, and from then on it's that reply's card.
+// - done by its owner: no agent runs. `state` says where it stands, moved by hand.
+// - repeated until it's done: a routine works on it (`routineId`, the routine's `taskId`). It stays in
+//   "Fazendo" between runs, and the routine goes away when the task is done or deleted.
+export type TaskState = 'todo' | 'doing' | 'review' | 'done' // review: handed in, waiting to be accepted (src/shared/goals.ts)
 export interface Task {
   id: string
   owner: string // the person whose list it is
   title: string
   notes?: string // what the agent should know: it goes in the message, under the title
-  agentId?: string // who does it; unset until picked
+  agentId?: string // who does it; unset until picked, or when its owner does it
   conversationId?: string // where it's posted; unset: the agent's DM
   dueAt?: number
   position: number // its place in the list, smallest first
   createdAt: number
+  state?: TaskState // unset: to do
+  doneAt?: number
+  result?: string // what the agent said when it marked it done (`concluir_tarefa`)
+  suggestedBy?: string // the agent that suggested it (`sugerir_tarefa`); it isn't on the list until its owner accepts it
+  fromRoutine?: string // the name of the routine whose run suggested or created it
+  routineId?: string // the routine that works on it until it's done
+  createdBy?: string // the agent that put it straight on the list (criar_tarefa)
+  // Epic work (src/shared/goals.ts): such a task stays on the board when started, so its dates draw the burndown.
+  epicId?: string
+  workMessageId?: string // the message that opened the work: the agent's card is `m:<id>`
+  startedAt?: number
+  blockedBy?: string // the task that has to be accepted first
+  reviewerAgentId?: string // the agent that looks at the delivery before the person
+  personOk?: boolean // the person has to say ok too
+  reviewStage?: 'agent' | 'person' // who the delivery waits on
+  delivery?: Delivery
+  reviewRound?: number // refusals so far
+  reviewNote?: string // why it was sent back
+  acceptedAt?: number
+  acceptedBy?: string
 }
-export type TaskInput = Pick<Task, 'title'> & Partial<Pick<Task, 'id' | 'notes' | 'agentId' | 'conversationId' | 'dueAt' | 'position'>>
+// null clears a link or a request.
+export type TaskInput = Pick<Task, 'title'> &
+  Partial<Pick<Task, 'id' | 'notes' | 'agentId' | 'conversationId' | 'dueAt' | 'position' | 'state'>> & {
+    epicId?: string | null
+    blockedBy?: string | null
+    reviewerAgentId?: string | null
+    personOk?: boolean | null
+  }
+export const MAX_TASK_RESULT = 600
+export const MAX_AGENT_SUGGESTIONS = 5 // how many suggestions of one agent may wait on one person
+export const MAX_AGENT_TASKS = 20 // how many open tasks one agent may have put on one person's list
 export const MAX_TASK_TITLE = 300
 export const MAX_TASK_NOTES = 8_000
 
@@ -411,7 +448,23 @@ export type Proposal = (
   | { kind: 'routine'; routine: RoutineInput }
   | { kind: 'channel'; name: string; topic?: string; members: string[]; threads?: boolean }
   | { kind: 'team'; agents: AgentDraft[]; channel?: { name: string; topic?: string; threads?: boolean }; agentIds?: string[] } // several agents at once, and a channel with them; agentIds: the ones it made, in order
+  | GoalProposal
+  | EpicProposal
 ) & { id?: string; reason?: string; state?: 'applied' | 'dismissed' | 'undone'; appliedId?: string; error?: string; needs?: string[]; auto?: true; undo?: UndoInfo } // id: given when proposed, the core applies a card once by it (unset on cards from before); auto: applied by itself, as the Tuca proposed it; undo: how to take it back
+
+// A goal or an epic of the board, new or changed (src/core/goal-proposals.ts). They are one person's
+// (`for`): only that person applies the card, and always by clicking. With `goalId`/`epicId` it changes
+// that one, and holds only what changes; `before`: those fields as they were. An epic names its goal by
+// title, found when applied (it may be a card of the same reply); `tasks`: its first tasks, made with it
+// (`taskIds`, once made). `was`: the title of the one it changes, as it was when proposed; `from`: the goal an epic leaves, when the change moves it.
+export type GoalChange = { title?: string; measure?: Measure; guard?: Guard | null; state?: 'active' | 'archived' }
+export type EpicChange = { title?: string; why?: string; doneWhen?: string; outOfScope?: string; agentId?: string | null; bet?: number | null; state?: 'open' | 'done' }
+export type GoalProposal = { kind: 'goal'; for: string; goalId?: string; was?: string; goal: GoalChange; focus?: boolean; before?: GoalChange }
+export type EpicProposal = { kind: 'epic'; for: string; epicId?: string; was?: string; from?: { id: string; title: string }; goalTitle: string; epic: EpicChange; tasks?: { title: string; agentId?: string; notes?: string }[]; before?: EpicChange; taskIds?: string[] }
+
+// The two as cards: with what every card carries (its state, what it made, how to take it back).
+export type GoalCard = Extract<Proposal, { kind: 'goal' }>
+export type EpicCard = Extract<Proposal, { kind: 'epic' }>
 
 // What "apply all" did, card by card: applied, failed (with why), sent to the admins (a member's
 // agents and teams); `draft`: the reply's new-agent card, when it went too.
@@ -433,12 +486,15 @@ export function proposalKey(p: Proposal): string {
   if (p.kind === 'agent') return `agent:${p.agentId}`
   if (p.kind === 'routine') return `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
   if (p.kind === 'channel') return `channel:${p.name}`
+  const plain = (t: string | undefined): string => (t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  if (p.kind === 'goal') return `goal:${p.goalId ?? plain(p.goal.title)}`
+  if (p.kind === 'epic') return `epic:${p.epicId ?? plain(p.epic.title)}`
   return `team:${p.channel?.name ?? p.agents.map((a) => a.name.toLowerCase()).sort().join(',')}`
 }
 
 // The order "apply all" goes in: what makes agents first (a team), then changes to agents, then
 // channels and routines, which may need an agent made just before. Same kind: as proposed.
-const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3 }
+const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3, goal: 4, epic: 5 }
 export const applyOrder = (ps: Proposal[]): number[] => ps.map((_, i) => i).sort((a, b) => RANK[ps[a]!.kind] - RANK[ps[b]!.kind] || a - b)
 
 export type Author = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'system' } | { kind: 'routine'; id: string }
@@ -1256,6 +1312,7 @@ export interface Routine {
   scope?: 'me' | 'channel' // a person's own (unset), or the team's: admins make those, and they notify only who watches
   owner?: string // the person a 'me' routine belongs to, runs for and notifies
   watchers?: string[] // who asked to be told of a channel routine's runs ("me avise")
+  taskId?: string // the board task it works on until that task is done (Task.routineId); such a routine is made and removed with the task
 }
 
 export type RoutineInput = Pick<Routine, 'name' | 'agentId' | 'conversationId' | 'prompt' | 'schedule' | 'enabled' | 'trigger'> & { id?: string; createdBy?: string; scope?: Routine['scope'] }
