@@ -259,7 +259,7 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
   const [focus, setFocus] = useState<number | null>(null)
   // "Something else" opens a field in its row; open from the start when it already has an answer.
   const [writing, setWriting] = useState(() => !!(drafts.get(draftId)?.other ?? answer?.other))
-  const otherField = useRef<HTMLInputElement>(null)
+  const otherField = useRef<HTMLTextAreaElement>(null)
   const platform = useStore((st) => st.platform)
   const textField = useRef<HTMLTextAreaElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -377,7 +377,8 @@ function DecisionStep({ draftId, question, answer, last, takeFocus, onAnswer, on
           {writing ? (
             <label className={`ask-option ask-option--other is-open ${other.trim() ? 'is-on' : ''}`} onMouseEnter={() => setFocus(options.length)}>
               <span className="ask-option__key">{options.length + 1}</span>
-              <input ref={otherField} className="ask-option__input" autoFocus={focus === options.length} value={other} placeholder={L('Escreva sua resposta…', 'Write your answer…')} onChange={(e) => edit({ other: e.target.value })} />
+              {/* A box that grows with the text, not one line: a long answer stays in view (Enter sends, Shift+Enter breaks the line). */}
+              <textarea ref={otherField} rows={1} className="ask-option__input" autoFocus={focus === options.length} value={other} placeholder={L('Escreva sua resposta…', 'Write your answer…')} onChange={(e) => edit({ other: e.target.value })} />
               <span className="ask__mic ask__mic--inline">{mic}</span>
             </label>
           ) : (
