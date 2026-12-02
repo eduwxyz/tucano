@@ -28,6 +28,7 @@ import {
   rememberModels,
   setEndpoint,
   setTab,
+  showLogin,
   testEngine,
   updateSettings,
   useStore,
