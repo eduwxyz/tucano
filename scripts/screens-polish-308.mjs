@@ -3,7 +3,7 @@
 // checkout with a scratch TUCANO_DATA folder and fake engines supplied by the screen library.
 //   node scripts/screens-polish-308.mjs --out C:/tmp/frames/tucano-polish-308/driver --tag after
 import { createServer } from 'node:http'
-import { close, measure, openApp, parseSize, runInfo, settle, shot, until, writeFrames } from './screens/lib.mjs'
+import { close, measure, openApp, parseSize, runInfo, setRun, settle, shot, until, writeFrames } from './screens/lib.mjs'
 
 const LONG = 'openrouter/deepseek/deepseek-r1-0528:extended-thinking'
 const args = process.argv.slice(2)
@@ -88,8 +88,13 @@ async function tooltipState(win, scope, selector) {
   const trigger = win.locator(`${scope} ${selector}`).first()
   if (!await trigger.count()) return { found: false }
   await trigger.scrollIntoViewIfNeeded()
+  // The value span keeps its box when a custom model name is typed, so ask the browser to remeasure
+  // its overflow before hovering, the same way a real resize does.
+  await win.evaluate(() => window.dispatchEvent(new Event('resize')))
+  await settle(win, 250)
   await trigger.hover()
-  await settle(win, 180)
+  await trigger.focus()
+  await settle(win, 250)
   return await win.evaluate((s) => {
     const trigger = document.querySelector(s)
     const tip = document.getElementById(trigger?.getAttribute('aria-describedby') ?? '')
@@ -114,6 +119,8 @@ async function tooltipState(win, scope, selector) {
 
 export default async function story(t) {
   const env = await oauthStub()
+  // Boot wide so the settings gear is on screen, then emulate the proof viewport before capture.
+  setRun({ size: '1440x900' })
   const app = await openApp({ locale: 'en-US', seed: 1, env })
   const { win } = app
   const rows = []
@@ -192,16 +199,19 @@ export default async function story(t) {
     await until(win, '.onb-tc', { timeout: 20_000 }).catch(() => {})
     await settle(win, 500)
     // A second conversation makes the menu appear; both requests stay in scratch data.
-    const composer = win.locator('.onb-tc textarea').first()
-    if (await composer.count()) {
+    const composer = win.locator('.onb-tc__chat textarea, .onb-tc textarea').first()
+    const composerCount = await composer.count()
+    if (composerCount) {
       await composer.fill('Check the support queue')
       await composer.press('Enter')
-      await settle(win, 1_200)
+      await settle(win, 3_000)
     }
     const newConversation = win.locator('.onb-tc__head button', { hasText: 'New conversation' }).first()
-    if (await newConversation.count() && !await newConversation.isDisabled()) {
+    const newCount = await newConversation.count()
+    const newDisabled = newCount ? await newConversation.isDisabled() : null
+    if (newCount && !newDisabled) {
       await newConversation.click()
-      await settle(win, 700)
+      await settle(win, 1_000)
     }
     const convButton = win.locator('.onb-tc__convs > button').first()
     const hasConversations = await convButton.count()
@@ -221,7 +231,7 @@ export default async function story(t) {
       rows.push(rowFor('tuca conversation list', '.onb-tc__conv-pop', listFrame, await box(win, '.onb-tc__conv'), { width: size.width, remaining }))
     } else {
       const frame = await shot(app, `tuca-list-${wide}`)
-      rows.push(rowFor('tuca conversation list', '.onb-tc', frame, await box(win, '.onb-tc'), { width: size.width, absent: true }))
+      rows.push(rowFor('tuca conversation list', '.onb-tc', frame, await box(win, '.onb-tc'), { width: size.width, absent: true, composerCount, newCount, newDisabled }))
     }
 
   }
