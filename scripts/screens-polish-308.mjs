@@ -112,6 +112,10 @@ async function tooltipState(win, scope, selector) {
   await trigger.hover()
   await trigger.evaluate((el) => el.blur())
   await trigger.focus()
+  await trigger.evaluate((el) => {
+    el.dispatchEvent(new window.Event('focusin', { bubbles: true }))
+    el.dispatchEvent(new window.Event('mouseover', { bubbles: true }))
+  })
   await settle(win, 300)
   return await win.evaluate((s) => {
     const trigger = document.querySelector(s)
