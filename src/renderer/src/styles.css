@@ -6870,6 +6870,22 @@ kbd {
 .search__hit .icon {
   color: var(--text-2);
 }
+/* One line each: the name whole, what it is cut short with "…" (a channel's long topic no longer runs over the name). */
+.search__hit > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.search__hit > .grow {
+  flex: 1 0 auto;
+  max-width: 60%;
+}
+.search__hit > .muted {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
 .search__hit.is-on {
   background: var(--accent-soft);
 }
