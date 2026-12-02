@@ -125,6 +125,8 @@ async function tooltipState(win, scope, selector) {
     const tipBox = tip?.getBoundingClientRect()
     return {
       found: true,
+      allTips: document.querySelectorAll('.select__tooltip').length,
+      triggerHtml: trigger?.outerHTML?.slice(0, 500) ?? null,
       describedBy: trigger?.getAttribute('aria-describedby') ?? null,
       role: tip?.getAttribute('role') ?? null,
       visible: tip?.getAttribute('data-visible') === 'true' && !!tipBox?.width && !!tipBox?.height,
@@ -136,7 +138,7 @@ async function tooltipState(win, scope, selector) {
       inViewport: tipBox ? tipBox.left >= 0 && tipBox.right <= viewport.w && tipBox.top >= 0 && tipBox.bottom <= viewport.h : false,
       nativeTitle: trigger?.getAttribute('title') ?? null
     }
-  }, selector)
+  }, `${scope} ${selector}`)
 }
 
 export default async function story(t) {
