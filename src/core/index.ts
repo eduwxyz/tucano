@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -109,6 +109,7 @@ import { isNewQuestion } from '../shared/questions'
 import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
+import { briefSteps } from '../shared/run-brief'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -2287,27 +2288,45 @@ const api: Handlers = {
     toMain({ type: 'save_artifact', path: ownArtifactFile(ctx, id) })
   },
 
-  snapshot: (_, ctx) => people.snapshotFor(ctx.person, {
-    webhookPort: runtimePorts.webhook,
-    defaultWorkspace,
-    settings: settings(),
-    agents: db.agents(),
-    ...db.openingMessages(PAGE), // each conversation's latest: the rest come as the scroll gets there
-    connectors: connectors.list(),
-    approvals: db.approvals(),
-    memories: db.memories(),
-    artifacts: db.artifacts(),
-    computers: db.agents().map((a) => computers.info(a)),
-    browsers: browser.list(),
-    routines: db.routines(),
-    skills: db.skills(),
-    platform: osOf(),
-    packaged: process.env['TUCANO_PACKAGED'] === '1',
-    // On a desktop it's always offered (the page says when Docker is missing); a server without Docker,
-    // inside a container, can't have one, so it isn't.
-    isolatedComputers: !serverMode || onPath('docker'),
-    demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
-  }, { server: serverMode }),
+  // Finished replies' steps go in brief (src/shared/run-brief.ts): the inbox and the rest are worked out
+  // from the whole messages first, and runSteps brings the details when someone opens them.
+  snapshot: (_, ctx) => {
+    const snap = people.snapshotFor(ctx.person, {
+      webhookPort: runtimePorts.webhook,
+      defaultWorkspace,
+      settings: settings(),
+      agents: db.agents(),
+      ...db.openingMessages(PAGE), // each conversation's latest: the rest come as the scroll gets there
+      connectors: connectors.list(),
+      approvals: db.approvals(),
+      memories: db.memories(),
+      artifacts: db.artifacts(),
+      computers: db.agents().map((a) => computers.info(a)),
+      browsers: browser.list(),
+      routines: db.routines(),
+      skills: db.skills(),
+      platform: osOf(),
+      packaged: process.env['TUCANO_PACKAGED'] === '1',
+      // On a desktop it's always offered (the page says when Docker is missing); a server without Docker,
+      // inside a container, can't have one, so it isn't.
+      isolatedComputers: !serverMode || onPath('docker'),
+      demoServer: existsSync(demoPath) ? { command: 'node', args: [demoPath] } : undefined
+    }, { server: serverMode })
+    return { ...snap, messages: snap.messages.map(briefSteps) }
+  },
+  runSteps: ({ ids }, ctx) => {
+    const out: Record<string, Step[]> = {}
+    for (const id of ids.slice(0, 200)) {
+      try {
+        reachMessage(ctx, id)
+      } catch {
+        continue
+      }
+      const run = db.message(id)?.run
+      if (run) out[id] = run.steps
+    }
+    return out
+  },
 
   olderMessages: ({ conversationId, before, through }, ctx) => {
     reach(ctx, conversationId)
@@ -2317,13 +2336,13 @@ const api: Handlers = {
     const page = db.messagesBefore(conversationId, before, PAGE, start?.conversationId === conversationId ? start.at : undefined)
     const messages = people.pageFor(ctx.person, page.messages)
     // Past the heritage, to a member, there's nothing more to read.
-    return { messages, since: messages.length < page.messages.length ? 0 : page.since }
+    return { messages: messages.map(briefSteps), since: messages.length < page.messages.length ? 0 : page.since }
   },
   threadMessages: ({ rootId }, ctx) => {
     const root = db.message(rootId)
     if (!root) return []
     reach(ctx, root.conversationId)
-    return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)])
+    return people.pageFor(ctx.person, [root, ...db.recentMessages(root.conversationId, 100_000, rootId)]).map(briefSteps)
   },
 
   sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
