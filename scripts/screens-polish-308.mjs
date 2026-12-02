@@ -26,7 +26,7 @@ async function oauthStub() {
     req.on('end', () => {
       res.setHeader('Content-Type', 'application/json')
       if (req.url === '/device') {
-        res.end(JSON.stringify({ user_code: 'ABCD-3080', device_code: 'device-308', verification_uri: 'https://auth.x.ai/oauth2/device/verify', interval: 1, expires_in: 60 }))
+        res.end(JSON.stringify({ user_code: 'ABCD-3080', device_code: 'device-308', verification_uri: 'https://auth.x.ai/oauth2/device/verify', interval: 1, expires_in: 600 }))
       } else {
         res.statusCode = 400
         res.end(JSON.stringify({ error: 'authorization_pending' }))
@@ -107,9 +107,12 @@ async function tooltipState(win, scope, selector) {
   // its overflow before hovering, the same way a real resize does.
   await win.evaluate(() => window.dispatchEvent(new Event('resize')))
   await settle(win, 250)
+  await win.mouse.move(5, 5)
+  await settle(win, 120)
   await trigger.hover()
+  await trigger.evaluate((el) => (el as HTMLElement).blur())
   await trigger.focus()
-  await settle(win, 250)
+  await settle(win, 300)
   return await win.evaluate((s) => {
     const trigger = document.querySelector(s)
     const tip = document.getElementById(trigger?.getAttribute('aria-describedby') ?? '')
@@ -206,7 +209,7 @@ export default async function story(t) {
     const cardFrame = await shot(app, `grok-device-card-${wide}`)
     rows.push(rowFor('grok device card', '.login-term__go', cardFrame, card, { width: size.width, card, code, tooltips }))
     // Close before the next viewport: the shared sign-in modal would cover every picker.
-    const closeModal = win.locator('.login-term button', { hasText: 'Close' }).first()
+    const closeModal = win.locator('.login-term .modal__head button').first()
     if (await closeModal.count()) await closeModal.click().catch(() => {})
     await settle(win, 250)
     // Tuca Conversations: older rows get a two-stage x; the current one never does.
