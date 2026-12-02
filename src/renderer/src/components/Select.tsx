@@ -369,7 +369,7 @@ export function Select(props: SelectProps): ReactNode {
     setTipAt({ left, top })
   }, [tipOpen, tooltip])
 
-  const showTip = (): void => { if (truncated && tooltip) { setTipAt(null); setTipOpen(true) } }
+  const showTip = (): void => { if (truncated && tooltip) setTipOpen(true) }
   const hideTip = (): void => setTipOpen(false)
 
   const renderRow = (it: Item, i: number): ReactNode => (
