@@ -1,0 +1,594 @@
+.lv-trk {
+  --who: 264px;
+  padding: 6px 14px 12px 6px;
+  overflow: hidden;
+}
+.lv-trk__row {
+  display: grid;
+  grid-template-columns: var(--who) repeat(7, minmax(0, 1fr));
+  align-items: start;
+}
+.lv-trk__head {
+  height: 44px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+  text-align: center;
+}
+.lv-trk__head b {
+  color: var(--lv-ink-2);
+  font-size: 15px;
+}
+.lv-trk__head .is-today {
+  color: var(--lv-link);
+}
+.lv-trk__head .is-today b {
+  color: var(--lv-link);
+}
+.lv-trk__group {
+  border-top: 1px solid var(--lv-line);
+}
+.lv-trk__group.is-open {
+  background: color-mix(in srgb, var(--c) 5%, transparent);
+  border-radius: 12px;
+}
+.lv-trk__who,
+.lv-trk__fam {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-trk__who:hover,
+.lv-trk__fam:hover {
+  background: var(--lv-fill);
+}
+.lv-trk__famname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.lv-trk__famname .lv-tag {
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+/* A paused routine, or a colleague whose routines are all paused, stays in place but quieter. */
+.lv-trk__sub.is-paused,
+.lv-trk__group.is-idle > .lv-trk__row {
+  opacity: 0.55;
+}
+.lv-trk__empty {
+  margin: 0;
+  padding: 28px 18px;
+  text-align: center;
+}
+/* The card clips what overflows it, so the keyboard ring sits inside the button. */
+.lv .lv-trk :is(button):focus-visible {
+  outline-offset: -2px;
+}
+.lv-trk__who > svg {
+  flex: none;
+  color: var(--lv-ink-4);
+  transition: transform 0.15s ease;
+}
+.lv-trk__group.is-open .lv-trk__who > svg {
+  transform: rotate(90deg);
+}
+.lv-trk__name,
+.lv-trk__fam {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+}
+/* Names and schedules are read whole: they wrap at their spaces, the row grows. */
+.lv-trk__name strong,
+.lv-trk__fam strong,
+.lv-trk__name .lv-muted,
+.lv-trk__fam .lv-muted {
+  overflow-wrap: break-word;
+}
+.lv-trk__name strong {
+  font-size: 14.5px;
+}
+.lv-trk__name .lv-muted,
+.lv-trk__fam .lv-muted {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.lv-trk__fam {
+  min-height: 46px;
+  padding-left: 48px;
+}
+.lv-trk__fam strong {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.lv-trk__cell {
+  position: relative;
+  height: 44px;
+  margin: 0 3px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  cursor: pointer;
+}
+.lv-trk__cell:focus-visible {
+  outline: 2px solid var(--lv-go);
+}
+.lv-trk__cell:disabled {
+  cursor: default;
+}
+.lv-trk__cell.is-today {
+  background: color-mix(in srgb, var(--lv-go) 7%, transparent);
+}
+.lv-trk__cell:not(:disabled):hover,
+.lv-trk__cell.is-on {
+  background: var(--lv-fill);
+}
+.lv-trk__cell.is-on {
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.lv-trk__sub .lv-trk__cell {
+  height: 36px;
+}
+.lv-trk__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 12px 0 0 14px;
+  font-size: 12.5px;
+  color: var(--lv-ink-2);
+}
+.lv-trk__day {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lv-trk__day header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15.5px;
+}
+.lv-trk__times {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: start;
+  padding-top: 12px;
+  border-top: 1px solid var(--lv-line);
+}
+.lv-trk__times-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13.5px;
+}
+.lv-trk__times-name .lv-muted {
+  font-size: 12px;
+}
+.lv-trk__day .lv-quote {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 6px 0 0;
+}
+.lv-trk__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv-trk__chip {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent);
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.lv-trk__chip.is-failed {
+  background: color-mix(in srgb, var(--lv-bad) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--lv-bad);
+  color: var(--lv-bad);
+}
+.lv-trk__acts {
+  grid-column: -2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lv-trk__chip.is-done {
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+  box-shadow: none;
+  color: var(--lv-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-trk__who > svg {
+    transition: none;
+  }
+}
+@media (max-width: 860px) {
+  .lv-trk {
+    --who: 168px;
+    padding-right: 8px;
+  }
+  .lv-trk__cell {
+    margin: 0 1px;
+    padding: 0 3px;
+  }
+  .lv-trk__head span {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .lv-trk__sub .lv-trk__cell {
+    height: 32px;
+  }
+  .lv-trk__times {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .lv-trk {
+    --who: 128px;
+  }
+  .lv-trk__who {
+    gap: 6px;
+    padding: 8px 6px;
+  }
+  /* the colleague's avatar goes, so a short name keeps the width it has */
+  .lv-trk__who > :first-child {
+    display: none;
+  }
+  .lv-trk__fam {
+    padding-left: 30px;
+  }
+  .lv-trk__head b {
+    display: block;
+  }
+}
+
+/* a day's cell: how many times, or the one time */
+.lv-trk__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--lv-dot);
+}
+.lv-trk__count {
+  position: relative;
+  min-width: 34px;
+  height: 26px;
+  padding: 0 9px;
+  box-sizing: border-box;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--lv-ink);
+  /* Filled as far as the day got. */
+  background: linear-gradient(to right, color-mix(in srgb, var(--c) 34%, transparent) calc(var(--done, 0) * 100%), transparent 0);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.lv-trk__count.is-done {
+  background: color-mix(in srgb, var(--c) 34%, transparent);
+  box-shadow: none;
+}
+.lv-trk__count.is-later {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 38%, transparent);
+  color: var(--lv-ink-2);
+  font-weight: 500;
+}
+.lv-trk__count.is-failed {
+  box-shadow: inset 0 0 0 1.5px var(--lv-bad);
+}
+.lv-trk__count b {
+  color: var(--lv-bad);
+  font-weight: 700;
+}
+.lv-trk__count--key {
+  --c: var(--lv-ink-3);
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  margin-right: 2px;
+}
+.lv-trk__sub .lv-trk__count {
+  height: 22px;
+  min-width: 30px;
+  font-size: 12px;
+}
+.lv-trk__bad {
+  color: var(--lv-bad);
+}
+.lv-trk__row > .lv-trk__cell {
+  align-self: center;
+}
+.lv-weekbar__range small {
+  margin-left: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- today, by the hour ---------- */
+.lv-hr {
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lv-hr__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+}
+.lv-hr__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lv-hr__title small {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--lv-ink-3);
+}
+.lv-hr__facts {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+.lv-hr__facts b {
+  font-size: 15px;
+  color: var(--lv-ink);
+}
+.lv-hr__facts .is-bad,
+.lv-hr__facts .is-bad b,
+.lv-hr__fold .is-bad {
+  color: var(--lv-bad);
+}
+/* a failure, above everything, with what to do about it */
+.lv-hr__fail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lv-bad) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-bad) 38%, transparent);
+}
+.lv-hr__failtext {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 14px;
+}
+.lv-hr__failtext .lv-muted {
+  font-size: 12.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+/* when more failed than fit above */
+.lv-hr__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0 12px;
+  font-size: 13.5px;
+  color: var(--lv-bad);
+}
+.lv-hr__rows {
+  display: flex;
+  flex-direction: column;
+}
+.lv-hr__row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 8px;
+  padding: 6px 0;
+}
+.lv-hr__row + .lv-hr__row {
+  border-top: 1px solid var(--lv-line);
+}
+.lv-hr__hour {
+  padding-top: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lv-ink-3);
+}
+.lv-hr__row.is-later .lv-hr__hour {
+  color: var(--lv-ink);
+}
+.lv-hr__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lv-hr__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px 0 5px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.lv-hr__chip:hover {
+  background: color-mix(in srgb, var(--c) 36%, transparent);
+}
+.lv-hr__chip:focus-visible {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 1px;
+}
+.lv-hr__chip.is-later {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.lv-hr__chip.is-later:hover {
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+}
+.lv-hr__chip.is-failed {
+  background: color-mix(in srgb, var(--lv-bad) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--lv-bad);
+}
+.lv-hr__chipname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv-hr__time,
+.lv-hr__n {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lv-ink-2);
+}
+.lv-hr__n {
+  font-weight: 600;
+}
+/* the morning, once it is behind */
+.lv-hr__fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 -8px 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-hr__fold:focus-visible {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 1px;
+}
+.lv-hr__fold:hover {
+  background: var(--lv-fill);
+}
+.lv-hr__fold b {
+  color: var(--lv-ink);
+}
+.lv-hr__fold svg {
+  color: var(--lv-ink-4);
+  transition: transform 0.15s ease;
+}
+.lv-hr__fold.is-open svg {
+  transform: rotate(90deg);
+}
+/* where the clock is */
+.lv-hr__now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lv-link);
+}
+.lv-hr__now::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--lv-go);
+  order: 1;
+}
+.lv-hr__nexttext {
+  order: 2;
+  font-weight: 500;
+  color: var(--lv-ink-3);
+}
+.lv-hr__now + .lv-hr__row {
+  border-top: 0;
+}
+.lv-hr__rest {
+  margin: 2px 0 0 52px;
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-hr__chip,
+  .lv-hr__fold svg {
+    transition: none;
+  }
+}
+@media (max-width: 560px) {
+  .lv-hr {
+    padding: 14px 14px 12px;
+  }
+  .lv-hr__facts {
+    margin-left: 0;
+  }
+  .lv-hr__row {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .lv-trk__count {
+    min-width: 0;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+}

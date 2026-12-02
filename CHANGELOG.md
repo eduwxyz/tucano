@@ -4,6 +4,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+>
+> - **Mudou:** em **O que foi feito › Rotinas**, o **hoje vem por hora, em cima**: uma linha por hora, uma pílula por rotina de cada colega (com **×N** quando repete na mesma hora), cheia no que já rodou, só o contorno no que ainda vem e vermelha no que falhou. As horas de antes se dobram numa linha, uma falha sobe pro topo com o motivo e as ações **Ver o que houve** e **Fazer de novo**, e uma linha marca o agora. **Embaixo, a semana**: uma linha por colega e, em cada dia, quantas vezes rodou. Rodadas parecidas ("Ronda 09:00", "Ronda 09:30") viram uma só, e os horários aparecem por extenso, do jeito que a rotina foi marcada. Toda rotina mantém sua linha, mesmo pausada (mais clarinha). Clicar num dia abre os horários e as ações: **Fazer agora** (**Fazer a próxima agora** para um grupo de rotinas), **Pausar** (**Pausar todas** pausa todas as rotinas daquele grupo) e **Ver mais**. O que cada rotina pede pra fazer aparece só numa rotina sozinha. A agenda hora a hora de antes saiu.
+
+### Changed
+- **The routines tab shows today by the hour on top, and the week below.** In What was done › Routines, today is a row per hour with a chip per colleague's routine (**×N** when it repeats within the hour): full when it ran, an outline while it is to come, red when it failed. Hours well behind fold into one line, a failure goes to the top with its reason and **See what happened** / **Do it again**, and a line marks where the clock is. Below, the week is a row per colleague with how many times they ran each day; routines that are the same work at different times ("Round 09:00", "Round 09:30") count as one, and schedules read in full, as the routine was set. Every routine keeps its row, paused ones dimmed. Clicking a day opens its times and actions: **Do it now** (**Do the next one now** for a group of routines), **Pause** (**Pause all** pauses every routine of that group) and **See more**. What a routine is asked to do shows only for a routine on its own. The hour-by-hour agenda is gone.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

@@ -1333,179 +1333,6 @@
   font-size: 13.5px;
   cursor: pointer;
 }
-.lv-agenda {
-  --gut: 52px;
-  padding: 0 12px 12px 0;
-}
-.lv-agenda__days {
-  display: grid;
-  grid-template-columns: var(--gut) repeat(7, minmax(0, 1fr));
-  height: 52px;
-  align-items: center;
-  font-size: 13px;
-  color: var(--lv-ink-3);
-  text-align: center;
-}
-.lv-agenda__days b {
-  color: var(--lv-ink);
-  font-size: 15px;
-}
-.lv-agenda__days .is-today {
-  color: var(--lv-go);
-}
-.lv-agenda__days .is-today b {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  box-sizing: border-box;
-  border-radius: 11px;
-  background: var(--lv-go);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-}
-.lv-agenda__grid {
-  position: relative;
-  box-shadow: inset 0 1px 0 var(--lv-line);
-}
-.lv-agenda__hour {
-  position: absolute;
-  left: var(--gut);
-  right: 0;
-  height: 1px;
-  background: var(--lv-line);
-}
-.lv-agenda__hour span {
-  position: absolute;
-  right: calc(100% + 8px);
-  top: -8px;
-  font-size: 11.5px;
-  color: var(--lv-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.lv-agenda__today {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--gut) + (100% - var(--gut)) * var(--d) / 7);
-  width: calc((100% - var(--gut)) / 7);
-  border-radius: 10px;
-  background: rgba(200, 78, 18, 0.05);
-}
-.lv-agenda__now {
-  position: absolute;
-  left: calc(var(--gut) + (100% - var(--gut)) * var(--d) / 7);
-  width: calc((100% - var(--gut)) / 7);
-  height: 2px;
-  margin-top: -1px;
-  margin-left: -4px;
-  padding-left: 4px;
-  background: var(--lv-go);
-  background-clip: content-box;
-  z-index: 3;
-}
-.lv-agenda__now::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: -3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--lv-go);
-}
-.lv-block {
-  position: absolute;
-  left: calc(var(--gut) + (100% - var(--gut)) * var(--d) / 7 + (100% - var(--gut)) / 7 * var(--i, 0) / var(--n, 1) + 3px);
-  width: calc((100% - var(--gut)) / 7 / var(--n, 1) - 6px);
-  height: 41px;
-  box-sizing: border-box;
-  padding: 5px 7px 5px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--c) 14%, var(--lv-card));
-  box-shadow: inset 3px 0 0 var(--c);
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  overflow: hidden;
-  cursor: pointer;
-  z-index: 1;
-}
-.lv-block.is-past {
-  opacity: 0.6;
-}
-.lv-block.is-off {
-  background: var(--lv-card);
-  box-shadow: inset 0 0 0 1.5px var(--lv-fill);
-  color: var(--lv-ink-3);
-}
-.lv-block.is-open {
-  box-shadow: inset 3px 0 0 var(--c), 0 0 0 2px var(--c);
-  z-index: 2;
-}
-.lv-block__top {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: color-mix(in srgb, var(--c) 70%, var(--lv-shade));
-}
-.lv-block__top span[aria-hidden] {
-  margin-left: auto;
-  font-weight: 700;
-}
-.lv-block.is-split .lv-block__top b {
-  display: none;
-}
-.lv-block__name {
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lv-pop {
-  position: absolute;
-  z-index: 5;
-  left: calc(var(--gut) + (100% - var(--gut)) * (var(--d) + 1) / 7 + 8px);
-  width: 310px;
-  box-sizing: border-box;
-  padding: 14px 16px 16px;
-  border-radius: 18px;
-  background: var(--lv-card);
-  box-shadow: 0 0 0 1px var(--lv-line), 0 18px 48px -12px rgba(0, 0, 0, 0.3);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.lv-pop.is-left {
-  left: auto;
-  right: calc((100% - var(--gut)) * (7 - var(--d)) / 7 + 8px);
-}
-.lv-pop__who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--lv-ink-2);
-}
-.lv-pop__title {
-  font-size: 19px;
-  letter-spacing: -0.015em;
-}
-.lv-pop__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.lv-pop__actions .lv-link {
-  white-space: nowrap;
-}
 .lv-quote {
   margin: 0;
   padding: 12px 14px;
@@ -1874,11 +1701,6 @@ button.lv-set__row {
   }
   .lv-title {
     font-size: 28px;
-  }
-  .lv-pop {
-    left: 8px !important;
-    right: 8px !important;
-    width: auto;
   }
 }
 
@@ -3133,15 +2955,6 @@ button.lv-grow-row:hover {
   padding: 0 18px;
   border-radius: 20px;
 }
-.lv-pop .lv-btn,
-.lv-pop .lv-link {
-  font-size: 14px;
-}
-.lv-pop .lv-round {
-  width: 28px;
-  height: 28px;
-}
-
 /* Meus arquivos: titles inset 4px; the date small and light */
 .lv-files .lv-h2 {
   padding: 0 4px;
