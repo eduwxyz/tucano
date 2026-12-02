@@ -1158,7 +1158,7 @@ export const loginEngine = async (engine: keyof Settings['engines']): Promise<{ 
 }
 // More logins of Claude Code and Codex, each signed into in a terminal.
 export const addAccount = (engine: AccountEngine, name: string): Promise<Account> => call('addAccount', { engine, name })
-export const loginAccount = async (id: string): Promise<{ opened: boolean; command: string }> => {
+export const loginAccount = async (id: string): Promise<{ opened: boolean; command: string; screen?: LoginScreen }> => {
   const r = await call('loginAccount', { id, screen: true })
   if (r.screen) showLogin(r.screen)
   return r

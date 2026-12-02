@@ -757,7 +757,7 @@ export function chirpOf(kind: 'approval' | 'question' | 'done' | undefined, soun
 // CODEX_HOME, Antigravity's home (HOME) with no keychain in it, where agy keeps the login in a file
 // (only on a Mac: elsewhere its login goes to the system's store, whatever the home).
 // The person signs in through the CLI itself; the app never sees the credentials.
-export const ACCOUNT_ENGINES = ['claude', 'codex', 'antigravity'] as const satisfies readonly EngineId[]
+export const ACCOUNT_ENGINES = ['claude', 'codex', 'antigravity', 'grok'] as const satisfies readonly EngineId[]
 // Where a harness may have another account: Antigravity's only on a Mac.
 export const accountsOn = (engine: AccountEngine, os: Os): boolean => engine !== 'antigravity' || os === 'mac'
 export type AccountEngine = (typeof ACCOUNT_ENGINES)[number]
@@ -962,6 +962,7 @@ export interface LoginScreen {
   url?: string // the page to open, as the CLI shows it
   code?: string // a code to type on that page
   hint?: string // what to do first, for a harness whose sign-in starts inside its own screen
+  kind?: 'terminal' | 'device' // a device grant has a code to confirm, not a terminal to type in
   state: 'running' | 'done' | 'failed' | 'cancelled'
   error?: string
 }

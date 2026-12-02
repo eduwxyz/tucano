@@ -3,7 +3,7 @@
 // the code to type there, and sends back what the person types (a code to paste, a menu's arrows).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ENGINES, loginEngine, loginInput, loginScreen, openExternal, refreshEngines, showLogin, stopLogin, toast, useLoginShown, type LoginKey, type LoginScreen } from '../store'
+import { ENGINES, loginAccount, loginEngine, loginInput, loginScreen, openExternal, refreshEngines, showLogin, stopLogin, toast, useLoginShown, type LoginKey, type LoginScreen } from '../store'
 import { Modal } from './Modal'
 import { Icon } from './ui'
 
@@ -45,7 +45,11 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
     if (running) stopLogin(s.id)
     showLogin(null)
   }
-  const again = (): void => void loginEngine(s.engine)
+  const again = (): void => {
+    if (s.kind === 'device' && s.account) {
+      void loginAccount(s.account).then((r) => { if (r.screen) showLogin(r.screen) })
+    } else void loginEngine(s.engine)
+  }
 
   return (
     <Modal title={L(`Entrar no ${label}`, `Sign in to ${label}`)} onClose={close} className="login-term">
@@ -61,7 +65,7 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
                 ? L('Abra a página, entre na sua conta e digite o código abaixo.', 'Open the page, sign in to your account and type the code below.')
                 : L('Abra a página e entre na sua conta. Se ela mostrar um código no fim, cole aqui embaixo.', 'Open the page and sign in to your account. If it shows a code at the end, paste it below.'))}
           </p>
-          {(s.url || s.code) && (
+          {s.kind !== 'device' && (s.url || s.code) && (
             <div className="login-term__go">
               {s.url && (
                 <button className="btn btn--primary btn--sm" onClick={() => openExternal(s.url!)}>
@@ -85,7 +89,7 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
       <pre className="login-term__screen" aria-label={L('A tela do login', 'The sign-in screen')} aria-live="polite">
         {s.lines.join('\n') || L('Abrindo…', 'Opening…')}
       </pre>
-      {running && (
+      {running && s.kind !== 'device' && (
         <>
           <form
             className="row login-term__type"
@@ -118,6 +122,9 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
             ))}
           </div>
         </>
+      )}
+      {s.kind === 'device' && running && (
+        <p className="small muted" role="status">{L('Esperando a autorização…', 'Waiting for authorization…')}</p>
       )}
       {(s.state === 'failed' || s.state === 'cancelled') && (
         <div className="row">

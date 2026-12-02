@@ -630,11 +630,16 @@ export function AccountsCard(): ReactNode {
   const [name, setName] = useState('')
   const [manual, setManual] = useState<Record<string, string>>({})
   const [removing, setRemoving] = useState<string | null>(null)
+  const signIn = async (id: string): Promise<void> => {
+    const r = await loginAccount(id)
+    if (r.screen) showLogin(r.screen)
+    else if (!r.opened) setManual((m) => ({ ...m, [id]: r.command }))
+    else setManual((m) => ({ ...m, [id]: '' }))
+  }
   const add = async (): Promise<void> => {
     const a = await addAccount(engine, name)
     setName('')
-    const r = await loginAccount(a.id)
-    if (!r.opened) setManual((m) => ({ ...m, [a.id]: r.command }))
+    await signIn(a.id)
   }
   return (
     <div className="accounts">
@@ -654,11 +659,13 @@ export function AccountsCard(): ReactNode {
             )}
           </div>
           {!a.loggedIn && (
-            <button className="btn btn--sm btn--primary" onClick={() => void loginAccount(a.id).then((r) => setManual((m) => ({ ...m, [a.id]: r.opened ? '' : r.command })))}>
+            <button className="btn btn--sm btn--primary" onClick={() => void signIn(a.id)}>
               {L('Entrar', 'Sign in')}
             </button>
           )}
-          {primaryAccountOf(settings, a.engine) === a.id ? (
+          {a.engine === 'grok' ? (
+            <span className="muted small">{L('Código de dispositivo', 'Device sign-in')}</span>
+          ) : primaryAccountOf(settings, a.engine) === a.id ? (
             <>
               <span className="muted small">{L('Principal', 'Primary')}</span>
               <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
@@ -685,17 +692,22 @@ export function AccountsCard(): ReactNode {
         <Select
           value={engine}
           onChange={(v) => { if (v) void setEngine(v as AccountEngine) }}
-          options={ACCOUNT_ENGINES.filter((e) => engines[e].installed && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
+          options={ACCOUNT_ENGINES.filter((e) => (e === 'grok' || engines[e].installed) && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
           placeholder={L('Motor', 'Engine')}
         />
         <input className="grow" placeholder={L('Nome da conta (ex.: Trabalho)', 'Account name (e.g. Work)')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
-        <button className="btn btn--sm" disabled={!engines[engine].installed} onClick={() => void add()}>
+        <button className="btn btn--sm" disabled={engine !== 'grok' && !engines[engine].installed} onClick={() => void add()}>
           {L('Adicionar e entrar', 'Add and sign in')}
         </button>
       </div>
       {engine === 'antigravity' && (
         <p className="hint">
           {L('O login abre o Antigravity num terminal: entre com a outra conta Google, espere ele responder e saia com /quit.', 'Signing in opens Antigravity in a terminal: sign in with the other Google account, wait for it to answer and leave with /quit.')}
+        </p>
+      )}
+      {engine === 'grok' && (
+        <p className="hint">
+          {L('O Grok entra com um código de dispositivo da xAI: a janela mostra a página e o código, e termina quando a conta for autorizada.', 'Grok signs in with an xAI device code: the window shows the page and the code, and finishes when the account is authorized.')}
         </p>
       )}
       {removing && (
