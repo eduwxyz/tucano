@@ -84,6 +84,21 @@ async function pickOther(win, scope, triggerSelector = '.model-picker .select.gr
   return true
 }
 
+async function pickListed(win, scope) {
+  const trigger = win.locator(`${scope} .model-picker .select.grow .select__trigger`).first()
+  if (!await trigger.count()) return false
+  await trigger.scrollIntoViewIfNeeded()
+  await trigger.click()
+  await until(win, '.select__menu [role=listbox]', { timeout: 8_000 }).catch(() => {})
+  const options = win.locator('.select__option')
+  const labels = await options.allInnerTexts()
+  const at = labels.findIndex((text) => text.trim() && !text.includes('Other model') && text.trim().length > 18)
+  if (at < 0) return false
+  await options.nth(at).click()
+  await settle(win, 250)
+  return true
+}
+
 async function tooltipState(win, scope, selector) {
   const trigger = win.locator(`${scope} ${selector}`).first()
   if (!await trigger.count()) return { found: false }
@@ -163,7 +178,7 @@ export default async function story(t) {
         const toggle = win.locator('#settings-models-session-names [role=switch]').first()
         if (await toggle.count() && await toggle.getAttribute('aria-checked') === 'false') await toggle.click()
       }
-      await pickOther(win, item.scope)
+      await pickListed(win, item.scope)
       const state = await tooltipState(win, item.scope, '.model-picker .select.grow .select__trigger')
       const frame = await shot(app, `tooltip-${item.id}-${wide}`)
       tooltips.push({ id: item.id, ...state, frame })
@@ -197,7 +212,8 @@ export default async function story(t) {
     // Tuca Conversations: older rows get a two-stage x; the current one never does.
     await win.locator('.sidebar button[data-coach="tuca"]').first().click().catch(() => {})
     await until(win, '.onb-tc', { timeout: 20_000 }).catch(() => {})
-    await settle(win, 500)
+    await until(win, '.onb-tc__chat textarea', { timeout: 20_000 }).catch(() => {})
+    await settle(win, 1_000)
     // A second conversation makes the menu appear; both requests stay in scratch data.
     const composer = win.locator('.onb-tc__chat textarea, .onb-tc textarea').first()
     const composerCount = await composer.count()
