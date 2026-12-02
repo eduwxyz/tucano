@@ -54,6 +54,8 @@ type SelectProps = {
   required?: boolean
   // Accessible label override; defaults to `label`.
   'aria-label'?: string
+  // Full text to show when the trigger's own value is cut with an ellipsis.
+  tooltip?: string
   // Whether the menu is open (controlled). When omitted the menu is uncontrolled.
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -150,7 +152,7 @@ export function Select(props: SelectProps): ReactNode {
     id, name, label, hint, options, groups,
     placeholder = '', value, values, onChange, onValuesChange,
     multiple = false, searchable = false, showHint = false, disabled = false, required = false,
-    'aria-label': ariaLabelProp, open: openProp, onOpenChange,
+    'aria-label': ariaLabelProp, tooltip, open: openProp, onOpenChange,
     className = '', emptyText = L('Nenhuma correspondência', 'No matches')
   } = props
   const [openState, setOpenState] = useState(false)
@@ -162,8 +164,13 @@ export function Select(props: SelectProps): ReactNode {
   const menuRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const valueRef = useRef<HTMLSpanElement>(null)
+  const tooltipRef = useRef<HTMLSpanElement>(null)
   const [selectedValue, setSelectedValue] = useState<string | null>(value ?? null)
   const [selectedValues, setSelectedValues] = useState<string[]>(values ?? [])
+  const [truncated, setTruncated] = useState(false)
+  const [tipOpen, setTipOpen] = useState(false)
+  const [tipAt, setTipAt] = useState<{ left: number; top: number } | null>(null)
 
   useEffect(() => { setSelectedValue(value ?? null) }, [value])
   useEffect(() => { setSelectedValues(values ?? []) }, [values])
@@ -330,6 +337,38 @@ export function Select(props: SelectProps): ReactNode {
   const ownId = useId()
   const idBase = id ?? `select${ownId.replace(/:/g, '')}`
   const optionId = (i: number): string => `${idBase}-option-${i}`
+  const tipId = `${idBase}-tip`
+
+  // Only a value the browser actually cuts gets a tooltip. The trigger keeps the ellipsis; the
+  // tooltip carries the whole name for a pointer or a keyboard reader.
+  useLayoutEffect(() => {
+    if (!tooltip) return setTruncated(false)
+    const el = valueRef.current
+    if (!el) return
+    const check = (): void => setTruncated(el.scrollWidth > el.clientWidth + 1)
+    check()
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(check)
+    observer?.observe(el)
+    window.addEventListener('resize', check)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', check)
+    }
+  }, [tooltip, selectedValue, selectedValues, placeholder, options, groups])
+
+  // Fixed coordinates, clamped to the viewport: at 420 px a long model name still fits on screen.
+  useLayoutEffect(() => {
+    if (!tipOpen || !tooltipRef.current || !triggerRef.current) return
+    const trigger = triggerRef.current.getBoundingClientRect()
+    const tip = tooltipRef.current.getBoundingClientRect()
+    const left = Math.round(Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - tip.width - 8)))
+    const below = trigger.bottom + 8 + tip.height <= window.innerHeight
+    const top = Math.round(below ? trigger.bottom + 8 : Math.max(8, trigger.top - 8 - tip.height))
+    setTipAt({ left, top })
+  }, [tipOpen, tooltip])
+
+  const showTip = (): void => { if (truncated && tooltip) { setTipAt(null); setTipOpen(true) } }
+  const hideTip = (): void => setTipOpen(false)
 
   const renderRow = (it: Item, i: number): ReactNode => (
     <SelectOptionRow
@@ -400,14 +439,30 @@ export function Select(props: SelectProps): ReactNode {
         aria-label={accessibleName}
         aria-required={required}
         aria-disabled={disabled || undefined}
+        aria-describedby={truncated && tooltip && tipOpen ? tipId : undefined}
         className={`select__trigger ${open ? 'is-open' : ''} ${disabled ? 'is-disabled' : ''}`}
         disabled={disabled}
-        onClick={() => (open ? close() : openMenu())}
+        onClick={() => { hideTip(); open ? close() : openMenu() }}
         onKeyDown={onTriggerKeyDown}
+        onMouseEnter={showTip}
+        onMouseLeave={hideTip}
+        onFocus={showTip}
+        onBlur={hideTip}
       >
-        <span className="select__trigger__value">{display()}</span>
+        <span ref={valueRef} className="select__trigger__value">{display()}</span>
         <span className="select__caret" aria-hidden><Icon name="caret" size={14} /></span>
       </button>
+      {truncated && tooltip && (
+        <span
+          ref={tooltipRef}
+          id={tipId}
+          role="tooltip"
+          className="select__tooltip"
+          data-visible={tipOpen ? 'true' : 'false'}
+          aria-hidden={!tipOpen || undefined}
+          style={tipAt ? { left: tipAt.left, top: tipAt.top } : { visibility: 'hidden' }}
+        >{tooltip}</span>
+      )}
       {hint && <span className="hint">{hint}</span>}
       {open && createPortal(
         <div
