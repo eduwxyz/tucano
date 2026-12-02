@@ -110,7 +110,7 @@ async function tooltipState(win, scope, selector) {
   await win.mouse.move(5, 5)
   await settle(win, 120)
   await trigger.hover()
-  await trigger.evaluate((el) => (el as HTMLElement).blur())
+  await trigger.evaluate((el) => el.blur())
   await trigger.focus()
   await settle(win, 300)
   return await win.evaluate((s) => {
