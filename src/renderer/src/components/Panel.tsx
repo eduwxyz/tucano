@@ -623,8 +623,10 @@ export function SidePanel(): ReactNode {
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)
+  const [rawMd, setRawMd] = useState(false)
   const wide = useStore((s) => s.panelWide)
   const under = useStore((s) => !!s.panelUnder)
+  useEffect(() => setRawMd(false), [artifact?.id])
   if (!panel || panel.kind === 'thread') return null // a thread is drawn by its conversation
 
   const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L(`Navegador de ${browserName ?? 'agente'}`, `${browserName ?? 'Agent'}'s browser`) : '')
@@ -656,13 +658,24 @@ export function SidePanel(): ReactNode {
             </button>
           </>
         )}
+        {artifact?.kind === 'markdown' && (
+          <button
+            className={`icon-btn ${rawMd ? 'is-active' : ''}`}
+            title={rawMd ? L('Ver visualização', 'View preview') : L('Ver markdown', 'View markdown source')}
+            aria-label={rawMd ? L('Ver visualização', 'View preview') : L('Ver markdown', 'View markdown source')}
+            aria-pressed={rawMd}
+            onClick={() => setRawMd((v) => !v)}
+          >
+            <Icon name="code" size={14} />
+          </button>
+        )}
         <WidenButton />
         <button className="icon-btn" title={under ? L('Voltar para a thread', 'Back to the thread') : L('Fechar', 'Close')} onClick={closePanel}>
           <Icon name="x" size={14} />
         </button>
       </header>
       <div className="side-panel__body">
-        {artifact && <ArtifactView artifact={artifact} />}
+        {artifact && <ArtifactView artifact={artifact} rawMd={rawMd} />}
         {panel.kind === 'service' &&
           (service?.running && service.url ? (
             // Same origin is the service's own (127.0.0.1:port), not the app's.
@@ -677,7 +690,7 @@ export function SidePanel(): ReactNode {
   )
 }
 
-function ArtifactView({ artifact }: { artifact: Artifact }): ReactNode {
+function ArtifactView({ artifact, rawMd }: { artifact: Artifact; rawMd: boolean }): ReactNode {
   return (
     <FileViewer
       url={artifactUrl(artifact)}
@@ -685,6 +698,7 @@ function ArtifactView({ artifact }: { artifact: Artifact }): ReactNode {
       name={artifact.name}
       title={artifact.title}
       size={artifact.size}
+      raw={rawMd}
       loadText={() => call('artifactText', { id: artifact.id })}
       fallback={
         // On a server the file isn't on this computer: it comes down instead of showing in a folder.
