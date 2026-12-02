@@ -163,6 +163,30 @@ export default async function story(t) {
       rows.push(rowFor(`tooltip ${item.id}`, `${item.scope} .model-picker .select.grow .select__trigger`, frame, { box: state.tipBox }, { width: size.width, ...state }))
     }
 
+    // Accounts: a Grok account starts the device grant and shows the code card in the shared modal.
+    // The settings page is still open from the model work above, so only the section changes.
+    await win.locator('.settings-groups__bar button', { hasText: /^Accounts$/ }).first().click().catch(() => {})
+    await settle(win, 400)
+    const accountTrigger = win.locator('.accounts__add .select__trigger').first()
+    if (await accountTrigger.count()) {
+      await accountTrigger.click()
+      const grok = win.locator('.select__option', { hasText: 'Grok' }).first()
+      if (await grok.count()) {
+        await grok.click()
+        await win.locator('.accounts__add input').fill('QA device account')
+        await win.locator('.accounts__add button', { hasText: 'Add and sign in' }).click()
+        await until(win, '.login-term', { timeout: 10_000 }).catch(() => {})
+        await settle(win, 400)
+      }
+    }
+    const card = await box(win, '.login-term__go')
+    const code = await box(win, '.login-term__code')
+    const cardFrame = await shot(app, `grok-device-card-${wide}`)
+    rows.push(rowFor('grok device card', '.login-term__go', cardFrame, card, { width: size.width, card, code, tooltips }))
+    // Close before the next viewport: the shared sign-in modal would cover every picker.
+    const closeModal = win.locator('.login-term button', { hasText: 'Close' }).first()
+    if (await closeModal.count()) await closeModal.click().catch(() => {})
+    await settle(win, 250)
     // Tuca Conversations: older rows get a two-stage x; the current one never does.
     await win.locator('.sidebar button[data-coach="tuca"]').first().click().catch(() => {})
     await until(win, '.onb-tc', { timeout: 20_000 }).catch(() => {})
@@ -200,32 +224,6 @@ export default async function story(t) {
       rows.push(rowFor('tuca conversation list', '.onb-tc', frame, await box(win, '.onb-tc'), { width: size.width, absent: true }))
     }
 
-    // Accounts: a Grok account starts the device grant and shows the code card in the shared modal.
-    await win.locator('.sidebar__gear, button[aria-label="Settings"], button[aria-label="Configurações"]').first().click()
-    await until(win, '.settings-groups')
-    await win.locator('.settings-groups__bar button', { hasText: /^Models$/ }).first().click()
-    await win.locator('.settings-groups__bar button', { hasText: /^Accounts$/ }).first().click().catch(() => {})
-    await settle(win, 400)
-    const accountTrigger = win.locator('.accounts__add .select__trigger').first()
-    if (await accountTrigger.count()) {
-      await accountTrigger.click()
-      const grok = win.locator('.select__option', { hasText: 'Grok' }).first()
-      if (await grok.count()) {
-        await grok.click()
-        await win.locator('.accounts__add input').fill('QA device account')
-        await win.locator('.accounts__add button', { hasText: 'Add and sign in' }).click()
-        await until(win, '.login-term', { timeout: 10_000 }).catch(() => {})
-        await settle(win, 400)
-      }
-    }
-    const card = await box(win, '.login-term__go')
-    const code = await box(win, '.login-term__code')
-    const cardFrame = await shot(app, `grok-device-card-${wide}`)
-    rows.push(rowFor('grok device card', '.login-term__go', cardFrame, card, { width: size.width, card, code, tooltips }))
-    // Close before the next viewport: the shared sign-in modal would cover every picker.
-    const closeModal = win.locator('.login-term button', { hasText: 'Close' }).first()
-    if (await closeModal.count()) await closeModal.click().catch(() => {})
-    await settle(win, 250)
   }
 
   writeFrames(OUT, rows, { tag: TAG, size: `${SIZES[0].width}x${SIZES[0].height}`, data: { widths: SIZES.map((s) => `${s.width}x${s.height}`), stubbedOAuth: true, locales: ['en-US'], fakeEngines: true } })
