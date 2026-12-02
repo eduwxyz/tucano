@@ -454,7 +454,7 @@ export function Select(props: SelectProps): ReactNode {
         <span ref={valueRef} className="select__trigger__value">{display()}</span>
         <span className="select__caret" aria-hidden><Icon name="caret" size={14} /></span>
       </button>
-      {truncated && tooltip && (
+      {truncated && tooltip && createPortal(
         <span
           ref={tooltipRef}
           id={tipId}
@@ -463,7 +463,8 @@ export function Select(props: SelectProps): ReactNode {
           data-visible={tipOpen ? 'true' : 'false'}
           aria-hidden={!tipOpen || undefined}
           style={tipAt ? { left: tipAt.left, top: tipAt.top } : { visibility: 'hidden' }}
-        >{tooltip}</span>
+        >{tooltip}</span>,
+        document.body
       )}
       {hint && <span className="hint">{hint}</span>}
       {open && createPortal(
