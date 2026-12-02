@@ -3373,6 +3373,10 @@ h3 {
   font: inherit;
   font-size: 13.5px;
   color: var(--text);
+  resize: none;
+  min-height: 0;
+  max-height: 160px;
+  field-sizing: content; /* grows with the answer, so a long one never scrolls out of view */
 }
 .ask__field {
   position: relative;
