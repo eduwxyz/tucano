@@ -219,6 +219,10 @@ export default async function story(t) {
     const code = await box(win, '.login-term__code')
     const cardFrame = await shot(app, `grok-device-card-${wide}`)
     rows.push(rowFor('grok device card', '.login-term__go', cardFrame, card, { width: size.width, card, code, tooltips }))
+    // Close before the next viewport: the shared sign-in modal would cover every picker.
+    const closeModal = win.locator('.login-term button', { hasText: 'Close' }).first()
+    if (await closeModal.count()) await closeModal.click().catch(() => {})
+    await settle(win, 250)
   }
 
   writeFrames(OUT, rows, { tag: TAG, size: `${SIZES[0].width}x${SIZES[0].height}`, data: { widths: SIZES.map((s) => `${s.width}x${s.height}`), stubbedOAuth: true, locales: ['en-US'], fakeEngines: true } })
