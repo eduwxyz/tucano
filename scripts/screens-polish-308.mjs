@@ -148,8 +148,8 @@ export default async function story(t) {
   const app = await openApp({ locale: 'en-US', seed: 1, env })
   const { win } = app
   const rows = []
-  await win.setViewportSize(SIZES[0])
   await openSettingsModels(app)
+  await win.setViewportSize(SIZES[0])
 
   for (const size of SIZES) {
     await win.setViewportSize(size)
