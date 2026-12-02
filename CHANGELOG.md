@@ -4,6 +4,14 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+> **Em português:**
+>
+> - **Novo:** a **ElevenLabs** entra na loja de conectores: voz, transcrição, música e os agentes de voz da sua conta. Só conecta pelo Tucano que roda num servidor com endereço https; no app do computador, o conector avisa isso. Gerar gasta os créditos da sua conta, e o guia ganhou a página **elevenlabs**.
+
+### Added
+- **ElevenLabs in the connector store.** Agents get speech, transcription, music and the account's voice agents through ElevenLabs' official server. Its line in the store says that it spends credits; the guide has its own page, **elevenlabs**, with the rest: an audio link lasts about 2 hours, and accounts in other regions use their own address.
+- **A Tucano on a server signs in to services that take no app registration.** Some authorization servers (ElevenLabs') don't let an app register itself. Instead they read its description from an https address, a "client ID metadata document". A server with an https `TUCANO_URL` now serves one at `/oauth/client.json`, holding only its name and where sign-ins come back, and signs in with it. A server that also registers apps (Linear, Notion) keeps registering, as before: the document is used only where registration is refused. The desktop app has no public address, so it says plainly that such a service connects only from a server, instead of the generic registration error.
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

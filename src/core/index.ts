@@ -3,6 +3,7 @@
 // over a MessagePort handed out by the main process.
 import { appLinks, isComposio, MANAGE_CONNECTIONS } from '../shared/composio'
 import { voiceRefusal } from '../shared/voice'
+import { CLIENT_METADATA_PATH } from '../shared/oauth-client'
 import { ModelDownload, Transcriber, VOICE_MODELS, voiceStatus, warmUp } from './transcribe'
 import { createHash } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
@@ -1015,7 +1016,9 @@ const connectors = new ConnectorManager({
   fixedCallbackUrl: () => (serverMode && publicUrl?.startsWith('https://') ? `${publicUrl}/oauth/callback` : `http://localhost:${runtimePorts.webhook}/oauth/callback`),
   // The Microsoft connector's server, inside Tucano: its sign-in under the data folder, run by the app itself.
   builtinRoot: join(dataDir, 'connectors'),
-  runtime: process.env['TUCANO_RUNTIME'] || process.execPath
+  runtime: process.env['TUCANO_RUNTIME'] || process.execPath,
+  // Served by src/server at that address, for services that read an app's description instead of registering it.
+  clientMetadataUrl: () => (serverMode && publicUrl?.startsWith('https://') ? `${publicUrl}${CLIENT_METADATA_PATH}` : undefined)
 })
 const oauthCallback = async (url: URL): Promise<string> => {
   const code = url.searchParams.get('code')

@@ -29,6 +29,8 @@ let calls: number
 let offline: boolean // the authorization server offers offline_access, the MCP server lists only "openid" (Vercel's)
 let registered: { scope?: string }[]
 let loopbackOnly: boolean // the authorization page takes only a loopback address back (Canva's): it says "Invalid redirect URI."
+let documents: boolean // the authorization server reads a client's description from its https address (Linear's, ElevenLabs')
+let noRegistration: boolean // and registers no app on the fly (ElevenLabs')
 
 const body = async (req: import('node:http').IncomingMessage): Promise<string> => {
   const chunks: Buffer[] = []
@@ -49,6 +51,8 @@ beforeEach(async () => {
   offline = false
   registered = []
   loopbackOnly = false
+  documents = false
+  noRegistration = false
   let current = '' // only the newest access token works, as if the older one had expired
   expireAccessToken = () => {
     current = ''
@@ -69,7 +73,8 @@ beforeEach(async () => {
           issuer: base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
-          registration_endpoint: `${base}/register`,
+          ...(noRegistration ? {} : { registration_endpoint: `${base}/register` }),
+          ...(documents ? { client_id_metadata_document_supported: true } : {}),
           response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
           code_challenge_methods_supported: ['S256'],
@@ -77,7 +82,7 @@ beforeEach(async () => {
           ...(offline ? { scopes_supported: ['openid', 'email', 'offline_access', 'profile'] } : {})
         })
       }
-      if (req.method === 'POST' && url.pathname === '/register') {
+      if (req.method === 'POST' && url.pathname === '/register' && !noRegistration) {
         registrations += 1
         const asked = JSON.parse(await body(req)) as { scope?: string }
         registered.push(asked)
@@ -373,5 +378,50 @@ describe('the loopback redirect, port aside', () => {
     expect(sameLoopbackRedirect('http://127.0.0.1:1/oauth/callback', 'http://localhost:2/oauth/callback')).toBe(false)
     expect(sameLoopbackRedirect('https://app.example.com:1/oauth/callback', 'https://app.example.com:2/oauth/callback')).toBe(false)
     expect(sameLoopbackRedirect('https://127.0.0.1:1/oauth/callback', 'https://127.0.0.1:2/oauth/callback')).toBe(false)
+  })
+})
+
+// A Tucano on a server with an https address serves its own description (src/shared/oauth-client.ts).
+describe('a server that reads client metadata documents', () => {
+  const DOCUMENT = 'https://ana.example.com/oauth/client.json'
+  const onServer = (): ConnectorManager =>
+    new ConnectorManager({ db, secrets, emit: () => {}, openUrl: (u) => opened.push(u), oauthCallbackUrl: () => 'https://ana.example.com/oauth/callback', clientMetadataUrl: () => DOCUMENT })
+
+  it('keeps registering where the server also registers apps (Linear, Notion), as before', async () => {
+    documents = true
+    const m = onServer()
+    const id = await m.add({ name: 'Linear', kind: 'remote', url: `${base}/mcp`, auth: 'oauth' })
+    await m.connect(id)
+    const page = new URL((await m.authorize(id))!)
+    expect(registrations).toBe(1)
+    expect(page.searchParams.get('client_id')).toBe('client-1')
+    await m.closeAll()
+  })
+
+  it('signs in by its document where the server takes no registration (ElevenLabs)', async () => {
+    documents = true
+    noRegistration = true
+    const m = onServer()
+    const id = await m.add({ name: 'ElevenLabs', kind: 'remote', url: `${base}/mcp`, auth: 'oauth' })
+    await m.connect(id)
+    const page = new URL((await m.authorize(id))!)
+    expect(registrations).toBe(0)
+    expect(page.searchParams.get('client_id')).toBe(DOCUMENT)
+    expect(page.searchParams.get('redirect_uri')).toBe('https://ana.example.com/oauth/callback')
+    expect(await m.finishOAuth(page.searchParams.get('state')!, 'code-1')).toBe(true)
+    expect(m.get(id)!.status).toBe('connected')
+    await m.closeAll()
+  })
+
+  it('says it connects only from a server, on a Tucano with no https address', async () => {
+    documents = true
+    noRegistration = true
+    const m = launch(51001)
+    const id = await m.add({ name: 'ElevenLabs', kind: 'remote', url: `${base}/mcp`, auth: 'oauth' })
+    await m.connect(id, true)
+    expect(m.get(id)!.status).toBe('error')
+    expect(m.get(id)!.error).toMatch(/servidor|server/)
+    expect(opened).toHaveLength(0)
+    await m.closeAll()
   })
 })

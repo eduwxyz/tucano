@@ -10,7 +10,7 @@ Um conector é um servidor MCP: dá aos agentes ferramentas de um serviço (ler 
 4. Dê acesso aos agentes: na página de cada um, **Ferramentas** › **Ferramentas e acesso**.
 
 ## Google, Slack, Microsoft e Composio
-Google e Slack pedem um app seu, criado uma vez: veja **google** e **slack**. Outlook e Teams entram com um código do agente: veja **microsoft**. A Composio liga centenas de apps sem configurar nada, mas seus dados passam por ela: veja **composio**.
+Google e Slack pedem um app seu, criado uma vez: veja **google** e **slack**. Outlook e Teams entram com um código do agente: veja **microsoft**. A Composio liga centenas de apps sem configurar nada, mas seus dados passam por ela: veja **composio**. ElevenLabs: veja **elevenlabs**.
 
 ## Do time ou de cada pessoa
 Com mais pessoas (veja **time**), um admin escolhe no conector **De quem é a conta**:
