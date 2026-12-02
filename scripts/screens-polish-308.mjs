@@ -201,7 +201,7 @@ export default async function story(t) {
     await win.locator('.sidebar__gear, button[aria-label="Settings"], button[aria-label="Configurações"]').first().click()
     await until(win, '.settings-groups')
     await win.locator('.settings-groups__bar button', { hasText: /^Models$/ }).first().click()
-    await until(win, '.settings-groups__bar button', { hasText: /^Accounts$/ }).first().click().catch(() => {})
+    await win.locator('.settings-groups__bar button', { hasText: /^Accounts$/ }).first().click().catch(() => {})
     await settle(win, 400)
     const accountTrigger = win.locator('.accounts__add .select__trigger').first()
     if (await accountTrigger.count()) {
