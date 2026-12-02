@@ -353,6 +353,17 @@ Quem chega de outro app de agentes traz o time em vez de montar de novo, sem que
 - **Importar de novo** não duplica: o mesmo agente (nome, papel e instruções), a mesma skill e o mesmo canal (nome e agentes) ficam como estão.
 - **O zip** é lido em partes, só com o `zlib` do Node: caminhos com `..` ou fora da pasta do agente são ignorados, entradas criptografadas são ignoradas, ZIP64 é recusado, e cada entrada tem um teto de tamanho conferido depois de descompactar.
 
+### 27. Vídeo anexado
+
+Um vídeo (mp4, m4v, mov ou webm) anexado a uma mensagem vira algo que o agente entende: o que aparece e o que é dito.
+
+- **Limites:** um vídeo por mensagem. Entendido no próprio computador até 100 MB; com uma chave do Gemini conectada (Configurações › Vídeo, só admin), até 1 GB. Acima disso, o compositor recusa com o aviso de conectar o Gemini (ou de pedir a um admin).
+- **Qual motor:** com chave, o Gemini assiste e escreve uma linha do tempo; se ele falha e o arquivo cabe no computador, cai pro motor local. Sem chave, tudo roda aqui: o Chromium (janela escondida do Electron, ou o Chrome do servidor) tira os quadros e a trilha de som, e o whisper do ditado transcreve com horários. Sem o modelo de voz baixado, o agente é avisado de que a fala não foi transcrita.
+- **O que o agente recebe:** só na resposta à mensagem que trouxe o vídeo, o texto (nome, duração, fala com `[m:ss]` ou a linha do tempo do Gemini, no máximo 30 000 caracteres) e uma folha de quadros como imagem. Nas mensagens seguintes o vídeo aparece só pelo nome, `[vídeo anexado: nome]`.
+- **Ferramenta `ver_video`:** sem argumentos, repete o resumo e a folha; com `de` e `ate` (segundos), até 3 quadros inteiros do trecho; com `pergunta` (só com o Gemini), o Gemini responde sobre o vídeo ou o trecho.
+- **Cartão na mensagem:** mostra o progresso (copiando, quadros, escutando, enviando ao Gemini) e, se falhar, o motivo em linguagem simples e **Tentar de novo**. Um preparo interrompido pelo fechamento do app vira falha ao reabrir.
+- **Segurança:** os bytes de um vídeo grande nunca viajam por RPC: no desktop vai o caminho do arquivo (só da janela do próprio app); num servidor, o arquivo sobe antes e só vale o da pasta de envios de quem mandou.
+
 ## Acceptance criteria
 
 1. **Chat básico:** crio um agente no Claude Code, abro DM, mando uma mensagem e vejo a resposta em streaming, com rodapé de modelo/tokens/duração. O mesmo funciona com um agente no Codex.

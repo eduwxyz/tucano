@@ -108,7 +108,7 @@ import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, Lev
 import { LeveReplyLink } from './leve/team/ReplyLink'
 import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
-import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
+import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, VideoNoteLine, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { KeyRequestCard } from './Vault'
 import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
@@ -2974,7 +2974,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLTextAreaElement>(null)
   const focusField = useCallback((): void => void (touchScreen() || ref.current?.focus()), [])
-  const { items: images, setItems: setImages, note, setNote, add: addFiles } = useAttachments(focusField, setText, drafts.get(key)?.images)
+  const { items: images, setItems: setImages, note, setNote, add: addFiles, uploading, videoNote, dismissVideoNote } = useAttachments(focusField, setText, drafts.get(key)?.images)
   const mirror = useRef<HTMLDivElement>(null)
   const platform = useStore((s) => s.platform)
   const agents = useStore((s) => s.agents)
@@ -3052,7 +3052,9 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     if (!touchScreen()) ref.current?.focus()
     return () => {
       const { text, images } = live.current
-      if (text.trim() || images.length) drafts.set(key, { text, images })
+      const kept = images.filter((a) => !a.video || a.video.upload) // a video still going up has nothing to come back to
+      if (kept.length < images.length) toast(L('O vídeo ainda estava subindo e não foi guardado. Anexe de novo.', "The video was still uploading and wasn't kept. Attach it again."))
+      if (text.trim() || kept.length) drafts.set(key, { text, images: kept })
       else drafts.delete(key)
     }
   }, [key])
@@ -3168,9 +3170,9 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // A prompt starts its own reply beside what runs here, up to the replies at once the workspace allows;
   // past them it waits its turn (see `send` in src/core/runs.ts). A running reply is steered from its own pill.
   const submit = (): void => {
-    if (!text.trim() && images.length === 0) return
-    const { images: pics, files } = uploadsOf(images)
-    sendMessage(conversationId, text, pics, threadId, files)
+    if ((!text.trim() && images.length === 0) || uploading) return
+    const { images: pics, files, videos } = uploadsOf(images)
+    sendMessage(conversationId, text, pics, threadId, files, undefined, undefined, videos)
     drafts.delete(key)
     live.current = { text: '', images: [] } // gone with the message, even if the field goes before it draws again
     setText('')
@@ -3247,6 +3249,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
       {notice}
       {/* Only where it can take you to the card: the intro's short chats have it in plain sight. */}
       {strip && onJump && <AskStrip asked={strip.q} who={strip.who} inThread={!asked} more={strip.n - 1} onOpen={() => onJump(strip.q.id, strip.q.threadId)} />}
+      <VideoNoteLine note={videoNote} onDismiss={dismissVideoNote} />
       <div className={`composer ${plain ? 'composer--plain' : ''}`}>
         <AttachedList items={images} onRemove={(i) => setImages(images.filter((_, j) => j !== i))} />
         <div className="composer__field">
@@ -3303,7 +3306,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
               <Icon name="stop" size={12} /> {L('Parar', 'Stop')}
             </button>
           ) : null}
-          <button className="btn btn--primary btn--sm btn--icon composer__send" disabled={!text.trim() && images.length === 0} onClick={() => submit()} title={L('Enviar (Enter)', 'Send (Enter)')}>
+          <button className="btn btn--primary btn--sm btn--icon composer__send" disabled={(!text.trim() && images.length === 0) || uploading} onClick={() => submit()} title={uploading ? L('Esperando o vídeo terminar de subir', 'Waiting for the video to finish uploading') : L('Enviar (Enter)', 'Send (Enter)')}>
             <Icon name={plain ? 'up' : 'send'} size={plain ? 16 : 14} />
           </button>
         </div>
