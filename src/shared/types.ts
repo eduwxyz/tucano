@@ -662,6 +662,7 @@ export interface Settings {
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
+  menuBarUsage?: boolean // a Mac: the week's use of the subscriptions next to the toucan in the menu bar
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT
   autoContinue?: boolean // a reply that paused at its cap while it was getting somewhere, or that the app cut when it closed, goes on by itself (default on)
   runStallMinutes?: number // without any sign of life; default RUN_STALL_MINUTES
@@ -698,10 +699,17 @@ export interface Settings {
   showThinking?: boolean
   seenVersion?: string // the last version whose news I closed; an update past it shows what's new once
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
+  // How a harness's logins are used: 'order' (unset) keeps each agent on its own and moves on when it
+  // runs out; 'balance' gives each reply to the one with the most left (see shared/accounts.ts).
+  accountUse?: AccountUse
+  accountQuota?: Record<string, Quota | CodexQuota> // by account id: the account's windows, from its last reply or the last check
+  // Computed, by checkKey (the account's id, or "usual:<engine>"): a check of its windows that is running, or the last one that failed.
+  accountChecks?: Record<string, { state: 'checking' | 'failed'; at: number }>
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
+export type AccountUse = 'order' | 'balance'
 
 // Which chirp a notification plays: a knock when an agent needs me, two notes when the work
 // is done, none when I turned the sounds off. The system's own notification is always silent,

@@ -3952,9 +3952,19 @@ export function SettingsPage(): ReactNode {
                   <Icon name="eye" />
                   <div className="grow">
                     <strong>{L('Só na barra de menus', 'Menu bar only')}</strong>
-                    <p className="muted small">{L('Tira o Tucano do Dock. O tucano na barra de menus mostra e esconde a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. The toucan in the menu bar shows and hides the window; right-click it for your servers, Show in Dock and Quit.')}</p>
+                    <p className="muted small">{L('Tira o Tucano do Dock. Um clique no tucano da barra de menus mostra o uso das assinaturas e abre a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. A click on the toucan in the menu bar shows the subscriptions’ use and opens the window; right-click it for your servers, Show in Dock and Quit.')}</p>
                   </div>
                   <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
+                </div>
+              )}
+              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
+                <div className="key-row">
+                  <Icon name="chart" />
+                  <div className="grow">
+                    <strong>{L('Uso na barra de menus', 'Use in the menu bar')}</strong>
+                    <p className="muted small">{L('Mostra ao lado do tucano quanto da semana das assinaturas já foi usado, com uma seta (↑) quando o gasto passa do ritmo. Sem assinatura do Claude ou do Codex, mostra o gasto de hoje.', 'Shows next to the toucan how much of the subscriptions’ week is used, with an arrow (↑) when spending runs over the pace. With no Claude or Codex subscription, it shows today’s spend.')}</p>
+                  </div>
+                  <Toggle on={!!settings.menuBarUsage} onChange={(v) => updateSettings({ menuBarUsage: v })} />
                 </div>
               )}
               {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
