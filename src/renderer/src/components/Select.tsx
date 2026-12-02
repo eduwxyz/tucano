@@ -362,8 +362,10 @@ export function Select(props: SelectProps): ReactNode {
     const trigger = triggerRef.current.getBoundingClientRect()
     const tip = tooltipRef.current.getBoundingClientRect()
     const left = Math.round(Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - tip.width - 8)))
-    const below = trigger.bottom + 8 + tip.height <= window.innerHeight
-    const top = Math.round(below ? trigger.bottom + 8 : Math.max(8, trigger.top - 8 - tip.height))
+    const height = tip.height || 48
+    const below = trigger.bottom + 8 + height <= window.innerHeight
+    const wanted = below ? trigger.bottom + 8 : trigger.top - 8 - height
+    const top = Math.round(Math.min(Math.max(8, wanted), Math.max(8, window.innerHeight - height - 8)))
     setTipAt({ left, top })
   }, [tipOpen, tooltip])
 
