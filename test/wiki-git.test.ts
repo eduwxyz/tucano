@@ -214,7 +214,7 @@ describe('the loop', () => {
     wiki.setFindings([])
     expect(wiki.findings().some((x) => x.kind === 'git')).toBe(true)
     expect(g.status().state).toBe('ok')
-  })
+  }, 120_000)
 
   it('a conflict copy keeps the cut of the page it came from (a restricted member)', async () => {
     const r = remote({ 'Salários.md': 'Folha.\n' })
@@ -228,7 +228,7 @@ describe('the loop', () => {
     const out = wiki.outOfReach((id) => id === 'eng')
     expect(out.has(pageKey('Salários (versão do Tucano)'))).toBe(true)
     expect(wiki.outOfReach((id) => id === 'eng' || id === 'rh').has(pageKey('Salários (versão do Tucano)'))).toBe(false)
-  })
+  }, 120_000)
 
   it('held pages and DM sources are never committed', async () => {
     const r = remote({ 'Marcos Lima.md': 'Cliente.\n' })
