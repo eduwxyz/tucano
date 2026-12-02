@@ -3,7 +3,7 @@
 // checkout with a scratch TUCANO_DATA folder and fake engines supplied by the screen library.
 //   node scripts/screens-polish-308.mjs --out C:/tmp/frames/tucano-polish-308/driver --tag after
 import { createServer } from 'node:http'
-import { close, measure, openApp, settle, shot, until, writeFrames } from './screens/lib.mjs'
+import { close, measure, openApp, parseSize, runInfo, settle, shot, until, writeFrames } from './screens/lib.mjs'
 
 const LONG = 'openrouter/deepseek/deepseek-r1-0528:extended-thinking'
 const args = process.argv.slice(2)
@@ -13,7 +13,10 @@ const arg = (name, fallback) => {
 }
 const OUT = arg('--out', 'C:/tmp/frames/tucano-polish-308/driver')
 const TAG = arg('--tag', 'after')
-const SIZES = [{ width: 1440, height: 900 }, { width: 420, height: 900 }]
+// One viewport per app instance: a separate run at 1440 and 420 keeps modal and menu state from
+// one size out of the next. The runner's --size is the single source for this story's viewport.
+const SIZES = [parseSize(runInfo().size ?? '1440x900')]
+export const size = `${SIZES[0].width}x${SIZES[0].height}`
 
 let stub
 async function oauthStub() {
@@ -120,7 +123,7 @@ export default async function story(t) {
   for (const size of SIZES) {
     await win.setViewportSize(size)
     await settle(win, 500)
-    const wide = size.width === 1440 ? '1440' : '420'
+    const wide = String(size.width)
 
     const agentRow = '#settings-models-agents .agent-models__row'
     const harness = await box(win, `${agentRow} .model-picker__engine .select__trigger`)
