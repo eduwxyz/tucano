@@ -24,6 +24,10 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const label = ENGINES[s.engine].label
   const running = s.state === 'running'
+  // The page and the code are drawn as controls below; keep the terminal lines about the rest.
+  const deviceLines = s.lines.filter((line) =>
+    !line.startsWith(`${L('Página:', 'Page:')} `) && !line.startsWith(`${L('Código:', 'Code:')} `)
+  )
 
   useEffect(() => {
     if (!running) return
@@ -86,9 +90,41 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
           )}
         </>
       )}
-      <pre className="login-term__screen" aria-label={L('A tela do login', 'The sign-in screen')} aria-live="polite">
-        {s.lines.join('\n') || L('Abrindo…', 'Opening…')}
-      </pre>
+      {s.kind === 'device' ? (
+        <div className="login-term__screen login-term__screen--device" aria-label={L('A tela do login', 'The sign-in screen')}>
+          <pre className="login-term__lines" aria-live="polite">
+            {deviceLines.join('\n')}
+          </pre>
+          {(s.url || s.code) && (
+            <div className="login-term__device-controls">
+              {s.url && (
+                <button
+                  type="button"
+                  className="login-term__url"
+                  onClick={() => openExternal(s.url!)}
+                  aria-label={L(`Abrir a página de verificação: ${s.url}`, `Open the verification page: ${s.url}`)}
+                >
+                  <span className="mono login-term__url-text">{s.url}</span> <span className="login-term__open" aria-hidden="true"><Icon name="globe" size={13} /></span>
+                </button>
+              )}
+              {s.code && (
+                <button
+                  type="button"
+                  className="login-term__code login-term__code--device"
+                  onClick={() => copy(s.code!)}
+                  aria-label={L(`Copiar o código de dispositivo ${s.code}`, `Copy the device code ${s.code}`)}
+                >
+                  <span className="mono">{s.code}</span> <span className="login-term__clip" aria-hidden="true"><Icon name="copy" size={13} /></span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <pre className="login-term__screen" aria-label={L('A tela do login', 'The sign-in screen')} aria-live="polite">
+          {s.lines.join('\n') || L('Abrindo…', 'Opening…')}
+        </pre>
+      )}
       {running && s.kind !== 'device' && (
         <>
           <form
