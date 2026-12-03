@@ -45,6 +45,8 @@ import { asdfEnv, codexEnv } from './engines/codex'
 import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
+import { Apns, type NotifyMeta } from './apns'
+import { watchGate, watchQuestionGate, watchState } from './watch'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
@@ -619,6 +621,8 @@ const push = new Push({
   targets: (to) => db.pushTargets(to),
   gone: (hash) => db.dropKeyPush(hash)
 })
+// The Apple Watch app's notifications, straight from Apple (apns.ts): approvals, questions and finished work.
+const apns = new Apns({ targets: (to) => (fake ? [] : db.apnsTargets(to)), gone: (hash) => db.dropKeyApns(hash) })
 
 // "Enviar feedback" and the sidebar's surveys, through tucano.sh (core/feedback.ts). install.json lives in
 // the desktop's data folder, for every workspace (TUCANO_INSTALL_DIR, set by src/main); a server keeps its own.
@@ -628,11 +632,27 @@ const feedback = new Feedback({ url: feedbackUrl(), dir: installDir, version: ap
 // Desktop notification, and the same on the phone.
 // `fullText`: the whole reply, for the phone; `page`: a click opens that screen instead of a conversation.
 // `to`: the people it's for; unset, everyone (but a DM's news only ever reaches its person).
-const notifyAll = (title: string, shortText: string, conversationId?: string, fullText?: string, more: { kind?: 'approval'; page?: 'skills'; threadId?: string; to?: string[] } = {}): void => {
+// `meta`: what the Apple Watch app reads next to the words (approval, question or finished work).
+const notifyAll = (title: string, shortText: string, conversationId?: string, fullText?: string, { meta, ...more }: { kind?: 'approval'; page?: 'skills'; threadId?: string; to?: string[]; meta?: NotifyMeta } = {}): void => {
   const to = notifyTo(conversationId, more.to)
   toMain({ type: 'notify', title, body: shortText, conversationId, ...more, ...(to ? { to } : {}), sound: settings().sounds !== false })
   void push.send({ title, body: shortText, ...(conversationId ? { conversationId } : {}), ...(more.threadId ? { threadId: more.threadId } : {}), ...(more.kind ? { kind: more.kind } : {}) }, to)
+  if (meta) void apns.send({ title, body: shortText, ...(conversationId ? { conversationId } : {}), meta }, watchReaders(meta, conversationId, to))
   if (!to || to.includes(db.ownerId())) void telegram?.notice(title, fullText ?? shortText)
+}
+// The Apple Watch's pushes reach only who may see the item (the iPhone relay is untouched): an approval, the
+// people who can see it and decide it; a question or finished work, the people who can see its conversation
+// (and, for work, its agent). Unset `to` starts from everyone.
+function watchReaders(meta: NotifyMeta, conversationId: string | undefined, to: string[] | undefined): string[] {
+  const approval = meta.approvalId ? db.approval(meta.approvalId) : undefined
+  return (to ?? db.people().map((p) => p.id)).filter((id) => {
+    const person = db.person(id)
+    if (!person) return false
+    if (meta.approvalId) return !!approval && people.canSeeApproval(person, approval) && people.canDecide(person, approval)
+    if (meta.messageId) return people.canSeeFrom(person, conversationId)
+    if (meta.agentId) return people.canSeeFrom(person, conversationId) && agentsFor(db, person, db.agents()).some((a) => a.id === meta.agentId)
+    return false
+  })
 }
 function notifyTo(conversationId: string | undefined, to: string[] | undefined): string[] | undefined {
   const c = conversationId ? db.conversationOwner(conversationId) : undefined
@@ -1344,11 +1364,12 @@ const runner = new Runner({
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
   // Approvals and questions reach the phone with their buttons, through toPhone; a finished reply stays on the Mac.
-  notify: (title, body, conversationId, kind, threadId, to) => {
+  notify: (title, body, conversationId, kind, threadId, to, meta) => {
     if (!kind) return notifyAll(title, body, conversationId, undefined, { threadId, ...(to ? { to } : {}) })
     const who = notifyTo(conversationId, to)
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
+    if (meta) void apns.send({ title, body, ...(conversationId ? { conversationId } : {}), meta }, who)
   },
   jev: {
     key: (job) => {
@@ -3744,6 +3765,38 @@ const api: Handlers = {
     db.setKeyPush(ctx.person.id, ctx.device, handle ? { handle, ...(tag ? { tag } : {}) } : null)
     return { on: push.on }
   },
+  // ---------- the Apple Watch app (src/server/watch-api.ts; the rules are in watch.ts) ----------
+  watchState: (_, ctx) => watchState(db, people, ctx.person),
+  watchDecide: ({ id, decision, held }, ctx) => {
+    const out = watchGate(db, people, ctx.person, id, decision, held === true)
+    if ('ok' in out) bg(runner.decide(id, decision, decision === 'refused' ? L('Recusado no relógio', 'Refused on the watch') : undefined, false, ctx.person.id), 'watchDecide')
+    return out
+  },
+  watchAnswer: ({ id, text }, ctx) => {
+    const out = watchQuestionGate(db, people, ctx.person, id)
+    if (!('ok' in out)) return out
+    if (!text.trim()) throw new UserError(L('Escreva a resposta.', 'Write the answer.'))
+    bg(runner.answer(id, text, ctx.person), 'watchAnswer')
+    return out
+  },
+  watchSay: ({ text, agentId }, ctx) => {
+    if (!text.trim()) throw new UserError(L('Diga alguma coisa.', 'Say something.'))
+    const agent = agentId ? db.agent(agentId) : undefined
+    if (agentId && (!agent || agent.archived || agent.deleted)) throw new UserError(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    const conversationId = agent ? dmFor(ctx, agent.id) : ensureTuca(undefined, false, ctx.person.id).conversationId
+    const messageId = randomUUID()
+    bg(runner.send(conversationId, text, [], undefined, ctx.person.id, { id: messageId }), 'watchSay')
+    return { conversationId, messageId }
+  },
+  // A clip from the watch, when OpenAI's transcription wasn't there: whisper on this machine, with a cap on its threads and context.
+  watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), 'pt', ['-t', '6', '-ac', '512']) }),
+  // This watch's APNs token (Apple's own, hex), kept on its device key. The token goes into a path: only hex gets in.
+  watchPush: ({ token, env }, ctx) => {
+    if (!ctx.device) throw new UserError(L('Só um aparelho conectado com a própria chave recebe avisos.', 'Only a device signed in with its own key gets notifications.'))
+    if (!/^[0-9a-f]{16,200}$/i.test(token.trim())) throw new UserError(L('Esse endereço de aviso não vale.', "That notification address isn't valid."))
+    db.setKeyApns(ctx.person.id, ctx.device, { token: token.trim(), env })
+    return { ok: true as const }
+  },
   removeDevice: ({ id }, ctx) => {
     if (!db.removePersonKey(ctx.person.id, id)) throw new Error(L('Esse aparelho já foi desconectado.', 'That device was already disconnected.'))
     toMain({ type: 'person-changed', id: ctx.person.id })
@@ -4079,7 +4132,8 @@ if (!serverMode) {
 }
 
 function handle(port: MessagePortMain, req: Request): void {
-  const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'>): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
+  // userFacing: the error is a UserError, its words are the person's (the watch app shows them; other errors it doesn't).
+  const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'> & { userFacing?: true }): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
   const fn = api[req.method as Method] as ((p: unknown, ctx: Ctx) => unknown) | undefined
   if (!fn) return reply({ error: `unknown method ${req.method}` })
   if (closing) return reply({ error: L('Este workspace está sendo excluído.', 'This workspace is being deleted.') })
@@ -4097,7 +4151,7 @@ function handle(port: MessagePortMain, req: Request): void {
         console.error(`[core] ${req.method}`, e)
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
-        reply({ error: errorFor(e, person.role === 'owner') })
+        reply({ error: errorFor(e, person.role === 'owner'), ...(e instanceof UserError ? { userFacing: true as const } : {}) })
       }
     )
 }

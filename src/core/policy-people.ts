@@ -344,6 +344,12 @@ export const NEEDS: Record<Method, Need> = {
   myDevices: 'anyone', // one's own
   setPush: 'anyone', // one's own device's (ctx.device)
   removeDevice: 'anyone', // one's own (the core looks only among theirs)
+  watchState: 'anyone', // what waits on them, as their own view gives it
+  watchDecide: 'anyone', // the same rule as decideApproval: People.canDecide, checked in the handler
+  watchAnswer: 'anyone',
+  watchSay: 'anyone', // their own DM with an agent they see
+  watchHear: 'anyone',
+  watchPush: 'anyone', // one's own device's (ctx.device)
   harnessKeys: 'anyone', // one's own harness keys (src/core/mcp.ts): each acts as its person
   createHarnessKey: 'anyone',
   removeHarnessKey: 'anyone',

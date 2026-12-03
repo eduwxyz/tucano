@@ -246,6 +246,12 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   removedPeople: {},
   myDevices: {},
   setPush: { handle: 's|null', tag: 's?' },
+  watchState: {},
+  watchDecide: { id: 's', decision: '[approved,refused]', held: 'b?' },
+  watchAnswer: { id: 's', text: 's' },
+  watchSay: { text: 's', agentId: 's?' },
+  watchHear: { audio: 's' },
+  watchPush: { token: 's', env: '[production,sandbox]' },
   removeDevice: { id: 's' },
   harnessKeys: {},
   createHarnessKey: { name: 's', level: '[read,talk,configure]' },
@@ -342,6 +348,10 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   wikiGitSetup: { url: 1_000 },
   loginInput: { text: 4_000 }, // a code or an API key, typed into a sign-in
   setPush: { handle: 2_000, tag: 200 },
+  watchAnswer: { text: 4_000 },
+  watchSay: { text: 4_000 },
+  watchHear: { audio: 4_000_000 }, // a short clip's WAV as base64
+  watchPush: { token: 400 },
   // The text, and a picture of up to 3 MB as base64 (core/feedback.ts checks the bytes).
   sendFeedback: { message: 5_000, image: 4_200_000 },
   answerSurvey: { survey: 100, choice: 100, comment: 2_000 }
