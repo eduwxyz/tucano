@@ -533,32 +533,36 @@ function hits(s: State): Hit[] {
 }
 
 // Wiki pages and documents I see, by their words: the core's own searches, asked a moment after the last key.
-// What's in the trash stays out. A search that fails finds nothing; the rest of the list still shows.
+// What's in the trash stays out. A search that fails finds nothing; the rest of the list still shows. Hits are
+// kept with the words they answer, so a quick Enter after more typing never opens what an older search found.
 const FOUND_EACH = 6
 export function useFoundHits(q: string): Hit[] {
-  const [found, setFound] = useState<Hit[]>([])
+  const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
+  const words = q.trim()
   useEffect(() => {
-    const words = q.trim()
-    if (!words) return setFound([])
+    if (!words) return
     let live = true
     const t = setTimeout(() => {
       void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => [])]).then(([pages, docs]) => {
         if (!live) return
-        setFound([
-          ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('página da wiki', 'wiki page'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
-          ...(docs ?? [])
-            .filter((h) => !h.doc.trashedAt)
-            .slice(0, FOUND_EACH)
-            .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('documento', 'document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
-        ])
+        setFound({
+          words,
+          hits: [
+            ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('página da wiki', 'wiki page'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
+            ...(docs ?? [])
+              .filter((h) => !h.doc.trashedAt)
+              .slice(0, FOUND_EACH)
+              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('documento', 'document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
+          ]
+        })
       })
     }, 150)
     return () => {
       live = false
       clearTimeout(t)
     }
-  }, [q])
-  return found
+  }, [words])
+  return words && found.words === words ? found.hits : []
 }
 
 function Search({ onClose }: { onClose: () => void }): ReactNode {

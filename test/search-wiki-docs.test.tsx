@@ -99,4 +99,13 @@ describe("⌘K: wiki pages and documents", () => {
     await show("contrato");
     expect(seen.map((h) => h.label)).toEqual(["Contrato.pdf"]);
   });
+
+  it("drops what an older search found as soon as the words change", async () => {
+    wiki = () => [];
+    docs = () => [doc("d1", "Contrato.pdf")];
+    await show("contrato");
+    expect(seen.map((h) => h.label)).toEqual(["Contrato.pdf"]);
+    await act(async () => root.render(<Probe q="xyz" />));
+    expect(seen).toEqual([]);
+  });
 });
