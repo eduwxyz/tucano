@@ -4409,3 +4409,55 @@ button.lv-grow-row:hover {
   height: 40px;
   flex: none;
 }
+
+/* ---------- a new version, at the foot of the sidebar ---------- */
+.lv-update {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 13.5px;
+}
+.lv-update__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.lv-update__icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 30%;
+  background: var(--lv-mark);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.lv-update__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lv-update__text b {
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lv-update__text small {
+  font-size: 12.5px;
+  color: var(--lv-warm-3);
+}
+.lv-update__text a {
+  color: var(--lv-link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.lv-update__text a:hover {
+  text-decoration: underline;
+}
+.lv-update .lv-btn {
+  align-self: stretch;
+  justify-content: center;
+}
