@@ -91,6 +91,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Company network, proxy and antivirus',
     summary: "A connector that only fails on one network: a certificate that isn't accepted (a proxy or antivirus inspecting HTTPS), proxy, DNS, firewall, and what to do in each case."
   },
+  relogio: {
+    title: 'Apple Watch',
+    summary: "The Tucano app on the Apple Watch: talk to agents, approve, answer questions, read and hear replies and see the day's usage. Server version only."
+  },
   rotinas: {
     title: 'Routines',
     summary: 'An agent working on its own: at a time, when something new appears in a connector, or when called on this computer.'
