@@ -81,6 +81,7 @@ import { canEditChannel,
   type Artifact,
   type Conversation,
   type Author,
+  type Delegation,
   type DelegationRef,
   type Message,
   type Step,
@@ -104,6 +105,7 @@ import { canEditChannel,
 import { askWay } from './OrgSectors'
 import { runStep } from '../board'
 import { ResultCard } from './ResultCard'
+import { RequestRelay } from './RequestRelay'
 import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, LeveWork } from './leve/Message'
 import { LeveReplyLink } from './leve/team/ReplyLink'
 import { PersonAvatar } from './PersonPicture'
@@ -920,12 +922,19 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 // where, how it stands, an approval it waits on), while the asker's replies stay in the message's thread.
 function AskedFromHere({ message }: { message: Message }): ReactNode {
   const asked = useStore((s) => s.delegations.filter((d) => d.originConversationId === message.conversationId && d.originThreadId === message.id))
+  // Only hand-offs in conversations this person sees: the others show nothing here, as their own lines don't.
+  const seen = useStore((s) => s.conversations.map((c) => c.id))
   if (!asked.length) return null
+  const chip = (d: Delegation): ReactNode => (
+    <DelegationChip key={d.id} at={{ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}), ...(d.private ? { private: true as const, person: d.requestedBy } : {}) }} from={d.from} asked />
+  )
+  // A request that fanned out into many hand-offs reads as one card; a few stay as lines.
+  const shared = asked.filter((d) => !d.private && seen.includes(d.conversationId))
+  if (shared.length < 3) return <div className="asked-here">{asked.map(chip)}</div>
   return (
     <div className="asked-here">
-      {asked.map((d) => (
-        <DelegationChip key={d.id} at={{ id: d.id, to: d.to, conversationId: d.conversationId, rootId: d.rootId, ...(d.threadId ? { threadId: d.threadId } : {}), ...(d.private ? { private: true as const, person: d.requestedBy } : {}) }} from={d.from} asked />
-      ))}
+      <RequestRelay delegations={shared} renderApproval={(approval) => <ApprovalCard approval={approval} compact />} />
+      {asked.filter((d) => d.private).map(chip)}
     </div>
   )
 }

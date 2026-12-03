@@ -1,0 +1,267 @@
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { L } from '../../../shared/lang'
+import type { Approval, Delegation } from '../../../shared/types'
+import { agentById, navigate, openThread, repliesOf, useStore } from '../store'
+import { runStep } from '../board'
+import { relayOf, type Strand } from '../relay'
+import { AgentAvatar, Icon } from './ui'
+
+// A request that fanned out into many hand-offs, under the person's message: who is on it now at the top, how far
+// it got in one line, and the path (who passed it on to whom, by subject) a click away.
+
+const goToThread = (d: Delegation): void => {
+  navigate({ kind: 'conversation', id: d.conversationId, message: d.threadId ?? d.rootId })
+  openThread(d.threadId ?? d.rootId)
+}
+
+// Whoever was asked, or a plain stand-in when that agent is gone.
+function useAgent(id: string): ComponentProps<typeof AgentAvatar>['agent'] {
+  return useStore((s) => agentById(s, id)) ?? { name: L('Agente', 'Agent'), color: 'graphite' }
+}
+
+function NowRow({ d, subject, renderApproval }: { d: Delegation; subject: string; renderApproval: (a: Approval) => ReactNode }): ReactNode {
+  const agent = useAgent(d.to)
+  const approval = useStore((s) => (d.approval ? s.approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
+  const step = useStore((s) => runStep(repliesOf(s, d.conversationId, d.threadId ?? d.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === d.to)?.run))
+  const asking = !!d.asking
+  const needsYou = asking || !!approval
+  const what = asking ? L('tem uma dúvida', 'has a question') : approval ? L('espera sua aprovação', 'is waiting for your approval') : L('está trabalhando', 'is working')
+  return (
+    <>
+      <div className={`relay-now ${needsYou ? 'is-warn' : ''}`}>
+        <AgentAvatar agent={agent} size={34} busy={!needsYou} />
+        <div className="relay-now__body">
+          <div>
+            <b>{agent.name}</b> <span className="relay-now__what">{what}</span>
+          </div>
+          <div className="relay-now__subject">{subject}</div>
+          {!needsYou && step && (
+            <div className="relay-now__step">
+              <i />
+              {step}
+            </div>
+          )}
+        </div>
+        <button className="relay-btn" onClick={() => goToThread(d)}>
+          {L('Abrir a thread', 'Open the thread')}
+        </button>
+      </div>
+      {approval && <div className="relay-now__approval">{renderApproval(approval)}</div>}
+    </>
+  )
+}
+
+function Face({ id, size }: { id: string; size: number }): ReactNode {
+  const agent = useAgent(id)
+  return (
+    <span className="relay-node__face">
+      <AgentAvatar agent={agent} size={size} still />
+    </span>
+  )
+}
+
+const MARK = { done: 'is-done', open: 'is-live', cancelled: 'is-off', failed: 'is-warn' } as const
+
+function Node({ d, shown, onPeek }: { d: Delegation; shown: boolean; onPeek: () => void }): ReactNode {
+  const to = useAgent(d.to)
+  const from = useAgent(d.from)
+  return (
+    <button className={`relay-node ${d.state === 'open' ? 'is-live' : ''}`} aria-expanded={shown} title={L(`${from.name} pediu a ${to.name}`, `${from.name} asked ${to.name}`)} onClick={onPeek}>
+      {d.state === 'open' && <span className="relay-node__ring" />}
+      <Face id={d.to} size={30} />
+      <span className={`relay-node__mark ${MARK[d.state]}`}>{d.state === 'done' ? <Icon name="check" size={9} /> : d.state === 'cancelled' ? <Icon name="x" size={8} /> : d.state === 'failed' ? '!' : null}</span>
+      <span className="relay-node__name">{to.name}</span>
+    </button>
+  )
+}
+
+// The chain of a strand. Hand-offs made one after another by the same agent stack after a single arrow; one that
+// doesn't continue from the last agent starts again from whoever made it, set off by a thin divider.
+function Chain({ strand, peek, onPeek }: { strand: Strand; peek: string | undefined; onPeek: (id: string) => void }): ReactNode {
+  const parts: ReactNode[] = []
+  const items = strand.items
+  let prevTo: string | undefined
+  for (let i = 0; i < items.length; ) {
+    const from = items[i]!.from
+    let n = 1
+    while (items[i + n]?.from === from) n++
+    const group = items.slice(i, i + n)
+    if (from !== prevTo) {
+      if (prevTo) parts.push(<span key={`gap${i}`} className="relay-gap" aria-hidden="true" />)
+      parts.push(
+        <span key={`from${i}`} className="relay-node relay-node--origin">
+          <Face id={from} size={30} />
+          <AgentName id={from} />
+        </span>,
+      )
+    }
+    parts.push(<span key={`arrow${i}`} className="relay-arrow" aria-hidden="true" />)
+    const nodes = group.map((d) => <Node key={d.id} d={d} shown={peek === d.id} onPeek={() => onPeek(d.id)} />)
+    parts.push(
+      group.length > 1 ? (
+        <span key={`split${i}`} className="relay-split">
+          {nodes}
+        </span>
+      ) : (
+        nodes[0]
+      ),
+    )
+    prevTo = group[group.length - 1]!.to
+    i += n
+  }
+  return <div className="relay-chain">{parts}</div>
+}
+
+function AgentName({ id }: { id: string }): ReactNode {
+  return <span className="relay-node__name">{useAgent(id).name}</span>
+}
+
+function Peek({ d }: { d: Delegation }): ReactNode {
+  const where = useStore((s) => s.conversations.find((c) => c.id === d.conversationId))
+  const from = useAgent(d.from)
+  const to = useAgent(d.to)
+  const state = d.state === 'open' ? L('trabalhando', 'working') : d.state === 'done' ? L('pronto', 'done') : d.state === 'cancelled' ? L('cancelado', 'cancelled') : L('não terminou', 'did not finish')
+  const answer = d.state !== 'open' ? d.originThreadId : undefined
+  return (
+    <div className="relay-peek">
+      <div>
+        <b>
+          {from.name} → {to.name}
+        </b>{' '}
+        · {state}
+        {where && <span className="relay-peek__where"> · {where.kind === 'dm' ? L('na DM', 'in the DM') : `#${where.name}`}</span>}
+      </div>
+      <div className="relay-peek__text">{d.text}</div>
+      <div className="relay-peek__acts">
+        <button className="link" onClick={() => goToThread(d)}>
+          {L('Abrir a thread', 'Open the thread')}
+        </button>
+        {answer && (
+          <button className="link" onClick={() => openThread(answer)}>
+            {L('Ver a resposta', 'See the answer')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const PILL = {
+  open: { tone: 'is-live', text: () => L('em andamento', 'in progress') },
+  failed: { tone: 'is-warn', text: () => L('não terminou', 'did not finish') },
+  done: { tone: 'is-done', text: () => L('pronto', 'done') },
+  cancelled: { tone: '', text: () => L('cancelado', 'cancelled') },
+} as const
+
+function Topic({ strand, peek, onPeek }: { strand: Strand; peek: string | undefined; onPeek: (id: string) => void }): ReactNode {
+  const pill = PILL[strand.state]
+  const shown = strand.items.find((d) => d.id === peek)
+  return (
+    <div className={`relay-topic ${strand.state === 'cancelled' ? 'is-off' : ''}`}>
+      <div className="relay-topic__head">
+        <span className="relay-topic__name">{strand.subject}</span>
+        <span className={`request-note__state ${pill.tone}`}>
+          <i />
+          {pill.text()}
+        </span>
+        {strand.state === 'open' && strand.items.some((d) => d.state === 'failed') && (
+          <span className="request-note__state is-warn">
+            <i />
+            {L('uma parte não terminou', 'a part did not finish')}
+          </span>
+        )}
+      </div>
+      <Chain strand={strand} peek={peek} onPeek={onPeek} />
+      {shown && <Peek d={shown} />}
+    </div>
+  )
+}
+
+export function RequestRelay({ delegations, renderApproval }: { delegations: Delegation[]; renderApproval: (a: Approval) => ReactNode }): ReactNode {
+  const [path, setPath] = useState(false)
+  const [peek, setPeek] = useState<string>()
+  const [cancelledShown, setCancelledShown] = useState(false)
+  const relay = relayOf(delegations)
+  const { counts } = relay
+  const subjectOfId = new Map(relay.strands.flatMap((s) => s.items.map((d) => [d.id, s.subject] as const)))
+  const togglePeek = (id: string): void => setPeek((p) => (p === id ? undefined : id))
+  // Everything waiting on the person shows; of the rest, two at most, so the top stays one glance.
+  const waiting = relay.open.filter((d) => d.asking || d.approval)
+  const shownNow = [...waiting, ...relay.open.filter((d) => !d.asking && !d.approval).slice(0, Math.max(0, 2 - waiting.length))]
+  const moreNow = relay.open.length - shownNow.length
+  const busyNow = new Set(shownNow.map((d) => d.to))
+  const faces = relay.faces.filter((id) => !busyNow.has(id))
+  const live = relay.strands.filter((s) => s.state !== 'cancelled')
+  const cancelled = relay.strands.filter((s) => s.state === 'cancelled')
+  const topics = relay.strands.length
+  return (
+    <div className="relay">
+      {relay.open.length ? (
+        <>
+          {shownNow.map((d) => (
+            <NowRow key={d.id} d={d} subject={subjectOfId.get(d.id) ?? ''} renderApproval={renderApproval} />
+          ))}
+          {moreNow > 0 && (
+            <button className="relay-more" onClick={() => setPath(true)}>
+              {moreNow === 1 ? L('+1 trabalhando', '+1 working') : L(`+${moreNow} trabalhando`, `+${moreNow} working`)}
+            </button>
+          )}
+        </>
+      ) : (
+        // At rest: all done, or (when some didn't finish) that first, since it's the part someone may need to pick up.
+        <div className={`relay-now relay-now--rest ${counts.failed ? 'is-warn' : ''}`}>
+          {!counts.failed && (
+            <span className="relay-now__check">
+              <Icon name="check" size={16} />
+            </span>
+          )}
+          <div className="relay-now__body">
+            <b>{counts.failed ? (counts.failed === 1 ? L('1 pedido não terminou', '1 request did not finish') : L(`${counts.failed} pedidos não terminaram`, `${counts.failed} requests did not finish`)) : counts.done ? L('Tudo pronto', 'All done') : L('Nada em andamento', 'Nothing in progress')}</b>
+            <div className="relay-now__subject">{counts.done === 1 ? L('1 pedido entregue', '1 request delivered') : L(`${counts.done} pedidos entregues`, `${counts.done} requests delivered`)}</div>
+          </div>
+        </div>
+      )}
+      <div className="relay-sum">
+        {faces.length > 0 && (
+          <span className="relay-faces">
+            {faces.map((id) => (
+              <span key={id} className="relay-faces__one">
+                <Face id={id} size={22} />
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="relay-sum__text">
+          <b>{L(counts.done === 1 ? '1 pronto' : `${counts.done} prontos`, `${counts.done} done`)}</b> {L('de', 'of')} {counts.total} · {L(topics === 1 ? '1 assunto' : `${topics} assuntos`, topics === 1 ? '1 topic' : `${topics} topics`)}
+          {counts.failed > 0 && <span className="relay-sum__warn"> · {L(counts.failed === 1 ? '1 não terminou' : `${counts.failed} não terminaram`, `${counts.failed} did not finish`)}</span>}
+        </span>
+        <span className="relay-bar" aria-hidden="true">
+          {[...delegations].filter((d) => d.state !== 'cancelled').sort((a, b) => a.createdAt - b.createdAt).map((d) => (
+            <span key={d.id} className={MARK[d.state]} />
+          ))}
+        </span>
+        <button className="relay-toggle" aria-expanded={path} onClick={() => setPath((v) => !v)}>
+          {path ? L('Esconder o caminho', 'Hide the path') : L('Ver o caminho', 'See the path')}
+          <Icon name="chevron" size={12} />
+        </button>
+      </div>
+      {path && (
+        <div className="relay-path">
+          {live.map((s) => (
+            <Topic key={s.id} strand={s} peek={peek} onPeek={togglePeek} />
+          ))}
+          {cancelled.length > 0 &&
+            (cancelledShown ? (
+              cancelled.map((s) => <Topic key={s.id} strand={s} peek={peek} onPeek={togglePeek} />)
+            ) : (
+              <div className="relay-folded">
+                <button className="link" onClick={() => setCancelledShown(true)}>
+                  {cancelled.length === 1 ? L('Mostrar 1 assunto cancelado', 'Show 1 cancelled topic') : L(`Mostrar ${cancelled.length} assuntos cancelados`, `Show ${cancelled.length} cancelled topics`)}
+                </button>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
