@@ -2421,7 +2421,7 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
         )}
         {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
         <div className="row connector__actions">
-          {!personal && c.status === 'needs_auth' && (
+          {!personal && (c.status === 'needs_auth' || (c.kind === 'remote' && c.auth === 'oauth' && c.status === 'error')) && (
             <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
               {L('Autorizar no navegador', 'Authorize in the browser')}
             </button>
