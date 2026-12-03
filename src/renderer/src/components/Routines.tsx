@@ -41,6 +41,7 @@ import {
   watchRoutine
 } from '../store'
 import { AdminOnly } from './People'
+import { RoutineOutside } from './RoutineOutside'
 import { Card, Field, Sheet, Toggle } from './Pages'
 import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from './ui'
 import { Modal } from './Modal'
@@ -91,7 +92,7 @@ export const webhookUrl = (token: string, port = WEBHOOK_PORT): string => `http:
 export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
   const t = r.trigger
   if (!t) return describeSchedule(r.schedule)
-  if (t.kind === 'webhook') return L('Quando chamada neste computador', 'When called on this computer')
+  if (t.kind === 'webhook') return t.outside ? L('Quando chamada, neste computador ou de fora', 'When called, on this computer or from outside') : L('Quando chamada neste computador', 'When called on this computer')
   return L(`A cada ${t.everyMinutes} min, quando aparecer algo novo em ${connectorName ?? 'um conector'} · ${t.tool}`, `Every ${t.everyMinutes} min, when something new shows up in ${connectorName ?? 'a connector'} · ${t.tool}`)
 }
 
@@ -882,6 +883,7 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
       </p>
       {r && <p className="cal-pop__prompt">{r.prompt}</p>}
       {r?.trigger?.kind === 'webhook' && <Hook token={r.trigger.token} />}
+      {r?.trigger?.kind === 'webhook' && <RoutineOutside r={r} mayChange={mayChange} />}
       {r?.trigger?.kind === 'poll' && r.trigger.error && (
         <p className="cal-pop__error" title={r.trigger.error}>
           {L(`Não deu pra ler o ${connector?.name ?? 'conector'}: confira se ele está conectado em Conectores.`, `Couldn’t read ${connector?.name ?? 'the connector'}: check that it’s connected in Connectors.`)}
@@ -1154,7 +1156,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
         {t?.kind === 'webhook' && (
           <p className="hint hint--text">
             {L('Depois de salvar, a rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'Once saved, the routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
-            <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>{L(', e o texto enviado chega pro agente.', ', and the text sent reaches the agent.')}
+            <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>{L(', e o texto enviado chega pro agente. Pra um serviço da internet chamar (GitHub, Stripe, Zapier…), ligue “Receber de fora” no cartão da rotina.', ', and the text sent reaches the agent. For a service on the internet to call it (GitHub, Stripe, Zapier…), turn on “Receive from outside” in the routine’s card.')}
           </p>
         )}
         {!t && (

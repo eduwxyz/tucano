@@ -2,7 +2,7 @@
 import type { Answer } from './questions'
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
-import type { ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
+import type { HookCheck, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
 import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
@@ -213,6 +213,11 @@ export interface Api {
   testTraces(p: { endpoint: string; headers?: string }): Promise<TracesTest> // one test trace with the form's values; headers left out: the saved ones
   removeRoutine(p: { id: string }): void
   runRoutine(p: { id: string }): void
+  // "Receber de fora" on a webhook routine (src/core/hooks-outside.ts): its address from the internet.
+  routineOutside(p: { id: string; on: boolean }): Promise<Routine> // off: the address dies at once
+  routineNewAddress(p: { id: string }): Promise<Routine> // a new address; the old one stops at once
+  routineHookSecret(p: { id: string; check: HookCheck | null; secret?: string }): Promise<{ secret?: string; routine: Routine }> // bearer: the password made, shown once
+  routineCalls(p: { id: string }): RoutineCalls // its last calls from outside, newest first
   // The wiki: pages in a folder of Markdown, linked, searched and kept with their history.
   wiki(): { dir: string; pages: WikiPageInfo[]; kinds: string[]; log: string[]; pending: number; findings: number; server: boolean; graph: { nodes: { title: string; kind: string; links: number; missing?: boolean }[]; edges: [string, string][] }; recent: Omit<WikiVersion, 'before' | 'after'>[]; sources: number; held?: { title: string; at: number }[]; heritage?: { at: number }; git?: { readOnly: boolean; state: WikiGitStatus['state']; lastSync?: number } } // pending: the curator's changes; the review's are in findings
   wikiPage(p: { title: string }): WikiPage | null

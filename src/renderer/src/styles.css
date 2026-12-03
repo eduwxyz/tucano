@@ -18032,3 +18032,95 @@ button.agent-card__now:hover {
   height: 40px;
   flex: none;
 }
+
+/* "Receber de fora" (RoutineOutside.tsx): in a routine's card and on its Leve page. */
+.hook-out {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.hook-out__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.hook-out__hint {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.hook-out__warn {
+  margin: 0;
+  color: var(--danger);
+  line-height: 1.45;
+}
+.hook-out__ok {
+  margin: 0;
+  color: var(--text-2);
+}
+.hook-out__url,
+.hook-out__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hook-out__url code {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.hook-out__input {
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+.hook-out__calls ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  margin: 4px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hook-out__calls li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-2);
+}
+.hook-out__k {
+  font-weight: 600;
+}
+.hook-out__at {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.hook-out__res {
+  flex-shrink: 0;
+}
+.hook-out__res.is-ok {
+  color: var(--ok, var(--text));
+}
+.hook-out__res.is-bad {
+  color: var(--danger);
+}
+.hook-out--leve {
+  margin: 0;
+  padding: 16px 18px;
+  font-size: 14px;
+  border-radius: 14px;
+}
+.hook-out--leve .hook-out__url code {
+  font-size: 12.5px;
+}

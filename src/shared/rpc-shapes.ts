@@ -171,6 +171,10 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   testTraces: { endpoint: 's', headers: 's?' },
   removeRoutine: { id: 's' },
   runRoutine: { id: 's' },
+  routineOutside: { id: 's', on: 'b' },
+  routineNewAddress: { id: 's' },
+  routineHookSecret: { id: 's', check: '[github,stripe,standard,bearer]|null', secret: 's?' },
+  routineCalls: { id: 's' },
   wiki: {},
   wikiPage: { title: 's' },
   wikiSearch: { q: 's' },
@@ -311,6 +315,7 @@ const MB = 1_000_000
 export const MAX_WIKI_FILE = 20 * 1024 * 1024
 const MAX_WIKI_FILE_B64 = Math.ceil(MAX_WIKI_FILE / 3) * 4
 export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
+  routineHookSecret: { secret: 1_000 },
   createHarnessKey: { name: 200 },
   sendMessage: { text: MB },
   answerQuestion: { text: MB },
