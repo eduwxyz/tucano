@@ -686,6 +686,7 @@ export interface Settings {
   quietHours?: { from: string; to: string } | null // "HH:MM": routines and triggers wait, and run late when it ends; null: off
   quota?: Quota // the Claude subscription's windows, from the last reply (spec §21)
   codexQuota?: CodexQuota // the Codex subscription's, read when the usage page is open
+  opencodeQuota?: CodexQuota // the OpenCode Go subscription's, when OpenCode 2 tells (signed in through the OpenCode Console)
   // Each added login's (settings.accounts) subscription windows, by account id: a Codex one's read like
   // codexQuota; a Claude one's from the last reply that ran on it, as a 5-hour window and a week.
   accountQuotas?: Record<string, CodexQuota>
@@ -843,7 +844,7 @@ export interface Quota {
 // The Codex subscription's windows, as its app-server tells (account/rateLimits/read): how long
 // each is depends on the plan (Plus has only the week).
 export interface CodexQuota {
-  windows: { minutes: number; utilization: number; resetsAt: number }[] // 0..1, ms
+  windows: { minutes: number; utilization: number; resetsAt: number; name?: 'rolling' | 'month' }[] // 0..1, ms; name: a window told by name, not length
   plan?: string // "plus", "pro"…
   at: number
 }

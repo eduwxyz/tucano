@@ -6,6 +6,7 @@ import { GATEWAY_NAME } from './claude'
 import { num, parseJson, runCli } from './cli'
 import { opencodeParser, userOpencodeProviders } from './opencode'
 import type { EngineEvent, Turn, Usage } from './types'
+import type { CodexQuota } from '../../shared/types'
 import { L } from '../../shared/lang'
 import { isWin, killTree, spawnable } from '../platform'
 
@@ -74,6 +75,29 @@ export function sessionUsage(exported: string): Usage | undefined {
 const cli = (bin: string, args: string[], env: NodeJS.ProcessEnv, cwd: string): Promise<string> => {
   const s = spawnable(bin, args)
   return new Promise((resolve) => execFile(s.file, s.args, { env, cwd, timeout: 20_000, windowsHide: true, windowsVerbatimArguments: s.verbatim }, (_err, stdout) => resolve(String(stdout))))
+}
+
+// The OpenCode Go subscription's windows, as OpenCode 2 tells them: only with a login through the
+// OpenCode Console (an organization); with a Go key alone, or none, it has nothing to tell.
+export const USAGE_LIMITS = '/api/experimental/usage/limits'
+export async function opencodeV2Usage(bin: string, appDir: string, shellEnv: NodeJS.ProcessEnv): Promise<CodexQuota | undefined> {
+  const env = { ...process.env, ...shellEnv, ...opencodeV2Env(appDir) }
+  return opencodeQuota(await cli(bin, ['api', '--standalone', 'GET', USAGE_LIMITS], env, appDir))
+}
+
+// Its rolling window, the week and the month, each as a share used and when it resets.
+export function opencodeQuota(out: string, at = Date.now()): CodexQuota | undefined {
+  const data = (parseJson(out)?.['data'] ?? {}) as Record<string, unknown>
+  const go = (data['go'] ?? {}) as Record<string, unknown>
+  const meter = (k: string, minutes: number, name?: 'rolling' | 'month'): CodexQuota['windows'] => {
+    const m = (go[k] ?? {}) as Record<string, unknown>
+    if (typeof m['percent'] !== 'number') return []
+    const at = m['resetsAt']
+    const resetsAt = typeof at === 'string' ? Date.parse(at) || 0 : num(at)
+    return [{ minutes, utilization: Math.min(1, Math.max(0, m['percent'] / 100)), resetsAt, ...(name ? { name } : {}) }]
+  }
+  const windows = [...meter('rolling', 0, 'rolling'), ...meter('weekly', 10_080), ...meter('monthly', 43_200, 'month')]
+  return windows.length ? { windows, plan: 'go', at } : undefined
 }
 
 // `opencode serve` on a free local port, with a password of the turn's own.

@@ -92,6 +92,7 @@ export function UsagePage(): ReactNode {
           {billing.find((b) => b.id === 'claude')?.status.route === 'plan' && <Quota />}
           {billing.find((b) => b.id === 'codex')?.status.route === 'plan' && <CodexQuota />}
           <AccountQuotas />
+          <OpencodeQuota />
           <Agents u={u} />
           <div className="usage-grid">
             <Models u={u} />
@@ -269,7 +270,7 @@ function CodexQuota(): ReactNode {
       </h2>
       <div className="usage-quota">
         {q.windows.map((w) => (
-          <Ring key={w.minutes} label={windowLabel(w.minutes)} w={w} />
+          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
         ))}
       </div>
     </section>
@@ -300,7 +301,7 @@ function AccountQuotas(): ReactNode {
             </h2>
             <div className="usage-quota">
               {q.windows.map((w) => (
-                <Ring key={w.minutes} label={windowLabel(w.minutes)} w={w} />
+                <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
               ))}
             </div>
           </section>
@@ -310,8 +311,33 @@ function AccountQuotas(): ReactNode {
   )
 }
 
-const windowLabel = (minutes: number): string =>
-  minutes === 10_080
+// ---------- the OpenCode Go subscription ----------
+
+// Its windows, as OpenCode 2 told when this page asked: only signed in through the OpenCode Console.
+function OpencodeQuota(): ReactNode {
+  const q = useStore((s) => s.settings.opencodeQuota)
+  if (!q?.windows.length) return null
+  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  return (
+    <section className="read-group">
+      <h2>
+        {L('Sua assinatura do OpenCode Go', 'Your OpenCode Go subscription')}<span>{L(`segundo o OpenCode às ${at}`, `per OpenCode at ${at}`)}</span>
+      </h2>
+      <div className="usage-quota">
+        {q.windows.map((w) => (
+          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const windowLabel = ({ minutes, name }: { minutes: number; name?: 'rolling' | 'month' }): string =>
+  name === 'rolling'
+    ? L('Janela móvel', 'Rolling window')
+    : name === 'month'
+    ? L('Mês', 'Month')
+    : minutes === 10_080
     ? L('Semana', 'Week')
     : minutes === 1440
       ? L('Dia', 'Day')

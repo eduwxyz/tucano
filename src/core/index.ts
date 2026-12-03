@@ -450,13 +450,21 @@ function watchAccount(id: string): void {
 }
 
 
-// The Codex subscription's windows, read again when the usage page asks (it does when it opens and
-// after each reply), at most once a minute: the usual login's, on a ChatGPT plan, and each added
-// account's that's signed in (one on an API key has no windows, and keeps none).
-let codexQuotaAt = 0
-function refreshCodexQuota(): void {
-  if (Date.now() - codexQuotaAt < 60_000) return
-  codexQuotaAt = Date.now()
+// The subscriptions' windows the CLIs tell when asked, read again when the usage page asks (it does
+// when it opens and after each reply), at most once a minute: Codex's usual login, on a ChatGPT plan,
+// each added Codex account that's signed in (one on an API key has no windows, and keeps none), and
+// OpenCode Go's. Claude Code's come with its replies.
+let planQuotasAt = 0
+function refreshPlanQuotas(): void {
+  if (Date.now() - planQuotasAt < 60_000) return
+  planQuotasAt = Date.now()
+  if (engines.opencode.installed && engines.opencode.loggedIn) {
+    void engineImpls.opencode.planUsage?.().then((opencodeQuota) => {
+      if (!opencodeQuota) return
+      db.setSettings({ opencodeQuota })
+      emit({ type: 'settings', settings: settings() })
+    }, () => {})
+  }
   const s = engines.codex
   if (s.loggedIn && s.route === 'plan') {
     void engineImpls.codex.planUsage?.().then((codexQuota) => {
@@ -2923,7 +2931,7 @@ const api: Handlers = {
   },
   report: ({ week }, ctx) => report(db, Date.now(), week, readsReply(ctx)),
   usage: () => {
-    refreshCodexQuota()
+    refreshPlanQuotas()
     return usage(db)
   },
   executions: (q, ctx) => {
