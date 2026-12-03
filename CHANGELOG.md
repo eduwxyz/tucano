@@ -4,6 +4,31 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-03
+
+> **Em português:**
+> - **Mudou:** no Leve, clicar num colega (na barra lateral, em "O time agora", em Todo o time, num grupo ou em Pessoas) abre a conversa com ele. A página dele, com o que faz, rotinas e regras, fica a um clique: na foto e no nome no topo da conversa, e o "Conversa" leva de volta.
+> - **Novo:** o ⌘K acha páginas da wiki e documentos pelo título e pelo texto, e cada resultado fica numa linha só.
+> - **Novo:** um servidor aberto no navegador tem o botão **Abrir no app do Tucano**, que conecta o app desktop com um clique, sem copiar código nem link.
+> - **Corrigido:** um conector com login no navegador que ficou com erro depois de uma renovação que falhou tem de novo o botão **Autorizar no navegador**. Antes só havia "Conectar de novo", que nunca abria o navegador.
+> - **Corrigido:** com o Hermes instalado, cada abertura do Tucano montava um ambiente novo de uns 350 MB por workspace e nunca apagava o anterior. Agora ele é montado só quando um agente usa o Hermes, uma vez por versão, e os antigos são apagados.
+> - **Corrigido:** no Windows, o OpenCode funciona sem o Modo de Desenvolvedor, e o Antigravity é achado em `~/.gemini/bin` e conecta ao MCP do Tucano com um clique.
+
+### Changed
+
+- **A click on a colleague in Simple opens the conversation with them.** The sidebar's team, the home's "O time agora", the whole team, a group's colleagues and a person's "Cuida de" open the DM instead of the colleague's page. Their face and name at the top of the conversation open the page, whose way back is that conversation (#773).
+
+### Added
+
+- **⌘K finds wiki pages and documents** by title and text, up to six of each under the usual hits, and each row stays on one line. Thanks to @nicocelli (#761).
+- **Open a server in the desktop app from the browser.** A server opened in a browser has **Open in the Tucano app**, which makes a one-time code and hands it to the app through its `tucano://connect` link (#772).
+
+### Fixed
+
+- **Authorize in the browser on an OAuth connector left in error.** A failed token renewal left the connector in error with only Reconnect, which never opens the browser. Thanks to @luizcalazans16 (#765).
+- **Hermes no longer piles up ~350 MB per app start.** Its dependency environment is built on the first Hermes turn, once per root and per Hermes version, and the unused ones are removed. Thanks to @nicocelli (#752).
+- **OpenCode and Antigravity on Windows.** OpenCode's `auth.json` falls back to a hardlink, then a copy refreshed on a new login, when a symlink isn't allowed; Antigravity is found in `~/.gemini/bin`, and Settings › Harnesses connects it to Tucano's MCP in one click. Thanks to @marioluciofjr (#766, continuing #726).
+
 ## [0.3.1] - 2026-12-02
 
 > **Em português:**
