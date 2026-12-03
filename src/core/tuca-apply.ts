@@ -24,12 +24,14 @@ const pick = (c: AgentChanges | undefined, keep: (k: string) => boolean): AgentC
 export function splitChange(p: AgentProposal): { inside?: AgentProposal; access?: AgentProposal } {
   const inside = pick(p.changes, (k) => !isAccess(k))
   const access = pick(p.changes, isAccess)
+  // Skills aren't access: they go with the half that applies right away.
+  const hasSkills = !!p.skills?.length
   if (!Object.keys(access).length) return { inside: p }
-  if (!Object.keys(inside).length) return { access: p }
-  return {
-    inside: { ...p, changes: inside, before: pick(p.before, (k) => !isAccess(k)) },
-    access: { kind: 'agent', agentId: p.agentId, changes: access, before: pick(p.before, isAccess), ...(p.reason ? { reason: p.reason } : {}) }
-  }
+  if (!Object.keys(inside).length && !hasSkills) return { access: p }
+  const insideP: AgentProposal | undefined = Object.keys(inside).length || hasSkills ? { ...p, changes: inside, before: pick(p.before, (k) => !isAccess(k)), ...(hasSkills ? { skills: p.skills } : {}) } : undefined
+  const accessP: AgentProposal | undefined = Object.keys(access).length ? { kind: 'agent', agentId: p.agentId, changes: access, before: pick(p.before, isAccess), ...(p.reason ? { reason: p.reason } : {}) } : undefined
+  if (accessP && insideP) return { inside: insideP, access: accessP }
+  return { inside: insideP! }
 }
 
 // A new agent's connectors, as the card to confirm them once it exists (none: no card).
@@ -61,7 +63,7 @@ export function changedSince(agent: Agent, changes: AgentChanges): (keyof AgentC
   return (Object.keys(changes) as (keyof AgentChanges)[]).filter((k) => stable(norm(k, agent[k])) !== stable(norm(k, changes[k])))
 }
 
-const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
+const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), color: L('a cor', 'the color'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
 const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs.at(-1)}`)
 
 // Why it can't be taken back, said so instead of undoing blindly, with what to do instead.

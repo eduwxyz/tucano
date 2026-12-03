@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -1855,8 +1855,18 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
     applyAgentChanges(agent, p.changes, channelIds, ctx, true)
+    if (p.skills?.length) {
+      const everyone = db.agents().filter(isTeam).map((a) => a.id)
+      const skillPriors: Record<string, string[]> = {}
+      for (const sc of p.skills) {
+        const k = db.skill(sc.skillId)
+        if (!k) throw new Error(L('Essa skill não existe mais.', 'That skill no longer exists.'))
+        skillPriors[sc.skillId] = k.agents
+        skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agent.id, sc.on, everyone), source: k.source })
+      }
+      extra.undo = { until, prior, skillPriors }
+    } else extra.undo = { until, prior }
     id = agent.id
-    extra.undo = { until, prior }
   } else if (p.kind === 'routine') {
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     const agentId = needed[0] ?? p.routine.agentId
@@ -2080,6 +2090,12 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       if (moved.length) throw new Error(undoErrors.changed(agent.name, moved))
       const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
       applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
+      if (p.undo.skillPriors) {
+        for (const [skillId, agents] of Object.entries(p.undo.skillPriors)) {
+          const k = db.skill(skillId)
+          if (k) skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents, source: k.source })
+        }
+      }
     }
   } else if (p.kind === 'team') unmake(ctx, messageId, p.agentIds ?? [], p.undo.stamps ?? {}, p.channel ? p.appliedId : undefined)
   else {
