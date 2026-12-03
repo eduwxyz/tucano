@@ -1,7 +1,8 @@
 # The tools gateway's HTTP answers, read strictly the way an agent's CLI reads them (issue #330:
 # on Windows, `tools/list` came back as chunked without chunk framing, so agents had no tools).
 # scripts/mcp-gateway-e2e.ts runs in plain Node and inside Electron's utility process, where the
-# app runs the gateway, on Windows, macOS and Linux.
+# app runs the gateway, on Windows, macOS and Linux, and a real Claude Code goes through a whole
+# turn against it (a local stand-in answers for the model) and must have been sent every tool.
 name: MCP gateway
 
 on:
@@ -24,13 +25,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The CLI agents use, to run a whole turn against the gateway (the model is a local stand-in).
+      - run: npm install -g @anthropic-ai/claude-code
       - name: Plain Node
         run: npx -y tsx@4.20.3 scripts/mcp-gateway-e2e.ts
       - name: Bundle for Electron
         run: npx -y esbuild@0.25.8 scripts/mcp-gateway-e2e.ts --bundle --platform=node --format=esm --outfile=out/mcp-gateway-e2e.mjs
       - name: Electron's utility process (Linux, on a virtual screen)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npx electron scripts/mcp-gateway-electron.cjs
+        run: xvfb-run -a npx electron --no-sandbox scripts/mcp-gateway-electron.cjs
       - name: Electron's utility process
         if: runner.os != 'Linux'
         run: npx electron scripts/mcp-gateway-electron.cjs

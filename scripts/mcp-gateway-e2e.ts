@@ -5,15 +5,26 @@
 // framing, so the CLI dropped the connection and the agent had none of Tucano's tools.
 // Runs in CI on Windows, macOS and Linux, in plain Node and inside Electron's utility process (where
 // the app runs it): see .github/workflows/mcp-gateway.yml. By hand: npx -y tsx scripts/mcp-gateway-e2e.ts
+import { spawn } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { connect, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Gateway, textResult, type ToolDef } from '../src/core/gateway'
 
 const where = `${process.platform}, ${'electron' in process.versions ? `Electron ${process.versions.electron}` : 'Node'} ${process.version}`
 let failed = 0
-const ok = (msg: string): void => console.log(`✓ ${msg}`)
+// Electron's utility process on Windows has no console to print to: the lines also go to a file.
+const lines: string[] = []
+const say = (line: string): void => {
+  lines.push(line)
+  console.log(line)
+}
+const ok = (msg: string): void => say(`✓ ${msg}`)
 const bad = (msg: string): void => {
   failed++
-  console.error(`✗ ${msg}`)
+  say(`✗ ${msg}`)
 }
 
 // As many tools as an agent gets, with long descriptions and accents, so the body is tens of KB.
@@ -90,7 +101,7 @@ const gateway = new Gateway()
 await gateway.start()
 const session = gateway.open({ tools, call: async (name, args) => textResult(`ran ${name}: ${JSON.stringify(args)} — ação feita`) })
 const { pathname, port } = new URL(session.url)
-console.log(`gateway on ${where}`)
+say(`gateway on ${where}`)
 
 // Each case on its own keep-alive connection, as a CLI holds one; then all of them on one connection.
 const cases: { label: string; header?: string }[] = [{ label: 'no protocol header' }, ...['2025-03-26', '2025-06-18', '2025-11-25'].map((v) => ({ label: `mcp-protocol-version ${v}`, header: v }))]
@@ -121,7 +132,63 @@ const shared = await open()
 for (const c of cases) await run(shared, c).catch((e: unknown) => bad(`one connection, ${c.label}: ${e instanceof Error ? e.message : String(e)}`))
 shared.destroy()
 
+// Then a real Claude Code, if one is installed, through a whole turn: a stand-in for the Anthropic API
+// answers it and keeps the tools it was sent, which must hold every one of the gateway's.
+async function claudeTurn(): Promise<void> {
+  const seen: string[][] = []
+  const api = createServer((req, res) => {
+    let body = ''
+    req.on('data', (c: Buffer) => (body += c.toString()))
+    req.on('end', () => {
+      if (req.method !== 'POST' || !req.url?.startsWith('/v1/messages') || req.url.includes('count_tokens')) return void res.writeHead(404).end('{}')
+      // Its tools, whether sent whole or only named for a tool search (Claude Code defers MCP tools).
+      seen.push([...new Set(body.match(/mcp__tucano__tool_\d+/g) ?? [])])
+      const msg = { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-test', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }
+      const events: [string, unknown][] = [
+        ['message_start', { type: 'message_start', message: msg }],
+        ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }],
+        ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'pronto' } }],
+        ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+        ['message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } }],
+        ['message_stop', { type: 'message_stop' }]
+      ]
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.end(events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(''))
+    })
+  })
+  await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve))
+  const apiPort = (api.address() as { port: number }).port
+  const home = mkdtempSync(join(tmpdir(), 'cc-home-'))
+  const config = JSON.stringify({ mcpServers: { tucano: { type: 'http', url: session.url } } })
+  const out = await new Promise<{ code: number | null; text: string }>((resolve) => {
+    const child = spawn('claude', ['-p', 'oi', '--strict-mcp-config', '--mcp-config', config, '--debug-file', join(home, 'debug.log')], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), ANTHROPIC_BASE_URL: `http://127.0.0.1:${apiPort}`, ANTHROPIC_API_KEY: 'sk-ant-test', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    let text = ''
+    child.stdout.on('data', (d: Buffer) => (text += d.toString()))
+    child.stderr.on('data', (d: Buffer) => (text += d.toString()))
+    const timer = setTimeout(() => child.kill(), 120_000)
+    child.on('error', (e) => (text += String(e)))
+    child.on('close', (code) => (clearTimeout(timer), resolve({ code, text })))
+  })
+  api.close()
+  if (/not recognized|ENOENT|not found/i.test(out.text) && !seen.length) return say('- no Claude Code here: skipped the real CLI')
+  const theirs = [...new Set(seen.flat())]
+  if (seen.length && theirs.length >= tools.length) ok(`Claude Code: a whole turn with all ${tools.length} of Tucano's tools (${seen.length} model call(s)), answered "${out.text.trim().slice(0, 40)}"`)
+  else {
+    let debug = ''
+    try {
+      debug = (await import('node:fs')).readFileSync(join(home, 'debug.log'), 'utf8').split('\n').filter((l) => /tucano|tools\/list|InvalidHTTP/i.test(l)).slice(-12).join('\n')
+    } catch {}
+    bad(`Claude Code: ${seen.length} model call(s), ${theirs.length} of Tucano's ${tools.length} tools among them (exit ${out.code}). Its output: ${out.text.trim().slice(0, 400)}\n${debug}`)
+  }
+}
+if (!process.argv.includes('--no-claude')) await claudeTurn().catch((e: unknown) => bad(`Claude Code: ${e instanceof Error ? e.message : String(e)}`))
+
 session.close()
 await gateway.stop()
-console.log(failed ? `${failed} failed on ${where}` : `all well framed on ${where}`)
+say(failed ? `${failed} failed on ${where}` : `all well framed on ${where}`)
+if (process.env['TUCANO_E2E_OUT']) writeFileSync(process.env['TUCANO_E2E_OUT'], lines.join('\n') + '\n')
 process.exit(failed ? 1 : 0)
