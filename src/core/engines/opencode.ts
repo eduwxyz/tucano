@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
@@ -10,29 +10,62 @@ import { L } from '../../shared/lang'
 // OpenCode reads AGENTS.md, plugins, agents, commands, skills and MCP servers
 // from the user's config dir, and keeps every session in its data dir. So the
 // app runs it with dirs of its own (XDG_*), and brings in only the person's
-// logins (auth.json, linked so a refreshed login stays theirs) and the
+// logins (auth.json, linked so a refreshed login stays theirs: linkAuth) and the
 // providers in their opencode.json (a company gateway, a custom endpoint).
 // The cache (the model catalog, provider packages) stays the user's: the same
 // models `opencode models` lists, without downloading them again.
-// On Windows without Developer Mode, symlinkSync fails with EPERM; fall back to
-// an NTFS hardlink (linkSync) and then a plain copy so the login is still there.
 export function opencodeHome(appDir: string, userData = join(process.env['XDG_DATA_HOME'] || join(homedir(), '.local', 'share'), 'opencode')): Record<string, string> {
   const dirs = { XDG_CONFIG_HOME: join(appDir, 'config'), XDG_DATA_HOME: join(appDir, 'data'), XDG_STATE_HOME: join(appDir, 'state') }
   for (const d of Object.values(dirs)) mkdirSync(join(d, 'opencode'), { recursive: true })
-  const auth = join(dirs.XDG_DATA_HOME, 'opencode', 'auth.json')
-  const srcAuth = join(userData, 'auth.json')
-  if (!existsSync(auth) && existsSync(srcAuth)) {
+  linkAuth(join(userData, 'auth.json'), join(dirs.XDG_DATA_HOME, 'opencode', 'auth.json'))
+  return dirs
+}
+
+export interface LinkOps {
+  symlink: (src: string, dest: string) => void
+  link: (src: string, dest: string) => void
+}
+const fsLinks: LinkOps = { symlink: (s, d) => symlinkSync(s, d), link: (s, d) => linkSync(s, d) }
+const code = (e: unknown): string | undefined => (e as NodeJS.ErrnoException | undefined)?.code
+const stat = (path: string, follow: boolean): Stats | undefined => {
+  try {
+    return follow ? statSync(path) : lstatSync(path)
+  } catch {
+    return undefined
+  }
+}
+
+// The person's auth.json in the app's data dir: a symlink; on Windows without Developer
+// Mode (EPERM) a hardlink; on another volume, a copy. A copy (or a hardlink OpenCode
+// came apart from by rewriting the file) is copied again when theirs is newer, a new
+// login; one the app's OpenCode refreshed since stays. A copy goes to a temp file and is
+// renamed in, so it never writes through a link into the person's own file, and a link
+// another turn made first (EEXIST) is left as it is.
+export function linkAuth(src: string, dest: string, ops: LinkOps = fsLinks): void {
+  const from = stat(src, true)
+  if (!from) return
+  const copyIn = (): void => {
+    const temp = `${dest}.tucano-${process.pid}.tmp`
+    copyFileSync(src, temp)
+    renameSync(temp, dest)
+  }
+  if (stat(dest, false)) {
+    const to = stat(dest, true)
+    if (!to) rmSync(dest, { force: true }) // a link to a file that's gone: made again below
+    else if ((to.ino === from.ino && to.dev === from.dev) || to.mtimeMs >= from.mtimeMs) return
+    else return copyIn()
+  }
+  try {
+    ops.symlink(src, dest)
+  } catch (e) {
+    if (code(e) === 'EEXIST') return
     try {
-      symlinkSync(srcAuth, auth)
-    } catch {
-      try {
-        linkSync(srcAuth, auth)
-      } catch {
-        copyFileSync(srcAuth, auth)
-      }
+      ops.link(src, dest)
+    } catch (e2) {
+      if (code(e2) === 'EEXIST') return
+      copyIn()
     }
   }
-  return dirs
 }
 
 // The providers block of the user's opencode.json(c): where their models come
