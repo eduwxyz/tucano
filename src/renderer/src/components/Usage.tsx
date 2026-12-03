@@ -91,6 +91,7 @@ export function UsagePage(): ReactNode {
           <Month u={u} claude={billing.find((b) => b.id === 'claude')?.status} />
           {billing.find((b) => b.id === 'claude')?.status.route === 'plan' && <Quota />}
           {billing.find((b) => b.id === 'codex')?.status.route === 'plan' && <CodexQuota />}
+          <AccountQuotas />
           <Agents u={u} />
           <div className="usage-grid">
             <Models u={u} />
@@ -272,6 +273,40 @@ function CodexQuota(): ReactNode {
         ))}
       </div>
     </section>
+  )
+}
+
+// ---------- the other logins ----------
+
+// Each added account's windows (Settings › Models › Accounts): a Codex one's read when this page asks,
+// a Claude one's from the last reply that ran on it. An account with none yet stays out.
+function AccountQuotas(): ReactNode {
+  const accounts = useStore((s) => s.settings.accounts) ?? []
+  const quotas = useStore((s) => s.settings.accountQuotas) ?? {}
+  const shown = accounts.filter((a) => quotas[a.id]?.windows.length)
+  if (!shown.length) return null
+  return (
+    <>
+      {shown.map((a) => {
+        const q = quotas[a.id]!
+        const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+        const label = ENGINES[a.engine].label
+        const plan = q.plan ? ` ${cap(q.plan)}` : ''
+        return (
+          <section key={a.id} className="read-group">
+            <h2>
+              {L(`Conta “${a.name}” do ${label}${plan}`, `${label}${plan} account “${a.name}”`)}
+              <span>{L(`segundo o ${label} às ${at}`, `per ${label} at ${at}`)}</span>
+            </h2>
+            <div className="usage-quota">
+              {q.windows.map((w) => (
+                <Ring key={w.minutes} label={windowLabel(w.minutes)} w={w} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </>
   )
 }
 

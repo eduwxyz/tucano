@@ -23,7 +23,7 @@ Aí fica a nota **Parei este trabalho**: por quê, o que ficou pronto e onde par
 - O app fechou no meio: ao abrir, o trabalho continua, faça o tempo que for (com **Continuar sozinho** ligado).
 
 ## Uso e limites
-A tela **Uso e limites** (Usage and limits) mostra quanto cada agente gastou no mês e onde vai fechar no ritmo atual, o uso por modelo, os **Bastidores** (o que o próprio app gasta: o roteador, a memória e o Tuca) e os **Recibos recentes**. Com o Claude na assinatura, mostra também a **Janela de 5 horas** e a **Semana** do plano. **Valeria na API** é quanto custaria pagando a API; na assinatura, não é cobrado.
+A tela **Uso e limites** (Usage and limits) mostra quanto cada agente gastou no mês e onde vai fechar no ritmo atual, o uso por modelo, os **Bastidores** (o que o próprio app gasta: o roteador, a memória e o Tuca) e os **Recibos recentes**. Com o Claude ou o Codex na assinatura, mostra também as janelas do plano (a **Janela de 5 horas** e a **Semana**), uma pra cada conta: a de sempre e as de **Configurações › Modelos › Contas**. As do Codex são lidas quando a tela abre; as do Claude chegam com a última resposta que rodou naquela conta. **Valeria na API** é quanto custaria pagando a API; na assinatura, não é cobrado.
 
 ## Boletim
 O **Boletim** (Report) mostra a semana: quantas respostas terminaram bem, por agente e por tarefa, e o que falhou, foi cortado ou recusado, com link pra resposta. Setas ← → trocam a semana.

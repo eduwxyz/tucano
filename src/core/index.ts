@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -451,17 +451,32 @@ function watchAccount(id: string): void {
 
 
 // The Codex subscription's windows, read again when the usage page asks (it does when it opens and
-// after each reply), at most once a minute, and only for a login on a ChatGPT plan.
+// after each reply), at most once a minute: the usual login's, on a ChatGPT plan, and each added
+// account's that's signed in (one on an API key has no windows, and keeps none).
 let codexQuotaAt = 0
 function refreshCodexQuota(): void {
-  const s = engines.codex
-  if (!s.loggedIn || s.route !== 'plan' || Date.now() - codexQuotaAt < 60_000) return
+  if (Date.now() - codexQuotaAt < 60_000) return
   codexQuotaAt = Date.now()
-  void engineImpls.codex.planUsage?.().then((codexQuota) => {
-    if (!codexQuota) return
-    db.setSettings({ codexQuota })
-    emit({ type: 'settings', settings: settings() })
-  }, () => {})
+  const s = engines.codex
+  if (s.loggedIn && s.route === 'plan') {
+    void engineImpls.codex.planUsage?.().then((codexQuota) => {
+      if (!codexQuota) return
+      db.setSettings({ codexQuota })
+      emit({ type: 'settings', settings: settings() })
+    }, () => {})
+  }
+  for (const a of savedAccounts().filter((x) => x.engine === 'codex' && accountLogins.get(x.id)?.loggedIn)) {
+    void engineImpls.codex.planUsage?.(accountDir(dataDir, a.id)).then((q) => {
+      if (q) saveAccountQuota(a.id, q)
+    }, () => {})
+  }
+}
+
+// An added login's windows, kept while the account is.
+function saveAccountQuota(id: string, q: CodexQuota): void {
+  if (!savedAccounts().some((a) => a.id === id)) return
+  db.setSettings({ accountQuotas: { ...(db.getSettings(DEFAULTS).accountQuotas ?? {}), [id]: q } })
+  emit({ type: 'settings', settings: settings() })
 }
 
 // A harness that moved since it was found (an update to another folder) is looked for again.
@@ -1360,7 +1375,12 @@ const runner = new Runner({
     target: (job) => classifierFor(settings(), job ?? 'routing')
   },
   onBusy: (busy) => toMain({ type: 'busy', busy }),
-  onQuota: (quota) => {
+  onQuota: (quota, accountId) => {
+    if (accountId) {
+      const q = claudeWindows(quota)
+      if (q) saveAccountQuota(accountId, q)
+      return
+    }
     db.setSettings({ quota })
     emit({ type: 'settings', settings: settings() })
   }
@@ -3918,7 +3938,8 @@ const api: Handlers = {
   },
   // Its agents go back to the harness's usual login; the folder, with the login in it, goes away.
   removeAccount: ({ id }) => {
-    db.setSettings({ accounts: savedAccounts().filter((a) => a.id !== id) })
+    const { [id]: _gone, ...quotas } = db.getSettings(DEFAULTS).accountQuotas ?? {}
+    db.setSettings({ accounts: savedAccounts().filter((a) => a.id !== id), accountQuotas: quotas })
     accountLogins.delete(id)
     for (const agent of db.agents().filter((x) => x.accountId === id || x.fallbackAccountId === id)) {
       const rest = { ...agent }

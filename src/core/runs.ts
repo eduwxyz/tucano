@@ -35,7 +35,7 @@ import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
 import { outOfQuota } from './engines/cli'
-import { loginsInOrder, nextLogin, noLoginLeft, primaryAccountOf, Spent, USUAL_LOGIN } from '../shared/primary-login'
+import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, USUAL_LOGIN } from '../shared/primary-login'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
@@ -337,7 +337,7 @@ export interface RunnerDeps {
   // `target` are asked per job: a job with no classifier is off.
   jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
   onBusy?: (busy: boolean) => void // some reply is running (the Mac shouldn't sleep) or none is
-  onQuota?: (q: Quota) => void // the subscription's windows, as the CLI reports them
+  onQuota?: (q: Quota, accountId?: string) => void // the subscription's windows, as the CLI reports them; accountId: the added login it ran on, unset: the usual one
   skills?: Pick<Skills, 'forAgent' | 'read' | 'propose'> // without it, agents have no skills
   models?: () => { id: string; label: string }[] // what the Tuca may propose; without it, the plans' listed models
   applyNow?: (messageId: string, personId: string) => void // a Tuca reply ended: what it proposed inside the app is applied for that person (Settings.tucaApplyNow); without it, everything stays a card
@@ -1731,10 +1731,11 @@ export class Runner {
       return msg
     }
 
-    // Another login of this harness (Settings › Accounts), when the agent has one. Without one, the harness's primary
-    // login runs the reply when one is set, and the others follow in order if it runs out (shared/primary-login).
+    // Another login of this harness (Settings › Accounts), when the agent has one. Without one, a harness with more
+    // than one login starts on its primary (the usual login unless another was picked), and the others follow in
+    // order when it runs out (shared/primary-login).
     let account = agent.accountId ? settings.accounts?.find((a) => a.id === agent.accountId && a.engine === engineId) : undefined
-    const chain = !agent.accountId && primaryAccountOf(settings, engineId) !== USUAL_LOGIN ? loginsInOrder(settings, engineId) : undefined
+    const chain = !agent.accountId && hasAccounts(settings, engineId) ? loginsInOrder(settings, engineId) : undefined
     const tried = new Set<string>()
     if (chain) {
       const first = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
@@ -3783,7 +3784,7 @@ ${note}`,
                 if (counted > budget * BUDGET_OVERRUN) halt('budget')
               }
             } else if (ev.type === 'quota') {
-              if (!account) this.deps.onQuota?.(ev.quota) // the windows shown are the usual login's
+              this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
               const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
               addSteps({ id: randomUUID(), label: L('Resumiu a conversa pra caber', 'Summed up the conversation to make room'), ...(size ? { detail: size } : {}), status: 'done' })

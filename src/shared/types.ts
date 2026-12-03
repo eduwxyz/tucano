@@ -670,6 +670,9 @@ export interface Settings {
   quietHours?: { from: string; to: string } | null // "HH:MM": routines and triggers wait, and run late when it ends; null: off
   quota?: Quota // the Claude subscription's windows, from the last reply (spec §21)
   codexQuota?: CodexQuota // the Codex subscription's, read when the usage page is open
+  // Each added login's (settings.accounts) subscription windows, by account id: a Codex one's read like
+  // codexQuota; a Claude one's from the last reply that ran on it, as a 5-hour window and a week.
+  accountQuotas?: Record<string, CodexQuota>
   // The harnesses agents may run on, picked in the introduction. Unset: every one that's ready.
   harnesses?: EngineId[]
   // The first-run introduction: unset on an existing install (no intro), done:false to show it (a new install, or "Rever a introdução")
@@ -827,6 +830,15 @@ export interface CodexQuota {
   windows: { minutes: number; utilization: number; resetsAt: number }[] // 0..1, ms
   plan?: string // "plus", "pro"…
   at: number
+}
+
+// Claude Code's windows in the shape of the others: the 5-hour one and the week, the ones it reported.
+export function claudeWindows(q: Quota): CodexQuota | undefined {
+  const windows = [
+    ...(q.fiveHour ? [{ minutes: 300, ...q.fiveHour }] : []),
+    ...(q.sevenDay ? [{ minutes: 10_080, ...q.sevenDay }] : [])
+  ]
+  return windows.length ? { windows, at: q.at } : undefined
 }
 
 // Whether `now` falls in the quiet hours (which may cross midnight).

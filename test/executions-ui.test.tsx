@@ -231,6 +231,30 @@ describe('getting to Executions', () => {
     expect(text()).toContain('Ver execuções')
   })
 
+  it("in Usage and limits, shows each added account's windows, and leaves out one with none yet", async () => {
+    loadUsage.mockResolvedValue(usage)
+    const soon = Date.now() + 3_600_000
+    fake = {
+      ...fake,
+      settings: {
+        ...fake.settings,
+        accounts: [
+          { id: 'w1', engine: 'codex', name: 'Work', loggedIn: true },
+          { id: 'p1', engine: 'claude', name: 'Personal', loggedIn: true },
+          { id: 'n1', engine: 'codex', name: 'Spare', loggedIn: true }
+        ],
+        accountQuotas: {
+          w1: { windows: [{ minutes: 300, utilization: 0.5, resetsAt: soon }], plan: 'pro', at: Date.now() },
+          p1: { windows: [{ minutes: 10_080, utilization: 0.2, resetsAt: soon }], at: Date.now() }
+        }
+      }
+    }
+    await render(<UsagePage />)
+
+    for (const shown of ['Codex Pro account “Work”', 'Claude Code account “Personal”', '5-hour window', 'Week']) expect(text()).toContain(shown)
+    expect(text()).not.toContain('“Spare”')
+  })
+
   it('in Usage and limits, catches up when a reply ends without a receipt', async () => {
     vi.useFakeTimers()
     try {
