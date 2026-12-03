@@ -145,6 +145,14 @@ describe('hermes setup', () => {
     expect(c['mcp_servers']).toBeUndefined()
   })
 
+  it('lists the gateway and the web together when both are on', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'hgw-'))
+    const home = hermesHome(appDir, { system: 's', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: true, agentKey: 'w' }, mkdtempSync(join(tmpdir(), 'hu6-')))
+    const c = parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8')) as Record<string, unknown>
+    expect(c['platform_toolsets']).toEqual({ cli: ['tucano', 'web'] })
+    expect(c['mcp_servers']).toEqual({ tucano: { url: 'http://127.0.0.1:1/mcp/x' } })
+  })
+
   it("takes only the providers from the user's config.yaml", () => {
     const userHome = mkdtempSync(join(tmpdir(), 'hu3-'))
     writeFileSync(join(userHome, 'config.yaml'), 'providers:\n  acme:\n    base_url: https://x/v1\napprovals:\n  mode: manual\n')

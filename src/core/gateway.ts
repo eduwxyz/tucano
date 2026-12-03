@@ -4,7 +4,7 @@
 // the gateway answers tools/list with exactly that list and refuses any call
 // outside it. The CLI never talks to connectors directly.
 import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
@@ -93,7 +93,13 @@ export class Gateway {
       const port = typeof o.port === 'number' && Number.isInteger(o.port) && o.port > 0 && o.port <= 65535 ? o.port : undefined
       const agents =
         o.agents && typeof o.agents === 'object'
-          ? Object.fromEntries(Object.entries(o.agents as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+          ? Object.fromEntries(
+              Object.entries(o.agents as Record<string, unknown>).filter(
+                // a token has to be what `handle` would route: 48 hex chars. A hand-edited or
+                // half-written token would park a session nothing can reach, so it is dropped.
+                (entry): entry is [string, string] => typeof entry[1] === 'string' && /^[a-f0-9]{48}$/.test(entry[1])
+              )
+            )
           : undefined
       return { port, agents }
     } catch {
@@ -104,7 +110,11 @@ export class Gateway {
   private saveState(): void {
     if (!this.stateFile) return
     try {
-      writeFileSync(this.stateFile, JSON.stringify({ port: this.port, agents: Object.fromEntries(this.agents) }))
+      // Written atomically (a half-written file would lose the port) and without the world
+      // reading the tokens: a temp file that is renamed in keeps the reader on one or the other.
+      const tmp = `${this.stateFile}.tmp`
+      writeFileSync(tmp, JSON.stringify({ port: this.port, agents: Object.fromEntries(this.agents) }), { mode: 0o600 })
+      renameSync(tmp, this.stateFile)
     } catch {
       // a write that fails leaves the in-memory state in effect for this run
     }
@@ -117,12 +127,19 @@ export class Gateway {
         if (!res.headersSent) res.writeHead(500).end()
       })
     })
+    this.http.on('error', () => {}) // once bound, an error (a late socket) must not crash the app
     const saved = this.loadState()
     // Reuse the last port when it is still free, so the URL a kept session cached stays the same
     // after the app restarts; fall back to an ephemeral one (and remember it) when it was taken.
-    if (!(saved.port && (await this.listen(saved.port)))) await this.listen(0)
+    const reused = saved.port !== undefined && (await this.listen(saved.port))
+    if (!reused && !(await this.listen(0))) throw new Error('gateway: could not bind a local port')
     this.port = (this.http.address() as AddressInfo).port
     if (saved.agents) this.agents = new Map(Object.entries(saved.agents))
+    // A kept URL answers again the moment the app starts, with no tools and every call refused, so
+    // a daemon that pings the cached URL before the first turn finds the session it cached instead
+    // of a 404 — which would drop its transport and cut the agent's access, the very failure this
+    // persistence exists to stop.
+    for (const t of this.agents.values()) this.sessions.set(t, parked([]))
     this.saveState()
   }
 

@@ -70,4 +70,24 @@ describe('Gateway persistence', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('answers a kept URL again before the first turn opens it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      const token = a.agentToken('agent-1')
+      await a.stop()
+
+      const b = new Gateway(join(dir, 'gateway.json'))
+      await b.start()
+      // The session is parked with no tools, not gone: a daemon pinging the cached URL between the
+      // restart and the first turn finds it instead of a 404 that would drop its transport.
+      const res = await fetch(b.url(`/mcp/${token}`), { method: 'POST', body: '{}' })
+      expect(res.status).not.toBe(404)
+      await b.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
