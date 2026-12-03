@@ -3941,10 +3941,11 @@ const api: Handlers = {
     const { [id]: _gone, ...quotas } = db.getSettings(DEFAULTS).accountQuotas ?? {}
     db.setSettings({ accounts: savedAccounts().filter((a) => a.id !== id), accountQuotas: quotas })
     accountLogins.delete(id)
-    for (const agent of db.agents().filter((x) => x.accountId === id || x.fallbackAccountId === id)) {
+    for (const agent of db.agents().filter((x) => x.accountId === id || x.fallbackAccountId === id || x.moreReserves?.some((r) => r.accountId === id))) {
       const rest = { ...agent }
       if (rest.accountId === id) delete rest.accountId
       if (rest.fallbackAccountId === id) delete rest.fallbackAccountId
+      if (rest.moreReserves) rest.moreReserves = rest.moreReserves.map((r) => (r.accountId === id ? { modelId: r.modelId } : r))
       db.saveAgent(rest)
       emit({ type: 'agent', agent: db.agent(agent.id)! })
     }

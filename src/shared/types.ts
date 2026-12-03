@@ -59,6 +59,20 @@ export interface EngineStatus {
   checking?: boolean // not checked yet: the app has just opened for the first time
 }
 
+// A reserve model and the login it runs on (one of settings.accounts, of the model's harness; unset: its usual login).
+export interface Reserve {
+  modelId: string
+  accountId?: string
+}
+export const MAX_RESERVES = 4 // the first one and three more
+
+// An agent's reserves in the order they're tried: the first (fallbackModelId), then the others.
+export function reservesOf(agent: Pick<Agent, 'fallbackModelId' | 'fallbackAccountId' | 'moreReserves'>): Reserve[] {
+  if (!agent.fallbackModelId) return []
+  const first: Reserve = { modelId: agent.fallbackModelId, ...(agent.fallbackAccountId ? { accountId: agent.fallbackAccountId } : {}) }
+  return [first, ...(agent.moreReserves ?? [])].slice(0, MAX_RESERVES)
+}
+
 // The agents of the team: not archived, and not the Tuca, who belongs to the app.
 export const isTeam = (a: Pick<Agent, 'archived' | 'kind'>): boolean => !a.archived && a.kind !== 'tuca'
 
@@ -81,6 +95,8 @@ export interface Agent {
   // The login the reserve runs on: one of settings.accounts, of the reserve's harness; unset: that harness's usual login.
   // With it, the reserve can be the same model on another account, when the main account's limit is out.
   fallbackAccountId?: string
+  // More reserves after that one, tried in order when the ones before are out too (reservesOf). Only with a first one.
+  moreReserves?: Reserve[]
   accountId?: string // one of settings.accounts, for its harness; unset: the harness's own login
   effort: Effort
   limit: number // tokens per month

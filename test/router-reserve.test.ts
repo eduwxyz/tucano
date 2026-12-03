@@ -21,6 +21,12 @@ describe("the models that pick when the router's can't", () => {
     expect(routerReserves([agent('a', { fallbackModelId: 'gpt-5.6-luna' })], { engines: { ...engines, codex: ready }, defaultFallbackModel: 'grok:grok-4.7' }, 'claude').map((m) => m.engine)).toEqual(['codex'])
   })
 
+  it("every agent's first reserve before anyone's second", () => {
+    const all = { ...engines, codex: ready }
+    const members = [agent('a', { fallbackModelId: 'sonnet', moreReserves: [{ modelId: 'grok:grok-4.7' }] }), agent('b', { fallbackModelId: 'gpt-5.6-luna' })]
+    expect(routerReserves(members, { engines: all }, 'claude').map((m) => m.engine)).toEqual(['codex', 'grok'])
+  })
+
   it("then the agents' main models; nothing on a harness that's signed out", () => {
     expect(routerReserves([agent('a')], { engines }, 'codex').map((m) => m.id)).toEqual(['sonnet'])
     expect(routerReserves([agent('a', { fallbackModelId: 'grok:grok-4.7' })], { engines: { ...engines, grok: out } }, 'claude')).toEqual([])
