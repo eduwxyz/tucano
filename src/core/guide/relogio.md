@@ -25,14 +25,12 @@ Isso só existe no Tucano **em servidor** (veja a página do servidor). No Tucan
 
 ## O que quem cuida do servidor configura
 Tudo isso são variáveis de ambiente do servidor. Nenhuma é obrigatória pra conectar; sem elas, a parte correspondente fica desligada ou usa o plano B.
-- **Avisos no relógio (APNs):** `TUCANO_APNS_KEY_FILE` (o arquivo de chave `.p8` da Apple), `TUCANO_APNS_KEY_ID` e `TUCANO_APNS_TEAM_ID`; `TUCANO_APNS_TOPIC` só se o app tiver outro identificador. Sem isso o relógio funciona, mas não recebe avisos com o app fechado.
-- **Transcrição da fala:** `OPENAI_API_KEY`. Sem ela, o servidor transcreve na própria máquina (whisper local), mais devagar.
+- **Avisos no relógio (APNs):** `TUCANO_APNS_KEY_FILE` (o arquivo de chave `.p8` da Apple), `TUCANO_APNS_KEY_ID`, `TUCANO_APNS_TEAM_ID` e `TUCANO_APNS_TOPIC` (o identificador com que o app do relógio foi compilado). Sem isso o relógio funciona, mas não recebe avisos com o app fechado.
+- **Transcrição da fala:** `OPENAI_API_KEY`. Com ela, o áudio de cada fala vai para a OpenAI. Sem ela, o servidor transcreve na própria máquina (whisper local), mais devagar, e o áudio não sai dali.
 - **Ler em voz alta:** `ELEVENLABS_API_KEY`. Sem ela, o relógio mostra a resposta escrita e não oferece o áudio. `TUCANO_WATCH_VOICE` escolhe a voz (todos os agentes leem com ela).
 
 Depois de mudar uma variável, reinicie o servidor.
 
 ## Se algo não funciona
 - **"Esse código não vale mais":** os números expiraram ou já foram usados. Peça outros no relógio.
-- **Não ouço a resposta:** falta `ELEVENLABS_API_KEY` no servidor.
-- **Sem avisos com o app fechado:** falta configurar o APNs.
 - **Não vejo um agente no relógio:** o relógio mostra só os agentes que a sua conta pode ver.
