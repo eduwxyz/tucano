@@ -2295,7 +2295,7 @@ const api: Handlers = {
     ...db.openingMessages(PAGE), // each conversation's latest: the rest come as the scroll gets there
     connectors: connectors.list(),
     approvals: db.approvals(),
-    memories: db.memories(),
+    memories: db.memories().filter((m) => m.state !== 'candidate'), // only the learner reads candidates
     artifacts: db.artifacts(),
     computers: db.agents().map((a) => computers.info(a)),
     browsers: browser.list(),

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { L } from '../shared/lang'
 import type { CoreEvent } from '../shared/rpc'
-import { ENGINES, personScope, scopePerson, usable, modelInfo, splitForPrompt, SUMMARY_MAX_AFTER, SUMMARY_WINDOW, type Agent, type Conversation, type EngineId, type Memory, type MemoryScope, type Message, type Person, type RunStatus, type Settings } from '../shared/types'
+import { CANDIDATE_DAYS, ENGINES, personScope, scopePerson, strongEnough, usable, modelInfo, splitForPrompt, SUMMARY_MAX_AFTER, SUMMARY_WINDOW, type MemoryStrength, type Agent, type Conversation, type EngineId, type Memory, type MemoryScope, type Message, type Person, type RunStatus, type Settings } from '../shared/types'
 import type { Db } from './db'
 import type { Engine } from './engines/types'
 import type { ToolDef } from './gateway'
@@ -85,8 +85,11 @@ export const memorySystem = (): string =>
       JSON_SHAPE,
       '- "summary": o resumo novo, que junta o anterior e o trecho. Até 500 palavras, em português. Guarde decisões, pendências, números, nomes e o estado do trabalho; corte conversa fiada. Pode usar tópicos.',
       '- "memories": só o que vale fora desta conversa: preferências, jeito de trabalhar, padrões e fatos duráveis sobre a pessoa e os projetos dela. Lista vazia é o normal.',
-      '  - "add" pra algo novo; "update" quando algo já lembrado mudou (use o id); "confirm" quando o trecho reforça uma memória que já existe.',
+      '  - "add" pra algo novo; "update" quando algo já lembrado mudou (use o id); "confirm" quando o trecho reforça uma memória que já existe ou uma observação ainda fraca (use o id e a evidence).',
       '  - "evidence": os números das mensagens que sustentam. Só vale o que a PESSOA disse ou confirmou, nunca o que um agente supôs.',
+      '  - "basis": "stated" quando a pessoa disse como regra ("sempre", "prefiro", "nunca"); "inferred" quando você deduziu de pedidos.',
+      '  - Pedidos de uma tarefa só (um arquivo, um texto, um passo) não são memória: guarde o jeito de trabalhar que valeria em outras conversas.',
+      '  - Descreva comportamento observável, nunca personalidade ou julgamento ("pede testes antes do merge", nunca "é exigente").',
       '  - Nunca recrie nada parecido com uma memória esquecida.',
       '  - Cada "text" é uma frase curta na terceira pessoa, autossuficiente.'
     ].join('\n'),
@@ -97,20 +100,25 @@ export const memorySystem = (): string =>
       JSON_SHAPE,
       '- "summary": the new summary, joining the previous one and the stretch. Up to 500 words, in English. Keep decisions, open items, numbers, names and the state of the work; cut small talk. Bullet points are fine.',
       '- "memories": only what holds outside this conversation: preferences, ways of working, patterns and lasting facts about the person and their projects. An empty list is normal.',
-      '  - "add" for something new; "update" when something already remembered changed (use the id); "confirm" when the stretch reinforces an existing memory.',
+      '  - "add" for something new; "update" when something already remembered changed (use the id); "confirm" when the stretch reinforces an existing memory or a still-weak observation (use the id and the evidence).',
       '  - "evidence": the numbers of the messages that back it. Only what the PERSON said or confirmed counts, never what an agent assumed.',
+      '  - "basis": "stated" when the person said it as a rule ("always", "I prefer", "never"); "inferred" when you deduced it from requests.',
+      '  - One task\'s requests (a file, a text, a step) are not memories: keep the way of working that would hold in other conversations.',
+      '  - Describe observable behavior, never personality or judgment ("asks for tests before merging", never "is demanding").',
       '  - Never recreate anything like a forgotten memory.',
       '  - Each "text" is one short sentence in the third person, self-contained.'
     ].join('\n')
   )
-const JSON_SHAPE = '{"summary": "...", "memories": [{"op": "add", "text": "...", "evidence": [1]}, {"op": "update", "id": "...", "text": "...", "evidence": [2]}, {"op": "confirm", "id": "..."}]}'
+const JSON_SHAPE = '{"summary": "...", "memories": [{"op": "add", "text": "...", "evidence": [1], "basis": "stated"}, {"op": "update", "id": "...", "text": "...", "evidence": [2], "basis": "inferred"}, {"op": "confirm", "id": "...", "evidence": [3]}]}'
 
-type Op = { op: 'add'; text: string; evidence: number[] } | { op: 'update'; id: string; text: string; evidence: number[] } | { op: 'confirm'; id: string }
+type Basis = 'stated' | 'inferred'
+type Op = { op: 'add'; text: string; evidence: number[]; basis: Basis } | { op: 'update'; id: string; text: string; evidence: number[]; basis: Basis } | { op: 'confirm'; id: string; evidence: number[] }
 
 // `thread`: the stretch is a thread's, since its summary (not what leaves a conversation's window).
 // `others`: more people who wrote in the stretch, each with their own memories (`me` is the first).
-export function consolidationPrompt(opts: { summary?: string; messages: Message[]; me: string; agents: Agent[]; memories: Memory[]; forgotten: Memory[]; thread?: boolean; people?: Pick<Person, 'id' | 'name'>[]; others?: { name: string; memories: Memory[]; forgotten: Memory[] }[] }): string {
-  const { summary, messages, me, agents, memories, forgotten, thread, people, others = [] } = opts
+// `candidates`: what was seen about `me` but not enough yet to ask about; a later stretch may back it.
+export function consolidationPrompt(opts: { summary?: string; messages: Message[]; me: string; agents: Agent[]; memories: Memory[]; forgotten: Memory[]; candidates?: Memory[]; thread?: boolean; people?: Pick<Person, 'id' | 'name'>[]; others?: { name: string; memories: Memory[]; forgotten: Memory[] }[] }): string {
+  const { summary, messages, me, agents, memories, forgotten, candidates = [], thread, people, others = [] } = opts
   const author = (m: Message): string =>
     m.author.kind === 'person'
       ? (people?.find((p) => m.author.kind === 'person' && p.id === m.author.id)?.name ?? me)
@@ -132,6 +140,7 @@ export function consolidationPrompt(opts: { summary?: string; messages: Message[
     L(`Esquecidas a pedido de ${me} (não recriar):`, `Forgotten at ${me}'s request (don't recreate):`),
     ...(forgotten.length ? forgotten.map((m) => `- ${m.text}`) : [none]),
     '',
+    ...(candidates.length ? [L(`Observações ainda fracas sobre ${me} (confirme só com evidência nova):`, `Still-weak observations about ${me} (confirm only with new evidence):`), ...candidates.map((m) => `- [${m.id}] ${m.text}`), ''] : []),
     // Each person's memories apart: a memory is about whoever said what backs it.
     ...others.flatMap((o) => [
       L(`Memórias sobre ${o.name}:`, `Memories about ${o.name}:`),
@@ -163,9 +172,10 @@ export function parseConsolidation(text: string): { summary: string; ops: Op[] }
     const text = typeof o['text'] === 'string' ? o['text'].trim().slice(0, MAX_MEMORY_CHARS) : ''
     const id = typeof o['id'] === 'string' ? o['id'] : ''
     const evidence = Array.isArray(o['evidence']) ? o['evidence'].filter((n): n is number => Number.isInteger(n)) : []
-    if (o['op'] === 'add' && text) ops.push({ op: 'add', text, evidence })
-    else if (o['op'] === 'update' && id && text) ops.push({ op: 'update', id, text, evidence })
-    else if (o['op'] === 'confirm' && id) ops.push({ op: 'confirm', id })
+    const basis: Basis = o['basis'] === 'stated' ? 'stated' : 'inferred'
+    if (o['op'] === 'add' && text) ops.push({ op: 'add', text, evidence, basis })
+    else if (o['op'] === 'update' && id && text) ops.push({ op: 'update', id, text, evidence, basis })
+    else if (o['op'] === 'confirm' && id) ops.push({ op: 'confirm', id, evidence })
   }
   return { summary: summary.trim(), ops }
 }
@@ -316,17 +326,19 @@ export class Memories {
 
   // What the extraction prompt gets: the first person's memories as `me`'s, the rest apart.
   // Only what may be read where the stretch is: what someone said in their DM never goes into a channel's summary.
-  private aboutPeople(learners: string[], settings: Settings, conv?: Pick<Conversation, 'kind' | 'owner'>): Pick<Parameters<typeof consolidationPrompt>[0], 'me' | 'memories' | 'forgotten' | 'others'> {
+  private aboutPeople(learners: string[], settings: Settings, conv?: Pick<Conversation, 'kind' | 'owner'>): Pick<Parameters<typeof consolidationPrompt>[0], 'me' | 'memories' | 'forgotten' | 'candidates' | 'others'> {
     const { db } = this.deps
     const names = this.names(settings)
     const here = this.readableIn(conv)
     const each = learners.map((id) => ({
       name: names.find((p) => p.id === id)?.name ?? settings.workspaceName,
       memories: db.memories({ scope: personScope(id), state: 'active' }).filter(here),
-      forgotten: db.memories({ scope: personScope(id), state: 'forgotten' }).filter(here).slice(-50)
+      forgotten: db.memories({ scope: personScope(id), state: 'forgotten' }).filter(here).slice(-50),
+      candidates: db.memories({ scope: personScope(id), state: 'candidate' }).filter(here).slice(-50)
     }))
     const [first, ...others] = each
-    return { me: first?.name ?? settings.workspaceName, memories: first?.memories ?? [], forgotten: first?.forgotten ?? [], ...(others.length ? { others } : {}) }
+    const rest = others.map(({ candidates: _, ...o }) => o)
+    return { me: first?.name ?? settings.workspaceName, memories: first?.memories ?? [], forgotten: first?.forgotten ?? [], candidates: first?.candidates ?? [], ...(rest.length ? { others: rest } : {}) }
   }
 
   // What goes in an agent's prompt: each scope up to the budget, newest first. `people`: whose
@@ -604,11 +616,18 @@ export class Memories {
   private applyExtraction(ops: Op[], chunk: Message[], conversationId: string, learners: string[], learning: 'approve' | 'auto', counts: (m: Message) => boolean = () => true): void {
     const conv = this.deps.db.conversationOwner(conversationId) ?? { kind: 'channel' as const }
     const known = new Map(this.about(learners, conv).map((m) => [m.id, m]))
+    const candidates = new Map(this.candidates(learners, conv).map((m) => [m.id, m]))
     // Learned in a DM: that person's, for their DMs alone. In a closed channel, whoever it is about (below).
     const inDm = this.privateIn(conv)
     const backing = (nums: number[]): Message[] => nums.map((n) => chunk[n - 1]).filter((m): m is Message => m?.author.kind === 'person' && learners.includes(m.author.id) && counts(m))
     const by = (msgs: Message[], person: string): string[] => msgs.filter((m) => m.author.kind === 'person' && m.author.id === person).map((m) => m.id)
     for (const op of ops) {
+      const candidate = op.op !== 'add' ? candidates.get(op.id) : undefined
+      if (candidate) {
+        const ids = by(backing(op.evidence), scopePerson(candidate.scope)!)
+        if (ids.length) this.reinforce(candidate, ids, op.op === 'update' ? { text: op.text, stated: op.basis === 'stated' } : {}, learning)
+        continue
+      }
       if (op.op === 'confirm') {
         const m = known.get(op.id)
         if (m) this.save({ ...m, confirmedAt: Date.now() })
@@ -624,14 +643,43 @@ export class Memories {
       // What one person says about another isn't a fact about either: it would reach prompts as one.
       if (op.op === 'add' && this.namesSomeoneElse(op.text, about)) continue
       const privateTo = inDm ?? this.privateIn(conv, about)
-      this.propose({ scope: personScope(about), text: op.text, origin: 'extraction', conversationId, messageIds: ids, replaces: replaces?.id, active: learning === 'auto', ...(privateTo ? { privateTo } : {}) })
+      const strength = this.strengthOf(ids, op.basis === 'stated')
+      this.propose({ scope: personScope(about), text: op.text, origin: 'extraction', conversationId, messageIds: ids, replaces: replaces?.id, active: learning === 'auto', strength, ...(privateTo ? { privateTo } : {}) })
     }
+  }
+
+  // These people's candidates a stretch in `conv` may back. Those nothing backed again for CANDIDATE_DAYS go first.
+  private candidates(people: string[], conv: Pick<Conversation, 'kind' | 'owner'>): Memory[] {
+    const all = people.flatMap((p) => this.deps.db.memories({ scope: personScope(p), state: 'candidate' }))
+    const old = Date.now() - CANDIDATE_DAYS * 86_400_000
+    for (const m of all) if (m.confirmedAt < old) this.deps.db.deleteMemory(m.id)
+    return all.filter((m) => m.confirmedAt >= old).filter(this.readableIn(conv))
+  }
+
+  // What backs these messages of a person: counted from the messages themselves, so a deleted one stops counting.
+  private strengthOf(messageIds: string[], stated: boolean): MemoryStrength {
+    const msgs = [...new Set(messageIds)].flatMap((id) => this.deps.db.message(id) ?? [])
+    return {
+      messages: msgs.length,
+      conversations: new Set(msgs.map((m) => m.conversationId)).size,
+      days: new Set(msgs.map((m) => new Date(m.at).toDateString())).size,
+      stated
+    }
+  }
+
+  // A candidate backed by more messages: once strong enough, it is suggested (or kept, learning alone).
+  private reinforce(m: Memory, messageIds: string[], change: { text?: string; stated?: boolean }, learning: 'approve' | 'auto'): void {
+    const ids = [...new Set([...m.messageIds, ...messageIds])]
+    const strength = this.strengthOf(ids, !!m.strength?.stated || !!change.stated)
+    const state = !strongEnough(strength) ? 'candidate' : learning === 'auto' ? 'active' : 'pending'
+    this.save({ ...m, text: change.text ?? m.text, messageIds: ids, strength, state, confirmedAt: Date.now() })
   }
 
   // ---------- long term ----------
 
   // The one way memories come in, so every path gets the same checks.
-  private propose(p: { scope: MemoryScope; text: string; origin: Memory['origin']; agentId?: string; conversationId?: string; messageIds: string[]; replaces?: string; active: boolean; privateTo?: string }):
+  // `strength`: a learned memory's evidence; a weak one waits as a candidate, and the same one learned again backs it.
+  private propose(p: { scope: MemoryScope; text: string; origin: Memory['origin']; agentId?: string; conversationId?: string; messageIds: string[]; replaces?: string; active: boolean; privateTo?: string; strength?: MemoryStrength }):
     | { kind: 'forgotten' }
     | { kind: 'duplicate'; memory: Memory }
     | { kind: 'saved'; memory: Memory } {
@@ -648,23 +696,29 @@ export class Memories {
       if (same.state === 'active' || 'privateTo' in opened) this.save({ ...same, ...opened, ...(same.state === 'active' ? { confirmedAt: Date.now() } : {}) })
       return { kind: 'duplicate', memory: same }
     }
+    const seen = p.strength ? db.memories({ scope: p.scope, state: 'candidate' }).find(alike) : undefined
+    if (seen) {
+      this.reinforce(seen, p.messageIds, { stated: p.strength?.stated }, p.active ? 'auto' : 'approve')
+      return { kind: 'duplicate', memory: seen }
+    }
     const now = Date.now()
     const memory: Memory = {
       id: this.newId(),
       scope: p.scope,
       text: p.text,
-      state: p.active ? 'active' : 'pending',
+      state: p.strength && !strongEnough(p.strength) ? 'candidate' : p.active ? 'active' : 'pending',
       origin: p.origin,
       agentId: p.agentId,
       conversationId: p.conversationId,
       messageIds: p.messageIds,
       replaces: p.replaces,
       ...(p.privateTo ? { privateTo: p.privateTo } : {}),
+      ...(p.strength ? { strength: p.strength } : {}),
       createdAt: now,
       confirmedAt: now
     }
     this.save(memory)
-    if (p.active) this.archiveReplaced(memory)
+    if (memory.state === 'active') this.archiveReplaced(memory)
     return { kind: 'saved', memory }
   }
 
@@ -725,7 +779,8 @@ export class Memories {
   decide(id: string, accept: boolean): void {
     const m = this.deps.db.memory(id)
     if (m?.state !== 'pending') return
-    if (!accept) return this.remove(id) // a discarded suggestion was never a memory
+    // Turned down, it stays as forgotten, so the same suggestion doesn't come back.
+    if (!accept) return this.save({ ...m, state: 'forgotten', reason: 'discarded' })
     const memory: Memory = { ...m, state: 'active', confirmedAt: Date.now() }
     this.save(memory)
     this.archiveReplaced(memory)
@@ -754,7 +809,7 @@ export class Memories {
 
   private save(m: Memory): void {
     this.deps.db.saveMemory(m)
-    this.deps.emit({ type: 'memory', memory: m })
+    if (m.state !== 'candidate') this.deps.emit({ type: 'memory', memory: m }) // only the learner reads candidates
   }
 
   // Gone for good. Someone's own memory (about them, or private to them) is no one else's news.

@@ -38,6 +38,7 @@ import {
   type Memory,
   type MemoryMode,
   type MemoryState,
+  type MemoryStrength,
   type Message,
   type Person,
   type PersonAccess,
@@ -716,6 +717,31 @@ export const MIGRATIONS = [
     used INTEGER NOT NULL,
     PRIMARY KEY (agent_id, person_id, site)
   );
+  `,
+  // Learned memories judge their evidence: a weak one waits as a 'candidate' (SQLite can't change a CHECK in
+  // place, so the table is copied), and `strength` records what backs each one.
+  `
+  CREATE TABLE memories_next (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('active', 'pending', 'archived', 'forgotten', 'candidate')),
+    origin TEXT NOT NULL,
+    agent_id TEXT,
+    conversation_id TEXT,
+    message_ids TEXT NOT NULL DEFAULT '[]',
+    replaces TEXT,
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    confirmed_at INTEGER NOT NULL,
+    private_to TEXT,
+    strength TEXT
+  );
+  INSERT INTO memories_next (id, scope, text, state, origin, agent_id, conversation_id, message_ids, replaces, reason, created_at, confirmed_at, private_to)
+    SELECT id, scope, text, state, origin, agent_id, conversation_id, message_ids, replaces, reason, created_at, confirmed_at, private_to FROM memories;
+  DROP TABLE memories;
+  ALTER TABLE memories_next RENAME TO memories;
+  CREATE INDEX memories_by_scope ON memories (scope, state);
   `
 ]
 
@@ -2165,6 +2191,7 @@ export class Db {
       replaces: r['replaces'] ? str(r['replaces']) : undefined,
       reason: r['reason'] ? str(r['reason']) : undefined,
       ...(r['private_to'] ? { privateTo: str(r['private_to']) } : {}),
+      ...(r['strength'] ? { strength: JSON.parse(str(r['strength'])) as MemoryStrength } : {}),
       createdAt: Number(r['created_at']),
       confirmedAt: Number(r['confirmed_at'])
     }
@@ -2192,11 +2219,12 @@ export class Db {
   saveMemory(m: Memory): void {
     this.db
       .prepare(
-        `INSERT INTO memories (id, scope, text, state, origin, agent_id, conversation_id, message_ids, replaces, reason, private_to, created_at, confirmed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET text = excluded.text, state = excluded.state, reason = excluded.reason, private_to = excluded.private_to, confirmed_at = excluded.confirmed_at`
+        `INSERT INTO memories (id, scope, text, state, origin, agent_id, conversation_id, message_ids, replaces, reason, private_to, strength, created_at, confirmed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET text = excluded.text, state = excluded.state, reason = excluded.reason, private_to = excluded.private_to,
+           message_ids = excluded.message_ids, strength = excluded.strength, confirmed_at = excluded.confirmed_at`
       )
-      .run(m.id, this.scopeOf(m.scope), m.text, m.state, m.origin, m.agentId ?? null, m.conversationId ?? null, JSON.stringify(m.messageIds), m.replaces ?? null, m.reason ?? null, m.privateTo ?? null, m.createdAt, m.confirmedAt)
+      .run(m.id, this.scopeOf(m.scope), m.text, m.state, m.origin, m.agentId ?? null, m.conversationId ?? null, JSON.stringify(m.messageIds), m.replaces ?? null, m.reason ?? null, m.privateTo ?? null, m.strength ? JSON.stringify(m.strength) : null, m.createdAt, m.confirmedAt)
   }
 
   deleteMemory(id: string): void {

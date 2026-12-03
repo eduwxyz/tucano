@@ -1538,7 +1538,7 @@ function SummaryBox(p: {
 // A memory saved or proposed in this reply, with what I can do about it.
 function MemoryChip({ id }: { id: string }): ReactNode {
   const memory = useStore((s) => s.memories.find((m) => m.id === id))
-  if (!memory) return null // discarded or deleted
+  if (!memory || memory.state === 'candidate') return null // deleted, or not shown yet
   const label = { active: L('Guardou', 'Kept'), pending: L('Quer guardar', 'Wants to keep'), archived: L('Guardou (depois atualizada)', 'Kept (later updated)'), forgotten: L('Esquecida', 'Forgotten') }[memory.state]
   return (
     <div className={`memory-chip memory-chip--${memory.state}`}>

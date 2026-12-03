@@ -101,8 +101,8 @@ it('migrates every opened workspace and backs up older schemas before changing t
   const dir = mkdtempSync(join(tmpdir(), 'tucano-migrations-'))
   dirs.push(dir)
   const file = join(dir, 'tucano.db')
-  // A database from before the unread table (two migrations back: people came after it).
-  const version = MIGRATIONS.length - 1
+  // A database from before the unread table (three migrations back: people and the memory evidence came after it).
+  const version = MIGRATIONS.length - 2
   const raw = new DatabaseSync(file)
   for (const m of MIGRATIONS.slice(0, version - 1)) raw.exec(m)
   raw.exec(`INSERT INTO conversations (id, kind, name, created_at) VALUES ('kept', 'channel', 'kept', 1); PRAGMA user_version = ${version - 1}`)
