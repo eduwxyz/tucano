@@ -356,6 +356,10 @@ export const NEEDS: Record<Method, Need> = {
   watchSkillUndo: 'anyone', // admins only, as restoreSkill
   watchSpeech: 'anyone',
   watchSpeechSample: 'anyone',
+  watchReplies: 'anyone', // their own inbox, each row checked again for who may read it
+  watchReplyRead: 'anyone', // their own row
+  watchRepliesReadAll: 'anyone', // their own rows
+  watchSpeechBrief: 'anyone', // a message they can read, checked in the handler
   watchPush: 'anyone', // one's own device's (ctx.device)
   harnessKeys: 'anyone', // one's own harness keys (src/core/mcp.ts): each acts as its person
   createHarnessKey: 'anyone',

@@ -14,11 +14,12 @@ const safeVoice = (v: string | undefined): string | undefined => (v && /^[A-Za-z
 export const defaultVoice = (): string => safeVoice(process.env['TUCANO_WATCH_VOICE']?.trim()) ?? FALLBACK_VOICE
 
 const voiceOf = (voiceId?: string): string => safeVoice(voiceId) ?? defaultVoice()
-const cacheKey = (text: string, voiceId?: string): string => `${voiceOf(voiceId)}:${text}`
+// `tag`: a different kind of audio of the same text (a reply's brief), so the two never share an entry.
+const cacheKey = (text: string, voiceId?: string, tag?: string): string => `${tag ? `${tag}:` : ''}${voiceOf(voiceId)}:${text}`
 const cache = new Map<string, Buffer>() // insertion order: the first key is the oldest
 
 // The mp3 already made for this text and voice, if any. Callers check it after the core has said who may hear the text.
-export const cachedSpeech = (text: string, voiceId?: string): Buffer | undefined => cache.get(cacheKey(text, voiceId))
+export const cachedSpeech = (text: string, voiceId?: string, tag?: string): Buffer | undefined => cache.get(cacheKey(text, voiceId, tag))
 
 function remember(key: string, mp3: Buffer): void {
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!)
@@ -26,8 +27,8 @@ function remember(key: string, mp3: Buffer): void {
 }
 
 // The mp3 of `text`, or undefined (refused, slow, unreachable): the caller answers 502.
-export async function speak(key: string, text: string, voiceId?: string): Promise<Buffer | undefined> {
-  const hit = cachedSpeech(text, voiceId)
+export async function speak(key: string, text: string, voiceId?: string, tag?: string): Promise<Buffer | undefined> {
+  const hit = cachedSpeech(text, voiceId, tag)
   if (hit) return hit
   try {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceOf(voiceId)}?output_format=${FORMAT}`, {
@@ -38,7 +39,7 @@ export async function speak(key: string, text: string, voiceId?: string): Promis
     })
     if (!r.ok) return void console.error('[watch] speech', r.status)
     const mp3 = Buffer.from(await r.arrayBuffer())
-    remember(cacheKey(text, voiceId), mp3)
+    remember(cacheKey(text, voiceId, tag), mp3)
     return mp3
   } catch (e) {
     console.error('[watch] speech', e instanceof Error ? e.name : 'failed') // never the key, never the text

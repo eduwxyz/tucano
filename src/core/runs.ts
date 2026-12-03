@@ -334,6 +334,7 @@ export interface RunnerDeps {
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
+  keepReply?: (messageId: string, conversationId: string, personId: string) => void // a routine's finished reply, kept for the person who asked (no push)
   notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], meta?: NotifyMeta) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); meta: what the Apple Watch app reads (src/core/apns.ts)
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
   // `target` are asked per job: a job with no classifier is off.
@@ -3992,6 +3993,7 @@ ${note}`,
           // The job's last reply: the answer. The person hears it once, here.
           this.endJob(job)
           if (!opts.routine) this.deps.notify?.(L(`${agent.name} terminou`, `${agent.name} is done`), outcome(msg) || L('Respondeu na conversa.', 'Replied in the conversation.'), conv.id, 'done', msg.threadId, [requester.id], { agentId: agent.id, replyId: msg.id })
+          else if (msg.text.trim()) this.deps.keepReply?.(msg.id, conv.id, requester.id)
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.

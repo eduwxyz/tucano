@@ -11,6 +11,7 @@ import { agentsFor } from './access-policy'
 import type { Db } from './db'
 import { NODE_BASH } from './node-server'
 import type { People } from './people'
+import { repliesSummary } from './watch-inbox'
 import { pendingSkills } from './watch-skill'
 
 const COMMAND_MAX = 200
@@ -80,7 +81,7 @@ export function watchState(db: Db, people: People, person: Person, hasVoice: (ag
   pending.push(...pendingSkills(db, person))
   const rank = (p: WatchPending): number => (p.type === 'approval' && p.kind === 'risk' ? 0 : 1)
   pending.sort((x, y) => rank(x) - rank(y) || y.at - x.at)
-  return { me: { name: person.name, voice }, agents, pending }
+  return { me: { name: person.name, voice }, agents, pending, replies: repliesSummary(db, people, person) }
 }
 
 // Whether this decision may go through now, and why not: the same rules the card and Telegram keep.

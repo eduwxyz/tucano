@@ -3,7 +3,7 @@
 // person (the same port a browser tab opens): the core answers with the same permissions the
 // person has in the app (canDecide, access policy). Wire shapes: src/shared/watch.ts.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { WatchAnswerResult, WatchDecideResult, WatchReply, WatchSkillBody, WatchSkillDecideResult, WatchSkillUndoResult, WatchSpeech, WatchState, WatchUsage } from '../shared/watch'
+import type { WatchAnswerResult, WatchDecideResult, WatchReply, WatchReplyPage, WatchSkillBody, WatchSkillDecideResult, WatchSkillUndoResult, WatchSpeech, WatchState, WatchUsage } from '../shared/watch'
 import { BASE_HEADERS, body, sameOrigin } from './guard'
 import type { Who } from './people'
 import { addressee } from './watch-route'
@@ -136,18 +136,18 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
   }
 
   // The speech of a part of a reply (or of a sample line): what to say comes from the core, which checks who may hear it.
-  async function speech(res: ServerResponse, who: Who, device: string | undefined, method: 'watchSpeech' | 'watchSpeechSample', params: unknown): Promise<void> {
+  async function speech(res: ServerResponse, who: Who, device: string | undefined, method: 'watchSpeech' | 'watchSpeechSample' | 'watchSpeechBrief', params: unknown, tag?: string): Promise<void> {
     const key = deps.elevenLabsKey()
     if (!key) return void json(res, 503, { error: 'voice' })
     const a = await call<WatchSpeech | null>(who, device, method, params)
     if (!a.ok) return failed(res, a)
     if (!a.result) return void json(res, 404, { error: 'gone' })
     const sendMp3 = (mp3: Buffer): void => void res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'audio/mpeg', 'content-length': mp3.length, 'cache-control': 'private, max-age=600' }).end(mp3)
-    const cached = cachedSpeech(a.result.text, a.result.voiceId) // a repeat is free: no voice bill, no rate limit
+    const cached = cachedSpeech(a.result.text, a.result.voiceId, tag) // a repeat is free: no voice bill, no rate limit
     if (cached) return sendMp3(cached)
     const k = device ?? who.person ?? 'owner'
     if (limited(spokenMinute, k, SPEECH_PARTS_PER_MINUTE) || limited(spokenHour, k, SPEECH_PARTS_PER_HOUR, 3_600_000)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '20' }).end()
-    const mp3 = await speak(key, a.result.text, a.result.voiceId)
+    const mp3 = await speak(key, a.result.text, a.result.voiceId, tag)
     if (!mp3) return void json(res, 502, { error: 'voice' })
     sendMp3(mp3)
   }
@@ -224,12 +224,38 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
       if (!post) return void res.writeHead(405, BASE_HEADERS).end()
       return run(hear(req, res, who, device))
     }
+    if (path === 'replies') {
+      if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
+      const before = url.searchParams.get('before')
+      const agent = url.searchParams.get('agent')
+      if ((before !== null && !/^\d{1,15}$/.test(before)) || (agent !== null && !/^[\w-]{1,100}$/.test(agent))) return void json(res, 400, { error: 'bad request' })
+      return run(call<WatchReplyPage>(who, device, 'watchReplies', { ...(before !== null ? { before: Number(before) } : {}), ...(agent !== null ? { agentId: agent } : {}) }).then((a) => (a.ok ? json(res, 200, a.result) : failed(res, a))))
+    }
+    if (path === 'replies/read') {
+      if (!post) return void res.writeHead(405, BASE_HEADERS).end()
+      return run(
+        (async () => {
+          // An empty body means all of them; { upTo } only the ones up to that time.
+          const b = (await readJson(req)) ?? {}
+          const upTo = b['upTo']
+          if (upTo !== undefined && (typeof upTo !== 'number' || !Number.isFinite(upTo))) return void json(res, 400, { error: 'bad request' })
+          const a = await call<{ ok: true; count: number }>(who, device, 'watchRepliesReadAll', { ...(typeof upTo === 'number' ? { upTo } : {}) })
+          if (!a.ok) return failed(res, a)
+          json(res, 200, a.result)
+        })()
+      )
+    }
+    const readOne = /^replies\/([\w-]{1,100})\/read$/.exec(path)
+    if (readOne) {
+      if (!post) return void res.writeHead(405, BASE_HEADERS).end()
+      return run(call<{ ok: true } | { error: 'gone' }>(who, device, 'watchReplyRead', { id: readOne[1] }).then((a) => answer(res, a, () => ({ ok: true }))))
+    }
     const reply = /^replies\/([\w-]{1,100})$/.exec(path)
     if (reply) {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
       return run(call<WatchReply | null>(who, device, 'watchReply', { id: reply[1] }).then((a) => answer(res, a, (r: WatchReply) => r)))
     }
-    if (path === 'speech' || path === 'speech/sample') {
+    if (path === 'speech' || path === 'speech/sample' || path === 'speech/brief') {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
       const q = url.searchParams
       if (path === 'speech') {
@@ -238,6 +264,12 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
         const own = q.get('own')
         if (!/^[\w-]{1,100}$/.test(id) || !/^\d{1,4}$/.test(part) || (own !== '1' && own !== '0')) return void json(res, 400, { error: 'bad request' })
         return run(speech(res, who, device, 'watchSpeech', { replyId: id, part: Number(part), own: own === '1' }))
+      }
+      if (path === 'speech/brief') {
+        const id = q.get('reply') ?? ''
+        const own = q.get('own')
+        if (!/^[\w-]{1,100}$/.test(id) || (own !== '1' && own !== '0')) return void json(res, 400, { error: 'bad request' })
+        return run(speech(res, who, device, 'watchSpeechBrief', { replyId: id, own: own === '1' }, `brief:${id}`))
       }
       const agentId = q.get('agentId') ?? ''
       if (!/^[\w-]{1,100}$/.test(agentId)) return void json(res, 400, { error: 'bad request' })

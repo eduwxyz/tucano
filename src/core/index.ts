@@ -48,6 +48,7 @@ import { Push, pushUrl } from './push'
 import { Apns, type NotifyMeta } from './apns'
 import { watchGate, watchQuestionGate, watchState } from './watch'
 import { readableMessage, spokenParts, replyBlocks, watchPreview, watchReply } from './watch-reply'
+import { briefText, inboxPage } from './watch-inbox'
 import { watchSkillBody, watchSkillDecide, watchSkillUndo } from './watch-skill'
 import { watchUsage } from './watch-usage'
 import { Feedback, feedbackUrl } from './feedback'
@@ -1367,10 +1368,22 @@ const runner = new Runner({
   wikiCurator: curator,
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
+  // A routine's reply is kept in its requester's watch inbox without a push.
+  keepReply: (messageId, conversationId, personId) => {
+    try {
+      const who = notifyTo(conversationId, [personId])
+      if (who?.length) db.keepReply(messageId, who, true, who.filter((p) => viewing.get(p) === conversationId))
+    } catch (e) { console.error('[inbox]', e instanceof Error ? e.message : 'failed') }
+  },
   // Approvals and questions reach the phone with their buttons, through toPhone; a finished reply stays on the Mac.
   notify: (title, body, conversationId, kind, threadId, to, meta) => {
     if (!kind) return notifyAll(title, body, conversationId, undefined, { threadId, ...(to ? { to } : {}) })
     const who = notifyTo(conversationId, to)
+    // The reply is kept in each person's watch inbox (never for everyone when it wasn't meant for anyone in particular).
+    if (kind === 'done' && meta?.replyId) {
+      const targets = who ?? to ?? []
+      try { db.keepReply(meta.replyId, targets, false, conversationId ? targets.filter((p) => viewing.get(p) === conversationId) : []) } catch (e) { console.error('[inbox]', e instanceof Error ? e.message : 'failed') }
+    }
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
     // The watch gets the reply itself (up to 500 chars), not the phone's short line.
@@ -3816,6 +3829,35 @@ const api: Handlers = {
     const m = readableMessage(db, people, ctx.person, replyId)
     const text = m ? spokenParts(replyBlocks(m.text))[part] : undefined
     if (!m || text === undefined) return null
+    return { text }
+  },
+  // The watch's reply inbox: unread first, then the last week's read ones (each row checked again for who may read it).
+  watchReplies: ({ before, agentId }, ctx) => inboxPage(db, people, ctx.person, { ...(before !== undefined ? { before } : {}), ...(agentId ? { agentId } : {}) }),
+  // One reply read on the watch; when it was the last unread of its conversation, the app's unread clears too.
+  watchReplyRead: ({ id }, ctx) => {
+    const conversationId = db.markReplyRead(ctx.person.id, id)
+    if (!conversationId) return { error: 'gone' as const }
+    // Not readable any more: it is marked read above, but its conversation is left alone.
+    if (!readableMessage(db, people, ctx.person, id)) return { error: 'gone' as const }
+    if (db.unreadRepliesIn(ctx.person.id, conversationId) === 0) {
+      db.markRead(conversationId, ctx.person.id)
+      emitConversations([conversationId])
+    }
+    return { ok: true as const }
+  },
+  watchRepliesReadAll: ({ upTo }, ctx) => {
+    const { conversations, count } = db.markAllRepliesRead(ctx.person.id, upTo)
+    // Same rule as one reply: a conversation clears in the app only when nothing newer is left unread in it.
+    const cleared = conversations.filter((c) => db.unreadRepliesIn(ctx.person.id, c) === 0)
+    for (const c of cleared) db.markRead(c, ctx.person.id)
+    if (cleared.length) emitConversations(cleared)
+    return { ok: true as const, count }
+  },
+  // The agent's name and the opening of a reply, to speak (the brief).
+  watchSpeechBrief: ({ replyId }, ctx) => {
+    const m = readableMessage(db, people, ctx.person, replyId)
+    if (!m || m.author.kind !== 'agent' || !m.text.trim()) return null
+    const text = briefText(db.agent(m.author.id)?.name ?? '', m.text)
     return { text }
   },
   // A line in an agent's voice, to try it in Settings: only an agent this person sees.

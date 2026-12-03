@@ -88,7 +88,7 @@ export function replyBlocks(md: string): WatchBlock[] {
 }
 
 // Sentences, cut after . ! ? or … that is followed by a space.
-const sentences = (s: string): string[] => s.split(/(?<=[.!?…])\s+/).filter(Boolean)
+export const sentences = (s: string): string[] => s.split(/(?<=[.!?…])\s+/).filter(Boolean)
 
 // The first sentence of the first paragraph, plain and short.
 export function leadOf(blocks: WatchBlock[]): string {

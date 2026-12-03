@@ -19,10 +19,16 @@ export type WatchPending =
   | { type: 'question'; id: string; agentId: string; question: string; multiple: boolean; options: { label: string; recommended?: boolean }[]; conversation: string; at: number }
   | { type: 'skill'; id: string; agentId: string | null; name: string; title: string; reason: string | null; change: 'new' | 'change'; steps: { added: string[]; removed: string[]; same: string[] }; at: number } // admins only
 
+// One finished reply kept for the person (the watch's "Respostas"), as listed.
+export interface WatchReplyItem { id: string; agentId: string | null; at: number; lead: string; minutes: number; routine: boolean; unread: boolean }
+export interface WatchReplyPage { items: WatchReplyItem[]; more: boolean } // more: older read ones remain
+export interface WatchRepliesSummary { unread: number; latest: WatchReplyItem | null } // latest = the newest unread
+
 export interface WatchState {
   me: { name: string; voice: boolean } // voice: the server can read aloud (it has an ElevenLabs key)
   agents: WatchAgent[]
   pending: WatchPending[] // newest first, risk on top
+  replies: WatchRepliesSummary
 }
 
 // What the core says to a decision or an answer: the server maps it to a status.

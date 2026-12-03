@@ -58,6 +58,7 @@ import {
 } from '../shared/types'
 import { stricter } from '../shared/classify'
 import type { Job } from './jobs'
+import { inboxRows, inboxSummary, keepReply, markAllRepliesRead, markReplyRead, readConversationReplies, unreadRepliesIn, type InboxRow } from './db-inbox'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
 const JEV_KEY = 'typesafe:key' // jev.ts's JEV_SECRET: the router's key goes with the general settings
@@ -716,6 +717,25 @@ export const MIGRATIONS = [
     used INTEGER NOT NULL,
     PRIMARY KEY (agent_id, person_id, site)
   );
+  `,
+  // The watch's reply inbox (db-inbox.ts): every finished agent reply meant for a person, read or not, kept a week
+  // once read. What is unread for them today is in from day one.
+  `
+  CREATE TABLE IF NOT EXISTS reply_inbox (
+    person_id TEXT NOT NULL,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL,
+    agent_id TEXT,
+    at INTEGER NOT NULL,
+    routine INTEGER NOT NULL DEFAULT 0,
+    read_at INTEGER,
+    PRIMARY KEY (person_id, message_id)
+  );
+  CREATE INDEX IF NOT EXISTS reply_inbox_by_person ON reply_inbox (person_id, read_at, at);
+  INSERT OR IGNORE INTO reply_inbox (person_id, message_id, conversation_id, agent_id, at, routine, read_at)
+    SELECT u.person_id, m.id, m.conversation_id, m.author_id, m.at, CASE WHEN json_valid(m.run) AND json_extract(m.run, '$.routineAsk') IS NOT NULL THEN 1 ELSE 0 END, NULL
+    FROM unread u JOIN messages m ON m.id = u.message_id
+    WHERE m.author_kind = 'agent' AND json_valid(m.run) AND json_extract(m.run, '$.status') = 'done';
   `
 ]
 
@@ -1497,7 +1517,28 @@ export class Db {
       this.db
         .prepare('INSERT INTO read_state (person_id, conversation_id, read_at, seen) VALUES (?, ?, ?, 0) ON CONFLICT (person_id, conversation_id) DO UPDATE SET read_at = excluded.read_at')
         .run(personId, conversationId, Date.now())
+      readConversationReplies(this.db, personId, conversationId, Date.now())
     })
+  }
+
+  // ---------- the watch's reply inbox (db-inbox.ts) ----------
+  keepReply(messageId: string, personIds: string[], routine: boolean, seen: string[] = []): void {
+    keepReply(this.db, messageId, personIds, routine, Date.now(), seen)
+  }
+  inboxRows(personId: string, o: { before?: number; agentId?: string; unread: boolean; limit: number }): InboxRow[] {
+    return inboxRows(this.db, personId, { ...o, now: Date.now() })
+  }
+  inboxSummary(personId: string): { unread: number; latestId: string | null } {
+    return inboxSummary(this.db, personId)
+  }
+  markReplyRead(personId: string, messageId: string): string | undefined {
+    return markReplyRead(this.db, personId, messageId, Date.now())
+  }
+  markAllRepliesRead(personId: string, upTo?: number): { conversations: string[]; count: number } {
+    return markAllRepliesRead(this.db, personId, Date.now(), upTo)
+  }
+  unreadRepliesIn(personId: string, conversationId: string): number {
+    return unreadRepliesIn(this.db, personId, conversationId)
   }
 
   // This person's unread notifications, in one conversation or in all of them (the owner's when left out).
@@ -2905,6 +2946,7 @@ export class Db {
       for (const id of dms) this.deleteConversation(id) // messages, members, questions, read state go with it
       this.db.prepare('DELETE FROM read_state WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM unread WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM reply_inbox WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
       this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
