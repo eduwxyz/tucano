@@ -989,6 +989,10 @@ export interface ConnectorTool {
 
 export type ConnectorAuth = 'none' | 'token' | 'oauth'
 export type ConnectorStatus = 'connected' | 'connecting' | 'needs_auth' | 'error' | 'disconnected'
+// Bounds for a custom connector's per-call timeout (seconds). 900 s matches the Claude/Codex gateway timeout.
+export const CONNECTOR_TIMEOUT_DEFAULT_S = 120
+export const CONNECTOR_TIMEOUT_MIN_S = 1
+export const CONNECTOR_TIMEOUT_MAX_S = 900
 // Whose a connector's account is: the team's (one account, connected by an admin) or each person's (everyone
 // connects their own, used only in their own DM; there is no team account on it).
 export type ConnectorScope = 'team' | 'person'
@@ -1006,6 +1010,8 @@ export interface Connector {
   // server added by hand is otherwise a terminal or a globe. Empty: the store's mark, or its kind's icon.
   icon?: string
   scope?: ConnectorScope // unset: the team's
+  // Custom per-call timeout in seconds (custom connectors only); unset uses CONNECTOR_TIMEOUT_DEFAULT_S (120 s).
+  timeoutSeconds?: number
   // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
   // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).
   mine?: { status: ConnectorStatus; error?: string }
@@ -1025,6 +1031,7 @@ export interface ConnectorInput {
   command?: string
   args?: string[]
   env?: Record<string, string>
+  timeoutSeconds?: number
 }
 
 // An MCP server found in a harness's own setup (Claude Code, Codex,

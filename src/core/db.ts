@@ -799,7 +799,9 @@ const COLUMNS: [string, string, string][] = [
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
-  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0']
+  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
+  ['connectors', 'timeout_seconds', 'INTEGER']
 ]
 
 
@@ -1881,6 +1883,7 @@ export class Db {
       auth: str(r['auth']) as ConnectorAuth,
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
+      timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
       tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
     }
   }
@@ -1890,15 +1893,20 @@ export class Db {
     this.db.prepare('UPDATE connectors SET icon = ? WHERE id = ?').run(icon, id)
   }
 
+  // Custom per-call timeout in seconds; null goes back to the 120 s default.
+  setConnectorTimeout(id: string, timeoutSeconds: number | null): void {
+    this.db.prepare('UPDATE connectors SET timeout_seconds = ? WHERE id = ?').run(timeoutSeconds, id)
+  }
+
   // `scope`: whose its account is, when it is made (unset: the team's); saving one again never changes it.
-  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth; scope?: ConnectorScope }): void {
+  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth; scope?: ConnectorScope; timeoutSeconds?: number }): void {
     this.db
       .prepare(
-        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at, scope, timeout_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, command = excluded.command,
-           args = excluded.args, env_keys = excluded.env_keys, auth = excluded.auth`
+           args = excluded.args, env_keys = excluded.env_keys, auth = excluded.auth, timeout_seconds = excluded.timeout_seconds`
       )
-      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now(), c.scope ?? 'team')
+      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now(), c.scope ?? 'team', c.timeoutSeconds ?? null)
   }
 
   // The accounts people connected are kept either way (their rows and credentials): only which ones are used changes.

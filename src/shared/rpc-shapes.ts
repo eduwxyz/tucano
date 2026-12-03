@@ -81,6 +81,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setConnectorToken: { id: 's', token: 's' },
   setConnectorIcon: { id: 's', icon: 's' },
   setConnectorScope: { id: 's', scope: '[team,person]' },
+  setConnectorTimeout: { id: 's', timeoutSeconds: 'n|null' },
   connectMyAccount: { id: 's', approval: 's?' },
   setMyConnectorToken: { id: 's', token: 's', approval: 's?' },
   disconnectMyAccount: { id: 's' },

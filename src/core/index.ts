@@ -3160,6 +3160,7 @@ const api: Handlers = {
   },
   setConnectorToken: ({ id, token }) => connectors.setToken(id, token),
   setConnectorIcon: ({ id, icon }) => connectors.setIcon(id, icon),
+  setConnectorTimeout: ({ id, timeoutSeconds }) => connectors.setTimeout(id, timeoutSeconds),
   // The store for a screen without the catalog's file (the iPhone app): its entries as data, in the
   // person's language; a connector added by its entry and the values asked, filled in here.
   connectorCatalog: () => ({ categories: CATEGORIES(), entries: catalogView(), added: connectors.list().map((c) => entryOf(c)?.id).filter((id): id is string => !!id) }),
