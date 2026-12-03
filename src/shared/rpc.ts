@@ -180,6 +180,7 @@ export interface Api {
   saveSkill(p: { skill: SkillInput }): Skill // throws a message for the form
   localSkills(): LocalSkill[] // the skills of the user's Claude Code, its plugins and Codex
   linkSkill(p: { source: string; agents: string[] }): Skill
+  importSkill(p: { name: string; data: string }): Skill // a .skill (zip with a SKILL.md) or a SKILL.md, data: base64
   decideSkill(p: { id: string; approve: boolean }): void
   restoreSkill(p: { skillId: string; versionId: number }): void
   archiveSkill(p: { id: string; archived: boolean }): void

@@ -92,7 +92,7 @@ import { loginEnv, MacComputer } from './mac'
 import { NodeLog, NodeServer } from './node-server'
 import { NodeLinks, NodeUplink, type LinkPort } from './node-link'
 import { nodeOf } from '../shared/node-link'
-import { findLocalSkills } from './local-skills'
+import { findLocalSkills, unpackSkill } from './local-skills'
 import { Routines } from './routines'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
@@ -2813,6 +2813,20 @@ const api: Handlers = {
     const linked = skills.link(source, agents)
     record(ctx, 'skill.created', linked.id, { name: linked.name, source })
     return linked
+  },
+  // A .skill file (Claude's export: a zip with <name>/SKILL.md and its files) or a bare SKILL.md, unpacked
+  // into the app's folder and linked like a Claude Code skill, so its scripts and references come along.
+  importSkill: ({ name, data }, ctx) => {
+    const dir = join(dataDir, 'skills', randomUUID())
+    const source = unpackSkill(name, Buffer.from(data, 'base64'), dir)
+    try {
+      const linked = skills.link(source, [])
+      record(ctx, 'skill.created', linked.id, { name: linked.name, source })
+      return linked
+    } catch (e) {
+      rmSync(dir, { recursive: true, force: true })
+      throw e
+    }
   },
   decideSkill: ({ id, approve }, ctx) => (record(ctx, 'skill.decided', id, { approve }), void skills.decide(id, approve)),
   restoreSkill: ({ skillId, versionId }, ctx) => (record(ctx, 'skill.updated', skillId, { restored: versionId }), void skills.restore(skillId, versionId)),

@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Agent } from '../src/shared/types'
 import { Db } from '../src/core/db'
-import { findLocalSkills, frontmatter, readLinked } from '../src/core/local-skills'
+import { findLocalSkills, frontmatter, readLinked, unpackSkill } from '../src/core/local-skills'
+import { ZipWriter } from '../src/core/zip-write'
 import { Skills } from '../src/core/skills'
 
 const agent = (id: string, handle: string): Agent => ({
@@ -118,5 +119,38 @@ describe('plugin skills declared in the manifest', () => {
     plugin({ name: 'p', skills: ['../../../../../../'] }, {})
     put(join(home, 'SKILL.md'), '---\nname: fora\n---\n')
     expect(names()).toEqual([])
+  })
+})
+
+describe('importing a .skill file', () => {
+  const md = '---\nname: caveman\ndescription: Be brief\n---\nTalk short.\n'
+
+  it('unpacks a .skill zip with its folder, scripts included, and links its SKILL.md', () => {
+    const d = mkdtempSync(join(tmpdir(), 'skill-import-'))
+    const file = join(d, 'caveman.skill')
+    const z = new ZipWriter(file)
+    z.add('caveman/SKILL.md', Buffer.from(md))
+    z.add('caveman/scripts/run.sh', Buffer.from('echo hi'))
+    z.close()
+    const source = unpackSkill('caveman.skill', readFileSync(file), join(d, 'out'))
+    expect(source).toBe(join(d, 'out', 'caveman', 'SKILL.md'))
+    expect(existsSync(join(d, 'out', 'caveman', 'scripts', 'run.sh'))).toBe(true)
+    const k = new Skills({ db: new Db(':memory:'), emit: () => {} }).link(source, [])
+    expect([k.name, k.description, k.body]).toEqual(['caveman', 'Be brief', 'Talk short.'])
+  })
+
+  it('takes a bare SKILL.md', () => {
+    const d = mkdtempSync(join(tmpdir(), 'skill-import-'))
+    expect(readFileSync(unpackSkill('SKILL.md', Buffer.from(md), join(d, 'out')), 'utf8')).toBe(md)
+  })
+
+  it('refuses a zip without a SKILL.md and leaves nothing behind', () => {
+    const d = mkdtempSync(join(tmpdir(), 'skill-import-'))
+    const file = join(d, 'x.skill')
+    const z = new ZipWriter(file)
+    z.add('x/README.md', Buffer.from('hi'))
+    z.close()
+    expect(() => unpackSkill('x.skill', readFileSync(file), join(d, 'out'))).toThrow(/SKILL\.md/)
+    expect(existsSync(join(d, 'out'))).toBe(false)
   })
 })
