@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -234,24 +234,84 @@ export function hermesEngine(bin: () => string | undefined, appDir: string, shel
   }
 }
 
-// Build the shared dependency environment, once per root. Detection starts it
-// early (a warm root makes the first turn quick) and every run waits for it: on
-// a cold root the CLI dies on its own imports ("No module named 'ruamel'"),
-// which is what a person got testing the harness right after opening the app.
-// One promise per root, so turns starting together share a build instead of
-// racing over it ("an update is still running"). No model is called, nothing is
-// spent; a failed repair is not remembered, so the next run tries again.
+// The dependency environment a root already has: the one its installs' facts.json
+// records, when it is still on disk.
+export function builtEnv(appDir: string): string | undefined {
+  const installs = join(appDir, 'installs')
+  for (const id of existsSync(installs) ? readdirSync(installs) : []) {
+    const facts = parseJson(readText(join(installs, id, 'facts.json'))) as { packages?: { venv?: { environment?: unknown } } } | null
+    const env = facts?.packages?.venv?.environment
+    if (typeof env === 'string' && existsSync(env)) return env
+  }
+  return undefined
+}
+
+const readText = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+// `hermes pm repair` builds a new environment (~350 MB) each time and never
+// removes the one before: what a root kept from every app start until it
+// weighed 5 GB. Only the one facts.json records is used; the rest go.
+export function sweepEnvs(appDir: string): number {
+  const live = builtEnv(appDir)
+  if (!live) return 0
+  let removed = 0
+  const installs = join(appDir, 'installs')
+  for (const id of readdirSync(installs)) {
+    const envs = join(installs, id, 'environments')
+    if (!existsSync(envs) || !live.startsWith(envs + '/')) continue
+    const keep = live.slice(envs.length + 1).split('/')[0]
+    for (const e of readdirSync(envs)) {
+      if (e === keep) continue
+      rmSync(join(envs, e), { recursive: true, force: true })
+      removed++
+    }
+  }
+  return removed
+}
+
+// Build the shared dependency environment, once per root and per Hermes
+// version: a run on a cold root dies on its own imports ("No module named
+// 'ruamel'"), so every run waits for this. A root already built for the
+// installed version isn't rebuilt (a repair makes a whole new environment),
+// only swept. An update keeps the same installs/<id> and its facts.json, so the
+// version is what tells that the environment may lack the new release's
+// dependencies. One promise per root, so turns starting together share a build
+// instead of racing over it ("an update is still running"). No model is called,
+// nothing is spent; a failed repair is not remembered, so the next run tries again.
 const warming = new Map<string, Promise<void>>()
+
+// What the root was last built for: the `hermes --version` that did it.
+const BUILT_FOR = 'tucano-built-for.txt'
+
+const hermesVersion = (bin: string): Promise<string> =>
+  new Promise((resolve) => execFile(bin, ['--version'], { timeout: 30_000 }, (err, out) => resolve(err ? '' : String(out).trim())))
+
+const repair = (bin: string, appDir: string): Promise<boolean> =>
+  new Promise((resolve) => execFile(bin, ['pm', 'repair'], { timeout: 300_000, env: { ...process.env, HERMES_HOME: appDir } }, (err) => resolve(!err)))
 
 export function warmHermes(bin: string, appDir: string): Promise<void> {
   const running = warming.get(appDir)
   if (running) return running
-  const done = new Promise<void>((resolve) => {
-    execFile(bin, ['pm', 'repair'], { timeout: 300_000, env: { ...process.env, HERMES_HOME: appDir } }, (err) => {
-      if (err) warming.delete(appDir)
-      resolve()
-    })
-  })
+  const done = (async () => {
+    const version = await hermesVersion(bin)
+    const mark = join(appDir, BUILT_FOR)
+    if (version && builtEnv(appDir) && readText(mark).trim() === version) {
+      sweepEnvs(appDir)
+      return
+    }
+    if (!(await repair(bin, appDir))) {
+      warming.delete(appDir)
+      return
+    }
+    sweepEnvs(appDir)
+    if (version) writeFileSync(mark, version + '\n')
+  })()
   warming.set(appDir, done)
   return done
 }

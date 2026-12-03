@@ -1,9 +1,9 @@
-import { existsSync, lstatSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { describe, expect, it } from 'vitest'
-import { hermesArgs, hermesEnv, hermesHome, hermesParser, userHermesProviders, warmHermes } from '../src/core/engines/hermes'
+import { builtEnv, hermesArgs, hermesEnv, hermesHome, hermesParser, sweepEnvs, userHermesProviders, warmHermes } from '../src/core/engines/hermes'
 import { hermesEndpointProviders, olderThan, parseHermesModels } from '../src/core/engines/detect'
 import { ENGINES } from '../src/shared/types'
 
@@ -192,11 +192,59 @@ describe('hermes setup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hw-'))
     const log = join(dir, 'calls.txt')
     const bin = join(dir, 'hermes')
-    writeFileSync(bin, `#!/bin/sh\necho "$@" >> "${log}"\nsleep 0.2\n`, { mode: 0o755 })
+    writeFileSync(bin, fake(log, '\nsleep 0.2'), { mode: 0o755 })
     const first = warmHermes(bin, dir)
     expect(warmHermes(bin, dir)).toBe(first) // one build per root, not per caller
     await first
     expect(readFileSync(log, 'utf8').trim()).toBe('pm repair')
+  })
+
+  // A root as `hermes pm repair` leaves it: environments under installs/<id>,
+  // the one in use named by facts.json.
+  // A stand-in CLI: answers --version with `version`, logs every other call.
+  const fake = (log: string, after = '', version = 'Hermes Agent v0.22.0'): string =>
+    `#!/bin/sh\nif [ "$1" = --version ]; then echo "${version}"; exit 0; fi\necho "$@" >> "${log}"${after}\n`
+
+  const root = (envs: string[], live?: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'he-'))
+    const at = join(dir, 'installs', 'abc', 'environments')
+    for (const e of envs) mkdirSync(join(at, e, 'venv'), { recursive: true })
+    if (live) writeFileSync(join(dir, 'installs', 'abc', 'facts.json'), JSON.stringify({ packages: { venv: { environment: join(at, live, 'venv') } } }))
+    return dir
+  }
+
+  it.skipIf(win)('a root already built for this version is not rebuilt, and the environments nothing uses go', async () => {
+    const dir = root(['old1', 'old2', 'live'], 'live')
+    writeFileSync(join(dir, 'tucano-built-for.txt'), 'Hermes Agent v0.22.0\n')
+    const log = join(dir, 'calls.txt')
+    const bin = join(dir, 'hermes')
+    writeFileSync(bin, fake(log), { mode: 0o755 })
+    expect(builtEnv(dir)).toBe(join(dir, 'installs', 'abc', 'environments', 'live', 'venv'))
+    await warmHermes(bin, dir)
+    expect(existsSync(log)).toBe(false) // no repair: it would make a whole new environment
+    expect(readdirSync(join(dir, 'installs', 'abc', 'environments'))).toEqual(['live'])
+  })
+
+  it.skipIf(win)('rebuilds a root after Hermes is updated, or when nothing says what it was built for', async () => {
+    for (const mark of ['Hermes Agent v0.21.0\n', undefined]) {
+      const dir = root(['live'], 'live')
+      if (mark) writeFileSync(join(dir, 'tucano-built-for.txt'), mark)
+      const log = join(dir, 'calls.txt')
+      const bin = join(dir, 'hermes')
+      writeFileSync(bin, fake(log), { mode: 0o755 })
+      await warmHermes(bin, dir)
+      expect(readFileSync(log, 'utf8').trim()).toBe('pm repair')
+      expect(readFileSync(join(dir, 'tucano-built-for.txt'), 'utf8').trim()).toBe('Hermes Agent v0.22.0')
+    }
+  })
+
+  it('sweeps nothing while no environment is recorded, or the recorded one is gone', () => {
+    const none = root(['a', 'b'])
+    expect(sweepEnvs(none)).toBe(0)
+    const gone = root(['a', 'b'], 'c')
+    expect(builtEnv(gone)).toBeUndefined()
+    expect(sweepEnvs(gone)).toBe(0)
+    expect(readdirSync(join(gone, 'installs', 'abc', 'environments')).sort()).toEqual(['a', 'b'])
   })
 
   it('knows when the installed Hermes is older than what the app drives', () => {
@@ -214,7 +262,7 @@ describe('hermes setup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'hf-'))
     const log = join(dir, 'calls.txt')
     const bin = join(dir, 'hermes')
-    writeFileSync(bin, `#!/bin/sh\necho x >> "${log}"\nexit 1\n`, { mode: 0o755 })
+    writeFileSync(bin, fake(log, '\nexit 1'), { mode: 0o755 })
     await warmHermes(bin, dir)
     await warmHermes(bin, dir)
     expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(2)
