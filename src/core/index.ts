@@ -321,7 +321,7 @@ function fakeSetup(engine: SetupEngine): SetupState {
 }
 let fakeSetupState: SetupState | null = null
 
-const gateway = new Gateway()
+const gateway = new Gateway(join(dataDir, 'gateway.json'))
 // The login shell's PATH comes before any CLI starts: harnesses, connectors and Docker are found on it.
 // Then the CLIs the introduction installed, after the person's own.
 // Traces start here too, so no reply runs before them. Off, this reads two variables and loads nothing.

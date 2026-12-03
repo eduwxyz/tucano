@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -45,5 +48,26 @@ describe('Gateway', () => {
     expect((await fetch(`${base}${'0'.repeat(48)}`, { method: 'POST' })).status).toBe(404)
     s.close()
     await expect(connect(s.url)).rejects.toThrow()
+  })
+})
+
+describe('Gateway persistence', () => {
+  it('keeps the port and a kept agent token across a restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      const url = a.url('/x')
+      const token = a.agentToken('agent-1')
+      await a.stop()
+
+      const b = new Gateway(join(dir, 'gateway.json'))
+      await b.start()
+      expect(b.url('/x')).toBe(url) // the port is reused, so a cached URL stays valid
+      expect(b.agentToken('agent-1')).toBe(token) // the kept token survives too
+      await b.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

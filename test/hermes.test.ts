@@ -93,7 +93,7 @@ describe('hermes setup', () => {
     }
     const c = parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8')) as Record<string, unknown>
     expect(c['approvals']).toEqual({ mode: 'off' })
-    expect(c['platform_toolsets']).toEqual({ cli: [] }) // no built-in tools, no web
+    expect(c['platform_toolsets']).toEqual({ cli: ['tucano'] }) // the gateway stays available; web is off
     expect(c['tools']).toEqual({ tool_search: { enabled: 'off' } }) // the gateway's tools reach the model directly
     expect(c['memory']).toEqual({ memory_enabled: false, user_profile_enabled: false }) // no memories behind the app's back
     expect(c['skills']).toEqual({ auto_load: [], project_discovery: false })
