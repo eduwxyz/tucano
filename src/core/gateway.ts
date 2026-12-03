@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
 
@@ -163,12 +163,48 @@ export class Gateway {
       if (!session.tools.some((t) => t.name === name)) return textResult(L(`Ferramenta não permitida: ${name}`, `Tool not allowed: ${name}`), true)
       return session.call(name, (r.params.arguments ?? {}) as Record<string, unknown>)
     })
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {
       void transport.close()
       void server.close()
     })
     await server.connect(transport)
-    await transport.handleRequest(req, res)
+    await writeAnswer(res, await transport.handleRequest(await webRequest(req)))
   }
+}
+
+// The request as the MCP transport reads it (a Web Request), from Node's.
+async function webRequest(req: import('node:http').IncomingMessage): Promise<Request> {
+  const chunks: Buffer[] = []
+  for await (const c of req) chunks.push(c as Buffer)
+  const headers = new Headers()
+  for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
+  const body = req.method === 'GET' || req.method === 'HEAD' || !chunks.length ? undefined : Buffer.concat(chunks)
+  return new Request(`http://127.0.0.1${req.url ?? '/'}`, { method: req.method, headers, body })
+}
+
+// Its answer, written to Node by us. A JSON answer (every one but an event stream) goes whole, with
+// its exact length: written through @hono/node-server, a `tools/list` on Windows came out marked
+// chunked with a body that had no chunk framing, and the CLI dropped it, so the agent had none of
+// Tucano's tools (#330). An event stream (a GET that stays open) is passed on as it comes.
+async function writeAnswer(res: import('node:http').ServerResponse, answer: Response): Promise<void> {
+  const headers: Record<string, string> = {}
+  answer.headers.forEach((v, k) => {
+    if (k !== 'transfer-encoding' && k !== 'content-length') headers[k] = v
+  })
+  if (answer.body && answer.headers.get('content-type')?.includes('text/event-stream')) {
+    res.writeHead(answer.status, headers)
+    const reader = answer.body.getReader()
+    res.on('close', () => void reader.cancel().catch(() => {}))
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      res.write(value)
+    }
+    res.end()
+    return
+  }
+  const body = Buffer.from(await answer.arrayBuffer())
+  res.writeHead(answer.status, { ...headers, 'content-length': String(body.length) })
+  res.end(body)
 }
