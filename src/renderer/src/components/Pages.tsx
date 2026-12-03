@@ -94,7 +94,7 @@ import {
   UNDO_HOURS,
   type BackupSummary
 } from '../store'
-import { ActivityPane, AdminOnly, PeoplePane } from './People'
+import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -1442,8 +1442,8 @@ function LendHint(): ReactNode {
               'For the agents to use your computer (terminal, folders and browser), turn on Let this server use this computer there. Then come back here and pick the agents.'
             )
           : L(
-              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra o app do Tucano nele, conecte este servidor em Configurações › Servidores e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
-              'For the agents to use your computer (terminal, folders and browser), open the Tucano app on it, connect this server in Settings › Servers and turn on Let this server use this computer. It shows up here right after.'
+              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra este servidor no app do Tucano nele e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
+              'For the agents to use your computer (terminal, folders and browser), open this server in the Tucano app on it and turn on Let this server use this computer. It shows up here right after.'
             )}
       </span>
       {open && (
@@ -1451,6 +1451,7 @@ function LendHint(): ReactNode {
           {L('Emprestar este computador', 'Lend this computer')}
         </button>
       )}
+      {!open && <OpenInAppButton primary />}
     </div>
   )
 }
@@ -4382,6 +4383,7 @@ export function SettingsWhere(): ReactNode {
           {L('Abrir no meu computador', "Open computer settings")}
         </button>
       )}
+      {!open && <OpenInAppButton />}
     </div>
   )
 }
