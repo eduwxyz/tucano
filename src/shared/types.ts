@@ -405,7 +405,7 @@ export interface UndoInfo {
   until: number
   prior?: AgentChanges
   stamps?: Record<string, string>
-  skillPriors?: Record<string, string[]> // skill id → its `agents` list before the change
+  skillPriors?: Record<string, { before: string[]; after: string[] }> // skill id → its `agents` list before and right after the change
 }
 
 // What the Tuca may propose to change in an agent that exists.

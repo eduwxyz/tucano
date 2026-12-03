@@ -49,6 +49,9 @@ export function accessCard(agentId: string, d: Pick<AgentDraft, 'name' | 'grants
 // The same value however its keys were ordered.
 const stable = (v: unknown): string => JSON.stringify(v ?? null, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
 
+// The same agents whichever order they were listed in: what a skill's `agents` is.
+export const sameAgentSet = (a: string[] | undefined, b: string[] | undefined): boolean => stable([...(a ?? [])].sort()) === stable([...(b ?? [])].sort())
+
 // What an agent looked like right after it was made: if any of it changes, someone worked on it
 // since, and deleting it would throw that away. Its connectors are left out: confirming the access
 // card is part of the same proposal, and taking the agent back takes that access away too.
@@ -81,6 +84,7 @@ export const undoErrors = {
   boss: (name: string): string => L(`Já tem agentes respondendo a ${name} no organograma. Mude isso antes, ou arquive ${name} na página dele.`, `Agents already answer to ${name} in the org chart. Change that first, or archive ${name} on its page.`),
   routine: (name: string, routine: string): string => L(`${name} já tem a rotina “${routine}”, criada depois. Apague ela em Rotinas antes.`, `${name} already has the routine “${routine}”, made since. Delete it in Routines first.`),
   routineChanged: (routine: string): string => L(`A rotina “${routine}” mudou depois disso. Desfazer agora apagaria essa mudança: apague em Rotinas, se quiser.`, `The routine “${routine}” changed since. Undoing now would throw that away: delete it in Routines if you want.`),
+  skillChanged: (name: string): string => L(`A skill “${name}” mudou depois disso (ou foi arquivada). Desfazer agora apagaria essa mudança: ajuste na tela de Skills.`, `The skill “${name}” changed since (or was archived). Undoing now would throw that away: adjust it on the Skills page.`),
   talked: (channel: string): string => L(`Já tem conversa em #${channel}. Desfazer apagaria o que foi dito: se quiser, apague o canal à mão.`, `There's already talk in #${channel}. Undoing would delete what was said: delete the channel by hand if you want.`)
 }
 

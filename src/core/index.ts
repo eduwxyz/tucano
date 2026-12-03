@@ -104,7 +104,7 @@ import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
 import { connectHarness as writeHarnessConfig } from './harness-connect'
 import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
-import { accessCard, agentStamp, appliesNow, changedSince, routineStamp, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
+import { accessCard, agentStamp, appliesNow, changedSince, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
@@ -1857,12 +1857,13 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     applyAgentChanges(agent, p.changes, channelIds, ctx, true)
     if (p.skills?.length) {
       const everyone = db.agents().filter(isTeam).map((a) => a.id)
-      const skillPriors: Record<string, string[]> = {}
+      const skillPriors: Record<string, { before: string[]; after: string[] }> = {}
       for (const sc of p.skills) {
         const k = db.skill(sc.skillId)
         if (!k) throw new Error(L('Essa skill não existe mais.', 'That skill no longer exists.'))
-        skillPriors[sc.skillId] = k.agents
-        skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agent.id, sc.on, everyone), source: k.source })
+        const after = skillAgentsFor(k, agent.id, sc.on, everyone)
+        skillPriors[sc.skillId] = { before: k.agents, after }
+        skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: after, source: k.source })
       }
       extra.undo = { until, prior, skillPriors }
     } else extra.undo = { until, prior }
@@ -2091,9 +2092,11 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
       applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
       if (p.undo.skillPriors) {
-        for (const [skillId, agents] of Object.entries(p.undo.skillPriors)) {
+        for (const [skillId, pri] of Object.entries(p.undo.skillPriors)) {
           const k = db.skill(skillId)
-          if (k) skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents, source: k.source })
+          if (!k) continue // the skill is gone: nothing to restore over
+          if (k.state !== 'active' || !sameAgentSet(k.agents, pri.after)) throw new Error(undoErrors.skillChanged(k.name))
+          skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: pri.before, source: k.source })
         }
       }
     }

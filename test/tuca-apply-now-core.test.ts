@@ -7,7 +7,7 @@
 // One core for the whole file: the describes run in order and build on each other.
 import { rmSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { Agent, Conversation, Inbox, Message, Person, ProposalsResult, Routine } from '../src/shared/types'
+import type { Agent, Conversation, Inbox, Message, Person, ProposalsResult, Routine, Skill } from '../src/shared/types'
 import { proposalsOf } from '../src/shared/types'
 import { bootCore, type Client, type TestCore } from './helpers/core'
 
@@ -25,7 +25,7 @@ const until = async (ok: () => boolean | Promise<boolean>, ms = 20_000): Promise
     await new Promise((r) => setTimeout(r, 20))
   }
 }
-type Snap = { agents: Agent[]; conversations: Conversation[]; messages: Message[]; routines: Routine[]; inbox: Inbox }
+type Snap = { agents: Agent[]; conversations: Conversation[]; messages: Message[]; routines: Routine[]; skills: Skill[]; inbox: Inbox }
 type Tuca = { agentId: string; conversationId: string }
 const err = async (p: Promise<unknown>): Promise<string> => p.then(() => 'ok', (e: Error) => e.message)
 const snap = (c: Client = ana): Promise<Snap> => c.call<Snap>('snapshot')
@@ -295,5 +295,41 @@ describe('G. a member: only what her own click would apply is applied for her', 
     const m = await reply(bia, mine.conversationId, 'deixa a nina mais esperta')
     expect(proposalsOf(m.run).map((p) => p.state ?? null)).toEqual([null])
     expect((await snap()).agents.find((a) => a.handle === 'nina')?.effort).toBe(nina.effort)
+  })
+})
+
+describe('H. a skill change is guarded on Desfazer', () => {
+  const skillNamed = async (name: string): Promise<Skill | undefined> => (await snap()).skills.find((s) => s.name === name)
+
+  it('takes Nina off a skill and restores her once it is still as applied', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    await ana.call('saveSkill', { skill: { name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
+    expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied']])
+    expect((await skillNamed('testes-do-core'))?.agents).toEqual([]) // no one in particular: everyone
+    await ana.call('undoProposal', { messageId: m.id, index: 0 })
+    expect((await skillNamed('testes-do-core'))?.agents).toEqual([nina.id])
+  })
+
+  it('refuses Desfazer once someone else changed the skill since', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const theo = (await snap()).agents.find((a) => a.handle === 'theo')!
+    const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
+    // Someone else assigns Theo to it after the card applied.
+    await ana.call('saveSkill', { skill: { id: (await skillNamed('testes-do-core'))!.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [theo.id] } })
+    expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
+    expect((await skillNamed('testes-do-core'))?.agents).toEqual([theo.id]) // the later change stays
+    expect(proposalsOf((await msg(m.id)).run)[0]!.state).toBe('applied')
+  })
+
+  it('refuses Desfazer once the skill was archived since', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    // Back to how H.1 left it: active, followed by Nina, so the card changes something again.
+    const was = (await skillNamed('testes-do-core'))!
+    await ana.call('saveSkill', { skill: { id: was.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
+    await ana.call('archiveSkill', { id: was.id, archived: true })
+    expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
+    expect((await skillNamed('testes-do-core'))?.state).toBe('archived')
   })
 })
