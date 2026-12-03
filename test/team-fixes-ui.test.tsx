@@ -13,7 +13,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
   return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
 })
 const { getState } = await import('../src/renderer/src/store')
-const { AgentPage, Field } = await import('../src/renderer/src/components/Pages')
+const { AgentPage, ConnectorDetails, Field } = await import('../src/renderer/src/components/Pages')
 const { activityText } = await import('../src/renderer/src/components/People')
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
@@ -48,6 +48,15 @@ describe("an agent's page a member only looks at", () => {
     const tools = page('ferramentas', 'bia')
     expect(tools).not.toContain('Autorizar no navegador')
     expect(tools).toContain('Precisa autorizar') // what it is, still
+  })
+})
+
+describe("a connector's window", () => {
+  const modal = (c: Connector): string => renderToStaticMarkup(<ConnectorDetails c={c} onClose={() => {}} />)
+  it('offers the browser sign-in when an OAuth renewal left it in error, where Reconnect never opens the browser', () => {
+    expect(modal({ ...gitlab, status: 'error', error: 'renewal failed' })).toContain('Autorizar no navegador')
+    expect(modal({ ...gitlab, status: 'error', auth: 'token' })).not.toContain('Autorizar no navegador')
+    expect(modal({ ...gitlab, status: 'connected' })).not.toContain('Autorizar no navegador')
   })
 })
 
