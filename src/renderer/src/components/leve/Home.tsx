@@ -7,7 +7,7 @@ import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Approval } from '../../../../shared/types'
 import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
-import { amAdmin, authorizeConnector, canDecide, channelTitle, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, useStore } from '../../store'
+import { amAdmin, authorizeConnector, canDecide, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
 import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
@@ -556,7 +556,7 @@ function TeamNow(): ReactNode {
       </h2>
       <div className="lv-card lv-rows">
         {shown.map(({ a, n }) => (
-          <button key={a.id} className="lv-row" onClick={() => navigate({ kind: 'agent', id: a.id })}>
+          <button key={a.id} className="lv-row" onClick={() => chatWith(a.id)}>
             <AgentAvatar agent={a} size={28} still />
             <span className="lv-row__text">
               <strong>{a.name}</strong>
