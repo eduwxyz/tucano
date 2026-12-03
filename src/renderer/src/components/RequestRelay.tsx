@@ -189,14 +189,13 @@ export function RequestRelay({ delegations, renderApproval }: { delegations: Del
   const waiting = relay.open.filter((d) => d.asking || d.approval)
   const shownNow = [...waiting, ...relay.open.filter((d) => !d.asking && !d.approval).slice(0, Math.max(0, 2 - waiting.length))]
   const moreNow = relay.open.length - shownNow.length
-  const busyNow = new Set(shownNow.map((d) => d.to))
-  const faces = relay.faces.filter((id) => !busyNow.has(id))
   const live = relay.strands.filter((s) => s.state !== 'cancelled')
   const cancelled = relay.strands.filter((s) => s.state === 'cancelled')
   const topics = relay.strands.length
+  const rest = !relay.open.length
   return (
-    <div className="relay">
-      {relay.open.length ? (
+    <div className={`relay ${rest && !path ? 'relay--rest' : ''}`}>
+      {relay.open.length > 0 && (
         <>
           {shownNow.map((d) => (
             <NowRow key={d.id} d={d} subject={subjectOfId.get(d.id) ?? ''} renderApproval={renderApproval} />
@@ -207,39 +206,33 @@ export function RequestRelay({ delegations, renderApproval }: { delegations: Del
             </button>
           )}
         </>
-      ) : (
-        // At rest: all done, or (when some didn't finish) that first, since it's the part someone may need to pick up.
-        <div className={`relay-now relay-now--rest ${counts.failed ? 'is-warn' : ''}`}>
-          {!counts.failed && (
-            <span className="relay-now__check">
-              <Icon name="check" size={16} />
-            </span>
-          )}
-          <div className="relay-now__body">
-            <b>{counts.failed ? (counts.failed === 1 ? L('1 pedido não terminou', '1 request did not finish') : L(`${counts.failed} pedidos não terminaram`, `${counts.failed} requests did not finish`)) : counts.done ? L('Tudo pronto', 'All done') : L('Nada em andamento', 'Nothing in progress')}</b>
-            <div className="relay-now__subject">{counts.done === 1 ? L('1 pedido entregue', '1 request delivered') : L(`${counts.done} pedidos entregues`, `${counts.done} requests delivered`)}</div>
-          </div>
-        </div>
       )}
-      <div className="relay-sum">
-        {faces.length > 0 && (
-          <span className="relay-faces">
-            {faces.map((id) => (
-              <span key={id} className="relay-faces__one">
-                <Face id={id} size={22} />
-              </span>
-            ))}
+      {/* At rest the card is this one line: a mark, how many came back, and the path. */}
+      <div className={`relay-sum ${rest ? 'relay-sum--rest' : ''}`}>
+        {rest && (
+          <span className={`relay-sum__mark ${counts.failed ? 'is-warn' : ''}`} aria-hidden="true">
+            {counts.failed ? '!' : <Icon name="check" size={12} />}
           </span>
         )}
         <span className="relay-sum__text">
-          <b>{L(counts.done === 1 ? '1 pronto' : `${counts.done} prontos`, `${counts.done} done`)}</b> {L('de', 'of')} {counts.total} · {L(topics === 1 ? '1 assunto' : `${topics} assuntos`, topics === 1 ? '1 topic' : `${topics} topics`)}
-          {counts.failed > 0 && <span className="relay-sum__warn"> · {L(counts.failed === 1 ? '1 não terminou' : `${counts.failed} não terminaram`, `${counts.failed} did not finish`)}</span>}
+          {rest && !counts.failed ? (
+            <>
+              <b>{L(counts.done === 1 ? '1 pronto' : `${counts.done} prontos`, `${counts.done} done`)}</b> · {L(topics === 1 ? '1 assunto' : `${topics} assuntos`, topics === 1 ? '1 topic' : `${topics} topics`)}
+            </>
+          ) : (
+            <>
+              <b>{L(counts.done === 1 ? '1 pronto' : `${counts.done} prontos`, `${counts.done} done`)}</b> {L('de', 'of')} {counts.total} · {L(topics === 1 ? '1 assunto' : `${topics} assuntos`, topics === 1 ? '1 topic' : `${topics} topics`)}
+              {counts.failed > 0 && <span className="relay-sum__warn"> · {L(counts.failed === 1 ? '1 não terminou' : `${counts.failed} não terminaram`, `${counts.failed} did not finish`)}</span>}
+            </>
+          )}
         </span>
-        <span className="relay-bar" aria-hidden="true">
-          {[...delegations].filter((d) => d.state !== 'cancelled').sort((a, b) => a.createdAt - b.createdAt).map((d) => (
-            <span key={d.id} className={MARK[d.state]} />
-          ))}
-        </span>
+        {!rest && (
+          <span className="relay-bar" aria-hidden="true">
+            {[...delegations].filter((d) => d.state !== 'cancelled').sort((a, b) => a.createdAt - b.createdAt).map((d) => (
+              <span key={d.id} className={MARK[d.state]} />
+            ))}
+          </span>
+        )}
         <button className="relay-toggle" aria-expanded={path} onClick={() => setPath((v) => !v)}>
           {path ? L('Esconder o caminho', 'Hide the path') : L('Ver o caminho', 'See the path')}
           <Icon name="chevron" size={12} />

@@ -14222,6 +14222,36 @@ button.agent-card__now:hover {
 .relay-peek__where {
   color: var(--text-3);
 }
+.relay--rest {
+  width: fit-content;
+}
+.relay-sum--rest {
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 0;
+}
+.relay-sum--rest .relay-sum__text {
+  font-size: 13px;
+}
+.relay-sum--rest .relay-toggle {
+  margin-left: auto;
+}
+.relay-sum__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ok-soft, var(--hover));
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 700;
+}
+.relay-sum__mark.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 .relay-faces {
   display: flex;
   flex: none;
