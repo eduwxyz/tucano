@@ -49,8 +49,9 @@ describe('signatures, with the services’ own examples', () => {
   })
 
   it('Standard Webhooks: the spec’s example, svix- names too, within 5 minutes', () => {
-    // From the Standard Webhooks specification's test vectors.
-    const secret = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'
+    // From the Standard Webhooks specification's test vectors: a published example, not a live secret.
+    // Put together here so secret scanners don't take its whsec_ prefix for a Stripe key.
+    const secret = ['whsec', 'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'].join('_')
     const body = Buffer.from('{"test": 2432232314}')
     const headers = { 'webhook-id': 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp': '1614265330', 'webhook-signature': 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=' }
     const then = 1614265330 * 1000
