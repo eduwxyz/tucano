@@ -110,6 +110,8 @@ import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
 import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
+import { WhatsAppBody, WhatsAppTitle, whatsappCanAlways } from './WhatsAppApproval'
+import { CallMessage } from './CallParts'
 import { KeyRequestCard } from './Vault'
 import { ConnectAccountCard, isConnectRequest } from './ConnectorStore'
 import { historyStatus } from '../approval-history'
@@ -635,6 +637,13 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   const agentMarkdown = useMemo(() => ({ pre: CodeBlock, a: localLinkFor(message.id), span: MentionSpan }), [message.id])
 
   if (message.author.kind === 'system') {
+    // A WhatsApp call an agent answered: the live line, then its card, instead of the plain sentence.
+    if (message.call)
+      return (
+        <div className="wa-call-row" data-id={message.id}>
+          <CallMessage call={message.call} />
+        </div>
+      )
     if (message.stop) return <StopNote message={message} />
     // Among people, Leve says it as a quiet line in the middle: no reason, no clock.
     if (among)
@@ -2462,8 +2471,12 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const command = onComputer || approval.tool === 'node_bash'
   const kinds = command ? shellActions(String(approval.args['command'] ?? '')) : []
   // "Sempre permitir": a connector tool for good, or, for a command or a PR, that kind of action on the agent's page.
-  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'abrir_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0)
-  const alwaysTitle = command
+  // A WhatsApp send: shown as the message itself. "Always" means that conversation's sends go alone, never for a first contact.
+  const whatsapp = approval.connectorId === 'whatsapp'
+  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'abrir_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0) && !(whatsapp && !whatsappCanAlways(approval))
+  const alwaysTitle = whatsapp
+    ? L(`Daqui pra frente ${agent?.name ?? 'o agente'} envia sozinho nesta conversa, sem pedir. Dá pra mudar em Configurações › Celular.`, `From now on ${agent?.name ?? 'the agent'} sends on its own in this conversation, without asking. You can change it in Settings › Phone.`)
+    : command
     ? L(`Daqui pra frente ${agent?.name ?? 'o agente'} faz sozinho: ${kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')}. Dá pra mudar na página dele.`, `From now on ${agent?.name ?? 'the agent'} does it alone: ${kinds.map((k) => kindLabel(k).toLowerCase()).join(', ')}. You can change it on its page.`)
     : L(`Daqui pra frente ${agent?.name ?? 'o agente'} usa “${toolWords(approval.tool)}” no ${approval.connectorName} sem pedir, em qualquer chamada, mesmo depois de ler algo de fora. Dá pra tirar na página dele.`, `Allow ${agent?.name ?? 'the agent'} to use “${toolWords(approval.tool)}” in ${approval.connectorName} without approval on any call, even after reading external content. Revoke this on its page.`)
   const face = approvalFace(approval)
@@ -2485,11 +2498,17 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
       </div>
       {/* The heading is what Review focuses: it's where the decision starts. */}
       <h3 className="approval__title" tabIndex={-1}>
-        {face.action}
-        {face.target && (
+        {whatsapp ? (
+          <WhatsAppTitle approval={approval} agent={agent?.name ?? L('Agente', 'Agent')} />
+        ) : (
           <>
-            {' '}
-            <strong>{face.target}</strong>
+            {face.action}
+            {face.target && (
+              <>
+                {' '}
+                <strong>{face.target}</strong>
+              </>
+            )}
           </>
         )}
       </h3>
@@ -2540,10 +2559,11 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
           )}
         </div>
       )}
+      {whatsapp && <WhatsAppBody approval={approval} />}
       {(team || approval.account) && <ApprovalRoute approval={approval} agent={agent} requester={requester} decider={decider} you={you} {...(approval.account ? { account: accountOf?.name ?? L('outra pessoa', 'someone else') } : {})} />}
       {/* The title already says it all for an access request, an app or the browser. */}
       {onComputer && <pre className="approval__command">{String(approval.args['command'] ?? '')}</pre>}
-      {approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !runner && !onComputer && summary.shown.length > 0 && (
+      {approval.tool !== ACCESS_REQUEST && approval.connectorId !== 'apps' && approval.connectorId !== 'navegador' && !whatsapp && !runner && !onComputer && summary.shown.length > 0 && (
         <div className="approval__args small">
           {summary.shown.map(([k, v], i) => (
             <p key={i}>
@@ -2640,7 +2660,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               </button>
               {canAlways && (
                 <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
-                  <span className="approval__allow-label">{L('Aprovar e sempre permitir', 'Approve and always allow')}</span>
+                  <span className="approval__allow-label">{whatsapp ? L('Aprovar e sempre enviar nesta conversa', 'Approve and always send in this conversation') : L('Aprovar e sempre permitir', 'Approve and always allow')}</span>
                 </button>
               )}
               {forGood && (

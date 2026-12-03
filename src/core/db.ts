@@ -799,7 +799,9 @@ const COLUMNS: [string, string, string][] = [
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
-  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0']
+  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // The card of a WhatsApp call an agent answered (CallCard, as JSON), on the system message that shows it.
+  ['messages', 'call', 'TEXT']
 ]
 
 
@@ -811,6 +813,15 @@ function parseAccess(v: unknown): PersonAccess | undefined {
   try {
     const a = JSON.parse(v) as PersonAccess
     return a?.mode === 'picked' ? { mode: 'picked', sectors: a.sectors ?? [], agents: a.agents ?? [], channels: a.channels ?? [] } : undefined
+  } catch { return undefined }
+}
+
+// A stored call card back to its shape; anything unreadable is no card.
+function parseCall(v: unknown): Message['call'] {
+  if (typeof v !== 'string') return undefined
+  try {
+    const c = JSON.parse(v) as Message['call']
+    return c && typeof c === 'object' && typeof c.id === 'string' && typeof c.state === 'string' ? c : undefined
   } catch { return undefined }
 }
 
@@ -1560,6 +1571,7 @@ export class Db {
       run: r['run'] ? (JSON.parse(str(r['run'])) as Run) : undefined,
       routine: r['routine'] ? (JSON.parse(str(r['routine'])) as RoutineRun) : undefined,
       threadId: r['thread_id'] ? str(r['thread_id']) : undefined,
+      ...(parseCall(r['call']) ? { call: parseCall(r['call'])! } : {}),
       ...(r['thread_summary'] ? { threadSummary: JSON.parse(str(r['thread_summary'])) as ThreadSummary } : {}),
       ...(r['send_mode'] === 'queue' ? { sendMode: 'queue' as const } : {}),
       ...(r['title'] ? { title: str(r['title']) } : {}),
@@ -1724,8 +1736,8 @@ export class Db {
   saveMessage(m: Message): void {
     this.db
       .prepare(
-        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET text = excluded.text, run = excluded.run, stop_job = excluded.stop_job, send_mode = excluded.send_mode`
+        `INSERT INTO messages (id, conversation_id, author_kind, author_id, text, at, run, routine, thread_id, via, stop_job, send_mode, call) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET text = excluded.text, run = excluded.run, stop_job = excluded.stop_job, send_mode = excluded.send_mode, call = excluded.call`
       )
       .run(
         m.id,
@@ -1739,7 +1751,8 @@ export class Db {
         m.threadId ?? null,
         m.via ?? null,
         m.stop?.job ?? null,
-        m.sendMode ?? null
+        m.sendMode ?? null,
+        m.call ? JSON.stringify(m.call) : null
       )
   }
 

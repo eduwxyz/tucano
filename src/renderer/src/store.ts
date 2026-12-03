@@ -149,6 +149,7 @@ export interface State {
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
   browserSessionsRev: number // goes up when where the agents' browsers are signed in changes: whoever lists it reads again
+  whatsappRev: number // goes up when a WhatsApp number changes: its screen reads again
   voiceRev: number // goes up when dictation's model changes (downloading, done, removed)
   platform: Os
   packaged: boolean
@@ -202,6 +203,7 @@ let state: State = {
   wikiRev: 0,
   docsRev: 0,
   browserSessionsRev: 0,
+  whatsappRev: 0,
   voiceRev: 0,
   navOpen: false,
   view: null,
@@ -734,6 +736,8 @@ function apply(e: CoreEvent): void {
         return { ...s, wikiRev: s.wikiRev + 1 }
       case 'docs':
         return { ...s, docsRev: s.docsRev + 1 }
+      case 'whatsapp':
+        return { ...s, whatsappRev: s.whatsappRev + 1 }
       case 'voice':
         return { ...s, voiceRev: s.voiceRev + 1 }
       case 'people':
