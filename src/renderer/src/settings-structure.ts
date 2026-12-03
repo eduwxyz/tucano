@@ -118,7 +118,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'models-classifiers': [L('Usos dos classificadores', 'Classifier Uses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('Chave do classificador', 'Classifier key')],
     'models-router': [L('Modelo do roteador', 'Router model'), L('Quem responde nos canais', 'Who replies in channels')],
     'knowledge-memory': [L('Modelo da memória', 'Memory model'), L('O que ele aprende sobre você', 'What it learns about you')],
-    'connections-phone': ['Telegram', L('Celular', 'Phone'), 'iPhone'],
+    'connections-phone': ['Telegram', L('Celular', 'Phone'), 'iPhone', 'WhatsApp', L('Números do WhatsApp', 'WhatsApp numbers')],
     'connections-servers': [L('Servidor', 'Server'), L('Emprestar este computador', 'Lend this computer'), L('Apps', 'Apps')],
     'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('Observabilidade', 'Observability'), L('Latência', 'Latency')],
     'harnesses-keys': ['MCP', L('Chave de acesso', 'Access key'), 'Cursor', 'Claude Code', 'Codex'],

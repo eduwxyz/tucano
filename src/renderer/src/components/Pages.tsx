@@ -95,6 +95,7 @@ import {
   type BackupSummary
 } from '../store'
 import { ActivityPane, AdminOnly, PeoplePane } from './People'
+import { WhatsAppPane } from './WhatsApp'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -3860,6 +3861,7 @@ export function SettingsPage(): ReactNode {
   }
   const searching = query.trim().length > 0
   const on = (group: SettingsPageId): boolean => !searching && tab === group
+  const [numberOpen, setNumberOpen] = useState(false)
   return (
     <Page title={L('Configurações', 'Settings')} actions={<SettingsSearchField value={query} onChange={setQuery} />}>
       <div className="settings-page" ref={body}>
@@ -4328,9 +4330,11 @@ export function SettingsPage(): ReactNode {
         {/* ---------- Connections ---------- */}
         {on('conexoes') && owner && (
           <SectionAnchor id="connections-phone" sections={structure}>
-            {work && <OutsideGateway what={L('as aprovações, as perguntas dos agentes e o fim das rotinas vão pro seu Telegram, com o texto de cada uma.', 'approvals, the agents’ questions and routine results go to your Telegram, with the text of each.')} />}
-            {window.tucano.phone && <HomePhoneCard />}
-            {defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />}
+            {work && !numberOpen && <OutsideGateway what={L('as aprovações, as perguntas dos agentes e o fim das rotinas vão pro seu Telegram, com o texto de cada uma.', 'approvals, the agents’ questions and routine results go to your Telegram, with the text of each.')} />}
+            {!numberOpen && window.tucano.phone && <HomePhoneCard />}
+            {!numberOpen && (defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />)}
+            {/* One number's screen takes the whole group: the owner's own phone cards step aside while it is open. */}
+            <WhatsAppPane onOpen={setNumberOpen} />
           </SectionAnchor>
         )}
         {on('conexoes') && admin && hasServers() && (
