@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
@@ -10,16 +10,62 @@ import { L } from '../../shared/lang'
 // OpenCode reads AGENTS.md, plugins, agents, commands, skills and MCP servers
 // from the user's config dir, and keeps every session in its data dir. So the
 // app runs it with dirs of its own (XDG_*), and brings in only the person's
-// logins (auth.json, linked so a refreshed login stays theirs) and the
+// logins (auth.json, linked so a refreshed login stays theirs: linkAuth) and the
 // providers in their opencode.json (a company gateway, a custom endpoint).
 // The cache (the model catalog, provider packages) stays the user's: the same
 // models `opencode models` lists, without downloading them again.
 export function opencodeHome(appDir: string, userData = join(process.env['XDG_DATA_HOME'] || join(homedir(), '.local', 'share'), 'opencode')): Record<string, string> {
   const dirs = { XDG_CONFIG_HOME: join(appDir, 'config'), XDG_DATA_HOME: join(appDir, 'data'), XDG_STATE_HOME: join(appDir, 'state') }
   for (const d of Object.values(dirs)) mkdirSync(join(d, 'opencode'), { recursive: true })
-  const auth = join(dirs.XDG_DATA_HOME, 'opencode', 'auth.json')
-  if (!existsSync(auth) && existsSync(join(userData, 'auth.json'))) symlinkSync(join(userData, 'auth.json'), auth)
+  linkAuth(join(userData, 'auth.json'), join(dirs.XDG_DATA_HOME, 'opencode', 'auth.json'))
   return dirs
+}
+
+export interface LinkOps {
+  symlink: (src: string, dest: string) => void
+  link: (src: string, dest: string) => void
+}
+const fsLinks: LinkOps = { symlink: (s, d) => symlinkSync(s, d), link: (s, d) => linkSync(s, d) }
+const code = (e: unknown): string | undefined => (e as NodeJS.ErrnoException | undefined)?.code
+const stat = (path: string, follow: boolean): Stats | undefined => {
+  try {
+    return follow ? statSync(path) : lstatSync(path)
+  } catch {
+    return undefined
+  }
+}
+
+// The person's auth.json in the app's data dir: a symlink; on Windows without Developer
+// Mode (EPERM) a hardlink; on another volume, a copy. A copy (or a hardlink OpenCode
+// came apart from by rewriting the file) is copied again when theirs is newer, a new
+// login; one the app's OpenCode refreshed since stays. A copy goes to a temp file and is
+// renamed in, so it never writes through a link into the person's own file, and a link
+// another turn made first (EEXIST) is left as it is.
+export function linkAuth(src: string, dest: string, ops: LinkOps = fsLinks): void {
+  const from = stat(src, true)
+  if (!from) return
+  const copyIn = (): void => {
+    const temp = `${dest}.tucano-${process.pid}.tmp`
+    copyFileSync(src, temp)
+    renameSync(temp, dest)
+  }
+  if (stat(dest, false)) {
+    const to = stat(dest, true)
+    if (!to) rmSync(dest, { force: true }) // a link to a file that's gone: made again below
+    else if ((to.ino === from.ino && to.dev === from.dev) || to.mtimeMs >= from.mtimeMs) return
+    else return copyIn()
+  }
+  try {
+    ops.symlink(src, dest)
+  } catch (e) {
+    if (code(e) === 'EEXIST') return
+    try {
+      ops.link(src, dest)
+    } catch (e2) {
+      if (code(e2) === 'EEXIST') return
+      copyIn()
+    }
+  }
 }
 
 // The providers block of the user's opencode.json(c): where their models come
@@ -97,6 +143,7 @@ export function opencodeArgs(turn: Pick<Turn, 'model' | 'images'>): string[] {
 // opencodeConfig), and only up to their free usage limit: past it, or if OpenCode asks more of the call,
 // "Free usage limit reached. Free models work in OpenCode".
 const FREE_ONLY = /free models work in opencode|free usage limit/i
+const FREE_UPGRADE = /opencode [\d.]+ or newer is required to use the free tier/i
 // How long a failed model call may still go on (OpenCode retrying) before the turn stops.
 export const OPENCODE_ERROR_WAIT_MS = 30_000
 
@@ -104,6 +151,14 @@ export const OPENCODE_ERROR_WAIT_MS = 30_000
 export function opencodeStreamError(line: string): { message: string; waitMs: number } | undefined {
   if (!/level=ERROR/.test(line) || !/message="stream error"/.test(line)) return undefined
   const said = /error\.error="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]?.replace(/\\"/g, '"').replace(/^AI_APICallError:\s*/, '').trim()
+  if (said && FREE_UPGRADE.test(said))
+    return {
+      message: L(
+        `O seu OpenCode precisa ser atualizado para usar os modelos grátis (rode npm install -g opencode-ai@latest no terminal).\nO OpenCode disse: ${said}`,
+        `Your OpenCode needs an update to use the free models (run npm install -g opencode-ai@latest in the terminal).\nOpenCode said: ${said}`
+      ),
+      waitMs: 0
+    }
   if (said && FREE_ONLY.test(said))
     return {
       message: L(

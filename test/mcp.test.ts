@@ -263,6 +263,7 @@ describe('harness keys', () => {
     expect(s.find((x) => x.id === 'claude')!.text).toBe('claude mcp add --scope user --transport http tucano https://kobi.pro.tucano.sh/mcp --header "Authorization: Bearer tk_abc"')
     expect(s.find((x) => x.id === 'codex')!.text).toContain('http_headers = { Authorization = "Bearer tk_abc" }')
     expect(JSON.parse(s.find((x) => x.id === 'cursor')!.text)).toEqual({ mcpServers: { tucano: { url: 'https://kobi.pro.tucano.sh/mcp', headers: { Authorization: 'Bearer tk_abc' } } } })
+    expect(JSON.parse(s.find((x) => x.id === 'antigravity')!.text)).toEqual({ mcpServers: { tucano: { url: 'https://kobi.pro.tucano.sh/mcp', headers: { Authorization: 'Bearer tk_abc' } } } })
   })
 
   it("names the entry after the workspace when it isn't the main one", () => {
