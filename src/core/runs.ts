@@ -1744,7 +1744,22 @@ export class Runner {
     const tried = new Set<string>()
     if (chain) {
       const first = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
-      if (!first) {
+      // Every login of the harness is out for now: the reply starts on the reserve, as it would have moved there.
+      const reserve = first ? undefined : this.reserveFor(agent, settings, { modelId, account: undefined }, reservesTried)
+      if (reserve) {
+        const from = engineLabel
+        onReserve = true
+        reservesTried.add(reserve.at)
+        modelId = reserve.id
+        modelName = reserve.model.id
+        engineId = reserve.model.engine
+        replyTrace?.movedTo(engineId, modelName)
+        engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
+        account = reserve.account
+        const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
+        const moved: Step = { id: randomUUID(), label: L('Foi pro modelo reserva', 'Moved to the reserve model'), detail: L(`${from} está sem limite agora; segue no ${to}`, `${from} is out of quota for now; going on with ${to}`), status: 'done' }
+        msg.run = { ...msg.run!, steps: [moved, ...msg.run!.steps] }
+      } else if (!first) {
         save({
           run: {
             status: 'failed',
@@ -1756,9 +1771,10 @@ export class Runner {
           }
         })
         return msg
+      } else if (first) {
+        tried.add(first.id)
+        account = first.account
       }
-      tried.add(first.id)
-      account = first.account
     }
     if (account && !account.loggedIn) {
       save({

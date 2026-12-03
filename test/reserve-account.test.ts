@@ -165,6 +165,22 @@ describe('the reserve on another account', () => {
     expect(m.run?.receipt?.model).toBe('gpt-5.6-luna')
   })
 
+  it('goes straight to the reserve while every login of the main harness sits out', async () => {
+    db.saveAgent(agent({ fallbackModelId: 'gpt-5.6-luna' }))
+    const claude = claudeOutOn([undefined, accountDir(data, 'w1'), accountDir(data, 'p1')])
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(claude.turns).toHaveLength(3)
+    await r.send('d1', 'e agora?')
+    await r.idle()
+    const m = reply()
+    expect(m.run?.status).toBe('done')
+    expect(claude.turns).toHaveLength(3) // none tried again: they're all out for now
+    expect(codexTurns).toHaveLength(2)
+    expect(m.run?.steps.find((s) => s.label === 'Foi pro modelo reserva')?.detail).toMatch(/^Claude Code · Sonnet está sem limite agora; segue no Codex/)
+  })
+
   it('fails when every reserve is out too, having tried each once', async () => {
     db.saveAgent(agent({ accountId: 'w1', fallbackModelId: 'sonnet', fallbackAccountId: 'p1', moreReserves: [{ modelId: 'sonnet' }] }))
     const claude = claudeOutOn([accountDir(data, 'w1'), accountDir(data, 'p1'), undefined])
