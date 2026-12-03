@@ -1,10 +1,10 @@
 // The board (Quadro): every agent's work as cards, read off what the conversations already have.
-// A card is one request: what someone asked (a person's message, a routine, an agent handing a part on),
+// A card is one request: what someone asked (a person's message or an agent handing a part on),
 // with every reply that worked on it: the one that asked a question and the one after the answer, the one
 // that split it among the team and the one that put the parts together. Nothing is kept for it: it's
 // the messages, the requests handed on (delegations) and what waits on me (the inbox), as they are now.
 import { L } from '../../shared/lang'
-import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
+import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run, type Task } from '../../shared/types'
 import { canContinue } from '../../shared/run-progress'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
@@ -98,6 +98,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
   const splitter = new Map<string, string>() // agent|place → the card whose reply there split work on
   const lastAgent = new Map<string, Message>() // place → the latest agent message there
   const routineWaiting = new Map<string, Message>() // conversation → a routine message no reply took yet
+  const loose = new Set<string>() // cards for a reply nothing here asked for
   const delegationOf = new Map(delegations.map((d) => [d.id, d]))
 
   const open = (key: string, d: Draft): string => {
@@ -163,7 +164,12 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
           routineWaiting.delete(m.conversationId)
           key = open(`m:${r.id}`, { id: `m:${r.id}`, agentId: m.author.id, title: titleOf(r.routine?.name ?? r.text) || L('Rotina', 'Routine'), by: asker(r), conversationId: m.conversationId, requestId: r.id, replies: [], at: r.at })
         } else if (follow) key = follow
-        else key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('Trabalho do agente', 'Agent’s work'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
+        // One more reply of a piece of work that is already a card (agents passing the turn among themselves).
+        else if (run.job && (byRequest.has(run.job) || cardOf.has(run.job))) key = byRequest.get(run.job) ?? cardOf.get(run.job)
+        else {
+          loose.add(`m:${m.id}`)
+          key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('Trabalho do agente', 'Agent’s work'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
+        }
       }
       if (!key) continue
       const card = cards.get(key)!
@@ -194,6 +200,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
 
   const out: BoardCard[] = []
   const start = dayStart(now)
+  const gone = new Set<string>() // loose cards left out
   for (const draft of cards.values()) {
     const last = draft.replies.at(-1)
     const run = last?.run
@@ -226,15 +233,26 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     if (resting && endedAt! < start) continue
     // A reply that said nothing and did nothing (an answer to its team's question, a hand-off alone) isn't work to show.
     if (column === 'done' && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
+    // Work nobody asked for here (no request, no task, no routine that the board knows): not a card, unless it waits on me.
+    if (loose.has(draft.id) && column !== 'you') {
+      gone.add(draft.id)
+      continue
+    }
     out.push({ ...draft, column, state, ...(last ? { last } : {}), parts: kids, ...(endedAt ? { endedAt } : {}), ...(waitingOn ? { waitingOn } : {}), ...(parentOf.has(draft.id) ? { parent: parentOf.get(draft.id) } : {}) })
   }
+  // What a card left out handed on goes with it, the same way: only what waits on me stays.
+  const under = (id: string): boolean => {
+    for (let at = parentOf.get(id), i = 0; at && i < 6; at = parentOf.get(at), i++) if (gone.has(at)) return true
+    return false
+  }
+  const shown = gone.size ? out.filter((c) => c.column === 'you' || !under(c.id)) : out
   // A part whose parent didn't make it in (older than the board's day): it stands alone.
-  const kept = new Set(out.map((c) => c.id))
-  for (const c of out) {
+  const kept = new Set(shown.map((c) => c.id))
+  for (const c of shown) {
     if (c.parent && !kept.has(c.parent)) delete c.parent
     c.parts = c.parts.filter((p) => kept.has(p))
   }
-  return out.sort(order)
+  return shown.sort(order)
 }
 
 // Within a column: what waits on me, oldest first (it waited longest); the rest, newest first.
@@ -363,4 +381,44 @@ export function storyOf(task: BoardTask): Beat[] {
   walk(task, 1)
   if (task.parts.length && task.column === 'done') beats.push({ cardId: task.id, agentId: task.agentId, depth: 0, kind: 'delivered', title: task.title, state: 'done', at: task.endedAt ?? task.at })
   return beats
+}
+
+// ---------- routines and the person's own tasks ----------
+
+// Routines have no cards: a run nobody decides anything about would only move the board by itself and bury
+// what matters (routines live in Rotinas). A task asked by a routine is left out of every column, the stuck
+// strip, the counts and the search. Two things stay: a run of a routine working on one of my board tasks
+// (`linked`) that waits on me, because that is where I answer it, and the newest run of each linked routine,
+// whatever its column, which is what that task's standing card reports.
+// A part a hidden routine run handed on is hidden with it, so it follows `parent` up to the root card (six
+// levels at most, as familyOf does) and drops out when that root is an unlinked routine. Pure: it only reads `tasks`.
+export function withoutRoutines<T extends BoardCard>(tasks: T[], linked: ReadonlySet<string>): { shown: T[]; runs: Map<string, T> } {
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const shown: T[] = []
+  const runs = new Map<string, T>()
+  for (const t of tasks) {
+    let root = t
+    for (let i = 0; i < 6 && root.parent && byId.has(root.parent); i++) root = byId.get(root.parent)!
+    const rootRoutine = root.by.kind === 'routine' ? root.by.id : undefined
+    if (rootRoutine !== undefined && !linked.has(rootRoutine)) continue
+    const id = t.by.kind === 'routine' ? t.by.id : undefined
+    if (t.by.kind !== 'routine') shown.push(t)
+    else if (id !== undefined && linked.has(id)) {
+      if (t.column === 'you') shown.push(t)
+      const newest = runs.get(id)
+      if (!newest || t.at > newest.at) runs.set(id, t)
+    }
+  }
+  return { shown, runs }
+}
+
+// What a task of mine is, to place it: waiting for me to accept it (a suggestion), to do, done by me,
+// worked on by a routine until it's done, or done. A task with a routine stays `repeated` even when that
+// routine is not in the store: its card says so, instead of turning into a to-do whose start would fail.
+export type TaskKind = 'suggestion' | 'todo' | 'own' | 'repeated' | 'done'
+export function taskKind(t: Task): TaskKind {
+  if (t.suggestedBy) return 'suggestion'
+  if (t.state === 'done') return 'done'
+  if (t.routineId) return 'repeated'
+  return t.state === 'doing' ? 'own' : 'todo'
 }
