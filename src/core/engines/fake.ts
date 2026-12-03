@@ -501,15 +501,17 @@ function fakeHandoff(prompt: string): { handles: string[]; reason: string } {
   return { handles: [...head.matchAll(/^- ([a-z0-9_-]+): /gim)].map((m) => m[1]!), reason: 'pedido' }
 }
 
-// Summarizes by listing the first words of each message, and learns "prefiro X"
-// from any author: the memory module must drop what an agent said.
-function fakeConsolidation(prompt: string): { summary: string; memories: { op: string; text: string; evidence: number[] }[] } {
+// Summarizes by listing the first words of each message, and learns "prefiro X" (said as a rule) and
+// "pode usar X" (inferred) from any author: the memory module must drop what an agent said.
+function fakeConsolidation(prompt: string): { summary: string; memories: { op: string; text: string; evidence: number[]; basis: string }[] } {
   const lines = [...prompt.matchAll(/^\((\d+)\) \[[^\]]*\] (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2]! }))
   const previous = /^Resumo atual:\n(.*)$/m.exec(prompt)?.[1]
   const summary = [previous && previous !== '(ainda não há)' && previous !== '(none yet)' ? previous : '', `Resumo de teste: ${lines.map((l) => l.text.slice(0, 20)).join(' | ')}`].filter(Boolean).join(' / ')
   const memories = lines.flatMap((l) => {
     const m = /prefiro (.+)/i.exec(l.text)
-    return m ? [{ op: 'add', text: `Prefere ${m[1]!.trim()}`, evidence: [l.n] }] : []
+    const u = /pode usar (.+)/i.exec(l.text)
+    if (m) return [{ op: 'add', text: `Prefere ${m[1]!.trim()}`, evidence: [l.n], basis: 'stated' }]
+    return u ? [{ op: 'add', text: `Usa ${u[1]!.trim()}`, evidence: [l.n], basis: 'inferred' }] : []
   })
   return { summary, memories }
 }

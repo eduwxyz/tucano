@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
-import { personScope, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
+import { personScope, strongEnough, type Agent, type Author, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -66,12 +66,28 @@ afterEach(async () => {
   await gateway.stop()
 })
 
+describe('strongEnough', () => {
+  it('asks about a memory said as a rule, seen in two conversations, or in three messages over two days', () => {
+    const s = (messages: number, conversations: number, days: number, stated = false) => strongEnough({ messages, conversations, days, stated })
+    expect(s(1, 1, 1, true)).toBe(true)
+    expect(s(2, 2, 1)).toBe(true)
+    expect(s(3, 1, 2)).toBe(true)
+    expect(s(2, 1, 2)).toBe(false)
+    expect(s(5, 1, 1)).toBe(false)
+  })
+})
+
 describe('parseConsolidation', () => {
   it('reads JSON in a code fence and keeps only well-formed ops', () => {
     const r = parseConsolidation(
-      '```json\n{"summary":"ok","memories":[{"op":"add","text":"Prefere PR pequeno","evidence":[1]},{"op":"update","text":"sem id"},{"op":"confirm","id":"ab12"},{"op":"nope"}]}\n```'
+      '```json\n{"summary":"ok","memories":[{"op":"add","text":"Prefere PR pequeno","evidence":[1],"basis":"stated"},{"op":"update","text":"sem id"},{"op":"confirm","id":"ab12"},{"op":"nope"}]}\n```'
     )
-    expect(r).toEqual({ summary: 'ok', ops: [{ op: 'add', text: 'Prefere PR pequeno', evidence: [1] }, { op: 'confirm', id: 'ab12' }] })
+    expect(r).toEqual({ summary: 'ok', ops: [{ op: 'add', text: 'Prefere PR pequeno', evidence: [1], basis: 'stated' }, { op: 'confirm', id: 'ab12', evidence: [] }] })
+  })
+
+  it('reads a missing or unknown basis as inferred', () => {
+    const r = parseConsolidation('{"summary":"ok","memories":[{"op":"add","text":"Usa pnpm","evidence":[1]},{"op":"add","text":"Usa vim","evidence":[2],"basis":"sure"}]}')
+    expect(r?.ops.map((o) => o.op !== 'confirm' && o.basis)).toEqual(['inferred', 'inferred'])
   })
 
   it('needs a summary', () => {
@@ -299,6 +315,44 @@ describe('extraction', () => {
     db.setSummary('c1', '', 0)
     await memory.consolidate('c1', true)
     expect(active()).toEqual(['Prefere café sem açúcar'])
+  })
+
+  it('a memory seen once and only inferred waits, hidden, until another conversation backs it', async () => {
+    const me = { kind: 'person' as const, id: db.ownerId() }
+    put('c1', me, 'pode usar pnpm')
+    for (let i = 0; i < WINDOW; i++) put('c1', me, `mensagem ${i}`)
+    await memory.consolidate('c1', true)
+    expect(db.memories().map((m) => [m.text, m.state])).toEqual([['Usa pnpm', 'candidate']])
+    expect(db.memories()[0]!.strength).toEqual({ messages: 1, conversations: 1, days: 1, stated: false })
+
+    put('d1', me, 'pode usar pnpm')
+    for (let i = 0; i < WINDOW; i++) put('d1', me, `outra ${i}`)
+    await memory.consolidate('d1', true)
+    expect(db.memories().map((m) => [m.text, m.state])).toEqual([['Usa pnpm', 'pending']])
+    expect(db.memories()[0]!.strength).toEqual({ messages: 2, conversations: 2, days: 1, stated: false })
+  })
+
+  it('a candidate never reaches a prompt, the screen or the events', async () => {
+    const events: CoreEvent[] = []
+    const base = new Memories({ db, engines: { claude: fakeEngine('claude', { delayMs: 1 }) } as Record<EngineId, Engine>, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')) })
+    settings.memoryLearning = 'auto'
+    put('c1', { kind: 'person', id: db.ownerId() }, 'pode usar pnpm')
+    for (let i = 0; i < WINDOW; i++) put('c1', { kind: 'person', id: db.ownerId() }, `mensagem ${i}`)
+    await base.consolidate('c1', true)
+    expect(db.memories({ state: 'candidate' })).toHaveLength(1)
+    expect(events.filter((e) => e.type === 'memory')).toEqual([])
+    expect(base.forPrompt(db.agent('a1')!).aboutMe).toEqual([])
+  })
+
+  it('a discarded suggestion is kept as forgotten, so it is not suggested again', async () => {
+    chat()
+    await memory.consolidate('c1', true)
+    const [m] = db.memories({ state: 'pending' })
+    memory.decide(m!.id, false)
+    expect(db.memory(m!.id)).toMatchObject({ state: 'forgotten', reason: 'discarded' })
+    db.setSummary('c1', '', 0)
+    await memory.consolidate('c1', true)
+    expect(db.memories({ state: 'pending' })).toEqual([])
   })
 
   it('forgotten memories leave the prompt right away', async () => {

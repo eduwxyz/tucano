@@ -1106,7 +1106,25 @@ export interface Approval {
 
 // A person's memories are `person:<id>` (personScope); otherwise the scope is the id of the one agent they belong to.
 export type MemoryScope = string
-export type MemoryState = 'active' | 'pending' | 'archived' | 'forgotten'
+// 'candidate': learned from too little to show yet (see strongEnough): no prompt and no screen read it, and
+// later conversations may back it until it is worth asking about.
+export type MemoryState = 'active' | 'pending' | 'archived' | 'forgotten' | 'candidate'
+
+// What backs a learned memory: how many of the person's messages, in how many conversations and on how
+// many days, and whether they said it as a rule ("I always…", "I prefer…") rather than it being inferred.
+export interface MemoryStrength {
+  messages: number
+  conversations: number
+  days: number
+  stated: boolean
+}
+
+// Whether a learned memory is worth the person's review, as an analyst would judge it: they said it as a
+// rule; or it held in two conversations (a way of working, not one task's need); or it came up in three
+// messages over two days. Anything weaker waits as a candidate for more evidence.
+export const strongEnough = (s: MemoryStrength): boolean => s.stated || s.conversations >= 2 || (s.messages >= 3 && s.days >= 2)
+// A candidate nothing backed again for this long was a one-off.
+export const CANDIDATE_DAYS = 120
 
 export interface Memory {
   id: string
@@ -1118,7 +1136,8 @@ export interface Memory {
   conversationId?: string
   messageIds: string[] // evidence
   replaces?: string // the memory this one supersedes; it becomes archived when this one is active
-  reason?: string // why it was forgotten
+  reason?: string // why it was forgotten ('discarded': a suggestion the person turned down)
+  strength?: MemoryStrength // learned ones: what backs it
   privateTo?: string // an agent's note made in a DM: that DM's person's alone
   createdAt: number
   confirmedAt: number // creation, edit, "still valid", or reinforced by a later conversation
