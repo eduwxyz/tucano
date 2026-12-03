@@ -81,7 +81,7 @@ export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string }
+  | { kind: 'agent'; id: string; from?: string } // from: the conversation it was opened from (Leve's way back)
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat
   | { kind: 'approvals' }
@@ -1203,6 +1203,10 @@ export async function openDm(agentId: string): Promise<void> {
   const id = await call('openDm', { agentId })
   navigate({ kind: 'conversation', id })
 }
+
+// A click on a colleague in the Leve: their conversation, not their page. Says so when it can't open.
+export const chatWith = (agentId: string): void =>
+  void openDm(agentId).catch((e: unknown) => toast(`${L('Não consegui abrir a conversa.', "I couldn't open the conversation.")} ${e instanceof Error ? e.message : ''}`.trim()))
 
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
 export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
