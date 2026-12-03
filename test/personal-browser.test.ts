@@ -110,8 +110,8 @@ describe('a lane: one profile of one agent', () => {
   it('a database from before gains the list of sites, empty, and names no one as the profiles’ owner', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'tucano-lanes-')), 'before.db')
     const raw = new DatabaseSync(file)
-    for (const m of MIGRATIONS.slice(0, -1)) raw.exec(m)
-    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    for (const m of MIGRATIONS.slice(0, -2)) raw.exec(m)
+    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 2}`)
     raw.exec("INSERT INTO people (id, name, role, about, created_at) VALUES ('p2', 'Bia', 'member', '', 1)")
     raw.close()
     const db = new Db(file)
