@@ -39,6 +39,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Connectors',
     summary: 'Connecting Tucano to your tools (Linear, GitHub, Notion…) over MCP: the store, custom ones, sign-in, whose account, classes and errors.'
   },
+  contas: {
+    title: "A harness's accounts",
+    summary: "More than one Claude Code or Codex login: each agent on its own account or balancing between them, and each one's usage."
+  },
   cofre: {
     title: 'Cofre (vault)',
     summary: 'API keys, tokens and site logins the agents use without ever seeing the value: who may use one, approval per use, the browser sessions, the log and .env import.'
