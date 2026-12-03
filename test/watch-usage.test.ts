@@ -75,7 +75,7 @@ describe('watchUsage: the pace', () => {
   const pace = (quota: Settings['quota']): ReturnType<typeof watchUsage>['pace'] => watchUsage(setup(), owner, settings(quota), NOW, 0).pace
 
   it('has no verdict and no login without a quota', () => {
-    expect(pace(undefined)).toEqual({ windows: [], verdict: null, logins: [], spare: null })
+    expect(pace(undefined)).toEqual({ windows: [], verdict: null, logins: [] })
   })
 
   it('reads the 5h and 7d windows against an even pace', () => {

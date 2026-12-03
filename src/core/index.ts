@@ -1388,7 +1388,7 @@ const runner = new Runner({
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
     // The watch gets the reply itself (up to 500 chars), not the phone's short line.
     const reply = meta?.replyId ? db.message(meta.replyId) : undefined
-    if (meta) void apns.send({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}), meta }, who)
+    if (meta) void apns.send({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}), meta }, watchReaders(meta, conversationId, who))
   },
   jev: {
     key: (job) => {
@@ -3809,7 +3809,7 @@ const api: Handlers = {
     return { conversationId, messageId }
   },
   // A clip from the watch, when OpenAI's transcription wasn't there: whisper on this machine, with a cap on its threads and context.
-  watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), 'pt', ['-t', '6', '-ac', '512']) }),
+  watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), settings().language, ['-t', '6', '-ac', '512']) }),
   // A finished reply cut for the watch, if this person may read it.
   watchReply: ({ id }, ctx) => watchReply(db, people, ctx.person, id),
   // A proposed skill's whole new body (admins).
@@ -3860,7 +3860,7 @@ const api: Handlers = {
     const text = briefText(db.agent(m.author.id)?.name ?? '', m.text)
     return { text }
   },
-  // A line in an agent's voice, to try it in Settings: only an agent this person sees.
+  // A sample line said as an agent, to try the voice on the watch: only an agent this person sees.
   watchSpeechSample: ({ agentId }, ctx) => {
     const a = agentsFor(db, ctx.person, db.agents()).find((x) => x.id === agentId && !x.archived && !x.deleted)
     if (!a) return null

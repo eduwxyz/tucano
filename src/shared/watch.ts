@@ -11,7 +11,6 @@ export interface WatchAgent {
   color: string // "#rrggbb"
   avatar: AvatarDefinition | null
   working: boolean
-  voice: boolean // the agent has its own voice in Tucano (Voz, in its profile)
 }
 
 export type WatchPending =
@@ -63,10 +62,9 @@ export interface WatchReply {
 export type WatchSkillBody = { blocks: WatchBlock[] } | { error: 'gone' | 'forbidden' }
 export type WatchSkillDecideResult = { ok: true; undo?: { skillId: string; versionId?: number } } | { error: 'gone' | 'forbidden' }
 export type WatchSkillUndoResult = { ok: true } | { error: 'gone' | 'forbidden' }
-// What the server needs to speak a part of a reply, or a sample of an agent's voice.
+// What the server speaks: a part of a reply, its brief, or a sample line (all in the server's voice).
 export interface WatchSpeech {
   text: string
-  voiceId?: string // the agent's own voice in Tucano, when asked for and set
 }
 
 // Usage, for the watch's usage screen (GET /api/watch/usage?tz=): what the agents this person sees spent
@@ -85,9 +83,8 @@ export interface WatchUsage {
     models: { name: string; share: number }[] // share 0..1 of today's total, desc; name = model family 'opus' | 'sonnet' | 'haiku' when the model string contains it, else the raw model
   }
   pace: {
-    windows: { minutes: number; used: number; pace: number; counted: number; firstResetAt: number }[] // each window of the subscription (5 h, week) against an even pace; counted: how many logins it adds up; firstResetAt: its next reset (0 if none)
+    windows: { minutes: number; used: number; pace: number; counted: number; firstResetAt: number }[] // each window of the subscription (5 h, week) against an even pace; counted: how many logins it adds up (one: the subscription the app tracks); firstResetAt: its next reset (0 if none)
     verdict: 'ok' | 'over' | null // null when windows is empty; 'over' when any window is over by the desktop's rule
-    logins: WatchUsageLogin[] // the Claude logins with what they last reported (the usual one; more when several logins are tracked)
-    spare: { loginId: string; name: string; left: number; resetsAt: number } | null
+    logins: WatchUsageLogin[] // the Claude logins with what they last reported (the usual one)
   }
 }

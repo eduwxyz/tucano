@@ -1,5 +1,6 @@
 // A reply's Markdown, cut for the Apple Watch (src/server/watch-api.ts): blocks to draw, a first
 // sentence, the pieces to read aloud, and the short text a push carries. Pure functions.
+import { L } from '../shared/lang'
 import type { Message, Person } from '../shared/types'
 import type { WatchBlock, WatchReply } from '../shared/watch'
 import type { Db } from './db'
@@ -157,7 +158,7 @@ export function readMinutes(parts: string[]): number {
 
 // A push's body for finished work: plain, code named, up to 500 chars.
 export function watchPreview(text: string): string {
-  const plain = withoutLinks(plainText(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' trecho de código ').replace(/^\s*#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')), true)
+  const plain = withoutLinks(plainText(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ` ${L('trecho de código', 'code snippet')} `).replace(/^\s*#{1,6}\s+/gm, '').replace(/^\s*>\s?/gm, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')), true)
   return plain.length > PREVIEW_MAX ? `${plain.slice(0, PREVIEW_MAX - 1)}…` : plain
 }
 

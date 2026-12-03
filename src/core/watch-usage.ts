@@ -77,7 +77,7 @@ function paceNow(quota: Quota | undefined, now: number): WatchUsage['pace'] {
   })
   const windowOf = (w: Win | undefined): WatchUsageWindow | null => (w ? { minutes: w.minutes, used: windowNow(w, now).used, pace: paceAt(w, now), resetsAt: w.resetsAt } : null)
   const logins: WatchUsageLogin[] = quota ? [{ id: 'claude', name: L('A de sempre', 'The usual one'), week: windowOf(wins.find((w) => w.minutes === 10_080)), short: windowOf(wins.find((w) => w.minutes === 300)), readAt: quota.at ?? null }] : []
-  return { windows, verdict: windows.length ? (over ? 'over' : 'ok') : null, logins, spare: null }
+  return { windows, verdict: windows.length ? (over ? 'over' : 'ok') : null, logins }
 }
 
 // Where an even spend would be now: the share of the window already gone.

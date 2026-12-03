@@ -11,7 +11,6 @@ import { skillApplies, type Agent, type Skill, type SkillInput } from '../shared
 import type { Db } from './db'
 import type { ToolDef } from './gateway'
 import { frontmatter, readLinked } from './local-skills'
-import { humanize } from './watch-skill'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 
@@ -230,7 +229,7 @@ export class Skills {
     })
     this.deps.notify?.(
       L(`${agent.name} propõe ${current ? 'mudar a skill' : 'uma skill'}`, `${agent.name} proposes ${current ? 'a change to a skill' : 'a skill'}`),
-      `${humanize(name)}: ${(text('motivo') || description).replace(/[.\s]+$/, '')}. ${L('Revise em Skills.', 'Review it in Skills.')}`,
+      `${name}: ${description.replace(/[.\s]+$/, '')}. ${L('Revise em Skills.', 'Review it in Skills.')}`,
       k
     )
     const note = skillLengthNote(body.length)

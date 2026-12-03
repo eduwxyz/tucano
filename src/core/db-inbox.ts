@@ -4,6 +4,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 export const INBOX_KEEP_MS = 7 * 24 * 60 * 60 * 1000
+export const UNREAD_KEEP_MS = 30 * 24 * 60 * 60 * 1000
 
 export interface InboxRow {
   messageId: string
@@ -32,11 +33,12 @@ export function keepReply(db: DatabaseSync, messageId: string, personIds: string
   const m = db.prepare("SELECT conversation_id, author_id, at, text FROM messages WHERE id = ? AND author_kind = 'agent'").get(messageId) as Row | undefined
   if (!m || !String(m['text'] ?? '').trim()) return
   const insert = db.prepare('INSERT OR IGNORE INTO reply_inbox (person_id, message_id, conversation_id, agent_id, at, routine, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-  const prune = db.prepare('DELETE FROM reply_inbox WHERE person_id = ? AND read_at IS NOT NULL AND at < ?')
+  // Read rows go after a week; unread ones after a month, so a person who never reads doesn't keep them forever.
+  const prune = db.prepare('DELETE FROM reply_inbox WHERE person_id = ? AND ((read_at IS NOT NULL AND at < ?) OR at < ?)')
   const watching = new Set(seen)
   for (const p of new Set(personIds)) {
     insert.run(p, messageId, String(m['conversation_id']), typeof m['author_id'] === 'string' ? m['author_id'] : null, Number(m['at']), routine ? 1 : 0, watching.has(p) ? now : null)
-    prune.run(p, now - INBOX_KEEP_MS)
+    prune.run(p, now - INBOX_KEEP_MS, now - UNREAD_KEEP_MS)
   }
 }
 

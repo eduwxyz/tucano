@@ -94,12 +94,12 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     })
   }
 
-  // The core said no: signed out (401), too slow (504), its words for the person (400), or else a failure (500) whose text stays in the log.
+  // The core said no: signed out (401), too slow (504), its words for the person (400), or else a failure (500).
   const failed = (res: ServerResponse, a: { error: string; closed?: true; userFacing?: true }): void => {
     if (a.closed) return void res.writeHead(401, BASE_HEADERS).end()
     if (a.error === 'timeout') return json(res, 504, { error: 'timeout' })
     if (a.userFacing) return json(res, 400, { error: a.error })
-    console.error('[watch] core', a.error)
+    console.error('[watch] core: failed') // the core's text can carry a path or a person's words: not in the log
     json(res, 500, { error: 'failed' })
   }
 
@@ -143,11 +143,11 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     if (!a.ok) return failed(res, a)
     if (!a.result) return void json(res, 404, { error: 'gone' })
     const sendMp3 = (mp3: Buffer): void => void res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'audio/mpeg', 'content-length': mp3.length, 'cache-control': 'private, max-age=600' }).end(mp3)
-    const cached = cachedSpeech(a.result.text, a.result.voiceId, tag) // a repeat is free: no voice bill, no rate limit
+    const cached = cachedSpeech(a.result.text, tag) // a repeat is free: no voice bill, no rate limit
     if (cached) return sendMp3(cached)
     const k = device ?? who.person ?? 'owner'
     if (limited(spokenMinute, k, SPEECH_PARTS_PER_MINUTE) || limited(spokenHour, k, SPEECH_PARTS_PER_HOUR, 3_600_000)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '20' }).end()
-    const mp3 = await speak(key, a.result.text, a.result.voiceId, tag)
+    const mp3 = await speak(key, a.result.text, tag)
     if (!mp3) return void json(res, 502, { error: 'voice' })
     sendMp3(mp3)
   }
@@ -160,7 +160,6 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
       const form = new FormData()
       form.set('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'clip.wav')
       form.set('model', OPENAI_MODEL)
-      form.set('language', 'pt')
       form.set('response_format', 'json')
       const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(OPENAI_MS) })
       if (!r.ok) return void console.error('[watch] openai', r.status)

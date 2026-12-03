@@ -58,12 +58,12 @@ const commandOf = (a: Pick<Approval, 'tool' | 'args'>): string | undefined => {
   return typeof c === 'string' && c.trim() ? c.slice(0, COMMAND_MAX) : undefined
 }
 
-// `hasVoice`: whether an agent has its own voice in Tucano; `voice`: whether the server can read aloud at all.
-export function watchState(db: Db, people: People, person: Person, hasVoice: (agentId: string) => boolean = () => false, voice = false): WatchState {
+// `me.voice` (whether the server can read aloud) is set by the route, which knows the server's keys.
+export function watchState(db: Db, people: People, person: Person): WatchState {
   const working = new Set(db.messagesWithRun(['working']).flatMap((m) => (m.author.kind === 'agent' ? [m.author.id] : [])))
   const agents: WatchAgent[] = agentsFor(db, person, db.agents())
     .filter((a) => !a.archived && !a.deleted)
-    .map((a) => ({ id: a.id, name: a.name, handle: a.handle, color: agentHex(a), avatar: avatarOf(a), working: working.has(a.id), voice: hasVoice(a.id) }))
+    .map((a) => ({ id: a.id, name: a.name, handle: a.handle, color: agentHex(a), avatar: avatarOf(a), working: working.has(a.id) }))
   const inbox = people.inbox(person)
   const pending: WatchPending[] = []
   for (const a of inbox.approvals) {
@@ -81,7 +81,7 @@ export function watchState(db: Db, people: People, person: Person, hasVoice: (ag
   pending.push(...pendingSkills(db, person))
   const rank = (p: WatchPending): number => (p.type === 'approval' && p.kind === 'risk' ? 0 : 1)
   pending.sort((x, y) => rank(x) - rank(y) || y.at - x.at)
-  return { me: { name: person.name, voice }, agents, pending, replies: repliesSummary(db, people, person) }
+  return { me: { name: person.name, voice: false }, agents, pending, replies: repliesSummary(db, people, person) }
 }
 
 // Whether this decision may go through now, and why not: the same rules the card and Telegram keep.

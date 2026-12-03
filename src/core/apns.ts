@@ -2,7 +2,7 @@
 // JWT signed with the team's .p8 key (ES256). Each watch gave this Tucano its token and the
 // environment it was built for, kept on its device key (person_keys.apns). Off, without a word,
 // unless the environment says where the key is: TUCANO_APNS_KEY_FILE, TUCANO_APNS_KEY_ID,
-// TUCANO_APNS_TEAM_ID, and TUCANO_APNS_TOPIC (the app's bundle id; default below).
+// TUCANO_APNS_TEAM_ID, and TUCANO_APNS_TOPIC (the bundle id the watch app was built with).
 // What the iPhone relay carries (src/core/push.ts) is untouched.
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -29,7 +29,6 @@ export interface ApnsNote {
 }
 
 const HOSTS: Record<ApnsEnv, string> = { production: 'https://api.push.apple.com', sandbox: 'https://api.sandbox.push.apple.com' }
-export const DEFAULT_TOPIC = 'io.mentorfy.tucano.watch'
 const TOKEN_MS = 50 * 60_000 // Apple wants a new one between 20 and 60 minutes
 const REQUEST_MS = 10_000
 const IDLE_MS = 60_000
@@ -81,10 +80,11 @@ export class Apns {
     const file = env['TUCANO_APNS_KEY_FILE']?.trim()
     const keyId = env['TUCANO_APNS_KEY_ID']?.trim()
     const teamId = env['TUCANO_APNS_TEAM_ID']?.trim()
+    const topic = env['TUCANO_APNS_TOPIC']?.trim()
     this.config = null
-    if (!file || !keyId || !teamId) return this.config
+    if (!file || !keyId || !teamId || !topic) return this.config
     try {
-      this.config = { key: createPrivateKey(readFileSync(file)), keyId, teamId, topic: env['TUCANO_APNS_TOPIC']?.trim() || DEFAULT_TOPIC }
+      this.config = { key: createPrivateKey(readFileSync(file)), keyId, teamId, topic }
     } catch (e) {
       console.error('[apns] key not usable:', e instanceof Error ? e.message : e) // never the key itself
     }
