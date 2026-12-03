@@ -1,0 +1,36 @@
+# The tools gateway's HTTP answers, read strictly the way an agent's CLI reads them (issue #330:
+# on Windows, `tools/list` came back as chunked without chunk framing, so agents had no tools).
+# scripts/mcp-gateway-e2e.ts runs in plain Node and inside Electron's utility process, where the
+# app runs the gateway, on Windows, macOS and Linux.
+name: MCP gateway
+
+on:
+  pull_request:
+    paths: ['src/core/gateway.ts', 'scripts/mcp-gateway-*', '.github/workflows/mcp-gateway.yml', 'package-lock.json']
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Plain Node
+        run: npx -y tsx@4.20.3 scripts/mcp-gateway-e2e.ts
+      - name: Bundle for Electron
+        run: npx -y esbuild@0.25.8 scripts/mcp-gateway-e2e.ts --bundle --platform=node --format=esm --outfile=out/mcp-gateway-e2e.mjs
+      - name: Electron's utility process (Linux, on a virtual screen)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npx electron scripts/mcp-gateway-electron.cjs
+      - name: Electron's utility process
+        if: runner.os != 'Linux'
+        run: npx electron scripts/mcp-gateway-electron.cjs
