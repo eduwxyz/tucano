@@ -275,29 +275,43 @@ export function sweepEnvs(appDir: string): number {
   return removed
 }
 
-// Build the shared dependency environment, once per root, and only when the
-// root has none: a run on a cold root dies on its own imports ("No module named
-// 'ruamel'"), so every run waits for this. A root already built isn't rebuilt
-// (a repair makes a whole new environment), only swept. One promise per root,
-// so turns starting together share a build instead of racing over it ("an
-// update is still running"). No model is called, nothing is spent; a failed
-// repair is not remembered, so the next run tries again.
+// Build the shared dependency environment, once per root and per Hermes
+// version: a run on a cold root dies on its own imports ("No module named
+// 'ruamel'"), so every run waits for this. A root already built for the
+// installed version isn't rebuilt (a repair makes a whole new environment),
+// only swept. An update keeps the same installs/<id> and its facts.json, so the
+// version is what tells that the environment may lack the new release's
+// dependencies. One promise per root, so turns starting together share a build
+// instead of racing over it ("an update is still running"). No model is called,
+// nothing is spent; a failed repair is not remembered, so the next run tries again.
 const warming = new Map<string, Promise<void>>()
+
+// What the root was last built for: the `hermes --version` that did it.
+const BUILT_FOR = 'tucano-built-for.txt'
+
+const hermesVersion = (bin: string): Promise<string> =>
+  new Promise((resolve) => execFile(bin, ['--version'], { timeout: 30_000 }, (err, out) => resolve(err ? '' : String(out).trim())))
+
+const repair = (bin: string, appDir: string): Promise<boolean> =>
+  new Promise((resolve) => execFile(bin, ['pm', 'repair'], { timeout: 300_000, env: { ...process.env, HERMES_HOME: appDir } }, (err) => resolve(!err)))
 
 export function warmHermes(bin: string, appDir: string): Promise<void> {
   const running = warming.get(appDir)
   if (running) return running
-  const done = new Promise<void>((resolve) => {
-    if (builtEnv(appDir)) {
+  const done = (async () => {
+    const version = await hermesVersion(bin)
+    const mark = join(appDir, BUILT_FOR)
+    if (version && builtEnv(appDir) && readText(mark).trim() === version) {
       sweepEnvs(appDir)
-      return resolve()
+      return
     }
-    execFile(bin, ['pm', 'repair'], { timeout: 300_000, env: { ...process.env, HERMES_HOME: appDir } }, (err) => {
-      if (err) warming.delete(appDir)
-      else sweepEnvs(appDir)
-      resolve()
-    })
-  })
+    if (!(await repair(bin, appDir))) {
+      warming.delete(appDir)
+      return
+    }
+    sweepEnvs(appDir)
+    if (version) writeFileSync(mark, version + '\n')
+  })()
   warming.set(appDir, done)
   return done
 }
