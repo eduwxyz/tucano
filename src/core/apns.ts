@@ -13,7 +13,7 @@ export type { NotifyMeta }
 export type ApnsEnv = 'production' | 'sandbox'
 // APPROVE: Refuse and Approve on the notification (a normal approval only). OPEN: risk, a key or an account:
 // it opens the app. ASK: Reply. DONE: a finished piece of work.
-export type ApnsCategory = 'APPROVE' | 'OPEN' | 'ASK' | 'DONE'
+export type ApnsCategory = 'APPROVE' | 'OPEN' | 'ASK' | 'DONE' | 'SKILL'
 
 export interface ApnsTarget {
   hash: string // the device key's
@@ -33,10 +33,11 @@ export const DEFAULT_TOPIC = 'io.mentorfy.tucano.watch'
 const TOKEN_MS = 50 * 60_000 // Apple wants a new one between 20 and 60 minutes
 const REQUEST_MS = 10_000
 const IDLE_MS = 60_000
-const BODY_MAX = 200
+const BODY_MAX = 600
 
 // The category a note's meta asks for, or none (a note the watch has nothing to do with).
 export function categoryOf(meta: NotifyMeta): ApnsCategory | undefined {
+  if (meta.skillId) return 'SKILL'
   if (meta.approvalId) return meta.kind && meta.kind !== 'normal' ? 'OPEN' : 'APPROVE'
   if (meta.messageId) return 'ASK'
   if (meta.agentId) return 'DONE'

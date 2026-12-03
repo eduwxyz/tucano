@@ -3991,7 +3991,7 @@ ${note}`,
           if (delegated.length || (answeredUp && !msg.text.trim())) return
           // The job's last reply: the answer. The person hears it once, here.
           this.endJob(job)
-          if (!opts.routine) this.deps.notify?.(L(`${agent.name} terminou`, `${agent.name} is done`), outcome(msg) || L('Respondeu na conversa.', 'Replied in the conversation.'), conv.id, 'done', msg.threadId, [requester.id], { agentId: agent.id })
+          if (!opts.routine) this.deps.notify?.(L(`${agent.name} terminou`, `${agent.name} is done`), outcome(msg) || L('Respondeu na conversa.', 'Replied in the conversation.'), conv.id, 'done', msg.threadId, [requester.id], { agentId: agent.id, replyId: msg.id })
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.
@@ -5073,7 +5073,7 @@ ${note}`,
           this.say(d.from, d.originConversationId, d.originThreadId, state === 'done' ? L(`Pronto. O resultado está na minha conversa com ${name}.`, `Done. The result is in my conversation with ${name}.`) : L(`Não consegui terminar. Os detalhes estão na minha conversa com ${name}.`, `I could not finish. The details are in my conversation with ${name}.`), refOf(d))
         // Not when they stopped it themselves.
         if (agent && person && state !== 'cancelled')
-          this.deps.notify?.(state === 'done' ? L(`${agent.name} terminou`, `${agent.name} is done`) : L(`${agent.name} parou`, `${agent.name} stopped`), (last && outcome(last)) || L('Respondeu na conversa.', 'Replied in the conversation.'), d.conversationId, 'done', workThread(d), [person.id], agent ? { agentId: agent.id } : undefined)
+          this.deps.notify?.(state === 'done' ? L(`${agent.name} terminou`, `${agent.name} is done`) : L(`${agent.name} parou`, `${agent.name} stopped`), (last && outcome(last)) || L('Respondeu na conversa.', 'Replied in the conversation.'), d.conversationId, 'done', workThread(d), [person.id], agent ? { agentId: agent.id, ...(last && state === 'done' ? { replyId: last.id } : {}) } : undefined)
       })
       .catch((e) => console.error('[runner] settlePrivate', e))
       .finally(() => {

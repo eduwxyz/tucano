@@ -3,10 +3,11 @@
 // person (the same port a browser tab opens): the core answers with the same permissions the
 // person has in the app (canDecide, access policy). Wire shapes: src/shared/watch.ts.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { WatchAnswerResult, WatchDecideResult, WatchState, WatchUsage } from '../shared/watch'
+import type { WatchAnswerResult, WatchDecideResult, WatchReply, WatchSkillBody, WatchSkillDecideResult, WatchSkillUndoResult, WatchSpeech, WatchState, WatchUsage } from '../shared/watch'
 import { BASE_HEADERS, body, sameOrigin } from './guard'
 import type { Who } from './people'
 import { addressee } from './watch-route'
+import { cachedSpeech, SPEECH_PARTS_PER_HOUR, SPEECH_PARTS_PER_MINUTE, speak } from './watch-speech'
 
 const CORE_MS = 15_000
 const MAX_AUDIO = 2 * 1024 * 1024 // a clip of up to 30 s of 16 kHz mono speech is ~1 MB
@@ -25,6 +26,7 @@ export interface WatchDeps {
   makePort(onMessage: (msg: unknown) => void): CorePort
   toCore(data: unknown, port: CorePort): boolean
   openAiKey(): string | undefined
+  elevenLabsKey(): string | undefined
   now?: () => number
 }
 
@@ -61,6 +63,8 @@ function bytes(req: IncomingMessage, max: number): Promise<Buffer | undefined> {
 export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: ServerResponse, url: URL, who: Who, device: string | undefined) => void {
   let seq = 0
   const clips = new Map<string, number[]>() // who sent a clip lately, so a stuck watch can't run up the transcription bill
+  const spokenMinute = new Map<string, number[]>() // who asked for speech lately, so a stuck watch can't run up the voice bill
+  const spokenHour = new Map<string, number[]>()
   const now = deps.now ?? Date.now
 
   // One call to the core as this person: a line opened for it, closed after the answer (or the wait).
@@ -108,12 +112,44 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     }
   }
 
-  const tooMany = (key: string): boolean => {
+  // Counts a call for `key` in the window; past `max` it refuses. Keys whose window has passed are dropped when the map grows past 500.
+  const limited = (map: Map<string, number[]>, key: string, max: number, windowMs = 60_000): boolean => {
     const t = now()
-    const recent = (clips.get(key) ?? []).filter((x) => t - x < 60_000)
-    if (recent.length >= CLIPS_PER_MINUTE) return true
-    clips.set(key, [...recent, t])
+    if (map.size > 500) for (const [k, ts] of map) if (ts.every((x) => t - x >= windowMs)) map.delete(k)
+    const recent = (map.get(key) ?? []).filter((x) => t - x < windowMs)
+    if (recent.length >= max) {
+      map.set(key, recent)
+      return true
+    }
+    map.set(key, [...recent, t])
     return false
+  }
+  const tooMany = (key: string): boolean => limited(clips, key, CLIPS_PER_MINUTE)
+
+  // The core's answer to a read of a reply or a skill, or its error mapped: 404 gone, 403 forbidden.
+  const answer = <T extends object>(res: ServerResponse, a: CoreAnswer<T | { error: 'gone' | 'forbidden' } | null>, ok: (r: T) => unknown): void => {
+    if (!a.ok) return failed(res, a)
+    const r = a.result
+    if (r === null) return json(res, 404, { error: 'gone' })
+    if (typeof r === 'object' && 'error' in r) return json(res, r.error === 'forbidden' ? 403 : 404, { error: r.error })
+    json(res, 200, ok(r as T))
+  }
+
+  // The speech of a part of a reply (or of a sample line): what to say comes from the core, which checks who may hear it.
+  async function speech(res: ServerResponse, who: Who, device: string | undefined, method: 'watchSpeech' | 'watchSpeechSample', params: unknown): Promise<void> {
+    const key = deps.elevenLabsKey()
+    if (!key) return void json(res, 503, { error: 'voice' })
+    const a = await call<WatchSpeech | null>(who, device, method, params)
+    if (!a.ok) return failed(res, a)
+    if (!a.result) return void json(res, 404, { error: 'gone' })
+    const sendMp3 = (mp3: Buffer): void => void res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'audio/mpeg', 'content-length': mp3.length, 'cache-control': 'private, max-age=600' }).end(mp3)
+    const cached = cachedSpeech(a.result.text, a.result.voiceId) // a repeat is free: no voice bill, no rate limit
+    if (cached) return sendMp3(cached)
+    const k = device ?? who.person ?? 'owner'
+    if (limited(spokenMinute, k, SPEECH_PARTS_PER_MINUTE) || limited(spokenHour, k, SPEECH_PARTS_PER_HOUR, 3_600_000)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '20' }).end()
+    const mp3 = await speak(key, a.result.text, a.result.voiceId)
+    if (!mp3) return void json(res, 502, { error: 'voice' })
+    sendMp3(mp3)
   }
 
   // OpenAI's transcription of the clip, or undefined (no key, slow, refused): the caller falls back to this machine.
@@ -175,7 +211,7 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
 
     if (path === 'state') {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
-      return run(call<WatchState>(who, device, 'watchState').then((a) => (a.ok ? json(res, 200, a.result) : failed(res, a))))
+      return run(call<WatchState>(who, device, 'watchState').then((a) => (a.ok ? json(res, 200, { ...a.result, me: { ...a.result.me, voice: !!deps.elevenLabsKey() } }) : failed(res, a))))
     }
     if (path === 'usage') {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
@@ -187,6 +223,46 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     if (path === 'hear') {
       if (!post) return void res.writeHead(405, BASE_HEADERS).end()
       return run(hear(req, res, who, device))
+    }
+    const reply = /^replies\/([\w-]{1,100})$/.exec(path)
+    if (reply) {
+      if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
+      return run(call<WatchReply | null>(who, device, 'watchReply', { id: reply[1] }).then((a) => answer(res, a, (r: WatchReply) => r)))
+    }
+    if (path === 'speech' || path === 'speech/sample') {
+      if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
+      const q = url.searchParams
+      if (path === 'speech') {
+        const id = q.get('reply') ?? ''
+        const part = q.get('part') ?? ''
+        const own = q.get('own')
+        if (!/^[\w-]{1,100}$/.test(id) || !/^\d{1,4}$/.test(part) || (own !== '1' && own !== '0')) return void json(res, 400, { error: 'bad request' })
+        return run(speech(res, who, device, 'watchSpeech', { replyId: id, part: Number(part), own: own === '1' }))
+      }
+      const agentId = q.get('agentId') ?? ''
+      if (!/^[\w-]{1,100}$/.test(agentId)) return void json(res, 400, { error: 'bad request' })
+      return run(speech(res, who, device, 'watchSpeechSample', { agentId }))
+    }
+    const skill = /^skills\/([\w-]{1,100})(\/undo)?$/.exec(path)
+    if (skill) {
+      const id = skill[1]!
+      if (req.method === 'GET' && !skill[2]) return run(call<WatchSkillBody>(who, device, 'watchSkill', { id }).then((a) => answer(res, a, (r: { blocks: unknown }) => ({ blocks: r.blocks }))))
+      if (!post || (req.method === 'GET' && skill[2])) return void res.writeHead(405, BASE_HEADERS).end()
+      return run(
+        (async () => {
+          const b = await readJson(req)
+          if (!b) return void json(res, 400, { error: 'bad request' })
+          if (skill[2]) {
+            const v = b['versionId']
+            if (v !== undefined && v !== null && (typeof v !== 'number' || !Number.isInteger(v))) return void json(res, 400, { error: 'bad request' })
+            const a = await call<WatchSkillUndoResult>(who, device, 'watchSkillUndo', { id, ...(typeof v === 'number' ? { versionId: v } : {}) })
+            return answer(res, a, () => ({ ok: true }))
+          }
+          if (b['decision'] !== 'approved' && b['decision'] !== 'refused') return void json(res, 400, { error: 'bad request' })
+          const a = await call<WatchSkillDecideResult>(who, device, 'watchSkillDecide', { id, approve: b['decision'] === 'approved' })
+          answer(res, a, (r: { undo?: unknown }) => ({ ok: true, ...(r.undo ? { undo: r.undo } : {}) }))
+        })()
+      )
     }
     const target = /^(approvals|questions)\/([\w-]{1,100})$/.exec(path)
     if (target) {

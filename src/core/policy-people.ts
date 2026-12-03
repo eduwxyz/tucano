@@ -350,6 +350,12 @@ export const NEEDS: Record<Method, Need> = {
   watchAnswer: 'anyone',
   watchSay: 'anyone', // their own DM with an agent they see
   watchHear: 'anyone',
+  watchReply: 'anyone', // a message they can read, checked in the handler
+  watchSkill: 'anyone', // admins only, checked in the handler
+  watchSkillDecide: 'anyone', // admins only, as decideSkill
+  watchSkillUndo: 'anyone', // admins only, as restoreSkill
+  watchSpeech: 'anyone',
+  watchSpeechSample: 'anyone',
   watchPush: 'anyone', // one's own device's (ctx.device)
   harnessKeys: 'anyone', // one's own harness keys (src/core/mcp.ts): each acts as its person
   createHarnessKey: 'anyone',

@@ -11,14 +11,16 @@ export interface WatchAgent {
   color: string // "#rrggbb"
   avatar: AvatarDefinition | null
   working: boolean
+  voice: boolean // the agent has its own voice in Tucano (Voz, in its profile)
 }
 
 export type WatchPending =
   | { type: 'approval'; id: string; agentId: string; kind: WatchApprovalKind; title: string; why: string | null; command?: string; conversation: string; at: number }
   | { type: 'question'; id: string; agentId: string; question: string; multiple: boolean; options: { label: string; recommended?: boolean }[]; conversation: string; at: number }
+  | { type: 'skill'; id: string; agentId: string | null; name: string; title: string; reason: string | null; change: 'new' | 'change'; steps: { added: string[]; removed: string[]; same: string[] }; at: number } // admins only
 
 export interface WatchState {
-  me: { name: string }
+  me: { name: string; voice: boolean } // voice: the server can read aloud (it has an ElevenLabs key)
   agents: WatchAgent[]
   pending: WatchPending[] // newest first, risk on top
 }
@@ -33,6 +35,32 @@ export interface NotifyMeta {
   kind?: WatchApprovalKind
   messageId?: string
   agentId?: string
+  skillId?: string
+  replyId?: string // a finished reply (DONE); never messageId, which means a question
+}
+
+// A reply (or a skill's body) cut into pieces the watch draws; `text` keeps inline Markdown.
+export interface WatchBlock {
+  kind: 'p' | 'item' | 'heading' | 'quote' | 'code'
+  text: string // for 'code': the raw code
+  lines?: number // for 'code': its line count
+}
+export interface WatchReply {
+  id: string
+  agentId: string | null
+  at: number
+  lead: string // the first sentence of the first paragraph, plain
+  blocks: WatchBlock[]
+  parts: string[] // plain spoken text, one per paragraph or item, code skipped, none over 1,200 chars
+  minutes: number // reading time at 200 words a minute, at least 1
+}
+export type WatchSkillBody = { blocks: WatchBlock[] } | { error: 'gone' | 'forbidden' }
+export type WatchSkillDecideResult = { ok: true; undo?: { skillId: string; versionId?: number } } | { error: 'gone' | 'forbidden' }
+export type WatchSkillUndoResult = { ok: true } | { error: 'gone' | 'forbidden' }
+// What the server needs to speak a part of a reply, or a sample of an agent's voice.
+export interface WatchSpeech {
+  text: string
+  voiceId?: string // the agent's own voice in Tucano, when asked for and set
 }
 
 // Usage, for the watch's usage screen (GET /api/watch/usage?tz=): what the agents this person sees spent

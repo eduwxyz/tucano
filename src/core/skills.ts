@@ -11,6 +11,7 @@ import { skillApplies, type Agent, type Skill, type SkillInput } from '../shared
 import type { Db } from './db'
 import type { ToolDef } from './gateway'
 import { frontmatter, readLinked } from './local-skills'
+import { humanize } from './watch-skill'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 
@@ -99,7 +100,7 @@ export const skillName = (s: string): string =>
 type Outcome = { reply: string; error?: boolean; skill?: Skill }
 
 export class Skills {
-  constructor(private deps: { db: Db; emit: (e: CoreEvent) => void; notify?: (title: string, body: string) => void; now?: () => number }) {}
+  constructor(private deps: { db: Db; emit: (e: CoreEvent) => void; notify?: (title: string, body: string, skill: Skill) => void; now?: () => number }) {}
 
   private now(): number {
     return this.deps.now?.() ?? Date.now()
@@ -229,7 +230,8 @@ export class Skills {
     })
     this.deps.notify?.(
       L(`${agent.name} propõe ${current ? 'mudar a skill' : 'uma skill'}`, `${agent.name} proposes ${current ? 'a change to a skill' : 'a skill'}`),
-      `${name}: ${description.replace(/[.\s]+$/, '')}. ${L('Revise em Skills.', 'Review it in Skills.')}`
+      `${humanize(name)}: ${(text('motivo') || description).replace(/[.\s]+$/, '')}. ${L('Revise em Skills.', 'Review it in Skills.')}`,
+      k
     )
     const note = skillLengthNote(body.length)
     return {

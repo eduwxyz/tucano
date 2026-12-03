@@ -310,7 +310,7 @@ const pairDoor: PairDoor = {
 }
 // The Apple Watch app: a short code to connect it (pair-watch.ts), then its own door (watch-api.ts).
 const watchPairDoor = { pairs: new WatchPairs(), doors, mint: pairDoor.mint }
-const watchApi = createWatchApi({ makePort: (onMessage) => new Port(onMessage), toCore: (data, port) => toCore(data, [port as Port]), openAiKey: () => process.env['OPENAI_API_KEY']?.trim() || undefined })
+const watchApi = createWatchApi({ makePort: (onMessage) => new Port(onMessage), toCore: (data, port) => toCore(data, [port as Port]), openAiKey: () => process.env['OPENAI_API_KEY']?.trim() || undefined, elevenLabsKey: () => process.env['ELEVENLABS_API_KEY']?.trim() || undefined })
 
 // A request it can't read (a scanner's, a broken client's) gets an answer, never the whole server.
 const server = createServer((req, res) => {

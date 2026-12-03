@@ -11,6 +11,7 @@ import { agentsFor } from './access-policy'
 import type { Db } from './db'
 import { NODE_BASH } from './node-server'
 import type { People } from './people'
+import { pendingSkills } from './watch-skill'
 
 const COMMAND_MAX = 200
 const BASH_TOOLS = new Set(['bash', NODE_BASH])
@@ -56,11 +57,12 @@ const commandOf = (a: Pick<Approval, 'tool' | 'args'>): string | undefined => {
   return typeof c === 'string' && c.trim() ? c.slice(0, COMMAND_MAX) : undefined
 }
 
-export function watchState(db: Db, people: People, person: Person): WatchState {
+// `hasVoice`: whether an agent has its own voice in Tucano; `voice`: whether the server can read aloud at all.
+export function watchState(db: Db, people: People, person: Person, hasVoice: (agentId: string) => boolean = () => false, voice = false): WatchState {
   const working = new Set(db.messagesWithRun(['working']).flatMap((m) => (m.author.kind === 'agent' ? [m.author.id] : [])))
   const agents: WatchAgent[] = agentsFor(db, person, db.agents())
     .filter((a) => !a.archived && !a.deleted)
-    .map((a) => ({ id: a.id, name: a.name, handle: a.handle, color: agentHex(a), avatar: avatarOf(a), working: working.has(a.id) }))
+    .map((a) => ({ id: a.id, name: a.name, handle: a.handle, color: agentHex(a), avatar: avatarOf(a), working: working.has(a.id), voice: hasVoice(a.id) }))
   const inbox = people.inbox(person)
   const pending: WatchPending[] = []
   for (const a of inbox.approvals) {
@@ -75,9 +77,10 @@ export function watchState(db: Db, people: People, person: Person): WatchState {
     const options = one && one.kind !== 'text' ? (one.options ?? []).map((o) => ({ label: o.label, ...(o.recommended === true ? { recommended: true } : {}) })) : []
     pending.push({ type: 'question', id: q.id, agentId: q.agentId, question: one?.question ?? q.text, multiple: one?.kind === 'multiple', options, conversation: q.conversationId ?? '', at: q.createdAt })
   }
+  pending.push(...pendingSkills(db, person))
   const rank = (p: WatchPending): number => (p.type === 'approval' && p.kind === 'risk' ? 0 : 1)
   pending.sort((x, y) => rank(x) - rank(y) || y.at - x.at)
-  return { me: { name: person.name }, agents, pending }
+  return { me: { name: person.name, voice }, agents, pending }
 }
 
 // Whether this decision may go through now, and why not: the same rules the card and Telegram keep.

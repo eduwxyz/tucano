@@ -47,6 +47,8 @@ import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Apns, type NotifyMeta } from './apns'
 import { watchGate, watchQuestionGate, watchState } from './watch'
+import { readableMessage, spokenParts, replyBlocks, watchPreview, watchReply } from './watch-reply'
+import { watchSkillBody, watchSkillDecide, watchSkillUndo } from './watch-skill'
 import { watchUsage } from './watch-usage'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
@@ -649,6 +651,7 @@ function watchReaders(meta: NotifyMeta, conversationId: string | undefined, to: 
   return (to ?? db.people().map((p) => p.id)).filter((id) => {
     const person = db.person(id)
     if (!person) return false
+    if (meta.skillId) return isAdmin(person) // only admins decide skills
     if (meta.approvalId) return !!approval && people.canSeeApproval(person, approval) && people.canDecide(person, approval)
     if (meta.messageId) return people.canSeeFrom(person, conversationId)
     if (meta.agentId) return people.canSeeFrom(person, conversationId) && agentsFor(db, person, db.agents()).some((a) => a.id === meta.agentId)
@@ -1133,7 +1136,7 @@ const routines = new Routines({
 })
 
 // A proposal waits for a decision: the knock at the door, and a click opens Skills.
-const skills = new Skills({ db, emit, notify: (title, body) => notifyAll(title, body, undefined, undefined, { kind: 'approval', page: 'skills' }) })
+const skills = new Skills({ db, emit, notify: (title, body, skill) => notifyAll(title, body, undefined, undefined, { kind: 'approval', page: 'skills', meta: { skillId: skill.id, ...(skill.proposedBy ? { agentId: skill.proposedBy } : {}) } }) })
 // The wiki's folder is the truth (Markdown, as Obsidian opens it); TUCANO_WIKI points it elsewhere.
 // The default folder keeps wiki.db; another folder gets an index of its own, so going back finds the old one.
 const wikiHome = join(dataDir, 'wiki')
@@ -1370,7 +1373,9 @@ const runner = new Runner({
     const who = notifyTo(conversationId, to)
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
     void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
-    if (meta) void apns.send({ title, body, ...(conversationId ? { conversationId } : {}), meta }, who)
+    // The watch gets the reply itself (up to 500 chars), not the phone's short line.
+    const reply = meta?.replyId ? db.message(meta.replyId) : undefined
+    if (meta) void apns.send({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}), meta }, who)
   },
   jev: {
     key: (job) => {
@@ -3792,6 +3797,33 @@ const api: Handlers = {
   },
   // A clip from the watch, when OpenAI's transcription wasn't there: whisper on this machine, with a cap on its threads and context.
   watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), 'pt', ['-t', '6', '-ac', '512']) }),
+  // A finished reply cut for the watch, if this person may read it.
+  watchReply: ({ id }, ctx) => watchReply(db, people, ctx.person, id),
+  // A proposed skill's whole new body (admins).
+  watchSkill: ({ id }, ctx) => watchSkillBody(db, ctx.person, id),
+  watchSkillDecide: ({ id, approve }, ctx) => {
+    const out = watchSkillDecide(skills, db, ctx.person, id, approve)
+    if ('ok' in out) record(ctx, 'skill.decided', id, { approve })
+    return out
+  },
+  watchSkillUndo: ({ id, versionId }, ctx) => {
+    const out = watchSkillUndo(skills, db, ctx.person, id, versionId)
+    if ('ok' in out) record(ctx, versionId === undefined ? 'skill.archived' : 'skill.updated', id, versionId === undefined ? { archived: true } : { restored: versionId })
+    return out
+  },
+  // The text of one part of a reply to speak. Every agent reads in the server's voice (TUCANO_WATCH_VOICE, or the default).
+  watchSpeech: ({ replyId, part }, ctx) => {
+    const m = readableMessage(db, people, ctx.person, replyId)
+    const text = m ? spokenParts(replyBlocks(m.text))[part] : undefined
+    if (!m || text === undefined) return null
+    return { text }
+  },
+  // A line in an agent's voice, to try it in Settings: only an agent this person sees.
+  watchSpeechSample: ({ agentId }, ctx) => {
+    const a = agentsFor(db, ctx.person, db.agents()).find((x) => x.id === agentId && !x.archived && !x.deleted)
+    if (!a) return null
+    return { text: L(`Oi, ${ctx.person.name}. Sou ${a.name}. É assim que eu leio as minhas respostas para você.`, `Hi, ${ctx.person.name}. I'm ${a.name}. This is how I read my replies to you.`) }
+  },
   // This watch's APNs token (Apple's own, hex), kept on its device key. The token goes into a path: only hex gets in.
   watchPush: ({ token, env }, ctx) => {
     if (!ctx.device) throw new UserError(L('Só um aparelho conectado com a própria chave recebe avisos.', 'Only a device signed in with its own key gets notifications.'))
