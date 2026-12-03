@@ -13,7 +13,8 @@ export const isAccountEngine = (engine: EngineId): engine is AccountEngine => (A
 
 // The id of the harness's primary login: one of its accounts that still exists; otherwise the usual login.
 export function primaryAccountOf(settings: Pick<Settings, 'primaryAccounts' | 'accounts'>, engine: EngineId): string {
-  if (!isAccountEngine(engine)) return USUAL_LOGIN
+  // Grok's device account holds an xAI token, not a CLI folder a reply can switch to.
+  if (!isAccountEngine(engine) || engine === 'grok') return USUAL_LOGIN
   const id = settings.primaryAccounts?.[engine]
   return id && (settings.accounts ?? []).some((a) => a.id === id && a.engine === engine) ? id : USUAL_LOGIN
 }
@@ -27,6 +28,7 @@ export interface Login {
 // Every login of a harness, the primary first (when one is set): the usual login, then its accounts in order.
 export function loginsInOrder(settings: Pick<Settings, 'engines' | 'accounts' | 'primaryAccounts'>, engine: EngineId): Login[] {
   const usual: Login = { id: USUAL_LOGIN, ready: !!settings.engines[engine]?.loggedIn }
+  if (engine === 'grok') return [usual]
   const accounts: Login[] = (settings.accounts ?? []).filter((a) => a.engine === engine).map((account) => ({ id: account.id, account, ready: !!account.loggedIn }))
   const list = [usual, ...accounts]
   const primary = list.find((login) => login.id === primaryAccountOf(settings, engine))
