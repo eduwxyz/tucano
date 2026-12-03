@@ -159,11 +159,14 @@ async function claudeTurn(): Promise<void> {
   await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve))
   const apiPort = (api.address() as { port: number }).port
   const home = mkdtempSync(join(tmpdir(), 'cc-home-'))
-  const config = JSON.stringify({ mcpServers: { tucano: { type: 'http', url: session.url } } })
+  // The config goes as a file: on Windows a .cmd runs through cmd.exe, which would mangle JSON's quotes.
+  const config = join(home, 'mcp.json')
+  writeFileSync(config, JSON.stringify({ mcpServers: { tucano: { type: 'http', url: session.url } } }))
+  const bin = process.env['TUCANO_E2E_CLAUDE_BIN'] ?? 'claude'
   const out = await new Promise<{ code: number | null; text: string }>((resolve) => {
-    const child = spawn('claude', ['-p', 'oi', '--strict-mcp-config', '--mcp-config', config, '--debug-file', join(home, 'debug.log')], {
+    const child = spawn(bin, ['-p', 'oi', '--strict-mcp-config', '--mcp-config', config, '--debug-file', join(home, 'debug.log')], {
       env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), ANTHROPIC_BASE_URL: `http://127.0.0.1:${apiPort}`, ANTHROPIC_API_KEY: 'sk-ant-test', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
-      shell: process.platform === 'win32',
+      shell: process.platform === 'win32' && !/\.exe$/i.test(bin),
       stdio: ['ignore', 'pipe', 'pipe']
     })
     let text = ''
@@ -174,7 +177,7 @@ async function claudeTurn(): Promise<void> {
     child.on('close', (code) => (clearTimeout(timer), resolve({ code, text })))
   })
   api.close()
-  if (/not recognized|ENOENT|not found/i.test(out.text) && !seen.length) return say('- no Claude Code here: skipped the real CLI')
+  if (!seen.length && process.env['TUCANO_E2E_CLAUDE'] !== '1' && /not recognized|ENOENT|not found/i.test(out.text)) return say(`- no Claude Code here, skipped the real CLI: ${out.text.trim().slice(0, 200)}`)
   const theirs = [...new Set(seen.flat())]
   if (seen.length && theirs.length >= tools.length) ok(`Claude Code: a whole turn with all ${tools.length} of Tucano's tools (${seen.length} model call(s)), answered "${out.text.trim().slice(0, 40)}"`)
   else {

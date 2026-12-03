@@ -27,6 +27,14 @@ jobs:
       - run: npm ci
       # The CLI agents use, to run a whole turn against the gateway (the model is a local stand-in).
       - run: npm install -g @anthropic-ai/claude-code
+      - name: Where Claude Code is
+        shell: bash
+        run: |
+          which claude || true
+          claude --version
+          bin=$(node -e "const p=require('path'),cp=require('child_process');const r=cp.execSync(process.platform==='win32'?'where claude':'which claude').toString().split(/\r?\n/).filter(Boolean);console.log(r.find(x=>/\.(cmd|exe)$/i.test(x))??r[0])")
+          echo "TUCANO_E2E_CLAUDE_BIN=$bin" >> "$GITHUB_ENV"
+          echo "TUCANO_E2E_CLAUDE=1" >> "$GITHUB_ENV"
       - name: Plain Node
         run: npx -y tsx@4.20.3 scripts/mcp-gateway-e2e.ts
       - name: Bundle for Electron
