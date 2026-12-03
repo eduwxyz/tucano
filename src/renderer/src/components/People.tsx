@@ -290,6 +290,36 @@ function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean;
 
 type PairCode = { code: string; link: string; browser: string; expiresAt: number }
 
+// A server's page in a browser, not in the desktop app (which has its own way back, openLending).
+export const inBrowser = (): boolean => windowless() && !window.tucano?.openLending
+
+// From a browser to this computer's Tucano app in one click: a one-time code of my own, as the
+// tucano://connect link the system hands to the app (Mac, Windows, Linux), which asks before connecting.
+// Without the app installed the browser does nothing, so the way by hand is said too.
+export function openInApp(): void {
+  void fetch('./pair/new', { method: 'POST' })
+    .then((r) => (r.ok ? (r.json() as Promise<PairCode>) : Promise.reject(new Error(String(r.status)))))
+    .then((c) => {
+      location.href = c.link
+      toast(
+        L(
+          'Abrindo no app do Tucano. Se não abriu, instale o app em tucano.sh, ou copie o link em Pessoas › Conectar um celular e cole no app, em Configurações › Servidores.',
+          "Opening in the Tucano app. If it didn't open, install it from tucano.sh, or copy the link in People › Connect a phone and paste it in the app, in Settings › Servers."
+        )
+      )
+    })
+    .catch(() => toast(L('Não consegui gerar o link pro app. Tente de novo.', "I couldn't make the link for the app. Try again.")))
+}
+
+export function OpenInAppButton({ primary }: { primary?: boolean }): ReactNode {
+  if (!inBrowser()) return null
+  return (
+    <button className={`btn btn--sm${primary ? ' btn--primary' : ''}`} onClick={openInApp}>
+      <Icon name="laptop" size={13} /> {L('Abrir no app do Tucano', 'Open in the Tucano app')}
+    </button>
+  )
+}
+
 // The link as a QR code, drawn here: nothing about it leaves the page.
 export function Qr({ text }: { text: string }): ReactNode {
   const q = qrcode(0, 'M')
