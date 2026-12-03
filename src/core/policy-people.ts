@@ -345,6 +345,7 @@ export const NEEDS: Record<Method, Need> = {
   setPush: 'anyone', // one's own device's (ctx.device)
   removeDevice: 'anyone', // one's own (the core looks only among theirs)
   watchState: 'anyone', // what waits on them, as their own view gives it
+  watchUsage: 'anyone', // usage of the agents they see and the accounts' pace
   watchDecide: 'anyone', // the same rule as decideApproval: People.canDecide, checked in the handler
   watchAnswer: 'anyone',
   watchSay: 'anyone', // their own DM with an agent they see

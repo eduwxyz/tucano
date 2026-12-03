@@ -247,6 +247,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   myDevices: {},
   setPush: { handle: 's|null', tag: 's?' },
   watchState: {},
+  watchUsage: { tz: 'n' },
   watchDecide: { id: 's', decision: '[approved,refused]', held: 'b?' },
   watchAnswer: { id: 's', text: 's' },
   watchSay: { text: 's', agentId: 's?' },

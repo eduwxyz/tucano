@@ -47,6 +47,7 @@ import { LoginTerminal, type LoginKey } from './login-terminal'
 import { Push, pushUrl } from './push'
 import { Apns, type NotifyMeta } from './apns'
 import { watchGate, watchQuestionGate, watchState } from './watch'
+import { watchUsage } from './watch-usage'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
@@ -3767,6 +3768,7 @@ const api: Handlers = {
   },
   // ---------- the Apple Watch app (src/server/watch-api.ts; the rules are in watch.ts) ----------
   watchState: (_, ctx) => watchState(db, people, ctx.person),
+  watchUsage: ({ tz }, ctx) => watchUsage(db, ctx.person, settings(), Date.now(), tz),
   watchDecide: ({ id, decision, held }, ctx) => {
     const out = watchGate(db, people, ctx.person, id, decision, held === true)
     if ('ok' in out) bg(runner.decide(id, decision, decision === 'refused' ? L('Recusado no relógio', 'Refused on the watch') : undefined, false, ctx.person.id), 'watchDecide')

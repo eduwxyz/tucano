@@ -3,7 +3,7 @@
 // person (the same port a browser tab opens): the core answers with the same permissions the
 // person has in the app (canDecide, access policy). Wire shapes: src/shared/watch.ts.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { WatchAnswerResult, WatchDecideResult, WatchState } from '../shared/watch'
+import type { WatchAnswerResult, WatchDecideResult, WatchState, WatchUsage } from '../shared/watch'
 import { BASE_HEADERS, body, sameOrigin } from './guard'
 import type { Who } from './people'
 import { addressee } from './watch-route'
@@ -176,6 +176,13 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     if (path === 'state') {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
       return run(call<WatchState>(who, device, 'watchState').then((a) => (a.ok ? json(res, 200, a.result) : failed(res, a))))
+    }
+    if (path === 'usage') {
+      if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()
+      const raw = url.searchParams.get('tz') ?? ''
+      const tz = Number(raw)
+      if (!/^-?\d{1,3}$/.test(raw) || tz < -840 || tz > 840) return void json(res, 400, { error: 'bad request' })
+      return run(call<WatchUsage>(who, device, 'watchUsage', { tz }).then((a) => (a.ok ? json(res, 200, a.result) : failed(res, a))))
     }
     if (path === 'hear') {
       if (!post) return void res.writeHead(405, BASE_HEADERS).end()

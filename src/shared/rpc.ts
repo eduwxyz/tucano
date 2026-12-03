@@ -8,7 +8,7 @@ import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion,
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
-import type { WatchAnswerResult, WatchDecideResult, WatchState } from './watch'
+import type { WatchAnswerResult, WatchDecideResult, WatchState, WatchUsage } from './watch'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
 export interface Snapshot {
@@ -297,6 +297,7 @@ export interface Api {
   removeDevice(p: { id: string }): void // one of mine signs out now (Device.id)
   // The Apple Watch app (src/server/watch-api.ts): what waits on me, a decision, an answer, a word to an agent, a clip of speech, its APNs token.
   watchState(): WatchState
+  watchUsage(p: { tz: number }): WatchUsage // today's usage of the agents I see and the Claude logins' pace; tz: minutes east of UTC
   watchDecide(p: { id: string; decision: 'approved' | 'refused'; held?: boolean }): WatchDecideResult // held: a long press, which a high-risk approval needs
   watchAnswer(p: { id: string; text: string }): WatchAnswerResult
   watchSay(p: { text: string; agentId?: string }): { conversationId: string; messageId: string } // to the agent's DM with me (the Tuca when none)
