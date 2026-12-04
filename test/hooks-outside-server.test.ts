@@ -59,21 +59,26 @@ describe('a routine’s address from outside, on a server', () => {
     expect(o?.url).toMatch(/^https:\/\/ana\.example\.com\/gatilho\/[\w-]{24}$/)
   })
 
-  it('a POST over HTTP runs the routine once per delivery, as content from outside', async () => {
+  it('takes no call until its secret is saved; then a POST over HTTP runs the routine once per delivery, as content from outside', async () => {
     const o = (routine.trigger as { outside: { id: string } }).outside
     const post = (headers: Record<string, string>, body: string) => fetch(`${base}/gatilho/${o.id}`, { method: 'POST', headers, body })
     const raw = '{"ref":"refs/heads/main"}'
-    const r1 = await post({ 'x-github-event': 'push', 'x-github-delivery': 'abc-1', 'content-type': 'application/json' }, raw)
+    const unset = await post({ 'x-github-event': 'push', 'x-github-delivery': 'abc-0' }, raw)
+    expect(unset.status).toBe(401)
+    expect(await unset.text()).toContain('segredo')
+    const { secret } = await ana.call<{ secret?: string }>('routineHookSecret', { id: routine.id, check: 'github' }) // made here, shown once
+    const signed = { 'x-github-event': 'push', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret!).update(raw).digest('hex')}` }
+    const r1 = await post({ ...signed, 'x-github-delivery': 'abc-1', 'content-type': 'application/json' }, raw)
     expect(r1.status).toBe(202)
     const reply = await until(async () => {
       const { messages } = await ana.call<{ messages: Message[] }>('olderMessages', { conversationId: dm, before: Date.now() + 60_000 })
       return messages.find((m) => m.author.kind === 'agent' && m.run?.status === 'done')
     })
     expect(reply.run?.outside).toBe(true)
-    const r2 = await post({ 'x-github-event': 'push', 'x-github-delivery': 'abc-1' }, raw)
+    const r2 = await post({ ...signed, 'x-github-delivery': 'abc-1' }, raw)
     expect(r2.status).toBe(200)
     const calls = await ana.call<RoutineCalls>('routineCalls', { id: routine.id })
-    expect(calls.calls.map((c) => c.result)).toEqual(['duplicate', 'fired'])
+    expect(calls.calls.map((c) => c.result)).toEqual(['duplicate', 'fired', 'unset'])
     expect(calls.calls[1]).toMatchObject({ from: 'GitHub · push', ip: '198.51.100.20' })
     // GET, too big, and an address that isn't one.
     expect((await fetch(`${base}/gatilho/${o.id}`)).status).toBe(405)

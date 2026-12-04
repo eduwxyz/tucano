@@ -18063,6 +18063,21 @@ button.agent-card__now:hover {
   margin: 0;
   color: var(--text-2);
 }
+.hook-out__todo {
+  margin: 0;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.45;
+}
+.hook-out__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hook-out__sources .is-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .hook-out__url,
 .hook-out__row {
   display: flex;

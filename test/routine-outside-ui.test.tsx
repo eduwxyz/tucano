@@ -1,6 +1,6 @@
 // "Receber de fora" on a routine started by a call (RoutineOutside.tsx): off, it offers the switch;
-// on, the address to copy, "Trocar endereço", the service it saw with where to paste its secret,
-// and the last calls with what came of each. Someone who may not change the routine only sees it.
+// on, the address to copy, "Trocar endereço", where the calls come from with its secret (the address
+// takes none until one is saved), and the last calls with what came of each. Someone who may not change the routine only sees it.
 // The core is a stand-in.
 import { parseHTML } from 'linkedom'
 import { act } from 'react'
@@ -10,6 +10,7 @@ import type { Routine, RoutineCalls } from '../src/shared/types'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true, matchMedia: () => ({ matches: true }) })
+Object.assign(document, { oninput: null }) // React checks for it before it listens for typing
 
 let calls: RoutineCalls = { calls: [], waited: 0 }
 vi.mock('../src/renderer/src/store', async (original) => {
@@ -60,10 +61,10 @@ describe('Receber de fora', () => {
     expect(store.routineCalls).not.toHaveBeenCalled()
   })
 
-  it('on: the address, the service it came from with where to paste its secret, and the last calls', async () => {
+  it('on: the address, the step left (where the calls come from, the service it saw picked), and the last calls', async () => {
     calls = {
       calls: [
-        { at: AT, result: 'refused', from: 'GitHub · push', ip: '203.0.113.9' },
+        { at: AT, result: 'unset', from: 'GitHub · push', ip: '203.0.113.9' },
         { at: AT - 60_000, result: 'fired', from: 'GitHub · ping', waited: true }
       ],
       waited: 1,
@@ -72,10 +73,13 @@ describe('Receber de fora', () => {
     await show(routine({ id: 'x'.repeat(24), url: `https://tucano.sh/api/gatilho/${'x'.repeat(24)}`, via: 'relay', service: 'github' }))
     expect(document.querySelector('code')?.textContent).toBe(`https://tucano.sh/api/gatilho/${'x'.repeat(24)}`)
     expect(text()).not.toContain('local-token')
-    expect(text()).toContain('Essa chamada veio do GitHub. Cole o segredo do webhook (Secret) pra só aceitar as dele.')
+    expect(text()).toContain('até salvar o segredo, o endereço não aceita nenhuma chamada. A última chamada veio do GitHub.')
+    expect(text()).toContain('De onde vêm as chamadas?')
+    expect(document.querySelector('[role=radio][aria-checked=true]')?.textContent).toBe('GitHub')
+    expect(text()).toContain('cole o endereço em Payload URL e um segredo em Secret')
     expect(text()).toContain('as chamadas esperam até 24 h')
     expect(text()).toContain('1 chamada esperou o computador voltar.')
-    expect(text()).toContain('Recusada: sem o segredo certo')
+    expect(text()).toContain('Recusada: falta salvar o segredo')
     expect(text()).toContain('GitHub · ping · esperou o computador')
     await click('Trocar endereço')
     expect(text()).toContain('O endereço atual para de funcionar na hora. Trocar?')
@@ -83,11 +87,41 @@ describe('Receber de fora', () => {
     expect(store.routineNewAddress).toHaveBeenCalledWith('r1')
   })
 
-  it('a password in the header for a script, shown once to copy', async () => {
-    await show(routine({ id: 'y'.repeat(24), url: 'https://ana.example.com/gatilho/yyy', via: 'server' }))
-    await click('Pedir uma senha no cabeçalho')
+  it('a password in the header for Zapier, n8n or a script, shown once to copy', async () => {
+    const o = { id: 'y'.repeat(24), url: 'https://ana.example.com/gatilho/yyy', via: 'server' }
+    await show(routine(o))
+    expect(document.querySelector('[role=radio][aria-checked=true]')).toBeNull()
+    await click('Zapier, n8n ou script')
+    await click('Gerar senha')
     expect(store.routineHookSecret).toHaveBeenCalledWith('r1', 'bearer')
+    await show(routine({ ...o, check: 'bearer' })) // the core's update
     expect(text()).toContain('Authorization: Bearer gerada-aqui')
+    expect(text()).toContain('Só aceita chamadas com a senha no cabeçalho.')
+    expect(text()).not.toContain('Falta um passo')
+    await click('Trocar o segredo')
+    expect(store.routineHookSecret).toHaveBeenLastCalledWith('r1', null)
+  })
+
+  it('Stripe: paste its signing secret; GitHub: paste one or make one here', async () => {
+    const o = { id: 'v'.repeat(24), url: 'https://ana.example.com/gatilho/vvv', via: 'server' }
+    await show(routine(o))
+    await click('Stripe')
+    const input = document.querySelector('input')!
+    let proto = Object.getPrototypeOf(input)
+    let set: ((v: string) => void) | undefined
+    while (proto && !set) (set = Object.getOwnPropertyDescriptor(proto, 'value')?.set), (proto = Object.getPrototypeOf(proto))
+    await act(async () => {
+      set!.call(input, 'whsec_abc')
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await click('Salvar')
+    expect(store.routineHookSecret).toHaveBeenCalledWith('r1', 'stripe', 'whsec_abc')
+    await click('GitHub')
+    await click('Gerar um')
+    expect(store.routineHookSecret).toHaveBeenLastCalledWith('r1', 'github')
+    await show(routine({ ...o, check: 'github' }))
+    expect(text()).toContain('Cole no campo Secret do GitHub. Ele aparece só agora:')
+    expect(text()).toContain('gerada-aqui')
   })
 
   it('paused: says why, and turns back on', async () => {

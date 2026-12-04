@@ -1267,8 +1267,8 @@ export const WEBHOOK_PORT = 47_717
 // The services a call from outside can say it came from, by its headers; 'standard' is the Standard
 // Webhooks signature (webhook-signature or svix-signature), which many services send.
 export type HookService = 'github' | 'stripe' | 'standard'
-// What a call must carry once a secret is saved: a service's signature, or a password in the header
-// (Authorization: Bearer …) for an automation tool or a script.
+// What a call must carry: a service's signature, or a password in the header (Authorization:
+// Bearer …) for an automation tool or a script. Until one is saved the address takes no call.
 export type HookCheck = HookService | 'bearer'
 
 // A webhook that takes calls from the internet. The address is its own random id, never the local
@@ -1279,11 +1279,11 @@ export interface HookOutside {
   via: 'server' | 'relay' // the server's own https address, or the relay on tucano.sh (a desktop)
   pausedAt?: number // too many calls at once: the address stopped taking them until it's turned on again
   service?: HookService // what the first calls said they came from
-  check?: HookCheck // a secret is saved: a call without it is refused
+  check?: HookCheck // the secret saved; unset: the address takes no call at all (off the relay, too)
 }
 
 // One call from outside, as the routine shows it (the last ~50 are kept).
-export type HookResult = 'fired' | 'duplicate' | 'refused' | 'limited' | 'busy' | 'off'
+export type HookResult = 'fired' | 'duplicate' | 'refused' | 'unset' | 'limited' | 'busy' | 'off'
 export interface RoutineCall {
   at: number
   result: HookResult

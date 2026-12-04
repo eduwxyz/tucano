@@ -5,7 +5,9 @@
 // the same checks before the routine runs:
 //   - the address: its own long random id, never the local token, and off at once when turned off;
 //   - about 30 calls a minute; a flood pauses the address by itself, and its person is told;
-//   - the signature, once a secret is saved (GitHub, Stripe, Standard Webhooks, or a password in the header);
+//   - a secret, always: until its person says where the calls come from and saves one (GitHub's,
+//     Stripe's or a Standard Webhooks signature, or a password in the header for Zapier, n8n or a
+//     script), the address takes no call at all, and a call without the right one is refused;
 //   - the same delivery id within 24 h fires once.
 // What the call carries reaches the agent as an event from outside (runs.ts marks the reply as having
 // read something from outside, so sending, paying or publishing after it asks first).
@@ -91,7 +93,10 @@ export class OutsideHooks {
   private async newAddress(): Promise<{ id: string; via: HookOutside['via'] }> {
     const id = randomBytes(18).toString('base64url') // 144 bits
     const via = this.via()
-    if (via === 'relay') await this.editCreds((all) => ({ ...all, [id]: newCreds() }))
+    if (via === 'relay') {
+      await this.editCreds((all) => ({ ...all, [id]: newCreds() }))
+      this.offRelay.add(id) // not on the relay until it has a secret
+    }
     return { id, via }
   }
 
@@ -140,21 +145,27 @@ export class OutsideHooks {
     return saved
   }
 
-  // The secret a call must carry: a service's signing secret, or (bearer) a password made here and
-  // returned once to be copied. null: no check any more.
+  // The secret a call must carry: a service's signing secret, or one made here and returned once to
+  // be copied (a password in the header; GitHub's, which its person makes up anyway). null: none any
+  // more, and the address takes no call until another is saved.
   async setSecret(routineId: string, check: HookCheck | null, secret?: string): Promise<{ secret?: string; routine: Routine }> {
     const r = this.webhook(routineId)
     const o = r.trigger.outside
     if (!o) throw new Error(L('Ligue “Receber de fora” primeiro.', 'Turn on “Receive from outside” first.'))
     if (check === null) {
       await this.deps.secrets.set(secretKey(r.id), undefined)
-      return { routine: this.setOutside(r, { ...o, check: undefined }) }
+      const routine = this.setOutside(r, { ...o, check: undefined })
+      await this.sync()
+      return { routine }
     }
-    const value = check === 'bearer' ? (secret?.trim() || randomBytes(24).toString('base64url')) : secret?.trim() ?? ''
+    const made = !secret?.trim() && (check === 'bearer' || check === 'github')
+    const value = made ? randomBytes(24).toString('base64url') : secret?.trim() ?? ''
     if (!value) throw new Error(L('Cole o segredo.', 'Paste the secret.'))
     if (check === 'standard' && !/^(whsec_)?[A-Za-z0-9+/=]{8,}$/.test(value)) throw new Error(L('Esse segredo não parece certo: ele começa com whsec_.', "That secret doesn't look right: it starts with whsec_."))
     await this.deps.secrets.set(secretKey(r.id), value)
-    return { routine: this.setOutside(r, { ...o, check }), ...(check === 'bearer' ? { secret: value } : {}) }
+    const routine = this.setOutside(r, { ...o, check })
+    await this.sync()
+    return { routine, ...(made ? { secret: value } : {}) }
   }
 
   // A routine deleted: its signature's secret goes; its address goes off the relay at the next sync.
@@ -228,13 +239,16 @@ export class OutsideHooks {
     const entry = { at, ...(from ? { from } : {}), ...(call.ip ? { ip: call.ip } : {}), ...(call.late ? { waited: true } : {}) }
     const service = serviceOf(call.headers)
     if (service && !o.service) this.setOutside(r, { ...o, service })
-    if (o.check) {
-      const secret = await this.deps.secrets.get(secretKey(r.id)).catch(() => undefined)
-      // A signature's time is checked against when the call reached the relay, not when this computer came back.
-      if (!secret || !signatureOk(o.check, secret, call.body, call.headers, at)) {
-        this.log(r.id, { ...entry, result: 'refused' })
-        return { status: 401, text: L('Assinatura errada ou faltando.\n', 'Wrong or missing signature.\n') }
-      }
+    // No secret yet: nothing runs, whoever calls. The call is logged, so its person sees where it came from.
+    if (!o.check) {
+      this.log(r.id, { ...entry, result: 'unset' })
+      return { status: 401, text: L('Este endereço ainda não aceita chamadas: falta salvar o segredo no Tucano.\n', "This address doesn't take calls yet: its secret isn't saved in Tucano.\n") }
+    }
+    const secret = await this.deps.secrets.get(secretKey(r.id)).catch(() => undefined)
+    // A signature's time is checked against when the call reached the relay, not when this computer came back.
+    if (!secret || !signatureOk(o.check, secret, call.body, call.headers, at)) {
+      this.log(r.id, { ...entry, result: 'refused' })
+      return { status: 401, text: L('Assinatura errada ou faltando.\n', 'Wrong or missing signature.\n') }
     }
     const delivery = deliveryOf(call.headers, call.body)
     if (delivery && !this.deps.db.firstDelivery(r.id, delivery, now, DEDUPE_MS)) {
@@ -277,10 +291,10 @@ export class OutsideHooks {
       this.setOutside(r as Routine & { trigger: { kind: 'webhook'; token: string } }, { ...o, via, url: this.urlOf(o.id, via) })
     }
     const all = await this.allCreds()
-    const wanted = new Map<string, boolean>() // address → on (false: paused, kept but off the relay)
+    const wanted = new Map<string, boolean>() // address → on (false: paused or still without a secret, kept but off the relay)
     for (const r of this.deps.db.routines()) {
       const o = r.trigger?.kind === 'webhook' ? r.trigger.outside : undefined
-      if (o?.via === 'relay') wanted.set(o.id, !o.pausedAt)
+      if (o?.via === 'relay') wanted.set(o.id, !o.pausedAt && !!o.check)
     }
     const gone: string[] = []
     for (const [id, creds] of Object.entries(all)) {

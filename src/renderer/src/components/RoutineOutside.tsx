@@ -1,7 +1,7 @@
 // "Receber de fora" on a routine started by a call: a switch that gives it an address on the
-// internet (src/core/hooks-outside.ts), the address to copy, "Trocar endereço", the secret that makes
-// it take only one service's calls, and the last calls with what came of each. The same in the
-// routine's card (Completo) and on its page (Leve).
+// internet (src/core/hooks-outside.ts), the address to copy, "Trocar endereço", where the calls come
+// from with its secret (the address takes none until one is saved), and the last calls with what
+// came of each. The same in the routine's card (Completo) and on its page (Leve).
 import { useEffect, useState, type ReactNode } from 'react'
 import { L, locale } from '../../../shared/lang'
 import { routineCalls, routineHookSecret, routineNewAddress, routineOutside, toast, type HookCheck, type HookResult, type Routine, type RoutineCalls } from '../store'
@@ -9,17 +9,27 @@ import { Toggle } from './Pages'
 
 const SERVICE: Record<string, string> = { github: 'GitHub', stripe: 'Stripe', standard: 'Standard Webhooks' }
 
-// Where each service keeps the secret, in its own words.
-const WHERE = (): Record<string, string> => ({
-  github: L('Cole o segredo do webhook (Secret) pra só aceitar as dele.', 'Paste the webhook secret (Secret) to accept only its calls.'),
-  stripe: L('Cole o segredo de assinatura (whsec_…) pra só aceitar as dele.', 'Paste the signing secret (whsec_…) to accept only its calls.'),
-  standard: L('Cole o segredo de assinatura (whsec_…) pra só aceitar as dele.', 'Paste the signing secret (whsec_…) to accept only its calls.')
+// Where the calls come from, as its person picks it: each one with its own kind of secret.
+const SOURCES = (): { check: HookCheck; label: string }[] => [
+  { check: 'github', label: 'GitHub' },
+  { check: 'stripe', label: 'Stripe' },
+  { check: 'standard', label: L('Outro com assinatura', 'Another with a signature') },
+  { check: 'bearer', label: L('Zapier, n8n ou script', 'Zapier, n8n or a script') }
+]
+
+// What to do with the secret, in each service's own words.
+const HOW = (): Record<HookCheck, string> => ({
+  github: L('No GitHub, cole o endereço em Payload URL e um segredo em Secret. Gere um aqui ou cole o que já está lá.', 'On GitHub, paste the address in Payload URL and a secret in Secret. Make one here or paste the one already there.'),
+  stripe: L('No Stripe, crie o webhook com este endereço e cole aqui o segredo de assinatura que ele mostrar (whsec_…).', 'On Stripe, create the webhook with this address and paste here the signing secret it shows (whsec_…).'),
+  standard: L('Pra serviços que assinam no padrão Standard Webhooks (Svix, Clerk, Resend…): cole o segredo de assinatura (whsec_…).', 'For services that sign with Standard Webhooks (Svix, Clerk, Resend…): paste the signing secret (whsec_…).'),
+  bearer: L('O Tucano gera uma senha, e o serviço manda ela no cabeçalho Authorization de cada chamada.', 'Tucano makes a password, and the service sends it in the Authorization header of each call.')
 })
 
 const RESULT = (): Record<HookResult, { label: string; tone: string }> => ({
   fired: { label: L('Rodou', 'Ran'), tone: 'is-ok' },
   duplicate: { label: L('Repetida: não rodou de novo', 'Repeated: didn’t run again'), tone: '' },
   refused: { label: L('Recusada: sem o segredo certo', 'Refused: without the right secret'), tone: 'is-bad' },
+  unset: { label: L('Recusada: falta salvar o segredo', 'Refused: no secret saved yet'), tone: 'is-bad' },
   limited: { label: L('Recusada: chamadas demais', 'Refused: too many calls'), tone: 'is-bad' },
   busy: { label: L('Recusada: ainda estava rodando', 'Refused: it was still running'), tone: 'is-bad' },
   off: { label: L('Não rodou: rotina desligada', 'Didn’t run: routine off'), tone: '' }
@@ -42,8 +52,10 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const [secret, setSecret] = useState('')
-  const [bearer, setBearer] = useState<string | null>(null)
+  const [made, setMade] = useState<{ check: HookCheck; value: string } | null>(null) // shown once
+  const [pick, setPick] = useState<HookCheck | null>(null)
   const [all, setAll] = useState(false)
+  const source = pick ?? o?.service ?? null
   const btn = leve ? 'lv-btn lv-btn--small' : 'btn btn--xs'
   const link = leve ? 'lv-link' : 'link small'
 
@@ -65,9 +77,10 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
       setBusy(false)
     }
   }
-  const turn = (on: boolean): void => void act(() => routineOutside(r.id, on).then(() => (setBearer(null), setSure(false))))
+  const turn = (on: boolean): void => void act(() => routineOutside(r.id, on).then(() => (setMade(null), setPick(null), setSure(false))))
   const save = (check: HookCheck): void => void act(() => routineHookSecret(r.id, check, secret).then(() => setSecret('')))
-  const askBearer = (): void => void act(() => routineHookSecret(r.id, 'bearer').then((x) => setBearer(x.secret ?? null)))
+  const make = (check: HookCheck): void => void act(() => routineHookSecret(r.id, check).then((x) => setMade(x.secret ? { check, value: x.secret } : null)))
+  const undo = (): void => void act(() => routineHookSecret(r.id, null).then(() => (setMade(null), setPick(null))))
   const shown = calls ? (all ? calls.calls : calls.calls.slice(0, 5)) : []
 
   return (
@@ -131,41 +144,61 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
                   ? L('Só aceita chamadas com a senha no cabeçalho.', 'Only takes calls with the password in the header.')
                   : L(`Só aceita chamadas assinadas pelo ${SERVICE[o.check]}.`, `Only takes calls signed by ${SERVICE[o.check]}.`)}{' '}
                 {mayChange && (
-                  <button type="button" className={link} disabled={busy} onClick={() => void act(() => routineHookSecret(r.id, null).then(() => setBearer(null)))}>
-                    {L('Tirar', 'Remove')}
+                  <button type="button" className={link} disabled={busy} onClick={undo}>
+                    {L('Trocar o segredo', 'Change the secret')}
                   </button>
                 )}
               </p>
-            ) : o.service ? (
+            ) : (
               <>
-                <p className="hook-out__hint">
-                  {L(`Essa chamada veio do ${SERVICE[o.service]}.`, `That call came from ${SERVICE[o.service]}.`)} {WHERE()[o.service]}
+                <p className="hook-out__todo">
+                  {L('Falta um passo: até salvar o segredo, o endereço não aceita nenhuma chamada.', 'One step left: until the secret is saved, the address takes no call.')}
+                  {o.service ? ` ${L(`A última chamada veio do ${SERVICE[o.service]}.`, `The last call came from ${SERVICE[o.service]}.`)}` : ''}
                 </p>
                 {mayChange && (
-                  <div className="hook-out__row">
-                    <input className="hook-out__input grow" type="password" autoComplete="off" value={secret} placeholder={L('Segredo', 'Secret')} onChange={(e) => setSecret(e.target.value)} />
-                    <button type="button" className={btn} disabled={busy || !secret.trim()} onClick={() => save(o.service!)}>
-                      {L('Salvar', 'Save')}
-                    </button>
-                  </div>
+                  <>
+                    <span className="hook-out__k">{L('De onde vêm as chamadas?', 'Where do the calls come from?')}</span>
+                    <div className="hook-out__sources" role="radiogroup" aria-label={L('De onde vêm as chamadas?', 'Where do the calls come from?')}>
+                      {SOURCES().map((x) => (
+                        <button key={x.check} type="button" role="radio" aria-checked={source === x.check} className={`${btn} ${source === x.check ? 'is-on' : ''}`} onClick={() => (setPick(x.check), setSecret(''))}>
+                          {x.label}
+                        </button>
+                      ))}
+                    </div>
+                    {source && <p className="hook-out__hint">{HOW()[source]}</p>}
+                    {source === 'bearer' ? (
+                      <div className="hook-out__row">
+                        <button type="button" className={btn} disabled={busy} onClick={() => make('bearer')}>
+                          {L('Gerar senha', 'Make a password')}
+                        </button>
+                      </div>
+                    ) : (
+                      source && (
+                        <div className="hook-out__row">
+                          <input className="hook-out__input grow" type="password" autoComplete="off" value={secret} placeholder={L('Segredo', 'Secret')} aria-label={L('Segredo', 'Secret')} onChange={(e) => setSecret(e.target.value)} />
+                          <button type="button" className={btn} disabled={busy || !secret.trim()} onClick={() => save(source)}>
+                            {L('Salvar', 'Save')}
+                          </button>
+                          {source === 'github' && (
+                            <button type="button" className={link} disabled={busy} onClick={() => make('github')}>
+                              {L('Gerar um', 'Make one')}
+                            </button>
+                          )}
+                        </div>
+                      )
+                    )}
+                  </>
                 )}
               </>
-            ) : (
-              mayChange && (
-                <p className="hook-out__hint">
-                  {L('Zapier, n8n ou um script?', 'Zapier, n8n or a script?')}{' '}
-                  <button type="button" className={link} disabled={busy} onClick={askBearer}>
-                    {L('Pedir uma senha no cabeçalho', 'Require a password in the header')}
-                  </button>
-                </p>
-              )
             )}
-            {bearer && (
+            {made && o.check === made.check && (
               <div className="hook-out__bearer">
-                <p className="hook-out__hint">{L('Ponha este cabeçalho no serviço. Ele aparece só agora:', 'Put this header in the service. It shows only now:')}</p>
+                <p className="hook-out__hint">
+                  {made.check === 'bearer' ? L('Ponha este cabeçalho no serviço. Ele aparece só agora:', 'Put this header in the service. It shows only now:') : L('Cole no campo Secret do GitHub. Ele aparece só agora:', 'Paste it in GitHub’s Secret field. It shows only now:')}
+                </p>
                 <div className="hook-out__url">
-                  <code className="truncate grow">Authorization: Bearer {bearer}</code>
-                  <Copy text={`Bearer ${bearer}`} leve={leve} />
+                  <code className="truncate grow">{made.check === 'bearer' ? `Authorization: Bearer ${made.value}` : made.value}</code>
+                  <Copy text={made.check === 'bearer' ? `Bearer ${made.value}` : made.value} leve={leve} />
                 </div>
               </div>
             )}
