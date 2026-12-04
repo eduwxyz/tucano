@@ -77,7 +77,7 @@ describe('Receber de fora', () => {
     expect(text()).toContain('De onde vêm as chamadas?')
     expect(document.querySelector('[role=radio][aria-checked=true]')?.textContent).toBe('GitHub')
     expect(text()).toContain('cole o endereço em Payload URL e um segredo em Secret')
-    expect(text()).toContain('as chamadas esperam até 24 h')
+    expect(text()).not.toContain('as chamadas esperam até 24 h') // without a secret it isn't on the relay: not "offline"
     expect(text()).toContain('1 chamada esperou o computador voltar.')
     expect(text()).toContain('Recusada: falta salvar o segredo')
     expect(text()).toContain('GitHub · ping · esperou o computador')
@@ -94,8 +94,10 @@ describe('Receber de fora', () => {
     await click('Zapier, n8n ou script')
     await click('Gerar senha')
     expect(store.routineHookSecret).toHaveBeenCalledWith('r1', 'bearer')
+    calls = { calls: [], waited: 0, online: false }
     await show(routine({ ...o, check: 'bearer' })) // the core's update
     expect(text()).toContain('Authorization: Bearer gerada-aqui')
+    expect(text()).toContain('as chamadas esperam até 24 h') // on the relay now, and this computer's line is down
     expect(text()).toContain('Só aceita chamadas com a senha no cabeçalho.')
     expect(text()).not.toContain('Falta um passo')
     await click('Trocar o segredo')

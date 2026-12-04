@@ -114,7 +114,7 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
             </code>
             <Copy text={o.url} leve={leve} />
           </div>
-          {calls?.online === false && !o.pausedAt && (
+          {calls?.online === false && !o.pausedAt && o.check && ( // without a secret it isn't on the relay at all: nothing to say about the line
             <p className="hook-out__hint">{L('Este computador está fora do ar pro endereço: as chamadas esperam até 24 h, guardadas com cadeado, e chegam quando ele voltar.', 'This computer is offline for the address: calls wait up to 24 h, locked, and arrive when it’s back.')}</p>
           )}
           {mayChange && (
