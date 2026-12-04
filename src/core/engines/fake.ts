@@ -129,6 +129,11 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const [, skill] = /tire a nina da skill `([^`]+)`/i.exec(last)!
           await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('Ela não precisa mais.', "She doesn't need it any more.") })
           reply = L('Tirei a Nina dessa skill.', 'I took Nina off that skill.')
+        } else if (/pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.test(last)) {
+          // A colour change and a skill change on the same card: Desfazer refuses atomically.
+          const [, color, skill] = /pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.exec(last)!
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', cor: color, skills: [{ skill, on: false }], motivo: L('Uma cor nova e ela sai dessa skill.', 'A new colour and she is off that skill.') })
+          reply = L('Pinquei a Nina e tirei ela dessa skill.', 'I repainted Nina and took her off that skill.')
         } else if (/resumo di[aá]rio/i.test(last)) {
           await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'nina', nome: L('Resumo diário', 'Daily summary'), pedido: L('Resuma o dia.', 'Sum up the day.'), dias: [1, 2, 3, 4, 5], hora: '18:00' })
           reply = L('Criei a rotina.', 'I made the routine.')

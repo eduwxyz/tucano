@@ -333,3 +333,24 @@ describe('H. a skill change is guarded on Desfazer', () => {
     expect((await skillNamed('testes-do-core'))?.state).toBe('archived')
   })
 })
+
+describe('I. a card that changes a field and a skill refuses Desfazer atomically', () => {
+  const skillNamed = async (name: string): Promise<Skill | undefined> => (await snap()).skills.find((s) => s.name === name)
+
+  it('leaves the colour as applied once the skill changed since', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const theo = (await snap()).agents.find((a) => a.handle === 'theo')!
+    await ana.call('saveSkill', { skill: { name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const m = await reply(ana, tuca.conversationId, 'pinte a nina de green e tire ela da skill `pinta-e-skill`')
+    expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied']])
+    expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe('green')
+    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([])
+    // Someone else assigns Theo to the skill after the card applied.
+    await ana.call('saveSkill', { skill: { id: (await skillNamed('pinta-e-skill'))!.id, name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [theo.id] } })
+    // The card is refused whole: the colour is not silently reverted first.
+    expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
+    expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe('green')
+    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([theo.id])
+    expect(proposalsOf((await msg(m.id)).run)[0]!.state).toBe('applied')
+  })
+})

@@ -2089,13 +2089,22 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       if (agent.archived) throw new Error(undoErrors.archived(agent.name))
       const moved = changedSince(agent, p.changes)
       if (moved.length) throw new Error(undoErrors.changed(agent.name, moved))
-      const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
-      applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
+      // Guard every skill before reverting anything: a skill is shared across agents, so if any
+      // changed since, the whole card is refused before the agent fields come back — the card is
+      // never left half-undone (colour back, skill not).
       if (p.undo.skillPriors) {
         for (const [skillId, pri] of Object.entries(p.undo.skillPriors)) {
           const k = db.skill(skillId)
           if (!k) continue // the skill is gone: nothing to restore over
           if (k.state !== 'active' || !sameAgentSet(k.agents, pri.after)) throw new Error(undoErrors.skillChanged(k.name))
+        }
+      }
+      const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
+      applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
+      if (p.undo.skillPriors) {
+        for (const [skillId, pri] of Object.entries(p.undo.skillPriors)) {
+          const k = db.skill(skillId)
+          if (!k) continue
           skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: pri.before, source: k.source })
         }
       }
