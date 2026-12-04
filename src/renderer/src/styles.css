@@ -18032,3 +18032,335 @@ button.agent-card__now:hover {
   height: 40px;
   flex: none;
 }
+
+/* "Receber de fora" (RoutineOutside.tsx): in a routine's card and on its Leve page. */
+.hook-out {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.hook-out__hint {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.hook-out__warn {
+  margin: 0;
+  color: var(--danger);
+  line-height: 1.45;
+}
+.hook-out__ok {
+  margin: 0;
+  color: var(--text-2);
+}
+.hook-out__todo {
+  margin: 0;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.45;
+}
+.hook-out__url,
+.hook-out__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hook-out__url code {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+.hook-out__calls ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  margin: 4px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hook-out__calls li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-2);
+}
+.hook-out__k {
+  font-weight: 600;
+}
+.hook-out__at {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.hook-out__res {
+  flex-shrink: 0;
+}
+.hook-out__res.is-ok {
+  color: var(--ok, var(--text));
+}
+.hook-out__res.is-bad {
+  color: var(--danger);
+}
+.hook-out__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+/* "De onde vem a chamada?": one choice per line, with what it's for. */
+.hook-src {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hook-src__opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hook-src__opt:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.hook-src__opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.hook-src__opt--apart {
+  margin-top: 6px;
+}
+.hook-src__dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--border-strong);
+  border-radius: 999px;
+}
+.hook-src__opt.is-on .hook-src__dot {
+  border: 5px solid var(--accent);
+}
+.hook-src__t {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.hook-src__t strong {
+  font-weight: 500;
+  font-size: 13.5px;
+}
+.hook-src__t small {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+/* The step left in the service ("Falta um passo no GitHub"), after the routine is made. */
+.hook-set {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+  font-size: 13.5px;
+}
+.hook-set__head h2 {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.hook-set__made,
+.hook-set__sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.hook-set__made {
+  color: var(--ok);
+}
+.hook-set__made::before {
+  content: '✓ ';
+}
+.hook-set__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.hook-set__steps strong {
+  font-weight: 600;
+}
+.hook-set__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.hook-set__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hook-set__k {
+  flex: none;
+  width: 104px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.hook-set__v {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 12px;
+}
+.hook-set__text {
+  flex: 1;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.hook-set__paste {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.hook-set__paste input {
+  min-width: 0;
+}
+.hook-set__p,
+.hook-set__note {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.hook-set__note {
+  font-size: 12.5px;
+}
+.hook-set__note--in {
+  padding-left: 112px;
+}
+.hook-set__tabs {
+  display: flex;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.hook-set__tabs button {
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.hook-set__tabs button.is-on {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.hook-set__code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.hook-set__status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-2);
+}
+.hook-set__status.is-ok {
+  flex-direction: column;
+  align-items: flex-start;
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--text);
+}
+.hook-set__status.is-bad {
+  flex-direction: column;
+  align-items: flex-start;
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--text);
+}
+.hook-set__status strong {
+  font-weight: 600;
+}
+.hook-set__spin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 999px;
+  animation: hook-set-spin 0.9s linear infinite;
+}
+@keyframes hook-set-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hook-set__spin {
+    animation: none;
+  }
+}
+.hook-set__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+@media (max-width: 560px) {
+  .hook-set__field {
+    flex-wrap: wrap;
+  }
+  .hook-set__k {
+    width: 100%;
+  }
+  .hook-set__note--in {
+    padding-left: 0;
+  }
+}
+.hook-out--leve {
+  margin: 0;
+  padding: 16px 18px;
+  font-size: 14px;
+  border-radius: 14px;
+}
+.hook-out--leve .hook-out__url code {
+  font-size: 12.5px;
+}

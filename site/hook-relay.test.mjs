@@ -1,0 +1,210 @@
+// The relay for routines' addresses from outside, against a stand-in for Cloudflare's Durable Object
+// storage and sockets: nothing leaves the machine.
+//   node --test site/
+import assert from 'node:assert/strict'
+import { constants, createDecipheriv, createHash, generateKeyPairSync, privateDecrypt, randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import { HookRelay, hookRelay } from './hook-relay.js'
+
+const ID = randomBytes(18).toString('base64url')
+const BASE = `https://tucano.sh/api/gatilho/${ID}`
+const SECRET = randomBytes(32).toString('base64url')
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const PUB = publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+
+// Durable Object storage as far as the relay uses it, values kept as they'd be (structured clones).
+function fakeCtx() {
+  const data = new Map()
+  const sockets = []
+  let alarm = null
+  return {
+    data,
+    sockets,
+    alarm: () => alarm,
+    storage: {
+      get: async (k) => structuredClone(data.get(k)),
+      put: async (k, v) => void data.set(k, structuredClone(v)),
+      delete: async (k) => void (Array.isArray(k) ? k : [k]).forEach((x) => data.delete(x)),
+      deleteAll: async () => data.clear(),
+      getAlarm: async () => alarm,
+      setAlarm: async (t) => void (alarm = t),
+      deleteAlarm: async () => void (alarm = null),
+    },
+    acceptWebSocket: (ws) => sockets.push(ws),
+    getWebSockets: () => sockets.filter((s) => !s.closed),
+  }
+}
+
+function fakeSocket(ctx) {
+  const ws = {
+    sent: [],
+    closed: false,
+    att: null,
+    send(m) {
+      this.sent.push(JSON.parse(m))
+    },
+    close(code) {
+      this.closed = code ?? true
+    },
+    serializeAttachment(v) {
+      this.att = v
+    },
+    deserializeAttachment() {
+      return this.att
+    },
+  }
+  ctx.acceptWebSocket(ws)
+  return ws
+}
+
+const open = (m) => {
+  const aes = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(m.k, 'base64'))
+  const c = Buffer.from(m.c, 'base64')
+  const d = createDecipheriv('aes-256-gcm', aes, Buffer.from(m.iv, 'base64'))
+  d.setAuthTag(c.subarray(c.length - 16))
+  const plain = JSON.parse(Buffer.concat([d.update(c.subarray(0, c.length - 16)), d.final()]).toString('utf8'))
+  return { ...plain, body: Buffer.from(plain.b, 'base64').toString('utf8') }
+}
+
+async function relay() {
+  const ctx = fakeCtx()
+  const r = new HookRelay(ctx, {})
+  let now = 1_800_000_000_000
+  r.now = () => now
+  const res = await r.fetch(new Request(`${BASE}/registro`, { method: 'POST', body: JSON.stringify({ secret: SECRET, key: PUB }) }))
+  assert.equal(res.status, 200)
+  return { ctx, r, later: (ms) => (now += ms), at: () => now }
+}
+
+const call = (body, headers = {}) => new Request(BASE, { method: 'POST', body, headers: { 'cf-connecting-ip': '203.0.113.9', 'x-github-event': 'push', ...headers } })
+
+test('with the app away, a call is kept sealed, and only its private key opens it', async () => {
+  const { ctx, r } = await relay()
+  const res = await r.fetch(call('{"secret":"deploy now"}'))
+  assert.equal(res.status, 202)
+  const [id] = (await ctx.storage.get('ids')).map((x) => x.id)
+  const kept = ctx.data.get(`call:${id}`)
+  // At rest: no body, no header, no address in the clear.
+  const raw = Buffer.concat([kept.k, kept.iv, kept.c].map((u) => Buffer.from(u)))
+  for (const plain of ['deploy now', 'x-github-event', '203.0.113.9']) assert.ok(!raw.includes(plain), plain)
+  assert.equal(JSON.stringify(ctx.data.get('reg')).includes(SECRET), false, 'the secret is kept only hashed')
+  assert.equal(ctx.data.get('reg').hash, createHash('sha256').update(SECRET).digest('base64'))
+})
+
+test('the app that comes back gets what waited, marked late, and an ack deletes it', async () => {
+  const { ctx, r } = await relay()
+  await r.fetch(call('first'))
+  await r.fetch(call('second'))
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  assert.equal(ws.sent[0].type, 'ready')
+  const calls = ws.sent.filter((m) => m.type === 'call')
+  assert.deepEqual(calls.map((m) => open(m).body), ['first', 'second'])
+  assert.ok(calls.every((m) => m.late))
+  assert.equal(open(calls[0]).h['x-github-event'], 'push')
+  assert.equal(open(calls[0]).h['cf-connecting-ip'], undefined, "Cloudflare's own headers don't go")
+  assert.equal(open(calls[0]).ip, '203.0.113.9')
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: calls[0].id, status: 202, text: 'ok' }))
+  assert.deepEqual((await ctx.storage.get('ids')).map((x) => x.id), [calls[1].id])
+  assert.equal(ctx.data.has(`call:${calls[0].id}`), false)
+})
+
+test('a wrong secret gets no calls and the line is closed', async () => {
+  const { ctx, r } = await relay()
+  await r.fetch(call('private'))
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: 'x'.repeat(43) }))
+  assert.equal(ws.closed, 4001)
+  assert.equal(ws.sent.length, 0)
+  // An ack from a line that never said the secret deletes nothing.
+  const [id] = (await ctx.storage.get('ids')).map((x) => x.id)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id }))
+  assert.ok(ctx.data.has(`call:${id}`))
+  // Nor can anyone else claim the address, or drop it.
+  assert.equal((await r.fetch(new Request(`${BASE}/registro`, { method: 'POST', body: JSON.stringify({ secret: 'y'.repeat(43), key: PUB }) }))).status, 409)
+  assert.equal((await r.fetch(new Request(BASE, { method: 'DELETE', headers: { authorization: 'Bearer nope' } }))).status, 401)
+})
+
+test('with the app on the line, the call goes live and the caller gets its answer', async () => {
+  const { ctx, r } = await relay()
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  const pending = r.fetch(call('live one'))
+  // The app answers as soon as the call reaches it.
+  for (let i = 0; i < 50 && !ws.sent.some((m) => m.type === 'call'); i++) await new Promise((res) => setTimeout(res, 5))
+  const m = ws.sent.find((x) => x.type === 'call')
+  assert.equal(m.late, undefined)
+  assert.equal(open(m).body, 'live one')
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: m.id, status: 401, text: 'Wrong or missing signature.\n' }))
+  const res = await pending
+  assert.equal(res.status, 401)
+  assert.equal(await res.text(), 'Wrong or missing signature.\n')
+  assert.deepEqual(await ctx.storage.get('ids'), [])
+})
+
+test('a call kept over 24 h is dropped unread', async () => {
+  const { ctx, r, later } = await relay()
+  await r.fetch(call('old'))
+  later(3_600_000)
+  await r.fetch(call('newer'))
+  assert.ok(ctx.alarm())
+  later(23.5 * 3_600_000)
+  await r.alarm()
+  const ids = await ctx.storage.get('ids')
+  assert.equal(ids.length, 1)
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  assert.deepEqual(ws.sent.filter((x) => x.type === 'call').map((x) => open(x).body), ['newer'])
+  later(3_600_000)
+  await r.alarm()
+  assert.deepEqual(await ctx.storage.get('ids'), [])
+  assert.equal(ctx.alarm(), null)
+})
+
+test('about 30 calls a minute; past that, refused and the app told', async () => {
+  const { ctx, r, later } = await relay()
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  ws.send = function (m) {
+    const x = JSON.parse(m)
+    this.sent.push(x)
+    // Answer each call right away, as the app does.
+    if (x.type === 'call') queueMicrotask(() => r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: x.id, status: 202, text: 'ok' })))
+  }
+  const codes = []
+  for (let i = 0; i < 32; i++) codes.push((await r.fetch(call(`n${i}`))).status)
+  assert.deepEqual(codes.slice(0, 30), Array(30).fill(202))
+  assert.deepEqual(codes.slice(30), [429, 429])
+  assert.equal(ws.sent.filter((x) => x.type === 'limited').length, 2)
+  later(61_000)
+  assert.equal((await r.fetch(call('again'))).status, 202)
+})
+
+test('too big a body, and an address no app claimed, are refused', async () => {
+  const { r } = await relay()
+  assert.equal((await r.fetch(call('x'.repeat(64 * 1024 + 1)))).status, 413)
+  const other = new HookRelay(fakeCtx(), {})
+  assert.equal((await other.fetch(call('hi'))).status, 404)
+})
+
+test('dropping the address deletes everything kept and closes the line', async () => {
+  const { ctx, r } = await relay()
+  await r.fetch(call('kept'))
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  const res = await r.fetch(new Request(BASE, { method: 'DELETE', headers: { authorization: `Bearer ${SECRET}` } }))
+  assert.equal(res.status, 204)
+  assert.equal(ctx.data.size, 0)
+  assert.equal(ws.closed, 4000)
+  assert.equal((await r.fetch(call('after'))).status, 404)
+})
+
+test('the door: https only, a path it knows, claims limited per caller', async () => {
+  const seen = []
+  const env = { HOOK_RELAY: { idFromName: (n) => n, get: (n) => ({ fetch: async () => (seen.push(n), new Response('ok')) }) }, RELAY_LIMIT: { limit: async () => ({ success: false }) } }
+  assert.equal((await hookRelay(new Request(`http://tucano.sh/api/gatilho/${ID}`, { method: 'POST' }), env)).status, 403)
+  assert.equal((await hookRelay(new Request(`https://tucano.sh/api/gatilho/short`, { method: 'POST' }), env)).status, 404)
+  assert.equal((await hookRelay(new Request(`${BASE}/registro`, { method: 'POST' }), env)).status, 429)
+  assert.equal((await hookRelay(new Request(BASE, { method: 'POST' }), env)).status, 200)
+  assert.deepEqual(seen, [ID])
+})

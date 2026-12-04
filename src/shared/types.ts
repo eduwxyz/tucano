@@ -1246,9 +1246,9 @@ export interface Schedule {
   monthDay?: number // 1–31: every month on that day (a shorter month's last day), at `time`
 }
 
-// What starts a routine other than the clock (spec §17). The app is local, so
-// nothing from the internet can call it: it checks a connector every few
-// minutes, or listens on the Mac itself for a script, a git hook, Xcode…
+// What starts a routine other than the clock (spec §17): it checks a connector every few minutes,
+// or listens on the Mac itself for a script, a git hook, Xcode… A call from the internet reaches a
+// webhook only when its person turns on "Receber de fora" (`outside`, src/core/hooks-outside.ts).
 export type Trigger =
   | {
       kind: 'poll'
@@ -1260,9 +1260,42 @@ export type Trigger =
       checkedAt?: number
       error?: string // why the last check failed
     }
-  | { kind: 'webhook'; token: string } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
+  | { kind: 'webhook'; token: string; outside?: HookOutside } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
 
 export const WEBHOOK_PORT = 47_717
+
+// The services a call from outside can say it came from, by its headers; 'standard' is the Standard
+// Webhooks signature (webhook-signature or svix-signature), which many services send.
+export type HookService = 'github' | 'stripe' | 'standard'
+// What a call must carry: a service's signature, or a password in the header (Authorization:
+// Bearer …) for an automation tool or a script. Until one is saved the address takes no call.
+export type HookCheck = HookService | 'bearer'
+
+// A webhook that takes calls from the internet. The address is its own random id, never the local
+// token. Its secrets (the signature's, the relay's key) are in the core's secret store, never here.
+export interface HookOutside {
+  id: string // ≥ 128 bits: https://<server>/gatilho/<id> or the relay's https://tucano.sh/api/gatilho/<id>
+  url: string // the whole address, for the screen
+  via: 'server' | 'relay' // the server's own https address, or the relay on tucano.sh (a desktop)
+  pausedAt?: number // too many calls at once: the address stopped taking them until it's turned on again
+  service?: HookService // where the calls come from: its person's pick, or what the first calls said
+  check?: HookCheck // the secret saved; unset: the address takes no call at all (off the relay, too)
+}
+
+// One call from outside, as the routine shows it (the last ~50 are kept).
+export type HookResult = 'fired' | 'duplicate' | 'refused' | 'unset' | 'limited' | 'busy' | 'off'
+export interface RoutineCall {
+  at: number
+  result: HookResult
+  from?: string // the service ("GitHub · push"), or nothing for a plain call
+  ip?: string
+  waited?: boolean // kept by the relay while this computer was off, delivered when it came back
+}
+export interface RoutineCalls {
+  calls: RoutineCall[] // newest first
+  waited: number // of those, how many waited for the computer to come back
+  online?: boolean // the relay's line is up (a desktop); undefined on a server
+}
 
 // An issue key in a message ("OAB-65", "SIM-12"): replies about it count toward it.
 export const workIn = (text: string): string | undefined => /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/.exec(text)?.[1]

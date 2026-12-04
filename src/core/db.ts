@@ -46,6 +46,7 @@ import {
   type Receipt,
   type Role,
   type Routine,
+  type RoutineCall,
   type RoutineRun,
   type Run,
   type Settings,
@@ -717,6 +718,27 @@ export const MIGRATIONS = [
     since INTEGER NOT NULL,
     used INTEGER NOT NULL,
     PRIMARY KEY (agent_id, person_id, site)
+  );
+  `,
+  // A webhook routine's calls from outside (src/core/hooks-outside.ts): the last ~50 of each, for the
+  // routine to show when, from where and what came of each; and the delivery ids seen in the last
+  // 24 h, so a service sending the same one again fires the routine once.
+  `
+  CREATE TABLE IF NOT EXISTS routine_calls (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    routine_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    source TEXT,
+    ip TEXT,
+    waited INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS routine_calls_by_routine ON routine_calls (routine_id, seq);
+  CREATE TABLE IF NOT EXISTS routine_deliveries (
+    routine_id TEXT NOT NULL,
+    delivery TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (routine_id, delivery)
   );
   `
 ]
@@ -2362,6 +2384,41 @@ export class Db {
 
   removeRoutine(id: string): void {
     this.db.prepare('DELETE FROM routines WHERE id = ?').run(id)
+    this.forgetRoutineCalls(id)
+  }
+
+  // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
+
+  addRoutineCall(routineId: string, c: RoutineCall, keep = 50): void {
+    this.db.prepare('INSERT INTO routine_calls (routine_id, at, result, source, ip, waited) VALUES (?, ?, ?, ?, ?, ?)').run(routineId, c.at, c.result, c.from ?? null, c.ip ?? null, c.waited ? 1 : 0)
+    this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ? AND seq NOT IN (SELECT seq FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC LIMIT ?)').run(routineId, routineId, keep)
+  }
+
+  // Newest first.
+  routineCalls(routineId: string): RoutineCall[] {
+    return (this.db.prepare('SELECT * FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC').all(routineId) as Row[]).map((r) => ({
+      at: Number(r['at']),
+      result: str(r['result']) as RoutineCall['result'],
+      ...(r['source'] ? { from: str(r['source']) } : {}),
+      ...(r['ip'] ? { ip: str(r['ip']) } : {}),
+      ...(r['waited'] === 1 ? { waited: true } : {})
+    }))
+  }
+
+  // true the first time a delivery id is seen within `windowMs`; false for the same one again.
+  firstDelivery(routineId: string, delivery: string, at: number, windowMs: number): boolean {
+    this.db.prepare('DELETE FROM routine_deliveries WHERE at < ?').run(at - windowMs)
+    return this.db.prepare('INSERT OR IGNORE INTO routine_deliveries (routine_id, delivery, at) VALUES (?, ?, ?)').run(routineId, delivery, at).changes > 0
+  }
+
+  // A delivery that didn't fire (the routine was off or busy): sent again, it may still.
+  forgetDelivery(routineId: string, delivery: string): void {
+    this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ? AND delivery = ?').run(routineId, delivery)
+  }
+
+  forgetRoutineCalls(routineId: string): void {
+    this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ?').run(routineId)
+    this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ?').run(routineId)
   }
 
   // ---------- the Cofre (src/core/vault.ts) ----------

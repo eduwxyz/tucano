@@ -3,7 +3,8 @@
 // Pausar and Apagar.
 import { useEffect, useState, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
-import { loadOlder, messagesIn, navigate, removeRoutine, runRoutine, saveRoutine, toast, useStore } from '../../store'
+import { amAdmin, loadOlder, messagesIn, navigate, removeRoutine, runRoutine, saveRoutine, toast, useStore } from '../../store'
+import { RoutineOutside } from '../RoutineOutside'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, Icon } from '../ui'
 import { useNow } from './hooks'
@@ -19,6 +20,8 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
   const messages = useStore((s) => (r ? messagesIn(s, r.conversationId) : []))
   const now = useNow()
   const [sure, setSure] = useState(false)
+  // Someone else's own routine, or the channel's for a member: its address is seen, not changed.
+  const mayChange = useStore((s) => !r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you)))
   useEffect(() => {
     if (r) void loadOlder(r.conversationId)
   }, [r?.conversationId])
@@ -105,6 +108,11 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
           )}
         </div>
       </section>
+      {r.trigger?.kind === 'webhook' && (
+        <section className="lv-sec">
+          <RoutineOutside r={r} mayChange={mayChange} leve />
+        </section>
+      )}
       <section className="lv-sec">
         <h2 className="lv-h3">{L('Últimas vezes', 'Last times')}</h2>
         {runs.length === 0 ? (
