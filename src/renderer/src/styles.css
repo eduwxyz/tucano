@@ -14114,8 +14114,9 @@ button.agent-card__now:hover {
   width: 560px;
   max-width: 100%;
   margin-top: 6px;
+  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 20px;
   background: var(--panel);
   overflow: hidden;
   text-align: left;
@@ -14136,7 +14137,11 @@ button.agent-card__now:hover {
   gap: 12px;
   align-items: center;
   padding: 12px 14px;
+  border-radius: 14px;
   background: linear-gradient(90deg, rgba(34, 163, 90, 0.13), transparent 70%);
+}
+.relay-now + .relay-now {
+  margin-top: 4px;
 }
 .relay-now.is-warn {
   background: var(--warn-soft);
@@ -14185,12 +14190,13 @@ button.agent-card__now:hover {
 }
 .relay-now__approval {
   padding: 0 14px 12px;
+  border-radius: 0 0 14px 14px;
   background: var(--warn-soft);
 }
 .relay-btn {
   height: 30px;
-  padding: 0 12px;
-  border-radius: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
   background: var(--text);
   color: var(--panel);
   font-weight: 600;
@@ -14203,7 +14209,8 @@ button.agent-card__now:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 10px 10px 4px;
+  margin: 6px 4px 0;
   border-top: 1px solid var(--border);
 }
 .relay-more {
@@ -14216,6 +14223,7 @@ button.agent-card__now:hover {
   border-top: 1px solid var(--border);
 }
 .relay-more:hover {
+  border-radius: 10px;
   background: var(--hover);
   color: var(--text);
 }
@@ -14224,10 +14232,13 @@ button.agent-card__now:hover {
 }
 .relay--rest {
   width: fit-content;
+  padding: 0;
+  border-radius: 999px;
 }
 .relay-sum--rest {
   gap: 10px;
-  padding: 8px 12px;
+  margin: 0;
+  padding: 6px 14px 6px 7px;
   border-top: 0;
 }
 .relay-sum--rest .relay-sum__text {
@@ -14279,15 +14290,15 @@ button.agent-card__now:hover {
 }
 .relay-bar {
   display: flex;
-  gap: 2px;
-  width: 84px;
-  height: 5px;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
   flex: none;
 }
 .relay-bar span {
-  flex: 1;
-  border-radius: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--ok);
 }
 .relay-bar span.is-live {
