@@ -2,9 +2,10 @@
 // Boletim · Uso e limites). Each is one row in the sidebar; the hub draws a big title and the tabs,
 // and the page below leaves out its own title (hub-context.ts). The view kinds stay what they were,
 // so every link, shortcut and mission that opens one of these pages still lands on it.
-import { useEffect, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import type { SidebarPart } from '../../../shared/onboarding'
+import { call } from '../rpc'
 import { amAdmin, navigate, pendingMemories, useStore, type View } from '../store'
 import { InHub } from './hub-context'
 import { useSidebarParts } from './Missions'
@@ -65,6 +66,30 @@ export function useHubTabs(hub: HubId): Tab[] {
     .map((t) => ({ tab: t, label: tabLabel(t), badge: badges[t] ?? 0, fresh: parts.fresh(t as SidebarPart) }))
 }
 
+// The review count lives in the Wiki tab: read the same wiki data the page reads, only while the
+// Wiki tab is up and the person may decide reviews. Another tab or a failed read leaves it hidden.
+function useWikiFindings(on: boolean): number {
+  const rev = useStore((s) => s.wikiRev)
+  const [findings, setFindings] = useState(0)
+  useEffect(() => {
+    if (!on) {
+      setFindings(0)
+      return
+    }
+    let live = true
+    void call('wiki').then(
+      (d) => live && setFindings(d.findings),
+      () => live && setFindings(0)
+    )
+    return () => {
+      live = false
+    }
+  }, [on, rev])
+  return on ? findings : 0
+}
+
+const findingsLabel = (n: number): string => (n === 1 ? L('1 coisa pra cuidar', '1 thing to look after') : L(`${n} coisas pra cuidar`, `${n} things to look after`))
+
 // The tab each hub was last on, for this run of the app: the sidebar row goes back to it.
 const lastTab: Partial<Record<HubId, HubTab>> = {}
 
@@ -86,6 +111,8 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
     if (fresh) parts.seen(tab as SidebarPart)
   }, [hub, tab, fresh])
   const title = hubTitle(hub)
+  const admin = useStore(amAdmin)
+  const findings = useWikiFindings(tab === 'wiki' && admin)
   // A document open takes the whole panel: no title, no tabs.
   const bare = useStore((s) => s.view?.kind === 'documents' && !!s.view.doc)
   // Arrows walk the tabs, as in any tab list.
@@ -105,26 +132,51 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
         <h1 className="hub__title">{title}</h1>
         <p className="hub__lede">{hubLede(hub)}</p>
         <nav className="hub__tabs" role="tablist" aria-label={title} onKeyDown={keys}>
-          {tabs.map((t) => (
-            <button
-              key={t.tab}
-              role="tab"
-              data-tab={t.tab}
-              aria-selected={t.tab === tab}
-              tabIndex={t.tab === tab ? 0 : -1}
-              className={`hub__tab ${t.tab === tab ? 'is-active' : ''}`}
-              onClick={() => navigate({ kind: t.tab })}
-            >
-              {t.label}
-              {t.badge > 0 ? (
-                <span key={t.badge} className="badge">
-                  {t.badge}
-                </span>
-              ) : t.fresh ? (
-                <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
-              ) : null}
-            </button>
-          ))}
+          {tabs.map((t) => {
+            const tabButton = (
+              <button
+                key={t.tab}
+                role="tab"
+                data-tab={t.tab}
+                aria-selected={t.tab === tab}
+                tabIndex={t.tab === tab ? 0 : -1}
+                className={`hub__tab ${t.tab === tab ? 'is-active' : ''}`}
+                onClick={() => navigate({ kind: t.tab })}
+              >
+                {t.label}
+                {t.badge > 0 ? (
+                  <span key={t.badge} className="badge">
+                    {t.badge}
+                  </span>
+                ) : t.fresh ? (
+                  <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
+                ) : null}
+              </button>
+            )
+            if (t.tab !== 'wiki') return tabButton
+            const label = findingsLabel(findings)
+            const name = L(`Abrir a revisão da wiki: ${label}`, `Open the wiki review: ${label}`)
+            return (
+              <div className="hub__tab-wrap" key={t.tab}>
+                {tabButton}
+                {findings > 0 && (
+                  <button
+                    type="button"
+                    className="hub__tab-count"
+                    aria-label={name}
+                    title={name}
+                    onClick={() => navigate({ kind: 'wiki', tab: 'review' })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.stopPropagation()
+                    }}
+                  >
+                    <i />
+                    {label}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </nav>
       </header>
       <div className="hub__body" role="tabpanel" aria-label={tabLabel(tab)}>
