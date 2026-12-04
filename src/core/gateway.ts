@@ -201,8 +201,11 @@ export class Gateway {
   open(session: Session, token?: string): { url: string; close: () => void } {
     const t = token ?? randomBytes(24).toString('hex')
     this.sessions.set(t, session)
-    if (token) {
+    if (token && [...this.agents.values()].includes(token)) {
       // Remember the tools for a restart: the token alone isn't enough to park the URL with what it had.
+      // Only a kept agent's token (from agentToken) is remembered: a harness with its own session
+      // (Claude Code, Pi, Codex) hands the gateway its own token too, and that one must not be
+      // persisted — it is released every turn and would otherwise accumulate in the file forever.
       this.lastTools.set(t, session.tools)
       this.saveState()
     }
@@ -239,6 +242,7 @@ export class Gateway {
 
   release(token: string): void {
     this.sessions.delete(token)
+    if (this.lastTools.delete(token)) this.saveState()
   }
 
   private async handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {

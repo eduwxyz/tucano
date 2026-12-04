@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -90,6 +90,25 @@ describe('Gateway persistence', () => {
       expect(await client.callTool({ name: 'list_issues', arguments: {} })).toMatchObject({ isError: true })
       await client.close()
       await b.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('does not remember the tools of a token that is not a kept agent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
+    try {
+      const a = new Gateway(join(dir, 'gateway.json'))
+      await a.start()
+      // A harness with its own session (Claude Code, Pi, Codex) hands the gateway its own token
+      // (plan.token, in runs.ts), not an agentToken. Those tools must not be persisted: the token
+      // is released every turn and would otherwise accumulate in the file, growing it forever.
+      const token = 'a'.repeat(48)
+      a.open({ tools: [tool('list_issues')], call: async () => textResult('ok') }, token)
+      a.release(token)
+      await a.stop()
+      const saved = JSON.parse(readFileSync(join(dir, 'gateway.json'), 'utf8')) as { tools?: Record<string, ToolDef[]> }
+      expect(saved.tools ?? {}).toEqual({})
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
