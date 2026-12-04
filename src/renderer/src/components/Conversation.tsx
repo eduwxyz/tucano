@@ -860,7 +860,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
         {message.run?.memoryIds?.map((mid) => <MemoryChip key={mid} id={mid} />)}
         {message.run?.routineIds?.map((rid) => <RoutineChip key={rid} id={rid} />)}
-        {handedTo.map((d) => <DelegationChip key={d.id} at={d} from={agent?.id} asked />)}
+        <HandedFromHere message={message} handedTo={handedTo} from={agent?.id} />
         {message.run?.delegation && message.conversationId !== message.run.delegation.conversationId && <DelegationChip at={message.run.delegation} from={agent?.id} />}
         {message.run?.delegation && message.id === message.run.delegation.rootId && <RequestNote at={message.run.delegation} from={agent?.name} />}
         {message.run?.wikiChanges?.map((cid) => <WikiChip key={cid} id={cid} />)}
@@ -936,6 +936,23 @@ function AskedFromHere({ message }: { message: Message }): ReactNode {
       <RequestRelay delegations={shared} renderApproval={(approval) => <ApprovalCard approval={approval} compact />} />
       {asked.filter((d) => d.private).map(chip)}
     </div>
+  )
+}
+
+// What an agent's own message handed on, under it: a line per hand-off, or the relay card when it fanned
+// out to three or more. A message in a person's thread or under a person's message is left alone: there
+// the card already stands under the person's message (AskedFromHere).
+function HandedFromHere({ message, handedTo, from }: { message: Message; handedTo: DelegationRef[]; from?: string }): ReactNode {
+  const fanned = useStore((s) => s.delegations.filter((d) => d.originMessageId === message.id && !d.originThreadId && !d.private))
+  const seen = useStore((s) => s.conversations.map((c) => c.id))
+  const chip = (d: DelegationRef): ReactNode => <DelegationChip key={d.id} at={d} from={from} asked />
+  const shared = message.threadId ? [] : fanned.filter((d) => seen.includes(d.conversationId))
+  if (shared.length < 3) return <>{handedTo.map(chip)}</>
+  return (
+    <>
+      <RequestRelay delegations={shared} renderApproval={(approval) => <ApprovalCard approval={approval} compact />} />
+      {handedTo.filter((d) => d.private).map(chip)}
+    </>
   )
 }
 
