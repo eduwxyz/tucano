@@ -4,6 +4,28 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-04
+
+> **Em português:**
+> - **Corrigido:** depois que o computador dorme, o Tucano num servidor volta sozinho. Antes ficava em "não respondeu" ou com a tela em branco até clicar em "Tentar de novo". Agora o app diz que está reconectando e tenta de novo sozinho, e na hora em que o computador acorda ou você volta pro app. Vale pra qualquer servidor, Pro ou seu.
+> - **Novo:** uma rotina pode rodar quando um serviço chamar: GitHub, Stripe, Zapier, n8n ou um script. Ao criar, você escolhe de onde vem a chamada, e o Tucano mostra o passo que falta lá, com o endereço e o segredo, e avisa quando a primeira chamada chega. Funciona no servidor e no seu computador.
+> - **Mudou:** com mais de uma conta no mesmo agente (dois planos do Codex, por exemplo), quando o limite de uma acaba a resposta passa pra próxima sozinha. **Uso e limites** mostra os limites de cada conta, e do plano Go do OpenCode.
+> - **Novo:** cada agente pode ter até quatro modelos reserva, tentados em ordem quando o principal está sem limite.
+
+### Added
+
+- **Routines called from outside.** A new routine can run **When a service calls**: GitHub, Stripe, Zapier, n8n or a script, or Standard Webhooks. After it's created, the same window shows the step left in that service (address and secret side by side) and confirms when the first call arrives. Every address needs a secret. On a server, calls go to `/gatilho/<id>`; on a computer, through the relay on tucano.sh (#777).
+- **Up to four reserve models per agent**, each with its own model and login, tried in order when the main model is out. **+ Outra reserva** on the agent's page adds one (#781).
+- **Every account's limits in Usage and limits.** Each added Codex and Claude Code account has its own section, and OpenCode 2 shows the Go plan's rolling, weekly and monthly meters when it's signed in through the OpenCode Console (#781).
+
+### Changed
+
+- **Account switching is on by default.** When a harness has more than one login, a reply that finds the current one out of quota moves on to the next, before the reserve models. An agent pinned to one account stays on it (#781).
+
+### Fixed
+
+- **A server comes back by itself after the computer sleeps.** Its page reloaded before the network was back and was left on "didn't answer", or blank, until a click on Try again. The app now says it's reconnecting, tries again by itself, and tries at once on wake, unlock or focus. A load with no answer in 15 s and a 5xx from the proxy in front are retried too, and a crashed page is made again in place. This works with a server of any version. An updated server also waits for an answer before reloading (#788).
+
 ## [0.3.2] - 2026-12-03
 
 > **Em português:**
