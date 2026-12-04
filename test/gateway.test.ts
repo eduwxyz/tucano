@@ -71,20 +71,24 @@ describe('Gateway persistence', () => {
     }
   })
 
-  it('answers a kept URL again before the first turn opens it', async () => {
+  it('parks a kept URL at start with its last tool list, not empty', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'gateway-'))
     try {
       const a = new Gateway(join(dir, 'gateway.json'))
       await a.start()
       const token = a.agentToken('agent-1')
+      const { url } = a.open({ tools: [tool('list_issues')], call: async () => textResult('ok') }, token)
       await a.stop()
 
       const b = new Gateway(join(dir, 'gateway.json'))
       await b.start()
-      // The session is parked with no tools, not gone: a daemon pinging the cached URL between the
-      // restart and the first turn finds it instead of a 404 that would drop its transport.
-      const res = await fetch(b.url(`/mcp/${token}`), { method: 'POST', body: '{}' })
-      expect(res.status).not.toBe(404)
+      // The session is parked with the tools the agent last had, not gone and not empty: a daemon
+      // reconnecting the cached URL between the restart and the first turn lists the same tools it
+      // cached (an empty list would register "no tools"), and every call is refused.
+      const client = await connect(url)
+      expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['list_issues'])
+      expect(await client.callTool({ name: 'list_issues', arguments: {} })).toMatchObject({ isError: true })
+      await client.close()
       await b.stop()
     } finally {
       rmSync(dir, { recursive: true, force: true })

@@ -71,6 +71,9 @@ export class Gateway {
   // The URL token of an agent whose engine keeps the connection between turns (Hermes): the
   // CLI's own daemon caches the MCP transport, so a per-turn token would be revoked under it.
   private agents = new Map<string, string>()
+  // The last tool list of each kept token, so a restart can park its URL with the tools the
+  // agent had instead of an empty list a daemon would register as "no tools".
+  private lastTools = new Map<string, ToolDef[]>()
   private routes = new Map<string, (url: URL) => Promise<string>>()
   // Where the port and the kept agents' tokens survive a restart (the app's data dir). A CLI
   // whose daemon cached the URL keeps working after the app comes back only if the URL is the
@@ -84,12 +87,12 @@ export class Gateway {
   // The last port and kept tokens, or nothing when there is no state file (or it is unreadable).
   // Only values the file could have written are accepted: a hand-edited or half-written file
   // (a port that isn't a number, a token that isn't a string) is ignored, never passed to listen.
-  private loadState(): { port?: number; agents?: Record<string, string> } {
+  private loadState(): { port?: number; agents?: Record<string, string>; tools?: Record<string, ToolDef[]> } {
     if (!this.stateFile) return {}
     try {
       const v: unknown = JSON.parse(readFileSync(this.stateFile, 'utf8'))
       if (!v || typeof v !== 'object') return {}
-      const o = v as { port?: unknown; agents?: unknown }
+      const o = v as { port?: unknown; agents?: unknown; tools?: unknown }
       const port = typeof o.port === 'number' && Number.isInteger(o.port) && o.port > 0 && o.port <= 65535 ? o.port : undefined
       const agents =
         o.agents && typeof o.agents === 'object'
@@ -101,7 +104,17 @@ export class Gateway {
               )
             )
           : undefined
-      return { port, agents }
+      const tools =
+        o.tools && typeof o.tools === 'object'
+          ? Object.fromEntries(
+              Object.entries(o.tools as Record<string, unknown>).filter(
+                // a tool list has to be a list: a hand-edited or half-written entry would park a
+                // session the daemon lists as a non-array, so it is dropped (the token stays).
+                (entry): entry is [string, ToolDef[]] => Array.isArray(entry[1])
+              )
+            )
+          : undefined
+      return { port, agents, tools }
     } catch {
       return {} // not there, or not readable: behave as on a fresh start
     }
@@ -113,7 +126,11 @@ export class Gateway {
       // Written atomically (a half-written file would lose the port) and without the world
       // reading the tokens: a temp file that is renamed in keeps the reader on one or the other.
       const tmp = `${this.stateFile}.tmp`
-      writeFileSync(tmp, JSON.stringify({ port: this.port, agents: Object.fromEntries(this.agents) }), { mode: 0o600 })
+      writeFileSync(
+        tmp,
+        JSON.stringify({ port: this.port, agents: Object.fromEntries(this.agents), tools: Object.fromEntries(this.lastTools) }),
+        { mode: 0o600 }
+      )
       renameSync(tmp, this.stateFile)
     } catch {
       // a write that fails leaves the in-memory state in effect for this run
@@ -135,11 +152,13 @@ export class Gateway {
     if (!reused && !(await this.listen(0))) throw new Error('gateway: could not bind a local port')
     this.port = (this.http.address() as AddressInfo).port
     if (saved.agents) this.agents = new Map(Object.entries(saved.agents))
-    // A kept URL answers again the moment the app starts, with no tools and every call refused, so
-    // a daemon that pings the cached URL before the first turn finds the session it cached instead
-    // of a 404 — which would drop its transport and cut the agent's access, the very failure this
+    if (saved.tools) this.lastTools = new Map(Object.entries(saved.tools))
+    // A kept URL answers again the moment the app starts, parked with the tools the agent last had
+    // and every call refused. A daemon that reconnects the cached URL before the first turn then finds
+    // the session it cached instead of a 404 (which would drop its transport) or an empty list (which
+    // it would register as "no tools" and keep until the next reconnect) — the very failure this
     // persistence exists to stop.
-    for (const t of this.agents.values()) this.sessions.set(t, parked([]))
+    for (const t of this.agents.values()) this.sessions.set(t, parked(this.lastTools.get(t) ?? []))
     this.saveState()
   }
 
@@ -182,6 +201,11 @@ export class Gateway {
   open(session: Session, token?: string): { url: string; close: () => void } {
     const t = token ?? randomBytes(24).toString('hex')
     this.sessions.set(t, session)
+    if (token) {
+      // Remember the tools for a restart: the token alone isn't enough to park the URL with what it had.
+      this.lastTools.set(t, session.tools)
+      this.saveState()
+    }
     const close = token
       ? () => {
           if (this.sessions.get(t) === session) this.sessions.set(t, parked(session.tools))
@@ -209,6 +233,7 @@ export class Gateway {
     if (!t) return
     this.agents.delete(agentKey)
     this.sessions.delete(t)
+    this.lastTools.delete(t)
     this.saveState()
   }
 
