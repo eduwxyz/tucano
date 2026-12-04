@@ -38,7 +38,8 @@ import {
   amAdmin,
   personById,
   teamMode,
-  watchRoutine
+  watchRoutine,
+  windowless
 } from '../store'
 import { AdminOnly } from './People'
 import { RoutineOutside } from './RoutineOutside'
@@ -88,11 +89,18 @@ const LAST = (): Partial<Record<RunStatus, { label: string; tone: string }>> => 
 
 export const webhookUrl = (token: string, port = WEBHOOK_PORT): string => `http://127.0.0.1:${port}/gatilho/${token}`
 
+// A routine started by a call: from the machine Tucano runs on (this computer, or the server in a
+// browser), and from the internet too once "Receber de fora" is on.
+export function webhookWhen(outside: boolean, server = windowless()): string {
+  if (server) return outside ? L('Quando chamada, no servidor ou de fora', 'When called, on the server or from outside') : L('Quando chamada no servidor', 'When called on the server')
+  return outside ? L('Quando chamada, neste computador ou de fora', 'When called, on this computer or from outside') : L('Quando chamada neste computador', 'When called on this computer')
+}
+
 // "Todo dia às 9h", "A cada 5 min, quando aparecer algo novo em Linear · list_issues"
 export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
   const t = r.trigger
   if (!t) return describeSchedule(r.schedule)
-  if (t.kind === 'webhook') return t.outside ? L('Quando chamada, neste computador ou de fora', 'When called, on this computer or from outside') : L('Quando chamada neste computador', 'When called on this computer')
+  if (t.kind === 'webhook') return webhookWhen(!!t.outside)
   return L(`A cada ${t.everyMinutes} min, quando aparecer algo novo em ${connectorName ?? 'um conector'} · ${t.tool}`, `Every ${t.everyMinutes} min, when something new shows up in ${connectorName ?? 'a connector'} · ${t.tool}`)
 }
 
@@ -659,7 +667,7 @@ function RoutineList({
   const [showOff, setShowOff] = useState(false)
 
   const agentOf = (r: Routine): Agent | undefined => agents.find((a) => a.id === r.agentId)
-  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined)
+  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined, windowless())
   const who = (r: Routine): ReactNode => {
     const a = agentOf(r)
     return (
@@ -1093,7 +1101,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
               [
                 ['clock', L('Num horário', 'At a time')],
                 ['poll', L('Quando aparece algo novo', 'When something new shows up')],
-                ['webhook', L('Quando chamada neste computador', 'When called on this computer')]
+                ['webhook', webhookWhen(false)]
               ] as const
             ).map(([k, label]) => (
               <button
@@ -1155,7 +1163,9 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
           ))}
         {t?.kind === 'webhook' && (
           <p className="hint hint--text">
-            {L('Depois de salvar, a rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'Once saved, the routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
+            {windowless()
+              ? L('Depois de salvar, a rotina ganha um endereço no servidor (só ele mesmo acessa). Um script ou um hook do git rodando lá chama com', 'Once saved, the routine gets an address on the server (only the server itself can reach it). A script or a git hook running there calls it with')
+              : L('Depois de salvar, a rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'Once saved, the routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
             <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>{L(', e o texto enviado chega pro agente. Pra um serviço da internet chamar (GitHub, Stripe, Zapier…), ligue “Receber de fora” no cartão da rotina.', ', and the text sent reaches the agent. For a service on the internet to call it (GitHub, Stripe, Zapier…), turn on “Receive from outside” in the routine’s card.')}
           </p>
         )}

@@ -137,10 +137,10 @@ export function scheduleWords(s: Schedule): string {
 }
 
 // A routine's schedule or what it watches, in a few words: also "quando chega um e-mail".
-export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
+export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string, server = false): string {
   const t = r.trigger
   if (!t) return scheduleWords(r.schedule)
-  if (t.kind === 'webhook') return t.outside ? L('quando chamada, aqui ou de fora', 'when called, here or from outside') : L('quando chamada neste computador', 'when called on this computer')
+  if (t.kind === 'webhook') return t.outside ? L('quando chamada, aqui ou de fora', 'when called, here or from outside') : server ? L('quando chamada no servidor', 'when called on the server') : L('quando chamada neste computador', 'when called on this computer')
   if (connectorName && /mail|outlook/i.test(connectorName)) return L('quando chega um e-mail', 'when an email arrives')
   return L(`quando aparece algo novo em ${connectorName ?? 'um conector'}`, `when something new shows up in ${connectorName ?? 'a connector'}`)
 }
