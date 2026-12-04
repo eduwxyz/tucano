@@ -1229,7 +1229,13 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
   // The Mac wakes for a few seconds at a time while asleep (maintenance, "DarkWake"):
   // routines wait for a real wake, so a run doesn't start and freeze mid-way.
   powerMonitor.on('suspend', () => { for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: false }) })
-  powerMonitor.on('resume', () => { for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: true }) })
+  powerMonitor.on('resume', () => {
+    for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: true })
+    servers.wake() // a server's page that didn't load while it slept: tried again now
+  })
+  powerMonitor.on('unlock-screen', () => servers.wake())
+  app.on('browser-window-focus', () => servers.wake())
+  app.on('child-process-gone', (_e, d) => d.type === 'GPU' && servers.repaint()) // a wake can take the GPU process down
   createWindow()
   if (!launch.qa) setTray()
   if (!launch.qa) updates.start()

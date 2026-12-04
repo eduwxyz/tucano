@@ -28,7 +28,7 @@ import { vault } from './vault'
 import { applyRestore } from '../core/restore'
 import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
-import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM } from './web-shim'
+import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
 import type { Person } from '../shared/types'
 
@@ -633,6 +633,7 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
 const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   window.__TUCANO_WEB__ = true
   ${ACCESS_SHIM}
+  ${RELOAD_SHIM}
   let client = null
   // The conversation open on this page, told to the server once the line is up (and on each change),
   // so what arrives there is read already, as on the desktop.
@@ -641,12 +642,14 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     if (!client) return
     fetch('./viewing?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ conversationId: looking }) }).catch(() => {})
   }
-  // Starting fresh is how this page reconnects. What's typed in the message field is kept first
-  // (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
+  // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  let restarting = false
   const restart = () => {
-    if (access.gone) return
+    if (access.gone || restarting) return
+    restarting = true
     window.dispatchEvent(new Event('tucano:reloading'))
-    location.reload()
+    reloader.start()
   }
   // A line that went quiet without closing (the computer slept, the Wi-Fi changed) never says so:
   // the server beats every 25 s, and a minute without anything means it's gone.
@@ -654,8 +657,8 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   const STALE_MS = 60_000
   const stale = () => client && Date.now() - heard > STALE_MS
   setInterval(() => stale() && restart(), 10_000)
-  window.addEventListener('online', () => stale() && restart())
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && stale() && restart())
+  window.addEventListener('online', () => (reloader.nudge(), stale() && restart()))
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), stale() && restart()))
   const connect = () => {
     const ch = new MessageChannel()
     const es = new EventSource('./events')
