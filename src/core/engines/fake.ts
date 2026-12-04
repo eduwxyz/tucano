@@ -134,6 +134,13 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const [, color, skill] = /pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.exec(last)!
           await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', cor: color, skills: [{ skill, on: false }], motivo: L('Uma cor nova e ela sai dessa skill.', 'A new colour and she is off that skill.') })
           reply = L('Pinquei a Nina e tirei ela dessa skill.', 'I repainted Nina and took her off that skill.')
+        } else if (/tire a nina e a lia da skill `([^`]+)`/i.test(last)) {
+          // Two cards that both change the same skill: a skill is shared, so Desfazer on the first
+          // alone is refused once the second changed it since, and they come back in order.
+          const [, skill] = /tire a nina e a lia da skill `([^`]+)`/i.exec(last)!
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('Ela não precisa mais.', "She doesn't need it any more.") })
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'lia', skills: [{ skill, on: false }], motivo: L('Ela também não precisa.', "She doesn't need it either.") })
+          reply = L('Tirei a Nina e a Lia dessa skill.', 'I took Nina and Lia off that skill.')
         } else if (/resumo di[aá]rio/i.test(last)) {
           await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'nina', nome: L('Resumo diário', 'Daily summary'), pedido: L('Resuma o dia.', 'Sum up the day.'), dias: [1, 2, 3, 4, 5], hora: '18:00' })
           reply = L('Criei a rotina.', 'I made the routine.')

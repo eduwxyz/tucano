@@ -1852,6 +1852,9 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
   if (p.kind === 'agent') {
     const agent = db.agent(p.agentId)
     if (!agent || agent.archived) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    // A skill is checked before the agent fields: a missing one refuses the card whole, instead of
+    // leaving the fields applied and the skill not.
+    for (const sc of p.skills ?? []) if (!db.skill(sc.skillId)) throw new Error(L('Essa skill não existe mais.', 'That skill no longer exists.'))
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
     applyAgentChanges(agent, p.changes, channelIds, ctx, true)
@@ -1859,8 +1862,7 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
       const everyone = db.agents().filter(isTeam).map((a) => a.id)
       const skillPriors: Record<string, { before: string[]; after: string[] }> = {}
       for (const sc of p.skills) {
-        const k = db.skill(sc.skillId)
-        if (!k) throw new Error(L('Essa skill não existe mais.', 'That skill no longer exists.'))
+        const k = db.skill(sc.skillId)!
         const after = skillAgentsFor(k, agent.id, sc.on, everyone)
         skillPriors[sc.skillId] = { before: k.agents, after }
         skills.save({ id: k.id, name: k.name, description: k.description, body: k.body, agents: after, source: k.source })

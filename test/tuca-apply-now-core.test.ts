@@ -332,6 +332,23 @@ describe('H. a skill change is guarded on Desfazer', () => {
     expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
     expect((await skillNamed('testes-do-core'))?.state).toBe('archived')
   })
+
+  it('refuses Desfazer on the first of two cards on the same skill, and undoes them in order', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const lia = (await snap()).agents.find((a) => a.handle === 'lia')!
+    await ana.call('saveSkill', { skill: { name: 'testes-em-dupla', description: 'quando usar', body: 'receita', agents: [nina.id, lia.id] } })
+    const m = await reply(ana, tuca.conversationId, 'tire a nina e a lia da skill `testes-em-dupla`')
+    expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied'], ['agent', 'applied']])
+    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([])
+    // The first card alone can't go back: the skill moved on with the second card since.
+    expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
+    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([])
+    // In order — the later card first — both come back to where they were.
+    await ana.call('undoProposal', { messageId: m.id, index: 1 })
+    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([lia.id])
+    await ana.call('undoProposal', { messageId: m.id, index: 0 })
+    expect((await skillNamed('testes-em-dupla'))?.agents.sort()).toEqual([nina.id, lia.id].sort())
+  })
 })
 
 describe('I. a card that changes a field and a skill refuses Desfazer atomically', () => {
@@ -352,5 +369,23 @@ describe('I. a card that changes a field and a skill refuses Desfazer atomically
     expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe('green')
     expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([theo.id])
     expect(proposalsOf((await msg(m.id)).run)[0]!.state).toBe('applied')
+  })
+})
+
+describe('J. a field + skill card is refused before the field is applied, once the skill is gone', () => {
+  it('leaves the field unchanged when the skill no longer exists at apply time', async () => {
+    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const before = nina.color
+    await ana.call('saveSkill', { skill: { name: 'some-e-gone', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    await ana.call('updateSettings', { patch: { tucaApplyNow: false } })
+    const m = await reply(ana, tuca.conversationId, 'pinte a nina de green e tire ela da skill `some-e-gone`')
+    expect(proposalsOf(m.run)[0]!.state).toBeUndefined() // it waits for a click
+    // The skill goes away between proposing and applying.
+    const k = (await snap()).skills.find((s) => s.name === 'some-e-gone')!
+    await ana.call('removeSkill', { id: k.id })
+    expect(await err(ana.call('applyProposal', { messageId: m.id, index: 0 }))).toContain('não existe')
+    // The skill is checked before the field: the colour is not silently changed.
+    expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe(before)
+    await ana.call('updateSettings', { patch: { tucaApplyNow: null } })
   })
 })
