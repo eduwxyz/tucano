@@ -3482,7 +3482,7 @@ const api: Handlers = {
   },
   // "Receber de fora" (hooks-outside.ts): whoever may change the routine turns it on and off, changes
   // its address and sets the secret its calls must carry; whoever sees it sees its last calls.
-  routineOutside: ({ id, on }, ctx) => outsideHooks.turn(changeable(ctx, id, on ? 'routine.outside_on' : 'routine.outside_off').id, on),
+  routineOutside: ({ id, on, service }, ctx) => outsideHooks.turn(changeable(ctx, id, on ? 'routine.outside_on' : 'routine.outside_off').id, on, service),
   routineNewAddress: ({ id }, ctx) => outsideHooks.change(changeable(ctx, id, 'routine.outside_address').id),
   routineHookSecret: ({ id, check, secret }, ctx) => outsideHooks.setSecret(changeable(ctx, id, 'routine.outside_secret').id, check, secret),
   routineCalls: ({ id }, ctx) => {

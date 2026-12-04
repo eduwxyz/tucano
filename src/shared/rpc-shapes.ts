@@ -171,7 +171,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   testTraces: { endpoint: 's', headers: 's?' },
   removeRoutine: { id: 's' },
   runRoutine: { id: 's' },
-  routineOutside: { id: 's', on: 'b' },
+  routineOutside: { id: 's', on: 'b', service: '[github,stripe,standard]?' },
   routineNewAddress: { id: 's' },
   routineHookSecret: { id: 's', check: '[github,stripe,standard,bearer]|null', secret: 's?' },
   routineCalls: { id: 's' },

@@ -13,7 +13,7 @@
 // read something from outside, so sending, paying or publishing after it asks first).
 import { randomBytes } from 'node:crypto'
 import { L } from '../shared/lang'
-import type { HookCheck, HookOutside, Routine, RoutineCall, RoutineCalls } from '../shared/types'
+import type { HookCheck, HookOutside, HookService, Routine, RoutineCall, RoutineCalls } from '../shared/types'
 import type { Db } from './db'
 import { deliveryOf, serviceOf, signatureOk, sourceOf, type Headers } from './hook-checks'
 import { newCreds, RelayLink, unregisterRelay, type RelayCall, type RelayCreds, type RelayLinkOptions } from './hook-relay'
@@ -112,8 +112,10 @@ export class OutsideHooks {
   }
 
   // On: the routine gets its address (or the one that paused itself takes calls again). Off: the address
-  // dies right away, with its secret; turned on again later, it's a new one.
-  async turn(routineId: string, on: boolean): Promise<Routine> {
+  // dies right away, with its secret; turned on again later, it's a new one. `service`: where its person
+  // said the calls come from, for a secret that service gives (Stripe's, a Standard Webhooks one) and
+  // that is pasted after the address is made.
+  async turn(routineId: string, on: boolean, service?: HookService): Promise<Routine> {
     const r = this.webhook(routineId)
     const o = r.trigger.outside
     let saved: Routine
@@ -121,10 +123,10 @@ export class OutsideHooks {
       saved = o ? this.setOutside(r, undefined) : r
       await this.deps.secrets.set(secretKey(r.id), undefined)
       this.deps.db.forgetRoutineCalls(r.id)
-    } else if (o) saved = o.pausedAt ? this.setOutside(r, { ...o, pausedAt: undefined }) : r
+    } else if (o) saved = o.pausedAt || (service && service !== o.service) ? this.setOutside(r, { ...o, pausedAt: undefined, ...(service ? { service } : {}) }) : r
     else {
       const { id, via } = await this.newAddress()
-      saved = this.setOutside(r, { id, url: this.urlOf(id, via), via })
+      saved = this.setOutside(r, { id, url: this.urlOf(id, via), via, ...(service ? { service } : {}) })
     }
     if (o?.pausedAt) {
       this.turnedAway.delete(o.id)

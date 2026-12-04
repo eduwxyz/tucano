@@ -2,7 +2,7 @@
 import type { Answer } from './questions'
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
-import type { HookCheck, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
+import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
 import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
@@ -214,7 +214,7 @@ export interface Api {
   removeRoutine(p: { id: string }): void
   runRoutine(p: { id: string }): void
   // "Receber de fora" on a webhook routine (src/core/hooks-outside.ts): its address from the internet.
-  routineOutside(p: { id: string; on: boolean }): Promise<Routine> // off: the address dies at once
+  routineOutside(p: { id: string; on: boolean; service?: HookService }): Promise<Routine> // off: the address dies at once; service: where the calls will come from, before its secret
   routineNewAddress(p: { id: string }): Promise<Routine> // a new address; the old one stops at once
   routineHookSecret(p: { id: string; check: HookCheck | null; secret?: string }): Promise<{ secret?: string; routine: Routine }> // bearer: the password made, shown once
   routineCalls(p: { id: string }): RoutineCalls // its last calls from outside, newest first

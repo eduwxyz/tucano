@@ -76,7 +76,7 @@ import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
-import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
+import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
 export type View =
@@ -1514,7 +1514,7 @@ export const watchRoutine = (id: string, on: boolean): void => void fire(L('Não
 export const inviteLink = (code: string): string => `${window.location.origin}/?invite=${encodeURIComponent(code)}`
 export const runRoutine = (id: string): void => void fire(L('Não consegui rodar a rotina.', "I couldn't run the routine."), 'runRoutine', { id })
 // "Receber de fora" on a routine started by a call: its address on the internet (src/core/hooks-outside.ts).
-export const routineOutside = (id: string, on: boolean): Promise<RoutineRow> => call('routineOutside', { id, on })
+export const routineOutside = (id: string, on: boolean, service?: HookService): Promise<RoutineRow> => call('routineOutside', { id, on, ...(service ? { service } : {}) })
 export const routineNewAddress = (id: string): Promise<RoutineRow> => call('routineNewAddress', { id })
 export const routineHookSecret = (id: string, check: HookCheck | null, secret?: string): Promise<{ secret?: string; routine: RoutineRow }> => call('routineHookSecret', { id, check, ...(secret ? { secret } : {}) })
 export const routineCalls = (id: string): Promise<RoutineCalls> => call('routineCalls', { id })

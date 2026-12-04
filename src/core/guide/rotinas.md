@@ -15,7 +15,7 @@ Num time, uma rotina **Só pra mim** usa as contas do dono dela, na conversa del
      - **Numa data**: num dia do calendário (ex.: 17/11 às 9h), mesmo daqui a meses. Roda uma vez e desliga.
      - **Todo mês**: num dia do mês (ex.: todo dia 5). Num mês sem esse dia (31 em novembro), roda no último.
    - **Quando aparece algo novo**: escolha um **Conector**, uma **Ferramenta de leitura**, os **Argumentos (JSON)** (o filtro da busca) e **Olhar a cada**. O que já existe agora não dispara: roda uma vez pra cada item novo, um de cada vez. **Testar agora** mostra o que ela vê.
-   - **Quando chamada neste computador**: depois de salvar, a rotina ganha um endereço que só este computador acessa. Um script ou um hook do git chama com `curl -d "o que aconteceu" <endereço>`, e o texto chega pro agente. Se ainda estiver rodando, a próxima é recusada (de fora: **receber-de-fora**).
+   - **Quando um serviço chamar**: **Só deste computador** dá um endereço local; um script chama com `curl -d "o que aconteceu" <endereço>` e o texto chega pro agente. Se ainda estiver rodando, a próxima é recusada. GitHub, Stripe, Zapier: **receber-de-fora**.
 4. **Onde postar** e **Criar rotina**.
 
 Os próprios agentes também agendam pra si mesmos quando você pede algo pra depois ("daqui a 10 minutos", "todo dia às 9h", "dia 17"). Na conversa aparece **Agendou:** com **Desfazer**.

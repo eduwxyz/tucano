@@ -1278,7 +1278,7 @@ export interface HookOutside {
   url: string // the whole address, for the screen
   via: 'server' | 'relay' // the server's own https address, or the relay on tucano.sh (a desktop)
   pausedAt?: number // too many calls at once: the address stopped taking them until it's turned on again
-  service?: HookService // what the first calls said they came from
+  service?: HookService // where the calls come from: its person's pick, or what the first calls said
   check?: HookCheck // the secret saved; unset: the address takes no call at all (off the relay, too)
 }
 

@@ -202,6 +202,21 @@ describe('a routine’s address from outside', () => {
     expect(asked()).toHaveLength(1)
   })
 
+  it('keeps where its person said the calls come from, before the secret that service gives', async () => {
+    const r = create()
+    const o = outside((await hooks.turn(r.id, true, 'stripe')).id)!
+    expect(o.service).toBe('stripe')
+    expect(o.check).toBeUndefined()
+    // A call from somewhere else before the secret doesn't change the pick.
+    await hooks.receive(o.id, 'server', { headers: { 'x-github-event': 'push' }, body: body('{}') })
+    expect(outside(r.id)?.service).toBe('stripe')
+    // Turned on again with another: the same address, the new pick.
+    const again = outside((await hooks.turn(r.id, true, 'standard')).id)!
+    expect(again.id).toBe(o.id)
+    expect(again.service).toBe('standard')
+    await settle()
+  })
+
   it('a call runs the routine with what it sent, as content from outside', async () => {
     const r = create()
     const o = await open(r)
