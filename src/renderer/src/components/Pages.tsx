@@ -2709,7 +2709,7 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
   const [env, setEnv] = useState('')
-  const [timeout, setTimeout] = useState('')
+  const [timeoutSecs, setTimeoutSecs] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -2717,7 +2717,7 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
     setBusy(true)
     setError(null)
     try {
-      const timeoutSeconds = parseTimeoutInput(timeout)
+      const timeoutSeconds = parseTimeoutInput(timeoutSecs)
       const envMap = Object.fromEntries(
         env
           .split('\n')
@@ -2805,9 +2805,9 @@ export function AddConnector({ onDone }: { onDone: (id?: string) => void }): Rea
           max={CONNECTOR_TIMEOUT_MAX_S}
           step={1}
           inputMode="numeric"
-          value={timeout}
+          value={timeoutSecs}
           placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
-          onChange={(e) => setTimeout(e.target.value)}
+          onChange={(e) => setTimeoutSecs(e.target.value)}
         />
       </Field>
       {kind === 'stdio' && demo && (
