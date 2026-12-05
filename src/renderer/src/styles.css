@@ -18605,3 +18605,368 @@ button.agent-card__now:hover {
 .delegation-chip__who {
   font-weight: 600;
 }
+
+/* A reply set for reading: a size and leading for prose, lines of about 70 characters (wider things,
+   a table or code, keep the column's width), air between paragraphs and between a list's items, a
+   heading the size of the text it heads, and code that marks a name without boxing every one. */
+.md--read {
+  font-size: 15px;
+  line-height: 1.65;
+}
+.md--read > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, hr) {
+  max-width: 68ch;
+}
+.md--read p {
+  margin: 0 0 0.75em;
+}
+.md--read :is(ul, ol) {
+  margin: 0 0 0.75em;
+  padding-left: 1.35em;
+}
+.md--read li + li {
+  margin-top: 0.3em;
+}
+.md--read li > :is(ul, ol) {
+  margin: 0.3em 0 0;
+}
+.md--read li > p {
+  margin: 0 0 0.35em;
+}
+.md--read li::marker {
+  color: var(--text-3);
+}
+.md--read :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0;
+  margin: 1.15em 0 0.3em;
+}
+.md--read > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+.md--read code {
+  font-size: 0.86em;
+  padding: 0.08em 0.32em;
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: color-mix(in srgb, var(--code-bg) 70%, transparent);
+}
+.md--read pre {
+  margin: 0.25em 0 0.9em;
+}
+.md--read pre code {
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: none;
+  padding: 0;
+}
+.md--read table {
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0.25em 0 0.9em;
+}
+.md--read blockquote {
+  margin: 0 0 0.75em;
+  padding-left: 0.9em;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-2);
+}
+.md--read hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.1em 0;
+}
+.md--read a {
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+/* A long reply, once newer ones came: its start, fading out, and the way to the rest. */
+.md--read.is-folded {
+  max-height: 520px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 110px), transparent);
+}
+.md-fold {
+  display: inline-flex;
+  align-self: flex-start;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 3px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.md-fold:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+/* A text for someone to send: a card ready to copy, the text set as it will read (not as code). */
+.draft {
+  max-width: 68ch;
+  margin: 0.35em 0 0.9em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--panel);
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.draft__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  background: color-mix(in srgb, var(--code-bg) 70%, var(--panel));
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.draft__kind {
+  color: var(--text);
+  font-weight: 600;
+}
+.draft__count {
+  margin-left: auto;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.draft__copy.is-copied {
+  color: var(--ok);
+}
+.draft__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.draft__row:not(:has(.draft__copy-subject)) {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.draft__label {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.draft__subject {
+  font-weight: 600;
+}
+.draft__body {
+  padding: 12px 14px 14px;
+}
+.draft__body p {
+  margin: 0 0 0.7em;
+}
+.draft__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* A list of things that each stand somewhere: the count of each state up top, a state's items a click away. */
+.items {
+  max-width: 76ch;
+  margin: 0.35em 0 0.9em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.items__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px 8px 12px;
+  background: color-mix(in srgb, var(--code-bg) 70%, var(--panel));
+  border-bottom: 1px solid var(--border);
+}
+.items__title {
+  font-weight: 600;
+  font-size: 13.5px;
+  min-width: 0;
+}
+.items__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.items__count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.items__count:disabled {
+  cursor: default;
+}
+.items__count b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.items__count.is-bad {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+.items__count.is-bad b {
+  color: var(--danger);
+}
+.items__count.is-good {
+  background: var(--ok-soft);
+  border-color: transparent;
+  color: var(--ok);
+}
+.items__count.is-good b {
+  color: var(--ok);
+}
+.items__count.is-wait {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.items__count.is-wait b {
+  color: var(--warn);
+}
+.items__count.is-open {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.items__group + .items__group {
+  border-top: 1px solid var(--border);
+}
+.items__group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.items__group-head:hover {
+  background: var(--hover);
+}
+.items__group-head .icon {
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.items__group.is-open .items__group-head .icon {
+  transform: rotate(90deg);
+}
+.items__group-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.items__group-name::first-letter {
+  text-transform: uppercase;
+}
+.items__group-n {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.items__rows {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 10px 12px;
+  display: grid;
+  gap: 1px;
+}
+.items__group .items__rows {
+  padding-left: 32px;
+}
+.items__row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 3px 0;
+}
+.items__row + .items__row {
+  border-top: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+}
+.items__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transform: translateY(-1px);
+  flex: none;
+}
+.items__dot.is-bad {
+  background: var(--danger);
+}
+.items__dot.is-good {
+  background: var(--ok);
+}
+.items__dot.is-wait {
+  background: var(--warn);
+}
+.items__name {
+  min-width: 0;
+  color: var(--text);
+}
+.items__name code,
+.items__detail code {
+  font-size: 0.86em;
+}
+.items__detail {
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: right;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.items__state {
+  color: var(--text-2);
+}
+@media (max-width: 720px) {
+  .items__row {
+    grid-template-columns: 8px minmax(0, 1fr);
+  }
+  .items__detail {
+    grid-column: 2;
+    text-align: left;
+    justify-content: flex-start;
+  }
+}
+.items__more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--border-strong);
+  cursor: pointer;
+}
+.items__more:hover {
+  color: var(--text);
+}
