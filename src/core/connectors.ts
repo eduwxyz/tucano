@@ -14,9 +14,18 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { L } from '../shared/lang'
 import { causeText, friendly, netProblem, netText, type Friendly } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { entryOf, isBuiltin, ownAppOf, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
+import { entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
 import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
-import type { Connector, ConnectorInput, ConnectorScope, ConnectorStatus, ConnectorTool } from '../shared/types'
+import {
+  CONNECTOR_TIMEOUT_DEFAULT_S,
+  CONNECTOR_TIMEOUT_MAX_S,
+  CONNECTOR_TIMEOUT_MIN_S,
+  type Connector,
+  type ConnectorInput,
+  type ConnectorScope,
+  type ConnectorStatus,
+  type ConnectorTool
+} from '../shared/types'
 import type { Db } from './db'
 import { classify, legacyClassify } from './policy'
 import { floorOf, saysHighRisk } from '../shared/classify'
@@ -25,7 +34,7 @@ import { unreadable, type Secrets } from './secrets'
 import { OpError, resolveOp, resolveOpRefs } from './onepassword'
 import { VAULT_REF } from '../shared/vault'
 
-const CALL_TIMEOUT_MS = 120_000
+const CALL_TIMEOUT_MS = CONNECTOR_TIMEOUT_DEFAULT_S * 1000
 // A server that doesn't answer the handshake shows an error instead of "conectando…" for a minute.
 const CONNECT_TIMEOUT_MS = 20_000
 const MAX_STDIO_FAILURES = 3
@@ -44,6 +53,21 @@ const PERSONAL_IDLE_MS = 10 * 60_000
 // goes out on every change and travels to the phone: a picture here is a mark, not a photograph.
 const ICON_DATA_URL = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
 const ICON_MAX_CHARS = 32_000
+
+// Only custom connectors (not from the store catalog, and not a lent computer node) have a custom call timeout.
+const isCustomConnector = (c: Pick<Connector, 'kind' | 'url' | 'command' | 'args'>): boolean => !entryOf(c) && !nodeOf(c.url)
+
+function validateTimeoutSeconds(value: number | null | undefined): number | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < CONNECTOR_TIMEOUT_MIN_S || value > CONNECTOR_TIMEOUT_MAX_S)
+    throw new Error(
+      L(
+        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
+        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
+      )
+    )
+  return value
+}
 
 // The authorization page sent the browser back without a code: why, and what to do.
 export function notAuthorized(url: URL): string {
@@ -221,6 +245,7 @@ export interface ConnectorDeps {
   // app, port and all, which the gateway's (new on each launch) can't be.
   fixedCallbackUrl?: () => string
   ownAppOf?: (url: string | undefined) => CatalogEntry['app'] // which servers sign in with the person's app; tests point it at their own
+  signsInFirst?: (url: string | undefined) => boolean // which servers sign in before connecting (CatalogEntry.signsInFirst); tests too
   personalIdleMs?: number // how long a person's own process stays open unused; tests shorten it
 }
 
@@ -474,17 +499,24 @@ export class ConnectorManager {
     if (!name) throw new Error(L('Dê um nome ao conector.', 'Give the connector a name.'))
     const refused = scope === 'person' ? this.notPersonal({ kind: input.kind, url: input.url, command: input.command?.trim() }) : undefined
     if (refused) throw new Error(refused)
+    const timeoutSeconds = validateTimeoutSeconds(input.timeoutSeconds)
     const id = randomUUID()
     if (input.kind === 'remote') {
       const url = new URL(input.url ?? '') // throws on an invalid URL
       if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('Use uma URL https.', 'Use an https URL.'))
-      this.deps.db.saveConnector({ id, name, kind: 'remote', url: url.toString(), auth: input.auth ?? 'none', scope })
+      const urlStr = url.toString()
+      if (timeoutSeconds !== undefined && !isCustomConnector({ kind: 'remote', url: urlStr }))
+        throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
+      this.deps.db.saveConnector({ id, name, kind: 'remote', url: urlStr, auth: input.auth ?? 'none', scope, timeoutSeconds })
       if (input.auth === 'token' && input.token) await this.deps.secrets.set(key(id, 'token'), input.token.trim())
     } else {
       const command = input.command?.trim()
       if (!command) throw new Error(L('Informe o comando.', 'Enter the command.'))
+      const args = input.args ?? []
+      if (timeoutSeconds !== undefined && !isCustomConnector({ kind: 'stdio', command, args }))
+        throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
       const env = input.env ?? {}
-      this.deps.db.saveConnector({ id, name, kind: 'stdio', command, args: input.args ?? [], envKeys: Object.keys(env), auth: 'none', scope })
+      this.deps.db.saveConnector({ id, name, kind: 'stdio', command, args, envKeys: Object.keys(env), auth: 'none', scope, timeoutSeconds })
       if (Object.keys(env).length) await this.deps.secrets.setJson(key(id, 'env'), env)
     }
     this.emitConnector(id)
@@ -541,6 +573,16 @@ export class ConnectorManager {
     if (value.length > ICON_MAX_CHARS)
       throw new Error(L('A imagem é grande demais para um ícone. Escolha uma menor.', 'That image is too big for an icon. Pick a smaller one.'))
     this.deps.db.setConnectorIcon(id, value || null)
+    this.emitConnector(id)
+  }
+
+  // Custom per-call timeout in seconds (custom connectors only); null returns to CALL_TIMEOUT_MS (120 s).
+  async setTimeout(id: string, timeoutSeconds: number | null): Promise<void> {
+    const c = this.deps.db.connector(id)
+    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    if (!isCustomConnector(c)) throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
+    const value = validateTimeoutSeconds(timeoutSeconds)
+    this.deps.db.setConnectorTimeout(id, value ?? null)
     this.emitConnector(id)
   }
 
@@ -797,8 +839,10 @@ export class ConnectorManager {
         transport = http
         // Google's servers open and list their tools for anyone, and ask for the sign-in only on a call: without
         // a saved one the connector would look connected while every call fails with "Unauthorized". So a
-        // server that signs in with the person's app asks for the sign-in here, before connecting.
-        if (own && provider && fetchFn && (await this.needsSignIn(slot, interactive))) {
+        // server that signs in with the person's app asks for the sign-in here, before connecting, and so does
+        // one the store knows answers the same way (LogBrew's).
+        const first = own || (this.deps.signsInFirst ?? signsInFirst)(c.url)
+        if (first && provider && fetchFn && (await this.needsSignIn(slot, interactive))) {
           if (!interactive) {
             this.setStatus(slot, 'needs_auth', this.freshSignIn.get(slot) ?? L('Precisa autorizar.', 'Needs authorization.'))
             return
@@ -1017,8 +1061,9 @@ export class ConnectorManager {
   // A call that may take longer by design (a command on a node, up to 600 s) passes its own timeoutMs; never less than the usual.
   // `person`: the call runs on that person's own account (a connector that is each person's), never on another.
   async call(id: string, name: string, args: Record<string, unknown>, opts: { timeoutMs?: number; person?: string } = {}): Promise<CallToolResult> {
-    const timeout = Math.max(this.deps.callTimeoutMs ?? CALL_TIMEOUT_MS, opts.timeoutMs ?? 0)
     const known = this.deps.db.connector(id)
+    const baseTimeout = known?.timeoutSeconds !== undefined ? known.timeoutSeconds * 1000 : (this.deps.callTimeoutMs ?? CALL_TIMEOUT_MS)
+    const timeout = Math.max(baseTimeout, opts.timeoutMs ?? 0)
     if (known) this.rightAccount(known, opts.person)
     if (known && opts.person && !this.deps.db.hasConnectorAccount(id, opts.person))
       throw new Error(L(`Essa pessoa ainda não ligou a própria conta no ${known.name}.`, `That person hasn't connected their own account to ${known.name} yet.`))

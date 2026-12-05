@@ -76,12 +76,12 @@ import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
-import type { ExecutionPage, ExecutionQuery, ExecutionStep, TracesTest, TracesView } from '../../shared/types'
+import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string }
+  | { kind: 'agent'; id: string; from?: string } // from: the conversation it was opened from (Leve's way back)
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat
   | { kind: 'approvals' }
@@ -1204,6 +1204,10 @@ export async function openDm(agentId: string): Promise<void> {
   navigate({ kind: 'conversation', id })
 }
 
+// A click on a colleague in the Leve: their conversation, not their page. Says so when it can't open.
+export const chatWith = (agentId: string): void =>
+  void openDm(agentId).catch((e: unknown) => toast(`${L('Não consegui abrir a conversa.', "I couldn't open the conversation.")} ${e instanceof Error ? e.message : ''}`.trim()))
+
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
 export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
   const id = await call('openDm', { agentId })
@@ -1229,6 +1233,7 @@ export const removeConnector = (id: string): void => void fire(L('Não consegui 
 export const reconnectConnector = (id: string): void => void fire(L('Não consegui reconectar.', "I couldn't reconnect."), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
+export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
 export const ownApp = (provider: AppProvider): Promise<{ clientId?: string; redirectUrl: string }> => call('ownApp', { provider })
 export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret: string): Promise<void> => call('setOwnApp', { provider, clientId, clientSecret })
 // On a server the authorization page comes back to be opened here, then pasted back.
@@ -1447,6 +1452,7 @@ export const engineModels = (engine: EngineId): Promise<{ models: string[]; labe
 export const testEngine = (model: string): Promise<{ ok: boolean; message: string; seconds?: number }> => call('testEngine', { model })
 export const saveSkill = (skill: SkillInput): Promise<Skill> => call('saveSkill', { skill })
 export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
+export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('Não consegui aprovar a skill.', "I couldn't approve the skill.") : L('Não consegui recusar a skill.', "I couldn't refuse the skill."), 'decideSkill', { id, approve })
@@ -1509,6 +1515,11 @@ export const watchRoutine = (id: string, on: boolean): void => void fire(L('Não
 // The link an invite's code makes: this page's address (a server's) with ?invite=.
 export const inviteLink = (code: string): string => `${window.location.origin}/?invite=${encodeURIComponent(code)}`
 export const runRoutine = (id: string): void => void fire(L('Não consegui rodar a rotina.', "I couldn't run the routine."), 'runRoutine', { id })
+// "Receber de fora" on a routine started by a call: its address on the internet (src/core/hooks-outside.ts).
+export const routineOutside = (id: string, on: boolean, service?: HookService): Promise<RoutineRow> => call('routineOutside', { id, on, ...(service ? { service } : {}) })
+export const routineNewAddress = (id: string): Promise<RoutineRow> => call('routineNewAddress', { id })
+export const routineHookSecret = (id: string, check: HookCheck | null, secret?: string): Promise<{ secret?: string; routine: RoutineRow }> => call('routineHookSecret', { id, check, ...(secret ? { secret } : {}) })
+export const routineCalls = (id: string): Promise<RoutineCalls> => call('routineCalls', { id })
 // A @handle from a name: "Lúcia M." → "luciam".
 export const slug = (name: string): string =>
   name

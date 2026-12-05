@@ -2,6 +2,7 @@ import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, clas
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { WorkspaceMark } from './Workspaces'
+import { isHolidaySeason } from '../../../shared/holiday'
 import { L, locale, type Lang } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit } from '../../../shared/limits'
@@ -35,6 +36,7 @@ import {
   reconnectConnector,
   setConnectorToken,
   setConnectorScope,
+  setConnectorTimeout,
   isPersonal,
   sharesConnectors,
   removeConnector,
@@ -94,7 +96,7 @@ import {
   UNDO_HOURS,
   type BackupSummary
 } from '../store'
-import { ActivityPane, AdminOnly, PeoplePane } from './People'
+import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -106,6 +108,7 @@ import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
+import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
 import { perCallTool } from '../../../shared/composio'
@@ -126,7 +129,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, LIGAR_CONTA, type Approval, type AvatarFinish, type ConnectorScope } from '../../../shared/types'
+import { ACCESS_REQUEST, LIGAR_CONTA, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -1442,8 +1445,8 @@ function LendHint(): ReactNode {
               'For the agents to use your computer (terminal, folders and browser), turn on Let this server use this computer there. Then come back here and pick the agents.'
             )
           : L(
-              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra o app do Tucano nele, conecte este servidor em Configurações › Servidores e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
-              'For the agents to use your computer (terminal, folders and browser), open the Tucano app on it, connect this server in Settings › Servers and turn on Let this server use this computer. It shows up here right after.'
+              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra este servidor no app do Tucano nele e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
+              'For the agents to use your computer (terminal, folders and browser), open this server in the Tucano app on it and turn on Let this server use this computer. It shows up here right after.'
             )}
       </span>
       {open && (
@@ -1451,6 +1454,7 @@ function LendHint(): ReactNode {
           {L('Emprestar este computador', 'Lend this computer')}
         </button>
       )}
+      {!open && <OpenInAppButton primary />}
     </div>
   )
 }
@@ -2264,6 +2268,109 @@ export const STATUS = (): Record<Connector['status'], { label: string; tone: str
 const address = (c: Connector): string =>
   c.kind === 'remote' ? (c.url ?? '') : isBuiltin(c.command) ? [`ms-365-mcp-server ${MS365_VERSION}`, ...(c.args ?? [])].join(' ') : [c.command, ...(c.args ?? [])].join(' ')
 
+// Parses an optional custom timeout input (in seconds); blank means the 120 s default.
+function parseTimeoutInput(raw: string): number | null {
+  const s = raw.trim()
+  if (!s) return null
+  if (!/^\d+$/.test(s))
+    throw new Error(
+      L(
+        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
+        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
+      )
+    )
+  const n = Number(s)
+  if (n < CONNECTOR_TIMEOUT_MIN_S || n > CONNECTOR_TIMEOUT_MAX_S)
+    throw new Error(
+      L(
+        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
+        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
+      )
+    )
+  return n
+}
+
+// Per-call timeout on a custom connector, editable without removing and re-adding it.
+function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
+  const inputId = useId()
+  const current = c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : ''
+  const [value, setValue] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setValue(c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : '')
+    setError(null)
+    setSaved(false)
+  }, [c.id, c.timeoutSeconds])
+  const dirty = value.trim() !== current
+  const apply = async (next: number | null): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      await setConnectorTimeout(c.id, next)
+      setValue(next !== null ? String(next) : '')
+      setSaved(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const submit = (): void => {
+    try {
+      const parsed = parseTimeoutInput(value)
+      void apply(parsed)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <form
+      className="connector-timeout"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!busy && dirty) submit()
+      }}
+    >
+      <label className="small" htmlFor={inputId}>
+        <strong>{L('Tempo limite por chamada (s)', 'Call timeout (s)')}</strong>
+      </label>
+      <div className="row connector-timeout__row">
+        <input
+          id={inputId}
+          className="connector-timeout__input"
+          type="number"
+          min={CONNECTOR_TIMEOUT_MIN_S}
+          max={CONNECTOR_TIMEOUT_MAX_S}
+          step={1}
+          inputMode="numeric"
+          value={value}
+          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
+          onChange={(e) => (setValue(e.target.value), setError(null), setSaved(false))}
+        />
+        <button type="submit" className="btn btn--sm" disabled={busy || !dirty}>
+          {L('Salvar', 'Save')}
+        </button>
+        {c.timeoutSeconds !== undefined && (
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void apply(null)}>
+            {L('Usar padrão', 'Use default')}
+          </button>
+        )}
+        {saved && <span className="saved">{L('Salvo', 'Saved')}</span>}
+      </div>
+      <p className="muted small">
+        {L(
+          `Padrão: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} a ${CONNECTOR_TIMEOUT_MAX_S} s). Aumente para comandos demorados.`,
+          `Default: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} to ${CONNECTOR_TIMEOUT_MAX_S} s). Increase for slow commands.`
+        )}
+      </p>
+      {error && <p className="note note--error">{error}</p>}
+    </form>
+  )
+}
+
 // The token of a connector, set or replaced without removing it (which would lose the agents' access).
 function ConnectorToken({ id }: { id: string }): ReactNode {
   const [token, setToken] = useState('')
@@ -2370,7 +2477,7 @@ export function ConnectorsPage(): ReactNode {
 }
 
 // A connector's state, who uses it and its tools, in a window over the page.
-function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
+export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
   const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
   const entry = entryOf(c)
   const own = entry?.app // signs in with the person's own app: it can be changed here
@@ -2420,8 +2527,10 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
           </div>
         )}
         {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
+        {!entry && !nodeOf(c.url) && <ConnectorTimeout c={c} />}
         <div className="row connector__actions">
-          {!personal && c.status === 'needs_auth' && (
+          {/* An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser. */}
+          {!personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth')) && (
             <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
               {L('Autorizar no navegador', 'Authorize in the browser')}
             </button>
@@ -2591,7 +2700,7 @@ function ConnectorWhose({ c }: { c: Connector }): ReactNode {
 // "a b 'c d'" -> ["a", "b", "c d"]
 const splitArgs = (line: string): string[] => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!)
 
-function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
+export function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
   const demo = useStore((s) => s.demoServer)
   const [kind, setKind] = useState<'remote' | 'stdio'>('remote')
   const [name, setName] = useState('')
@@ -2601,6 +2710,7 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
   const [env, setEnv] = useState('')
+  const [timeoutSecs, setTimeoutSecs] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -2608,6 +2718,7 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
     setBusy(true)
     setError(null)
     try {
+      const timeoutSeconds = parseTimeoutInput(timeoutSecs)
       const envMap = Object.fromEntries(
         env
           .split('\n')
@@ -2616,7 +2727,9 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
           .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
       )
       const id = await addConnector(
-        kind === 'remote' ? { kind, name, url, auth, token: auth === 'token' ? token : undefined } : { kind, name, command, args: splitArgs(args), env: envMap }
+        kind === 'remote'
+          ? { kind, name, url, auth, token: auth === 'token' ? token : undefined, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
+          : { kind, name, command, args: splitArgs(args), env: envMap, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
       )
       onDone(id)
     } catch (e) {
@@ -2678,19 +2791,37 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
           <Field label={L('Variáveis de ambiente', 'Environment variables')} hint={L('Uma por linha, NOME=valor. Os valores ficam cifrados; um valor op://Cofre/Item/campo vem do 1Password.', 'One per line, NAME=value. Values are encrypted; an op://Vault/Item/field value comes from 1Password.')}>
             <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
           </Field>
-          {demo && (
-            <button
-              className="link small"
-              onClick={() => {
-                setName(L('Tarefas (demo)', 'Tasks (demo)'))
-                setCommand(demo.command)
-                setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
-              }}
-            >
-              {L('Preencher com o servidor de demonstração (lista de tarefas local)', 'Fill in with the demo server (a local task list)')}
-            </button>
-          )}
         </>
+      )}
+      <Field
+        label={L('Tempo limite por chamada (segundos)', 'Call timeout (seconds)')}
+        hint={L(
+          `Opcional. Padrão: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} a ${CONNECTOR_TIMEOUT_MAX_S} s). Aumente para comandos demorados, como builds ou testes.`,
+          `Optional. Default: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} to ${CONNECTOR_TIMEOUT_MAX_S} s). Increase for slow commands such as builds or tests.`
+        )}
+      >
+        <input
+          type="number"
+          min={CONNECTOR_TIMEOUT_MIN_S}
+          max={CONNECTOR_TIMEOUT_MAX_S}
+          step={1}
+          inputMode="numeric"
+          value={timeoutSecs}
+          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
+          onChange={(e) => setTimeoutSecs(e.target.value)}
+        />
+      </Field>
+      {kind === 'stdio' && demo && (
+        <button
+          className="link small"
+          onClick={() => {
+            setName(L('Tarefas (demo)', 'Tasks (demo)'))
+            setCommand(demo.command)
+            setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
+          }}
+        >
+          {L('Preencher com o servidor de demonstração (lista de tarefas local)', 'Fill in with the demo server (a local task list)')}
+        </button>
       )}
       {error && <p className="note note--error">{error}</p>}
       <div className="row connector__actions">
@@ -2714,9 +2845,8 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
   const [group, setGroup] = useState<string | null>(null)
   const [onlyMine, setOnlyMine] = useState(false)
   const toggle = (k: Skill, on: boolean): void => {
-    let agents = on ? (k.agents.length === 0 ? [] : [...k.agents, agentId]) : (k.agents.length === 0 ? everyone : k.agents).filter((x) => x !== agentId)
-    if (on && agents.length >= everyone.length && everyone.every((id) => agents.includes(id))) agents = [] // everyone again
-    void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents, source: k.source })
+    // The same list the Tuca's card computes (shared/types.ts), so the two never drift.
+    void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agentId, on, everyone), source: k.source })
   }
   // One that only this agent uses can't be unticked here: the last owner is what keeps it in the
   // library. Archiving it in Skills is the way out, and the tooltip says so.
@@ -2896,62 +3026,94 @@ function ReportsTo({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent>, 
 // Where the agent's replies go when its model's subscription is out (a 5-hour or weekly limit, a 429).
 // Off by default. Turned on, it starts on another login of the same harness when there is one (the
 // limit is the account's), else on another harness, since the same subscription is out for both.
+// More can follow, up to MAX_RESERVES, each tried in order when the ones before are out too.
 function ReserveModel({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent>, now?: boolean) => void }): ReactNode {
   const usable = useStore((s) => usableEngines(s.settings))
   const accounts = useStore((s) => s.settings.accounts) ?? []
   const main = modelInfo(draft.modelId)?.engine
   const mainAccount = accounts.find((a) => a.id === draft.accountId && a.engine === main)
-  const on = !!draft.fallbackModelId
-  const first = (): Partial<Agent> => {
-    const other = accounts.find((a) => a.engine === main && a.id !== mainAccount?.id)
-    if (other) return { fallbackModelId: draft.modelId, fallbackAccountId: other.id }
-    if (mainAccount) return { fallbackModelId: draft.modelId, fallbackAccountId: undefined } // the harness's usual login
-    const engine = usable.find((e) => e !== main) ?? usable[0]
-    return { fallbackModelId: MODELS.find((m) => m.engine === engine)?.id ?? draft.modelId, fallbackAccountId: undefined }
+  const list = reservesOf(draft)
+  const on = list.length > 0
+  const save = (next: Reserve[], now?: boolean): void => {
+    const [first, ...more] = next
+    patch({ fallbackModelId: first?.modelId, fallbackAccountId: first?.accountId, moreReserves: more.length ? more : undefined }, now)
   }
-  const reserve = draft.fallbackModelId ? modelInfo(draft.fallbackModelId) : undefined
-  const reserveAccounts = accounts.filter((a) => a.engine === reserve?.engine)
-  const reserveAccount = reserveAccounts.find((a) => a.id === draft.fallbackAccountId)
-  const sameLogin = !!reserve && reserve.engine === main && reserveAccount?.id === mainAccount?.id
+  // A reserve not in the list yet: the main model, then each reserve's, on a login of its harness not used so
+  // far (the limit is the account's); else a model of a ready harness no one in the list runs on.
+  const another = (): Reserve => {
+    const used = new Set([`${draft.modelId}|${mainAccount?.id ?? ''}`, ...list.map((r) => `${r.modelId}|${r.accountId ?? ''}`)])
+    for (const modelId of [draft.modelId, ...list.map((r) => r.modelId)]) {
+      const engine = modelInfo(modelId)?.engine
+      const logins = ['', ...accounts.filter((a) => a.engine === engine).map((a) => a.id)] // '': the usual login
+      const login = logins.length > 1 ? logins.find((id) => !used.has(`${modelId}|${id}`)) : undefined
+      if (login !== undefined) return { modelId, ...(login ? { accountId: login } : {}) }
+    }
+    const taken = new Set([main, ...list.map((r) => modelInfo(r.modelId)?.engine)])
+    const engine = usable.find((e) => !taken.has(e)) ?? usable.find((e) => e !== main) ?? usable[0]
+    return { modelId: MODELS.find((m) => m.engine === engine)?.id ?? draft.modelId }
+  }
+  const change = (i: number, r: Reserve, now?: boolean): void => save(list.map((x, j) => (j === i ? r : x)), now)
   const label = L('Modelo reserva', 'Fallback model')
   return (
     <>
       <Row
         label={label}
         help={L(
-          `Quando a assinatura do modelo principal chega no limite (o de 5 horas ou o semanal), a resposta segue no reserva, que pode estar em outro programa (Claude Code, Codex…) ou em outra conta. Na resposta seguinte, ${draft.name || 'o agente'} tenta o principal de novo.`,
-          `At the main model’s 5-hour or weekly subscription limit, the reply continues with the fallback model, using another runtime or account if needed. On the next reply, ${draft.name || 'the agent'} tries the main model again.`
+          `Quando a assinatura do modelo principal chega no limite (o de 5 horas ou o semanal), a resposta segue no reserva, que pode estar em outro programa (Claude Code, Codex…) ou em outra conta. Com mais de um, vão na ordem: se o primeiro também estiver no limite, tenta o seguinte. Na resposta seguinte, ${draft.name || 'o agente'} tenta o principal de novo.`,
+          `At the main model’s 5-hour or weekly subscription limit, the reply continues with the fallback model, using another runtime or account if needed. With more than one, they go in order: if the first is at its limit too, the next one is tried. On the next reply, ${draft.name || 'the agent'} tries the main model again.`
         )}
         sub={L('Quando o principal chega no limite da assinatura.', 'Used when the main model reaches its subscription limit.')}
       >
-        <Toggle label={label} on={on} onChange={(v) => patch(v ? first() : { fallbackModelId: undefined, fallbackAccountId: undefined }, true)} />
+        <Toggle label={label} on={on} onChange={(v) => (v ? save([another()], true) : patch({ fallbackModelId: undefined, fallbackAccountId: undefined, moreReserves: undefined }, true))} />
       </Row>
-      {on && (
-        <Row label={L('Reserva', 'Fallback')} className="lrow--wide">
-          <ModelPicker value={draft.fallbackModelId!} onChange={(fallbackModelId) => patch({ fallbackModelId, ...(modelInfo(fallbackModelId)?.engine !== reserve?.engine ? { fallbackAccountId: undefined } : {}) })} />
+      {list.map((r, i) => {
+        const reserve = modelInfo(r.modelId)
+        const reserveAccounts = accounts.filter((a) => a.engine === reserve?.engine)
+        const reserveAccount = reserveAccounts.find((a) => a.id === r.accountId)
+        const sameLogin = !!reserve && reserve.engine === main && reserveAccount?.id === mainAccount?.id
+        const name = list.length > 1 ? L(`Reserva ${i + 1}`, `Fallback ${i + 1}`) : L('Reserva', 'Fallback')
+        const accountName = list.length > 1 ? L(`Conta da reserva ${i + 1}`, `Fallback ${i + 1} account`) : L('Conta da reserva', 'Fallback account')
+        return (
+          <Fragment key={i}>
+            <Row label={name} className="lrow--wide">
+              <ModelPicker value={r.modelId} onChange={(modelId) => change(i, { modelId, ...(modelInfo(modelId)?.engine === reserve?.engine && r.accountId ? { accountId: r.accountId } : {}) })} />
+              {list.length > 1 && (
+                <button className="btn btn--ghost btn--sm" aria-label={L(`Tirar a reserva ${i + 1}`, `Remove fallback ${i + 1}`)} onClick={() => save(list.filter((_, j) => j !== i), true)}>
+                  {L('Tirar', 'Remove')}
+                </button>
+              )}
+            </Row>
+            {reserve && reserveAccounts.length > 0 && (
+              <Row label={accountName} sub={reserveAccount && !reserveAccount.loggedIn ? <span className="lrow__warn">{L('Essa conta ainda não entrou: a reserva só funciona depois que você entrar nela em Configurações › Modelos.', 'This account is not signed in. Sign in under Settings › Models to use it as a fallback.')}</span> : undefined}>
+                <Select
+                  aria-label={accountName}
+                  value={reserveAccount?.id ?? null}
+                  onChange={(v) => change(i, { modelId: r.modelId, ...(v ? { accountId: v } : {}) }, true)}
+                  options={[
+                    { value: '', label: L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`) },
+                    ...reserveAccounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L(' (falta entrar)', ' (not signed in)')) }))
+                  ]}
+                  placeholder={L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`)}
+                />
+              </Row>
+            )}
+            {sameLogin && (
+              <p className="lrow-note hint hint--warn">
+                {r.modelId === draft.modelId
+                  ? L('É o mesmo modelo, na mesma conta do principal: a reserva não vai ser usada.', 'The fallback uses the same model and account as the main model, so it will not be used.')
+                  : L('É o mesmo programa, na mesma conta do principal: se o limite for da assinatura, ele também vai estar sem.', 'The fallback uses the same runtime and account, so it also reaches the subscription limit.')}
+                {reserveAccounts.length > 0 ? L(' Escolha outra conta em “Conta da reserva”.', ' Choose another account under “Fallback account”.') : ''}
+              </p>
+            )}
+          </Fragment>
+        )
+      })}
+      {on && list.length < MAX_RESERVES && (
+        <Row label="" className="lrow--wide">
+          <button className="btn btn--ghost btn--sm" onClick={() => save([...list, another()], true)}>
+            {L('+ Outra reserva', '+ Another fallback')}
+          </button>
         </Row>
-      )}
-      {on && reserve && reserveAccounts.length > 0 && (
-        <Row label={L('Conta da reserva', 'Fallback account')} sub={reserveAccount && !reserveAccount.loggedIn ? <span className="lrow__warn">{L('Essa conta ainda não entrou: a reserva só funciona depois que você entrar nela em Configurações › Modelos.', 'This account is not signed in. Sign in under Settings › Models to use it as a fallback.')}</span> : undefined}>
-          <Select
-            aria-label={L('Conta da reserva', 'Fallback account')}
-            value={reserveAccount?.id ?? null}
-            onChange={(v) => patch({ fallbackAccountId: v || undefined }, true)}
-            options={[
-              { value: '', label: L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`) },
-              ...reserveAccounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L(' (falta entrar)', ' (not signed in)')) }))
-            ]}
-            placeholder={L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`)}
-          />
-        </Row>
-      )}
-      {on && sameLogin && (
-        <p className="lrow-note hint hint--warn">
-          {draft.fallbackModelId === draft.modelId
-            ? L('É o mesmo modelo, na mesma conta do principal: a reserva não vai ser usada.', 'The fallback uses the same model and account as the main model, so it will not be used.')
-            : L('É o mesmo programa, na mesma conta do principal: se o limite for da assinatura, ele também vai estar sem.', 'The fallback uses the same runtime and account, so it also reaches the subscription limit.')}
-          {reserveAccounts.length > 0 ? L(' Escolha outra conta em “Conta da reserva”.', ' Choose another account under “Fallback account”.') : ''}
-        </p>
       )}
     </>
   )
@@ -3932,6 +4094,17 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* Only while it lasts: out of season there's nothing to turn off. */}
+              {isHolidaySeason(new Date()) && (
+                <div className="key-row">
+                  <Icon name="spark" />
+                  <div className="grow">
+                    <strong>{L('Decoração de Natal', 'Christmas decoration')}</strong>
+                    <p className="muted small">{L('Gorro no Tuca e nos agentes, luzinhas no alto da conversa e uma neve fininha de vez em quando. Fica até 6 de janeiro e depois sai sozinha.', 'A hat on Tuca and the agents, lights across the top of the conversation and a light snow now and then. It stays until January 6th, then goes away on its own.')}</p>
+                  </div>
+                  <Toggle on={settings.holidayDecor !== false} onChange={(v) => updateSettings({ holidayDecor: v })} label={L('Decoração de Natal', 'Christmas decoration')} />
+                </div>
+              )}
               <div className="key-row">
                 <Icon name="eye" />
                 <div className="grow">
@@ -3994,10 +4167,10 @@ export function SettingsPage(): ReactNode {
               <div className="key-row">
                 <Icon name="layers" />
                 <div className="grow">
-                  <strong>{L('Mostrar os passos enquanto o agente trabalha', 'Show the steps while the agent works')}</strong>
-                  <p className="muted small">{L('Abre a lista do que o agente está fazendo embaixo da resposta. Desligado, fica só a linha com o que ele faz agora; um clique nela abre os passos. Muda só pra você.', 'Shows steps under replies. When off, select the current step to see the list. This affects only you.')}</p>
+                  <strong>{L('Mostrar todos os passos enquanto o agente trabalha', 'Show every step while the agent works')}</strong>
+                  <p className="muted small">{L('Abre a lista inteira do que o agente está fazendo embaixo da resposta. Desligado, ficam a linha com o que ele faz agora e as últimas ações; um clique abre o resto. Muda só pra você.', 'Opens the whole list of what the agent is doing under the reply. When off, you see what it does now and its last few actions; a click opens the rest. This affects only you.')}</p>
                 </div>
-                <Toggle on={settings.stepsOpen !== false} onChange={(v) => updateSettings({ stepsOpen: v })} />
+                <Toggle on={settings.stepsOpen === true} onChange={(v) => updateSettings({ stepsOpen: v })} />
               </div>
               <div className="key-row">
                 <Icon name="spark" />
@@ -4226,8 +4399,8 @@ export function SettingsPage(): ReactNode {
               title={L('Contas', 'Accounts')}
               section="models-accounts"
               lead={L(
-                'Mais de um login do Claude Code, do Codex ou do Antigravity, como a conta do trabalho e a pessoal. Cada agente escolhe a conta na página dele. O login acontece no próprio CLI: o Tucano não vê nem guarda a senha.',
-                'More than one Claude Code, Codex or Antigravity login, like a work account and a personal one. Each agent picks its account on its page. You sign in through the CLI itself: Tucano never sees or stores the password.'
+                'Mais de um login do Claude Code, do Codex ou do Antigravity, como a conta do trabalho e a pessoal. A resposta começa na principal e, quando uma conta chega no limite, segue sozinha na próxima. Um agente também pode ficar numa conta só, na página dele. O login acontece no próprio CLI: o Tucano não vê nem guarda a senha.',
+                'More than one Claude Code, Codex or Antigravity login, like a work account and a personal one. Replies start on the primary one and, when an account hits its limit, carry on in the next. An agent can also stay on one account, on its page. You sign in through the CLI itself: Tucano never sees or stores the password.'
               )}
             >
               <AccountsCard />
@@ -4381,6 +4554,7 @@ export function SettingsWhere(): ReactNode {
           {L('Abrir no meu computador', "Open computer settings")}
         </button>
       )}
+      {!open && <OpenInAppButton />}
     </div>
   )
 }

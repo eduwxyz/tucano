@@ -8,11 +8,12 @@ import { L } from '../shared/lang'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
-import { channelName, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, type Schedule, type Agent, type AgentChanges, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type Settings, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
+import { channelName, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, lastFollower, lastFollowerError, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { dateArg } from './routines'
 
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
+const AGENT_COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
 const DAY = 24 * 3_600_000
 
 // ---------- ver_estado ----------
@@ -123,7 +124,7 @@ export function workspaceState(area: unknown, x: StateInput): string {
       const share = usedShare(a.used, a.limit)
       const pct = share === undefined ? undefined : Math.round(share * 100)
       const pending = x.approvals.filter((p) => p.agentId === a.id && p.state === 'pending').length
-      return `- ${a.name} (@${a.handle}${a.role ? `, ${a.role}` : ''})${a.archived ? L(' · ARQUIVADO', ' · ARCHIVED') : ''}: ${m ? `${ENGINES[m.engine].label} · ${m.label}` : a.modelId} · ${L('esforço', 'effort')} ${a.effort} · ${pct === undefined ? L('sem limite do mês', 'no monthly limit') : L(`${pct}% do limite do mês`, `${pct}% of the month's limit`)}${pct !== undefined && pct >= 100 ? L(' (ESGOTADO)', ' (USED UP)') : ''} · ${grants.length ? grants.join(', ') : L('sem conectores', 'no connectors')} · ${a.web !== false ? 'web' : L('sem web', 'no web')}${a.computer ? ` · ${a.computerKind === 'mac' ? L('este computador', 'this computer') : 'Docker'}` : ''}${a.browser ? L(' · navegador', ' · browser') : ''}${a.fallbackModelId ? ` · ${L('reserva', 'reserve')} ${reserveName(a.fallbackModelId)}` : ''}${pending ? L(` · ${pending} aprovação(ões) esperando`, ` · ${pending} approval(s) waiting`) : ''}`
+      return `- ${a.name} (@${a.handle}${a.role ? `, ${a.role}` : ''})${a.archived ? L(' · ARQUIVADO', ' · ARCHIVED') : ''}: ${m ? `${ENGINES[m.engine].label} · ${m.label}` : a.modelId} · ${L('esforço', 'effort')} ${a.effort} · ${pct === undefined ? L('sem limite do mês', 'no monthly limit') : L(`${pct}% do limite do mês`, `${pct}% of the month's limit`)}${pct !== undefined && pct >= 100 ? L(' (ESGOTADO)', ' (USED UP)') : ''} · ${grants.length ? grants.join(', ') : L('sem conectores', 'no connectors')} · ${a.web !== false ? 'web' : L('sem web', 'no web')}${a.computer ? ` · ${a.computerKind === 'mac' ? L('este computador', 'this computer') : 'Docker'}` : ''}${a.browser ? L(' · navegador', ' · browser') : ''}${a.fallbackModelId ? ` · ${L('reserva', 'reserve')} ${reservesOf(a).map((r) => reserveName(r.modelId)).join(' → ')}` : ''}${pending ? L(` · ${pending} aprovação(ões) esperando`, ` · ${pending} approval(s) waiting`) : ''}`
     })
     out.push(`## ${L('Agentes', 'Agents')}\n${lines.join('\n') || L('nenhum ainda', 'none yet')}`)
   }
@@ -131,7 +132,7 @@ export function workspaceState(area: unknown, x: StateInput): string {
     const lines = x.routines.map((r) => {
       const last = x.lastRun(r)
       const t = r.trigger
-      const kind = t?.kind === 'webhook' ? L('chamada local (webhook)', 'local call (webhook)') : t?.kind === 'poll' ? L(`quando aparece algo em ${x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, a cada ${t.everyMinutes} min`, `when something new shows in ${x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, every ${t.everyMinutes} min`) : `${r.schedule.date ?? (r.schedule.monthDay !== undefined ? L(`dia ${r.schedule.monthDay} de todo mês`, `day ${r.schedule.monthDay} of every month`) : r.schedule.days.join(','))} ${(r.schedule.date === undefined && !r.schedule.once ? timesOf(r.schedule) : [r.schedule.time]).join(', ')}${r.schedule.once ? L(' (uma vez)', ' (once)') : ''}`
+      const kind = t?.kind === 'webhook' ? (t.outside ? L('chamada (webhook), neste computador e de fora', 'call (webhook), on this computer and from outside') : L('chamada local (webhook)', 'local call (webhook)')) : t?.kind === 'poll' ? L(`quando aparece algo em ${x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, a cada ${t.everyMinutes} min`, `when something new shows in ${x.connectors.find((c) => c.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, every ${t.everyMinutes} min`) : `${r.schedule.date ?? (r.schedule.monthDay !== undefined ? L(`dia ${r.schedule.monthDay} de todo mês`, `day ${r.schedule.monthDay} of every month`) : r.schedule.days.join(','))} ${(r.schedule.date === undefined && !r.schedule.once ? timesOf(r.schedule) : [r.schedule.time]).join(', ')}${r.schedule.once ? L(' (uma vez)', ' (once)') : ''}`
       return `- ${r.name} (${agentName(r.agentId)}, ${where(r.conversationId)}): ${r.enabled ? L('ligada', 'on') : L('desligada', 'off')} · ${kind} · ${L('próxima', 'next')} ${r.enabled && r.nextAt ? when(r.nextAt, x.now) : '—'} · ${L('última', 'last')} ${when(r.lastAt, x.now)}${last?.status ? ` (${last.status}${last.error ? `: ${last.error}` : ''})` : ''}${t?.kind === 'poll' && t.error ? L(` · erro ao checar: ${t.error}`, ` · check error: ${t.error}`) : ''}`
     })
     out.push(`## ${L('Rotinas', 'Routines')}\n${lines.join('\n') || L('nenhuma', 'none')}`)
@@ -165,6 +166,7 @@ export const PROPOR_AJUSTE: ToolDef = {
         ...agentProp(),
         nome: { type: 'string' },
         funcao: { type: 'string' },
+        cor: { type: 'string', enum: AGENT_COLORS, description: L('A cor dele na lista.', 'Its color in the list.') },
         instrucoes: { type: 'string', description: L(`As instruções novas, inteiras. Até ${RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('pt-BR')} caracteres é a recomendação, não um limite.`, `The new instructions, whole. ${RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('en-US')} characters is a recommendation, not a limit.`) },
         modelo: { type: 'string', description: L('O id de um modelo da lista "Modelos que dá pra usar".', 'The id of a model from the "Models you can use" list.') },
         esforco: { type: 'string', enum: EFFORTS },
@@ -192,6 +194,11 @@ export const PROPOR_AJUSTE: ToolDef = {
             "Folders of the person's computer to lend to the agent's computer (they show in /projetos). Only inside the home folder, like ~/Workspace/project. Read-only unless escrita: true. Needs a computer."
           ),
           items: { type: 'object', properties: { caminho: { type: 'string' }, escrita: { type: 'boolean' } }, required: ['caminho'] }
+        },
+        skills: {
+          type: 'array',
+          description: L('As skills que ele passa a seguir (on: true) ou deixa de seguir (on: false), pelo nome da skill, como na tela do agente.', 'The skills it starts (on: true) or stops (on: false) following, by the skill name, as on the agent page.'),
+          items: { type: 'object', properties: { skill: { type: 'string' }, on: { type: 'boolean' } }, required: ['skill', 'on'] }
         },
         ...reasonProp()
       },
@@ -260,6 +267,7 @@ export interface ProposalCtx {
   agents: Agent[] // the team, not archived
   conversations: Conversation[]
   connectors: Connector[]
+  skills?: Skill[] // active and pending, to resolve a skill asked for by name
   usable: (modelId: string) => boolean
   folder?: (path: string) => { path?: string; error?: string } // a folder asked for, checked as lending it: its real path
   machine?: Machine // which computers exist where the app runs; without it, both kinds can be asked for
@@ -351,6 +359,26 @@ function folderNameFor(path: string, taken: string[]): string {
   return name
 }
 
+// The skills asked for on propor_ajuste: which active skills the agent starts or stops following,
+// only those that actually change (the same tick the agent page makes).
+function skillsFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCtx): { assignments: SkillAssignment[]; error?: string } {
+  if (args['skills'] === undefined) return { assignments: [] }
+  const everyone = ctx.agents.map((a) => a.id)
+  const assignments: SkillAssignment[] = []
+  for (const item of (Array.isArray(args['skills']) ? (args['skills'] as unknown[]) : []).slice(0, 50)) {
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const raw = typeof o['skill'] === 'string' ? o['skill'].trim() : ''
+    if (!raw) return { assignments, error: L('Cada skill precisa do nome dela, em `skill`.', 'Each skill needs its name, in `skill`.') }
+    if (typeof o['on'] !== 'boolean') return { assignments, error: L('Cada skill precisa de `on`: true pra seguir, false pra deixar de seguir.', 'Each skill needs `on`: true to follow it, false to stop following it.') }
+    const k = (ctx.skills ?? []).find((s) => s.state === 'active' && (s.name.toLowerCase() === raw.toLowerCase() || s.id === raw))
+    if (!k) return { assignments, error: L(`Não existe a skill "${raw}" ativa. Use o nome de uma da lista de Skills.`, `There's no active skill "${raw}". Use the name of one from the Skills list.`) }
+    if (!o['on'] && lastFollower(k, agent.id)) return { assignments, error: lastFollowerError(agent.name, k.name) }
+    const next = skillAgentsFor(k, agent.id, o['on'] as boolean, everyone)
+    if (JSON.stringify(next) !== JSON.stringify(k.agents)) assignments.push({ skillId: k.id, on: o['on'] as boolean })
+  }
+  return { assignments }
+}
+
 // A reserve model as the state shows it: its harness and name, and its id to propose with.
 const reserveName = (id: string): string => {
   const m = modelInfo(id)
@@ -369,6 +397,8 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     if (name && name !== agent.name) changes.name = name
     const role = text(args, 'funcao', 40)
     if (role && role !== agent.role) changes.role = role
+    const color = text(args, 'cor', 20)
+    if (AGENT_COLORS.includes(color as AgentColor) && color !== agent.color) changes.color = color as AgentColor
     const instructions = instructionsText(args)
     if (instructions && instructions !== agent.instructions) changes.instructions = instructions
     const model = text(args, 'modelo', 200)
@@ -400,9 +430,11 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     const machine = accessFrom(agent, args, ctx)
     if (machine.error) return { error: machine.error }
     Object.assign(changes, machine.changes)
-    if (!Object.keys(changes).length) return { error: L('Nada mudaria: mande só o que é diferente do que ele tem hoje.', 'Nothing would change: send only what differs from what it has now.') }
+    const skills = skillsFrom(agent, args, ctx)
+    if (skills.error) return { error: skills.error }
+    if (!Object.keys(changes).length && !skills.assignments.length) return { error: L('Nada mudaria: mande só o que é diferente do que ele tem hoje.', 'Nothing would change: send only what differs from what it has now.') }
     const before = Object.fromEntries(Object.keys(changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
-    return { proposal: { kind: 'agent', agentId: agent.id, changes, before, ...(reason ? { reason } : {}) } }
+    return { proposal: { kind: 'agent', agentId: agent.id, changes, before, ...(skills.assignments.length ? { skills: skills.assignments } : {}), ...(reason ? { reason } : {}) } }
   }
   if (tool === PROPOR_ROTINA.name) {
     const agent = findAgent(ctx, args['agente'])

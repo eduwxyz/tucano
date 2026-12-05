@@ -24,12 +24,14 @@ const pick = (c: AgentChanges | undefined, keep: (k: string) => boolean): AgentC
 export function splitChange(p: AgentProposal): { inside?: AgentProposal; access?: AgentProposal } {
   const inside = pick(p.changes, (k) => !isAccess(k))
   const access = pick(p.changes, isAccess)
+  // Skills aren't access: they go with the half that applies right away.
+  const hasSkills = !!p.skills?.length
   if (!Object.keys(access).length) return { inside: p }
-  if (!Object.keys(inside).length) return { access: p }
-  return {
-    inside: { ...p, changes: inside, before: pick(p.before, (k) => !isAccess(k)) },
-    access: { kind: 'agent', agentId: p.agentId, changes: access, before: pick(p.before, isAccess), ...(p.reason ? { reason: p.reason } : {}) }
-  }
+  if (!Object.keys(inside).length && !hasSkills) return { access: p }
+  const insideP: AgentProposal | undefined = Object.keys(inside).length || hasSkills ? { ...p, changes: inside, before: pick(p.before, (k) => !isAccess(k)), ...(hasSkills ? { skills: p.skills } : {}) } : undefined
+  const accessP: AgentProposal | undefined = Object.keys(access).length ? { kind: 'agent', agentId: p.agentId, changes: access, before: pick(p.before, isAccess), ...(p.reason ? { reason: p.reason } : {}) } : undefined
+  if (accessP && insideP) return { inside: insideP, access: accessP }
+  return { inside: insideP! }
 }
 
 // A new agent's connectors, as the card to confirm them once it exists (none: no card).
@@ -47,6 +49,9 @@ export function accessCard(agentId: string, d: Pick<AgentDraft, 'name' | 'grants
 // The same value however its keys were ordered.
 const stable = (v: unknown): string => JSON.stringify(v ?? null, (_k, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
 
+// The same agents whichever order they were listed in: what a skill's `agents` is.
+export const sameAgentSet = (a: string[] | undefined, b: string[] | undefined): boolean => stable([...(a ?? [])].sort()) === stable([...(b ?? [])].sort())
+
 // What an agent looked like right after it was made: if any of it changes, someone worked on it
 // since, and deleting it would throw that away. Its connectors are left out: confirming the access
 // card is part of the same proposal, and taking the agent back takes that access away too.
@@ -61,7 +66,7 @@ export function changedSince(agent: Agent, changes: AgentChanges): (keyof AgentC
   return (Object.keys(changes) as (keyof AgentChanges)[]).filter((k) => stable(norm(k, agent[k])) !== stable(norm(k, changes[k])))
 }
 
-const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
+const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), color: L('a cor', 'the color'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
 const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs.at(-1)}`)
 
 // Why it can't be taken back, said so instead of undoing blindly, with what to do instead.
@@ -79,6 +84,7 @@ export const undoErrors = {
   boss: (name: string): string => L(`Já tem agentes respondendo a ${name} no organograma. Mude isso antes, ou arquive ${name} na página dele.`, `Agents already answer to ${name} in the org chart. Change that first, or archive ${name} on its page.`),
   routine: (name: string, routine: string): string => L(`${name} já tem a rotina “${routine}”, criada depois. Apague ela em Rotinas antes.`, `${name} already has the routine “${routine}”, made since. Delete it in Routines first.`),
   routineChanged: (routine: string): string => L(`A rotina “${routine}” mudou depois disso. Desfazer agora apagaria essa mudança: apague em Rotinas, se quiser.`, `The routine “${routine}” changed since. Undoing now would throw that away: delete it in Routines if you want.`),
+  skillChanged: (name: string): string => L(`A skill “${name}” mudou depois disso (ou foi arquivada). Desfazer agora apagaria essa mudança: ajuste na tela de Skills.`, `The skill “${name}” changed since (or was archived). Undoing now would throw that away: adjust it on the Skills page.`),
   talked: (channel: string): string => L(`Já tem conversa em #${channel}. Desfazer apagaria o que foi dito: se quiser, apague o canal à mão.`, `There's already talk in #${channel}. Undoing would delete what was said: delete the channel by hand if you want.`)
 }
 

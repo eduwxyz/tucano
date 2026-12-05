@@ -1,0 +1,248 @@
+// The relay for routines' addresses from outside ("Receber de fora", src/core/hooks-outside.ts in the
+// app). A computer has no address on the internet, so its routine's address lives here, one Durable
+// Object per address:
+//   POST   /api/gatilho/<id>           the outside service's call (64 KB at most, about 30 a minute)
+//   POST   /api/gatilho/<id>/registro  the app claims the address: its public key and a secret (kept hashed)
+//   GET    /api/gatilho/<id>/app       the app's WebSocket: "hello" with the secret, then each call, live
+//   DELETE /api/gatilho/<id>           the app drops the address, with whatever is kept for it
+// Every call is sealed as it arrives with the app's public key (a fresh AES-256-GCM key per call,
+// wrapped with RSA-OAEP): this relay never keeps what a call says, nor where it came from, in the
+// clear, and can't read it back. With the app on the line the call goes to it at once and its answer
+// goes back to the caller; with the app away it waits here, up to 24 h, and goes when the app comes
+// back. The app says it got each one, and only then is it deleted. The id of the address is all a
+// caller needs; the app's own token on its computer never leaves it.
+
+const DAY = 24 * 3_600_000
+const MAX_BODY = 64 * 1024
+const PER_MINUTE = 30
+const MAX_KEPT = 300 // calls waiting for the app, per address
+const WAIT_MS = 8_000 // how long a caller waits for the app's answer before it's told the call is kept
+const ADDRESS = /^\/api\/gatilho\/([A-Za-z0-9_-]{22,64})(\/registro|\/app)?$/
+const DROP = /^(cf-|x-forwarded-|x-real-ip$|cookie$|host$|cdn-loop$|true-client-ip$)/
+
+const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+
+function b64(bytes) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  let s = ''
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+async function sha256(s) {
+  return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
+}
+
+// The worker's door to the relay: the address's own object does the rest.
+export async function hookRelay(request, env) {
+  const url = new URL(request.url)
+  const m = ADDRESS.exec(url.pathname)
+  if (!m) return text(404, 'not found\n')
+  // Only over https (wrangler dev on this machine may say otherwise, with RELAY_ALLOW_HTTP).
+  if (url.protocol !== 'https:' && env.RELAY_ALLOW_HTTP !== '1') return text(403, 'https only\n')
+  // Claiming addresses is cheap to ask for and costs an object each: a few a minute per caller.
+  if (m[2] === '/registro' && env.RELAY_LIMIT && !(await env.RELAY_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') || 'none' })).success) return text(429, 'too many\n')
+  if (!env.HOOK_RELAY) return text(503, 'relay off\n')
+  return env.HOOK_RELAY.get(env.HOOK_RELAY.idFromName(m[1])).fetch(request)
+}
+
+// The headers as they go to the app: what the service sent (its signature, its delivery id), without
+// Cloudflare's own.
+function headersOf(request) {
+  const out = {}
+  let n = 0
+  for (const [k, v] of request.headers) {
+    if (DROP.test(k) || n >= 80) continue
+    out[k] = v.slice(0, 4_000)
+    n++
+  }
+  return out
+}
+
+// A call sealed for the app: only its private key opens it (src/core/hook-relay.ts, openSealed).
+export async function seal(publicKey, plain) {
+  const rsa = await crypto.subtle.importKey('spki', unb64(publicKey), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'])
+  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt'])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, new TextEncoder().encode(JSON.stringify(plain))))
+  const k = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, await crypto.subtle.exportKey('raw', aes)))
+  return { k, iv, c }
+}
+
+export class HookRelay {
+  constructor(ctx, env) {
+    this.ctx = ctx
+    this.env = env
+    this.waits = new Map() // call id → the caller waiting for the app's answer
+    this.recent = [] // when each call came, the last minute
+    // The app's "ping" is answered without waking this object up.
+    if (typeof WebSocketRequestResponsePair === 'function') ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  }
+
+  now() {
+    return Date.now()
+  }
+
+  async fetch(request) {
+    const m = ADDRESS.exec(new URL(request.url).pathname)
+    if (!m) return text(404, 'not found\n')
+    if (m[2] === '/registro') return request.method === 'POST' ? this.register(request) : text(405, 'POST\n')
+    if (m[2] === '/app') return this.connect(request)
+    if (request.method === 'DELETE') return this.unregister(request)
+    if (request.method === 'POST') return this.incoming(request)
+    return text(405, 'Use POST.\n')
+  }
+
+  // The app claims this address. The first one to claim it keeps it: claiming again needs the same secret.
+  async register(request) {
+    let b
+    try {
+      b = JSON.parse(await request.text())
+    } catch {
+      return text(400, 'json\n')
+    }
+    if (typeof b?.secret !== 'string' || b.secret.length < 32 || b.secret.length > 200 || typeof b?.key !== 'string' || b.key.length > 2_000) return text(400, 'secret and key\n')
+    try {
+      await crypto.subtle.importKey('spki', unb64(b.key), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'])
+    } catch {
+      return text(400, 'key\n')
+    }
+    const hash = await sha256(b.secret)
+    const reg = await this.ctx.storage.get('reg')
+    if (reg && reg.hash !== hash) return text(409, 'taken\n')
+    await this.ctx.storage.put('reg', { hash, key: b.key, at: reg?.at ?? this.now() })
+    return text(200, 'ok\n')
+  }
+
+  async unregister(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'not found\n')
+    const secret = /^Bearer\s+(.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
+    if (!secret || (await sha256(secret.trim())) !== reg.hash) return text(401, 'secret\n')
+    for (const ws of this.ctx.getWebSockets()) ws.close(4000, 'gone')
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+    return new Response(null, { status: 204 })
+  }
+
+  async connect(request) {
+    if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return text(426, 'websocket\n')
+    if (!(await this.ctx.storage.get('reg'))) return text(404, 'not found\n')
+    const pair = new WebSocketPair()
+    this.ctx.acceptWebSocket(pair[1])
+    return new Response(null, { status: 101, webSocket: pair[0] })
+  }
+
+  // The app's line: a socket that said the right secret.
+  app() {
+    return this.ctx.getWebSockets().find((ws) => ws.deserializeAttachment()?.ok)
+  }
+
+  async webSocketMessage(ws, data) {
+    let m
+    try {
+      m = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data))
+    } catch {
+      return
+    }
+    if (m?.type === 'hello') {
+      const reg = await this.ctx.storage.get('reg')
+      if (!reg || typeof m.secret !== 'string' || (await sha256(m.secret)) !== reg.hash) return ws.close(4001, 'secret')
+      // One line per address: the newest (the app that called back after a drop) takes over.
+      for (const other of this.ctx.getWebSockets()) if (other !== ws && other.deserializeAttachment()?.ok) other.close(4002, 'replaced')
+      ws.serializeAttachment({ ok: true })
+      ws.send(JSON.stringify({ type: 'ready' }))
+      // What waited for it, oldest first; what waited too long goes.
+      for (const { id } of await this.expire()) {
+        const call = await this.ctx.storage.get(`call:${id}`)
+        if (call) ws.send(JSON.stringify(this.wire(id, call, true)))
+      }
+      return
+    }
+    if (m?.type === 'ack' && typeof m.id === 'string' && ws.deserializeAttachment()?.ok) {
+      await this.drop(m.id)
+      this.waits.get(m.id)?.({ status: Number(m.status) || 200, text: typeof m.text === 'string' ? m.text.slice(0, 500) : '' })
+    }
+  }
+
+  async webSocketClose(ws, code) {
+    try {
+      ws.close(code === 1005 ? 1000 : code, 'bye')
+    } catch {
+      // already closed
+    }
+  }
+
+  wire(id, call, late) {
+    return { type: 'call', id, at: call.at, ...(late ? { late: true } : {}), k: b64(call.k), iv: b64(call.iv), c: b64(call.c) }
+  }
+
+  async ids() {
+    return (await this.ctx.storage.get('ids')) ?? []
+  }
+
+  async drop(id) {
+    const ids = await this.ids()
+    if (!ids.some((x) => x.id === id)) return
+    await this.ctx.storage.delete(`call:${id}`)
+    await this.ctx.storage.put('ids', ids.filter((x) => x.id !== id))
+  }
+
+  // Calls kept over 24 h are deleted unread; the rest, and the alarm for the next to expire.
+  async expire() {
+    const now = this.now()
+    const ids = await this.ids()
+    const old = ids.filter((x) => now - x.at >= DAY)
+    const kept = ids.filter((x) => now - x.at < DAY)
+    if (old.length) {
+      await this.ctx.storage.delete(old.map((x) => `call:${x.id}`))
+      await this.ctx.storage.put('ids', kept)
+    }
+    if (kept.length) await this.ctx.storage.setAlarm(kept[0].at + DAY)
+    else await this.ctx.storage.deleteAlarm()
+    return kept
+  }
+
+  async alarm() {
+    await this.expire()
+  }
+
+  async incoming(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+    const now = this.now()
+    this.recent = this.recent.filter((t) => now - t < 60_000)
+    if (this.recent.length >= PER_MINUTE) {
+      // The app counts these: enough of them pause the address (and tell its person).
+      this.app()?.send(JSON.stringify({ type: 'limited', at: now }))
+      return new Response('Chamadas demais. · Too many calls.\n', { status: 429, headers: { 'retry-after': '60', 'content-type': 'text/plain; charset=utf-8' } })
+    }
+    this.recent.push(now)
+    if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
+    const body = new Uint8Array(await request.arrayBuffer())
+    if (body.length > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
+    const ids = await this.expire()
+    if (ids.length >= MAX_KEPT) return text(503, 'Chamadas demais esperando. · Too many calls waiting.\n')
+    const id = crypto.randomUUID()
+    const ip = request.headers.get('cf-connecting-ip') ?? undefined
+    const sealed = await seal(reg.key, { h: headersOf(request), b: b64(body), ...(ip ? { ip } : {}) })
+    const call = { at: now, ...sealed }
+    // Kept first, then sent: a line that drops before the app answers loses nothing.
+    await this.ctx.storage.put(`call:${id}`, call)
+    await this.ctx.storage.put('ids', [...ids, { id, at: now }])
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + DAY)
+    const app = this.app()
+    if (app) {
+      const answer = new Promise((resolve) => {
+        this.waits.set(id, resolve)
+        setTimeout(() => resolve(undefined), WAIT_MS)
+      })
+      app.send(JSON.stringify(this.wire(id, call, false)))
+      const out = await answer
+      this.waits.delete(id)
+      if (out) return text(out.status, out.text)
+    }
+    return text(202, 'Guardada: o computador está fora do ar e a recebe quando voltar (até 24 h). · Kept: the computer is offline and gets it when it is back (up to 24 h).\n')
+  }
+}

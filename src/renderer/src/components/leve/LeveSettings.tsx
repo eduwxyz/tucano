@@ -13,6 +13,8 @@ import { Icon, type IconName } from '../ui'
 import { PageHead } from './Leve'
 import { startWithTuca } from './Home'
 import { ServiceRows } from './Services'
+import { VersionRow } from './NewVersion'
+import { useUpdate } from '../Update'
 import { Calm, PersonFace } from './team/bits'
 import { useMyPicture, useWorkspacePicture } from '../PersonPicture'
 import { WorkspaceMark } from '../Workspaces'
@@ -220,6 +222,7 @@ function SoloSettings(): ReactNode {
   const settings = useStore((s) => s.settings)
   const owner = useStore(amOwner)
   const admin = useStore(amAdmin)
+  const updates = useUpdate() !== null
   const [ask, setAsk] = useState(false)
   // How many site logins are kept, for the row's count (the Cofre lists names, never passwords).
   const [logins, setLogins] = useState(0)
@@ -246,6 +249,12 @@ function SoloSettings(): ReactNode {
       <Group title={L('Aparência', 'Appearance')}>
         <ThemeRow />
       </Group>
+
+      {updates && (
+        <Group title={L('Atualizações', 'Updates')}>
+          <VersionRow />
+        </Group>
+      )}
 
       <Group title={L('Segurança', 'Security')}>
         <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Pra o time entrar nos sites sem ver a sua senha', 'So the team signs in to sites without seeing your password')} right={logins ? <span className="lv-set__value">{logins}</span> : undefined} onClick={() => navigate({ kind: 'vault', tab: 'logins' })} />
@@ -446,6 +455,7 @@ function TeamSettings(): ReactNode {
           onClick={() => setShowDevices(true)}
         />
         <AccountsRow />
+        <VersionRow />
         {!admin && <Row icon="key" color="#6e6e73" title={L('Logins guardados', 'Saved logins')} sub={L('Os seus, pra o time entrar nos sites sem ver a sua senha', 'Yours, so the team signs in to sites without seeing your password')} right={logins?.mine ? <span className="lv-set__value">{logins.mine}</span> : undefined} onClick={openLogins} />}
         <SignedInRow />
         <Row icon="layers" color="var(--text)" title={L('Jeito de ver', 'How it looks')} sub={L('Leve, sem as partes técnicas', 'Simple, without the technical parts')} right={<span className="lv-set__value">{L('Leve', 'Simple')}</span>} onClick={() => setAsk(true)} />

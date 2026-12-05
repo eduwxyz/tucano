@@ -1,7 +1,7 @@
-// Which login of a harness runs a reply when the agent has no login of its own. The person picks a
-// primary one in Settings › Models › Accounts; the others follow in the order they were added. When the
-// primary runs out, the reply goes on to the next login, each one tried once per reply. Pure: the core
-// and the screen read it the same way.
+// Which login of a harness runs a reply when the agent has no login of its own. The primary one goes first:
+// the usual login, unless the person picked another in Settings › Models › Accounts; the others follow in
+// the order they were added. When one runs out, the reply goes on to the next login, each one tried once
+// per reply. Pure: the core and the screen read it the same way.
 import { L, locale } from './lang'
 import type { Account, AccountEngine, EngineId, Settings } from './types'
 import { ACCOUNT_ENGINES } from './types'
@@ -10,6 +10,9 @@ export const USUAL_LOGIN = '' // the harness's own login, the one it had before 
 export const SPENT_MS = 30 * 60_000 // how long a login that ran out sits out before it's tried again
 
 export const isAccountEngine = (engine: EngineId): engine is AccountEngine => (ACCOUNT_ENGINES as readonly EngineId[]).includes(engine)
+
+// Whether a harness has more than its usual login: then a reply that finds one out goes on to the next.
+export const hasAccounts = (settings: Pick<Settings, 'accounts'>, engine: EngineId): boolean => isAccountEngine(engine) && (settings.accounts ?? []).some((a) => a.engine === engine)
 
 // The id of the harness's primary login: one of its accounts that still exists; otherwise the usual login.
 export function primaryAccountOf(settings: Pick<Settings, 'primaryAccounts' | 'accounts'>, engine: EngineId): string {

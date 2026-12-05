@@ -91,6 +91,8 @@ export function UsagePage(): ReactNode {
           <Month u={u} claude={billing.find((b) => b.id === 'claude')?.status} />
           {billing.find((b) => b.id === 'claude')?.status.route === 'plan' && <Quota />}
           {billing.find((b) => b.id === 'codex')?.status.route === 'plan' && <CodexQuota />}
+          <AccountQuotas />
+          <OpencodeQuota />
           <Agents u={u} />
           <div className="usage-grid">
             <Models u={u} />
@@ -268,15 +270,74 @@ function CodexQuota(): ReactNode {
       </h2>
       <div className="usage-quota">
         {q.windows.map((w) => (
-          <Ring key={w.minutes} label={windowLabel(w.minutes)} w={w} />
+          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
         ))}
       </div>
     </section>
   )
 }
 
-const windowLabel = (minutes: number): string =>
-  minutes === 10_080
+// ---------- the other logins ----------
+
+// Each added account's windows (Settings › Models › Accounts): a Codex one's read when this page asks,
+// a Claude one's from the last reply that ran on it. An account with none yet stays out.
+function AccountQuotas(): ReactNode {
+  const accounts = useStore((s) => s.settings.accounts) ?? []
+  const quotas = useStore((s) => s.settings.accountQuotas) ?? {}
+  const shown = accounts.filter((a) => quotas[a.id]?.windows.length)
+  if (!shown.length) return null
+  return (
+    <>
+      {shown.map((a) => {
+        const q = quotas[a.id]!
+        const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+        const label = ENGINES[a.engine].label
+        const plan = q.plan ? ` ${cap(q.plan)}` : ''
+        return (
+          <section key={a.id} className="read-group">
+            <h2>
+              {L(`Conta “${a.name}” do ${label}${plan}`, `${label}${plan} account “${a.name}”`)}
+              <span>{L(`segundo o ${label} às ${at}`, `per ${label} at ${at}`)}</span>
+            </h2>
+            <div className="usage-quota">
+              {q.windows.map((w) => (
+                <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </>
+  )
+}
+
+// ---------- the OpenCode Go subscription ----------
+
+// Its windows, as OpenCode 2 told when this page asked: only signed in through the OpenCode Console.
+function OpencodeQuota(): ReactNode {
+  const q = useStore((s) => s.settings.opencodeQuota)
+  if (!q?.windows.length) return null
+  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  return (
+    <section className="read-group">
+      <h2>
+        {L('Sua assinatura do OpenCode Go', 'Your OpenCode Go subscription')}<span>{L(`segundo o OpenCode às ${at}`, `per OpenCode at ${at}`)}</span>
+      </h2>
+      <div className="usage-quota">
+        {q.windows.map((w) => (
+          <Ring key={w.name ?? w.minutes} label={windowLabel(w)} w={w} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const windowLabel = ({ minutes, name }: { minutes: number; name?: 'rolling' | 'month' }): string =>
+  name === 'rolling'
+    ? L('Janela móvel', 'Rolling window')
+    : name === 'month'
+    ? L('Mês', 'Month')
+    : minutes === 10_080
     ? L('Semana', 'Week')
     : minutes === 1440
       ? L('Dia', 'Day')

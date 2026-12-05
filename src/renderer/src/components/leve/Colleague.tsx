@@ -24,7 +24,7 @@ import { startWithTuca } from './Home'
 import { KeeperCard, OkRulesCard } from './team/KeeperCards'
 import { whereLine } from './team/org-data'
 
-export function Colleague({ id }: { id: string }): ReactNode {
+export function Colleague({ id, from }: { id: string; from?: string }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === id))
   const connectors = useStore((s) => s.connectors)
   const routines = useStore((s) => s.routines.filter((r) => r.agentId === id))
@@ -41,7 +41,13 @@ export function Colleague({ id }: { id: string }): ReactNode {
   const everyone = useStore((s) => s.agents)
   // With more people here, each has their own browser of this colleague, and the company has one.
   const profiles = useStore(browserProfiles)
-  const back: { to: View; label: string } = team ? { to: { kind: 'time' }, label: L('Todo o time', 'The whole team') } : { to: { kind: 'home' }, label: L('Início', 'Home') }
+  // Opened from their conversation: the way back is that conversation.
+  const cameFrom = useStore((s) => (from && s.conversations.some((c) => c.id === from) ? from : undefined))
+  const back: { to: View; label: string } = cameFrom
+    ? { to: { kind: 'conversation', id: cameFrom }, label: L('Conversa', 'Conversation') }
+    : team
+      ? { to: { kind: 'time' }, label: L('Todo o time', 'The whole team') }
+      : { to: { kind: 'home' }, label: L('Início', 'Home') }
   const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
   const { done } = useDone(31)
   const [whole, setWhole] = useState(false)
