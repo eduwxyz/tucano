@@ -8,7 +8,7 @@ import { L } from '../shared/lang'
 import { safeLimit } from '../shared/limits'
 import { usedShare } from '../shared/limits'
 import { RECOMMENDED_INSTRUCTION_LENGTH } from '../shared/instructions'
-import { channelName, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
+import { channelName, reservesOf, cleanTimes, dateAt, ENGINES, MAX_TIMES, modelInfo, nextRun, timesOf, validTime, skillAgentsFor, lastFollower, lastFollowerError, type Schedule, type Agent, type AgentChanges, type AgentColor, type Approval, type Connector, type Conversation, type Effort, type GrantLevel, type LentFolder, type Routine, type Settings, type Skill, type SkillAssignment, type Proposal, type AgentDraft, proposalsOf } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { dateArg } from './routines'
 
@@ -372,6 +372,7 @@ function skillsFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCt
     if (typeof o['on'] !== 'boolean') return { assignments, error: L('Cada skill precisa de `on`: true pra seguir, false pra deixar de seguir.', 'Each skill needs `on`: true to follow it, false to stop following it.') }
     const k = (ctx.skills ?? []).find((s) => s.state === 'active' && (s.name.toLowerCase() === raw.toLowerCase() || s.id === raw))
     if (!k) return { assignments, error: L(`Não existe a skill "${raw}" ativa. Use o nome de uma da lista de Skills.`, `There's no active skill "${raw}". Use the name of one from the Skills list.`) }
+    if (!o['on'] && lastFollower(k, agent.id)) return { assignments, error: lastFollowerError(agent.name, k.name) }
     const next = skillAgentsFor(k, agent.id, o['on'] as boolean, everyone)
     if (JSON.stringify(next) !== JSON.stringify(k.agents)) assignments.push({ skillId: k.id, on: o['on'] as boolean })
   }

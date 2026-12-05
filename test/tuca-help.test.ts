@@ -80,6 +80,9 @@ describe("the Tuca's proposals for what exists", () => {
     expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: {}, before: {}, skills: [{ skillId: 's1', on: true }] })
     // A name the library doesn't have is refused, not silently ignored.
     expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'nao-existe', on: true }] }, sctx).error).toContain('nao-existe')
+    // The only one who follows a skill can't be taken off it: an empty list is everyone.
+    const alone = { ...ctx, skills: [skill('s3', 'so-dela', ['a1'])] }
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'so-dela', on: false }] }, alone).error).toContain('arquive a skill')
     // Following a skill that everyone already follows changes nothing.
     const everyone = { ...ctx, skills: [skill('s2', 'geral')] }
     expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'geral', on: true }] }, everyone).error).toContain('Nada mudaria')

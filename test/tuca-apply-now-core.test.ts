@@ -300,33 +300,33 @@ describe('G. a member: only what her own click would apply is applied for her', 
 
 describe('H. a skill change is guarded on Desfazer', () => {
   const skillNamed = async (name: string): Promise<Skill | undefined> => (await snap()).skills.find((s) => s.name === name)
+  const who = async (handle: string): Promise<Agent> => (await snap()).agents.find((a) => a.handle === handle)!
 
   it('takes Nina off a skill and restores her once it is still as applied', async () => {
-    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
-    await ana.call('saveSkill', { skill: { name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const [nina, theo] = [await who('nina'), await who('theo')]
+    await ana.call('saveSkill', { skill: { name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id, theo.id] } })
     const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
     expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied']])
-    expect((await skillNamed('testes-do-core'))?.agents).toEqual([]) // no one in particular: everyone
+    expect((await skillNamed('testes-do-core'))?.agents).toEqual([theo.id])
     await ana.call('undoProposal', { messageId: m.id, index: 0 })
-    expect((await skillNamed('testes-do-core'))?.agents).toEqual([nina.id])
+    expect((await skillNamed('testes-do-core'))?.agents.sort()).toEqual([nina.id, theo.id].sort())
   })
 
   it('refuses Desfazer once someone else changed the skill since', async () => {
-    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
-    const theo = (await snap()).agents.find((a) => a.handle === 'theo')!
+    const lia = await who('lia')
     const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
-    // Someone else assigns Theo to it after the card applied.
-    await ana.call('saveSkill', { skill: { id: (await skillNamed('testes-do-core'))!.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [theo.id] } })
+    // Someone else assigns Lia to it after the card applied.
+    await ana.call('saveSkill', { skill: { id: (await skillNamed('testes-do-core'))!.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [lia.id] } })
     expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
-    expect((await skillNamed('testes-do-core'))?.agents).toEqual([theo.id]) // the later change stays
+    expect((await skillNamed('testes-do-core'))?.agents).toEqual([lia.id]) // the later change stays
     expect(proposalsOf((await msg(m.id)).run)[0]!.state).toBe('applied')
   })
 
   it('refuses Desfazer once the skill was archived since', async () => {
-    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
-    // Back to how H.1 left it: active, followed by Nina, so the card changes something again.
+    const [nina, theo] = [await who('nina'), await who('theo')]
+    // Followed by Nina again, so the card changes something.
     const was = (await skillNamed('testes-do-core'))!
-    await ana.call('saveSkill', { skill: { id: was.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    await ana.call('saveSkill', { skill: { id: was.id, name: 'testes-do-core', description: 'quando usar', body: 'receita', agents: [nina.id, theo.id] } })
     const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `testes-do-core`')
     await ana.call('archiveSkill', { id: was.id, archived: true })
     expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
@@ -334,20 +334,36 @@ describe('H. a skill change is guarded on Desfazer', () => {
   })
 
   it('refuses Desfazer on the first of two cards on the same skill, and undoes them in order', async () => {
-    const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
-    const lia = (await snap()).agents.find((a) => a.handle === 'lia')!
-    await ana.call('saveSkill', { skill: { name: 'testes-em-dupla', description: 'quando usar', body: 'receita', agents: [nina.id, lia.id] } })
+    const [nina, lia, theo] = [await who('nina'), await who('lia'), await who('theo')]
+    await ana.call('saveSkill', { skill: { name: 'testes-em-dupla', description: 'quando usar', body: 'receita', agents: [nina.id, lia.id, theo.id] } })
     const m = await reply(ana, tuca.conversationId, 'tire a nina e a lia da skill `testes-em-dupla`')
     expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied'], ['agent', 'applied']])
-    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([])
+    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([theo.id])
     // The first card alone can't go back: the skill moved on with the second card since.
     expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
-    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([])
+    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([theo.id])
     // In order — the later card first — both come back to where they were.
     await ana.call('undoProposal', { messageId: m.id, index: 1 })
-    expect((await skillNamed('testes-em-dupla'))?.agents).toEqual([lia.id])
+    expect((await skillNamed('testes-em-dupla'))?.agents.sort()).toEqual([lia.id, theo.id].sort())
     await ana.call('undoProposal', { messageId: m.id, index: 0 })
-    expect((await skillNamed('testes-em-dupla'))?.agents.sort()).toEqual([nina.id, lia.id].sort())
+    expect((await skillNamed('testes-em-dupla'))?.agents.sort()).toEqual([nina.id, lia.id, theo.id].sort())
+  })
+
+  it('never takes off the only one who follows a skill: the list would go empty, and empty is everyone', async () => {
+    const nina = await who('nina')
+    await ana.call('saveSkill', { skill: { name: 'so-da-nina', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const m = await reply(ana, tuca.conversationId, 'tire a nina da skill `so-da-nina`')
+    expect(proposalsOf(m.run)).toEqual([])
+    expect((await skillNamed('so-da-nina'))?.agents).toEqual([nina.id])
+  })
+
+  it('refuses the second of two cards that would leave a skill with no one, and keeps the first', async () => {
+    const [nina, lia] = [await who('nina'), await who('lia')]
+    await ana.call('saveSkill', { skill: { name: 'so-das-duas', description: 'quando usar', body: 'receita', agents: [nina.id, lia.id] } })
+    const m = await reply(ana, tuca.conversationId, 'tire a nina e a lia da skill `so-das-duas`')
+    expect(proposalsOf(m.run)[0]!.state).toBe('applied')
+    expect(proposalsOf(m.run)[1]!.state).not.toBe('applied')
+    expect((await skillNamed('so-das-duas'))?.agents).toEqual([lia.id])
   })
 })
 
@@ -357,17 +373,18 @@ describe('I. a card that changes a field and a skill refuses Desfazer atomically
   it('leaves the colour as applied once the skill changed since', async () => {
     const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
     const theo = (await snap()).agents.find((a) => a.handle === 'theo')!
-    await ana.call('saveSkill', { skill: { name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    const lia = (await snap()).agents.find((a) => a.handle === 'lia')!
+    await ana.call('saveSkill', { skill: { name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [nina.id, theo.id] } })
     const m = await reply(ana, tuca.conversationId, 'pinte a nina de green e tire ela da skill `pinta-e-skill`')
     expect(proposalsOf(m.run).map((p) => [p.kind, p.state ?? null])).toEqual([['agent', 'applied']])
     expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe('green')
-    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([])
-    // Someone else assigns Theo to the skill after the card applied.
-    await ana.call('saveSkill', { skill: { id: (await skillNamed('pinta-e-skill'))!.id, name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [theo.id] } })
+    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([theo.id])
+    // Someone else assigns Lia to the skill after the card applied.
+    await ana.call('saveSkill', { skill: { id: (await skillNamed('pinta-e-skill'))!.id, name: 'pinta-e-skill', description: 'quando usar', body: 'receita', agents: [lia.id] } })
     // The card is refused whole: the colour is not silently reverted first.
     expect(await err(ana.call('undoProposal', { messageId: m.id, index: 0 }))).toContain('mudou')
     expect((await snap()).agents.find((a) => a.handle === 'nina')?.color).toBe('green')
-    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([theo.id])
+    expect((await skillNamed('pinta-e-skill'))?.agents).toEqual([lia.id])
     expect(proposalsOf((await msg(m.id)).run)[0]!.state).toBe('applied')
   })
 })
@@ -375,8 +392,9 @@ describe('I. a card that changes a field and a skill refuses Desfazer atomically
 describe('J. a field + skill card is refused before the field is applied, once the skill is gone', () => {
   it('leaves the field unchanged when the skill no longer exists at apply time', async () => {
     const nina = (await snap()).agents.find((a) => a.handle === 'nina')!
+    const theo = (await snap()).agents.find((a) => a.handle === 'theo')!
     const before = nina.color
-    await ana.call('saveSkill', { skill: { name: 'some-e-gone', description: 'quando usar', body: 'receita', agents: [nina.id] } })
+    await ana.call('saveSkill', { skill: { name: 'some-e-gone', description: 'quando usar', body: 'receita', agents: [nina.id, theo.id] } })
     await ana.call('updateSettings', { patch: { tucaApplyNow: false } })
     const m = await reply(ana, tuca.conversationId, 'pinte a nina de green e tire ela da skill `some-e-gone`')
     expect(proposalsOf(m.run)[0]!.state).toBeUndefined() // it waits for a click

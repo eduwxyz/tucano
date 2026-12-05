@@ -1500,6 +1500,12 @@ export interface SkillAssignment {
   on: boolean
 }
 
+// A skill only this agent follows: taking it off would leave the list empty, which means everyone. The
+// agent page doesn't let it be unticked (the last one keeps it in the library); archiving it is the way out.
+export const lastFollower = (k: { agents: string[] }, agentId: string): boolean => k.agents.length === 1 && k.agents[0] === agentId
+export const lastFollowerError = (agent: string, skill: string): string =>
+  L(`Só ${agent} segue a skill “${skill}”. Tirar ${agent} dela faria todo o time seguir: pra parar de usar, arquive a skill em Skills.`, `Only ${agent} follows the skill “${skill}”. Taking ${agent} off would make the whole team follow it: to stop using it, archive the skill in Skills.`)
+
 // The `agents` list a skill gets once this agent follows it (on) or no longer follows it (off),
 // exactly as the agent page computes it (src/renderer/src/components/Pages.tsx, AgentSkills.toggle).
 export const skillAgentsFor = (k: { agents: string[] }, agentId: string, on: boolean, everyone: string[]): string[] => {
