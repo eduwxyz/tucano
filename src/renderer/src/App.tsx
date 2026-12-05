@@ -31,6 +31,7 @@ import { WhatsNew } from './components/Update'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { paintOmarchy, useOmarchy } from './omarchy'
 
 export function App(): ReactNode {
   const view = useStore((s) => s.view)
@@ -42,6 +43,7 @@ export function App(): ReactNode {
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
   const tab = hubTab(view)
+  const omarchy = useOmarchy()
   const leve = useStore(isLeve)
   // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
   const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
@@ -57,10 +59,7 @@ export function App(): ReactNode {
     document.documentElement.dataset['os'] = mac ? 'mac' : 'other'
   }, [mac])
 
-  useEffect(() => {
-    if (theme === 'system') delete document.documentElement.dataset['theme']
-    else document.documentElement.dataset['theme'] = theme
-  }, [theme])
+  useEffect(() => paintOmarchy(omarchy, theme), [omarchy, theme])
 
   // Christmas: the hat and the red come from styles.css under this mark.
   const holiday = useHoliday()
