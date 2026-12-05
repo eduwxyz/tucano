@@ -51,6 +51,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   settleDraft: { messageId: 's', agentId: 's?' },
   updateSettings: { patch: 'o' },
   refreshEngines: {},
+  refreshModels: {},
   voiceStatus: {},
   transcribe: { id: 's', audio: 's' },
   cancelTranscribe: { id: 's' },
