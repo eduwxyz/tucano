@@ -1,6 +1,7 @@
 import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
+import { navHint } from '../nav-keys'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
@@ -510,7 +511,7 @@ export function Sidebar(): ReactNode {
         <button
           className="icon-btn"
           disabled={!canBack}
-          title={L(`Voltar (${shortcut(platform, '[')})`, `Back (${shortcut(platform, '[')})`)}
+          title={L(`Voltar (${navHint(platform === 'mac', 'back')})`, `Back (${navHint(platform === 'mac', 'back')})`)}
           onClick={goBack}
         >
           <Icon name="back" />
@@ -518,7 +519,7 @@ export function Sidebar(): ReactNode {
         <button
           className="icon-btn"
           disabled={!canForward}
-          title={L(`Avançar (${shortcut(platform, ']')})`, `Forward (${shortcut(platform, ']')})`)}
+          title={L(`Avançar (${navHint(platform === 'mac', 'forward')})`, `Forward (${navHint(platform === 'mac', 'forward')})`)}
           onClick={goForward}
         >
           <Icon name="forward" />
