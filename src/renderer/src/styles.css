@@ -2458,6 +2458,27 @@ h3 {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent, var(--accent)) 16%, transparent);
   border-radius: 3px;
 }
+
+/* The mirror draws the field's own source, so no rule may change a glyph's width or a line's
+   height: color and decoration only. A marker stays visible as the source character it is. */
+.md-preview--marker { color: var(--text-3); }
+.md-preview--pre,
+.md-preview--code { background: var(--code-bg); }
+.md-preview--h1,
+.md-preview--h2,
+.md-preview--h3 { color: var(--accent); }
+.md-preview--strong { color: var(--text); text-decoration: underline; }
+.md-preview--em { color: var(--text-2); text-decoration: underline; }
+.md-preview--link { color: var(--accent); text-decoration: none; }
+.md-preview--quote,
+.md-preview--row { color: var(--text-2); }
+.md-preview--rule { color: var(--text-3); }
+.composer__mirror strong,
+.composer__mirror em,
+.composer__mirror code,
+.work-row__text strong,
+.work-row__text em,
+.work-row__text code { font: inherit; }
 .composer__bar {
   display: flex;
   align-items: center;
