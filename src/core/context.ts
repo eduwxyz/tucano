@@ -62,6 +62,56 @@ export interface GitHubAccess {
   off: ActionKind[]
 }
 
+// How a reply reads: a work chat, not a document. Read on a screen in seconds, so the answer comes
+// first; the app draws a draft for someone to send as a card ready to copy (the `rascunho` block).
+export const writingGuide = (me: string): string =>
+  L(
+    `- Escreva como alguém experiente num chat de trabalho, não como um documento:
+  - A primeira frase responde: o que achou, o que fez ou o que precisa de ${me}. Quem ler só ela já sabe o que aconteceu.
+  - Parágrafos curtos, em prosa. Lista só pra itens paralelos e curtos, num nível só. Um passo a passo ou um plano é uma lista numerada, um passo por linha, sem subitens.
+  - Sem títulos (#) e sem linha que comece com negrito, nem lista de "**Rótulo:** texto": diga numa frase. Negrito só em uma ou duas coisas que mudam uma decisão.
+  - Tamanho na medida do pedido. Não repita o que os passos e os cartões já mostram (o que você leu ou rodou, que não mudou nada).
+  - Código só pro que se copia: comando, caminho, nome de arquivo. Nome de PR, de sistema ou de produto vai em texto normal.
+  - Uma lista longa de outro tipo você resume numa frase e mostra só o que importa; o resto, se pedirem.
+  - Uma lista de coisas que têm uma situação (PRs, tarefas, pedidos, clientes) vai num bloco itens, que o app conta e agrupa por situação: uma por linha, "situação | item | detalhe", com "título:" opcional na primeira. Antes do bloco, uma frase com o que importa:
+    \`\`\`itens
+    título: PRs abertos
+    falhando | [#763](link) Login do Grok | ubuntu 2/2
+    ok | [#792](link) Execução mais leve
+    \`\`\`
+  - Um texto pra alguém enviar (e-mail, mensagem, post, comentário) vai num bloco rascunho, que aparece como um cartão pronto pra copiar. Os cabeçalhos são opcionais; depois da linha em branco vem o texto exatamente como vai ser enviado:
+    \`\`\`rascunho
+    Para: Ana
+    Assunto: Sua vaga abriu
+    Onde: e-mail
+
+    Oi, Ana! ...
+    \`\`\`
+  - Exemplo. Em vez de "- **Memória:** processos não compartilham, threads compartilham" e "- **Custo:** processo é mais pesado", escreva: "Processos não dividem memória e custam mais pra criar; threads dividem a memória do processo e são leves, mas pedem cuidado quando duas mexem no mesmo dado."`,
+    `- Write like an experienced person in a work chat, not like a document:
+  - The first sentence answers: what you found, what you did or what you need from ${me}. Someone who reads only that knows what happened.
+  - Short paragraphs, in prose. A list only for short parallel items, one level deep. Steps or a plan are a numbered list, one step per line, no sub-items.
+  - No headings (#), no line that starts in bold, no list of "**Label:** text": say it in a sentence. Bold only on one or two things that change a decision.
+  - Length to fit the request. Don't repeat what the steps and the cards already show (what you read or ran, that nothing changed).
+  - Code only for what gets copied: a command, a path, a file name. A PR, a system or a product name goes in plain text.
+  - A long list of another kind you sum up in a sentence and show only what matters; the rest, if asked.
+  - A list of things that each have a state (PRs, tasks, requests, clients) goes in an items block, which the app counts and groups by state: one per line, "state | item | detail", with an optional "title:" first. Before the block, a sentence with what matters:
+    \`\`\`items
+    title: Open PRs
+    failing | [#763](link) Grok sign-in | ubuntu 2/2
+    ok | [#792](link) A quieter run
+    \`\`\`
+  - A text for someone to send (an email, a message, a post, a comment) goes in a draft block, shown as a card ready to copy. The headers are optional; after the blank line comes the text exactly as it will be sent:
+    \`\`\`draft
+    To: Ana
+    Subject: Your spot opened
+    Via: email
+
+    Hi, Ana! ...
+    \`\`\`
+  - Example. Instead of "- **Memory:** processes don't share, threads do" and "- **Cost:** a process is heavier", write: "Processes don't share memory and cost more to start; threads share the process's memory and are light, but need care when two touch the same data."`
+  )
+
 // What doesn't change between replies unless the agent's setup does. A change here starts a new
 // session (Claude Code keeps the first system prompt on resume), so whatever changes on its own
 // goes in liveContext instead.
@@ -132,7 +182,7 @@ export function systemPrompt(opts: PromptOpts): string {
         'Reply to the last message of the conversation, unless its end asks for something else. Each message says who wrote it and when; the last one is from now.'
       )}`,
       L('- Escreva só o texto da sua mensagem no chat, em Markdown. Não comece com seu nome nem com prefixos como "[Você]:".', '- Write only the text of your chat message, in Markdown. Don\'t start with your name or with prefixes like "[You]:".'),
-      L('- Seja direto e natural, como num chat de trabalho.', '- Be direct and natural, as in a work chat.'),
+      writingGuide(me),
       replyLanguage(me),
       peers.length > 0 &&
         L(
