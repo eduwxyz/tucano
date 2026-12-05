@@ -93,7 +93,7 @@ describe('hermes setup', () => {
     }
     const c = parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8')) as Record<string, unknown>
     expect(c['approvals']).toEqual({ mode: 'off' })
-    expect(c['platform_toolsets']).toEqual({ cli: [] }) // no built-in tools, no web
+    expect(c['platform_toolsets']).toEqual({ cli: ['tucano'] }) // the gateway stays available; web is off
     expect(c['tools']).toEqual({ tool_search: { enabled: 'off' } }) // the gateway's tools reach the model directly
     expect(c['memory']).toEqual({ memory_enabled: false, user_profile_enabled: false }) // no memories behind the app's back
     expect(c['skills']).toEqual({ auto_load: [], project_discovery: false })
@@ -143,6 +143,14 @@ describe('hermes setup', () => {
     const c = parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8')) as Record<string, unknown>
     expect(c['platform_toolsets']).toEqual({ cli: ['web'] })
     expect(c['mcp_servers']).toBeUndefined()
+  })
+
+  it('lists the gateway and the web together when both are on', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'hgw-'))
+    const home = hermesHome(appDir, { system: 's', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: true, agentKey: 'w' }, mkdtempSync(join(tmpdir(), 'hu6-')))
+    const c = parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8')) as Record<string, unknown>
+    expect(c['platform_toolsets']).toEqual({ cli: ['tucano', 'web'] })
+    expect(c['mcp_servers']).toEqual({ tucano: { url: 'http://127.0.0.1:1/mcp/x' } })
   })
 
   it("takes only the providers from the user's config.yaml", () => {
