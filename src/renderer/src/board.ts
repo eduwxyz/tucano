@@ -6,6 +6,7 @@
 import { L } from '../../shared/lang'
 import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
 import { canContinue } from '../../shared/run-progress'
+import { doingNowText } from '../../shared/step-view'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
 import { mineIn } from './components/waiting'
@@ -258,8 +259,7 @@ export function costOf(c: BoardCard, now = Date.now()): { ms: number; tokens: nu
 // The words of the last thing a reply is doing ("Rodando os testes"), while it works.
 export function runStep(run: Run | undefined): string | undefined {
   if (run?.status !== 'working') return undefined
-  const s = [...run.steps].reverse().find((x) => x.status === 'running') ?? run.steps.at(-1)
-  return s?.label
+  return doingNowText(run.steps) ?? L('pensando', 'thinking')
 }
 
 // The same, for a card's agent.

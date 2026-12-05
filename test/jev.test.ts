@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, EngineId, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -108,11 +108,15 @@ describe('in a channel', () => {
     expect(seen[1]!.prompt).toContain('Lia já respondeu a ela antes de você')
   })
 
-  it('falls back to Haiku when Jev fails or has no key, and says so', async () => {
+  // How the pick was made goes to the log: the channel reads only who answers and why.
+  it('falls back to Haiku when Jev fails or has no key, and says so in the log only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const r = runner(typesafe(429).f, 'ts-key')
     await r.send('c1', 'o build quebrou')
     await r.idle()
-    expect(note()).toContain('o Jev falhou (o TypeSafe pediu pra esperar (limite de uso)), o Haiku decidiu')
+    expect(note()).toMatch(/^Chamei /)
+    expect(note()).not.toMatch(/Jev|Haiku/)
+    expect(warn.mock.calls.flat().join(' ')).toContain('[router] Jev failed')
     expect(routerTurns).toBe(1)
 
     db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-jev-')), 'test.db'))
@@ -122,6 +126,8 @@ describe('in a channel', () => {
     const r2 = runner(typesafe({ lia: 1 }).f, undefined)
     await r2.send('c1', 'o build quebrou')
     await r2.idle()
-    expect(note()).toContain('o Jev falhou (falta a chave do TypeSafe)')
+    expect(note()).not.toContain('falta a chave do TypeSafe')
+    expect(warn.mock.calls.flat().join(' ')).toContain('falta a chave do TypeSafe')
+    warn.mockRestore()
   })
 })

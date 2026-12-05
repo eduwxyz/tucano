@@ -10,6 +10,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, join, posix, sep } from 'node:path'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { DESCRIPTION_HINT } from './step-text'
 import type { CoreEvent } from '../shared/rpc'
 import { PROJECTS_DIR, type Agent, type Artifact, type ArtifactKind, type ComputerInfo, type LentFolder, type Service } from '../shared/types'
 import type { Db } from './db'
@@ -135,6 +136,7 @@ export const linuxTools = (): ToolDef[] => {
         type: 'object',
         properties: {
           command: { type: 'string', description: L('O comando, como no terminal.', 'The command, as in the terminal.') },
+          description: { type: 'string', description: DESCRIPTION_HINT() },
           timeout_seconds: { type: 'number', description: L('Tempo máximo, de 1 a 600. Default 120.', 'Maximum time, 1 to 600. Default 120.') }
         },
         required: ['command']
@@ -1022,3 +1024,4 @@ export function stepFor(name: string, args: Record<string, unknown>, onMac = fal
       return { label: name, detail: '' }
   }
 }
+

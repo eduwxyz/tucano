@@ -209,6 +209,10 @@ export interface Step {
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
   ms?: number
+  what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
+  unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
+  card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
+  approvalId?: string // the approval this step asked, or decided
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
   // between two calls, and its row carries their words (src/core/runs.ts, `steerIn`).
   kind?: 'steer'
@@ -712,7 +716,7 @@ export interface Settings {
   agentOrder?: string[] // my order for the agents in the sidebar, by agent id, kept within each sector; unset: as they come
   sectorOrder?: string[] // my order for the sidebar's sectors, by the head's id ('none' for agents in no sector); unset: as they come
   sounds?: boolean // the toucan's chirp on a notification; unset: on
-  stepsOpen?: boolean // a reply's steps open while the agent works; unset: on
+  stepsOpen?: boolean // a reply's whole list of steps open while the agent works; unset: off (its live line and last few steps show)
   // The model's reasoning, dim and small under the steps, as it arrives. Unset: off, so nobody
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean

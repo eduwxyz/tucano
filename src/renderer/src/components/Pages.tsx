@@ -4028,10 +4028,10 @@ export function SettingsPage(): ReactNode {
               <div className="key-row">
                 <Icon name="layers" />
                 <div className="grow">
-                  <strong>{L('Mostrar os passos enquanto o agente trabalha', 'Show the steps while the agent works')}</strong>
-                  <p className="muted small">{L('Abre a lista do que o agente está fazendo embaixo da resposta. Desligado, fica só a linha com o que ele faz agora; um clique nela abre os passos. Muda só pra você.', 'Shows steps under replies. When off, select the current step to see the list. This affects only you.')}</p>
+                  <strong>{L('Mostrar todos os passos enquanto o agente trabalha', 'Show every step while the agent works')}</strong>
+                  <p className="muted small">{L('Abre a lista inteira do que o agente está fazendo embaixo da resposta. Desligado, ficam a linha com o que ele faz agora e as últimas ações; um clique abre o resto. Muda só pra você.', 'Opens the whole list of what the agent is doing under the reply. When off, you see what it does now and its last few actions; a click opens the rest. This affects only you.')}</p>
                 </div>
-                <Toggle on={settings.stepsOpen !== false} onChange={(v) => updateSettings({ stepsOpen: v })} />
+                <Toggle on={settings.stepsOpen === true} onChange={(v) => updateSettings({ stepsOpen: v })} />
               </div>
               <div className="key-row">
                 <Icon name="spark" />
