@@ -18364,3 +18364,244 @@ button.agent-card__now:hover {
 .hook-out--leve .hook-out__url code {
   font-size: 12.5px;
 }
+
+/* ---------- a reply's run, quiet (Conversation.tsx, RunSteps; src/shared/step-view.ts) ---------- */
+/* While it works: one line with what it is doing now, how long, Steer and Stop. */
+.steps__live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--text-2);
+}
+.steps__now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.steps__now-tag {
+  margin-left: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.steps__live .grow {
+  flex: 1;
+}
+.steps__live .steps__steer-pill {
+  background: none;
+  font: inherit;
+  font-size: 11px;
+}
+.steps__live .steps__stop {
+  margin-left: 0;
+}
+/* What it last said about its work, under the line: its words, dim. */
+.steps__said {
+  margin: 2px 0 0 16px;
+  color: var(--text-2);
+  font-style: italic;
+  line-height: 1.45;
+  animation: fade var(--dur-base) var(--ease-out) backwards;
+}
+/* The last few things it did, one line each, with how many when it did the same thing again. */
+.steps__trail {
+  list-style: none;
+  margin: 3px 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.steps__trail-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  animation: rise var(--dur-base) var(--ease-out) backwards;
+}
+.steps__trail-row .icon {
+  flex: none;
+  align-self: center;
+  color: var(--ok);
+}
+.steps__trail-row.is-error .icon {
+  color: var(--danger);
+}
+.steps__trail-label {
+  color: var(--text-2);
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steps__trail-row code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.steps__times {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.steps__all {
+  margin: 2px 0 0 16px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* What it said about its work, inside the list: a line of its own between the actions. */
+.step--say {
+  display: block;
+  padding: 4px 0 4px 26px;
+  color: var(--text-2);
+  font-style: italic;
+  line-height: 1.45;
+}
+/* A row whose call has more to show (what it asked, what came back): its name opens it. */
+.step__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+}
+.step__open:hover,
+.step__open[aria-expanded='true'] {
+  text-decoration-color: var(--text-3);
+}
+.step__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.step__count,
+.step__retried {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.step__count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+/* A change it made without asking: a quiet mark, its rule in the tooltip. */
+.step__unasked {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+/* The approval a step waited on, as a mark on it: the whole card opens from it. */
+.step__decision {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ok);
+  background: var(--ok-soft);
+  cursor: pointer;
+}
+.step__decision:disabled {
+  cursor: default;
+}
+.step__decision.is-pending {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.step__decision.is-refused,
+.step__decision.is-expired {
+  color: var(--text-2);
+  background: var(--hover);
+}
+.step__card {
+  flex-basis: 100%;
+  padding: 6px 0 4px 26px;
+}
+
+/* A reply's tools (copy, keep in the wiki, its tokens): there when the reply is pointed at, and always
+   on the conversation's last one. They keep their space, so nothing jumps. */
+.msg__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.msg:hover .msg__tools,
+.msg:focus-within .msg__tools,
+.messages > article.msg:last-of-type .msg__tools {
+  opacity: 1;
+}
+@media (hover: none) {
+  .msg__tools {
+    opacity: 1;
+  }
+}
+.msg__tools .wiki-keep {
+  opacity: 1;
+  margin: 0;
+}
+.msg__meta .wiki-keep__icon {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What every approval says the same way, and why the router picked who it did: behind a "?". */
+.approval__help,
+.system-line__help {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: help;
+}
+.approval__help:focus-visible,
+.system-line__help:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* "Approve and always allow": after Refuse, quiet, at the end of the row. */
+.approval__actions .approval__grow {
+  flex: 1;
+}
+.approval__actions .approval__allow {
+  height: auto;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.approval__actions .approval__allow:hover {
+  color: var(--text);
+  background: none;
+}
+.delegation-chip__who {
+  font-weight: 600;
+}

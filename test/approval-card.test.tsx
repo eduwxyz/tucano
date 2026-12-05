@@ -113,8 +113,8 @@ describe('the approval card', () => {
     const html = card()
     expect(html).toContain('approval__allow')
     expect(html).toMatch(/approval__allow-label">Aprovar e sempre permitir</)
-    // One row, in order: Approve, the long one, Refuse.
-    const order = ['approval__approve', 'approval__allow', 'approval__refuse-btn'].map((cls) => html.indexOf(cls))
+    // One row, in order: Approve, Refuse, then the long one, quiet, at its end.
+    const order = ['approval__approve', 'approval__refuse-btn', 'approval__allow'].map((cls) => html.indexOf(cls))
     expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 
