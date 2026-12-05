@@ -52,3 +52,18 @@ describe('when a window starts over, in words', () => {
     setLang('pt')
   })
 })
+
+describe("Claude Code's windows in the shape of the others", () => {
+  it('are the 5-hour window and the week it reported, none when it reported neither', async () => {
+    const { claudeWindows } = await import('../src/shared/types')
+    expect(claudeWindows({ fiveHour: { utilization: 0.3, resetsAt: 1 }, sevenDay: { utilization: 0.1, resetsAt: 2 }, at: 9 })).toEqual({
+      windows: [
+        { minutes: 300, utilization: 0.3, resetsAt: 1 },
+        { minutes: 10_080, utilization: 0.1, resetsAt: 2 }
+      ],
+      at: 9
+    })
+    expect(claudeWindows({ sevenDay: { utilization: 0.1, resetsAt: 2 }, at: 9 })?.windows).toHaveLength(1)
+    expect(claudeWindows({ at: 9 })).toBeUndefined()
+  })
+})

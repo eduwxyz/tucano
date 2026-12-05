@@ -185,3 +185,19 @@ export function execSummary(text: string, failed: boolean): { output?: string; e
   const why = maskSecrets((stderr || stdout).split('\n').filter((l) => l.trim()).slice(-3).join('\n'))
   return { error: `exit code ${code}${why ? `: ${why}` : ''}` }
 }
+
+// What a command does, in the agent's words: the name of its step in the chat, instead of the command.
+export const DESCRIPTION_HINT = (): string =>
+  L(
+    'Em poucas palavras, o que o comando faz, pra quem acompanha: um verbo no infinitivo e o objeto, sem o comando (ex.: "Listar os PRs abertos").',
+    'In a few words, what the command does, for whoever is following along: a verb and its object, not the command (e.g. "List the open PRs").'
+  )
+
+// The description a command came with, for its step: one line, short, masked.
+export function describedAs(args: Record<string, unknown>): string | undefined {
+  const d = args['description']
+  if (typeof d !== 'string') return undefined
+  const one = maskSecrets(d.replace(/\s+/g, ' ').trim())
+  if (!one) return undefined
+  return one.length > 80 ? `${one.slice(0, 80)}…` : one
+}

@@ -5,7 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { Invite, Person, PersonAccess } from '../../../../../shared/types'
-import { amAdmin, amOwner, createInvite, inviteLink, listInvites, navigate, openPair, removedPeople, revokeInvite, setPersonAccess, setRole, toast, useStore, windowless, youPerson } from '../../../store'
+import { amAdmin, amOwner, chatWith, createInvite, inviteLink, listInvites, navigate, openPair, removedPeople, revokeInvite, setPersonAccess, setRole, toast, useStore, windowless, youPerson } from '../../../store'
 import { AgentAvatar, Icon } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { PageHead } from '../Leve'
@@ -305,7 +305,7 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
           <>
             <div className="lvt-pchips">
               {cares.map((a) => (
-                <button key={a.id} type="button" className="lvt-pcare" onClick={() => navigate({ kind: 'agent', id: a.id })}>
+                <button key={a.id} type="button" className="lvt-pcare" onClick={() => chatWith(a.id)}>
                   <AgentAvatar agent={a} size={22} still /> {a.name}
                 </button>
               ))}

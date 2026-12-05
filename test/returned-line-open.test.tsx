@@ -84,13 +84,11 @@ const render = async (node: ReactNode): Promise<void> => {
 const fold = (): HTMLElement | null => document.querySelector('.returned-line button.link')
 
 describe('what comes back from handed work', () => {
-  it('keeps an answer folded, and says so', async () => {
+  // An answer has no line of its own: the request's chip says it ended, and whoever asked tells what came of it.
+  it('leaves an answer to the request and to whoever asked', async () => {
     fake = { ...fake, messages: { d1: [handed('answer')] } }
     await render(<ConversationView id="d1" />)
-    expect(document.querySelector('.returned-line')?.textContent).toContain('Lia answered')
-    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
-    expect(fold()?.textContent).toBe('See the answer')
-    expect(document.querySelector('.returned-line__body')).toBeNull()
+    expect(document.querySelector('.returned-line')).toBeNull()
   })
 
   it('opens a question by itself, with what it asked in full', async () => {

@@ -141,6 +141,10 @@ export const NEEDS: Record<Method, Need> = {
   saveRoutine: 'target',
   removeRoutine: 'target',
   runRoutine: 'target',
+  routineOutside: 'target', // whoever may change the routine (checked in the core)
+  routineNewAddress: 'target',
+  routineHookSecret: 'target',
+  routineCalls: 'target', // whoever sees the routine's agent and conversation
   watchRoutine: 'anyone',
   sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
   survey: 'owner', // one answer per install: the owner's
@@ -255,6 +259,7 @@ export const NEEDS: Record<Method, Need> = {
   saveSkill: 'admin',
   localSkills: 'admin',
   linkSkill: 'admin',
+  importSkill: 'admin',
   decideSkill: 'admin',
   restoreSkill: 'admin',
   archiveSkill: 'admin',
@@ -278,6 +283,7 @@ export const NEEDS: Record<Method, Need> = {
   setConnectorToken: 'admin',
   setConnectorIcon: 'admin',
   setConnectorScope: 'admin',
+  setConnectorTimeout: 'admin',
   // One's own account on a connector that is each person's: the core takes the caller as whose it is.
   connectMyAccount: 'anyone',
   setMyConnectorToken: 'anyone',

@@ -8,7 +8,7 @@ import { requesterDecides } from '../../../../../shared/actions'
 import { channelsOf } from '../../../../../shared/org'
 import { isTeam, type Agent } from '../../../../../shared/types'
 import { agentNow } from '../../../agent-card'
-import { amAdmin, canDecide, navigate, personName, saveAgent, useStore, type State } from '../../../store'
+import { amAdmin, canDecide, chatWith, navigate, personName, saveAgent, useStore, type State } from '../../../store'
 import { AgentAvatar, Icon, ownColor } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { clock, dayStart, firstLine } from '../leve-data'
@@ -64,7 +64,7 @@ export function TeamPage(): ReactNode {
     const doing = doingOf(state, a, all, now)
     const keeper = keeperOf(a, state.people)
     return (
-      <button key={a.id} type="button" role="listitem" className="lvt-mate" onClick={() => navigate({ kind: 'agent', id: a.id })}>
+      <button key={a.id} type="button" role="listitem" className="lvt-mate" onClick={() => chatWith(a.id)}>
         <AgentAvatar agent={a} size={36} still />
         <span className="lvt-mate__who">
           <strong>{a.name}</strong>

@@ -32,7 +32,7 @@ if (process.argv[2] === 'exec') {
     process.stderr.write("error: unrecognized subcommand 'app-server'\n")
     process.exit(2)
   }
-  log({ argv: process.argv.slice(2) })
+  log({ argv: process.argv.slice(2), home })
   const threads = new Map() // id → { turns, resumed, running }
   createInterface({ input: process.stdin }).on('line', async (line) => {
     const m = JSON.parse(line)

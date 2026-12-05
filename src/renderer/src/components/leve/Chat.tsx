@@ -95,6 +95,8 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
   const isTuca = useStore((s) => !!conv && conv.kind === 'dm' && conv.name === tucaOf(s)?.id)
   const title = useStore((s) => (conv ? (isTuca ? tucaTitle(s, conv) : conv.kind === 'dm' ? (s.agents.find((a) => conv.members.includes(a.id))?.name ?? conv.name) : conv.name) : ''))
   const members = useStore((s) => s.agents.filter((a) => conv?.members.includes(a.id) && (isTeam(a) || a.kind === 'tuca')))
+  // A colleague's own conversation: their face and name open their page, as a contact's do in a chat app.
+  const colleague = useStore((s) => (conv?.kind === 'dm' && !isTuca ? s.agents.find((a) => conv.members.includes(a.id) && isTeam(a)) : undefined))
   useEffect(() => markRead(id), [id, messages.length])
   // The Tuca's hello opens every new request; once something was asked, it's only in the way.
   const shown = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
@@ -109,9 +111,17 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
     <div className="lv-chat">
       <header className="lv-chat__head">
         <Back to={isTuca || conv.kind === 'dm' ? { kind: 'pedidos' } : { kind: 'home' }} label={isTuca || conv.kind === 'dm' ? L('Pedidos', 'Requests') : L('Início', 'Home')} />
-        <div className="lv-chat__title">
-          <span>{title}</span>
-        </div>
+        {colleague ? (
+          <button className="lv-chat__title lv-chat__who" title={L(`Ver ${colleague.name}: o que faz, rotinas e regras`, `See ${colleague.name}: what they do, routines and rules`)} onClick={() => navigate({ kind: 'agent', id: colleague.id, from: id })}>
+            <AgentAvatar agent={colleague} size={24} still />
+            <span>{title}</span>
+            <Icon name="chevron" size={12} />
+          </button>
+        ) : (
+          <div className="lv-chat__title">
+            <span>{title}</span>
+          </div>
+        )}
       </header>
       <div className="lv-chat__body">
         <MessageList messages={shown} conversationId={id} focus={focus} />

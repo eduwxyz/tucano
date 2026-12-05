@@ -5,13 +5,18 @@ import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
 import { neverAllowedForGood, ruleTool, runnerRules } from '../../../shared/classify'
 import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Markdown, { type ExtraProps } from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
+import { readable } from '../../../shared/reading'
+import { DRAFT_LANGS, draftKind, parseDraft } from '../../../shared/draft'
+import { ITEM_LANGS, parseItems, type ItemGroup, type ItemRow } from '../../../shared/items'
 import { safeUrl } from '../links'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
 import { MAX_IMAGES_PER_MESSAGE, saidAt, type Run } from '../../../shared/types'
 import { CUT, WORKLESS_LABELS, canContinue } from '../../../shared/run-progress'
+import { countedOutput, doingNow, failedRows, lastSaid, recentRows, stepsSummary, stepViews, type StepRowView } from '../../../shared/step-view'
 import { localLinkFor } from './LocalLink'
 import remarkGfm from 'remark-gfm'
 import { KeepInWiki, WikiChip, WikiLink, wikiLinks } from './Wiki'
@@ -83,13 +88,11 @@ import { canEditChannel,
   type Author,
   type DelegationRef,
   type Message,
-  type Step,
   isTeam,
   isMac,
   cancelTranscribe,
   transcribe,
   voiceStatus,
-  scopePerson,
   amAdmin,
   isLeve,
   answerQuestion,
@@ -382,6 +385,33 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   // A routine's message rides on its reply, and its runs with nothing new fold into one line (routine-runs.ts).
   const routines = useStore((s) => s.routines)
   const shown = useMemo(() => shownMessages(messages, routines, replies ? (mid) => !!replies.get(mid)?.length : undefined), [messages, routines, replies])
+  // The newest reply reads whole; the ones before it fold when long (ReadingText).
+  const latestReply = useMemo(() => {
+    for (let i = shown.length - 1; i >= 0; i--) {
+      const item = shown[i]!
+      if (item.kind === 'message' && item.message.author.kind === 'agent') return item.message.id
+    }
+    return undefined
+  }, [shown])
+  // The router's note when its pick was the obvious one (the agent already answering here, or the only one
+  // in the conversation): the face that starts working says who it is. A change of agent keeps its line.
+  const agents = useStore((s) => s.agents)
+  const members = useStore((s) => s.conversations.find((c) => c.id === conversationId)?.members)
+  const obvious = useMemo(() => {
+    const out = new Set<string>()
+    const nameOf = (id: string): string | undefined => agents.find((a) => a.id === id)?.name
+    const only = members?.filter((id) => agents.some((a) => a.id === id)).length === 1
+    let last: string | undefined // the last agent that answered here
+    for (const item of shown) {
+      if (item.kind !== 'message') continue
+      const m = item.message
+      if (m.author.kind === 'agent') last = nameOf(m.author.id)
+      if (m.author.kind !== 'system' || m.run) continue
+      const called = routedNames(m.text)
+      if (called?.length === 1 && (only || called[0] === last)) out.add(m.id)
+    }
+    return out
+  }, [shown, agents, members])
   const editsChannel = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
     return !!c && canEditChannel(s, c)
@@ -522,6 +552,7 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
       {shown.map((item, i) => {
         if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
         const m = item.message
+        if (obvious.has(m.id)) return null
         const above = shown[i - 1]
         const prev = above?.kind === 'message' ? above.message : undefined
         const grouped =
@@ -533,7 +564,7 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
           !m.run &&
           m.author.kind !== 'system' &&
           m.author.kind !== 'routine'
-        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} />
+        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} />
       })}
       {farFromBottom && (
         <div className="messages__jump">
@@ -548,8 +579,9 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
 
 // Steps worth a card in Leve: what someone at work did, not the Tuca reading the request.
 const shownSteps = (run: Message['run']): boolean => !!run?.steps.some((st) => st.kind !== 'steer')
-const AGENT_PLUGINS = [remarkGfm, remarkMentions, remarkLocalPaths]
-const PLAIN_PLUGINS = [remarkGfm, remarkMentions]
+// A line break is a line break: "Para: …" and "Assunto: …" on two lines stay on two lines.
+const AGENT_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions, remarkLocalPaths]
+const PLAIN_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions]
 
 // Parsing is by far the most expensive part of drawing a message, so it only runs when the text changes.
 const MessageMarkdown = memo(Markdown)
@@ -592,7 +624,41 @@ export function CopyMarkdown({ text }: { text: string }): ReactNode {
   )
 }
 
-export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[] }): ReactNode {
+// A reply set for reading. A long one, once it isn't the newest, shows its start and "Read all": whether
+// it folds is settled when it first shows, so the reply someone is reading never folds under them.
+const FOLD_PX = 520
+function ReadingText({ fold, children }: { fold: boolean; children: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null)
+  const [foldable] = useState(fold)
+  const [tall, setTall] = useState(false)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!foldable || open || !el) return
+    // Only when a good part would hide: folding away three lines saves nothing.
+    const measure = (): void => setTall(el.scrollHeight > FOLD_PX + 160)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [foldable, open])
+  const folded = foldable && tall && !open
+  return (
+    <>
+      <div ref={ref} className={`md md--read${folded ? ' is-folded' : ''}`}>
+        {children}
+      </div>
+      {folded && (
+        <button className="md-fold" onClick={() => setOpen(true)}>
+          {L('Ler tudo', 'Read all')}
+        </button>
+      )}
+    </>
+  )
+}
+
+// `fold`: a long reply shows its start and "Read all" (every reply in the timeline but the newest one).
+export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
   const me = useStore((s) => s.me)
   // In the timeline (not as the thread's own heading), lit while its thread is open on the side.
   const threadOpen = useStore((s) => !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id)
@@ -631,6 +697,11 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   const resumable = !!message.run && (message.run.status === 'paused' || (CUT.includes(message.run.status) && canContinue(message.run)))
   const retryable = !!message.run && (['failed', 'stopped', 'interrupted'].includes(message.run.status) || (message.run.status === 'limit_reached' && (!agent || !overMonthlyLimit(agent.used, agent.limit))))
 
+  // A decided approval reads on the step it was for (step-view.ts): the line under the reply would say it twice.
+  const decidedInSteps = useMemo(
+    () => !!message.run?.approvalId && stepViews(message.run.steps).some((v) => v.kind === 'step' && !!v.decision && v.decision.state !== 'pending' && (!v.decision.approvalId || v.decision.approvalId === message.run!.approvalId)),
+    [message.run?.approvalId, message.run?.steps]
+  )
   // The same object between renders, or every link would start over.
   const agentMarkdown = useMemo(() => ({ pre: CodeBlock, a: localLinkFor(message.id), span: MentionSpan }), [message.id])
 
@@ -662,9 +733,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
         ) : (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
         )}
       </div>
     ) : null
@@ -757,7 +828,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // its own channel; here only whoever I asked does.
   const from = message.run?.delegation
   // (The word that a private hand-off ended is the agent's own fixed line: it reads as a message, with the line under it.)
-  if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
+  // An answer goes without a line: the request's chip already says it ended, and whoever asked speaks next.
+  // A question stays, open: it is the one thing here waiting on me.
+  if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return from.back === 'result' ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
@@ -818,13 +891,13 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             {L('Ver o que escreveu', 'See what it wrote')}
           </button>
         ) : text ? (
-          <div className="md">
+          <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
             ) : (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
             )}
-          </div>
+          </ReadingText>
         ) : null}
         {message.run?.result && <ResultCard message={message} />}
         {attached.length > 0 && (
@@ -853,7 +926,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           ) : (
             <AnswersSummary message={message} />
           ))}
-        {approval && (approval.state === 'pending' ? <ApprovalCard approval={approval} /> : <DecidedApproval approval={approval} />)}
+        {approval && (approval.state === 'pending' ? <ApprovalCard approval={approval} /> : decidedInSteps ? null : <DecidedApproval approval={approval} />)}
         {(message.run?.agentDraft || proposalsOf(message.run).length > 0) && <Proposals message={message} />}
         {message.run?.feedbackDraft && <FeedbackDraftCard message={message} />}
         {message.run?.memoryIds?.map((mid) => <MemoryChip key={mid} id={mid} />)}
@@ -899,11 +972,12 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             )}
             {retryable && <TryAgain messageId={message.id} />}
             {hasFooter && (
-              <>
+              // Copy, the receipt and keeping it in the wiki show when the reply is pointed at (always on the last one).
+              <span className="msg__tools">
                 {copyable && <CopyMarkdown text={message.text} />}
+                {message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && (!message.run.delegation || message.run.receipt) && <KeepInWiki messageId={message.id} icon />}
                 {message.run?.receipt && <ReceiptLine receipt={message.run.receipt} />}
-                {message.run?.status === 'done' && message.text.trim() && !message.run.wikiChanges?.length && (!message.run.delegation || message.run.receipt) && <KeepInWiki messageId={message.id} />}
-              </>
+              </span>
             )}
           </div>
         )}
@@ -1209,6 +1283,24 @@ function StopNote({ message }: { message: Message }): ReactNode {
 // headline reads at a glance, the why stays quiet (and whole on hover).
 function SystemText({ text }: { text: string }): ReactNode {
   const [head = '', ...why] = text.split(' · ')
+  // Who the channel's router called: who will answer, the why behind a "?", and how the router got to it
+  // (a classifier that failed, a reserve that decided, the seconds it took) nowhere: that is for the log.
+  const called = routedNames(text)
+  if (called) {
+    const reason = why.filter((w) => !ROUTER_NOISE.test(w)).join(' · ').replace(/,\s*\d+(?:[.,]\d+)?\s*s$/, '').replace(/\*\*/g, '')
+    const names = called.map((n) => `**${n}**`)
+    const said = names.length === 1 ? L(`${names[0]} vai responder`, `${names[0]} will answer`) : L(`${names.join(', depois ')} vão responder`, `${names.join(', then ')} will answer`)
+    return (
+      <>
+        <Markdown urlTransform={safeUrl}>{said}</Markdown>
+        {reason && (
+          <span className="system-line__help" tabIndex={0} role="note" aria-label={reason} title={reason}>
+            ?
+          </span>
+        )}
+      </>
+    )
+  }
   return (
     <>
       <Markdown urlTransform={safeUrl}>{head}</Markdown>
@@ -1220,6 +1312,15 @@ function SystemText({ text }: { text: string }): ReactNode {
     </>
   )
 }
+
+// The router's note ("Chamei **Iris**, depois **Bento** · why"): whom it called, or nothing for any other note.
+const ROUTER_NOTE = /^(?:Chamei|Called) (\*\*[^*]+\*\*(?:(?:, depois |, then )\*\*[^*]+\*\*)*)/
+export function routedNames(text: string): string[] | undefined {
+  const head = ROUTER_NOTE.exec(text)?.[1]
+  return head ? [...head.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]!) : undefined
+}
+// How the pick was made, once part of the note: never for whoever is talking in the channel.
+const ROUTER_NOISE = /falhou \(|failed \(|decidiu$|decided$|não pôde|couldn't/
 
 const repliesLabel = (n: number): string => L(`${n} resposta${n === 1 ? '' : 's'}`, `${n} repl${n === 1 ? 'y' : 'ies'}`)
 
@@ -1411,9 +1512,19 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
 }
 
 // Fenced code block in a chat message, with a copy button on the top right.
+// The language a fenced block says it is (```rascunho → "rascunho"), and its text.
+const fenced = (children: ReactNode): { lang?: string; text: string } | undefined => {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return undefined
+  const lang = /language-(\S+)/.exec(children.props.className ?? '')?.[1]?.toLowerCase()
+  return { ...(lang ? { lang } : {}), text: String(children.props.children ?? '') }
+}
+
 function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
   const ref = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
+  const block = fenced(children)
+  if (block?.lang && DRAFT_LANGS.includes(block.lang)) return <DraftCard text={block.text} />
+  if (block?.lang && ITEM_LANGS.includes(block.lang)) return <ItemsCard text={block.text} />
   return (
     <div className="md-code">
       <pre ref={ref}>{children}</pre>
@@ -1427,6 +1538,135 @@ function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
       >
         <Icon name={copied ? 'check' : 'copy'} size={13} />
       </button>
+    </div>
+  )
+}
+
+const DRAFT_PLUGINS = [remarkGfm, remarkBreaks]
+
+// A line of an item, its links and emphasis kept and nothing else (no paragraphs, no lists).
+const INLINE = ['a', 'strong', 'em', 'code', 'del']
+const InlineMd = ({ text }: { text: string }): ReactNode => (
+  <Markdown urlTransform={safeUrl} remarkPlugins={DRAFT_PLUGINS} allowedElements={INLINE} unwrapDisallowed>
+    {text}
+  </Markdown>
+)
+
+const ItemLine = ({ row, tone, showState }: { row: ItemRow; tone: ItemGroup['tone']; showState: boolean }): ReactNode => (
+  <li className="items__row">
+    <span className={`items__dot is-${tone}`} aria-hidden />
+    <span className="items__name">
+      <InlineMd text={row.name} />
+    </span>
+    {(row.detail || (showState && row.state)) && (
+      <span className="items__detail">
+        {row.detail && <InlineMd text={row.detail} />}
+        {showState && row.state && <span className="items__state">{row.state}</span>}
+      </span>
+    )}
+  </li>
+)
+
+// A list of things that each stand somewhere (shared/items.ts): how many in each state at a glance, and
+// each state's items a click away. A short one is just its lines.
+const ITEMS_FLAT = 8
+const ITEMS_SHOWN = 6
+function ItemsCard({ text }: { text: string }): ReactNode {
+  const list = parseItems(text)
+  // The first state (what went wrong, when anything did) starts open, its first few items in sight.
+  const [open, setOpen] = useState<Set<string>>(() => new Set(list.groups[0] ? [list.groups[0].state] : []))
+  const [whole, setWhole] = useState<Set<string>>(() => new Set())
+  const flat = list.total <= ITEMS_FLAT
+  const toggle = (state: string): void =>
+    setOpen((was) => {
+      const next = new Set(was)
+      if (next.has(state)) next.delete(state)
+      else next.add(state)
+      return next
+    })
+  const label = (g: ItemGroup): string => g.state || L('outros', 'other')
+  return (
+    <div className="items">
+      <div className="items__head">
+        <span className="items__title">{list.title ? <InlineMd text={list.title} /> : L(`${list.total} itens`, `${list.total} items`)}</span>
+        <span className="items__counts">
+          {list.groups.map((g) => (
+            <button key={g.state} className={`items__count is-${g.tone} ${!flat && open.has(g.state) ? 'is-open' : ''}`} disabled={flat} onClick={() => toggle(g.state)} aria-expanded={flat ? undefined : open.has(g.state)}>
+              <b>{g.rows.length}</b> {label(g)}
+            </button>
+          ))}
+        </span>
+      </div>
+      {flat ? (
+        <ul className="items__rows">
+          {list.groups.flatMap((g) => g.rows.map((r, i) => <ItemLine key={`${g.state}-${i}`} row={r} tone={g.tone} showState={list.groups.length > 1} />))}
+        </ul>
+      ) : (
+        list.groups.map((g) => (
+          <div key={g.state} className={`items__group ${open.has(g.state) ? 'is-open' : ''}`}>
+            <button className="items__group-head" onClick={() => toggle(g.state)} aria-expanded={open.has(g.state)}>
+              <Icon name="chevron" size={12} />
+              <span className={`items__dot is-${g.tone}`} aria-hidden />
+              <span className="items__group-name">{label(g)}</span>
+              <span className="items__group-n">{g.rows.length}</span>
+            </button>
+            {open.has(g.state) && (
+              <ul className="items__rows">
+                {(whole.has(g.state) || g.rows.length <= ITEMS_SHOWN + 1 ? g.rows : g.rows.slice(0, ITEMS_SHOWN)).map((r, i) => (
+                  <ItemLine key={i} row={r} tone={g.tone} showState={false} />
+                ))}
+                {!whole.has(g.state) && g.rows.length > ITEMS_SHOWN + 1 && (
+                  <li>
+                    <button className="items__more" onClick={() => setWhole((was) => new Set(was).add(g.state))}>
+                      {L(`Ver mais ${g.rows.length - ITEMS_SHOWN}`, `See ${g.rows.length - ITEMS_SHOWN} more`)}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+// A text for someone to send (shared/draft.ts): who it goes to, its subject, where, and the text itself
+// set as it will read, with one button that copies it as it will be sent.
+function DraftCard({ text }: { text: string }): ReactNode {
+  const d = parseDraft(text)
+  const [copied, setCopied] = useState<'body' | 'subject' | undefined>()
+  const copy = (what: 'body' | 'subject', value: string): void =>
+    void navigator.clipboard.writeText(value).then(() => (setCopied(what), setTimeout(() => setCopied(undefined), 1500)))
+  const kind = draftKind(d, L('E-mail', 'Email'))
+  return (
+    <div className="draft">
+      <div className="draft__head">
+        <Icon name={d.subject || /e-?mail/i.test(d.via ?? '') ? 'mail' : 'send'} size={13} />
+        <span className="draft__kind">{kind ? `${L('Rascunho', 'Draft')} · ${kind}` : L('Rascunho', 'Draft')}</span>
+        <span className="draft__count">{L(`${d.body.length} caracteres`, `${d.body.length} characters`)}</span>
+        <button className={`btn btn--sm draft__copy ${copied === 'body' ? 'is-copied' : ''}`} onClick={() => copy('body', d.body)}>
+          <Icon name={copied === 'body' ? 'check' : 'copy'} size={13} /> {copied === 'body' ? L('Copiado', 'Copied') : L('Copiar texto', 'Copy text')}
+        </button>
+      </div>
+      {d.to && (
+        <div className="draft__row">
+          <span className="draft__label">{L('Para', 'To')}</span>
+          <span>{d.to}</span>
+        </div>
+      )}
+      {d.subject && (
+        <div className="draft__row">
+          <span className="draft__label">{L('Assunto', 'Subject')}</span>
+          <span className="draft__subject">{d.subject}</span>
+          <button className="icon-btn icon-btn--sm draft__copy-subject" title={copied === 'subject' ? L('Copiado', 'Copied') : L('Copiar o assunto', 'Copy the subject')} aria-label={L('Copiar o assunto', 'Copy the subject')} onClick={() => copy('subject', d.subject!)}>
+            <Icon name={copied === 'subject' ? 'check' : 'copy'} size={12} />
+          </button>
+        </div>
+      )}
+      <div className="draft__body md">
+        <Markdown urlTransform={safeUrl} remarkPlugins={DRAFT_PLUGINS}>{d.body}</Markdown>
+      </div>
     </div>
   )
 }
@@ -1545,7 +1785,6 @@ function MemoryChip({ id }: { id: string }): ReactNode {
       <Icon name="book" size={13} />
       <span className="memory-chip__label">{label}:</span>
       <span className="memory-chip__text">{memory.text}</span>
-      {!scopePerson(memory.scope) && <span className="tag">{L('nota dele', "agent note")}</span>}
       {memory.state === 'active' && (
         <button className="link" onClick={() => forgetMemory(id)}>
           {L('Desfazer', 'Undo')}
@@ -1582,16 +1821,15 @@ function RequestNote({ at, from }: { at: DelegationRef; from?: string }): ReactN
           ? { tone: '', text: L('cancelado', 'cancelled') }
           : { tone: 'is-warn', text: L('não terminou', 'did not finish') }
   return (
-    <div className="request-note">
+    <div className="request-note" title={at.private ? L('O resultado fica aqui: lá só aparece que terminou.', 'The result stays here: there, only that it ended shows.') : L(`A resposta desta thread volta pra ${from ?? 'quem pediu'}.`, `What this thread ends with goes back to ${from ?? 'whoever asked'}.`)}>
       <Icon name="users" size={12} />
-      <span>{L('Pedido', 'Request')}</span>
+      <span>{from ? L(`Pedido de ${from}`, `Request from ${from}`) : L('Pedido', 'Request')}</span>
       {state && (
         <span className={`request-note__state ${state.tone}`}>
           <i />
           {state.text}
         </span>
       )}
-      <span className="request-note__where">{at.private ? L('o resultado fica aqui: lá só aparece que terminou', 'the result stays here: there, only that it ended shows') : at.threadId ? (from ? L(`a resposta volta pra ${from}`, `the answer goes back to ${from}`) : L('a resposta volta pra quem pediu', 'the answer goes back to whoever asked')) : from ? L(`a resposta desta thread volta pra ${from}`, `what this thread ends with goes back to ${from}`) : L('a resposta desta thread volta pra quem pediu', "the final answer goes back to whoever asked")}</span>
     </div>
   )
 }
@@ -1715,9 +1953,9 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
         ? { tone: 'is-warn', text: L('com uma dúvida', 'has a question') }
         : approval
           ? { tone: 'is-warn', text: L('esperando sua aprovação', 'waiting for your approval') }
-          : { tone: 'is-live', text: step ? `${L('trabalhando', 'working')} · ${step}` : L('trabalhando', 'working') }
+          : { tone: 'is-live', text: step ? `${L('trabalhando', 'working')} · ${lowerFirst(step)}` : L('trabalhando', 'working') }
       : d.state === 'done'
-        ? { tone: 'is-done', text: L('concluído', 'done') }
+        ? { tone: 'is-done', text: d.endedAt ? L(`terminou em ${roughly(Math.max(1000, d.endedAt - d.createdAt))}`, `done in ${roughly(Math.max(1000, d.endedAt - d.createdAt))}`) : L('terminou', 'done') }
         : d.state === 'cancelled'
           ? { tone: '', text: L('cancelado', 'cancelled') }
           : { tone: 'is-warn', text: L('não terminou', 'did not finish') }
@@ -1725,7 +1963,7 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
   return (
     <>
       <div className="memory-chip delegation-chip">
-        <Icon name="users" size={13} />
+        {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={13} />}
         {label ? (
           <>
             <span className="memory-chip__label">{label}</span>
@@ -1733,11 +1971,11 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
           </>
         ) : (
           <>
-            <span className="memory-chip__label">{asked ? L('Pediu a', 'Asked') : L('Do pedido a', 'From the request to')}</span>
-            <span className="memory-chip__text">{to?.name ?? L('um agente', 'an agent')}</span>
+            {!asked && <span className="memory-chip__label">{L('Do pedido a', 'From the request to')}</span>}
+            <span className="memory-chip__text delegation-chip__who">{to?.name ?? L('um agente', 'an agent')}</span>
           </>
         )}
-        <span className="muted small">{channel.kind === 'dm' ? 'DM' : `#${channel.name}`}</span>
+        {channel.kind !== 'dm' && <span className="muted small">#{channel.name}</span>}
         {state && (
           <span className={`request-note__state ${state.tone}`}>
             <i />
@@ -1751,7 +1989,7 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
             openThread(at.threadId ?? at.rootId)
           }}
         >
-          {L('Abrir a thread', 'Open the thread')}
+          {d && d.state !== 'open' ? L('Ver o que fez', 'See what it did') : L('Acompanhar', 'Follow along')}
         </button>
         {answer && (
           <button className="link" onClick={() => openThread(answer)}>
@@ -1969,18 +2207,20 @@ function useNow(on: boolean): number {
   return now
 }
 
-// One quiet line: what the agent is doing now (and for how long), or how many
-// steps it took. The steps themselves open on a click.
+// A reply's run, quiet: while it works, one line with what it is doing now (in words), the last thing it
+// said about its work and the last few things it did; once it's over, one line with what it touched.
+// Every step opens on a click. What the run records that isn't something it did (each time the model
+// thought, the reply itself, what already has a card) stays out (src/shared/step-view.ts).
 export function RunSteps({ message }: { message: Message }): ReactNode {
   const run = message.run!
-  // Open while the agent works, so its steps read as they go, unless the person closes it or turned
-  // that off in Settings (several agents at once would fill the screen); closed after.
-  const stepsOpen = useStore((s) => s.settings.stepsOpen) !== false
+  // The whole list open while it works: off unless the person turned it on in Settings (several agents at
+  // once filled the screen); the line, what it said and the last few steps show either way.
+  const stepsOpen = useStore((s) => s.settings.stepsOpen) === true
   const leve = useStore(isLeve) // "Ver como fez", without the timings
   const [toggled, setOpen] = useState<boolean | null>(null)
   const working = run.status === 'working'
-  // The steer is a pill in the row under this chain: it opens a field under the box, still held by
-  // this reply's id so it cannot direct another reply of the same agent.
+  // The steer is a pill on the live line: it opens a field under the box, still held by this reply's id so
+  // it cannot direct another reply of the same agent.
   const [steerOpen, setSteerOpen] = useState(false)
   const [steerNote, setSteerNote] = useState('')
   const steerTyped = steerNote.trim()
@@ -1989,6 +2229,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
     setSteerOpen(false)
     setSteerNote('')
   }
+  const views = useMemo(() => stepViews(run.steps), [run.steps])
   const open = toggled ?? (working && stepsOpen)
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
@@ -2002,94 +2243,113 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
     requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }))
   }
 
-  if (run.steps.length === 0 && !working) return null
-  const total = run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
-  const failed = run.steps.filter((st) => st.status === 'error').length
-  const current = [...run.steps].reverse().find((st) => st.status === 'running')
+  const rows = views.filter((v) => v.kind === 'step').length
+  const finished = views.filter((v) => v.kind === 'step' && v.status !== 'running').length
+  // Nothing it did out there (a reply that only thought and answered): no line at all.
+  if (!working && rows === 0) return <Thought message={message} working={false} />
+  const total = run.endedAt ? run.endedAt - message.at : run.steps.reduce((acc, st) => acc + (st.ms ?? 0), 0)
+  const failed = failedRows(views)
+  const current = working ? doingNow(run.steps) : undefined
+  const said = working ? lastSaid(views) : undefined
+  const recent = working && !open ? recentRows(views) : []
+  const summary = stepsSummary(views)
+
+  const list = (
+    <div className="steps__body">
+      {/* One click passes (dragging past the line never folds a run); a double-click folds, and
+          so does Enter or Space, whose click carries no count, since a keyboard has no double-click. */}
+      <button
+        type="button"
+        className="steps__rail"
+        aria-label={L('Recolher os passos', 'Fold the steps')}
+        title={L('Clique duas vezes para recolher os passos', 'Double-click to fold the steps')}
+        onClick={(e) => {
+          if (e.detail === 0) fold()
+        }}
+        onDoubleClick={fold}
+      />
+      <ol className="steps__list">
+        {views.map((v) =>
+          v.kind === 'say' ? (
+            <li key={v.id} className="step step--say">
+              {v.text}
+            </li>
+          ) : (
+            <StepRow key={v.id} view={v} message={message} />
+          )
+        )}
+      </ol>
+    </div>
+  )
 
   return (
     <>
       <div ref={box} className={`steps ${open ? 'is-open' : ''} ${working ? 'is-working' : ''}`}>
-        <button className="steps__toggle" onClick={() => setOpen(!open)}>
-          {working ? (
+        {working ? (
+          // One line: what it is doing now, for how long, and the two ways to act on it.
+          <div className="steps__live">
             <span className="steps__pulse" />
-          ) : justDone ? (
-            <span className="steps__done">
-              <Icon name="check" size={12} />
+            <span className="shimmer steps__now">
+              {current ? (
+                <>
+                  {current.label}
+                  {current.tag && current.step.tool === 'bash' && !current.step.what && <code className="steps__now-tag">{current.tag}</code>}
+                </>
+              ) : (
+                L('Pensando', 'Thinking')
+              )}
             </span>
-          ) : (
-            <span className="steps__chev">
-              <Icon name="chevron" size={12} />
-            </span>
-          )}
-          {working ? (
-            <span className="shimmer">
-              {current
-                ? `${current.label}…`
-                : now - message.at > 60_000
-                  ? L('Ainda trabalhando: tarefas longas demoram mesmo', 'Still working: long tasks do take a while')
-                  : run.steps.length === 0
-                    ? L('Lendo o pedido…', 'Reading the request…')
-                    : L('Pensando…', 'Thinking…')}
-            </span>
-          ) : (
-            <span className="steps__summary">
-              {leve ? `${L('Ver como fez', 'See how it was done')} · ` : run.status === 'done' && failed === 0 && `${L('Pronto', 'Done')} · `}
-              {run.steps.length} {L(`passo${run.steps.length === 1 ? '' : 's'}`, `step${run.steps.length === 1 ? '' : 's'}`)}
-              {total > 0 && !leve && ` · ${duration(total)}`}
-            </span>
-          )}
-          {failed > 0 && <span className="steps__failed">{failed} {L('com falha', 'failed')}</span>}
-          {working && <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>}
-          {working && (
-            <span
-              className="btn btn--xs btn--ghost steps__stop"
-              role="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                stopRun(message.id)
-              }}
-            >
-              <Icon name="stop" size={11} /> {L('Parar', 'Stop')}
-            </span>
-          )}
-        </button>
-        {/* One row of pills under the chain, not one row per control: the steer opens here, and the
-            pause pill of a held reply joins the same row instead of drawing a second one. */}
-        {working && (
-          <div className="steps__pills">
-            <span
+            <span className="steps__elapsed">{duration(Math.max(0, now - message.at))}</span>
+            <button
+              type="button"
               className="steps__steer-pill"
-              role="button"
               aria-expanded={steerOpen}
               title={L('Dizer como seguir, sem parar a resposta', 'Say how to go on without stopping the reply')}
               onClick={() => setSteerOpen((v) => !v)}
             >
               <Icon name="pointer" size={11} /> {L('Orientar', 'Steer')}
+            </button>
+            <button type="button" className="btn btn--xs btn--ghost steps__stop" onClick={() => stopRun(message.id)}>
+              <Icon name="stop" size={11} /> {L('Parar', 'Stop')}
+            </button>
+          </div>
+        ) : (
+          <button className="steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {justDone ? (
+              <span className="steps__done">
+                <Icon name="check" size={12} />
+              </span>
+            ) : (
+              <span className="steps__chev">
+                <Icon name="chevron" size={12} />
+              </span>
+            )}
+            <span className="steps__summary">
+              {leve ? `${L('Ver como fez', 'See how it was done')} · ${rows} ${L(`passo${rows === 1 ? '' : 's'}`, `step${rows === 1 ? '' : 's'}`)}` : summary || L(`${rows} passo${rows === 1 ? '' : 's'}`, `${rows} step${rows === 1 ? '' : 's'}`)}
+              {total > 0 && !leve && ` · ${roughly(total)}`}
             </span>
-          </div>
+            {failed > 0 && <span className="steps__failed">{failed} {L('com falha', 'failed')}</span>}
+          </button>
         )}
-        {open && (
-          <div className="steps__body">
-            {/* One click passes (dragging past the line never folds a run); a double-click folds, and
-                so does Enter or Space, whose click carries no count, since a keyboard has no double-click. */}
-            <button
-              type="button"
-              className="steps__rail"
-              aria-label={L('Recolher os passos', 'Fold the steps')}
-              title={L('Clique duas vezes para recolher os passos', 'Double-click to fold the steps')}
-              onClick={(e) => {
-                if (e.detail === 0) fold()
-              }}
-              onDoubleClick={fold}
-            />
-            <ol className="steps__list">
-              {run.steps.map((st) => (
-                <StepRow key={st.id} step={st} />
-              ))}
-            </ol>
-          </div>
+        {said && !open && <p className="steps__said">{said}</p>}
+        {recent.length > 0 && (
+          <ol className="steps__trail">
+            {recent.map(({ row, times }) => (
+              <li key={row.id} className={`steps__trail-row is-${row.status}`}>
+                <Icon name={row.status === 'error' ? 'x' : 'check'} size={11} />
+                <span className="steps__trail-label">{row.label}</span>
+                {row.tag && <code>{row.tag}</code>}
+                {times > 1 && <span className="steps__times">×{times}</span>}
+              </li>
+            ))}
+          </ol>
         )}
+        {working && !open && finished > recent.length && (
+          <button type="button" className="link steps__all" onClick={() => setOpen(true)}>
+            {L(`Ver os ${finished} passos`, `See all ${finished} steps`)}
+          </button>
+        )}
+        {open && list}
         <Thought message={message} working={working} />
       </div>
       {working && steerOpen && (
@@ -2131,6 +2391,12 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
     </>
   )
 }
+
+// "Rodou os testes" → "rodou os testes", after a " · "; a name that starts with capitals ("GitHub", "PR") stays.
+const lowerFirst = (t: string): string => (/^\p{Lu}\p{Ll}/u.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t)
+
+// How long a finished reply took, to the minute once it's over one: "2 min", "40s".
+const roughly = (ms: number): string => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : duration(ms))
 
 // How close to the end of the block counts as reading its end: a little over one line, so a wheel's
 // fraction of a line and a subpixel scroll still count as the end.
@@ -2226,7 +2492,8 @@ export function RunBlock({ message }: { message: Message }): ReactNode {
 // Every tool of the agent's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
 const BROWSER_TOOL = 'navegador_'
 
-function StepRow({ step }: { step: Step }): ReactNode {
+function StepRow({ view, message }: { view: StepRowView; message: Message }): ReactNode {
+  const step = view.step
   // A call that ran on a person's own account (a connector each person connects) says whose: "sua conta" to them.
   // A step of the agent's browser that ran in a person's own profile says it the same way: "seu perfil".
   const inBrowser = !!step.tool?.startsWith(BROWSER_TOOL)
@@ -2237,8 +2504,13 @@ function StepRow({ step }: { step: Step }): ReactNode {
     if (inBrowser) return step.account === s.you ? L('seu perfil', 'your profile') : L(`perfil de ${theirs}`, `${theirs}’s profile`)
     return step.account === s.you ? L('sua conta', 'your account') : L(`conta de ${theirs}`, `${theirs}’s account`)
   })
+  // The approval this step waited on: by its id, or the reply's own when the step is from before steps said it.
+  const approval = useStore((s) => (view.decision ? s.approvals.find((a) => a.id === (view.decision!.approvalId ?? message.run?.approvalId)) : undefined))
+  const decidedBy = useStore((s) => (approval?.decidedBy && approval.decidedBy !== s.you ? personName(s, approval.decidedBy).split(' ')[0] : undefined))
   const [whole, setWhole] = useState(false)
   const [allInput, setAllInput] = useState(false)
+  const [more, setMore] = useState(false)
+  const [card, setCard] = useState(false)
   // A steer is not a prompt and not a tool: it is the person's direction for this reply, handed over
   // between two calls. In the chain it reads as a call of its own — the row a call gets — and what it
   // carries is their words, whole, two lines at a time and all of it on a click (runs.ts, `steerIn`).
@@ -2257,13 +2529,33 @@ function StepRow({ step }: { step: Step }): ReactNode {
         {step.error && <span className="step__output">{step.error}</span>}
       </li>
     )
+  // What it asked and what came back wait behind a click on the row: a count of rows or items is the
+  // only result that reads at a glance, so it alone shows beside the name.
+  const counted = countedOutput(step.output)
+  const hidden = !!step.input || (!!step.output && !counted)
+  const decision = view.decision
+  const mark = decision
+    ? decision.state === 'pending'
+      ? L('esperando aprovação', 'waiting for approval')
+      : decision.state === 'approved'
+        ? decidedBy ? L(`aprovado por ${decidedBy}`, `approved by ${decidedBy}`) : approval?.decidedBy || approval ? L('aprovado por você', 'approved by you') : L('aprovado', 'approved')
+        : decision.state === 'refused'
+          ? decidedBy ? L(`recusado por ${decidedBy}`, `refused by ${decidedBy}`) : L('recusado', 'refused')
+          : L('expirou sem decisão', 'expired with no decision')
+    : undefined
   return (
-    <li className={`step step--${step.status}${step.error || step.input || step.output ? ' step--why' : ''}`}>
+    <li className={`step step--${view.status}${step.error || (more && hidden) || card ? ' step--why' : ''}`}>
       <span className="step__icon">
-        {step.status === 'running' ? <span className="spinner" /> : <Icon name={step.status === 'done' ? 'check' : 'x'} size={12} />}
+        {view.status === 'running' ? <span className="spinner" /> : <Icon name={view.status === 'done' ? 'check' : 'x'} size={12} />}
       </span>
-      <span className="step__label">{step.label}</span>
-      {step.note ? <span className="step__note">{step.note}</span> : step.detail && <code className="step__detail">{step.detail}</code>}
+      {hidden ? (
+        <button type="button" className="step__label step__open" aria-expanded={more} title={more ? L('Esconder os detalhes', 'Hide the details') : L('Ver o que pediu e o que voltou', 'See what it asked and what came back')} onClick={() => setMore(!more)}>
+          {view.label}
+        </button>
+      ) : (
+        <span className="step__label">{view.label}</span>
+      )}
+      {step.note ? <span className="step__note">{step.note}</span> : view.tag && <code className="step__detail">{view.tag}</code>}
       {step.keys?.map((k) => (
         <span key={k} className="step__key" title={L('Chave do Cofre usada neste comando', 'Vault key used in this command')}>
           <Icon name="key" size={11} />
@@ -2284,19 +2576,41 @@ function StepRow({ step }: { step: Step }): ReactNode {
           {account}
         </span>
       )}
-      {step.ms !== undefined && <span className="step__ms">{duration(step.ms)}</span>}
-      {step.input && (
+      {view.unasked && (
+        <span className="step__unasked" title={view.unasked === 'always' ? L('Mudou algo sem pedir: você marcou “sempre permitir” pra esta ação.', 'Changed something without asking: you set “always allow” for this action.') : L('Mudou algo sem pedir: a autonomia do agente deixa.', 'Changed something without asking: the agent’s autonomy allows it.')}>
+          {L('sem pedir', 'no ask')}
+        </span>
+      )}
+      {view.retried > 0 && (
+        <span className="step__retried" title={L('A ferramenta deu erro e o agente acertou na tentativa seguinte.', 'The tool failed and the agent got it right on the next try.')}>
+          {view.retried === 1 ? L('1 tentativa refeita', '1 retry') : L(`${view.retried} tentativas refeitas`, `${view.retried} retries`)}
+        </span>
+      )}
+      {mark && (
+        <button type="button" className={`step__decision is-${decision!.state}`} aria-expanded={card} disabled={!approval} title={decision!.outcome} onClick={() => setCard(!card)}>
+          <Icon name="shield" size={11} />
+          {mark}
+          {approval?.decidedAt ? ` · ${time(approval.decidedAt)}` : ''}
+        </button>
+      )}
+      {counted && <span className="step__count">{step.output}</span>}
+      {more && step.input && (
         // What it asked (the SQL, the path): two lines, the whole of it on a click.
         <code className={`step__input${allInput ? ' is-whole' : ''}`} title={allInput ? undefined : L('Ver tudo', 'See all')} onClick={() => setAllInput(!allInput)}>
           <span className="step__clamp">{step.input}</span>
         </code>
       )}
-      {step.output && <span className="step__output">→ {step.output}</span>}
+      {more && step.output && !counted && <span className="step__output">→ {step.output}</span>}
       {step.error && (
         // Why it failed, in the tool's words: a few lines, the whole of it on a click.
         <span className={`step__error${whole ? ' is-whole' : ''}`} title={whole ? undefined : L('Ver tudo', 'See all')} onClick={() => setWhole(!whole)}>
           {step.error}
         </span>
+      )}
+      {card && approval && (
+        <div className="step__card">
+          <ApprovalCard approval={approval} />
+        </div>
       )}
     </li>
   )
@@ -2311,10 +2625,14 @@ function ReceiptLine({ receipt }: { receipt: NonNullable<NonNullable<Message['ru
   return (
     <div className="receipt">
       <button className="receipt__line" onClick={() => setOpen(!open)} title={L('Ver recibo', 'See receipt')}>
-        {model?.label ?? receipt.model} · {tokens(total)} tokens · {duration(receipt.ms)}
+        {tokens(total)} tokens
       </button>
       {open && (
         <dl className="receipt__table">
+          <dt>{L('Modelo', 'Model')}</dt>
+          <dd>{model?.label ?? receipt.model}</dd>
+          <dt>{L('Tempo', 'Time')}</dt>
+          <dd>{duration(receipt.ms)}</dd>
           <dt>{L('Entrada', 'Input')}</dt>
           <dd>{tokens(receipt.inputTokens - receipt.cacheReadTokens)}</dd>
           <dt title={L('Ler do cache custa cerca de um décimo: conta 10% no limite.', 'Reading from cache costs about a tenth: it counts 10% toward the limit.')}>{L('Do cache (conta 10%)', 'From cache (counts 10%)')}</dt>
@@ -2346,6 +2664,8 @@ function approvalFace(approval: Approval): { action: string; target?: string } {
     const rw = approval.args['nivel'] === 'read_write'
     return { action: rw ? L('Ler e escrever em', 'Read and write in') : L('Ler', 'Read'), target: approval.connectorName }
   }
+  // A command it described ("Ler as assinaturas no Stripe"): the description is the action.
+  if ((approval.connectorId === COMPUTADOR || approval.tool === 'node_bash') && s('description').trim()) return { action: capital(s('description').trim()) }
   if (approval.connectorId === COMPUTADOR) {
     const kinds = shellActions(s('command'))
     return { action: kinds.length ? capital(kinds.map(actionVerb).join(L(' e ', ' and '))) : L('Rodar um comando', 'Run a command') }
@@ -2471,6 +2791,10 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const idArg = typeof approval.args['id'] === 'string' || typeof approval.args['id'] === 'number' ? String(approval.args['id']) : ''
   // The same target without the quotation marks, with its id: "what exactly" in the metadata row.
   const targetMeta = [face.target?.replace(/[“”]/g, ''), idArg ? `ID ${idArg}` : ''].filter(Boolean).join(', ')
+  const bound = [
+    L('A aprovação cobre só esta chamada, com estes valores. Se mudar qualquer coisa, o agente pede de novo.', 'The approval covers only this call, with these values. If anything changes, the agent asks again.'),
+    approval.state === 'pending' ? until(approval.expiresAt) : ''
+  ].filter(Boolean).join(' ')
 
   return (
     <div className={`approval approval--${approval.state} ${status.tone === 'error' ? 'approval--error' : ''} ${approval.result === 'not_run' ? 'approval--not-run' : ''} ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
@@ -2482,6 +2806,10 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         {agent && <span className="approval__who">{agent.name}</span>}
         <span className="approval__grow" />
         {approval.highRisk && <span className="tag tag--danger">{L('alto risco', 'high risk')}</span>}
+        {/* What every approval says the same way waits behind a "?": the card leads with this one's own. */}
+        <span className="approval__help" tabIndex={0} role="note" aria-label={bound} title={bound}>
+          ?
+        </span>
       </div>
       {/* The heading is what Review focuses: it's where the decision starts. */}
       <h3 className="approval__title" tabIndex={-1}>
@@ -2514,16 +2842,20 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
           </span>
         </p>
       ) : null}
-      <p className="approval__meta">
-        <span>
-          <span className="muted">{L('Conector:', 'Connector:')}</span> {approval.connectorName}
-        </span>
-        {targetMeta && (
-          <span>
-            <span className="muted">{L('Alvo:', 'Target:')}</span> {targetMeta}
-          </span>
-        )}
-      </p>
+      {(!onComputer || targetMeta) && (
+        <p className="approval__meta">
+          {!onComputer && (
+            <span>
+              <span className="muted">{L('Conector:', 'Connector:')}</span> {approval.connectorName}
+            </span>
+          )}
+          {targetMeta && (
+            <span>
+              <span className="muted">{L('Alvo:', 'Target:')}</span> {targetMeta}
+            </span>
+          )}
+        </p>
+      )}
       {runner && (
         <div className="approval__args small">
           {actions ? (
@@ -2554,19 +2886,18 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
         </div>
       )}
       {/* High risk: what is being approved shows in full, not behind a click. */}
-      <Details label={L('Ver detalhes exatos', 'See exact details')} initiallyOpen={approval.highRisk && !decided}>
-        <div className="approval__call">
-          <code>
-            {approval.connectorName} · {approval.tool}
-          </code>
-          <pre>{JSON.stringify(approval.args, null, 2)}</pre>
-        </div>
-      </Details>
-      <p className="approval__bound">
-        {L('A aprovação cobre só esta chamada, com estes valores. Se mudar qualquer coisa, o agente pede de novo.', 'The approval covers only this call, with these values. If anything changes, the agent asks again.')}
-        {approval.account === you && ` ${L(`Nenhum admin nem o dono de ${agent?.name ?? 'o agente'} aprova no seu lugar.`, `No admin and not ${agent?.name ?? 'the agent'}’s owner approves in your place.`)}`}
-        {!decided && ` ${until(approval.expiresAt)}`}
-      </p>
+      {(!onComputer || approval.highRisk) && (
+        <Details label={L('Ver detalhes exatos', 'See exact details')} initiallyOpen={approval.highRisk && !decided}>
+          <div className="approval__call">
+            <code>
+              {approval.connectorName} · {approval.tool}
+            </code>
+            <pre>{JSON.stringify(approval.args, null, 2)}</pre>
+          </div>
+        </Details>
+      )}
+      {/* Only whose it is to decide stays in words on the card: the rest is the "?" above. */}
+      {approval.account === you && !decided && <p className="approval__bound">{L(`Nenhum admin nem o dono de ${agent?.name ?? 'o agente'} aprova no seu lugar.`, `No admin and not ${agent?.name ?? 'the agent'}’s owner approves in your place.`)}</p>}
 
       {decided ? (
         <div className="approval__decided">
@@ -2638,6 +2969,10 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               <button className="btn btn--primary approval__approve" disabled={asking} onClick={() => decide('approved')}>
                 {asking ? L('Enviando…', 'Submitting…') : L('Aprovar', 'Approve')}
               </button>
+              <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
+                {L('Recusar', 'Refuse')}
+              </button>
+              {(canAlways || forGood) && <span className="approval__grow" />}
               {canAlways && (
                 <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
                   <span className="approval__allow-label">{L('Aprovar e sempre permitir', 'Approve and always allow')}</span>
@@ -2658,9 +2993,11 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               )}
             </>
           )}
-          <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
-            {L('Recusar', 'Refuse')}
-          </button>
+          {approval.highRisk && (
+            <button className="btn approval__refuse-btn" disabled={asking} onClick={() => setRefusing(true)}>
+              {L('Recusar', 'Refuse')}
+            </button>
+          )}
           {unconfirmed && <span className="approval__unconfirmed">{L('Não deu pra confirmar a decisão. Tente de novo.', 'Couldn’t confirm the decision. Try again.')}</span>}
         </div>
       )}
@@ -3235,12 +3572,26 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
             </button>
           ))}
           {outsiders.length > 0 && (
-            <div className="mention-menu__hint">
-              {outsiders.map((a) => a.name).join(', ')} {L(`não ${outsiders.length === 1 ? 'está' : 'estão'} neste canal.`, `${outsiders.length === 1 ? 'isn’t' : 'aren’t'} in this channel.`)}{' '}
-              <button className="link" onMouseDown={(e) => (e.preventDefault(), openDm(outsiders[0]!.id))}>
-                {L('Abrir DM', 'Open DM')}
-              </button>
-            </div>
+            <>
+              <div className={`mention-menu__hint ${options.length > 0 ? 'has-divider' : ''}`}>
+                {isDm
+                  ? L(`Só ${members[0]?.name ?? 'o agente'} responde aqui; mencioná-los não chama ninguém.`, `Only ${members[0]?.name ?? 'the agent'} replies here; mentioning these won’t call them.`)
+                  : L('Fora deste canal', 'Not in this channel')}
+              </div>
+              <div className="mention-menu__outsiders">
+                {outsiders.map((a) => (
+                  <div key={a.id} className="mention-menu__outsider">
+                    <AgentAvatar agent={a} size={20} />
+                    <span className="mention-menu__who">
+                      <strong>{a.name}</strong> <span className="muted">@{a.handle}</span>
+                    </span>
+                    <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => void openDm(a.id)}>
+                      {L('Abrir DM', 'Open DM')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

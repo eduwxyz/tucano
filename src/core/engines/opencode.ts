@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
 import { lastLines, num, parseJson, runCli, type Parser } from './cli'
-import { opencodeMajor, runOpencodeV2 } from './opencode-v2'
+import { opencodeMajor, opencodeV2Usage, runOpencodeV2 } from './opencode-v2'
 import type { Engine, EngineEvent, Turn } from './types'
 import { L } from '../../shared/lang'
 
@@ -239,6 +239,12 @@ export function opencodeEngine(bin: () => string | undefined, appDir: string, sh
       // and the app's own PWD is wherever it was opened from (`/` from the Finder).
       const env = { ...process.env, ...(await shellEnv()), ...opencodeHome(appDir), PWD: turn.cwd, OPENCODE_CONFIG_CONTENT: JSON.stringify(opencodeConfig(turn, userOpencodeProviders())), OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_AUTOUPDATE: '1' }
       yield* runCli({ bin: path, args: opencodeArgs(turn), stdin: turn.prompt, cwd: turn.cwd, signal: turn.signal, parser: opencodeParser(), env })
+    },
+    // OpenCode 2's word on the Go subscription; V1 has none.
+    async planUsage() {
+      const path = bin()
+      if (!path || opencodeMajor(version()) < 2) return undefined
+      return opencodeV2Usage(path, appDir, await shellEnv())
     }
   }
 }

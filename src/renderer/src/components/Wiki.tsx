@@ -2135,14 +2135,18 @@ export function WikiChip({ id }: { id: string }): ReactNode {
 }
 
 // "Keep in the wiki", on a message: the curator reads it now and keeps it.
-export function KeepInWiki({ messageId }: { messageId: string }): ReactNode {
+// `icon`: under a reply, among its tools, a glyph with the words in its tooltip.
+export function KeepInWiki({ messageId, icon = false }: { messageId: string; icon?: boolean }): ReactNode {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'none'>('idle')
   const [error, setError] = useState('')
   if (state === 'done') return null // the chip above says what was kept
+  const words = state === 'busy' ? L('Guardando…', "Saving…") : state === 'none' ? L('Nada pra guardar', "Nothing to save") : L('Guardar na wiki', "Save to wiki")
   return (
     <span className="wiki-keep">
       <button
-        className="link"
+        className={icon ? 'msg__copy wiki-keep__icon' : 'link'}
+        title={icon ? words : undefined}
+        aria-label={icon ? words : undefined}
         disabled={state === 'busy'}
         onClick={() => {
           setState('busy')
@@ -2152,7 +2156,7 @@ export function KeepInWiki({ messageId }: { messageId: string }): ReactNode {
           )
         }}
       >
-        {state === 'busy' ? L('Guardando…', "Saving…") : state === 'none' ? L('Nada pra guardar', "Nothing to save") : L('Guardar na wiki', "Save to wiki")}
+        {icon ? <Icon name="book" size={16} /> : words}
       </button>
       {error && <small className="field__error"> {error}</small>}
     </span>

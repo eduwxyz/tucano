@@ -19,10 +19,10 @@ O **Cline CLI** entra num login só do Tucano (**Entrar** abre o `cline auth`); 
 Dos harnesses, o Tucano só lê a configuração; nunca vê nem guarda suas senhas e chaves. Cada um pode rodar de três jeitos, conforme você configurou: no **plano** (o login do Claude, do ChatGPT etc., sem cobrança por uso), por **chave de API** (cobrado por token) ou pelo **gateway** da empresa (o proxy que está no `settings.json` do Claude Code ou no `config.toml` do Codex). Pelo gateway, os agentes usam o mesmo e a telemetria fica desligada.
 
 ## Modelo de cada agente
-Na página do agente, em **Onde roda e modelo**, você escolhe o motor e o modelo da lista dele. Se o modelo não aparece, use **Outro modelo…** e digite o nome exato. Dá pra ter um **Modelo reserva**, usado quando o principal bate no limite da assinatura.
+Na página do agente, em **Onde roda e modelo**, você escolhe o motor e o modelo da lista dele. Se o modelo não aparece, use **Outro modelo…** e digite o nome exato. Dá pra ter até 4 **Modelos reserva** (**+ Outra reserva**), tentados na ordem quando o principal bate no limite da assinatura.
 
 ## Contas extras
-Pro Claude Code e o Codex dá pra ter mais de um login (ex.: "Trabalho"). Em **Configurações › Modelos** › **Contas**, **Adicionar e entrar**. Cada agente escolhe a conta em **Conta**. Uma conta que ainda não entrou deixa o agente sem responder até você entrar nela.
+Pro Claude Code e o Codex dá pra ter mais de um login (ex.: "Trabalho"). Em **Configurações › Modelos** › **Contas**, **Adicionar e entrar**. A resposta começa na principal e, quando uma conta chega no limite, segue na próxima; acabaram todas, vai pro **Modelo reserva**. Um agente com **Conta** escolhida fica só nela.
 
 ## O roteador
 Em **Configurações › Modelos** › **Roteador** (Router), o modelo pequeno que lê a conversa e decide quem responde nos canais. Prefira um rápido. Uma opção é o Jev, da TypeSafe: decide em menos de 1 segundo, mas manda as últimas 10 mensagens do canal pra TypeSafe e precisa da **Chave do TypeSafe**. Se ele falhar, o Haiku decide.
