@@ -9,6 +9,7 @@ import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
+import { call } from '../rpc'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
 
@@ -531,13 +532,48 @@ function hits(s: State): Hit[] {
   ]
 }
 
+// Wiki pages and documents I see, by their words: the core's own searches, asked a moment after the last key.
+// What's in the trash stays out. A search that fails finds nothing; the rest of the list still shows. Hits are
+// kept with the words they answer, so a quick Enter after more typing never opens what an older search found.
+const FOUND_EACH = 6
+export function useFoundHits(q: string): Hit[] {
+  const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
+  const words = q.trim()
+  useEffect(() => {
+    if (!words) return
+    let live = true
+    const t = setTimeout(() => {
+      void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => [])]).then(([pages, docs]) => {
+        if (!live) return
+        setFound({
+          words,
+          hits: [
+            ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('página da wiki', 'wiki page'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
+            ...(docs ?? [])
+              .filter((h) => !h.doc.trashedAt)
+              .slice(0, FOUND_EACH)
+              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('documento', 'document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
+          ]
+        })
+      })
+    }, 150)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [words])
+  return words && found.words === words ? found.hits : []
+}
+
 function Search({ onClose }: { onClose: () => void }): ReactNode {
   const all = useStore(hits)
   const state = useStore((s) => s)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
+  const found = useFoundHits(q)
   const query = fold(q.trim().replace(/^[#@]/, ''))
-  const list = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, 12)
+  const near = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, query && found.length ? 8 : 12)
+  const list = query ? [...near, ...found] : near
   const pick = (h: Hit | undefined): void => {
     if (!h) return
     onClose()
@@ -551,7 +587,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           <input
             autoFocus
             value={q}
-            placeholder={L('Ir pra um canal, agente ou tela…', 'Go to a channel, agent or page…')}
+            placeholder={L('Ir pra um canal, agente, tela, página da wiki ou documento…', 'Go to a channel, agent, page, wiki page or document…')}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)

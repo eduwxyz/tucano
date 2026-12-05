@@ -9,7 +9,7 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, LIGAR_CONTA, PEDIR_CONTA, SEGUIR_NA_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { ACCESS_REQUEST, reservesOf, LIGAR_CONTA, PEDIR_CONTA, SEGUIR_NA_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
 import { BUSCAR_THREADS, clock, HISTORY_LIMIT, LER_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
 import { BUSCAR_MEMORIAS, contextWindow, LEMBRAR, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
@@ -35,7 +35,7 @@ import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
 import { outOfQuota } from './engines/cli'
-import { loginsInOrder, nextLogin, noLoginLeft, primaryAccountOf, Spent, USUAL_LOGIN } from '../shared/primary-login'
+import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, USUAL_LOGIN } from '../shared/primary-login'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
 import { Followups, replyKey } from './followups'
 import { sessionConfig, Sessions, type SessionPlan, type Shown } from './sessions'
@@ -52,7 +52,7 @@ import { covers, restricted, sharedAccess } from '../shared/access'
 import { kindLabel, requesterDecides, actionMode, actionVerb, COMPUTADOR, gate, policyOf, shellActions, shellClass, toolActions, verdict, type ActionKind, type Policy, type Verdict } from '../shared/actions'
 import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from './waits'
 import { callError, contentText, errorReason } from './connectors'
-import { commandStep, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
+import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
 import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCELAR_PEDIDO, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, PEDIR, RESPONDER_PEDIDO, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
@@ -337,7 +337,7 @@ export interface RunnerDeps {
   // `target` are asked per job: a job with no classifier is off.
   jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }
   onBusy?: (busy: boolean) => void // some reply is running (the Mac shouldn't sleep) or none is
-  onQuota?: (q: Quota) => void // the subscription's windows, as the CLI reports them
+  onQuota?: (q: Quota, accountId?: string) => void // the subscription's windows, as the CLI reports them; accountId: the added login it ran on, unset: the usual one
   skills?: Pick<Skills, 'forAgent' | 'read' | 'propose'> // without it, agents have no skills
   models?: () => { id: string; label: string }[] // what the Tuca may propose; without it, the plans' listed models
   applyNow?: (messageId: string, personId: string) => void // a Tuca reply ended: what it proposed inside the app is applied for that person (Settings.tucaApplyNow); without it, everything stays a card
@@ -760,7 +760,7 @@ export class Runner {
       const other = conv.people?.find((p) => p.id !== writer.id && db.person(p.id))
       if (other) this.deps.notify?.(writer.name, snip(typed, 140), conv.id, undefined, thread, [other.id])
     }
-    const may = agentsFor(writer, members) // a restricted member never calls an agent they can't see, by name or through the router
+    const may = agentsFor(db, writer, members) // a restricted member never calls an agent they can't see, by name or through the router
     let responders = mentioned(typed, may).slice(0, MAX_MENTIONS) // what I wrote: an option's label never calls anyone
 
     // Answered for the person it was asked (by an admin, whoever covers for them, the requester past
@@ -865,6 +865,11 @@ export class Runner {
         this.runIn(conv.id, () => this.routeAndRun(conv, may, replyIn, mine.id, true), mine, cap)
         return
       }
+    }
+    // No agent here this person may call: they hear so, never silence.
+    if (responders.length === 0) {
+      this.post(conv.id, replyIn, L('Você não tem acesso a esse agente. Peça a um admin para liberar em Pessoas.', "You don't have access to this agent. Ask an admin to allow it under People."))
+      return
     }
     // An answer to a question asked on a job: the same job goes on (its brakes count from where they were).
     const jobOn = asked?.run?.job && this.jobOf(asked.run.job)?.state === 'running' ? asked.run.job : undefined
@@ -1348,14 +1353,14 @@ export class Runner {
 
       // A classifier first when one is chosen for this job; if it fails, Haiku decides, so the
       // channel never goes quiet.
-      let fellBack = ''
       const routing = classifierFor(settings, 'routing')
       if (routing) {
         const key = await this.deps.jev?.key('routing')
         const missing = routing.provider === 'typesafe' ? L('falta a chave do TypeSafe', 'the TypeSafe key is missing') : L(`falta a chave do ${providerSpec(routing.provider).label}`, `the ${providerSpec(routing.provider).label} key is missing`)
         const j = key ? await during({ operation: 'classifier', sessionId: trigger, conversationId: conv.id }, () => routeJev({ ...input, key, target: this.deps.jev?.target?.('routing') ?? routing, fetch: this.deps.jev?.fetch })) : { error: missing }
         if (!('error' in j)) return this.routed(conv, note, j.agents, trigger, `${j.reason}, ${(j.ms / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`, parallel)
-        fellBack = L(` · o ${routing.name} falhou (${j.error}), o Haiku decidiu`, ` · ${routing.name} failed (${j.error}), Haiku decided`)
+        // How the pick was made is for the log, not for whoever is talking in the channel.
+        console.warn(`[router] ${routing.name} failed (${j.error}); the router model decided`)
       }
 
       const model = usable(modelInfo(settings.routerModel)) ?? modelInfo('haiku')!
@@ -1369,7 +1374,10 @@ export class Runner {
         for (const alt of reserves) {
           const rr = await during({ operation: 'router', sessionId: trigger, conversationId: conv.id }, () => route({ ...input, engine: engines[alt.engine], model: alt.id, cwd }))
           if (rr.usage) db.addReceipt({ ...rr.usage, model: alt.id, ms: rr.ms, messageId: note.id, agentId: 'router', engine: alt.engine, at: Date.now() })
-          if (!('error' in rr)) return this.routed(conv, note, rr.agents, trigger, `${rr.reason}${fellBack} · ${L(`o ${ENGINES[model.engine].label} não pôde, decidiu o ${alt.label}`, `${ENGINES[model.engine].label} couldn't, ${alt.label} decided`)}`, parallel)
+          if (!('error' in rr)) {
+            console.warn(`[router] ${ENGINES[model.engine].label} couldn't pick; ${alt.label} decided`)
+            return this.routed(conv, note, rr.agents, trigger, rr.reason, parallel)
+          }
         }
         fail(why)
       }
@@ -1392,7 +1400,7 @@ export class Runner {
       if ('error' in r && outOfQuota(r.error)) return await onReserve(tried.size > 1 ? noLoginLeft(logins, { engine: model.engine, label, spent: this.spent, now: Date.now() }) : friendly(r.error, { engine: label, doing: L('escolher quem responde', 'picking who answers') }).text)
       // In the words an agent's failure uses (the plan's limit, a login, the network), not the CLI's own.
       if ('error' in r) return fail(friendly(r.error, { engine: ENGINES[model.engine].label, doing: L('escolher quem responde', 'picking who answers') }).text)
-      this.routed(conv, note, r.agents, trigger, `${r.reason}${fellBack}`, parallel)
+      this.routed(conv, note, r.agents, trigger, r.reason, parallel)
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e))
     } finally {
@@ -1550,21 +1558,25 @@ export class Runner {
     }
   }
 
-  // The agent's reserve model, when it has one that can run now: another model, on a harness that's ready.
-  // The agent's reserve, when it can take the reply: its model, and the account it runs on (unset: its harness's
-  // usual login). None when it's the very login and model that just ran out, or when its login isn't ready.
-  private reserveFor(agent: Agent, settings: Settings, from: Account | undefined): { id: string; model: NonNullable<ReturnType<typeof modelInfo>>; account?: Account } | undefined {
-    // Its own reserve, else the workspace's (Settings › Models), which takes no account of its own.
-    const own = !!agent.fallbackModelId
-    const id = agent.fallbackModelId || settings.defaultFallbackModel
-    const model = id ? modelInfo(id) : undefined
-    if (!model?.id) return undefined
-    // An account of another harness (the reserve's model changed since) means the usual login, like the agent's own.
-    const account = own && agent.fallbackAccountId ? settings.accounts?.find((a) => a.id === agent.fallbackAccountId && a.engine === model.engine) : undefined
-    if (id === agent.modelId && account?.id === from?.id) return undefined
-    const status = settings.engines[model.engine]
-    if (!status?.installed || (account ? !account.loggedIn : !status.loggedIn)) return undefined
-    return { id: id!, model, account }
+  // The agent's next reserve that can take the reply, in order: its model, and the account it runs on (unset: its
+  // harness's usual login). Its own reserves, else the workspace's (Settings › Models), which takes no account.
+  // Passed over: one already tried in this reply, the very model and login that just ran out, and one whose
+  // login isn't ready.
+  private reserveFor(agent: Agent, settings: Settings, from: { modelId: string; account: Account | undefined }, tried: Set<number>): { at: number; id: string; model: NonNullable<ReturnType<typeof modelInfo>>; account?: Account } | undefined {
+    const own = reservesOf(agent)
+    const list = own.length ? own : settings.defaultFallbackModel ? [{ modelId: settings.defaultFallbackModel }] : []
+    for (const [at, r] of list.entries()) {
+      if (tried.has(at)) continue
+      const model = modelInfo(r.modelId)
+      if (!model?.id) continue
+      // An account of another harness (the reserve's model changed since) means the usual login, like the agent's own.
+      const account = r.accountId ? settings.accounts?.find((a) => a.id === r.accountId && a.engine === model.engine) : undefined
+      if (r.modelId === from.modelId && account?.id === from.account?.id) continue
+      const status = settings.engines[model.engine]
+      if (!status?.installed || (account ? !account.loggedIn : !status.loggedIn)) continue
+      return { at, id: r.modelId, model, account }
+    }
+    return undefined
   }
 
   // Every reply counts while it runs, wherever it came from. A hand-off that reached this agent meanwhile
@@ -1641,7 +1653,8 @@ export class Runner {
     const model = modelInfo(agent.modelId)
     // The model this reply runs on: the agent's, or its reserve once the main one's subscription is out.
     let modelId = agent.modelId
-    let onReserve = false // the reserve takes a reply once
+    let onReserve = false // on one of the reserves now
+    const reservesTried = new Set<number>() // each reserve takes a reply once
     let modelName = model?.id ?? agent.modelId
     let engineId: EngineId = model?.engine ?? 'claude'
     let engineLabel = `${ENGINES[engineId].label} · ${model?.label ?? agent.modelId}`
@@ -1726,14 +1739,30 @@ export class Runner {
       return msg
     }
 
-    // Another login of this harness (Settings › Accounts), when the agent has one. Without one, the harness's primary
-    // login runs the reply when one is set, and the others follow in order if it runs out (shared/primary-login).
+    // Another login of this harness (Settings › Accounts), when the agent has one. Without one, a harness with more
+    // than one login starts on its primary (the usual login unless another was picked), and the others follow in
+    // order when it runs out (shared/primary-login).
     let account = agent.accountId ? settings.accounts?.find((a) => a.id === agent.accountId && a.engine === engineId) : undefined
-    const chain = !agent.accountId && primaryAccountOf(settings, engineId) !== USUAL_LOGIN ? loginsInOrder(settings, engineId) : undefined
+    const chain = !agent.accountId && hasAccounts(settings, engineId) ? loginsInOrder(settings, engineId) : undefined
     const tried = new Set<string>()
     if (chain) {
       const first = nextLogin(chain, { engine: engineId, spent: this.spent, now: Date.now(), tried })
-      if (!first) {
+      // Every login of the harness is out for now: the reply starts on the reserve, as it would have moved there.
+      const reserve = first ? undefined : this.reserveFor(agent, settings, { modelId, account: undefined }, reservesTried)
+      if (reserve) {
+        const from = engineLabel
+        onReserve = true
+        reservesTried.add(reserve.at)
+        modelId = reserve.id
+        modelName = reserve.model.id
+        engineId = reserve.model.engine
+        replyTrace?.movedTo(engineId, modelName)
+        engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
+        account = reserve.account
+        const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
+        const moved: Step = { id: randomUUID(), label: L('Foi pro modelo reserva', 'Moved to the reserve model'), detail: L(`${from} está sem limite agora; segue no ${to}`, `${from} is out of quota for now; going on with ${to}`), status: 'done' }
+        msg.run = { ...msg.run!, steps: [moved, ...msg.run!.steps] }
+      } else if (!first) {
         save({
           run: {
             status: 'failed',
@@ -1745,9 +1774,10 @@ export class Runner {
           }
         })
         return msg
+      } else if (first) {
+        tried.add(first.id)
+        account = first.account
       }
-      tried.add(first.id)
-      account = first.account
     }
     if (account && !account.loggedIn) {
       save({
@@ -1811,7 +1841,7 @@ export class Runner {
     // The requests of its own still open. The Tuca is one for everyone: each person's are theirs alone (to
     // see, to cancel, to answer, and to count against the most he may have open).
     const myOpen = (): Delegation[] => db.openDelegations().filter((d) => d.from === agent.id && (!isTuca || d.requestedBy === requester.id))
-    const peers = agentsFor(requester, members).filter((a) => a.id !== agent.id) // a restricted person's reply lists only the peers they see
+    const peers = agentsFor(db, requester, members).filter((a) => a.id !== agent.id) // a restricted person's reply lists only the peers they see
     // What the person this reply is for can see: never someone else's DM (nor what lives in one), nor
     // what a channel held before the Tucano had more people (the owner's: see People.visibleAt).
     const sees = new People(db)
@@ -1898,7 +1928,7 @@ export class Runner {
     // And when this reply is itself such work (in the thread a request opened), whose request it is:
     // what it asks goes up to that one, and what it ends with goes back to where that one asked.
     // The tree no longer fences anyone in: any agent may ask any other (anyoneOf), nearest first.
-    const team = this.deps.gateway ? agentsFor(requester, anyoneOf(db.agents(), agent.id)) : [] // a restricted person's agent hands work only to what they see
+    const team = this.deps.gateway ? agentsFor(db, requester, anyoneOf(db.agents(), agent.id)) : [] // a restricted person's agent hands work only to what they see
     const handed = this.handedIn(msg)
     // Not on work it handed itself, in its DM with whoever asked (seguir_na_dm): there the person reads the
     // reply, and what it asks is asked of them.
@@ -2141,7 +2171,7 @@ export class Runner {
     // The browser too: with several people, here it is the team's profile, and a site where whoever asked signs in
     // with their own account is open only in their own profile, which is used in their DM.
     const ownBrowser = !!browser && db.teamMode() && !profileOf
-    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && (ownAccounts.others.length > 0 || ownBrowser) && computerFor === requester.id && agentsFor(requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
+    const follows = !!this.deps.gateway && !isTuca && conv.kind !== 'dm' && (ownAccounts.others.length > 0 || ownBrowser) && computerFor === requester.id && agentsFor(db, requester, db.agents()).some((a) => a.id === agent.id) && !this.chainOf(handed).some((d) => d.private)
     // What it needs of theirs, as the tool says it: a service each person connects, a site they sign in to, or both.
     const ofTheirs = {
       pt: [ownAccounts.others.length ? `de um serviço que é de cada pessoa (${ownAccounts.others.join(', ')})` : '', ownBrowser ? `de um site onde ${settings.workspaceName} entra com a própria conta` : ''].filter(Boolean).join(' ou '),
@@ -2374,7 +2404,7 @@ ${note}`,
               )
             )
           }
-          addSteps({ id: randomUUID(), label: L('Perguntou a você', 'Asked you'), detail: q, status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Perguntou a você', 'Asked you'), detail: q, card: true, status: 'done' })
           return textResult(
             L(
               `Pergunta enviada a ${settings.workspaceName}. Encerre sua resposta agora com no máximo uma frase, sem repetir a pergunta. A resposta chega na próxima mensagem.`,
@@ -2386,7 +2416,7 @@ ${note}`,
         if (name === PEDIR.name && team.length) {
           const ask = parseAsk(args)
           if ('error' in ask) return textResult(ask.error, true)
-          const now = agentsFor(requester, anyoneOf(db.agents(), agent.id)) // as the agents are now: they may have changed mid-turn
+          const now = agentsFor(db, requester, anyoneOf(db.agents(), agent.id)) // as the agents are now: they may have changed mid-turn
           // A follow-up on a request that came back here: the same agent, in the same thread.
           const code = typeof args['continuar'] === 'string' && args['continuar'].trim() ? args['continuar'] : undefined
           const before = code ? byCode(db.delegationsFrom(agent.id, conv.id, this.originThread(msg)), code) : undefined
@@ -2456,7 +2486,7 @@ ${note}`,
             msg.threadId = origin
             save({ threadId: origin })
           }
-          addSteps({ id: randomUUID(), label: before ? L(`Continuou com ${to.name}`, `Went on with ${to.name}`) : L(`Pediu a ${to.name}`, `Asked ${to.name}`), detail: `${placeOf(channel)} · ${snip(ask.text, 120)}`, status: 'done' })
+          addSteps({ id: randomUUID(), label: before ? L(`Continuou com ${to.name}`, `Went on with ${to.name}`) : L(`Pediu a ${to.name}`, `Asked ${to.name}`), detail: `${placeOf(channel)} · ${snip(ask.text, 120)}`, card: true, status: 'done' })
           return textResult(
             L(
               `Pedido [${codeOf(d)}] entregue a ${to.name} ${inPlace(channel)}${before ? ', na mesma thread' : ''}: ele já começou. A resposta volta pra você e você é chamado. Não espere nem confira. Se há outra parte pra outro agente, peça agora; senão, encerre sua resposta agora com uma frase curta dizendo a quem pediu, sem chamar mais nenhuma ferramenta: não confirme nem repita o pedido, e não pergunte nada só pra encerrar. ${settings.workspaceName} vê embaixo da mensagem a quem você pediu e como está (a sua frase fica recolhida), e você fala quando o trabalho voltar.`,
@@ -2471,7 +2501,7 @@ ${note}`,
           const me = settings.workspaceName
           // As they are now: someone who stopped seeing this agent meanwhile has no conversation with it to go on in.
           const person = db.person(requester.id)
-          if (!person || !agentsFor(person, db.agents()).some((a) => a.id === agent.id)) return textResult(L(`${me} não alcança você no Tucano: não há conversa direta de vocês onde seguir. Diga isso em uma frase e encerre.`, `${me} doesn't reach you in this Tucano: there is no direct conversation of yours to go on in. Say so in one sentence and end.`), true)
+          if (!person || !agentsFor(db, person, db.agents()).some((a) => a.id === agent.id)) return textResult(L(`${me} não alcança você no Tucano: não há conversa direta de vocês onde seguir. Diga isso em uma frase e encerre.`, `${me} doesn't reach you in this Tucano: there is no direct conversation of yours to go on in. Say so in one sentence and end.`), true)
           if (this.paused) return textResult(L('Os agentes estão pausados: nada começa agora.', 'The agents are paused: nothing starts now.'), true)
           if (job.state === 'stopped') return textResult(L('Este trabalho parou nos freios (nada andava): nada começa até alguém clicar em Continuar. Encerre dizendo onde parou.', 'This work stopped on its brakes (nothing was moving): nothing starts until someone clicks Continue. End saying where it stopped.'), true)
           // One at a time from the same place, for the same person: a second would be the same work twice.
@@ -2503,7 +2533,7 @@ ${note}`,
           const parsed = parseResult(args)
           if ('error' in parsed) return textResult(parsed.error, true)
           msg.run = { ...msg.run!, result: parsed }
-          addSteps({ id: randomUUID(), label: L('Entregou o resultado', 'Handed over the result'), detail: parsed.title, status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Entregou o resultado', 'Handed over the result'), detail: parsed.title, card: true, status: 'done' })
           // In Leve the card is the answer: one sentence beside it. In Completo the reply goes on as usual.
           const leveNow = (requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve'
           return textResult(
@@ -2520,7 +2550,7 @@ ${note}`,
           const decision = parsed.decision
           const count = decision.options?.length ?? 0
           proposed = decision
-          addSteps({ id: randomUUID(), label: L('Propôs os próximos passos', 'Proposed the next steps'), detail: L(`${count} no card`, `${count} on the card`), status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Propôs os próximos passos', 'Proposed the next steps'), detail: L(`${count} no card`, `${count} on the card`), card: true, status: 'done' })
           return textResult(
             L(
               `Os próximos passos estão no card, com as caixas em branco pra pessoa marcar o que quer. Encerre sua resposta agora com no máximo uma frase, sem repetir os passos. O que ela marcar volta como uma mensagem; se ela escrever outra coisa, siga o que ela escreveu.`,
@@ -2652,7 +2682,7 @@ ${note}`,
           const r = feedbackFrom(args)
           if (!r.draft) return textResult(r.error!, true)
           msg.run = { ...msg.run!, feedbackDraft: r.draft }
-          addSteps({ id: randomUUID(), label: L('Escreveu um feedback', 'Wrote feedback'), detail: r.draft.kind, status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Escreveu um feedback', 'Wrote feedback'), detail: r.draft.kind, card: true, status: 'done' })
           return textResult(
             L(
               'O card com o feedback está na sua resposta. A pessoa revisa e envia por ele: diga isso em uma linha, sem repetir o texto.',
@@ -2669,7 +2699,7 @@ ${note}`,
             workspaceState(args['area'], {
               settings: await this.deps.settings(),
               connectors: this.deps.connectors?.list() ?? [],
-              agents: agentsFor(requester, db.agents()).filter((a) => a.kind !== 'tuca'),
+              agents: agentsFor(db, requester, db.agents()).filter((a) => a.kind !== 'tuca'),
               // What the person he's helping sees: never someone else's DM, nor what came from one.
               conversations: db.conversations(requester.id).filter((c) => seen.canSeeConversation(requester, c)),
               routines: db.routines().filter((r) => seen.canSeeFrom(requester, r.conversationId)),
@@ -2690,7 +2720,7 @@ ${note}`,
           const r =
             name === PROPOR_TIME.name
               ? teamFrom(args, { usable, fallbackModel: (db.agent(agent.id) ?? agent).modelId, connectors: this.deps.connectors?.list() ?? [], channels: db.conversations().filter((c) => c.kind === 'channel').map((c) => c.name) })
-              : proposalFrom(name, args, { agents: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), connectors: this.deps.connectors?.list() ?? [], usable, pending: pendingAgents(msg.run), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
+              : proposalFrom(name, args, { agents: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), connectors: this.deps.connectors?.list() ?? [], skills: db.skills(), usable, pending: pendingAgents(msg.run), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
           if (!r.proposal) return textResult(r.error!, true)
           // Its cards as they are now: the person may have applied or discarded one meanwhile.
           msg.run = keepDecided(msg.run!, db.message(msg.id)?.run)
@@ -2723,7 +2753,7 @@ ${note}`,
           const access = p.kind === 'team' ? p.agents.some((a) => Object.keys(a.grants).length) : p.kind === 'agent' && Object.keys(p.changes).some(isAccessChange)
           // Applied when the reply ends, as applyNow will: agents are the admins', and a change only to
           // what grants access (connectors, the month's limit) always waits on its card.
-          const onlyAccess = p.kind === 'agent' && onlyAccessChanges(p.changes)
+          const onlyAccess = p.kind === 'agent' && !p.skills?.length && onlyAccessChanges(p.changes)
           const auto = helps && !!this.deps.applyNow && appliesNow(now) && !onlyAccess && (isAdmin(requester) || (p.kind !== 'agent' && p.kind !== 'team'))
           return textResult(
             auto
@@ -2769,7 +2799,7 @@ ${note}`,
               true
             )
           msg.run = { ...msg.run!, agentDraft: { ...r.draft, id: randomUUID() } }
-          addSteps({ id: randomUUID(), label: L('Propôs um agente', 'Proposed an agent'), detail: `${r.draft.name}${r.draft.role ? ` · ${r.draft.role}` : ''}`, status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Propôs um agente', 'Proposed an agent'), detail: `${r.draft.name}${r.draft.role ? ` · ${r.draft.role}` : ''}`, card: true, status: 'done' })
           return textResult(
             helps && !!this.deps.applyNow && appliesNow(now) && isAdmin(requester)
               ? L(
@@ -2867,7 +2897,7 @@ ${note}`,
           if (!r.memory) return textResult(r.reply, r.error)
           memoryIds.push(r.memory.id)
           msg.run = { ...msg.run!, memoryIds: [...memoryIds] }
-          addSteps({ id: randomUUID(), label: r.label!, detail: r.memory.text, status: 'done' })
+          addSteps({ id: randomUUID(), label: r.label!, detail: r.memory.text, card: true, status: 'done' })
           // After asking, there is no reply to go on with: said here, or "go on" reads as one more thing to ask.
           return textResult(delegated.length ? `${r.reply} ${L('Você já pediu nesta resposta e o trabalho já começou: não há mais o que fazer agora. Encerre sem texto, sem repetir nem confirmar pedido nenhum.', 'You already asked in this reply and the work has started: there is nothing more to do now. End with no text, without repeating or confirming any request.')}` : r.reply)
         }
@@ -2954,7 +2984,7 @@ ${note}`,
           if (!r.routine) return textResult(r.reply, r.error)
           if (name === AGENDAR.name && !routineIds.includes(r.routine.id)) routineIds.push(r.routine.id)
           msg.run = { ...msg.run!, routineIds: routineIds.length ? [...routineIds] : undefined }
-          addSteps({ id: randomUUID(), label: name === AGENDAR.name ? L('Agendou rotina', 'Scheduled a routine') : L('Apagou rotina', 'Deleted a routine'), detail: r.routine.name, status: 'done' })
+          addSteps({ id: randomUUID(), label: name === AGENDAR.name ? L('Agendou rotina', 'Scheduled a routine') : L('Apagou rotina', 'Deleted a routine'), detail: r.routine.name, ...(name === AGENDAR.name ? { card: true as const } : {}), status: 'done' })
           return textResult(r.reply)
         }
 
@@ -2997,12 +3027,12 @@ ${note}`,
             db.createApproval(approval)
             emit({ type: 'approval', approval })
             msg.run = { ...msg.run!, approvalId: approval.id }
-            addSteps({ id: randomUUID(), label: L('Pediu aprovação', 'Asked for approval'), detail: `${detail} · ${command.length > 120 ? `${command.slice(0, 120)}…` : command}`, ...(note ? { note } : {}), status: 'done' })
+            addSteps({ id: randomUUID(), label: L('Pediu aprovação', 'Asked for approval'), detail: `${detail} · ${command.length > 120 ? `${command.slice(0, 120)}…` : command}`, ...(note ? { note } : {}), ...(describedAs(args) ? { what: describedAs(args) } : {}), approvalId: approval.id, status: 'done' })
             this.deps.notify?.(title, approval.why || command.slice(0, 120), conv.id, 'approval')
             return textResult(
               L(
-                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe a saída numa nova mensagem.`,
-                `Approval request created, with the exact command. The command has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the output in a new message.`
+                `Pedido de aprovação criado, com o comando exato. O comando ainda NÃO rodou. Encerre sua resposta agora com uma frase curta dizendo pra que precisa disso; não descreva a ação nem diga que pediu aprovação, o cartão já mostra isso a quem decide. ${okFrom(approval).pt}, você recebe a saída numa nova mensagem.`,
+                `Approval request created, with the exact command. The command has NOT run yet. End your reply now with one short sentence saying what you need it for; don't describe the action or say you asked for approval, the card already shows that to whoever decides. ${okFrom(approval).en}, you get the output in a new message.`
               )
             )
           }
@@ -3070,7 +3100,7 @@ ${note}`,
           const command = name === 'bash' && typeof args['command'] === 'string' ? commandStep(args['command']) : undefined
           const used = picked.keys.length ? { keys: picked.keys.map((k) => k.name) } : {}
           const step: Step = command
-            ? { id: randomUUID(), label: command.sql ? L('Rodou SQL', 'Ran SQL') : label, detail: command.detail, input: command.input, tool: name, status: 'running', ...used }
+            ? { id: randomUUID(), label: command.sql ? L('Rodou SQL', 'Ran SQL') : label, detail: command.detail, input: command.input, tool: name, status: 'running', ...used, ...(describedAs(args) ? { what: describedAs(args) } : {}) }
             : { id: randomUUID(), label, detail: maskSecrets(detail), tool: name, status: 'running', ...used }
           flush()
           msg.run = { ...msg.run!, steps: [...closeThinking('done', THOUGHT()), step] }
@@ -3130,7 +3160,7 @@ ${note}`,
           }
           if (out.approval && risky?.run) {
             const done = await browser.approved(current, out.approval.args, profileOf ? { profile: profileOf } : {})
-            msg.run = { ...msg.run!, artifactIds: artifactIds.length ? [...artifactIds] : undefined, steps: andThink(close(done.ok ? 'done' : 'error', { label: L('Clicou (sem pedir: autonomia)', 'Clicked (no ask: autonomy)'), detail: out.approval.detail })) }
+            msg.run = { ...msg.run!, artifactIds: artifactIds.length ? [...artifactIds] : undefined, steps: andThink(close(done.ok ? 'done' : 'error', { label: L('Clicou', 'Clicked'), detail: out.approval.detail, unasked: 'autonomy' })) }
             stepStarted = Date.now()
             save()
             return textResult(done.text, !done.ok)
@@ -3168,15 +3198,15 @@ ${note}`,
               approvalId: approval.id,
               artifactIds: artifactIds.length ? [...artifactIds] : undefined,
               // Nothing ran yet: the step is the asking, with no tool's use and no profile it ran in.
-              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined, account: undefined }))
+              steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined, account: undefined, approvalId: approval.id }))
             }
             stepStarted = Date.now()
             save()
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`, profileOf)
             return textResult(
               L(
-                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
-                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
+                `Pedido de aprovação criado, com o print da tela. O clique ainda NÃO aconteceu. Encerre sua resposta agora com uma frase curta dizendo pra que precisa disso; não descreva a ação nem diga que pediu aprovação, o cartão já mostra isso a quem decide. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created, with a screenshot. The click has NOT happened yet. End your reply now with one short sentence saying what you need it for; don't describe the action or say you asked for approval, the card already shows that to whoever decides. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3216,7 +3246,7 @@ ${note}`,
             const let_ = await apps.approved(current, out.approval.args)
             if (let_.ok) out = await apps.call(current, name, args)
             if (!out.approval) {
-              msg.run = { ...msg.run!, steps: andThink(close(!let_.ok || out.result.isError ? 'error' : 'done', { label: L('Fez (sem pedir: autonomia)', 'Did it (no ask: autonomy)'), detail })) }
+              msg.run = { ...msg.run!, steps: andThink(close(!let_.ok || out.result.isError ? 'error' : 'done', { label: L('Fez', 'Did it'), detail, unasked: 'autonomy' })) }
               stepStarted = Date.now()
               save()
               return let_.ok ? clip(out.result) : textResult(let_.text, true)
@@ -3248,14 +3278,14 @@ ${note}`,
             }
             db.createApproval(approval)
             emit({ type: 'approval', approval })
-            msg.run = { ...msg.run!, approvalId: approval.id, steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined })) }
+            msg.run = { ...msg.run!, approvalId: approval.id, steps: andThink(close('done', { label: L('Pediu aprovação', 'Asked for approval'), detail: out.approval.detail, tool: undefined, approvalId: approval.id })) }
             stepStarted = Date.now()
             save()
             notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${out.approval.detail}: ${out.approval.why}`)
             return textResult(
               L(
-                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
-                `Approval request created. The action has NOT happened yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
+                `Pedido de aprovação criado. A ação ainda NÃO aconteceu. Encerre sua resposta agora com uma frase curta dizendo pra que precisa disso; não descreva a ação nem diga que pediu aprovação, o cartão já mostra isso a quem decide. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+                `Approval request created. The action has NOT happened yet. End your reply now with one short sentence saying what you need it for; don't describe the action or say you asked for approval, the card already shows that to whoever decides. ${okFrom(approval).en}, you get the result in a new message.`
               )
             )
           }
@@ -3474,18 +3504,20 @@ ${note}`,
           db.createApproval(approval)
           emit({ type: 'approval', approval })
           msg.run = { ...msg.run!, approvalId: approval.id }
-          addSteps({ id: randomUUID(), label: L('Pediu aprovação', 'Asked for approval'), detail, ...(judgedNow.why === 'guard' ? { note: guardNote() } : {}), status: 'done' })
+          addSteps({ id: randomUUID(), label: L('Pediu aprovação', 'Asked for approval'), detail, ...(judgedNow.why === 'guard' ? { note: guardNote() } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), approvalId: approval.id, status: 'done' })
           notifyApproval(L(`${agent.name} pede aprovação`, `${agent.name} asks for approval`), `${toolLabel(current.name)} · ${hit.connector.name}${approval.why ? `: ${approval.why}` : ''}`, hit.account)
           return textResult(
             L(
-              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora dizendo em uma frase o que pediu. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
-              `Approval request created. The action has NOT run yet. End your reply now saying in one sentence what you asked for. ${okFrom(approval).en}, you get the result in a new message.`
+              `Pedido de aprovação criado. A ação ainda NÃO foi executada. Encerre sua resposta agora com uma frase curta dizendo pra que precisa disso; não descreva a ação nem diga que pediu aprovação, o cartão já mostra isso a quem decide. ${okFrom(approval).pt}, você recebe o resultado numa nova mensagem.`,
+              `Approval request created. The action has NOT run yet. End your reply now with one short sentence saying what you need it for; don't describe the action or say you asked for approval, the card already shows that to whoever decides. ${okFrom(approval).en}, you get the result in a new message.`
             ) + askedBecause(judgedNow)
           )
         }
 
         const t0 = Date.now()
-        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('Consultou', 'Looked up') : judgedNow.why === 'always' ? L('Executou (sempre permitido)', 'Ran (always allowed)') : cls === 'sensitive' || judgedNow.why === 'rule' ? L('Executou (sem pedir: autonomia)', 'Ran (no ask: autonomy)') : L('Executou', 'Ran'), detail, tool: current.name, ...(hit.account ? { account: hit.account } : {}), status: 'running' }
+        // The rule that let a change through rides beside its name, not in it: what it did reads first.
+        const unasked = cls === 'read' ? undefined : judgedNow.why === 'always' ? ('always' as const) : cls === 'sensitive' || judgedNow.why === 'rule' ? ('autonomy' as const) : undefined
+        const step: Step = { id: randomUUID(), label: cls === 'read' ? L('Consultou', 'Looked up') : L('Executou', 'Ran'), detail, tool: current.name, ...(unasked ? { unasked } : {}), ...(current.name === NODE_BASH && describedAs(callArgs) ? { what: describedAs(callArgs) } : {}), ...(hit.account ? { account: hit.account } : {}), status: 'running' }
         // What it asked (the SQL, the path) shows while it runs; what came back, when it's done.
         const input = keyArg(callArgs)
         if (input) step.input = input
@@ -3680,9 +3712,9 @@ ${note}`,
       github,
       people,
       // The Tuca is told of the team even with no one on it yet: that is when he builds the first colleague.
-      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: (isTuca ? myOpen() : db.openDelegations()).filter((d) => !d.private), ended: db.delegationsFrom(agent.id, conv.id, this.originThread(msg)).filter((d) => !d.private), me: settings.workspaceName }) : undefined,
+      team: team.length || isTuca ? teamSection({ agent, agents: agentsFor(db, requester, db.agents(), agent.id), conversations: db.conversations().filter((c) => sees.canSeeConversation(requester, c)), connectors: this.deps.connectors?.list() ?? [], open: (isTuca ? myOpen() : db.openDelegations()).filter((d) => !d.private), ended: db.delegationsFrom(agent.id, conv.id, this.originThread(msg)).filter((d) => !d.private), me: settings.workspaceName }) : undefined,
       builder: proposes
-        ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
+        ? [builderSection(settings, { models: this.deps.models?.() ?? availableModels(settings), connectors: this.deps.connectors?.list() ?? [], team: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), own: agent.modelId }), leaveAsks && leaveSection(leaves, { me: settings.workspaceName, conversationId: conv.id, connectors: this.deps.connectors?.list() ?? [] })].filter(Boolean).join('\n\n')
         : undefined,
       builderGuide: proposes ? [builderGuide({ tuca: helps, me: settings.workspaceName, applyNow: helps && !!this.deps.applyNow && appliesNow(settings), admin: isAdmin(requester) }), helps && helperSection((requester.role === 'owner' ? settings.viewMode : db.prefs(requester.id).viewMode) === 'leve')].filter(Boolean).join('\n\n') : undefined
     }
@@ -3778,7 +3810,7 @@ ${note}`,
                 if (counted > budget * BUDGET_OVERRUN) halt('budget')
               }
             } else if (ev.type === 'quota') {
-              if (!account) this.deps.onQuota?.(ev.quota) // the windows shown are the usual login's
+              this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
               const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
               addSteps({ id: randomUUID(), label: L('Resumiu a conversa pra caber', 'Summed up the conversation to make room'), ...(size ? { detail: size } : {}), status: 'done' })
@@ -3821,9 +3853,9 @@ ${note}`,
             continue
           }
         }
-        // The main model's subscription is out before it did anything: the same reply goes to the reserve, once.
+        // The model's subscription is out before it did anything: the same reply goes to the next reserve, each one once.
         // After a tool call it doesn't, since that would run the call again; the next reply starts on the main model.
-        const reserve = !onReserve && !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error) ? this.reserveFor(agent, settings, account) : undefined
+        const reserve = !result && error && !control.reason && !acted && !questions && !approval && (!msg.text.trim() || outOfQuota(msg.text)) && outOfQuota(error) ? this.reserveFor(agent, settings, { modelId, account }, reservesTried) : undefined
         if (!reserve) {
           if (outNow && chain && !onReserve) error = L('Não consegui responder: ', "I couldn't reply: ") + noLoginLeft(chain, { engine: engineId, label: ENGINES[engineId].label, spent: this.spent, now: Date.now() }) + '.'
           break
@@ -3832,10 +3864,11 @@ ${note}`,
         flush()
         msg.text = '' // the CLI's own "you've hit your limit", when it wrote it as text
         // The reserve starts from the whole conversation: the session stays with the main model.
-        lost = plan
+        if (plan) lost = plan // only the main model's: a reserve has none, and one set aside earlier stays so
         plan = undefined
         input = whole
         onReserve = true
+        reservesTried.add(reserve.at)
         modelId = reserve.id
         modelName = reserve.model.id
         engineId = reserve.model.engine
@@ -3988,7 +4021,7 @@ ${note}`,
         }
         this.callPeople(conv, msg, agent.name)
         // On handed work, naming whoever asked ("@lia, pronto") calls no one: the answer already goes back to them.
-        const next = agentsFor(requester, this.mentions(agent, conv, msg, requester)).filter((a) => a.id !== handedNow?.from)
+        const next = agentsFor(db, requester, this.mentions(agent, conv, msg, requester)).filter((a) => a.id !== handedNow?.from)
         // One more reply on the job: past its brakes (nothing moving, going in circles, hours with nothing new),
         // it stops here and leaves a note; otherwise the turn goes on to whoever was named, or to whoever the
         // router sees has something of theirs to do now, and only then is the work done.
@@ -4346,7 +4379,7 @@ ${note}`,
       const connects = ap.tool === LIGAR_CONTA // nothing was approved or refused: an account was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('Conta ligada', 'Account connected') : L('Aprovado', 'Approved')) : decision === 'refused' ? (connects ? L('Agora não', 'Not now') : L('Recusado', 'Refused')) : L('Expirou', 'Expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
-      const step: Step = { id: randomUUID(), label, detail: outcome, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
+      const step: Step = { id: randomUUID(), label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
       if (live) {
         live.run!.steps.push(step)
         this.update(live, {})
@@ -4806,7 +4839,7 @@ ${note}`,
     const { db, engines } = this.deps
     // With more than one person, an agent acts only when someone calls it with @: none comes in on its own.
     if (this.paused || conv.kind !== 'channel' || conv.proactive === false || job.state !== 'running' || job.chimed.length >= MAX_CHIMES || !msg.text.trim() || this.deps.db.severalPeople()) return false
-    const members = agentsFor(requester, this.members(conv))
+    const members = agentsFor(db, requester, this.members(conv))
     // Not who is already on it: who replied on this job, who was called in, who the message named, and who
     // is replying, queued or waiting to reply here.
     const named = new Set(mentioned(job.text, members).map((a) => a.id))
@@ -5269,7 +5302,7 @@ ${note}`,
   // The agents a reply mentions (none while paused).
   private mentions(agent: Agent, conv: Conversation, msg: Message, requester: Person): Agent[] {
     if (this.paused) return []
-    return mentioned(msg.text, agentsFor(requester, this.members(conv)).filter((a) => a.id !== agent.id)).slice(0, MAX_MENTIONS)
+    return mentioned(msg.text, agentsFor(this.deps.db, requester, this.members(conv)).filter((a) => a.id !== agent.id)).slice(0, MAX_MENTIONS)
   }
 
   // Screens the mentions before waking anyone: "thanks, @bia" doesn't need an answer. If the
@@ -5303,7 +5336,7 @@ ${note}`,
           const sees = new People(db)
           const who = requesterOf(db, conv, all, msg.threadId)
           const messages = all.filter((m) => sees.visibleAt(who, m))
-          const r = await during({ operation: 'handoff', ...(msg.run?.job ? { sessionId: msg.run.job } : {}), conversationId: conv.id }, () => screenHandoff({ engine: engines[model.engine], model: model.id, reply: msg.text, author: agent, candidates: next, busy: next.filter(isBusy), messages, members: agentsFor(who, this.members(conv)), me: settings.workspaceName, people: promptPeople(db, settings, true), connectors: this.deps.connectors?.list(), cwd }))
+          const r = await during({ operation: 'handoff', ...(msg.run?.job ? { sessionId: msg.run.job } : {}), conversationId: conv.id }, () => screenHandoff({ engine: engines[model.engine], model: model.id, reply: msg.text, author: agent, candidates: next, busy: next.filter(isBusy), messages, members: agentsFor(db, who, this.members(conv)), me: settings.workspaceName, people: promptPeople(db, settings, true), connectors: this.deps.connectors?.list(), cwd }))
           if (r.usage) db.addReceipt({ ...r.usage, model: model.id, ms: r.ms, messageId: msg.id, agentId: 'router', engine: model.engine, at: Date.now() })
           step.ms = r.ms
           if ('error' in r) failed(r.error)
@@ -5346,7 +5379,13 @@ ${note}`,
 // models of the channel's agents (the workspace's default reserve for one without its own), then
 // their main ones, on another harness that's signed in.
 export function routerReserves(members: Agent[], settings: Pick<Settings, 'engines' | 'defaultFallbackModel'>, out: EngineId): NonNullable<ReturnType<typeof modelInfo>>[] {
-  const ids = [...members.map((a) => a.fallbackModelId || settings.defaultFallbackModel), ...members.map((a) => a.modelId)].filter((id): id is string => !!id)
+  // Every agent's first reserve, then every second one, and so on.
+  const lists = members.map((a) => {
+    const own = reservesOf(a).map((r) => r.modelId)
+    return own.length ? own : [settings.defaultFallbackModel]
+  })
+  const reserves = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i])).flat()
+  const ids = [...reserves, ...members.map((a) => a.modelId)].filter((id): id is string => !!id)
   const seen = new Set<string>()
   const list: NonNullable<ReturnType<typeof modelInfo>>[] = []
   for (const id of ids) {

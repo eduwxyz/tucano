@@ -11,9 +11,10 @@ type Who = Pick<Person, 'role' | 'access'>
 export const hiddenAgentError = (): string => L('Esse agente não está disponível pra você.', "That agent isn't available to you.")
 
 // The agents this person may use (all of them when nothing is cut). `keep`: one that stays anyway,
-// like the agent answering, so a prompt built from the list still has it.
-export function agentsFor<T extends Pick<Agent, 'id' | 'reportsTo'> & Partial<Pick<Agent, 'archived' | 'kind' | 'entry'>>>(person: Who | undefined, agents: T[], keep?: string): T[] {
-  const seen = visibleAgentIds(person, agents)
+// like the agent answering, so a prompt built from the list still has it. What they see is read over the
+// whole team: a sector is found by its head, who may not be in the list asked about (a DM has only its agent).
+export function agentsFor<T extends Pick<Agent, 'id' | 'reportsTo'> & Partial<Pick<Agent, 'archived' | 'kind' | 'entry'>>>(db: Db, person: Who | undefined, agents: T[], keep?: string): T[] {
+  const seen = visibleAgentIds(person, db.agents())
   return seen ? agents.filter((a) => seen.has(a.id) || a.id === keep) : agents
 }
 
@@ -87,7 +88,7 @@ export const restrictedIds = (db: Db): string[] => db.people().filter((p) => res
 export function pairAgents(db: Db, c: Pick<Conversation, 'people'>): Agent[] {
   const all = db.agents().filter((a) => !a.archived && a.kind !== 'tuca')
   const two = (c.people ?? []).map((p) => db.person(p.id)).filter((p): p is Person => !!p)
-  return two.reduce((left, p) => agentsFor(p, left), all)
+  return two.reduce((left, p) => agentsFor(db, p, left), all)
 }
 
 // A conversation between two people, named for whoever reads it: the other person's name, as its label and its

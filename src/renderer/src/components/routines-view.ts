@@ -2,7 +2,7 @@
 // the marks on a run, and the short words for a schedule and a time. Every run stays in the hour
 // grid. Kept apart from Routines.tsx so it can be tested without React.
 import { L, lang } from '../../../shared/lang'
-import { dateAt, nextRun, timesOf, validDate, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
+import { dateAt, nextRun, timesOf, validDate, type HookOutside, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
 
 // One routine at one time: a run that happened (with how it went), or one still to come.
 export type Occ = {
@@ -136,11 +136,25 @@ export function scheduleWords(s: Schedule): string {
   return s.days.length === 7 && times.length > 1 ? at : `${daysWords(s.days)}, ${at}`
 }
 
+// A routine with an address on the internet, by who calls it: "quando o GitHub chamar".
+export function calledWords(o: Pick<HookOutside, 'check' | 'service'>): string {
+  switch (o.check ?? o.service) {
+    case 'github':
+      return L('quando o GitHub chamar', 'when GitHub calls')
+    case 'stripe':
+      return L('quando o Stripe chamar', 'when Stripe calls')
+    case 'bearer':
+      return L('quando o Zapier, o n8n ou um script chamar', 'when Zapier, n8n or a script calls')
+    default:
+      return L('quando um serviço chamar', 'when a service calls')
+  }
+}
+
 // A routine's schedule or what it watches, in a few words: also "quando chega um e-mail".
-export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
+export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string, server = false): string {
   const t = r.trigger
   if (!t) return scheduleWords(r.schedule)
-  if (t.kind === 'webhook') return L('quando chamada neste computador', 'when called on this computer')
+  if (t.kind === 'webhook') return t.outside ? calledWords(t.outside) : server ? L('quando chamada no servidor', 'when called on the server') : L('quando chamada neste computador', 'when called on this computer')
   if (connectorName && /mail|outlook/i.test(connectorName)) return L('quando chega um e-mail', 'when an email arrives')
   return L(`quando aparece algo novo em ${connectorName ?? 'um conector'}`, `when something new shows up in ${connectorName ?? 'a connector'}`)
 }

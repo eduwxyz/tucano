@@ -229,6 +229,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   const agents = useStore((s) => s.agents)
   const connectors = useStore((s) => s.connectors)
   const conversations = useStore((s) => s.conversations)
+  const skillsList = useStore((s) => s.skills)
   const replaced = useStore((s) => replacedLater(s, message, p))
   const platform = useStore((s) => s.platform)
   const server = windowless()
@@ -249,7 +250,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     return agents.some((a) => !a.archived && a.kind !== 'tuca' && same(a.name)) ? 'team' : 'missing'
   }
   // A card left from a change the app split: only what grants access, waiting to be confirmed.
-  const accessOnly = p.kind === 'agent' && onlyAccessChanges(p.changes)
+  const accessOnly = p.kind === 'agent' && !p.skills?.length && onlyAccessChanges(p.changes)
   const missing = (p.needs ?? []).filter((n) => source(n) === 'missing')
   const fromReply = (p.needs ?? []).filter((n) => source(n) === 'reply')
   const by = (message.author.kind === 'agent' && agentOf(message.author.id)?.name) || 'Tuca'
@@ -292,6 +293,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     if (agent) {
       if (c.name !== undefined) rows.push([L('Nome', 'Name'), was.name ?? '', c.name])
       if (c.role !== undefined) rows.push([L('Função', 'Role'), was.role || '—', c.role])
+      if (c.color !== undefined) rows.push([L('Cor', 'Color'), was.color ?? agent.color, c.color])
       if (c.modelId !== undefined) rows.push([L('Modelo', 'Model'), modelName(was.modelId ?? ''), modelName(c.modelId)])
       if (c.effort !== undefined) rows.push([L('Esforço', 'Effort'), level(was.effort ?? agent.effort), level(c.effort)])
       if (c.fallbackModelId !== undefined) rows.push([L('Modelo reserva', 'Reserve model'), was.fallbackModelId ? modelName(was.fallbackModelId) : L('nenhum', 'none'), c.fallbackModelId ? modelName(c.fallbackModelId) : L('nenhum', 'none')])
@@ -304,6 +306,12 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         rows.push([L('Computador', 'Computer'), computerText(was.computer ?? agent.computer, was.computerKind ?? agent.computerKind), computerText(c.computer ?? agent.computer, c.computerKind ?? agent.computerKind)])
       if (c.browser !== undefined) rows.push([L('Navegador', 'Browser'), was.browser ? L('ligado', 'on') : L('desligado', 'off'), c.browser ? L('ligado', 'on') : L('desligado', 'off')])
       if (c.folders !== undefined) rows.push([L('Pastas', 'Folders'), folderList(was.folders ?? []), folderList(c.folders)])
+    }
+    // Skills follow/stop following, as the agent page's tick would do (one row per skill).
+    for (const sc of p.skills ?? []) {
+      const k = skillsList.find((x) => x.id === sc.skillId)
+      const name = k?.name ?? sc.skillId
+      rows.push([L('Skill', 'Skill'), sc.on ? L('não seguia', "wasn't following") : name, sc.on ? name : L('deixa de seguir', 'stops following')])
     }
     const onMac = (c.computer ?? agent?.computer) === true && (c.computerKind ?? agent?.computerKind) === 'mac' && (c.computer !== undefined || c.computerKind !== undefined)
     head = (
@@ -451,8 +459,9 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   // What was done, in the first person, once it applied by itself: the card is its receipt.
   const receipt = (): string => {
     if (p.kind === 'agent') {
-      const FIELDS: Record<string, string> = { name: L('nome', 'name'), role: L('função', 'role'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') }
-      return L(`Mudei ${agentOf(p.agentId)?.name ?? 'o agente'}: ${Object.keys(p.changes).map((k) => FIELDS[k] ?? k).join(', ')}.`, `I changed ${agentOf(p.agentId)?.name ?? 'the agent'}: ${Object.keys(p.changes).map((k) => FIELDS[k] ?? k).join(', ')}.`)
+      const FIELDS: Record<string, string> = { name: L('nome', 'name'), role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') }
+      const what = [...Object.keys(p.changes).map((k) => FIELDS[k] ?? k), ...(p.skills?.length ? [L('skills', 'skills')] : [])]
+      return L(`Mudei ${agentOf(p.agentId)?.name ?? 'o agente'}: ${what.join(', ')}.`, `I changed ${agentOf(p.agentId)?.name ?? 'the agent'}: ${what.join(', ')}.`)
     }
     if (p.kind === 'routine') return L(`Criei a rotina “${p.routine.name}”.`, `I made the routine “${p.routine.name}”.`)
     if (p.kind === 'channel') return L(`Criei o canal #${p.name}.`, `I made the #${p.name} channel.`)
@@ -591,12 +600,15 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     }
   }
   const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('um agente', 'an agent')
-  const FIELDS = (): Record<string, string> => ({ name: L('nome', 'name'), role: L('função', 'role'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') })
+  const FIELDS = (): Record<string, string> => ({ name: L('nome', 'name'), role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') })
   // One line per card, as "apply all" will do it.
   const line = (it: Item): string => {
     if (it.draft) return L(`Criar o agente ${draft!.name}`, `Create the agent ${draft!.name}`)
     const p = list[it.index]!
-    if (p.kind === 'agent') return L(`Ajustar ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`, `Change ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
+    if (p.kind === 'agent') {
+      const what = [...Object.keys(p.changes).map((k) => FIELDS()[k] ?? k), ...(p.skills?.length ? [L('skills', 'skills')] : [])]
+      return L(`Ajustar ${nameOf(p.agentId)}: ${what.join(', ')}`, `Change ${nameOf(p.agentId)}: ${what.join(', ')}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
+    }
     if (p.kind === 'team') return L(`Criar o time ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` e #${p.channel.name}` : ''}`, `Create the team ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` and #${p.channel.name}` : ''}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
     if (p.kind === 'channel') return L(`Criar o canal #${p.name}`, `Create the #${p.name} channel`)
     const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('um agente', 'an agent'))

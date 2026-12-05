@@ -85,13 +85,13 @@ describe('the line beside the steps', () => {
     expect(el('.steps__body')!.contains(el('.steps__list'))).toBe(true)
   })
 
-  it('folds the steps on a double-click, leaving the one line that says how many they were', async () => {
+  it('folds the steps on a double-click, leaving the one line that says what it did', async () => {
     await openSteps()
     await mouse(el('.steps__rail')!, 'dblclick')
     expect(el('.steps__list')).toBeNull()
     expect(el('.steps__rail')).toBeNull()
     expect(el('.steps')!.className).not.toContain('is-open')
-    expect(el('.steps__summary')!.textContent).toBe('Done · 3 steps · 610 ms')
+    expect(el('.steps__summary')!.textContent).toBe('read the skill · ran the query · wrote the file · 610 ms')
   })
 
   it('brings the line it folded to into view, or folding looks like the steps vanishing', async () => {
@@ -112,11 +112,15 @@ describe('the line beside the steps', () => {
     await openSteps()
     await keyboard(el('.steps__rail')!)
     expect(el('.steps__list')).toBeNull()
-    expect(el('.steps__summary')!.textContent).toContain('3 steps')
+    expect(el('.steps__summary')!.textContent).toContain('ran the query')
   })
 
-  it('folds a run that is still working, which opens by itself', async () => {
+  it('folds a run that is still working, opened by the setting', async () => {
+    const { getState } = await import('../src/renderer/src/store')
+    const settings = getState().settings
+    settings.stepsOpen = true // whoever turned on every step while it works
     await mount(reply('working'))
+    delete settings.stepsOpen
     expect(el('.steps__list')).not.toBeNull() // still working: the steps read as they go
     await mouse(el('.steps__rail')!, 'dblclick')
     expect(el('.steps__list')).toBeNull()

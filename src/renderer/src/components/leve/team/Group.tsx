@@ -29,6 +29,7 @@ import {
   setTopic,
   timelineOf,
   toast,
+  chatWith,
   mentionsOnly,
   useStore,
   watchRoutine
@@ -227,7 +228,7 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
         <div className="lvt-list">
           <span className="lvt-list__head">{L(`Colegas · ${members.length}`, `Colleagues · ${members.length}`)}</span>
           {members.map((a) => (
-            <button key={a.id} className="lvt-list__row lvt-list__row--go" onClick={() => navigate({ kind: 'agent', id: a.id })}>
+            <button key={a.id} className="lvt-list__row lvt-list__row--go" onClick={() => chatWith(a.id)}>
               <AgentAvatar agent={a} size={28} still />
               <span className="lvt-list__text">
                 <span>{a.name}</span>

@@ -14,7 +14,7 @@ import { parseAntigravityModels } from './antigravity'
 import { cursorSignedIn, parseCursorModels } from './cursor'
 import { grokLogin, parseGrokModels } from './grok'
 import { readClineLogins } from './cline'
-import { hermesAppDir, userHermesProviders, warmHermes } from './hermes'
+import { userHermesProviders } from './hermes'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -411,7 +411,6 @@ export async function detectHermes(): Promise<{ status: EngineStatus; models: st
   const path = await which('hermes')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
   const v = await run(path, ['--version'])
-  void warmHermes(path, hermesAppDir()) // started early; every run waits for it
   const models = parseHermesModels(undefined, hermesEndpointProviders(userHermesProviders()['providers'] as Record<string, unknown> | undefined))
   // What the cache lists is what the person can use; the status is the list.
   const status = listedStatus(path, v.stdout, models, 'hermes setup')

@@ -1,9 +1,11 @@
 // Skills (spec §18): recipes the agents follow, kept like pages to read. Agents
 // propose; I approve, edit, and undo any change from the history.
 import { L } from '../../../shared/lang'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   archiveSkill,
+  importSkill,
+  toast,
   loadReport,
   removeSkill,
   useStore,
@@ -46,6 +48,16 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   const open = place.kind === 'skill' ? active.find((k) => k.id === place.id) : undefined
   const edit = (k: Skill): void => setDraft({ id: k.id, name: k.name, description: k.description, body: k.body, agents: k.agents, source: k.source })
   const toList = (): void => setPlace({ kind: 'list' })
+  const picker = useRef<HTMLInputElement>(null)
+  // A .skill or SKILL.md: linked first, then the form opens to pick who uses it.
+  const importFile = (f: File): void => {
+    const r = new FileReader()
+    r.onload = () =>
+      importSkill(f.name, String(r.result).split(',')[1] ?? '').then(edit, (e: unknown) =>
+        toast(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+      )
+    r.readAsDataURL(f)
+  }
 
   const form = draft && (
     <Modal title={draft.id ? L('Editar skill', 'Edit skill') : L('Nova skill', 'New skill')} variant="form" onClose={() => setDraft(null)}>
@@ -77,6 +89,20 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
       actions={
         admin && (
           <>
+            <input
+              ref={picker}
+              type="file"
+              accept=".skill,.zip,.md"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) importFile(f)
+              }}
+            />
+            <button className="text-btn" onClick={() => picker.current?.click()}>
+              {L('Importar .skill', 'Import .skill')}
+            </button>
             <button className="text-btn" onClick={() => setAdding(true)}>
               {L('Buscar skills existentes', 'Find existing skills')}
             </button>

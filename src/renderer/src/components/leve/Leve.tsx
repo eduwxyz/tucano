@@ -5,13 +5,14 @@
 import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
+import { chatWith, navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 import { WorkspaceMenu } from '../Workspaces'
 import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
+import { WhatsNew } from '../Update'
 import { UsagePage } from '../Usage'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
@@ -24,6 +25,7 @@ import { Files } from './Files'
 import { Colleague } from './Colleague'
 import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
+import { NewVersionCard } from './NewVersion'
 import { useNeeds } from './hooks'
 import { Talks } from './team/Talks'
 import { GroupTalk } from './team/Group'
@@ -49,6 +51,7 @@ export function LeveApp(): ReactNode {
       <main className="lv-main">{view && <LevePage view={view} />}</main>
       <Dialogs />
       <NameModal />
+      <WhatsNew />
       <Lightbox />
       <Toasts />
       <CoreDown />
@@ -101,7 +104,7 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'wiki':
       return <Files tab="sabe" page={view.kind === 'wiki' ? view.title : undefined} />
     case 'agent':
-      return <Colleague key={view.id} id={view.id} />
+      return <Colleague key={view.id} id={view.id} from={view.from} />
     case 'decide':
       return <Decide key={view.id} id={view.id} />
     case 'new-agent':
@@ -241,6 +244,7 @@ function LeveSidebar(): ReactNode {
         </button>
       )}
       <span className="grow" />
+      <NewVersionCard />
       {team && (
         <button className={`lv-nav ${at(['pessoas']) ? 'is-on' : ''}`} aria-current={at(['pessoas']) ? 'page' : undefined} onClick={() => navigate({ kind: 'pessoas' })}>
           <Icon name="users" size={18} />
@@ -257,7 +261,7 @@ function LeveSidebar(): ReactNode {
 
 function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
   return (
-    <button className={`lv-nav lv-nav--agent ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => navigate({ kind: 'agent', id: agent.id })}>
+    <button className={`lv-nav lv-nav--agent ${on ? 'is-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => chatWith(agent.id)}>
       <AgentAvatar agent={agent} size={28} still />
       <span className="grow lv-nav__who">
         <b>{agent.name}</b>

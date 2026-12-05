@@ -369,7 +369,7 @@ describe('levels', () => {
     await r.idle()
     expect(db.approvals()).toEqual([])
     expect(tasks().map((t) => t.id)).toEqual([1, 3])
-    expect(agentMessages()[0]!.run!.steps.map((s) => s.label)).toContain('Executou (sem pedir: autonomia)')
+    expect(agentMessages()[0]!.run!.steps.find((s) => s.label === 'Executou')).toMatchObject({ unasked: 'autonomy' })
   })
 
   it("an agent's own level wins over Settings, and its own rule over its level", async () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { opencodeEngine } from '../src/core/engines/opencode'
-import { opencodeMajor, opencodeV2Args, opencodeV2Config, opencodeV2Env, sessionUsage } from '../src/core/engines/opencode-v2'
+import { opencodeMajor, opencodeQuota, opencodeV2Args, opencodeV2Config, opencodeV2Env, sessionUsage, USAGE_LIMITS } from '../src/core/engines/opencode-v2'
 import type { EngineEvent, Turn } from '../src/core/engines/types'
 
 // Trimmed from a real OpenCode v2.2.0 run: the stream has no step_finish for the last step,
@@ -61,6 +61,29 @@ describe('opencode v2', () => {
   })
 })
 
+// The Go subscription's meters, shaped like OpenCode 2.3's /api/experimental/usage/limits.
+const GO = JSON.stringify({ location: { directory: '/x' }, data: { workspace: { id: 'wrk_1' }, budgets: [], go: { rolling: { percent: 42, limited: false, resetsAt: 1_000 }, weekly: { percent: 10, limited: false, resetsAt: 2_000 }, monthly: { percent: 100, limited: true, resetsAt: '1970-01-01T00:00:03.000Z' } } } })
+
+describe("the OpenCode Go subscription's windows", () => {
+  it('are its rolling window, the week and the month', () => {
+    expect(opencodeQuota(GO, 7)).toEqual({
+      windows: [
+        { minutes: 0, utilization: 0.42, resetsAt: 1_000, name: 'rolling' },
+        { minutes: 10_080, utilization: 0.1, resetsAt: 2_000 },
+        { minutes: 43_200, utilization: 1, resetsAt: 3_000, name: 'month' }
+      ],
+      plan: 'go',
+      at: 7
+    })
+  })
+
+  it('are none without a Console login, or with an answer it cannot read', () => {
+    expect(opencodeQuota(JSON.stringify({ location: { directory: '/x' }, data: null }))).toBeUndefined()
+    expect(opencodeQuota(JSON.stringify({ data: { budgets: [] } }))).toBeUndefined()
+    expect(opencodeQuota('not json')).toBeUndefined()
+  })
+})
+
 // A stand-in `opencode` that logs every call and answers like v2.2.0 does.
 function fakeOpencode(opts: { hang?: boolean } = {}): { bin: string; calls: () => string[] } {
   const dir = mkdtempSync(join(tmpdir(), 'oc2-bin-'))
@@ -75,6 +98,7 @@ case "$1 $2" in
   "serve --hostname") echo "server listening on http://127.0.0.1:9"; exec sleep 30 ;;
   "session export") echo '${EXPORT}' ;;
   "session delete") echo "Session $3 deleted" ;;
+  "api --standalone") echo '${GO}' ;;
   *) cat > /dev/null; echo '${STEP}'; echo '${TEXT}'; ${opts.hang ? `trap 'echo "$STOPPED"; kill $!; exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait` : 'true'} ;;
 esac
 `
@@ -93,6 +117,16 @@ const collect = async (it: AsyncIterable<EngineEvent>): Promise<EngineEvent[]> =
 // These start real processes (the fake opencode, its server): give them room on a busy machine.
 // The fake is a shell script, which Windows can't run as a program.
 describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () => {
+  it("asks a private server of its own for the Go subscription's windows; V1 isn't asked", async () => {
+    const oc = fakeOpencode()
+    const app = mkdtempSync(join(tmpdir(), 'oc2-app-'))
+    const q = await opencodeEngine(() => oc.bin, app, async () => ({}), () => '2.3.2').planUsage!()
+    expect(q?.windows.map((w) => w.utilization)).toEqual([0.42, 0.1, 1])
+    expect(oc.calls()).toEqual([expect.stringMatching(new RegExp(`^api --standalone GET ${USAGE_LIMITS} .*claude=1`))])
+    expect(await opencodeEngine(() => oc.bin, app, async () => ({}), () => '1.4.0').planUsage!()).toBeUndefined()
+    expect(oc.calls()).toHaveLength(1)
+  }, 20_000)
+
   it("takes the turn's usage from the export and deletes the session", async () => {
     const oc = fakeOpencode()
     const events = await collect(opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.2.0').run(turn()))

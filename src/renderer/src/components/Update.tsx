@@ -10,14 +10,14 @@ import { updateSettings, useStore, workingAgents } from '../store'
 import { Modal } from './Modal'
 import { ago, Icon } from './ui'
 
-const RELEASES = 'https://github.com/eduwxyz/tucano/releases'
+export const RELEASES = 'https://github.com/eduwxyz/tucano/releases'
 
 let current: UpdateState | null = null
 const listeners = new Set<() => void>()
 let watching = false
 
 function watch(): void {
-  if (watching || !window.tucano?.updateState) return
+  if (watching || typeof window === 'undefined' || !window.tucano?.updateState) return
   watching = true
   const set = (s: UpdateState): void => {
     current = s
@@ -34,16 +34,17 @@ export function useUpdate(): UpdateState | null {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    () => current,
     () => current
   )
 }
 
-const notes = (version?: string): string => (version ? `${RELEASES}/tag/v${version}` : RELEASES)
+export const notes = (version?: string): string => (version ? `${RELEASES}/tag/v${version}` : RELEASES)
 
 // How many agents are in the middle of a reply: restarting now would cut them off.
-const useWorking = (): number => useStore((s) => workingAgents(s).size)
+export const useWorking = (): number => useStore((s) => workingAgents(s).size)
 
-const workingNote = (n: number): string => (n === 1 ? L('1 agente trabalhando: reinicie quando ele terminar.', '1 agent working: restart once it’s done.') : L(`${n} agentes trabalhando: reinicie quando terminarem.`, `${n} agents working: restart once they’re done.`))
+export const workingNote = (n: number): string => (n === 1 ? L('1 agente trabalhando: reinicie quando ele terminar.', '1 agent working: restart once it’s done.') : L(`${n} agentes trabalhando: reinicie quando terminarem.`, `${n} agents working: restart once they’re done.`))
 
 export function UpdateNote(): ReactNode {
   const u = useUpdate()
@@ -68,7 +69,7 @@ export function UpdateNote(): ReactNode {
   )
 }
 
-function status(u: UpdateState): string {
+export function status(u: UpdateState): string {
   switch (u.status) {
     case 'off':
       return L('As atualizações funcionam no app instalado.', 'Updates work in the installed app.')

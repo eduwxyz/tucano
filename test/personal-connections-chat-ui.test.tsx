@@ -51,7 +51,7 @@ const request = (extra: Partial<Approval> = {}): Approval =>
 let root: Root
 const as = (you: string, s: Partial<State> = {}): void => {
   const me = [renata, julia, marcos].find((p) => p.id === you)!.name // as the store keeps it: this window's own name
-  fake = { ...real.getState(), ready: true, people: [renata, julia, marcos], you, me: { name: me, initials: real.initials(me) }, agents: [ana], conversations: [channel, dm], connectors: [agenda, notes], messages: {}, approvals: [], delegations: [], inbox: { approvals: [], questions: [] }, settings: { ...real.getState().settings, sidebarParts: undefined } as Settings, ...s } as State
+  fake = { ...real.getState(), ready: true, people: [renata, julia, marcos], you, me: { name: me, initials: real.initials(me) }, agents: [ana], conversations: [channel, dm], connectors: [agenda, notes], messages: {}, approvals: [], delegations: [], inbox: { approvals: [], questions: [] }, settings: { ...real.getState().settings, sidebarParts: undefined, stepsOpen: true } as Settings, ...s } as State // every step open while it works, the account each ran on in its row
 }
 const render = async (node: ReactNode): Promise<void> => {
   await act(async () => root.render(node))

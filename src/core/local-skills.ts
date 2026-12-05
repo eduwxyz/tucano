@@ -3,11 +3,12 @@
 // (~/.codex/skills). The app reads them, never runs them: the user links one to
 // agents, and an agent reads it with ler_skill, straight from the file, so an
 // edit in Claude Code counts from the next read.
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { L } from '../shared/lang'
 import type { LocalSkill } from '../shared/types'
+import { extractZip, zipFromBuffer } from './zip'
 
 const TEXT = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.csv', '.toml', '.xml', '.html'])
 const SCRIPT = new Set(['.py', '.sh', '.js', '.mjs', '.cjs', '.ts', '.rb', '.go', '.swift'])
@@ -153,4 +154,33 @@ export function readLinked(source: string, file?: string): string {
   if (!TEXT.has(extname(path))) throw new Error(L('Só dá pra ler arquivos de texto da skill.', "Only the skill's text files can be read."))
   const text = readFileSync(path, 'utf8')
   return text.length > MAX_FILE ? `${text.slice(0, MAX_FILE)}\n\n${L(`[… cortado em ${MAX_FILE} caracteres]`, `[… cut at ${MAX_FILE} characters]`)}` : text
+}
+
+// A .skill file (Claude's export: a zip with <name>/SKILL.md and its files) or a bare SKILL.md,
+// unpacked into `dir`. Returns the SKILL.md to link; on any failure `dir` is removed.
+export function unpackSkill(fileName: string, data: Buffer, dir: string): string {
+  mkdirSync(dir, { recursive: true })
+  try {
+    let root = dir
+    if (/\.md$/i.test(fileName)) {
+      // A bare SKILL.md goes in a folder named after the file: a recipe with no `name:` is named by its
+      // folder, and the import folder's own name is only an id. "resumo.md" is "resumo"; "SKILL.md", "skill".
+      const stem = basename(fileName.replace(/\\/g, '/')).replace(/\.md$/i, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '')
+      root = join(dir, !stem || /^skill$/i.test(stem) ? 'skill' : stem)
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'SKILL.md'), data)
+    } else {
+      const zip = zipFromBuffer(data)
+      try {
+        root = extractZip(zip, dir, { file: 10 * 1024 * 1024, total: 50 * 1024 * 1024 })
+      } finally {
+        zip.close()
+      }
+    }
+    if (!existsSync(join(root, 'SKILL.md'))) throw new Error(L('Esse arquivo não tem um SKILL.md.', 'That file has no SKILL.md.'))
+    return join(root, 'SKILL.md')
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true })
+    throw e
+  }
 }
