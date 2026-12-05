@@ -4,6 +4,7 @@ import { examples, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type AvatarOptions, type MountedAvatar } from 'open-bot-avatar/dom'
 import { useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { Agent, AgentColor } from '../store'
+import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
 
 const PATHS: Record<string, ReactNode> = {
@@ -33,6 +34,15 @@ const PATHS: Record<string, ReactNode> = {
   ),
   x: <path d="M6 6l12 12M18 6 6 18" />,
   chevron: <path d="m9 6 6 6-6 6" />,
+  chevronBack: <path d="m15 6-6 6 6 6" />,
+  mail: <path d="M4 6h16v12H4V6Zm0 1 8 6 8-6" />,
+  link: <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />,
+  grid: <path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z" />,
+  calendar: <path d="M5 6h14v14H5V6Zm0 4h14M9 3v4M15 3v4" />,
+  home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-8.5Z" />,
+  bubble: <path d="M20 11.5c0 4.1-3.6 7.5-8 7.5-1.2 0-2.4-.3-3.4-.7L4 19.5l1.3-3.6A7.2 7.2 0 0 1 4 11.5C4 7.4 7.6 4 12 4s8 3.4 8 7.5Z" />,
+  lines: <path d="M5 7h14M5 12h10M5 17h6" />,
+  doc: <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 3v5h5M9 13h6M9 17h4" />,
   caret: <path d="m6 9 6 6 6-6" />,
   shield: <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" />,
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
@@ -53,6 +63,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4Z" />,
+  retry: <path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5" />,
   book: <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6" />,
   key: (
     <>
@@ -67,6 +78,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   terminal: <path d="m5 7 5 5-5 5M12 17h7" />,
+  code: <path d="M8 9 5 12l3 3M16 9l3 3-3 3M14 7l-4 10" />,
   zap: <path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   play: <path d="M7 4v16l13-8L7 4Z" />,
@@ -125,9 +137,16 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  forward: <path d="M5 12h14M13 6l6 6-6 6" />,
   hand: <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3 15.5a1.6 1.6 0 0 1 2.6-1.8L8 16" />,
   expand: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
   shrink: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
+  panel: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M15 4v16" />
+    </>
+  ),
   users: (
     <>
       <circle cx="9" cy="8" r="3.5" />
@@ -184,8 +203,14 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }): Re
   )
 }
 
+// Christmas (Holiday.tsx): a click on the toucan's hat lets it snow. The click goes on to whatever
+// the toucan sits in (the sidebar's Tuca opens as always).
+export const SNOW_EVENT = 'tucano:snow'
+const letItSnow = (): void => void window.dispatchEvent(new Event(SNOW_EVENT))
+
 // The Tuca wears the app's own toucan: he belongs to the app, not to the team.
 // busy: his lower beak goes while he works; happy: one squint when he's done.
+// The hat shows only at Christmas (styles.css, :root[data-holiday]).
 export function TucaMark({ size = 32, busy, happy }: { size?: number; busy?: boolean; happy?: boolean }): ReactNode {
   return (
     <svg className={`avatar avatar--tuca ${busy ? 'is-busy' : ''} ${happy ? 'is-happy' : ''}`} width={size} height={size} viewBox="0 0 100 100" aria-label="Tuca">
@@ -204,6 +229,11 @@ export function TucaMark({ size = 32, busy, happy }: { size?: number; busy?: boo
         <path className="tuca__jaw" d="M53 57 L95 57 Q86 70 53 71 Z" fill="#E5531F" />
         <path d="M53 24 Q84 25 93 44 L96 57 L53 57 Z" fill="#FF8C24" />
         <path d="M83 57 A9 12 0 0 1 97 47 L97 57 Z" fill="#121212" />
+        <g className="tuca__hat" onClick={letItSnow}>
+          <path d="M3 29 C 6 11, 28 1, 45 5 C 56 8, 63 14, 66 19 C 59 17, 53 21, 52 28 Q 27 17 3 29 Z" fill="#C8302B" />
+          <path d="M1 31 Q 27 17 55 30" stroke="#fff" strokeWidth="8" strokeLinecap="round" fill="none" />
+          <circle cx="66" cy="19" r="5.5" fill="#fff" />
+        </g>
       </g>
     </svg>
   )
@@ -229,7 +259,15 @@ export function useJustEnded(on: boolean, ms: number): boolean {
 export function SleepingToucan({ size = 120 }: { size?: number }): ReactNode {
   return (
     <svg className="sleeping-toucan" width={size} height={size} viewBox="0 0 200 200" aria-hidden>
+      <g className="tuca__hat">
+        <path d="M26 62 C 30 34, 58 22, 84 34 C 96 40, 102 50, 104 62 Z" fill="#C8302B" />
+        <path d="M30 40 C 22 44, 12 56, 10 68 C 18 60, 26 56, 34 54 Z" fill="#C8302B" />
+      </g>
       <rect x="20" y="56" width="96" height="96" rx="30" fill="#1d1a16" />
+      <g className="tuca__hat">
+        <rect x="16" y="54" width="92" height="13" rx="6.5" fill="#fff" />
+        <circle cx="10" cy="70" r="8" fill="#fff" />
+      </g>
       <path d="M102 78 C 132 62, 172 66, 190 92 C 193 97, 190 103, 184 104 C 160 108, 130 114, 106 124 C 100 110, 98 92, 102 78 Z" fill="#FF8C24" />
       <path d="M106 103 C 130 101, 160 99, 186 100 C 175 104, 140 110, 106 124 Z" fill="#E5531F" />
       <path d="M190 92 C 193 97, 190 103, 184 104 C 179 104.8, 175 105.4, 171 106 C 175 99, 182 93, 190 92 Z" fill="#1d1a16" />
@@ -248,31 +286,60 @@ export const ownColor = (agent: Partial<Pick<Agent, 'customColor'>>): CSSPropert
 export const AVATARS: AvatarDefinition[] = [...examples, ...(gallery as AvatarDefinition[])]
 
 // The eight colors as the drawn avatar takes them (it wants #rrggbb, not a CSS variable).
-const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf0', violet: '#8b5cf6', rose: '#e5557a', amber: '#e3a008', green: '#22a35a', teal: '#14a3a3', graphite: '#5d6470' }
+export const HEX: Record<AgentColor, string> = { sky: '#3b9eea', indigo: '#5b6cf0', violet: '#8b5cf6', rose: '#e5557a', amber: '#e3a008', green: '#22a35a', teal: '#14a3a3', graphite: '#5d6470' }
 
-// A drawn avatar. Big ones and busy ones move (busy: thinking); the rest are one still SVG,
-// so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
-function DrawnAvatar({ definition, color, size, busy, happy, still }: { definition: AvatarDefinition; color: string; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
+// An agent's color as a value, for what is drawn with it (Leve's numbers).
+export const agentHex = (agent: Pick<Agent, 'color'> & Partial<Pick<Agent, 'customColor'>>): string => agent.customColor ?? HEX[agent.color]
+
+// A drawn avatar's finish, loaded the first time one is drawn with it: a bundler keeps fur and glass out
+// of the app until someone picks them. Each draws on one WebGL canvas shared by every avatar that wears it,
+// and falls back to flat without WebGL2.
+type Material = NonNullable<AvatarOptions['material']>
+const FINISHES: Record<AvatarFinish, () => Promise<Material>> = {
+  fluffy: () => import('open-bot-avatar/materials/fluffy').then((m) => m.fluffy),
+  glass: () => import('open-bot-avatar/materials/glass').then((m) => m.glass)
+}
+const loaded: Partial<Record<AvatarFinish, Material>> = {}
+function useMaterial(finish?: AvatarFinish): Material {
+  const [material, setMaterial] = useState<Material>(() => (finish && loaded[finish]) || 'flat')
+  useEffect(() => {
+    const ready = finish ? loaded[finish] : 'flat'
+    if (ready) {
+      setMaterial(ready)
+      return
+    }
+    let live = true
+    FINISHES[finish!]().then((m) => ((loaded[finish!] = m), live && setMaterial(m)), () => live && setMaterial('flat'))
+    return () => void (live = false)
+  }, [finish])
+  return material
+}
+
+// A drawn avatar. Big ones and busy ones move (busy: working, then a happy look); the rest are one still
+// picture, so a long chat stays light (a caller can ask for a still one). The biggest follow the pointer with their eyes.
+function DrawnAvatar({ definition, color, finish, size, busy, happy, still }: { definition: AvatarDefinition; color: string; finish?: AvatarFinish; size: number; busy?: boolean; happy?: boolean; still?: boolean }): ReactNode {
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<MountedAvatar | null>(null)
-  const options: AvatarOptions = { definition, color, mood: busy ? 'thinking' : happy ? 'happy' : 'idle', still: (still || size < 40) && !busy && !happy, followPointer: size >= 64, label: '' }
+  const material = useMaterial(finish)
+  const options: AvatarOptions = { definition, color, material, state: busy ? 'working' : 'idle', mood: happy ? 'happy' : 'neutral', still: (still || size < 40) && !busy && !happy, followPointer: size >= 64, label: '' }
   useEffect(() => {
     avatar.current = mountAvatar(host.current!, options)
     return () => avatar.current?.destroy()
   }, [])
-  useEffect(() => avatar.current?.update(options), [definition, color, options.mood, options.still, options.followPointer])
+  useEffect(() => avatar.current?.update(options), [definition, color, material, options.state, options.mood, options.still, options.followPointer])
   return <span ref={host} className="avatar__drawn" />
 }
 
-// busy: the eyes read, left to right, while the agent works. Otherwise they blink now and then.
-// Right after the work ends, one happy squint. A picture wins over a drawn avatar, and both over the face.
-export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
+// busy: the face's eyes read, left to right, while the agent works, and a drawn avatar takes its working state.
+// Otherwise they blink now and then. Right after the work ends, a happy look. A picture wins over a drawn
+// avatar, and both over the face.
+export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Agent, 'name' | 'color'> & Partial<Pick<Agent, 'kind' | 'customColor' | 'picture' | 'avatar' | 'avatarFinish'>>; size?: number; busy?: boolean; still?: boolean }): ReactNode {
   const happy = useJustEnded(!!busy, 600)
   if (agent.kind === 'tuca') return <TucaMark size={size} busy={busy} happy={happy} />
   if (!agent.picture && agent.avatar)
     return (
       <span className="avatar avatar--drawn" style={{ width: size, height: size }}>
-        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} size={size} busy={busy} happy={happy} still={still} />
+        <DrawnAvatar definition={agent.avatar} color={agent.customColor ?? HEX[agent.color]} finish={agent.avatarFinish} size={size} busy={busy} happy={happy} still={still} />
         <span className="sr-only">{agent.name}</span>
       </span>
     )
@@ -291,12 +358,20 @@ export function AgentAvatar({ agent, size = 32, busy, still }: { agent: Pick<Age
   )
 }
 
-export function MeAvatar({ initials, size = 32 }: { initials: string; size?: number }): ReactNode {
+// A person: their picture when they chose one, else their initials. A circle, where an agent is a square with eyes.
+export function MeAvatar({ initials, size = 32, picture }: { initials: string; size?: number; picture?: string | undefined }): ReactNode {
   return (
-    <span className="avatar avatar--me" style={{ width: size, height: size, fontSize: size * 0.36 }}>
-      {initials}
+    <span className={`avatar avatar--me ${picture ? 'has-photo' : ''}`} style={{ width: size, height: size, fontSize: size * 0.36 }}>
+      {picture ? <img className="avatar__photo" src={picture} alt="" /> : initials}
     </span>
   )
+}
+
+// The time today; the date and the time before that.
+export const shortTime = (at: number): string => {
+  const d = new Date(at)
+  const hm = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })} ${hm}`
 }
 
 export const usd = (v: number): string =>
@@ -319,6 +394,9 @@ export function duration(ms: number): string {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)} min ${s % 60}s`
 }
+export const durationOrDash = (ms: number | undefined): string => (ms === undefined ? '—' : duration(ms))
+// A share of a whole, to one decimal.
+export const share = (x: number): string => `${(x * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })}%`
 
 // Monday 00:00 of the week `t` is in, and the Monday `n` weeks away.
 export const startOfWeek = (t: number): number => {

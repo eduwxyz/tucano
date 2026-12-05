@@ -1,6 +1,7 @@
 import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
+import { navHint } from '../nav-keys'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
@@ -8,9 +9,15 @@ import {
   archiveAgent,
   isWorking,
   messagesIn,
+  makeWithTuca,
   openTuca,
   isTeam,
   deleteConversation,
+  openPair,
+  personName,
+  restoreChannel,
+  goBack,
+  goForward,
   markRead,
   navigate,
   openDialog,
@@ -24,6 +31,7 @@ import {
   amOwner,
   canEditChannel,
   inboxCount,
+  docsWaitingCount,
   initials,
   personById,
   roleLabel,
@@ -75,7 +83,7 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 // The Tuca is a screen, not one of the agents: here at the top, and behind the "+" for a new agent.
 function TucaItem(): ReactNode {
   return (
-    <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('Pergunte ao Tuca como algo funciona, por que algo falhou, ou monte um agente com ele', 'Ask Tuca how something works or why something failed, or build an agent with him')}>
+    <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('Peça ao Tuca: ele passa pra quem do time faz. Ele também explica o Tucano, vê por que algo falhou e monta agentes', 'Ask Tuca: he passes it to whoever on the team does it. He also explains Tucano, looks into why something failed and builds agents')}>
       <TucaMark size={18} />
       <span className="nav-item__label">Tuca</span>
       <span className="nav-item__meta">{L('te ajuda', 'helps you')}</span>
@@ -287,6 +295,8 @@ export function Sidebar(): ReactNode {
   const agents = useStore((s) => s.agents)
   const settings = useStore((s) => s.settings)
   const platform = useStore((s) => s.platform)
+  const canBack = useStore((s) => s.navBack.length > 0)
+  const canForward = useStore((s) => s.navForward.length > 0)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
   // With a team: who I am, what waits on me, and only what my role may change.
@@ -297,9 +307,12 @@ export function Sidebar(): ReactNode {
   // A new install's sidebar starts short and grows with the missions (Missions.tsx).
   const parts = useSidebarParts()
   const fresh = (p: SidebarPart): (() => void) | undefined => (parts.fresh(p) ? () => parts.seen(p) : undefined)
-  const pending = useStore((s) => (teamMode(s) ? inboxCount(s) : pendingApprovals(s).length))
+  const pending = useStore((s) => (teamMode(s) ? inboxCount(s) : pendingApprovals(s).length + docsWaitingCount(s)))
   const agentOf = (id: string): Agent | undefined => agents.find((a) => a.id === id)
-  const channels = conversations.filter((c) => c.kind === 'channel')
+  // A conversation between two people isn't a channel to list, and one set aside is out of the way.
+  const channels = conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived)
+  const pairs = conversations.filter((c) => c.pair)
+  const setAside = conversations.filter((c) => c.kind === 'channel' && !c.pair && c.archived)
   const dms = conversations.filter((c) => c.kind === 'dm' && agentOf(c.name)?.kind !== 'tuca')
   // Each agent's DM with me: what its row opens, and where its unread, working and waiting come from.
   const dmOf = new Map<string, Conversation>()
@@ -379,7 +392,7 @@ export function Sidebar(): ReactNode {
   })
   const channelRow = (c: (typeof channels)[number]): ReactNode => (
     <div key={c.id} className={`channel-row${sortClass(channelSort, c.id)}`} {...channelSort.rowProps(c.id)} onContextMenu={(e) => open(e, channelMenu(c))}>
-      <ChannelItem id={c.id} name={c.name} unread={c.unread} />
+      <ChannelItem id={c.id} name={c.name} unread={c.unread} closed={!!c.people} />
     </div>
   )
   // The wiki's curator reads every conversation; one can be kept out (a personal DM, say).
@@ -398,18 +411,22 @@ export function Sidebar(): ReactNode {
   const channelMenu = (c: (typeof channels)[number]): MenuItem[] => [
     ...(canEditChannel({ people, you }, c) ? [{ label: L('Adicionar ou remover agentes…', 'Add or remove agents…'), icon: 'users' as const, onClick: () => openDialog({ kind: 'members', id: c.id }) }] : []),
     { label: L('Configurações do canal…', 'Channel settings…'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: c.id }) },
+    ...(team && (canEditChannel({ people, you }, c) || c.people) ? [{ label: L('Quem lê este canal…', 'Who reads this channel…'), icon: 'lock' as const, onClick: () => openDialog({ kind: 'channel-people', id: c.id }) }] : []),
     ...(c.unread ? [{ label: L('Marcar como lido', 'Mark as read'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
     ...(canEditChannel({ people, you }, c) ? [wikiItem(c.id, c.wikiCapture !== false), proactiveItem(c.id, c.proactive !== false)] : []),
     ...channelMenuRest(c)
   ]
   const channelMenuRest = (c: (typeof channels)[number]): MenuItem[] => [
     'separator',
-    { label: L('Mover para cima', 'Move up'), onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, -1)) },
-    { label: L('Mover para baixo', 'Move down'), onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, 1)) },
+    // Both ways to move a channel say which way they go with an arrow: a label alone reads as two dead
+    // rows in a menu where every other command carries a glyph. (Upstream 0.2.45 lost the two icons.)
+    { label: L('Mover para cima', 'Move up'), icon: 'up', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, -1)) },
+    { label: L('Mover para baixo', 'Move down'), icon: 'down', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, 1)) },
     ...arranged.groups.filter((g) => !g.channels.includes(c)).map((g): MenuItem => ({ label: L(`Mover para ${g.name}`, `Move to ${g.name}`), onClick: () => saveLayout(moveChannel(channels, layout, c.id, { group: g.id })) })),
     ...(arranged.groups.some((g) => g.channels.includes(c)) ? [{ label: L('Tirar do grupo', 'Take out of the group'), onClick: () => saveLayout(moveChannel(channels, layout, c.id, {})) }] : []),
     { label: L('Novo grupo com este canal', 'New group with this channel'), icon: 'plus', onClick: () => newGroup(c.id) },
-    ...(admin ? channelDelete(c) : [])
+    // An open channel is the admins' to delete; a closed one, whoever looks after it (the core's rule).
+    ...((c.people ? canEditChannel({ people, you }, c) : admin) ? channelDelete(c) : [])
   ]
   const channelDelete = (c: (typeof channels)[number]): MenuItem[] => [
     'separator',
@@ -491,12 +508,28 @@ export function Sidebar(): ReactNode {
     <aside className="sidebar">
       <div className="sidebar__drag" />
       <div className="workspace">
+        <button
+          className="icon-btn"
+          disabled={!canBack}
+          title={L(`Voltar (${navHint(platform === 'mac', 'back')})`, `Back (${navHint(platform === 'mac', 'back')})`)}
+          onClick={goBack}
+        >
+          <Icon name="back" />
+        </button>
+        <button
+          className="icon-btn"
+          disabled={!canForward}
+          title={L(`Avançar (${navHint(platform === 'mac', 'forward')})`, `Forward (${navHint(platform === 'mac', 'forward')})`)}
+          onClick={goForward}
+        >
+          <Icon name="forward" />
+        </button>
         <WorkspaceMenu />
       </div>
 
       {team && me && (
         <button className="me-row" title={L('Seu nome e quem te cobre: Configurações › Pessoas', 'Your name and who covers for you: Settings › People')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
-          <MeAvatar initials={initials(me.name)} size={24} />
+          <MeAvatar initials={initials(me.name)} picture={me.picture} size={24} />
           <span className="me-row__who">
             <strong>{me.name}</strong>
             <span>{roleLabel(me.role)}</span>
@@ -586,6 +619,33 @@ export function Sidebar(): ReactNode {
           ))}
         </Section>
 
+        {/* Conversations between two people (only the two of them read each), and the channels I set aside. */}
+        {team && (pairs.length > 0 || people.length > 1) && (
+          <Section
+            id="people-talks"
+            label={L('Pessoas', 'People')}
+            unread={unreadIn(pairs)}
+            waiting={false}
+            action={
+              <button className="icon-btn icon-btn--sm" title={L('Conversar com uma pessoa', 'Talk to a person')} aria-label={L('Conversar com uma pessoa', 'Talk to a person')} onClick={(e) => open(e, people.filter((p) => p.id !== you).map((p): MenuItem => ({ label: p.name, icon: 'user', onClick: () => void openPair(p.id) })))}>
+                <Icon name="plus" size={14} />
+              </button>
+            }
+          >
+            {pairs.map((c) => (
+              <div key={c.id} className="channel-row">
+                <ChannelItem id={c.id} name={personName({ you, people, me: { name: me?.name ?? '', initials: '' } }, c.people?.find((p) => p.id !== you)?.id ?? '')} unread={c.unread} person />
+              </div>
+            ))}
+            {setAside.map((c) => (
+              <button key={c.id} className="nav-item nav-item--quiet" title={L('Guardado: clique pra trazer de volta', 'Set aside: click to bring it back')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
+                <Icon name="archive" />
+                <span className="nav-item__label">{c.name}</span>
+              </button>
+            ))}
+          </Section>
+        )}
+
         {/* One list: an agent's row opens its DM; its page is behind the gear (or the right click). */}
         <Section
           id="agents"
@@ -600,7 +660,7 @@ export function Sidebar(): ReactNode {
                 </button>
               )}
               {admin && (
-                <button className="icon-btn icon-btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={openTuca}>
+                <button className="icon-btn icon-btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={makeWithTuca}>
                   <Icon name="plus" size={14} />
                 </button>
               )}
@@ -683,13 +743,15 @@ function WaitingPill({ count, title }: { count: number; title: string }): ReactN
   )
 }
 
-const ChannelItem = memo(function ChannelItem({ id, name, unread }: { id: string; name: string; unread?: number }): ReactNode {
+const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
+  // A question or approval waits on the person here: the row stays in place while its folder is folded.
+  const attention = !!waiting
   return (
-    <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
-      <Icon name="hash" />
+    <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
+      <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}
@@ -734,13 +796,14 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   const working = useStore((s) => !!dm && isWorking(s, dm))
   const waiting = useWaitingTitle(dm)
   const waits = useStore((s) => (dm ? waitingCount(s, dm) : 0))
+  const attention = !!dm && waits > 0
   if (!agent) return null
   // No monthly limit, no dot: undefined share, so nothing here can read as spent.
   const pct = usedShare(agent.used, agent.limit)
   const settingsLabel = L(`Ajustes de ${agent.name}`, `${agent.name}'s settings`)
   return (
     <>
-      <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={18} busy={working} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />
@@ -751,8 +814,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
             {unread}
           </span>
         ) : null}
-        {/* Last, so what comes and goes (working, waiting, unread) shows before it and it never moves. */}
-        {/* On a server, "this computer" is the server's own: said as that, not as the person's laptop. */}
+        {/* On a server, "this computer" is the server's own: said as that, not as the person's laptop. Revealed on hover with the gear. */}
         {agent.computer && agent.computerKind === 'mac' && (
           <span className="nav-item__mac" title={windowless() ? L('Roda direto no servidor', 'Runs right on the server') : L('Roda no seu computador', 'Runs on your computer')}>
             <Icon name={windowless() ? 'globe' : 'laptop'} size={12} />

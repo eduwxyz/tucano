@@ -114,7 +114,8 @@ const MAX_SEEN = 500 // item ids remembered per connector trigger
 // A lent computer (shared/node-link.ts) is reached only by an agent working for its person; a check that
 // runs on its own, for whoever made the routine, would read it for someone else.
 const NOT_A_TRIGGER = (): string => L('Um computador emprestado não serve de gatilho: escolha outro conector.', "A lent computer can't be a trigger: pick another connector.")
-const MAX_EVENT_CHARS = 6_000
+export const MAX_EVENT_CHARS = 6_000
+const MAX_QUEUED = 20 // calls from outside waiting for a routine's run to end
 
 export interface RoutineDeps {
   db: Db
@@ -135,6 +136,7 @@ export interface RoutineDeps {
 
 export class Routines {
   private running = new Set<string>()
+  private queued = new Map<string, RoutineEvent[]>() // calls from outside waiting for the run before them
   private checking = new Set<string>()
   private runs = new Set<Promise<void>>()
   private timer: NodeJS.Timeout | null = null
@@ -248,7 +250,8 @@ export class Routines {
   // A connector trigger keeps what it has seen while the same check is kept;
   // a webhook keeps its address.
   private cleanTrigger(t: Trigger, prev?: Trigger): Trigger {
-    if (t.kind === 'webhook') return { kind: 'webhook', token: prev?.kind === 'webhook' ? prev.token : randomBytes(18).toString('base64url') }
+    // Its address from outside (hooks-outside.ts) is turned on, off and changed there, never by the form.
+    if (t.kind === 'webhook') return prev?.kind === 'webhook' ? { kind: 'webhook', token: prev.token, ...(prev.outside ? { outside: prev.outside } : {}) } : { kind: 'webhook', token: randomBytes(18).toString('base64url') }
     const tool = this.deps.db.tools(t.connectorId).find((x) => x.name === t.tool)
     const c = this.deps.connectors?.list().find((x) => x.id === t.connectorId)
     if (!c) throw new Error(L('Escolha um conector.', 'Pick a connector.'))
@@ -323,6 +326,23 @@ export class Routines {
     if (this.running.has(r.id)) return 'busy'
     const text = body.trim()
     this.fire(r.id, { scheduledAt: this.now(), late: false, event: { source: L('chamada local', 'local call'), title: text.split('\n')[0]!.slice(0, 120) || L('chamada sem conteúdo', 'call with no content'), body: text.slice(0, MAX_EVENT_CHARS) || L('(vazio)', '(empty)') } })
+    return 'ok'
+  }
+
+  // A call from outside (hooks-outside.ts), already checked. A routine still running keeps it for when
+  // that run ends, in order: a service sends each event once, and the relay hands over at once the
+  // calls that waited for this computer. A few at most; past that, the call is refused.
+  fromOutside(id: string, event: RoutineEvent): 'ok' | 'off' | 'paused' | 'busy' {
+    if (this.deps.paused?.()) return 'paused'
+    const r = this.deps.db.routine(id)
+    if (!r?.enabled || r.trigger?.kind !== 'webhook') return 'off'
+    if (this.running.has(id)) {
+      const queue = this.queued.get(id) ?? []
+      if (queue.length >= MAX_QUEUED) return 'busy'
+      this.queued.set(id, [...queue, event])
+      return 'ok'
+    }
+    this.fire(id, { scheduledAt: this.now(), late: false, event })
     return 'ok'
   }
 
@@ -501,6 +521,10 @@ export class Routines {
         this.runs.delete(run)
         const latest = this.deps.db.routine(id)
         if (more && latest?.trigger?.kind === 'poll') void this.check(latest)
+        const queue = this.queued.get(id)
+        const next = queue?.shift()
+        if (!queue?.length) this.queued.delete(id)
+        if (next && latest?.enabled && latest.trigger?.kind === 'webhook') this.fire(id, { scheduledAt: this.now(), late: false, event: next })
       })
     this.runs.add(run)
   }

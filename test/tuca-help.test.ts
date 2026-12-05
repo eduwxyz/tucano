@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings } from '../src/shared/types'
+import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings, type Skill } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -64,6 +64,28 @@ describe("the Tuca's proposals for what exists", () => {
     expect(proposalFrom('propor_canal', { nome: 'Suporte VIP', agentes: ['lia', '@theo', 'lia'], tema: 'Clientes grandes' }, ctx).proposal).toEqual({ kind: 'channel', name: 'suporte-vip', members: ['a1', 'a2'], topic: 'Clientes grandes' })
     expect(proposalFrom('propor_canal', { nome: 'Engenharia', agentes: ['lia'] }, ctx).error).toContain('Já existe')
     expect(proposalFrom('propor_canal', { nome: 'novo', agentes: [] }, ctx).error).toContain('quais agentes')
+  })
+
+  it('proposes a color change, and only when it differs', () => {
+    const r = proposalFrom('propor_ajuste', { agente: 'lia', cor: 'rose' }, ctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: { color: 'rose' }, before: { color: 'sky' } })
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', cor: 'sky' }, ctx).error).toContain('Nada mudaria')
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', cor: 'dourado' }, ctx).error).toContain('Nada mudaria')
+  })
+
+  it('proposes skills the agent starts or stops following, by name', () => {
+    const skill = (id: string, name: string, agents: string[] = []): Skill => ({ id, name, description: 'quando usar', body: 'receita', agents, state: 'active', createdAt: 0, updatedAt: 0 })
+    const sctx = { ...ctx, skills: [skill('s1', 'testes-do-core', ['a2'])] }
+    const r = proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'testes-do-core', on: true }] }, sctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: {}, before: {}, skills: [{ skillId: 's1', on: true }] })
+    // A name the library doesn't have is refused, not silently ignored.
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'nao-existe', on: true }] }, sctx).error).toContain('nao-existe')
+    // The only one who follows a skill can't be taken off it: an empty list is everyone.
+    const alone = { ...ctx, skills: [skill('s3', 'so-dela', ['a1'])] }
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'so-dela', on: false }] }, alone).error).toContain('arquive a skill')
+    // Following a skill that everyone already follows changes nothing.
+    const everyone = { ...ctx, skills: [skill('s2', 'geral')] }
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'geral', on: true }] }, everyone).error).toContain('Nada mudaria')
   })
 })
 
@@ -147,7 +169,9 @@ describe('the guide and the screen links', () => {
 
 it('brings a Tuca made before up to date, unless his instructions were rewritten', () => {
   const old = { ...tucaAgent('sonnet', [], 1000), role: 'Monta agentes', instructions: 'Você é o Tuca, quem monta os agentes deste time. A pessoa te conta…' }
-  expect(tucaUpToDate(old)).toMatchObject({ role: 'Te ajuda com o Tucano', instructions: tucaInstructions() })
+  expect(tucaUpToDate(old)).toMatchObject({ role: 'Recebe seus pedidos e cuida do time', instructions: tucaInstructions() })
+  // The role he had while he only helped with the app is old too.
+  expect(tucaUpToDate({ ...tucaAgent('sonnet', []), role: 'Te ajuda com o Tucano' })?.role).toBe('Recebe seus pedidos e cuida do time')
   expect(tucaUpToDate({ ...old, role: 'Meu ajudante', instructions: 'Outra coisa.' })).toBeUndefined()
   expect(tucaUpToDate(tucaAgent('sonnet', [], 1000))).toBeUndefined() // already current
 })
@@ -357,9 +381,31 @@ describe("the Tuca's prompt, for several changes", () => {
         ['- After proposing, one short sentence is enough: what you did, or what is left for them to confirm.', '- After proposing, one short sentence is enough.']
       ]
     }
-    // Last of all came the feedback rule (propor_feedback): every version before lacks it.
-    const unfed = (): string => tucaInstructions().replace(/\n- (?:Se for um bug do Tucano|If it's a bug in Tucano)[^\n]*/, '')
-    const clicked = (lang: 'pt' | 'en'): string => CLICK[lang].reduce((t, [now, then]) => (expect(t).toContain(now), t.replace(now, then)), (setLang(lang), unfed()))
+    // Last of all he came to take the person's requests and pass them on to the team: before it he only
+    // helped with the app, and his instructions opened straight on "Faça, não ensine".
+    const HELPER: Record<'pt' | 'en', { opening: string; from: string; saw: [string, string] }> = {
+      pt: {
+        opening: 'Você é o Tuca, quem ajuda a pessoa com o Tucano: faz por ela o que dá (monta agentes e times, ajusta os agentes que existem, cria rotinas e canais), descobre por que algo não está funcionando e explica o resto.',
+        from: 'Faça, não ensine:',
+        saw: ['- Com ver_estado você vê configurações', '- Você vê configurações']
+      },
+      en: {
+        opening: "You are Tuca, the one who helps the person with Tucano: you do for them what you can (build agents and teams, change the agents there are, make routines and channels), find out why something isn't working and explain the rest.",
+        from: "Do it, don't teach it:",
+        saw: ['- With ver_estado you see settings', '- You see settings']
+      }
+    }
+    const helper = (lang: 'pt' | 'en'): string => {
+      setLang(lang)
+      const now = tucaInstructions()
+      const h = HELPER[lang]
+      expect(now).toContain(h.from)
+      expect(now).toContain(h.saw[0])
+      return `${h.opening}\n\n${now.slice(now.indexOf(h.from))}`.replace(h.saw[0], h.saw[1])
+    }
+    // Before that came the feedback rule (propor_feedback): every version before lacks it.
+    const unfed = (lang: 'pt' | 'en'): string => helper(lang).replace(/\n- (?:Se for um bug do Tucano|If it's a bug in Tucano)[^\n]*/, '')
+    const clicked = (lang: 'pt' | 'en'): string => CLICK[lang].reduce((t, [now, then]) => (expect(t).toContain(now), t.replace(now, then)), unfed(lang))
     // Before that, the rule on several new agents in one reply: every version before lacks it.
     const lastRule = (lang: 'pt' | 'en'): string => clicked(lang).replace(/\n- (?:Mais de um agente novo|More than one new agent)[^\n]*/, '')
     const before = (lang: 'pt' | 'en'): string => {
@@ -372,8 +418,10 @@ describe("the Tuca's prompt, for several changes", () => {
       const old = { ...tucaAgent('sonnet', [], 1000), instructions: before(lang) }
       setLang(lang)
       expect(clicked(lang)).not.toBe(tucaInstructions())
-      expect(unfed()).not.toBe(tucaInstructions())
-      expect(tucaUpToDate({ ...old, instructions: unfed() })?.instructions).toBe(tucaInstructions())
+      expect(unfed(lang)).not.toBe(tucaInstructions())
+      expect(helper(lang)).not.toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: helper(lang) })?.instructions).toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: unfed(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: clicked(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: lastRule(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate(old)?.instructions).toBe(tucaInstructions())

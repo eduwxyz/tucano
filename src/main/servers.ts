@@ -11,7 +11,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { L } from '../shared/lang'
 import { isOutsideLink } from '../shared/links'
-import { isPreviewOf, onServer, pairProblem, parsePairing, serverMayHave, serverName, type ServerNote } from '../shared/servers'
+import { CALM_MS, isPreviewOf, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
 import { redeemCode, thisDevice } from './redeem'
 
 interface Saved {
@@ -26,6 +26,8 @@ interface Saved {
 // draws the way back in its own workspace menu says so (own), and then fills the window: an older
 // server's page, or one that isn't drawn yet (it doesn't answer, it's still loading), keeps the bar.
 export const BAR = 40
+// How long a server's page may wait for the server's first answer before it's taken as not loading.
+const HANG_MS = 15_000
 
 // What the app's own page sees of a server: never its token.
 export interface ServerInfo {
@@ -73,6 +75,10 @@ export class Servers {
   private host: BrowserWindow | null = null // the window the view is in now
   private guarded = new WeakSet<Session>()
   private quitting = false
+  // A server's page that didn't load: the address it was at, since when, how many tries so far, the next one.
+  private retries = new Map<string, { url: string; since: number; n: number; timer?: ReturnType<typeof setTimeout> }>()
+  private hangs = new Map<string, ReturnType<typeof setTimeout>>() // a load still waiting for the server's first answer
+  private crashed = new Map<string, number>() // when each server's page last crashed
 
   constructor(private deps: ServersDeps) {}
 
@@ -284,16 +290,60 @@ export class Servers {
     wc.on('will-navigate', stay)
     wc.on('will-redirect', stay)
     wc.on('will-attach-webview', (e) => e.preventDefault())
+    // Didn't load (the computer just woke and its network isn't back, the server is restarting): tries
+    // again by itself, sooner first; waking up or coming back to the app tries at once. Meanwhile the
+    // window says it's reconnecting, and only after half a minute that the server didn't answer.
+    // All of it here, in the app: it works the same with a server of any version, kept up to date or not.
+    const failed = (url: string): void => {
+      this.unhang(s.id)
+      const r = this.retries.get(s.id) ?? { url: `${s.origin}/`, since: Date.now(), n: 0 }
+      if (onServer(url, s.origin)) r.url = url
+      const seconds = retryIn(r.n++)
+      clearTimeout(r.timer)
+      r.timer = setTimeout(() => this.retry(s.id), seconds * 1000)
+      this.retries.set(s.id, r)
+      const long = Date.now() - r.since >= CALM_MS
+      void wc.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(unreachablePage(name, s.origin, r.url, seconds, long))}`).catch(() => {})
+    }
+    // A load the server never answers (after a sleep, the old connection can be dead without the
+    // system knowing it yet) would leave the window blank for minutes: cut after HANG_MS, and taken
+    // as a load that failed. Only until the server's first answer: a slow page after that is fine.
+    wc.on('did-start-navigation', (d) => {
+      if (!d.isMainFrame || d.isSameDocument || !onServer(d.url, s.origin)) return
+      this.unhang(s.id)
+      this.hangs.set(s.id, setTimeout(() => {
+        this.hangs.delete(s.id)
+        if (wc.isDestroyed() || !wc.isLoading()) return
+        wc.stop() // ends in a did-fail-load -3, left alone below
+        failed(d.url)
+      }, HANG_MS))
+    })
     // A new page (a reload, the server's own restart) says again, once drawn, that it has the way back.
-    wc.on('did-navigate', () => this.own(s.id, false))
+    // The server answered: nothing left to try again (a failed load's error page finishes loading at
+    // the server's address too, but never gets here). Unless what answered is the proxy in front of
+    // a server that isn't up yet (502, 503): a blank page otherwise, so taken as not loading.
+    wc.on('did-navigate', (_e, url, code) => {
+      this.unhang(s.id)
+      this.own(s.id, false)
+      if (!onServer(url, s.origin)) return
+      if (code >= 500) failed(url)
+      else this.settle(s.id)
+    })
     wc.on('did-fail-load', (_e, code, _desc, url, mainFrame) => {
       if (!mainFrame || code === -3) return // -3: a navigation cut short, not a failure
-      void wc.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(unreachable(name, s.origin, url))}`)
+      failed(url)
     })
+    // Its page crashed, or the system took its memory while the computer slept: made again at once
+    // (on screen if it was), unless it crashed a moment ago too; then back to this computer, not a loop.
     wc.on('render-process-gone', () => {
-      // Its page crashed: made again the next time it's picked.
+      const shown = this.active === s.id
       this.drop(s.id)
-      if (this.active === s.id) this.showLocal()
+      if (this.quitting) return
+      const again = Date.now() - (this.crashed.get(s.id) ?? 0) > 60_000
+      this.crashed.set(s.id, Date.now())
+      if (!again) return void (shown && this.showLocal())
+      if (shown) void this.show(s.id).catch(() => this.showLocal())
+      else void this.making(s, true).catch(() => {})
     })
     // Not awaited: the view is there, its page comes as the server answers (or the page above says why not).
     void wc.loadURL(`${s.origin}/`).catch(() => {})
@@ -325,8 +375,46 @@ export class Servers {
     else go()
   }
 
+  // A server's page that didn't load, asked again (at its time, or now).
+  private retry(id: string): void {
+    const r = this.retries.get(id)
+    const v = this.views.get(id)
+    if (!r) return
+    clearTimeout(r.timer)
+    if (!v || v.webContents.isDestroyed()) return void this.retries.delete(id)
+    void v.webContents.loadURL(r.url).catch(() => {})
+  }
+
+  private settle(id: string): void {
+    this.unhang(id)
+    clearTimeout(this.retries.get(id)?.timer)
+    this.retries.delete(id)
+  }
+
+  private unhang(id: string): void {
+    clearTimeout(this.hangs.get(id))
+    this.hangs.delete(id)
+  }
+
+  // The computer woke up, or the app came back on screen: each page that didn't load is tried now,
+  // and from the start of its waits again (the network may still take a few seconds). Every page is
+  // drawn again too: after a wake the system can lose what was drawn and leave a view blank.
+  wake(): void {
+    for (const [id, r] of this.retries) {
+      r.n = 0
+      this.retry(id)
+    }
+    this.repaint()
+  }
+
+  // The views drawn again (the GPU process went away, the computer woke), not left blank.
+  repaint(): void {
+    for (const v of this.views.values()) if (!v.webContents.isDestroyed()) v.webContents.invalidate()
+  }
+
   // A server's view, gone (forgotten, paired again, crashed).
   private drop(id: string): void {
+    this.settle(id)
     const v = this.views.get(id)
     if (!v) return
     this.views.delete(id)
@@ -394,10 +482,4 @@ export class Servers {
         : [])
     ]
   }
-}
-
-// When the server doesn't answer: what to check, in the window itself (no app bridge here either).
-function unreachable(name: string, origin: string, url: string): string {
-  const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-  return `<!doctype html><meta charset="utf-8"><title>Tucano</title><style>body{font:15px system-ui;margin:0;display:grid;place-items:center;height:100vh;background:#f6f3ee;color:#1d1a16}@media(prefers-color-scheme:dark){body{background:#1a1917;color:#f1ece4}}main{max-width:440px;padding:24px}p{opacity:.75;line-height:1.5}a{color:inherit;font-weight:600}</style><main><h2>${esc(L(`O Tucano em ${name} não respondeu`, `The Tucano at ${name} didn't answer`))}</h2><p>${esc(L('Confira a internet e se o servidor está no ar.', 'Check the internet and whether the server is up.'))}</p><p><a href="${esc(origin)}/">${esc(L('Tentar de novo', 'Try again'))}</a></p><p><small>${esc(url)}</small></p></main>`
 }

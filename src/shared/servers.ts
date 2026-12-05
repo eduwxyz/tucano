@@ -145,3 +145,24 @@ export function placeOf(raw: unknown): Place | null {
   if ((p.kind !== 'workspace' && p.kind !== 'server') || typeof p.id !== 'string' || !PLACE_ID.test(p.id)) return null
   return { kind: p.kind, id: p.id }
 }
+
+// A server's page that didn't load (the computer just woke, the network is still coming back, the
+// server is restarting): tried again by itself, sooner first, then every 30 s at most.
+export const retryIn = (attempt: number): number => [1, 2, 3, 5, 8, 13, 20][attempt] ?? 30
+
+// After this long still not loading, the page stops saying it's reconnecting and says the server
+// didn't answer (the network or the server is really down, not just waking up).
+export const CALM_MS = 30_000
+
+// What that window shows meanwhile. The first seconds, that it's reconnecting (what a wake looks
+// like, nothing to do); after CALM_MS, that the server didn't answer. Both try again by themselves
+// and link to try now, at the same address.
+export function unreachablePage(name: string, origin: string, url: string, seconds: number, long: boolean): string {
+  const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+  const again = onServer(url, origin) ? url : `${origin}/`
+  const title = long ? L(`O Tucano em ${name} não respondeu`, `The Tucano at ${name} didn't answer`) : L(`Reconectando ao Tucano em ${name}…`, `Reconnecting to the Tucano at ${name}…`)
+  const text = long
+    ? L(`Confira a internet e se o servidor está no ar. Tento de novo sozinho em ${seconds} s.`, `Check the internet and whether the server is up. Trying again by itself in ${seconds} s.`)
+    : L('A página volta sozinha assim que a conexão voltar.', 'The page comes back by itself as soon as the connection does.')
+  return `<!doctype html><meta charset="utf-8"><title>Tucano</title><style>body{font:15px system-ui;margin:0;display:grid;place-items:center;height:100vh;background:#f6f3ee;color:#1d1a16}@media(prefers-color-scheme:dark){body{background:#1a1917;color:#f1ece4}}main{max-width:440px;padding:24px}p{opacity:.75;line-height:1.5}a{color:inherit;font-weight:600}</style><main><h2>${esc(title)}</h2><p>${esc(text)}</p><p><a href="${esc(again)}">${esc(L('Tentar agora', 'Try now'))}</a></p>${long ? `<p><small>${esc(url)}</small></p>` : ''}</main>`
+}

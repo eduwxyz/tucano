@@ -160,7 +160,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'pedir_acesso', 'propor_agente', 'propor_time', 'propor_ajuste', 'propor_rotina', 'propor_canal', 'agendar_rotina', 'cancelar_rotina', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'entregar_resultado', 'pedir_acesso', 'propor_agente', 'propor_time', 'propor_ajuste', 'propor_rotina', 'propor_canal', 'agendar_rotina', 'cancelar_rotina', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -416,7 +416,7 @@ describe('always allow and asking for access', () => {
     await r.send('d1', 'apaga a 2 de novo')
     await r.idle()
     expect(db.approvals()).toHaveLength(1) // no new request
-    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou (sempre permitido)'))
+    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always'))
     expect(last).toBeDefined()
   })
 
@@ -429,7 +429,7 @@ describe('always allow and asking for access', () => {
     expect(db.approvals()).toHaveLength(0) // no card, not even from the outside-content guard
     const last = agentMessages().at(-1)!
     expect(last.run?.outside).toBe(true)
-    expect(last.run?.steps.some((s) => s.label === 'Executou (sempre permitido)')).toBe(true)
+    expect(last.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always')).toBe(true)
   })
 
   it('without "sempre permitir", the guard still asks after reading something from outside', async () => {

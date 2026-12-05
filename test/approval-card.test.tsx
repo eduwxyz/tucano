@@ -113,9 +113,16 @@ describe('the approval card', () => {
     const html = card()
     expect(html).toContain('approval__allow')
     expect(html).toMatch(/approval__allow-label">Aprovar e sempre permitir</)
-    // One row, in order: Approve, the long one, Refuse.
-    const order = ['approval__approve', 'approval__allow', 'approval__refuse-btn'].map((cls) => html.indexOf(cls))
+    // One row, in order: Approve, Refuse, then the long one, quiet, at its end.
+    const order = ['approval__approve', 'approval__refuse-btn', 'approval__allow'].map((cls) => html.indexOf(cls))
     expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it('a bare command on a lent computer offers no "always allow": only a kind of action can be allowed for good', () => {
+    const lent = (command: string): Approval => approval({ connectorId: 'node-mac', connectorName: 'Mac da Ana', tool: 'node_bash', args: { command } })
+    expect(card(lent('ls -la'))).not.toContain('approval__allow')
+    // A command with a kind keeps it, as on this computer: the kind turns to "does it alone".
+    expect(card(lent('git push'))).toContain('approval__allow')
   })
 
   it('refused keeps who refused it and the reason', () => {

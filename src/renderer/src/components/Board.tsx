@@ -5,7 +5,7 @@
 // The cards are read off the conversations (../board.ts); only the to-dos are kept for the board.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { L, locale } from '../../../shared/lang'
-import { MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
+import { LIGAR_CONTA, MAX_TASK_NOTES, MAX_TASK_TITLE, type Approval, type Inbox, type Task } from '../../../shared/types'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { canContinue } from '../../../shared/run-progress'
 import { boardCards, costOf, dayStart, liveStep, stepsOf, storyOf, tasksOf, type BoardCard, type BoardTask, type CrewMember } from '../board'
@@ -14,6 +14,7 @@ import { answerDecision, cancelQuestion, continueRun, isTeam, loadTasks, navigat
 import { ApprovalCard, QuestionCard, ReplyText } from './Conversation'
 import { ArtifactCard } from './Panel'
 import { ago, AgentAvatar, tokens as tokenWords } from './ui'
+import { DocBoardLine } from './docs/DocBoardLine'
 
 type Col = 'todo' | 'doing' | 'you' | 'done'
 type Group = 'none' | 'agent' | 'sector'
@@ -192,7 +193,11 @@ export function BoardPage(): ReactNode {
       const id = el.dataset.card!
       if (el.classList.contains('ghost')) continue
       const r = el.getBoundingClientRect()
-      const p = { x: r.left - box.left, y: r.top - box.top }
+      // Where the card rests, not where a slide still running (or a hover lift) shows it: measured
+      // mid-slide, the next render would take that for a move and slide it back from the other side.
+      const t = getComputedStyle(el).transform
+      const m = t && t !== 'none' ? new DOMMatrix(t) : undefined
+      const p = { x: r.left - box.left - (m ? m.m41 + ((1 - m.m11) * el.offsetWidth) / 2 : 0), y: r.top - box.top - (m ? m.m42 + ((1 - m.m22) * el.offsetHeight) / 2 : 0) }
       next.set(id, p)
       const was = rects.current.get(id)
       if (!was) {
@@ -410,7 +415,7 @@ export function BoardPage(): ReactNode {
       if (!c?.last) return
       if (e.key.toLowerCase() === 'a' && c.state === 'approval') {
         const a = inbox.approvals.get(c.last.run?.approvalId ?? '')
-        if (a) decide(a.id, 'approved')
+        if (a && a.tool !== LIGAR_CONTA) decide(a.id, 'approved') // an account is connected in its card, never approved
       } else if (/^[1-4]$/.test(e.key) && c.state === 'question') {
         const one = single(inbox.questions.get(c.last.id))
         if (one?.options?.[+e.key - 1]) answerOne(c.last.id, +e.key - 1)
@@ -803,6 +808,7 @@ function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c
       <>
         <div className="bd-done-row"><Face agent={a} /><div className="bd-c-title">{c.title}</div><span className="time">{c.endedAt ? new Date(c.endedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
         <div className={`bd-res ${c.state === 'stopped' || cancelled ? 'stopped' : ''}`}><Check /><span>{result}</span></div>
+        <DocBoardLine artifactIds={c.replies.flatMap((r) => r.run?.artifactIds ?? [])} />
       </>
     )
   } else if (c.column === 'you') {
@@ -818,7 +824,13 @@ function CardView({ c, ctx, focus, fresh, fam, onOpen, onDecide, onCancel }: { c
         <div className="bd-c-title">{c.title}</div>
         <div className="bd-ask"><b>{asker?.name}:</b> {text}</div>
         <div className="bd-acts" onClick={stop}>
-          {approval ? (
+          {approval?.tool === LIGAR_CONTA ? (
+            // Asked to connect my own account: done in its card, which the task opens.
+            <>
+              <button className="bd-btn go sm" onClick={onOpen}>{L('Conectar a minha conta', 'Connect my account')}</button>
+              <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('Agora não', 'Not now')}</button>
+            </>
+          ) : approval ? (
             <>
               <button className="bd-btn go sm" onClick={() => onDecide(approval.id, 'approved')}>{L('Aprovar', 'Approve')}</button>
               <button className="bd-btn quiet sm" onClick={() => onDecide(approval.id, 'refused')}>{L('Recusar', 'Refuse')}</button>

@@ -1,8 +1,8 @@
-// The routines page's pure logic: which routines leave the hour grid for the "o dia todo" strip,
-// how the list is split ("precisa de você", "próximas", "desligadas"), and the short words for a
-// schedule and a time. Kept apart from Routines.tsx so it can be tested without React.
+// The routines page's pure logic: the list split ("precisa de você", "próximas", "desligadas"),
+// the marks on a run, and the short words for a schedule and a time. Every run stays in the hour
+// grid. Kept apart from Routines.tsx so it can be tested without React.
 import { L, lang } from '../../../shared/lang'
-import { dateAt, nextRun, timesOf, validDate, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
+import { dateAt, nextRun, timesOf, validDate, type HookOutside, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
 
 // One routine at one time: a run that happened (with how it went), or one still to come.
 export type Occ = {
@@ -36,46 +36,6 @@ export function markOf(o: Pick<Occ, 'status' | 'upcoming' | 'routine'>): Mark {
   if (WAITS.has(o.status)) return 'wait'
   if (OK.has(o.status)) return 'ok'
   return 'off'
-}
-
-// A routine that runs several times a day goes to the strip above the grid: in the grid it would
-// fill every hour of every day and hide the ones that run once.
-export const allDay = (r: Pick<Routine, 'schedule' | 'trigger'>): boolean => !r.trigger && !r.schedule.once && r.schedule.date === undefined && timesOf(r.schedule).length > 1
-
-// The week's occurrences, split: one-time ones in the hour grid, several-a-day ones in the strip.
-// Each one carries its routine: a deleted routine's runs are dropped before they reach here.
-export function splitWeek<T extends Pick<Occ, 'routine'>>(occs: T[]): { grid: T[]; strip: T[] } {
-  const grid: T[] = []
-  const strip: T[] = []
-  for (const o of occs) (o.routine && allDay(o.routine) ? strip : grid).push(o)
-  return { grid, strip }
-}
-
-const nextMidnight = (day: number): number => {
-  const d = new Date(day)
-  d.setDate(d.getDate() + 1)
-  return d.getTime()
-}
-
-// One chip of the strip: a routine on one day, with a tick per run (done, failed, still to come).
-export type StripChip = { routine: Routine; ticks: Occ[] }
-
-// A day's chips, from the strip's occurrences: one per routine, in the order they first run that day.
-export function stripDay(occs: Occ[], day: number): StripChip[] {
-  const end = nextMidnight(day)
-  const byRoutine = new Map<string, StripChip>()
-  for (const o of [...occs].filter((x) => x.routine && x.at >= day && x.at < end).sort((a, b) => a.at - b.at)) {
-    const chip = byRoutine.get(o.routine!.id)
-    if (chip) chip.ticks.push(o)
-    else byRoutine.set(o.routine!.id, { routine: o.routine!, ticks: [o] })
-  }
-  return [...byRoutine.values()]
-}
-
-// What a chip opens: the day's failure if there was one, else the last run, else the next one.
-export const chipOcc = (chip: StripChip): Occ => {
-  const ran = chip.ticks.filter((t) => !t.upcoming)
-  return ran.filter((t) => markOf(t) === 'bad').at(-1) ?? ran.at(-1) ?? chip.ticks[0]!
 }
 
 // ---------- the list ----------
@@ -122,13 +82,7 @@ export function listSections(routines: Routine[], runs: Occ[], now: number): Sec
   return { needs, next, off }
 }
 
-// The first line of a reply, without Markdown marks: what the list shows of the last result.
-export const firstLine = (text: string): string =>
-  (text.split('\n').find((l) => l.trim()) ?? '')
-    .replace(/^[#>\-*\s]+/, '')
-    .replace(/[*_`]+/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .trim()
+export { firstLine } from '../../../shared/titles'
 
 // ---------- words ----------
 
@@ -182,11 +136,25 @@ export function scheduleWords(s: Schedule): string {
   return s.days.length === 7 && times.length > 1 ? at : `${daysWords(s.days)}, ${at}`
 }
 
+// A routine with an address on the internet, by who calls it: "quando o GitHub chamar".
+export function calledWords(o: Pick<HookOutside, 'check' | 'service'>): string {
+  switch (o.check ?? o.service) {
+    case 'github':
+      return L('quando o GitHub chamar', 'when GitHub calls')
+    case 'stripe':
+      return L('quando o Stripe chamar', 'when Stripe calls')
+    case 'bearer':
+      return L('quando o Zapier, o n8n ou um script chamar', 'when Zapier, n8n or a script calls')
+    default:
+      return L('quando um serviço chamar', 'when a service calls')
+  }
+}
+
 // A routine's schedule or what it watches, in a few words: also "quando chega um e-mail".
-export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
+export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string, server = false): string {
   const t = r.trigger
   if (!t) return scheduleWords(r.schedule)
-  if (t.kind === 'webhook') return L('quando chamada neste computador', 'when called on this computer')
+  if (t.kind === 'webhook') return t.outside ? calledWords(t.outside) : server ? L('quando chamada no servidor', 'when called on the server') : L('quando chamada neste computador', 'when called on this computer')
   if (connectorName && /mail|outlook/i.test(connectorName)) return L('quando chega um e-mail', 'when an email arrives')
   return L(`quando aparece algo novo em ${connectorName ?? 'um conector'}`, `when something new shows up in ${connectorName ?? 'a connector'}`)
 }

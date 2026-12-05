@@ -137,9 +137,9 @@ export const pathDirs = (): string[] => (process.env['PATH'] ?? process.env['Pat
 // the folder to PATH (Claude Code's native installer on Windows says so and moves
 // on). Each one that exists and isn't on the PATH yet is appended to it.
 export function withInstallDirs(path: string, os: Os = osOf(), home = homedir(), env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string {
-  // Windows: npm's global folder, and Cursor's installer (%LOCALAPPDATA%\cursor-agent).
+  // Windows: npm's global folder, Cursor's installer (%LOCALAPPDATA%\cursor-agent), and Antigravity's (~/.gemini/bin or %LOCALAPPDATA%\agy\bin).
   // Grok's installer puts `grok` in ~/.grok/bin and may not add it to PATH.
-  const dirs = [join(home, '.local', 'bin'), join(home, '.grok', 'bin'), ...(os === 'windows' ? [env['APPDATA'] && join(env['APPDATA'], 'npm'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'cursor-agent'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'agy', 'bin')] : [])].filter((d): d is string => !!d)
+  const dirs = [join(home, '.local', 'bin'), join(home, '.grok', 'bin'), ...(os === 'windows' ? [env['APPDATA'] && join(env['APPDATA'], 'npm'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'cursor-agent'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'agy', 'bin'), join(home, '.gemini', 'bin')] : [])].filter((d): d is string => !!d)
   const have = path.split(delimiter).filter(Boolean)
   const same = (a: string, b: string): boolean => (os === 'windows' ? a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase() : a.replace(/\/+$/, '') === b.replace(/\/+$/, ''))
   const missing = dirs.filter((d) => exists(d) && !have.some((h) => same(h, d)))

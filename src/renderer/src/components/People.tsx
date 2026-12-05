@@ -38,6 +38,7 @@ import { toolWords } from './Conversation'
 import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Card, Field } from './Pages'
+import { PersonAvatar, useMyPicture } from './PersonPicture'
 import { CopyLink, InviteCard, message } from './Invite'
 import { PersonAccessDialog } from './PersonAccess'
 import { ago, Icon, MeAvatar, time } from './ui'
@@ -153,7 +154,7 @@ export function PeoplePane(): ReactNode {
             const owned = ownsAgents(p)
             return (
               <div key={p.id} className="table__row person-row">
-                <MeAvatar initials={initials(p.name)} size={30} />
+                <MeAvatar initials={initials(p.name)} picture={p.picture} size={30} />
                 <div className="grow person-row__who">
                   <span>
                     <strong>{p.name}</strong>
@@ -232,7 +233,7 @@ export function PeoplePane(): ReactNode {
               const left = Math.max(0, 30 - Math.floor((now - p.removedAt) / 86_400_000))
               return (
                 <div key={p.id} className="table__row">
-                  <MeAvatar initials={initials(p.name)} size={26} />
+                  <MeAvatar initials={initials(p.name)} picture={p.picture} size={26} />
                   <div className="grow person-row__who">
                     <strong>{p.name}</strong>
                     <span className="muted small">{L(`removido ${ago(p.removedAt)} · apagado em ${left} dia${left === 1 ? '' : 's'}`, `removed ${ago(p.removedAt)} · deleted in ${left} day${left === 1 ? '' : 's'}`)}</span>
@@ -288,6 +289,36 @@ function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean;
 // ---------- Conectar um celular ----------
 
 type PairCode = { code: string; link: string; browser: string; expiresAt: number }
+
+// A server's page in a browser, not in the desktop app (which has its own way back, openLending).
+export const inBrowser = (): boolean => windowless() && !window.tucano?.openLending
+
+// From a browser to this computer's Tucano app in one click: a one-time code of my own, as the
+// tucano://connect link the system hands to the app (Mac, Windows, Linux), which asks before connecting.
+// Without the app installed the browser does nothing, so the way by hand is said too.
+export function openInApp(): void {
+  void fetch('./pair/new', { method: 'POST' })
+    .then((r) => (r.ok ? (r.json() as Promise<PairCode>) : Promise.reject(new Error(String(r.status)))))
+    .then((c) => {
+      location.href = c.link
+      toast(
+        L(
+          'Abrindo no app do Tucano. Se não abriu, instale o app em tucano.sh, ou copie o link em Pessoas › Conectar um celular e cole no app, em Configurações › Servidores.',
+          "Opening in the Tucano app. If it didn't open, install it from tucano.sh, or copy the link in People › Connect a phone and paste it in the app, in Settings › Servers."
+        )
+      )
+    })
+    .catch(() => toast(L('Não consegui gerar o link pro app. Tente de novo.', "I couldn't make the link for the app. Try again.")))
+}
+
+export function OpenInAppButton({ primary }: { primary?: boolean }): ReactNode {
+  if (!inBrowser()) return null
+  return (
+    <button className={`btn btn--sm${primary ? ' btn--primary' : ''}`} onClick={openInApp}>
+      <Icon name="laptop" size={13} /> {L('Abrir no app do Tucano', 'Open in the Tucano app')}
+    </button>
+  )
+}
 
 // The link as a QR code, drawn here: nothing about it leaves the page.
 export function Qr({ text }: { text: string }): ReactNode {
@@ -428,6 +459,7 @@ export function MyDevices({ count, lead, refresh }: { count: number; lead?: stri
 // My own: the name the agents call me, what I do, and who covers for me while I'm away.
 function MeCard(): ReactNode {
   const me = useStore(youPerson)
+  const photo = useMyPicture()
   const people = useStore((s) => s.people)
   const [name, setName] = useState(me?.name ?? '')
   const [about, setAbout] = useState(me?.about ?? '')
@@ -455,6 +487,22 @@ function MeCard(): ReactNode {
   }
   return (
     <Card title={L('Você', 'You')}>
+      <div className="row row--center me-photo">
+        <MeAvatar initials={initials(me.name)} picture={me.picture} size={52} />
+        <div className="grow">
+          <strong>{L('Sua foto', 'Your picture')}</strong>
+          <p className="muted small">{L('Aparece no lugar das suas iniciais: num círculo, onde um agente é um quadrado com olhos.', 'Shows in place of your initials: in a circle, where an agent is a square with eyes.')}</p>
+        </div>
+        <button className="btn btn--sm" onClick={photo.pick}>
+          {me.picture ? L('Trocar', 'Change') : L('Escolher uma foto', 'Pick a picture')}
+        </button>
+        {me.picture && (
+          <button className="btn btn--sm btn--ghost" onClick={photo.clear}>
+            {L('Tirar', 'Remove')}
+          </button>
+        )}
+        {photo.field}
+      </div>
       <div className="grid2">
         <Field label={L('Como os agentes te chamam', 'What the agents call you')}>
           <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
@@ -522,6 +570,7 @@ const KINDS = (): [string, string][] => [
   ['skill', 'Skills'],
   ['routine', L('Rotinas', 'Routines')],
   ['channel', L('Canais', 'Channels')],
+  ['document', L('Documentos', 'Documents')],
   ['proposal', L('Propostas', 'Proposals')]
 ]
 
@@ -574,11 +623,22 @@ export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents
     case 'wiki.source_removed':
       return typeof d['title'] === 'string' ? L(`apagou a fonte “${d['title']}” da wiki`, `deleted the source “${d['title']}” from the wiki`) : d['private'] ? L('apagou uma fonte da wiki que veio de uma conversa privada', 'deleted a wiki source that came from a private conversation') : L('apagou uma fonte da wiki', 'deleted a wiki source')
     case 'channel.deleted':
-      return named ? L(`excluiu o canal #${named}`, `deleted the #${named} channel`) : L('excluiu um canal', 'deleted a channel')
+      return named ? L(`excluiu o canal #${named}`, `deleted the #${named} channel`) : d['closed'] ? L('excluiu um grupo fechado', 'deleted a closed group') : L('excluiu um canal', 'deleted a channel')
+    case 'channel.created':
+      if (d['closed']) return L('criou um grupo fechado', 'made a closed group')
+      break
+    case 'agent.owner':
+      return L(`pôs ${String(d['to'] ?? 'outra pessoa')} pra cuidar de ${named || 'um agente'}`, `put ${String(d['to'] ?? 'someone else')} to look after ${named || 'an agent'}`)
+    case 'document.to_personal':
+      return named ? L(`levou o documento “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, de ${d['folder']},` : ''} para a pasta pessoal`, `took the document “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, from ${d['folder']},` : ''} to their personal folder`) : L('levou um documento para a pasta pessoal', 'took a document to their personal folder')
+    case 'document.folder_access':
+      return named ? L(`mudou quem vê a pasta “${named}” em Documentos`, `changed who sees the folder “${named}” in Documents`) : L('mudou quem vê uma pasta em Documentos', 'changed who sees a folder in Documents')
     case 'dm.deleted':
       return L('apagou uma conversa privada', 'deleted a private conversation')
     case 'vault_key.imported':
       return L(`importou ${String(d['count'] ?? '')} chaves pro Cofre`, `imported ${String(d['count'] ?? '')} keys into the Vault`)
+    case 'document.deleted':
+      return named ? L(`apagou de vez o documento “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, de ${d['folder']}` : ''}`, `deleted the document “${named}” for good${typeof d['folder'] === 'string' && d['folder'] ? `, from ${d['folder']}` : ''}`) : L('apagou um documento de vez', 'deleted a document for good')
     case 'channel.summary_edited':
       return L('editou o resumo de um canal', "edited a channel's summary")
   }
@@ -632,7 +692,7 @@ export function ActivityPane(): ReactNode {
         <div className="table activity-list">
           {entries.map((e) => (
             <div key={e.id} className="table__row">
-              {e.personId ? <MeAvatar initials={initials(name(e.personId))} size={24} /> : <span className="activity-list__app"><Icon name="clock" size={13} /></span>}
+              {e.personId ? <PersonAvatar id={e.personId} initials={initials(name(e.personId))} size={24} /> : <span className="activity-list__app"><Icon name="clock" size={13} /></span>}
               <span className="grow">
                 <strong>{name(e.personId)}</strong> {activityText(e, s, removed)}
               </span>

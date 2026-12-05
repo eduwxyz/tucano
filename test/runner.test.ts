@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
 import { customModel, type Agent, type EngineId, type Message, type Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -152,11 +152,26 @@ describe('Runner', () => {
   it('reports a router failure and asks for a mention', async () => {
     settings.routerModel = 'gpt-5.6-luna'
     settings.engines.codex = { installed: true, loggedIn: false }
+    settings.engines.claude = { installed: true, loggedIn: false } // the agents' own harness can't pick either
     const r = runner()
     await r.send('c1', 'alguém?')
     await r.idle()
     expect(agentMessages()).toHaveLength(0)
     expect(db.messages().at(-1)?.text).toContain('Mencione um agente')
+  })
+
+  // The router's harness out, the agents' still up: one of their models picks, and the channel answers.
+  it("picks with an agent's model when the router's harness can't", async () => {
+    settings.routerModel = 'gpt-5.6-luna'
+    settings.engines.codex = { installed: true, loggedIn: false }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = runner()
+    await r.send('c1', 'alguém?')
+    await r.idle()
+    // The channel reads who answers; which model picked is for the log.
+    expect(db.messages().some((m) => m.author.kind === 'system' && /^Chamei /.test(m.text) && !/não pôde/.test(m.text))).toBe(true)
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/couldn't pick; Sonnet decided/)
+    warn.mockRestore()
   })
 
   it('an agent mentioning another hands it the turn, and a ping-pong that moves nothing stops after 3 replies', async () => {

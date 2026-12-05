@@ -1,12 +1,17 @@
 import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, PROVIDERS, providerSpec, type ClassifierConfig, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { squarePicture } from '../picture-file'
+import { useWorkspacePicture } from './PersonPicture'
+import { WorkspaceMark } from './Workspaces'
+import { isHolidaySeason } from '../../../shared/holiday'
 import { L, locale, type Lang } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { hasMonthlyLimit, safeLimit } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
-import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { InHub } from './hub-context'
+import { DocInboxSections } from './docs/DocInbox'
 import { AgentVaultKeys, AgentVaultLogins } from './Vault'
 import { COFRE } from '../../../shared/vault'
 import {
@@ -30,12 +35,18 @@ import {
   authorizeConnector,
   reconnectConnector,
   setConnectorToken,
+  setConnectorScope,
+  setConnectorTimeout,
+  isPersonal,
+  sharesConnectors,
   removeConnector,
   updateTool,
   shareComputer,
   updateSettings,
+  setViewMode,
   setClassifierKey,
   browserAction,
+  browserProfiles,
   setTelegramToken,
   unpairTelegram,
   exportTeam,
@@ -85,8 +96,9 @@ import {
   UNDO_HOURS,
   type BackupSummary
 } from '../store'
-import { ActivityPane, AdminOnly, PeoplePane } from './People'
+import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { HarnessesPane } from './HarnessKeys'
+import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
 import { ACTION_KINDS, actionHint, actionMode, AUTONOMY_LEVELS, autonomyHint, autonomyLabel, COMPUTADOR, kindLabel, modeLabel, shellActions, type ActionKind, type ActionMode, type ActionRules, type Autonomy, type Policy } from '../../../shared/actions'
 import { useVoice, VOICE_CHOICES, VOICE_WHERE, VoiceSetup } from './VoiceSetup'
@@ -94,8 +106,9 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
-import { ConnectorGrid, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
-import { entryOf } from '../../../shared/connector-catalog'
+import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
+import { entryOf, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
+import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
 import { directReports, possibleBosses } from '../../../shared/org'
 import { ruleTool } from '../../../shared/classify'
 import { perCallTool } from '../../../shared/composio'
@@ -116,7 +129,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, type Approval } from '../../../shared/types'
+import { ACCESS_REQUEST, LIGAR_CONTA, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -213,15 +226,7 @@ export function Sheet({
 // ---------- Agent profile / creation ----------
 
 // A square of 128 px: enough for any place it shows.
-async function pictureFrom(file: File): Promise<string> {
-  const image = await createImageBitmap(file)
-  const side = Math.min(image.width, image.height)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  canvas.getContext('2d')!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128)
-  image.close()
-  return canvas.toDataURL('image/webp', 0.85)
-}
+const pictureFrom = squarePicture
 
 const COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
 
@@ -241,9 +246,15 @@ export function ColorPicker({ agent, patch }: { agent: Pick<Agent, 'color' | 'cu
 
 // How an agent looks, here and in the onboarding: the face, a drawn character or a picture
 // of the person's own (scaled down here). One at a time.
-export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'>; patch: (p: Partial<Agent>) => void }): ReactNode {
+export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'color' | 'customColor' | 'picture' | 'avatar'> & Partial<Pick<Agent, 'avatarFinish'>>; patch: (p: Partial<Agent>) => void }): ReactNode {
   const [error, setError] = useState('')
   const base = { name: agent.name || '?', color: agent.color, customColor: agent.customColor }
+  // A drawn character's finish, each shown on the character itself: flat (as always), fur or glass.
+  const finishes: { finish?: AvatarFinish; label: string }[] = [
+    { label: L('Liso', 'Flat') },
+    { finish: 'fluffy', label: L('Felpudo', 'Fluffy') },
+    { finish: 'glass', label: L('Vidro', 'Glass') }
+  ]
   return (
     <>
       <div className="looks">
@@ -256,6 +267,18 @@ export function LookPicker({ agent, patch }: { agent: Pick<Agent, 'name' | 'colo
           </button>
         ))}
       </div>
+      {agent.avatar && !agent.picture && (
+        <>
+          <span className="field__label">{L('Acabamento', 'Finish')}</span>
+          <div className="looks" role="group" aria-label={L('Acabamento', 'Finish')}>
+            {finishes.map(({ finish, label }) => (
+              <button key={label} type="button" aria-label={label} title={label} className={`look ${agent.avatarFinish === finish ? 'is-active' : ''}`} onClick={() => patch({ avatarFinish: finish })}>
+                <AgentAvatar agent={{ ...base, avatar: agent.avatar, avatarFinish: finish }} size={30} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row row--center">
         <label className="btn btn--sm">
           {L('Enviar imagem', 'Upload image')}
@@ -418,6 +441,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const agents = useStore((s) => s.agents)
   const engines = useStore((s) => s.settings.engines)
   const connectors = useStore((s) => s.connectors)
+  // With people, each connector says whose its account is: the team's, or each person's.
+  const whose = useStore(sharesConnectors)
+  // …and the agent's browser has a profile per person and one for the team.
+  const profiles = useStore(browserProfiles)
+  const everyone = useStore((s) => s.people.length)
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
@@ -870,12 +898,21 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               {connectors.map((c) => {
                 const level = draft.grants[c.id] ?? 'none'
                 const sensitive = c.tools.filter((t) => t.cls === 'sensitive' && t.enabled && !draft.autoApprove?.includes(`${c.id}:${t.name}`))
+                // With people: whose account each one is. One that is each person's has no state of its own to show.
+                const personal = isPersonal(c)
                 return (
                   <Row
                     key={c.id}
-                    label={c.name}
+                    label={
+                      <span className="lrow__channel">
+                        <ConnectorTile c={c} size={18} /> {c.name}
+                        {whose && <span className={`tag ${personal ? 'tag--agent' : ''}`}>{personal ? L('de cada pessoa', 'each person’s') : L('do time', 'the team’s')}</span>}
+                      </span>
+                    }
                     sub={
-                      c.status === 'needs_auth' ? (
+                      personal ? (
+                        `${L('A conta de quem pediu', 'The account of whoever asked')}${c.people ? ` · ${connectedCount(c, everyone)}` : ''}`
+                      ) : c.status === 'needs_auth' ? (
                         <span className="lrow__warn">
                           {L('Precisa autorizar', 'Needs authorization')}
                           {admin && (
@@ -909,6 +946,14 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </Row>
                 )
               })}
+              {connectors.some(isPersonal) && (
+                <p className="lrow-note hint">
+                  {L(
+                    `Num conector de cada pessoa, ${name} usa a conta de quem pediu, e só numa conversa só dessa pessoa. Num canal, usa o que é do time. O que é sensível na conta de uma pessoa vai pra aprovação dela, não pra do dono de ${name}.`,
+                    `On a connector that is each person’s, ${name} uses the account of whoever asked, and only in a conversation that is theirs alone. In a channel, it uses what is the team’s. What is sensitive on a person’s account goes to that person’s approval, not to ${name}’s owner.`
+                  )}
+                </p>
+              )}
             </Section>
           )}
 
@@ -974,25 +1019,66 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 label={L('Navegador próprio', 'Own browser')}
                 sub={
                   !isNew && draft.browser ? (
-                    <>
-                      <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
-                        {L('Abrir o navegador dele', 'Open its browser')}
-                      </button>
-                      {' · '}
-                      <button
-                        className="link link--quiet"
-                        onClick={() =>
-                          void confirmDialog({
-                            title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
-                            body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
-                            confirm: L('Apagar logins', 'Delete logins'),
-                            danger: true
-                          }).then((ok) => ok && browserAction(draft.id, 'clear'))
-                        }
-                      >
-                        {L('Apagar logins', 'Delete logins')}
-                      </button>
-                    </>
+                    profiles ? (
+                      // With several people: a profile per person and one for the team. Mine is mine to open; the
+                      // team's, to open and to clear, is the admins'. Each person signs out of theirs in the Cofre.
+                      <>
+                        {L('Um perfil pra cada pessoa, nas conversas só dela, e um do time, nos canais. O login de uma pessoa nunca abre pra outra.', 'A profile for each person, in their own conversations, and one for the team, in channels. One person’s login never opens for another.')}
+                        <br />
+                        {admin && (
+                          <>
+                            <button className="link link--quiet" title={L('Abre o perfil do time, o dos canais, pra você entrar nas contas do time', 'Opens the team’s profile, the one channels use, so you can sign in to the team’s accounts')} onClick={() => browserAction(draft.id, 'show', 'team')}>
+                              {L('Abrir o perfil do time', 'Open the team’s profile')}
+                            </button>
+                            {' · '}
+                          </>
+                        )}
+                        <button className="link link--quiet" title={L('Abre o seu perfil, o das suas conversas diretas, pra você entrar nas suas contas', 'Opens your profile, the one your direct conversations use, so you can sign in to your accounts')} onClick={() => browserAction(draft.id, 'show', 'mine')}>
+                          {L('Abrir o meu perfil', 'Open my profile')}
+                        </button>
+                        {admin && (
+                          <>
+                            {' · '}
+                            <button
+                              className="link link--quiet"
+                              onClick={() =>
+                                void confirmDialog({
+                                  title: L(`Apagar os logins do time no navegador de ${draft.name}?`, `Delete the team’s logins in ${draft.name}'s browser?`),
+                                  body: L(
+                                    `Só o perfil do time é apagado: saem os logins, os cookies, o histórico e os arquivos baixados dele. Nos canais ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam). O perfil de cada pessoa não muda: cada uma sai das suas contas em Cofre › Sessões.`,
+                                    `Only the team’s profile is cleared: its logins, cookies, history and downloaded files go. In channels ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay). Each person’s own profile doesn’t change: each one signs out of their accounts in Vault › Sessions.`
+                                  ),
+                                  confirm: L('Apagar logins do time', 'Delete the team’s logins'),
+                                  danger: true
+                                }).then((ok) => ok && browserAction(draft.id, 'clear', 'team'))
+                              }
+                            >
+                              {L('Apagar logins do time', 'Delete the team’s logins')}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <button className="link link--quiet" title={L('Abre a janela do navegador dele pra você entrar nas contas', 'Opens its browser window so you can sign in to accounts')} onClick={() => browserAction(draft.id, 'show')}>
+                          {L('Abrir o navegador dele', 'Open its browser')}
+                        </button>
+                        {' · '}
+                        <button
+                          className="link link--quiet"
+                          onClick={() =>
+                            void confirmDialog({
+                              title: L(`Apagar os logins do navegador de ${draft.name}?`, `Delete the logins in ${draft.name}'s browser?`),
+                              body: L(`Saem os logins, os cookies, o histórico e os arquivos baixados. ${draft.name} vai precisar entrar de novo nas contas (pelo Assumir, ou sozinho nos logins salvos, que ficam).`, `Logins, cookies, history and downloaded files go. ${draft.name} will need to sign in to the accounts again (via Take over, or on its own with the saved logins, which stay).`),
+                              confirm: L('Apagar logins', 'Delete logins'),
+                              danger: true
+                            }).then((ok) => ok && browserAction(draft.id, 'clear'))
+                          }
+                        >
+                          {L('Apagar logins', 'Delete logins')}
+                        </button>
+                      </>
+                    )
                   ) : undefined
                 }
               >
@@ -1325,7 +1411,7 @@ function ComputerCard({ agentId, name, kind, onChange, grants, onGrant }: { agen
 
 // On a server, the computers people lent it from the desktop app (docs/local-node.md): each is a connector of
 // its person's (an unset owner is the Tucano owner), named by who lent it; the viewer's own first.
-type Lent = Connector & { owner: string; ownerName: string; mine: boolean }
+type Lent = Omit<Connector, 'mine'> & { owner: string; ownerName: string; mine: boolean } // `mine` here: lent by the viewer (a computer has no account of one's own)
 const lentComputers = (s: { connectors: Connector[]; people: { id: string; name: string; role: string }[]; you: string }): Lent[] => {
   const boss = s.people.find((p) => p.role === 'owner')?.id
   return s.connectors.flatMap((c) => {
@@ -1359,8 +1445,8 @@ function LendHint(): ReactNode {
               'For the agents to use your computer (terminal, folders and browser), turn on Let this server use this computer there. Then come back here and pick the agents.'
             )
           : L(
-              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra o app do Tucano nele, conecte este servidor em Configurações › Servidores e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
-              'For the agents to use your computer (terminal, folders and browser), open the Tucano app on it, connect this server in Settings › Servers and turn on Let this server use this computer. It shows up here right after.'
+              'Pra os agentes usarem o seu computador (terminal, pastas e navegador), abra este servidor no app do Tucano nele e ligue Deixar este servidor usar este computador. Ele aparece aqui logo em seguida.',
+              'For the agents to use your computer (terminal, folders and browser), open this server in the Tucano app on it and turn on Let this server use this computer. It shows up here right after.'
             )}
       </span>
       {open && (
@@ -1368,6 +1454,7 @@ function LendHint(): ReactNode {
           {L('Emprestar este computador', 'Lend this computer')}
         </button>
       )}
+      {!open && <OpenInAppButton primary />}
     </div>
   )
 }
@@ -1903,6 +1990,7 @@ export function approvalWhat(a: Approval): string {
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
   if (a.connectorId === COFRE) return typeof a.args['nome'] === 'string' ? L(`Chave ${a.args['nome']}`, `Key ${a.args['nome']}`) : L('Login de site', 'Site login')
   if (a.tool === ACCESS_REQUEST) return L('Pedir acesso', 'Ask for access')
+  if (a.tool === LIGAR_CONTA) return L(`Conectar a conta do ${a.connectorName}`, `Connect the ${a.connectorName} account`)
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('Rodar um comando', 'Run a command')
   if (a.tool === 'abrir_pr') return L('Abrir pull request', 'Open a pull request')
   if (a.connectorId === 'navegador') return L('Clicar no navegador', 'Click in the browser')
@@ -2038,6 +2126,9 @@ function MyApprovals(): ReactNode {
   const pending = approvals.filter((a) => a.state === 'pending')
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
+  // On my own there is no "Pra você", so the documents that wait on me and the dates found in them show here.
+  const docsWaiting = useStore((s) => s.inbox.documents) ?? []
+  const docDates = useStore((s) => s.inbox.docDates) ?? []
   const where = (a: Approval): string => {
     const conv = conversations.find((c) => c.id === a.conversationId)
     const who = agents.find((x) => x.id === a.agentId)?.name
@@ -2048,7 +2139,7 @@ function MyApprovals(): ReactNode {
     <Page title={L('Aprovações', 'Approvals')} subtitle={L('Nada sensível acontece sem você. Cada aprovação cobre uma ação exata.', 'Review requests for sensitive actions. Each approval covers one specific action.')} actions={<AlwaysRulesLink />}>
       <HarnessNotices />
       {pending.length === 0 ? (
-        <NothingWaiting why={L('Quando um agente quiser publicar, apagar ou enviar algo pra fora, o pedido aparece aqui e na conversa.', 'Requests to publish, delete or send something appear here and in the conversation.')} />
+        docsWaiting.length + docDates.length > 0 ? null : <NothingWaiting why={L('Quando um agente quiser publicar, apagar ou enviar algo pra fora, o pedido aparece aqui e na conversa.', 'Requests to publish, delete or send something appear here and in the conversation.')} />
       ) : (
         <>
           <div className="caps-title">{L(`Esperando você · ${pending.length}`, `Waiting for you · ${pending.length}`)}</div>
@@ -2059,6 +2150,7 @@ function MyApprovals(): ReactNode {
           </div>
         </>
       )}
+      <DocInboxSections docs={docsWaiting} dates={docDates} />
       <ApprovalHistory approvals={approvals} />
     </Page>
   )
@@ -2076,10 +2168,12 @@ export function InboxPage(): ReactNode {
   const mine = new Set(inbox.approvals.map((a) => a.id))
   const asked = approvals.filter((a) => a.state === 'pending' && !mine.has(a.id) && a.requestedBy === you)
   const proposals = inbox.proposals ?? []
+  const docsWaiting = inbox.documents ?? []
+  const docDates = inbox.docDates ?? []
   // One answered by someone else while I was typing stays, with what I typed and who answered.
   const gone = (inbox.answered ?? []).filter((q) => questionDrafts.get(q.id)?.trim() && !inbox.questions.some((x) => x.id === q.id))
   const questions = [...inbox.questions.map((q) => ({ q, done: false })), ...gone.map((q) => ({ q, done: true }))]
-  const nothing = inbox.approvals.length + questions.length + proposals.length + (inbox.harness?.length ?? 0) === 0
+  const nothing = inbox.approvals.length + questions.length + proposals.length + (inbox.harness?.length ?? 0) + docsWaiting.length + docDates.length === 0
   const where = (conversationId: string | undefined, agentId: string): string => {
     const conv = conversations.find((c) => c.id === conversationId)
     const who = agents.find((x) => x.id === agentId)?.name
@@ -2098,8 +2192,8 @@ export function InboxPage(): ReactNode {
     </div>
   )
   return (
-    <Page title={L('Pra você', 'For you')} subtitle={L('O que espera por você: aprovações que você decide e perguntas dos agentes a você.', 'Approvals and questions from agents that need your response.')} actions={<AlwaysRulesLink />}>
-      {nothing && <NothingWaiting why={L('Quando um agente precisar da sua aprovação ou te fizer uma pergunta, aparece aqui e na conversa.', 'When an agent needs your approval or asks you something, it shows up here and in the conversation.')} />}
+    <Page title={L('Pra você', 'For you')} subtitle={L('O que espera por você: aprovações, perguntas, documentos e prazos.', 'Approvals, questions, documents and dates that need your response.')} actions={<AlwaysRulesLink />}>
+      {nothing && <NothingWaiting why={L('Quando um agente precisar da sua aprovação, te fizer uma pergunta ou guardar um documento para você aprovar, aparece aqui.', 'When an agent needs your approval, asks you something or saves a document for you to approve, it shows up here.')} />}
       <HarnessNotices />
       {inbox.approvals.length > 0 && (
         <>
@@ -2141,6 +2235,7 @@ export function InboxPage(): ReactNode {
           </div>
         </>
       )}
+      <DocInboxSections docs={docsWaiting} dates={docDates} />
       {asked.length > 0 && (
         <>
           <div className="caps-title">{L('Você pediu, esperando outra pessoa', 'You asked, waiting on someone else')}</div>
@@ -2169,7 +2264,112 @@ export const STATUS = (): Record<Connector['status'], { label: string; tone: str
   disconnected: { label: L('desconectado', 'disconnected'), tone: 'tag--warn' }
 })
 
-const address = (c: Connector): string => (c.kind === 'remote' ? (c.url ?? '') : [c.command, ...(c.args ?? [])].join(' '))
+// A server that comes inside Tucano has no command of its own to show: its name and version.
+const address = (c: Connector): string =>
+  c.kind === 'remote' ? (c.url ?? '') : isBuiltin(c.command) ? [`ms-365-mcp-server ${MS365_VERSION}`, ...(c.args ?? [])].join(' ') : [c.command, ...(c.args ?? [])].join(' ')
+
+// Parses an optional custom timeout input (in seconds); blank means the 120 s default.
+function parseTimeoutInput(raw: string): number | null {
+  const s = raw.trim()
+  if (!s) return null
+  if (!/^\d+$/.test(s))
+    throw new Error(
+      L(
+        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
+        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
+      )
+    )
+  const n = Number(s)
+  if (n < CONNECTOR_TIMEOUT_MIN_S || n > CONNECTOR_TIMEOUT_MAX_S)
+    throw new Error(
+      L(
+        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
+        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
+      )
+    )
+  return n
+}
+
+// Per-call timeout on a custom connector, editable without removing and re-adding it.
+function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
+  const inputId = useId()
+  const current = c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : ''
+  const [value, setValue] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    setValue(c.timeoutSeconds !== undefined ? String(c.timeoutSeconds) : '')
+    setError(null)
+    setSaved(false)
+  }, [c.id, c.timeoutSeconds])
+  const dirty = value.trim() !== current
+  const apply = async (next: number | null): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      await setConnectorTimeout(c.id, next)
+      setValue(next !== null ? String(next) : '')
+      setSaved(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const submit = (): void => {
+    try {
+      const parsed = parseTimeoutInput(value)
+      void apply(parsed)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <form
+      className="connector-timeout"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!busy && dirty) submit()
+      }}
+    >
+      <label className="small" htmlFor={inputId}>
+        <strong>{L('Tempo limite por chamada (s)', 'Call timeout (s)')}</strong>
+      </label>
+      <div className="row connector-timeout__row">
+        <input
+          id={inputId}
+          className="connector-timeout__input"
+          type="number"
+          min={CONNECTOR_TIMEOUT_MIN_S}
+          max={CONNECTOR_TIMEOUT_MAX_S}
+          step={1}
+          inputMode="numeric"
+          value={value}
+          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
+          onChange={(e) => (setValue(e.target.value), setError(null), setSaved(false))}
+        />
+        <button type="submit" className="btn btn--sm" disabled={busy || !dirty}>
+          {L('Salvar', 'Save')}
+        </button>
+        {c.timeoutSeconds !== undefined && (
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void apply(null)}>
+            {L('Usar padrão', 'Use default')}
+          </button>
+        )}
+        {saved && <span className="saved">{L('Salvo', 'Saved')}</span>}
+      </div>
+      <p className="muted small">
+        {L(
+          `Padrão: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} a ${CONNECTOR_TIMEOUT_MAX_S} s). Aumente para comandos demorados.`,
+          `Default: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} to ${CONNECTOR_TIMEOUT_MAX_S} s). Increase for slow commands.`
+        )}
+      </p>
+      {error && <p className="note note--error">{error}</p>}
+    </form>
+  )
+}
 
 // The token of a connector, set or replaced without removing it (which would lose the agents' access).
 function ConnectorToken({ id }: { id: string }): ReactNode {
@@ -2201,19 +2401,31 @@ export function ConnectorsPage(): ReactNode {
   const [adding, setAdding] = useState(false)
   const open = connectors.find((c) => c.id === openId)
   const admin = useStore(amAdmin)
+  const shared = useStore(sharesConnectors)
+  const personal = connectors.some(isPersonal)
 
-  // Connectors are the admins': a member sees which the agents have, and how they are.
+  // Connectors are the admins': a member sees which the agents have, and how they are. The ones that are
+  // each person's are theirs to connect too: "Minhas", on top, then the team's to read.
   if (!admin)
     return (
-      <Page title={L('Conectores', 'Connectors')} subtitle={L('Os serviços com que os agentes do time trabalham. Cada chamada passa pelas permissões e aprovações.', 'The services the team’s agents work with. Every call goes through permissions and approvals.')}>
+      <Page
+        title={L('Conectores', 'Connectors')}
+        subtitle={
+          personal
+            ? L('Os serviços com que os agentes trabalham. Os do time um admin conecta; os seus, você conecta aqui.', 'The services the agents work with. An admin connects the team’s; yours, you connect here.')
+            : L('Os serviços com que os agentes do time trabalham. Cada chamada passa pelas permissões e aprovações.', 'The services the team’s agents work with. Every call goes through permissions and approvals.')
+        }
+      >
         <MyComputers />
-        {connectors.length === 0 ? (
+        {personal ? (
+          <MemberConnectors status={STATUS()} />
+        ) : connectors.length === 0 ? (
           <p className="muted">{L('Nenhum conector ainda.', 'No connectors yet.')}</p>
         ) : (
           <div className="table">
             {connectors.map((c) => (
               <div key={c.id} className="table__row">
-                <Icon name="plug" size={15} />
+                <ConnectorTile c={c} size={20} />
                 <span className="grow">
                   <strong>{c.name}</strong> <span className="muted small">· {L(`${c.tools.filter((t) => t.enabled).length} ferramentas`, `${c.tools.filter((t) => t.enabled).length} tools`)}</span>
                 </span>
@@ -2229,10 +2441,17 @@ export function ConnectorsPage(): ReactNode {
   return (
     <Page
       title={L('Conectores', 'Connectors')}
-      subtitle={L(
-        'Os serviços com que seus agentes trabalham. O login é pelo navegador e o acesso fica neste computador (menos nos que passam por terceiros, como a Composio); cada chamada dos agentes passa pelas permissões e aprovações.',
-        'The services your agents work with. You sign in through the browser and the access stays on this computer (except for those that go through a third party, like Composio); every call the agents make goes through permissions and approvals.'
-      )}
+      subtitle={
+        shared
+          ? L(
+              'Os serviços com que seus agentes trabalham. Cada conta conectada tem um dono: o time ou uma pessoa. Toda chamada dos agentes passa pelas permissões e aprovações.',
+              'The services your agents work with. Every connected account has an owner: the team or a person. Every call the agents make goes through permissions and approvals.'
+            )
+          : L(
+              'Os serviços com que seus agentes trabalham. O login é pelo navegador e o acesso fica neste computador (menos nos que passam por terceiros, como a Composio); cada chamada dos agentes passa pelas permissões e aprovações.',
+              'The services your agents work with. You sign in through the browser and the access stays on this computer (except for those that go through a third party, like Composio); every call the agents make goes through permissions and approvals.'
+            )
+      }
       actions={
         !adding && (
           <button className="btn btn--primary" onClick={() => setAdding(true)}>
@@ -2258,18 +2477,24 @@ export function ConnectorsPage(): ReactNode {
 }
 
 // A connector's state, who uses it and its tools, in a window over the page.
-function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
+export function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void }): ReactNode {
   const users = useStore((s) => s.agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none'))
   const entry = entryOf(c)
   const own = entry?.app // signs in with the person's own app: it can be changed here
   const [changing, setChanging] = useState(false)
+  // With people: whose its account is. One that is each person's has no team account, so nothing of the
+  // connector's own state (always disconnected), sign-in or token shows: only the reader's own account.
+  const shared = useStore(sharesConnectors)
+  const personal = isPersonal(c)
   return (
     <Modal title={c.name} onClose={onClose} className="connector-modal">
       <div className="connector-modal__body">
         <div className="row connector-modal__meta">
-          <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>
+          {personal ? <span className="tag tag--agent">{L('de cada pessoa', 'each person’s')}</span> : <span className={`tag ${STATUS()[c.status].tone}`}>{STATUS()[c.status].label}</span>}
           <span className="muted small mono truncate grow">{address(c)}</span>
         </div>
+        <ConnectorIconPicker c={c} />
+        {shared && !nodeOf(c.url) && <ConnectorWhose c={c} />}
         {nodeOf(c.url) ? (
           <ComputerAgents connectorId={c.id} />
         ) : (
@@ -2289,7 +2514,7 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
             <Icon name="terminal" size={14} /> {L('Conector local: roda um processo no seu computador com o seu usuário.', 'Local connector: runs a process on your computer as your user.')}
           </p>
         )}
-        {c.error && (
+        {!personal && c.error && (
           <div className="note note--error">
             {c.error}
             {c.status === 'error' && ` ${L('Clique em Conectar de novo. Se continuar, confira o endereço e o login.', 'Click Reconnect. If it keeps happening, check the address and the sign-in.')}`}
@@ -2301,14 +2526,16 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
             )}
           </div>
         )}
-        {c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
+        {!personal && c.kind === 'remote' && c.auth === 'token' && <ConnectorToken id={c.id} />}
+        {!entry && !nodeOf(c.url) && <ConnectorTimeout c={c} />}
         <div className="row connector__actions">
-          {c.status === 'needs_auth' && (
+          {/* An OAuth renewal that failed "for a passing reason" leaves it in error, where Reconnect never opens the browser. */}
+          {!personal && (c.status === 'needs_auth' || (c.status === 'error' && c.auth === 'oauth')) && (
             <button className="btn btn--primary btn--sm" onClick={() => authorizeConnector(c.id)}>
               {L('Autorizar no navegador', 'Authorize in the browser')}
             </button>
           )}
-          {c.status !== 'connecting' && (
+          {!personal && c.status !== 'connecting' && (
             <button className="btn btn--sm" onClick={() => reconnectConnector(c.id)}>
               {c.status === 'connected' ? L('Atualizar ferramentas', 'Refresh tools') : L('Conectar de novo', 'Reconnect')}
             </button>
@@ -2375,16 +2602,105 @@ function ConnectorDetails({ c, onClose }: { c: Connector; onClose: () => void })
           )
         })}
         <p className="hint">{L('Ferramentas novas que o servidor publicar depois entram desligadas até você revisar. Sensíveis sempre pedem aprovação.', 'New tools the server publishes later come in off until you review them. Sensitive ones always ask for approval.')}</p>
+        {personal && (
+          <p className="hint">
+            {L(
+              'As classes e o que está ligado valem pra todas as contas deste conector. Na conta de uma pessoa, o que é sensível pede a aprovação dela, não a do dono do agente.',
+              'The classes and what is on hold for every account on this connector. On a person’s account, what is sensitive asks for that person’s approval, not the agent owner’s.'
+            )}
+          </p>
+        )}
       </div>
       {changing && own && <OwnAppSetup provider={own.provider} onClose={() => setChanging(false)} />}
     </Modal>
   )
 }
 
+// Whose a connector's account is, on its page: the team's (one account, an admin connects it) or each person's.
+// An admin picks, and the core says why when it can't be each person's (a command with its own variables).
+// On one that is each person's: who connected theirs (never the account), and the reader's own account.
+function ConnectorWhose({ c }: { c: Connector }): ReactNode {
+  const people = useStore((s) => s.people)
+  const personal = isPersonal(c)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pick = (scope: ConnectorScope): void => {
+    if (busy || scope === (personal ? 'person' : 'team')) return
+    setBusy(true)
+    setError(null)
+    setConnectorScope(c.id, scope)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e)))
+      .finally(() => setBusy(false))
+  }
+  const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('e', 'and')} ${list.at(-1)}`)
+  const done = people.filter((p) => c.people?.includes(p.id))
+  const missing = people.filter((p) => !c.people?.includes(p.id))
+  return (
+    <div className="connector-whose">
+      <div className="row row--between connector-whose__head">
+        <strong>{L('De quem é a conta', 'Whose account it is')}</strong>
+        <div className="segmented segmented--quiet" role="radiogroup" aria-label={L('De quem é a conta', 'Whose account it is')}>
+          <button role="radio" aria-checked={!personal} disabled={busy} className={personal ? '' : 'is-active'} onClick={() => pick('team')}>
+            {L('Do time', 'The team’s')}
+          </button>
+          <button role="radio" aria-checked={personal} disabled={busy} className={personal ? 'is-active' : ''} onClick={() => pick('person')}>
+            {L('De cada pessoa', 'Each person’s')}
+          </button>
+        </div>
+      </div>
+      <p className="muted small">
+        {personal
+          ? L('Cada pessoa conecta a sua. O agente usa a conta de quem pediu, numa conversa só dessa pessoa.', 'Each person connects their own. The agent uses the account of whoever asked, in a conversation that is theirs alone.')
+          : L('Uma conta só. Os agentes usam a mesma pra qualquer pessoa que pedir, e nos canais.', 'One account. The agents use the same one for anyone who asks, and in channels.')}
+      </p>
+      {error && <p className="note note--error">{error}</p>}
+      {personal && (
+        <>
+          <p className="muted small">
+            {L(
+              'Nos canais os agentes usam só os conectores do time. Uma conta da empresa neste serviço entra como outro conector, do time.',
+              'In channels the agents use only the team’s connectors. A company account on this service is added as another connector, the team’s.'
+            )}
+          </p>
+          <div className="connector-whose__block">
+            <div className="row row--between">
+              <strong>{L('Quem conectou a sua', 'Who connected theirs')}</strong>
+              <span className="muted small">{L(`${done.length} de ${people.length}`, `${done.length} of ${people.length}`)}</span>
+            </div>
+            {done.length > 0 && (
+              <div className="connector-whose__people">
+                {done.map((p) => (
+                  <span key={p.id} className="tag">
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {/* Who is missing is named only while they are few: a long list of who did nothing says little. */}
+            <p className="muted small">
+              {done.length === 0
+                ? `${L('Ninguém conectou ainda.', 'No one connected yet.')} `
+                : missing.length > 5
+                  ? `${L(`Faltam ${missing.length} pessoas.`, `${missing.length} people still to connect.`)} `
+                  : missing.length > 0 && `${L(missing.length === 1 ? 'Falta' : 'Faltam', 'Still to connect:')} ${names(missing.map((p) => p.name))}. `}
+              {L('O agente pede a conexão a cada um quando precisar.', 'The agent asks each one to connect when it needs to.')}
+              {done.length > 0 && ` ${L('Você vê quem conectou, nunca a conta.', 'You see who connected, never the account.')}`}
+            </p>
+          </div>
+          <div className="connector-whose__block">
+            <strong>{L('A minha conta', 'My account')}</strong>
+            <MyAccount c={c} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 // "a b 'c d'" -> ["a", "b", "c d"]
 const splitArgs = (line: string): string[] => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]!)
 
-function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
+export function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode {
   const demo = useStore((s) => s.demoServer)
   const [kind, setKind] = useState<'remote' | 'stdio'>('remote')
   const [name, setName] = useState('')
@@ -2394,6 +2710,7 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
   const [env, setEnv] = useState('')
+  const [timeoutSecs, setTimeoutSecs] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -2401,6 +2718,7 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
     setBusy(true)
     setError(null)
     try {
+      const timeoutSeconds = parseTimeoutInput(timeoutSecs)
       const envMap = Object.fromEntries(
         env
           .split('\n')
@@ -2409,7 +2727,9 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
           .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])
       )
       const id = await addConnector(
-        kind === 'remote' ? { kind, name, url, auth, token: auth === 'token' ? token : undefined } : { kind, name, command, args: splitArgs(args), env: envMap }
+        kind === 'remote'
+          ? { kind, name, url, auth, token: auth === 'token' ? token : undefined, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
+          : { kind, name, command, args: splitArgs(args), env: envMap, ...(timeoutSeconds !== null ? { timeoutSeconds } : {}) }
       )
       onDone(id)
     } catch (e) {
@@ -2471,19 +2791,37 @@ function AddConnector({ onDone }: { onDone: (id?: string) => void }): ReactNode 
           <Field label={L('Variáveis de ambiente', 'Environment variables')} hint={L('Uma por linha, NOME=valor. Os valores ficam cifrados; um valor op://Cofre/Item/campo vem do 1Password.', 'One per line, NAME=value. Values are encrypted; an op://Vault/Item/field value comes from 1Password.')}>
             <textarea rows={2} value={env} onChange={(e) => setEnv(e.target.value)} />
           </Field>
-          {demo && (
-            <button
-              className="link small"
-              onClick={() => {
-                setName(L('Tarefas (demo)', 'Tasks (demo)'))
-                setCommand(demo.command)
-                setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
-              }}
-            >
-              {L('Preencher com o servidor de demonstração (lista de tarefas local)', 'Fill in with the demo server (a local task list)')}
-            </button>
-          )}
         </>
+      )}
+      <Field
+        label={L('Tempo limite por chamada (segundos)', 'Call timeout (seconds)')}
+        hint={L(
+          `Opcional. Padrão: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} a ${CONNECTOR_TIMEOUT_MAX_S} s). Aumente para comandos demorados, como builds ou testes.`,
+          `Optional. Default: ${CONNECTOR_TIMEOUT_DEFAULT_S} s (${CONNECTOR_TIMEOUT_MIN_S} to ${CONNECTOR_TIMEOUT_MAX_S} s). Increase for slow commands such as builds or tests.`
+        )}
+      >
+        <input
+          type="number"
+          min={CONNECTOR_TIMEOUT_MIN_S}
+          max={CONNECTOR_TIMEOUT_MAX_S}
+          step={1}
+          inputMode="numeric"
+          value={timeoutSecs}
+          placeholder={String(CONNECTOR_TIMEOUT_DEFAULT_S)}
+          onChange={(e) => setTimeoutSecs(e.target.value)}
+        />
+      </Field>
+      {kind === 'stdio' && demo && (
+        <button
+          className="link small"
+          onClick={() => {
+            setName(L('Tarefas (demo)', 'Tasks (demo)'))
+            setCommand(demo.command)
+            setArgs(demo.args.map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' '))
+          }}
+        >
+          {L('Preencher com o servidor de demonstração (lista de tarefas local)', 'Fill in with the demo server (a local task list)')}
+        </button>
       )}
       {error && <p className="note note--error">{error}</p>}
       <div className="row connector__actions">
@@ -2507,9 +2845,8 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
   const [group, setGroup] = useState<string | null>(null)
   const [onlyMine, setOnlyMine] = useState(false)
   const toggle = (k: Skill, on: boolean): void => {
-    let agents = on ? (k.agents.length === 0 ? [] : [...k.agents, agentId]) : (k.agents.length === 0 ? everyone : k.agents).filter((x) => x !== agentId)
-    if (on && agents.length >= everyone.length && everyone.every((id) => agents.includes(id))) agents = [] // everyone again
-    void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents, source: k.source })
+    // The same list the Tuca's card computes (shared/types.ts), so the two never drift.
+    void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agentId, on, everyone), source: k.source })
   }
   // One that only this agent uses can't be unticked here: the last owner is what keeps it in the
   // library. Archiving it in Skills is the way out, and the tooltip says so.
@@ -2689,62 +3026,94 @@ function ReportsTo({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent>, 
 // Where the agent's replies go when its model's subscription is out (a 5-hour or weekly limit, a 429).
 // Off by default. Turned on, it starts on another login of the same harness when there is one (the
 // limit is the account's), else on another harness, since the same subscription is out for both.
+// More can follow, up to MAX_RESERVES, each tried in order when the ones before are out too.
 function ReserveModel({ draft, patch }: { draft: Agent; patch: (p: Partial<Agent>, now?: boolean) => void }): ReactNode {
   const usable = useStore((s) => usableEngines(s.settings))
   const accounts = useStore((s) => s.settings.accounts) ?? []
   const main = modelInfo(draft.modelId)?.engine
   const mainAccount = accounts.find((a) => a.id === draft.accountId && a.engine === main)
-  const on = !!draft.fallbackModelId
-  const first = (): Partial<Agent> => {
-    const other = accounts.find((a) => a.engine === main && a.id !== mainAccount?.id)
-    if (other) return { fallbackModelId: draft.modelId, fallbackAccountId: other.id }
-    if (mainAccount) return { fallbackModelId: draft.modelId, fallbackAccountId: undefined } // the harness's usual login
-    const engine = usable.find((e) => e !== main) ?? usable[0]
-    return { fallbackModelId: MODELS.find((m) => m.engine === engine)?.id ?? draft.modelId, fallbackAccountId: undefined }
+  const list = reservesOf(draft)
+  const on = list.length > 0
+  const save = (next: Reserve[], now?: boolean): void => {
+    const [first, ...more] = next
+    patch({ fallbackModelId: first?.modelId, fallbackAccountId: first?.accountId, moreReserves: more.length ? more : undefined }, now)
   }
-  const reserve = draft.fallbackModelId ? modelInfo(draft.fallbackModelId) : undefined
-  const reserveAccounts = accounts.filter((a) => a.engine === reserve?.engine)
-  const reserveAccount = reserveAccounts.find((a) => a.id === draft.fallbackAccountId)
-  const sameLogin = !!reserve && reserve.engine === main && reserveAccount?.id === mainAccount?.id
+  // A reserve not in the list yet: the main model, then each reserve's, on a login of its harness not used so
+  // far (the limit is the account's); else a model of a ready harness no one in the list runs on.
+  const another = (): Reserve => {
+    const used = new Set([`${draft.modelId}|${mainAccount?.id ?? ''}`, ...list.map((r) => `${r.modelId}|${r.accountId ?? ''}`)])
+    for (const modelId of [draft.modelId, ...list.map((r) => r.modelId)]) {
+      const engine = modelInfo(modelId)?.engine
+      const logins = ['', ...accounts.filter((a) => a.engine === engine).map((a) => a.id)] // '': the usual login
+      const login = logins.length > 1 ? logins.find((id) => !used.has(`${modelId}|${id}`)) : undefined
+      if (login !== undefined) return { modelId, ...(login ? { accountId: login } : {}) }
+    }
+    const taken = new Set([main, ...list.map((r) => modelInfo(r.modelId)?.engine)])
+    const engine = usable.find((e) => !taken.has(e)) ?? usable.find((e) => e !== main) ?? usable[0]
+    return { modelId: MODELS.find((m) => m.engine === engine)?.id ?? draft.modelId }
+  }
+  const change = (i: number, r: Reserve, now?: boolean): void => save(list.map((x, j) => (j === i ? r : x)), now)
   const label = L('Modelo reserva', 'Fallback model')
   return (
     <>
       <Row
         label={label}
         help={L(
-          `Quando a assinatura do modelo principal chega no limite (o de 5 horas ou o semanal), a resposta segue no reserva, que pode estar em outro programa (Claude Code, Codex…) ou em outra conta. Na resposta seguinte, ${draft.name || 'o agente'} tenta o principal de novo.`,
-          `At the main model’s 5-hour or weekly subscription limit, the reply continues with the fallback model, using another runtime or account if needed. On the next reply, ${draft.name || 'the agent'} tries the main model again.`
+          `Quando a assinatura do modelo principal chega no limite (o de 5 horas ou o semanal), a resposta segue no reserva, que pode estar em outro programa (Claude Code, Codex…) ou em outra conta. Com mais de um, vão na ordem: se o primeiro também estiver no limite, tenta o seguinte. Na resposta seguinte, ${draft.name || 'o agente'} tenta o principal de novo.`,
+          `At the main model’s 5-hour or weekly subscription limit, the reply continues with the fallback model, using another runtime or account if needed. With more than one, they go in order: if the first is at its limit too, the next one is tried. On the next reply, ${draft.name || 'the agent'} tries the main model again.`
         )}
         sub={L('Quando o principal chega no limite da assinatura.', 'Used when the main model reaches its subscription limit.')}
       >
-        <Toggle label={label} on={on} onChange={(v) => patch(v ? first() : { fallbackModelId: undefined, fallbackAccountId: undefined }, true)} />
+        <Toggle label={label} on={on} onChange={(v) => (v ? save([another()], true) : patch({ fallbackModelId: undefined, fallbackAccountId: undefined, moreReserves: undefined }, true))} />
       </Row>
-      {on && (
-        <Row label={L('Reserva', 'Fallback')} className="lrow--wide">
-          <ModelPicker value={draft.fallbackModelId!} onChange={(fallbackModelId) => patch({ fallbackModelId, ...(modelInfo(fallbackModelId)?.engine !== reserve?.engine ? { fallbackAccountId: undefined } : {}) })} />
+      {list.map((r, i) => {
+        const reserve = modelInfo(r.modelId)
+        const reserveAccounts = accounts.filter((a) => a.engine === reserve?.engine)
+        const reserveAccount = reserveAccounts.find((a) => a.id === r.accountId)
+        const sameLogin = !!reserve && reserve.engine === main && reserveAccount?.id === mainAccount?.id
+        const name = list.length > 1 ? L(`Reserva ${i + 1}`, `Fallback ${i + 1}`) : L('Reserva', 'Fallback')
+        const accountName = list.length > 1 ? L(`Conta da reserva ${i + 1}`, `Fallback ${i + 1} account`) : L('Conta da reserva', 'Fallback account')
+        return (
+          <Fragment key={i}>
+            <Row label={name} className="lrow--wide">
+              <ModelPicker value={r.modelId} onChange={(modelId) => change(i, { modelId, ...(modelInfo(modelId)?.engine === reserve?.engine && r.accountId ? { accountId: r.accountId } : {}) })} />
+              {list.length > 1 && (
+                <button className="btn btn--ghost btn--sm" aria-label={L(`Tirar a reserva ${i + 1}`, `Remove fallback ${i + 1}`)} onClick={() => save(list.filter((_, j) => j !== i), true)}>
+                  {L('Tirar', 'Remove')}
+                </button>
+              )}
+            </Row>
+            {reserve && reserveAccounts.length > 0 && (
+              <Row label={accountName} sub={reserveAccount && !reserveAccount.loggedIn ? <span className="lrow__warn">{L('Essa conta ainda não entrou: a reserva só funciona depois que você entrar nela em Configurações › Modelos.', 'This account is not signed in. Sign in under Settings › Models to use it as a fallback.')}</span> : undefined}>
+                <Select
+                  aria-label={accountName}
+                  value={reserveAccount?.id ?? null}
+                  onChange={(v) => change(i, { modelId: r.modelId, ...(v ? { accountId: v } : {}) }, true)}
+                  options={[
+                    { value: '', label: L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`) },
+                    ...reserveAccounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L(' (falta entrar)', ' (not signed in)')) }))
+                  ]}
+                  placeholder={L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`)}
+                />
+              </Row>
+            )}
+            {sameLogin && (
+              <p className="lrow-note hint hint--warn">
+                {r.modelId === draft.modelId
+                  ? L('É o mesmo modelo, na mesma conta do principal: a reserva não vai ser usada.', 'The fallback uses the same model and account as the main model, so it will not be used.')
+                  : L('É o mesmo programa, na mesma conta do principal: se o limite for da assinatura, ele também vai estar sem.', 'The fallback uses the same runtime and account, so it also reaches the subscription limit.')}
+                {reserveAccounts.length > 0 ? L(' Escolha outra conta em “Conta da reserva”.', ' Choose another account under “Fallback account”.') : ''}
+              </p>
+            )}
+          </Fragment>
+        )
+      })}
+      {on && list.length < MAX_RESERVES && (
+        <Row label="" className="lrow--wide">
+          <button className="btn btn--ghost btn--sm" onClick={() => save([...list, another()], true)}>
+            {L('+ Outra reserva', '+ Another fallback')}
+          </button>
         </Row>
-      )}
-      {on && reserve && reserveAccounts.length > 0 && (
-        <Row label={L('Conta da reserva', 'Fallback account')} sub={reserveAccount && !reserveAccount.loggedIn ? <span className="lrow__warn">{L('Essa conta ainda não entrou: a reserva só funciona depois que você entrar nela em Configurações › Modelos.', 'This account is not signed in. Sign in under Settings › Models to use it as a fallback.')}</span> : undefined}>
-          <Select
-            aria-label={L('Conta da reserva', 'Fallback account')}
-            value={reserveAccount?.id ?? null}
-            onChange={(v) => patch({ fallbackAccountId: v || undefined }, true)}
-            options={[
-              { value: '', label: L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`) },
-              ...reserveAccounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L(' (falta entrar)', ' (not signed in)')) }))
-            ]}
-            placeholder={L(`A de sempre do ${ENGINES[reserve.engine].label}`, `${ENGINES[reserve.engine].label}’s usual one`)}
-          />
-        </Row>
-      )}
-      {on && sameLogin && (
-        <p className="lrow-note hint hint--warn">
-          {draft.fallbackModelId === draft.modelId
-            ? L('É o mesmo modelo, na mesma conta do principal: a reserva não vai ser usada.', 'The fallback uses the same model and account as the main model, so it will not be used.')
-            : L('É o mesmo programa, na mesma conta do principal: se o limite for da assinatura, ele também vai estar sem.', 'The fallback uses the same runtime and account, so it also reaches the subscription limit.')}
-          {reserveAccounts.length > 0 ? L(' Escolha outra conta em “Conta da reserva”.', ' Choose another account under “Fallback account”.') : ''}
-        </p>
       )}
     </>
   )
@@ -3424,27 +3793,24 @@ export function ClassifierUsesCard(): ReactNode {
       {list.length === 0 && <p className="muted small">{L('Adicione um classificador acima para escolher o que ele faz.', 'Add a classifier above to choose what it does.')}</p>}
       {list.length > 0 && (
         <>
-          {CLASSIFIER_JOBS.map((job) => (
-            <Field key={job} label={jobLabel(job)} hint={jobAbout(job)}>
-              <Select
-                value={jobs[job] ?? ''}
-                onChange={(v) => assign(job, v)}
-                options={[{ value: '', label: L('Desligado', 'Off') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
-              />
-            </Field>
-          ))}
-          {CLASSIFIER_JOBS.filter((j) => jobs[j]).map((job) => {
+          {CLASSIFIER_JOBS.map((job) => {
             const c = list.find((x) => x.id === jobs[job])
-            if (!c) return null
             return (
-              <div key={job}>
-                <ClassifierNotice job={job} classifier={c} work={work} />
-                {!settings.classifierKeys?.[c.id] && (
+              <Fragment key={job}>
+                <Field label={jobLabel(job)} hint={jobAbout(job)}>
+                  <Select
+                    value={jobs[job] ?? ''}
+                    onChange={(v) => assign(job, v)}
+                    options={[{ value: '', label: L('Desligado', 'Off') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
+                  />
+                </Field>
+                {c && <ClassifierNotice job={job} classifier={c} work={work} />}
+                {c && !settings.classifierKeys?.[c.id] && (
                   <p className="hint hint--warn">
                     {L(`${jobLabel(job)}: falta a chave de ${c.name}. Até ela entrar, nada vai para ${providerSpec(c.provider).label}.`, `${jobLabel(job)}: ${c.name} has no key yet. Until it does, nothing goes to ${providerSpec(c.provider).label}.`)}
                   </p>
                 )}
-              </div>
+              </Fragment>
             )
           })}
         </>
@@ -3610,6 +3976,7 @@ function SettingsSearchField({ value, onChange }: { value: string; onChange: (va
 export function SettingsPage(): ReactNode {
   const settings = useStore((s) => s.settings)
   const packaged = useStore((s) => s.packaged)
+  const platform = useStore((s) => s.platform)
   const defaultWorkspace = useStore((s) => s.defaultWorkspace)
   // At work, Jev and Telegram stay: the person decides, told what leaves the gateway.
   const work = onGateway(settings)
@@ -3658,8 +4025,11 @@ export function SettingsPage(): ReactNode {
   return (
     <Page title={L('Configurações', 'Settings')} actions={<SettingsSearchField value={query} onChange={setQuery} />}>
       <div className="settings-page" ref={body}>
-        <SettingsGroups groups={tabs.map(([id]) => id as SettingsPageId)} current={searching ? null : tab} onPick={pickGroup} />
-        {searching ? <SettingsResults hits={searchSettings(structure, query)} query={query} onPick={pickHit} /> : <SettingsJumps key={tab} sections={settingsTabStructure(tab, structure)} />}
+        <div className="settings-sticky">
+          <SettingsGroups groups={tabs.map(([id]) => id as SettingsPageId)} current={searching ? null : tab} onPick={pickGroup} />
+          {!searching && <SettingsJumps key={tab} sections={settingsTabStructure(tab, structure)} />}
+        </div>
+        {searching && <SettingsResults hits={searchSettings(structure, query)} query={query} onPick={pickHit} />}
         {windowless() && <SettingsWhere />}
 
         {/* ---------- You ---------- */}
@@ -3678,6 +4048,7 @@ export function SettingsPage(): ReactNode {
                   </Field>
                 )}
               </div>
+              {windowless() && <ServerPictureRow />}
               <div className="field">
                 <span className="field__label">Idioma · Language</span>
                 <LanguagePicker />
@@ -3723,6 +4094,42 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {/* Only while it lasts: out of season there's nothing to turn off. */}
+              {isHolidaySeason(new Date()) && (
+                <div className="key-row">
+                  <Icon name="spark" />
+                  <div className="grow">
+                    <strong>{L('Decoração de Natal', 'Christmas decoration')}</strong>
+                    <p className="muted small">{L('Gorro no Tuca e nos agentes, luzinhas no alto da conversa e uma neve fininha de vez em quando. Fica até 6 de janeiro e depois sai sozinha.', 'A hat on Tuca and the agents, lights across the top of the conversation and a light snow now and then. It stays until January 6th, then goes away on its own.')}</p>
+                  </div>
+                  <Toggle on={settings.holidayDecor !== false} onChange={(v) => updateSettings({ holidayDecor: v })} label={L('Decoração de Natal', 'Christmas decoration')} />
+                </div>
+              )}
+              <div className="key-row">
+                <Icon name="eye" />
+                <div className="grow">
+                  <strong>{L('Jeito de ver', 'How it looks')}</strong>
+                  <p className="muted small">{L('O Leve mostra só o dia a dia, sem canais nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.', 'Simple shows only the day to day, without channels or tools. The team, the routines and the files are the same in both.')}</p>
+                </div>
+                <div className="segmented" role="radiogroup" aria-label={L('Jeito de ver', 'How it looks')}>
+                  {(['leve', 'completo'] as const).map((m) => (
+                    <button key={m} type="button" role="radio" aria-checked={(settings.viewMode ?? 'completo') === m} className={(settings.viewMode ?? 'completo') === m ? 'is-active' : ''} onClick={() => setViewMode(m)}>
+                      {m === 'leve' ? L('Leve', 'Simple') : L('Completo', 'Complete')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {/* A Mac's desktop app only: the server's page and Linux or Windows have no Dock. */}
+              {platform === 'mac' && defaultWorkspace && !!window.tucano.workspaces && (
+                <div className="key-row">
+                  <Icon name="eye" />
+                  <div className="grow">
+                    <strong>{L('Só na barra de menus', 'Menu bar only')}</strong>
+                    <p className="muted small">{L('Tira o Tucano do Dock. O tucano na barra de menus mostra e esconde a janela; com o botão direito, os servidores, Mostrar no Dock e Encerrar.', 'Takes Tucano out of the Dock. The toucan in the menu bar shows and hides the window; right-click it for your servers, Show in Dock and Quit.')}</p>
+                  </div>
+                  <Toggle on={!!settings.menuBarOnly} onChange={(v) => updateSettings({ menuBarOnly: v })} />
+                </div>
+              )}
               {/* A member's language is their own; an admin's is the workspace's, in Geral. */}
               {!admin && (
                 <div className="field">
@@ -3760,10 +4167,10 @@ export function SettingsPage(): ReactNode {
               <div className="key-row">
                 <Icon name="layers" />
                 <div className="grow">
-                  <strong>{L('Mostrar os passos enquanto o agente trabalha', 'Show the steps while the agent works')}</strong>
-                  <p className="muted small">{L('Abre a lista do que o agente está fazendo embaixo da resposta. Desligado, fica só a linha com o que ele faz agora; um clique nela abre os passos. Muda só pra você.', 'Shows steps under replies. When off, select the current step to see the list. This affects only you.')}</p>
+                  <strong>{L('Mostrar todos os passos enquanto o agente trabalha', 'Show every step while the agent works')}</strong>
+                  <p className="muted small">{L('Abre a lista inteira do que o agente está fazendo embaixo da resposta. Desligado, ficam a linha com o que ele faz agora e as últimas ações; um clique abre o resto. Muda só pra você.', 'Opens the whole list of what the agent is doing under the reply. When off, you see what it does now and its last few actions; a click opens the rest. This affects only you.')}</p>
                 </div>
-                <Toggle on={settings.stepsOpen !== false} onChange={(v) => updateSettings({ stepsOpen: v })} />
+                <Toggle on={settings.stepsOpen === true} onChange={(v) => updateSettings({ stepsOpen: v })} />
               </div>
               <div className="key-row">
                 <Icon name="spark" />
@@ -3992,8 +4399,8 @@ export function SettingsPage(): ReactNode {
               title={L('Contas', 'Accounts')}
               section="models-accounts"
               lead={L(
-                'Mais de um login do Claude Code, do Codex ou do Antigravity, como a conta do trabalho e a pessoal. Cada agente escolhe a conta na página dele. O login acontece no próprio CLI: o Tucano não vê nem guarda a senha.',
-                'More than one Claude Code, Codex or Antigravity login, like a work account and a personal one. Each agent picks its account on its page. You sign in through the CLI itself: Tucano never sees or stores the password.'
+                'Mais de um login do Claude Code, do Codex ou do Antigravity, como a conta do trabalho e a pessoal. A resposta começa na principal e, quando uma conta chega no limite, segue sozinha na próxima. Um agente também pode ficar numa conta só, na página dele. O login acontece no próprio CLI: o Tucano não vê nem guarda a senha.',
+                'More than one Claude Code, Codex or Antigravity login, like a work account and a personal one. Replies start on the primary one and, when an account hits its limit, carry on in the next. An agent can also stay on one account, on its page. You sign in through the CLI itself: Tucano never sees or stores the password.'
               )}
             >
               <AccountsCard />
@@ -4041,6 +4448,29 @@ export function SettingsPage(): ReactNode {
                 </Field>
               )}
             </Card>
+            {/* One reserve for the whole team, instead of setting it agent by agent. */}
+            <Card
+              title={L('Modelo reserva', 'Reserve model')}
+              lead={L(
+                'Quando o modelo de um agente fica sem limite, a resposta segue neste. Vale pra todos os agentes que não têm um reserva próprio (o da página do agente vence).',
+                "When an agent's model runs out of quota, the reply goes on with this one. It applies to every agent without a reserve of its own (the one on the agent's page wins)."
+              )}
+            >
+              <div className="key-row">
+                <Toggle
+                  label={L('Modelo reserva padrão', 'Default reserve model')}
+                  on={!!settings.defaultFallbackModel}
+                  onChange={(v) => updateSettings({ defaultFallbackModel: v ? (MODELS.find((m) => m.engine !== modelInfo(settings.routerModel)?.engine && settings.engines[m.engine]?.loggedIn)?.id ?? MODELS[0]!.id) : null } as unknown as Partial<typeof settings>)}
+                />
+                <div className="grow">
+                  {settings.defaultFallbackModel ? (
+                    <ModelSelect value={settings.defaultFallbackModel} onChange={(defaultFallbackModel) => updateSettings({ defaultFallbackModel })} />
+                  ) : (
+                    <span className="muted small">{L('Desligado: só os agentes com reserva próprio trocam de modelo.', 'Off: only agents with a reserve of their own switch models.')}</span>
+                  )}
+                </div>
+              </div>
+            </Card>
           </SectionAnchor>
         )}
 
@@ -4082,6 +4512,7 @@ export function SettingsPage(): ReactNode {
             <NodeCard />
           </SectionAnchor>
         )}
+        {on('conexoes') && admin && <SectionAnchor id="connections-traces" sections={structure}><TracesPane /></SectionAnchor>}
         {on('conexoes') && <SectionAnchor id="harnesses-keys" sections={structure}><HarnessesPane /></SectionAnchor>}
 
         {/* ---------- Workspace ---------- */}
@@ -4123,6 +4554,7 @@ export function SettingsWhere(): ReactNode {
           {L('Abrir no meu computador', "Open computer settings")}
         </button>
       )}
+      {!open && <OpenInAppButton />}
     </div>
   )
 }
@@ -4160,6 +4592,30 @@ function NotifyTest(): ReactNode {
           {L('Mandar uma', 'Send one')}
         </button>
       )}
+    </div>
+  )
+}
+
+// On a server: the picture at the top of everyone's sidebar, in place of the workspace's initial.
+function ServerPictureRow(): ReactNode {
+  const name = useStore((s) => workspaceLabel(s.settings))
+  const pic = useWorkspacePicture()
+  return (
+    <div className="key-row server-picture">
+      <WorkspaceMark className="workspace__logo server-picture__mark" name={name} picture={pic.picture} />
+      <div className="grow">
+        <strong>{L('Imagem do workspace', 'Workspace picture')}</strong>
+        <p className="muted small">{L('Aparece no topo da barra lateral de todo mundo, no lugar da inicial.', "Shows at the top of everyone's sidebar, in place of the initial.")}</p>
+      </div>
+      <button className="btn btn--sm" onClick={pic.pick}>
+        {pic.picture ? L('Trocar', 'Change') : L('Escolher uma imagem', 'Pick a picture')}
+      </button>
+      {pic.picture && (
+        <button className="btn btn--sm btn--ghost" onClick={pic.clear}>
+          {L('Tirar', 'Remove')}
+        </button>
+      )}
+      {pic.field}
     </div>
   )
 }

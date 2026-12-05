@@ -6,6 +6,7 @@
 import { L } from '../../shared/lang'
 import { isTeam, type Agent, type Delegation, type Inbox, type Message, type Run } from '../../shared/types'
 import { canContinue } from '../../shared/run-progress'
+import { doingNowText } from '../../shared/step-view'
 import { isNextSteps, questionsOf } from '../../shared/questions'
 import { shortTitle } from '../../shared/titles'
 import { mineIn } from './components/waiting'
@@ -73,7 +74,9 @@ export const dayStart = (now: number): number => {
 }
 
 export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
-  const { you, agents, messages, delegations, inbox, name } = input
+  const { you, agents, messages, inbox, name } = input
+  // Someone else's private hand-off (an agent going on in its DM with them) is none of my work: no card for it.
+  const delegations = input.delegations.filter((d) => !d.private || d.requestedBy === you)
   const team = new Map(agents.filter(isTeam).map((a) => [a.id, a]))
   const byId = new Map<string, Message>()
   for (const list of Object.values(messages)) for (const m of list) byId.set(m.id, m)
@@ -256,8 +259,7 @@ export function costOf(c: BoardCard, now = Date.now()): { ms: number; tokens: nu
 // The words of the last thing a reply is doing ("Rodando os testes"), while it works.
 export function runStep(run: Run | undefined): string | undefined {
   if (run?.status !== 'working') return undefined
-  const s = [...run.steps].reverse().find((x) => x.status === 'running') ?? run.steps.at(-1)
-  return s?.label
+  return doingNowText(run.steps) ?? L('pensando', 'thinking')
 }
 
 // The same, for a card's agent.
