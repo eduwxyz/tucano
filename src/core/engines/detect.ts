@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { L } from '../../shared/lang'
+import { providerName } from '../../shared/engine-errors'
 import { ENGINES, type AccountEngine, type EngineId, type EngineStatus } from '../../shared/types'
 import { executableNames, isWin, killTree, pathDirs, spawnable, withInstallDirs } from '../platform'
 import { userProvider } from './claude'
@@ -13,7 +14,7 @@ import { parseAntigravityModels } from './antigravity'
 import { cursorSignedIn, parseCursorModels } from './cursor'
 import { grokLogin, parseGrokModels } from './grok'
 import { readClineLogins } from './cline'
-import { hermesAppDir, userHermesProviders, warmHermes } from './hermes'
+import { userHermesProviders } from './hermes'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -223,7 +224,6 @@ export async function codexModels(path: string, home: string): Promise<CodexMode
 
 // OpenCode and Pi keep their own logins and providers; what they list is what
 // the person can use, so the list is the status. Their models go to `listed`.
-const providerName = (id: string): string => ({ openai: 'OpenAI', anthropic: 'Anthropic', openrouter: 'OpenRouter', google: 'Google', opencode: 'OpenCode', 'opencode-go': 'OpenCode Go', 'openai-codex': 'ChatGPT', 'github-copilot': 'Copilot', cline: 'Cline', 'openai-compatible': 'OpenAI Compatible', deepseek: 'DeepSeek', bedrock: 'Bedrock', ollama: 'Ollama', lmstudio: 'LM Studio' })[id] ?? id
 
 function listedStatus(path: string, v: string, models: string[], login: string): EngineStatus {
   const providers = [...new Set(models.map((m) => m.split('/')[0]!))]
@@ -411,7 +411,6 @@ export async function detectHermes(): Promise<{ status: EngineStatus; models: st
   const path = await which('hermes')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
   const v = await run(path, ['--version'])
-  void warmHermes(path, hermesAppDir()) // started early; every run waits for it
   const models = parseHermesModels(undefined, hermesEndpointProviders(userHermesProviders()['providers'] as Record<string, unknown> | undefined))
   // What the cache lists is what the person can use; the status is the list.
   const status = listedStatus(path, v.stdout, models, 'hermes setup')

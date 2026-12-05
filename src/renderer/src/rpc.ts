@@ -3,6 +3,7 @@ import type { CoreEvent, Method, Params, Request, Result, Wire } from '../../sha
 import type { UpdateState } from '../../shared/types'
 import type { OmarchyState } from '../../shared/omarchy'
 import type { WorkspaceList, WorkspaceParts } from '../../shared/workspaces'
+import type { DesktopPlaces, Place } from '../../shared/servers'
 
 // Seu iPhone: on, where the phone finds this computer, and how many are on the line now.
 export type NotifyState = 'on' | 'ask' | 'blocked' | 'insecure' | 'unsupported'
@@ -19,15 +20,40 @@ declare global {
         duplicate: (id: string, name?: string, parts?: WorkspaceParts) => Promise<string>
         setPaused: (paused: boolean, id?: string) => Promise<void>
         switch: (id: string) => Promise<void>
+        setPicture: (id: string, picture: string) => Promise<void>
         subscribe: (cb: (list: WorkspaceList) => void) => () => void
       }
       connect: () => void
       pickFolder: (o?: { start?: string; hidden?: boolean }) => Promise<string | null> // start: from the home folder
+      // desktop only: the picture on the clipboard, if there is one; a right-clicked picture, saved where
+      // the person says or put in the clipboard. `dir` without `dialog` is the one click into the last
+      // folder; `dialog` opens the system's.
+      image?: {
+        paste: () => Promise<{ mime: string; data: string } | null>
+        save: (
+          url: string,
+          title: string,
+          opts?: { dir?: string; dialog?: boolean }
+        ) => Promise<{ result: 'saved'; path: string; folder: string } | { result: 'missing_folder'; folder: string } | { result: 'cancelled' | 'failed' }>
+        copy: (url: string) => Promise<boolean>
+        read: (url: string) => Promise<{ mime: string; data: string } | null>
+        // The folder a one-click save lands in before anything has been saved: the system's own.
+        folder?: () => Promise<{ folder: string } | null>
+      }
       pathOf?: (file: File) => string // a dropped or picked file's path on this computer (desktop only)
       upload?: (file: File, purpose?: 'message') => Promise<string> // a file sent to the server, and where it landed there (server only)
       onNavigate: (cb: (conversationId: string, threadId?: string) => void) => void
       onNavigatePage?: (cb: (page: 'skills' | 'servers' | 'connectors') => void) => void // desktop; on a server's page in the app, Connectors (where its lent computer gets its agents)
       openLending?: () => void // a server's page in the desktop app: this computer's Tucano, on Settings › Servers
+      // A server's page in the desktop app: this computer's workspaces and the servers, for its own
+      // workspace menu; going to one; and whether that menu is drawn (own), so the app's bar goes away.
+      places?: {
+        list: () => Promise<DesktopPlaces | null>
+        onChanged: (cb: () => void) => () => void // returns the unsubscribe
+        go: (place: Place) => void
+        own: (on: boolean) => void
+        os: string // the desktop's process.platform: 'darwin' keeps room for the window's buttons
+      }
       onCoreDown?: (cb: () => void) => void // desktop only: a browser reloads on its own
       viewing: (conversationId: string | null) => void
       // Settings › General › Notifications: one sent now ('shown'), or why none can come here
@@ -55,7 +81,7 @@ declare global {
       }
       servers?: {
         // desktop only: Tucanos on servers, shown in this window over the app; open: the one on screen
-        list: () => Promise<{ id: string; name: string; origin: string; open: boolean; node: boolean }[]>
+        list: () => Promise<{ id: string; name: string; origin: string; open: boolean; node: boolean; own?: boolean }[]>
         pair: (link: string) => Promise<'paired' | 'cancelled' | 'invalid' | 'unsafe' | 'used' | 'unreachable'>
         open: (id: string) => void
         local: () => void // back to this computer's Tucano

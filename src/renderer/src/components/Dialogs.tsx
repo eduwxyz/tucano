@@ -3,12 +3,13 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { agentById, amAdmin, archiveAgent, canEditChannel, isTeam, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Conversation, type State, type View } from '../store'
-import { AgentAvatar, Icon, type IconName } from './ui'
+import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
+import { call } from '../rpc'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
 
@@ -27,7 +28,8 @@ export function Dialogs(): ReactNode {
 // resolves true when the person clicks the confirm button (named with the verb and the
 // thing: “Excluir #lancamento”), false on Cancelar, Esc or a click outside. danger is for
 // what can't be undone: red button, and Cancelar holds the focus so Enter doesn't destroy.
-type Ask = { title: string; body?: string; confirm: string; danger?: boolean; resolve: (ok: boolean) => void }
+// typeToConfirm: what has to be typed before the confirm button works (an agent's name, for a deletion for good).
+type Ask = { title: string; body?: string; confirm: string; danger?: boolean; typeToConfirm?: string; resolve: (ok: boolean) => void }
 let asking: Ask | null = null
 const askListeners = new Set<() => void>()
 const setAsking = (a: Ask | null): void => {
@@ -35,7 +37,7 @@ const setAsking = (a: Ask | null): void => {
   askListeners.forEach((l) => l())
 }
 
-export function confirmDialog(o: { title: string; body?: string; confirm: string; danger?: boolean }): Promise<boolean> {
+export function confirmDialog(o: { title: string; body?: string; confirm: string; danger?: boolean; typeToConfirm?: string }): Promise<boolean> {
   asking?.resolve(false)
   return new Promise((resolve) => setAsking({ ...o, resolve }))
 }
@@ -49,6 +51,12 @@ function ConfirmHost(): ReactNode {
     () => asking
   )
   if (!ask) return null
+  return <ConfirmBody key={ask.title} ask={ask} />
+}
+
+function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
+  const [typed, setTyped] = useState('')
+  const blocked = !!ask.typeToConfirm && typed.trim().toLowerCase() !== ask.typeToConfirm.trim().toLowerCase()
   const answer = (ok: boolean): void => {
     if (asking !== ask) return
     setAsking(null)
@@ -61,12 +69,18 @@ function ConfirmHost(): ReactNode {
           {p}
         </p>
       ))}
+      {ask.typeToConfirm && (
+        <label className="field">
+          <span className="small">{L(`Digite ${ask.typeToConfirm} pra confirmar`, `Type ${ask.typeToConfirm} to confirm`)}</span>
+          <input autoFocus value={typed} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !blocked && answer(true)} />
+        </label>
+      )}
       <footer className="modal__foot">
         <span className="grow" />
-        <button className="btn btn--ghost btn--sm" autoFocus={ask.danger} onClick={() => answer(false)}>
+        <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !ask.typeToConfirm} onClick={() => answer(false)}>
           {L('Cancelar', 'Cancel')}
         </button>
-        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} onClick={() => answer(true)}>
+        <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={() => answer(true)}>
           {ask.confirm}
         </button>
       </footer>
@@ -82,10 +96,11 @@ function DialogBody(): ReactNode {
   if (dialog?.kind === 'search') return <Search onClose={close} />
   if (dialog?.kind === 'archived') return <Archived onClose={close} />
   if (dialog?.kind === 'oauth') return <OAuthDialog id={dialog.id} url={dialog.url} onClose={close} />
-  if (dialog?.kind === 'feedback') return <FeedbackDialog image={dialog.image} onClose={close} />
+  if (dialog?.kind === 'feedback') return <FeedbackDialog {...(dialog.image ? { image: dialog.image } : {})} {...(dialog.draft ? { draft: dialog.draft } : {})} {...(dialog.from ? { from: dialog.from } : {})} onClose={close} />
   if (dialog?.kind === 'new-channel') return <SettingsDialog onClose={() => getState().dialog?.kind === 'new-channel' && close()} />
   if (!dialog || !conv) return null
   if (dialog.kind === 'members') return <MembersDialog id={conv.id} name={conv.name} members={conv.members} onClose={close} />
+  if (dialog.kind === 'channel-people') return <ChannelPeopleDialog conv={conv} onClose={close} />
   return <SettingsDialog conv={conv} onClose={close} />
 }
 
@@ -93,8 +108,11 @@ function DialogBody(): ReactNode {
 function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () => void }): ReactNode {
   const dmName = useStore((s) => (conv?.kind === 'dm' && conv.members[0] ? agentById(s, conv.members[0])?.name : undefined))
   const channel = conv?.kind !== 'dm'
-  // Its name and topic are its maker's and the admins'; anyone else only sees them.
-  const editable = useStore((s) => !conv || canEditChannel(s, conv))
+  // A channel's name and topic are its maker's and the admins'; anyone else only sees them.
+  // Where a DM's agent answers is up to whoever is in it.
+  const editable = useStore((s) => !conv || conv.kind === 'dm' || canEditChannel(s, conv))
+  // With more than one person, a channel's agents answer in a thread of the message that called them: no choice to make.
+  const calledOnly = useStore(mentionsOnly) && channel
   const [name, setName] = useState(conv?.name ?? '')
   const [topic, setTopicText] = useState(conv?.topic ?? '')
   const [threads, setThreadsOn] = useState(!!conv?.threads)
@@ -143,12 +161,18 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
           </span>
           <span className="hint">
             {editable
-              ? L('Uma linha no topo do canal dizendo pra que ele serve. Vazio, some.', 'One line at the top of the channel saying what it is for. Empty, it goes away.')
+              ? L('Uma linha no topo do canal dizendo pra que ele serve. Vazio, some.', "One-line channel description. Leave empty to hide it.")
               : L('O nome, o tema e os agentes, quem muda é quem criou o canal ou um admin.', 'The name, topic and agents are changed by whoever created the channel or an admin.')}
           </span>
         </label>
       )}
-      {editable && <div className="field">
+      {editable && calledOnly && (
+        <div className="field">
+          <span className="field__label">{L('Onde os agentes respondem', 'Where the agents answer')}</span>
+          <span className="hint">{L('Com mais de uma pessoa no Tucano, um agente só age quando alguém marca ele com @, e responde numa thread daquela mensagem.', 'With more than one person in the Tucano, an agent acts only when someone @s it, and answers in a thread of that message.')}</span>
+        </div>
+      )}
+      {editable && !calledOnly && <div className="field">
         <span className="field__label" id="answers-where">
           {L('Onde os agentes respondem', 'Where the agents answer')}
         </span>
@@ -177,6 +201,103 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
 }
 
 // Who is in the channel: a row per agent, on or off, saved together.
+// Who reads a channel: everyone, or only the people picked (the owner and the admins too, unless they are in
+// it). Whoever looks after it changes this; anyone in a closed one may leave, and its keeper says who looks
+// after it next. The same rules Leve's groups have (components/leve/team/Group.tsx).
+function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: () => void }): ReactNode {
+  const people = useStore((s) => s.people)
+  const you = useStore((s) => s.you)
+  const mayEdit = useStore((s) => canEditChannel(s, conv))
+  const keeper = useStore((s) => keepsChannel(s, conv))
+  const keptBy = conv.createdBy ?? people.find((p) => p.role === 'owner')?.id
+  const others = people.filter((p) => p.id !== you)
+  const inIt = conv.people?.map((p) => p.id) ?? []
+  const [everyone, setEveryone] = useState(!conv.people)
+  const [picked, setPicked] = useState<string[]>(inIt.filter((p) => p !== you))
+  const [next, setNext] = useState(conv.people?.find((p) => p.id !== you)?.id ?? '')
+  const [error, setError] = useState<string | null>(null)
+  // What was said to its people stays theirs: a closed channel that had someone else never opens again.
+  const locked = !!conv.people && conv.people.length > 1
+  const toggle = (id: string): void => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  const fail = (e: unknown): void => setError(message(e))
+  // Whoever saves it stays in it: closing someone else's open channel doesn't shut them out of it.
+  const save = (): void => void setChannelPeople(conv.id, everyone ? null : [you, ...picked]).then(onClose, fail)
+  const rest = inIt.filter((p) => p !== you)
+  const leave = (): void =>
+    void leaveChannel(conv.id, keeper && rest.length ? next : undefined).then(() => {
+      onClose()
+      if (rest.length) navigate(completoStart(getState()))
+    }, fail)
+  return (
+    <Modal title={L(`Quem lê #${conv.name}`, `Who reads #${conv.name}`)} onClose={onClose}>
+      <p className="muted small modal__lead">
+        {conv.people
+          ? L('Só as pessoas marcadas leem este canal. O dono e os admins também não, se não estiverem nele. Os pedidos de aprovação dos agentes daqui vão pra quem decide por eles, mesmo de fora.', "Only the people picked read this channel. Not the owner or the admins either, unless they are in it. The agents' approval requests here go to whoever decides for them, even from outside.")
+          : L('Todo o time lê este canal. Marque pessoas pra fechar: só elas passam a ler.', 'The whole team reads this channel. Pick people to close it: only they read it from then on.')}
+      </p>
+      <div className="member-list">
+        {mayEdit && (
+          <button className={`member ${everyone ? 'is-on' : ''}`} disabled={locked} onClick={() => setEveryone(!everyone)}>
+            <Icon name="users" size={18} />
+            <span className="member__text grow">
+              <strong>{L('Todo o time', 'The whole team')}</strong>
+              {locked && <span className="muted small">{L('Um canal fechado que já teve outras pessoas não abre de novo. Crie um novo.', "A closed channel that had other people in it doesn't open again. Make a new one.")}</span>}
+            </span>
+            <span className="member__check">{everyone && <Icon name="check" size={13} />}</span>
+          </button>
+        )}
+        {(mayEdit ? others : people.filter((p) => inIt.includes(p.id))).map((p) => {
+          const on = mayEdit ? everyone || picked.includes(p.id) : true
+          return (
+            <button key={p.id} className={`member ${on ? 'is-on' : ''}`} disabled={!mayEdit || everyone} onClick={() => toggle(p.id)}>
+              <MeAvatar initials={initials(p.name)} picture={p.picture} size={28} />
+              <span className="member__text grow">
+                <strong>{p.id === you ? L('Você', 'You') : p.name}</strong>
+                <span className="muted small">{[roleLabel(p.role), conv.people && p.id === keptBy ? L('cuida do canal', 'looks after the channel') : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="member__check">{on && <Icon name="check" size={13} />}</span>
+            </button>
+          )
+        })}
+      </div>
+      {conv.people && inIt.includes(you) && (
+        <div className="field">
+          {keeper && rest.length > 0 && (
+            <label className="field">
+              <span className="muted small">{L('Pra sair, escolha quem fica cuidando do canal:', 'To leave, pick who looks after the channel:')}</span>
+              <select value={next} onChange={(e) => setNext(e.target.value)}>
+                {rest.map((p) => (
+                  <option key={p} value={p}>
+                    {people.find((x) => x.id === p)?.name ?? p}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {rest.length === 0 && <span className="muted small">{L('Só você está aqui: sair guarda o canal, sem apagar nada. Só você traz de volta.', "Only you are here: leaving sets the channel aside, deleting nothing. Only you bring it back.")}</span>}
+        </div>
+      )}
+      {error && <p className="field__error">{error}</p>}
+      <footer className="modal__foot">
+        {conv.people && inIt.includes(you) && (
+          <button className="btn btn--ghost btn--sm" style={{ color: 'var(--danger)' }} onClick={leave}>
+            {rest.length ? L('Sair do canal', 'Leave the channel') : L('Guardar o canal', 'Set the channel aside')}
+          </button>
+        )}
+        <span className="grow" />
+        <button className="btn btn--ghost btn--sm" onClick={onClose}>
+          {mayEdit ? L('Cancelar', 'Cancel') : L('Fechar', 'Close')}
+        </button>
+        {mayEdit && (
+          <button className="btn btn--primary btn--sm" onClick={save}>
+            {L('Salvar', 'Save')}
+          </button>
+        )}
+      </footer>
+    </Modal>
+  )
+}
+
 function MembersDialog({ id, name, members, onClose }: { id: string; name: string; members: string[]; onClose: () => void }): ReactNode {
   const agents = useStore((s) => s.agents.filter(isTeam))
   const [picked, setPicked] = useState<string[]>(members)
@@ -227,7 +348,11 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
 function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: () => void }): ReactNode {
   const name = useStore((s) => s.connectors.find((c) => c.id === id)?.name ?? L('o conector', 'the connector'))
   // Connected some other way (the callback reached the server after all): nothing left to paste.
-  const connected = useStore((s) => s.connectors.find((c) => c.id === id)?.status === 'connected')
+  // On a connector that is each person's, it is my own account that connects: the connector itself has none.
+  const connected = useStore((s) => {
+    const c = s.connectors.find((x) => x.id === id)
+    return (c?.scope === 'person' ? c.mine?.status : c?.status) === 'connected'
+  })
   useEffect(() => {
     if (connected) onClose()
   }, [connected, onClose])
@@ -263,7 +388,7 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
         </a>
       </p>
       {automatic ? (
-        <p className="small muted">{L('2. Depois de permitir, volte pra cá: o Tucano conecta sozinho e esta janela fecha.', '2. After you allow it, come back here: Tucano connects on its own and this closes.')}</p>
+        <p className="small muted">{L('2. Depois de permitir, volte pra cá: o Tucano conecta sozinho e esta janela fecha.', "2. Once you allow it, come back here. Tucano connects and closes this window.")}</p>
       ) : (
         <label className="field">
           <span className="field__label">{L('2. Cole aqui o endereço em que ela terminou', '2. Paste the address it ended on')}</span>
@@ -273,7 +398,7 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
           <span className="hint">
             {L(
               'Depois de permitir, o navegador vai pra um endereço que começa com http://127.0.0.1 e mostra que a página não abre. É normal: o Tucano está no servidor. Copie o endereço inteiro da barra e cole aqui.',
-              'After you allow it, the browser goes to an address starting with http://127.0.0.1 and says the page can’t be reached. That’s expected: Tucano is on the server. Copy the whole address from the bar and paste it here.'
+              "After you allow it, a 127.0.0.1 page may not load, because Tucano runs on a server. Copy the full address and paste it here."
             )}
           </span>
         </label>
@@ -294,9 +419,27 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
   )
 }
 
-// The agents taken out of the sidebar, to see or bring back.
+// Deleting an archived agent for good, asked with its name typed in: the agents page and the archived list both ask this.
+export function confirmDeleteAgent(agent: Pick<Agent, 'id' | 'name'>): Promise<boolean> {
+  return confirmDialog({
+    title: L(`Excluir ${agent.name} para sempre?`, `Delete ${agent.name} for good?`),
+    body: L(
+      `As mensagens que ${agent.name} escreveu continuam nas conversas, com o nome riscado, e os recibos continuam em Uso e limites. Vão embora as instruções, as permissões, as memórias dele, as rotinas, o computador, os logins do navegador e os arquivos da pasta dele.\n\nNão dá pra desfazer.`,
+      `Messages written by ${agent.name} remain in conversations with the name struck out; receipts remain in Usage and limits. Its instructions, permissions, memories, routines, computer, browser logins and folder are deleted.\n\nThis cannot be undone.`
+    ),
+    confirm: L(`Excluir ${agent.name}`, `Delete ${agent.name}`),
+    danger: true,
+    typeToConfirm: agent.name
+  }).then((ok) => {
+    if (ok) void deleteAgent(agent.id)
+    return ok
+  })
+}
+
+// The agents taken out of the sidebar, to see, bring back or delete for good.
 function Archived({ onClose }: { onClose: () => void }): ReactNode {
-  const agents = useStore((s) => s.agents.filter((a) => a.archived))
+  const agents = useStore((s) => s.agents.filter((a) => a.archived && !a.deleted))
+  const admin = useStore(amAdmin)
   return (
     <Modal title={L('Agentes arquivados', 'Archived agents')} onClose={onClose}>
       <p className="muted small modal__lead">{L('Não respondem, não rodam rotinas e não são escolhidos pra responder nos canais. O histórico e os recibos continuam. Reativado, o agente volta aos canais em que estava; as rotinas dele você liga de novo em Rotinas.', 'They don’t reply, don’t run routines and aren’t picked to answer in channels. History and receipts stay. Once reactivated, an agent returns to the channels it was in; you turn its routines back on in Routines.')}</p>
@@ -326,6 +469,11 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
               <button className="btn btn--sm" onClick={() => void archiveAgent(a.id, false)}>
                 {L('Reativar', 'Reactivate')}
               </button>
+              {admin && a.kind !== 'tuca' && (
+                <button className="btn btn--sm btn--ghost member__delete" title={L('Excluir para sempre', 'Delete for good')} aria-label={L(`Excluir ${a.name} para sempre`, `Delete ${a.name} for good`)} onClick={() => void confirmDeleteAgent(a)}>
+                  <Icon name="trash" size={14} />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -352,6 +500,7 @@ const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] =>
   { label: 'Wiki', view: { kind: 'wiki' }, icon: 'layers' },
   { label: L('Rotinas', 'Routines'), view: { kind: 'routines' }, icon: 'clock' },
   { label: 'Skills', view: { kind: 'skills' }, icon: 'layers' },
+  { label: L('Documentos', 'Documents'), view: { kind: 'documents' }, icon: 'folder' },
   { label: L('Time', 'Team'), view: { kind: 'org' }, icon: 'users' },
   ...(admin
     ? ([
@@ -360,13 +509,14 @@ const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] =>
       ] as const)
     : []),
   { label: L('Conectores', 'Connectors'), view: { kind: 'connectors' }, icon: 'plug' },
+  { label: L('Cofre', 'Vault'), view: { kind: 'vault' }, icon: 'key' },
   { label: L('Configurações', 'Settings'), view: { kind: 'settings' }, icon: 'gear' }
 ]
 
 function hits(s: State): Hit[] {
   const agents = s.agents.filter(isTeam)
   return [
-    ...s.conversations.filter((c) => c.kind === 'channel').map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('canal', 'channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
+    ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('canal', 'channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
     ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('conversa', 'conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
     ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L(`${a.name}: configurar`, `${a.name}: settings`), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
     ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('tela', 'page'), icon: p.icon, go: () => navigate(p.view) })),
@@ -374,11 +524,45 @@ function hits(s: State): Hit[] {
     // Making agents is the admins'.
     ...(amAdmin(s)
       ? [
-          { key: 'tuca', label: L('Tuca: montar um agente', 'Tuca: build an agent'), detail: L('conversa', 'conversation'), icon: 'plus' as const, go: openTuca },
+          { key: 'tuca-ask', label: L('Tuca: pedir algo', 'Tuca: ask for something'), detail: L('conversa', 'conversation'), icon: 'ask' as const, go: openTuca },
+          { key: 'tuca', label: L('Tuca: montar um agente', 'Tuca: build an agent'), detail: L('conversa', 'conversation'), icon: 'plus' as const, go: makeWithTuca },
           { key: 'new-agent', label: L('Novo agente (formulário)', 'New agent (form)'), detail: L('ação', 'action'), icon: 'plus' as const, go: () => navigate({ kind: 'new-agent' }) }
         ]
       : [])
   ]
+}
+
+// Wiki pages and documents I see, by their words: the core's own searches, asked a moment after the last key.
+// What's in the trash stays out. A search that fails finds nothing; the rest of the list still shows. Hits are
+// kept with the words they answer, so a quick Enter after more typing never opens what an older search found.
+const FOUND_EACH = 6
+export function useFoundHits(q: string): Hit[] {
+  const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
+  const words = q.trim()
+  useEffect(() => {
+    if (!words) return
+    let live = true
+    const t = setTimeout(() => {
+      void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => [])]).then(([pages, docs]) => {
+        if (!live) return
+        setFound({
+          words,
+          hits: [
+            ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('página da wiki', 'wiki page'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
+            ...(docs ?? [])
+              .filter((h) => !h.doc.trashedAt)
+              .slice(0, FOUND_EACH)
+              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('documento', 'document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
+          ]
+        })
+      })
+    }, 150)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [words])
+  return words && found.words === words ? found.hits : []
 }
 
 function Search({ onClose }: { onClose: () => void }): ReactNode {
@@ -386,8 +570,10 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
   const state = useStore((s) => s)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
+  const found = useFoundHits(q)
   const query = fold(q.trim().replace(/^[#@]/, ''))
-  const list = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, 12)
+  const near = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, query && found.length ? 8 : 12)
+  const list = query ? [...near, ...found] : near
   const pick = (h: Hit | undefined): void => {
     if (!h) return
     onClose()
@@ -401,7 +587,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           <input
             autoFocus
             value={q}
-            placeholder={L('Ir pra um canal, agente ou tela…', 'Go to a channel, agent or page…')}
+            placeholder={L('Ir pra um canal, agente, tela, página da wiki ou documento…', 'Go to a channel, agent, page, wiki page or document…')}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)
@@ -437,7 +623,8 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
 
 // ---------- the right-click menu ----------
 
-export type MenuItem = { label: string; icon?: IconName; danger?: boolean; onClick: () => void } | 'separator'
+// `checked`: an on/off item, ticked while on.
+export type MenuItem = { label: string; icon?: IconName; danger?: boolean; checked?: boolean; onClick: () => void } | 'separator'
 export type MenuState = { x: number; y: number; items: MenuItem[] } | null
 
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }): ReactNode {
@@ -470,7 +657,8 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
         ) : (
           <button
             key={i}
-            role="menuitem"
+            role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={it.checked}
             className={`menu__item ${it.danger ? 'is-danger' : ''}`}
             onClick={() => {
               onClose()
@@ -479,6 +667,11 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
           >
             {it.icon && <Icon name={it.icon} size={14} />}
             {it.label}
+            {it.checked && (
+              <span className="menu__check">
+                <Icon name="check" size={13} />
+              </span>
+            )}
           </button>
         )
       )}

@@ -27,6 +27,14 @@ describe('a failing harness, in plain words', () => {
     expect(explainEngineError('antigravity', 'Please sign in again').kind).toBe('login')
   })
 
+  it("OpenCode on a model of a provider it has no sign-in for: says which, and offers the sign-in", () => {
+    const p = explainEngineError('opencode', 'Model unavailable: opencode-go/deepseek-v4.1-flash')
+    expect(p.kind).toBe('login')
+    expect(p.line).toBe('O OpenCode daqui não tem o modelo opencode-go/deepseek-v4.1-flash: falta entrar no OpenCode Go neste computador, ou o nome está diferente.')
+    expect(explainEngineError('opencode', 'ProviderModelNotFoundError: Model not found: anthropic/claude-haiku-5-5').line).toContain('falta entrar no Anthropic')
+    expect(explainEngineError('pi', 'Model unavailable: opencode-go/x').line).not.toContain('falta entrar')
+  })
+
   it("Cline signs in to providers: names the one that failed, but not Cline twice", () => {
     expect(explainEngineError('cline', 'invalid x-api-key for anthropic').line).toBe('O login da Anthropic no Cline CLI não está valendo. Entre de novo no Cline CLI pra usar.')
     const own = explainEngineError('cline', "Unauthorized: Please make sure you're using the latest version of Cline and re-authenticate your Cline account. (Request ID: x)")

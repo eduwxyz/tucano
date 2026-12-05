@@ -4,14 +4,18 @@
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
+import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
+import type { InboxDoc, InboxDocDate } from '../shared/docs'
 import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
 import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
-import { agentsFor, assertAgentVisible, peopleFor, viewedConversations, withinAccess } from './access-policy'
+import { harnessSummary } from './mcp'
+import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
 import { cleanAccess, covers, EVERYTHING, restricted, seesAgent } from '../shared/access'
+import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
 
@@ -96,7 +100,7 @@ export function shareComputer(db: Db, person: Person, connectorId: string, agent
   const want = new Set(agentIds)
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
-  for (const a of agentsFor(person, db.agents())) {
+  for (const a of agentsFor(db, person, db.agents())) {
     if (a.archived || a.kind === 'tuca') continue
     const has = (a.grants[connectorId] ?? 'none') !== 'none'
     if (want.has(a.id) === has) continue
@@ -130,18 +134,21 @@ export function routineBehalf(db: Db, r: Routine, settings: Pick<Settings, 'work
   return c?.kind === 'channel' ? L(`rotina do #${c.name}`, `#${c.name} routine`) : L('rotina do time', "the team's routine")
 }
 
-// What the team's log keeps of a routine: its name, unless it lives in a DM (the name is the
-// person's words there: "uma rotina pessoal" is all the log says).
+// What the team's log keeps of a routine: its name, unless it lives in a DM, a closed channel or a conversation
+// between two people (the name is the words of the people there: "uma rotina pessoal" is all the log says).
 export function routineDetail(db: Db, r: Pick<Routine, 'name' | 'conversationId' | 'scope'> | undefined): Record<string, unknown> {
   const c = r && db.conversationOwner(r.conversationId)
   const scope = r?.scope ?? 'me'
-  return !r || !c || c.kind === 'dm' ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
+  return !r || !c || c.kind === 'dm' || !!c.people ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
 }
 
-// A channel's name, topic and agents: whoever made it and the admins; everyone else just talks there.
-export function mayEditChannel(person: Person, c: Pick<Conversation, 'kind' | 'createdBy'> | undefined, ownerId: string): boolean {
-  if (!c || c.kind !== 'channel') return false
-  return isAdmin(person) || (c.createdBy ?? ownerId) === person.id
+// A channel's name, topic, agents and people: whoever looks after it (its maker, or whom it was passed to) and,
+// in one open to everyone, the admins; everyone else just talks there. A closed one is its keeper's alone: an
+// admin who isn't in it doesn't even see it. A conversation between two people has nothing to change.
+export function mayEditChannel(person: Person, c: Pick<Conversation, 'kind' | 'createdBy' | 'people' | 'pair'> | undefined, ownerId: string): boolean {
+  if (!c || c.kind !== 'channel' || c.pair) return false
+  if ((c.createdBy ?? ownerId) === person.id) return true
+  return !c.people && isAdmin(person)
 }
 export const channelEditError = (): string => L('Só quem criou o canal ou um admin muda o nome, o tema, os agentes e as configurações dele.', "Only whoever created the channel or an admin changes its name, topic, agents and settings.")
 
@@ -253,6 +260,12 @@ export function personNamed(name: string, people: Person[]): Person | undefined 
 }
 
 export class People {
+  // Documentos' part of the inbox, set by the core once Documentos is open (a People made elsewhere, to check access, has none).
+  docsInbox?: (person: Person) => { documents: InboxDoc[]; docDates: InboxDocDate[] }
+  // A person's own account on a connector that is each person's, set by the core with the connector manager:
+  // how its connection is, or nothing when they connected none (a People made elsewhere knows of none).
+  accountOf?: (connectorId: string, personId: string) => { status: Connector['status']; error?: string } | undefined
+
   constructor(private db: Db) {}
 
   owner(): Person {
@@ -275,8 +288,10 @@ export class People {
     if (person.role === 'owner') return s
     // The introduction sets the Tucano up (models, agents): theirs only if they ask to see it again.
     // The wiki's folder is a path on the owner's machine.
-    const { sounds: _s, stepsOpen: _so, channelLayout: _c, folded: _f, sidebarHidden: _h, onboarding: _o, wikiDir: _w, ...rest } = s
-    return { ...rest, onboarding: { done: true }, ...this.db.prefs(person.id) }
+    const { sounds: _s, holidayDecor: _hd, stepsOpen: _so, showThinking: _t, channelLayout: _c, folded: _f, sidebarHidden: _h, navOrder: _no, agentOrder: _ao, sectorOrder: _so2, viewMode: _vm, onboarding: _o, wikiDir: _w, ...rest } = s
+    // Which classifiers exist and which have a key is for those who manage them.
+    const { classifiers: _cl, classifierJobs: _cj, classifierKeys: _ck, ...forMember } = rest
+    return { ...(person.role === 'admin' ? rest : forMember), onboarding: { done: true }, ...this.db.prefs(person.id) }
   }
 
   // A settings change by this person: their display preferences are kept on them (the owner's are
@@ -288,7 +303,7 @@ export class People {
     return Object.fromEntries(Object.entries(patch).filter(([k]) => !isPersonalSetting(k))) as Partial<T>
   }
 
-  canSeeConversation(person: Person, c: (Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'id' | 'name'>>) | undefined): boolean {
+  canSeeConversation(person: Person, c: (Pick<Conversation, 'kind' | 'owner'> & Partial<Pick<Conversation, 'id' | 'name' | 'people'>>) | undefined): boolean {
     if (!c) return false
     const dm = dmOwner(c, this.db.ownerId())
     return (dm === undefined || dm === person.id) && withinAccess(this.db, person, c)
@@ -329,16 +344,19 @@ export class People {
     return this.canSeeConversation(person, c) ? undefined : L('Essa conversa é de outra pessoa.', 'That conversation belongs to someone else.')
   }
 
-  private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner'> | undefined {
+  private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
     return this.db.conversationOwner(id)
   }
 
   // An approval reaches who may decide it and who asked; one in a channel, everyone who reads the
-  // channel too. One from a DM never goes past its deciders and requester.
+  // channel too. One from a DM, or from a conversation between two people, never goes past its
+  // deciders and requester.
   canSeeApproval(person: Person, a: Approval): boolean {
+    // A call on someone's own account is theirs alone: no admin, not the agent's person, no one covering.
+    if (a.account) return a.account === person.id
     if (a.requestedBy === person.id || deciders(this.db, a.agentId).includes(person.id)) return true
     const c = this.conversationOf(a.conversationId)
-    return !!c && c.kind !== 'dm' && this.canSeeConversation(person, c)
+    return !!c && c.kind !== 'dm' && !c.pair && this.canSeeConversation(person, c)
   }
 
   // A person's memories ("about me") are theirs; an agent's notes are everyone's, but one made in a
@@ -356,14 +374,16 @@ export class People {
     switch (event.type) {
       case 'message':
         return conversation(event.message.conversationId) && this.visibleAt(person, event.message) ? event : undefined
-      case 'delta': {
+      case 'delta':
+      case 'thinking': {
+        // What the model is thinking reaches exactly who the reply's text reaches.
         const c = this.db.messageConversation(event.id)
         return c && conversation(c) && this.visibleAt(person, this.db.message(event.id) ?? { conversationId: c, at: Infinity }) ? event : undefined
       }
       case 'conversation': {
         if (!this.canSeeConversation(person, event.conversation)) return undefined
         const mine = this.db.conversation(event.conversation.id, person.id)
-        const [conversation] = viewedConversations(this.db, person, [event.conversation])
+        const [conversation] = viewedConversations(this.db, person, [pairLabelFor(this.db, person.id, event.conversation)])
         return { type: 'conversation', conversation: { ...conversation!, unread: mine?.unread ?? 0 } }
       }
       case 'artifact':
@@ -374,17 +394,25 @@ export class People {
         return this.canSeeApproval(person, event.approval) ? event : undefined
       case 'memory':
         return this.canSeeMemory(person, event.memory) ? event : undefined
+      // A person's own profile of an agent's browser reaches them alone: for anyone else it isn't there at all.
       case 'browser':
-        return this.agentHidden(person, event.view.agentId) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
+        return this.agentHidden(person, event.view.agentId) || !this.browserReaches(person, event.view) ? undefined : { type: 'browser', view: this.browserFor(person, event.view) }
       // The screen of a browser working for an agent or a conversation this person doesn't see: not theirs.
       case 'browser_frame':
-        return !this.agentHidden(person, event.agentId) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+        return !this.agentHidden(person, event.agentId) && this.browserReaches(person, event) && (!event.conversationId || this.canSeeConversation(person, this.conversationOf(event.conversationId))) ? event : undefined
+      // Where a person's own profiles are signed in changed: theirs to read again. The team's: everyone's (each
+      // reads over the API what they may: the sites for an admin, a count for anyone else).
+      case 'browser_sessions':
+        return event.for !== undefined && event.for !== person.id ? undefined : { type: 'browser_sessions' }
       case 'computer':
         return this.agentHidden(person, event.computer.agentId) ? undefined : { type: 'computer', computer: this.computerFor(person, event.computer) }
       case 'inbox':
         return { type: 'inbox', inbox: this.inbox(person) }
       case 'delegations':
         return { type: 'delegations', delegations: this.delegations(person) }
+      // What each one let the Tuca do himself: their own.
+      case 'leaves':
+        return { type: 'leaves', leaves: this.db.tucaLeaves(person.id) }
       // One's own to-dos: theirs alone.
       case 'tasks':
         return event.for === person.id ? event : undefined
@@ -415,6 +443,7 @@ export class People {
       case 'skill':
       case 'skill_removed':
       case 'wiki':
+      case 'docs': // a signal only: each page reads docs() again and gets what it may see
         return event
       default: {
         // A kind of event no one decided on yet doesn't compile, and reaches no one.
@@ -430,11 +459,17 @@ export class People {
     return restricted(person) && !seesAgent(person, this.db.agents(), agentId)
   }
 
+  // One person's profile of an agent's browser (several people: what they signed in to) is theirs alone to
+  // watch: not an admin's, not the owner's. The team's profile goes on to browserFor.
+  browserReaches(person: Pick<Person, 'id'>, v: Pick<BrowserView, 'person'>): boolean {
+    return !v.person || v.person === person.id
+  }
+
   // An agent's browser working for a conversation this person doesn't see: that it exists, no more
   // (no page, no address, no log).
   browserFor(person: Person, v: BrowserView): BrowserView {
     if (!v.conversationId || this.canSeeConversation(person, this.conversationOf(v.conversationId))) return v
-    return { agentId: v.agentId, url: '', title: '', shown: false, log: [], at: v.at }
+    return { agentId: v.agentId, lane: v.lane, ...(v.person ? { person: v.person } : {}), url: '', title: '', shown: false, log: [], at: v.at }
   }
 
   // A computer's services started for a conversation this person doesn't see aren't theirs to see.
@@ -448,10 +483,21 @@ export class People {
   // A connector as this person reads it: the owner, as it is; an admin, its command and address
   // with what looks like a secret masked (a token after --token, a key in the query); anyone else,
   // its name, kind, status and tools and nothing of how it's reached (no command, args, address, env).
-  connectorFor(person: Pick<Person, 'role'>, c: Connector): Connector {
-    if (person.role === 'owner') return c
-    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools }
-    return { ...c, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}) }
+  // On a connector that is each person's, everyone gets their own account's state (`mine`) and no one another's:
+  // an admin learns who connected (`people`), never how anyone's account is, what it said or whose it is there.
+  connectorFor(person: Pick<Person, 'role'> & Partial<Pick<Person, 'id'>>, c: Connector): Connector {
+    const { mine: _mine, people: _people, ...team } = c // never taken from what came in: filled in here, for this reader
+    const account = c.scope === 'person' && person.id ? this.accountOf?.(c.id, person.id) : undefined
+    // Their own account's error, with what looks like a secret masked for anyone but the owner (as an admin reads a connector's).
+    const own = account ? { mine: { status: account.status, ...(account.error ? { error: person.role === 'owner' ? account.error : maskSecrets(account.error) } : {}) } } : {}
+    const who = c.scope === 'person' && isAdmin(person) ? { people: this.db.connectorAccounts(c.id) } : {}
+    if (person.role === 'owner') return { ...team, ...own, ...who }
+    // A service of the store that each person connects goes to them with the store's own address (a constant, never
+    // the one kept here, which may carry a key): what they are asked to connect shows its name and mark, not a globe.
+    const known = c.scope === 'person' ? entryOf(c) : undefined
+    const store = known?.local ? { command: known.local.command, args: known.local.args.filter((a) => !a.includes('{')) } : known?.url && !known.url.includes('{') ? { url: known.url } : {}
+    if (!isAdmin(person)) return { id: c.id, name: c.name, kind: c.kind, auth: c.auth, status: c.status, tools: c.tools, ...(c.scope ? { scope: c.scope } : {}), ...store, ...own }
+    return { ...team, ...(c.args ? { args: redactArgs(c.args) } : {}), ...(c.url ? { url: redactUrl(c.url) } : {}), ...(c.error ? { error: maskSecrets(c.error) } : {}), ...(c.errorDetail ? { errorDetail: maskSecrets(c.errorDetail) } : {}), ...own, ...who }
   }
 
   // Whether this person may see a file or page that came from a conversation (none: everyone).
@@ -499,10 +545,14 @@ export class People {
 
   // ---------- what waits on someone ----------
 
-  canDecide(person: Person, a: Pick<Approval, 'agentId'> & { connectorId?: string }): boolean {
+  canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean {
+    // A call on someone's own account (a connector each person connects) is theirs alone to allow.
+    if (a.account) return a.account === person.id
     // A command or a click on someone's lent computer is theirs alone to allow.
     const computer = computerOwner(this.db, a.connectorId)
     if (computer) return computer === person.id
+    // A kind of action the agent leaves to whoever asked: their own request is theirs to allow.
+    if (a.requestedBy === person.id && a.connectorId && a.tool && requesterDecides(this.db.agent(a.agentId), { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
     return can(person, { kind: 'approval', agentOwner: agentOwner(this.db, a.agentId) })
   }
 
@@ -514,8 +564,16 @@ export class People {
   // someone they cover for), a DM's question waiting on their yes, or one past its deadline that
   // they had asked for. A question from a DM that isn't theirs comes without where it was asked.
   // Work handed down the tree that is open, or ended in the last day, in channels this person sees.
+  // An agent carrying on in its DM with whoever asked (a private hand-off) is known where it was asked too: whoever
+  // reads that conversation and not the DM gets only that it is being worked on, by whom, for whom, and how it
+  // ended. Nothing of what was asked or said there, no question, no approval and no result go with it.
   delegations(person: Person, now = Date.now()): Delegation[] {
-    return this.db.liveDelegations(now - 86_400_000).filter((d) => this.canSeeConversation(person, this.conversationOf(d.conversationId)))
+    return this.db.liveDelegations(now - 86_400_000).flatMap((d) => {
+      if (this.canSeeConversation(person, this.conversationOf(d.conversationId))) return [d]
+      if (!d.private || !this.canSeeConversation(person, this.conversationOf(d.originConversationId))) return []
+      const bare: Delegation = { id: d.id, from: d.from, to: d.to, conversationId: d.conversationId, rootId: d.rootId, originConversationId: d.originConversationId, ...(d.originThreadId ? { originThreadId: d.originThreadId } : {}), originMessageId: d.originMessageId, requestedBy: d.requestedBy, text: '', state: d.state, private: true, createdAt: d.createdAt, ...(d.endedAt ? { endedAt: d.endedAt } : {}) }
+      return [bare]
+    })
   }
 
   inbox(person: Person, now = Date.now()): Inbox {
@@ -539,7 +597,40 @@ export class People {
     // Asked to them and answered a moment ago by someone else (an admin, whoever covers for them).
     const answered = this.db.answeredQuestions(now - ANSWERED_SHOWN_MS).filter((q) => q.askedTo === person.id && q.answeredBy !== person.id).map(shown)
     const proposals = isAdmin(person) ? this.forwardedProposals() : []
-    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}) }
+    const harness = this.harnessNotices(person)
+    // Documents never break the inbox: if Documentos can't say, they are left out.
+    let docs: { documents: InboxDoc[]; docDates: InboxDocDate[] } | undefined
+    try {
+      docs = this.docsInbox?.(person)
+    } catch {}
+    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}), ...(harness.length ? { harness } : {}), ...(docs?.documents.length ? { documents: docs.documents } : {}), ...(docs?.docDates.length ? { docDates: docs.docDates } : {}) }
+  }
+
+  // What this person's harnesses changed over MCP since they last looked: one line per harness,
+  // counting each thing once however often it changed ("Claude Code criou ou mudou 3 agentes e 2 rotinas").
+  harnessNotices(person: Pick<Person, 'id'>): NonNullable<Inbox['harness']> {
+    const seen = Number(this.db.meta(`harnessSeen:${person.id}`) ?? 0)
+    // Per harness: what it made and what it changed, each thing once (made wins over changed).
+    const by = new Map<string, { made: Map<string, Set<string>>; changed: Map<string, Set<string>>; at: number }>()
+    for (const e of this.db.activity({ personId: person.id, limit: 200 })) {
+      if (e.at <= seen) break
+      const via = typeof e.detail?.['via'] === 'string' ? e.detail['via'] : undefined
+      if (!via) continue
+      const [kind = '', what = ''] = e.kind.split('.')
+      const one = by.get(via) ?? { made: new Map<string, Set<string>>(), changed: new Map<string, Set<string>>(), at: e.at }
+      if (!by.has(via)) by.set(via, one)
+      const into = /^(created|added|proposed)$/.test(what) ? one.made : one.changed
+      const set = into.get(kind) ?? new Set<string>()
+      set.add(e.target ?? e.id)
+      into.set(kind, set)
+    }
+    const count = (m: Map<string, Set<string>>, minus?: Map<string, Set<string>>): Record<string, number> =>
+      Object.fromEntries([...m].map(([k, set]) => [k, [...set].filter((id) => !minus?.get(k)?.has(id)).length]))
+    return [...by].map(([name, v]) => ({ name, at: v.at, text: harnessSummary(name, count(v.made), count(v.changed, v.made)) }))
+  }
+
+  harnessNoticeSeen(person: Pick<Person, 'id'>, now = Date.now()): void {
+    this.db.setMeta(`harnessSeen:${person.id}`, String(now))
   }
 
   // The cards members sent to the admins that no one has applied or dismissed yet (a reply's cards
@@ -562,8 +653,8 @@ export class People {
   }
 
   // The snapshot as this person gets it: no one else's DMs, their messages or their memories.
-  snapshotFor(person: Person, base: Omit<Snapshot, 'people' | 'former' | 'you' | 'needsName' | 'conversations' | 'inbox' | 'delegations'>, opts: { server?: boolean } = {}): Snapshot {
-    const conversations = viewedConversations(this.db, person, this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)))
+  snapshotFor(person: Person, base: Omit<Snapshot, 'people' | 'former' | 'you' | 'needsName' | 'conversations' | 'inbox' | 'delegations' | 'leaves'>, opts: { server?: boolean } = {}): Snapshot {
+    const conversations = viewedConversations(this.db, person, this.db.conversations(person.id).filter((c) => this.canSeeConversation(person, c)).map((c) => pairLabelFor(this.db, person.id, c)))
     const seen = new Set(conversations.map((c) => c.id))
     const theirs = base.messages.filter((m) => seen.has(m.conversationId))
     const messages = theirs.filter((m) => this.visibleAt(person, m))
@@ -583,14 +674,15 @@ export class People {
       routines: base.routines.filter((r) => seen.has(r.conversationId)),
       approvals: base.approvals.filter((a) => this.canSeeApproval(person, a)),
       memories: base.memories.filter((m) => this.canSeeMemory(person, m)),
-      agents: agentsFor(person, base.agents),
-      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId)).map((v) => this.browserFor(person, v)),
+      agents: agentsFor(this.db, person, base.agents),
+      browsers: base.browsers.filter((v) => !this.agentHidden(person, v.agentId) && this.browserReaches(person, v)).map((v) => this.browserFor(person, v)),
       computers: base.computers.filter((c) => !this.agentHidden(person, c.agentId)).map((c) => this.computerFor(person, c)),
       people: peopleFor(person, this.db.people()),
       ...(this.db.formerPeople().length ? { former: this.db.formerPeople() } : {}),
       you: person.id,
       inbox: this.inbox(person),
       delegations: this.delegations(person),
+      leaves: this.db.tucaLeaves(person.id),
       ...(opts.server && person.role === 'owner' && !this.db.ownerNamed() ? { needsName: true } : {})
     }
   }
@@ -626,6 +718,12 @@ export class People {
   }
 
   // Whom a good invite brings back (one that restores someone not purged), by their name.
+  // Whether an invite's code still lets someone in: it exists, unused, within its week.
+  inviteOpen(code: unknown, now = Date.now()): boolean {
+    const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
+    return !!invite && !invite.usedAt && invite.expiresAt > now
+  }
+
   inviteName(code: unknown, now = Date.now()): string | undefined {
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
     if (!invite?.restore || invite.usedAt || invite.expiresAt <= now) return undefined
@@ -654,7 +752,9 @@ export class People {
       if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about: invite.about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
       // Someone new gets their own short welcome first (who invited them, the team, the deal).
-      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } } })
+      // They start seeing the Tucano as whoever invited them does (Leve or Completo); they can switch in their settings.
+      const view = this.db.viewModeOf(invite.createdBy)
+      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } }, ...(view === 'leve' ? { viewMode: view } : {}) })
       const key = newKey()
       this.db.addPersonKey(hashSecret(key), id, 'convite')
       this.db.addActivity({ personId: id, kind: back ? 'person.restored' : 'person.joined', target: id, detail: { role: invite.role, invitedBy: invite.createdBy }, at: now })
@@ -701,7 +801,7 @@ export class People {
 
   // Their access ends now: keys go (open connections are the caller's to close). Their agents and
   // routines go to the owner; their DMs and memories wait KEEP_REMOVED_DAYS for a re-invite.
-  remove(by: Person, id: string, now = Date.now()): { person: Person; agents: string[]; routines: string[] } {
+  remove(by: Person, id: string, now = Date.now()): { person: Person; agents: string[]; routines: string[]; channels: { id: string; to: string }[] } {
     const p = this.db.person(id)
     if (!p) throw new Error(L('Essa pessoa não está mais aqui.', 'That person is no longer here.'))
     if (p.role === 'owner') throw new Error(L('O dono do Tucano não pode ser removido.', "The Tucano's owner can't be removed."))
@@ -722,7 +822,7 @@ export class People {
   // DMs, memories, own routines). What they made for the team (agents, a channel's routines) goes
   // to the owner, as when someone is removed; what they said in channels stays the channel's. The
   // owner can't leave their own Tucano.
-  leave(by: Person, now = Date.now()): { agents: string[]; routines: string[]; purged: Purged } {
+  leave(by: Person, now = Date.now()): { agents: string[]; routines: string[]; channels: { id: string; to: string }[]; purged: Purged } {
     if (by.role === 'owner') throw new Error(L('O dono não sai do próprio Tucano. Pra apagar tudo, desligue o servidor e apague a pasta de dados dele.', "The owner can't leave their own Tucano. To delete everything, stop the server and delete its data folder."))
     const out = this.db.tx(() => {
       this.db.removePerson(by.id)

@@ -318,6 +318,13 @@ export function codexEngine(
       const path = bin()
       return !!path && !notIsolated.size && usable(path)
     },
+    compacts: true, // a session is a thread of the app-server's, which compacts it in place
+    async compact(id) {
+      const path = bin()
+      return path ? app.compactKept(path, id, appLaunch) : undefined
+    },
+    saved: (id) => app.saved(id),
+    restore: (id, state) => app.restore(id, state),
     async *run(turn) {
       const path = bin()
       if (!path) {
@@ -367,11 +374,12 @@ export function codexEngine(
     clean(workDir, accountDirs = []) {
       app.clean(bin(), workDir, [home, ...accountDirs].map((h) => codexHome(h)), (h) => ({ key: JSON.stringify(['clean', h]), home: h, args: codexAppArgs(), env: codexEnv(join(h, '..'), bin()), cwd: join(h, '..') }))
     },
-    // A short-lived app-server of the usual login, asked once: the turns' own processes may be busy or gone.
-    async planUsage() {
+    // A short-lived app-server of the login (an added account's folder, or the usual one), asked once:
+    // the turns' own processes may be busy or gone.
+    async planUsage(account) {
       const path = bin()
       if (!path || !app.supports(path)) return undefined
-      const { launch: l } = await launch({})
+      const { launch: l } = await launch({ account })
       const server = new AppServer({ bin: path, args: l.args, cwd: l.cwd, env: l.env })
       try {
         await server.ready

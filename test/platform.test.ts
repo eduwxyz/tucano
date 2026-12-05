@@ -243,6 +243,11 @@ describe('folders the CLIs install into', () => {
     expect(withInstallDirs('/a', 'mac', home, withLocal, (p) => p === cursor)).toBe('/a')
   })
 
+  it("adds Antigravity's install folder on Windows (~/.gemini/bin)", () => {
+    const agy = join(home, '.gemini', 'bin')
+    expect(withInstallDirs('/a', 'windows', home, env, (p) => p === agy)).toBe(['/a', agy].join(delimiter))
+  })
+
   it("doesn't repeat a folder already there, whatever its case or trailing slash on Windows", () => {
     expect(withInstallDirs([local.toUpperCase() + '/'].join(delimiter), 'windows', home, env, (p) => p === local)).toBe(local.toUpperCase() + '/')
     expect(withInstallDirs(local, 'mac', home, env, () => true)).toBe([local, join(home, '.grok', 'bin')].join(delimiter))

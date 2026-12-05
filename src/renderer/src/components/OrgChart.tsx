@@ -8,11 +8,13 @@ import { L } from '../../../shared/lang'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { bossOf, channelsOf, depthBelow, directReports, entriesOf, headsOf, orgTree, possibleBosses, reportsOf, sectorName } from '../../../shared/org'
 import { above, BOARD, boundsOf, curve, fitView, MAX_K, ME, MIN_K, pathBetween, spotsOf, tidyLayout, toBoard, under, zoomAt, type Point, type Spots, type View } from '../../../shared/org-layout'
-import { amAdmin, askAgent, isTeam, navigate, openDm, openThread, openTuca, saveAgent, setTab, updateSettings, useStore, workingOn, type Agent, type Conversation, type Delegation, type Message } from '../store'
+import { amAdmin, isTeam, navigate, openDm, openThread, makeWithTuca, saveAgent, setTab, updateSettings, useStore, workingOn, type Agent, type Conversation, type Delegation, type Message } from '../store'
 import { askWay, SectorPanel, SectorZones, sectorLink } from './OrgSectors'
+import { OrgAsk } from './OrgAsk'
 import { Sheet } from './Pages'
 import { Select } from './Select'
 import { ago, AgentAvatar, Icon, MeAvatar, ownColor } from './ui'
+import { MyAvatar } from './PersonPicture'
 
 const UNDO_MS = 9000 // how long a change to who answers to whom can be taken back from the board
 const SLOP = 4 // px a pointer moves before a press becomes a drag
@@ -46,7 +48,8 @@ export function OrgPage(): ReactNode {
   const agents = all.filter(isTeam)
   const byId = new Map(agents.map((a) => [a.id, a]))
   const { roots, loose } = orgTree(agents)
-  const open = delegations.filter((d) => d.state === 'open' && byId.has(d.from) && byId.has(d.to))
+  // An agent going on by itself in its DM with whoever asked (a private hand-off) is no request between two agents.
+  const open = delegations.filter((d) => d.state === 'open' && !d.private && byId.has(d.from) && byId.has(d.to))
   // The one the person talks to, when one agent tops teams of their own: the sectors hang from it.
   const entries = entriesOf(agents)
   const entry = entries[0]
@@ -104,7 +107,6 @@ export function OrgPage(): ReactNode {
   const [sector, setSector] = useState<string | null>(null) // the head of the sector picked, instead of a card
   const [edge, setEdge] = useState<string | null>(null) // the one below, of the line picked
   const [error, setError] = useState<string | null>(null)
-  const [text, setText] = useState('')
   // The last change to who answers to whom: what it was, in words, and how each one stood before it.
   const [undo, setUndo] = useState<{ text: string; was: [string, string | null][] } | null>(null)
   const view = live.current ?? stored ?? NO_VIEW
@@ -162,7 +164,7 @@ export function OrgPage(): ReactNode {
     const el = board.current
     if (!el) return
     const onWheel = (e: WheelEvent): void => {
-      if ((e.target as Element).closest?.('.org-side, .org-ask, .org-coach')) return
+      if ((e.target as Element).closest?.('.org-side, .org-ask-wrap, .org-coach')) return
       e.preventDefault()
       mine.current = true
       const r = el.getBoundingClientRect()
@@ -263,7 +265,7 @@ export function OrgPage(): ReactNode {
   }
   const press = (e: ReactPointerEvent): boolean => (e.button ?? 0) === 0
   const onBoard = (e: ReactPointerEvent): void => {
-    if (!press(e) || (e.target as Element).closest('.org-card, .org-side, .org-ask, .org-coach, .org-tools, .org-edge-x, .orgb__hit, .org-zone__tag')) return
+    if (!press(e) || (e.target as Element).closest('.org-card, .org-side, .org-ask-wrap, .org-coach, .org-tools, .org-edge-x, .orgb__hit, .org-zone__tag')) return
     setPicked(null)
     setSector(null)
     setEdge(null)
@@ -351,15 +353,6 @@ export function OrgPage(): ReactNode {
   const sectorHead = sector ? heads.find((h) => h.id === sector) : undefined
   // Whoever the box at the bottom talks to: the card picked, or else whoever is at the top.
   const asked = chosen ?? entry ?? roots[0]?.agent
-  const send = (): void => {
-    const what = text.trim()
-    if (!asked || !what) return
-    setText('')
-    askAgent(asked.id, what).then(
-      () => setSent(asked.name),
-      (e: unknown) => (setText(what), setError(e instanceof Error ? e.message : String(e)))
-    )
-  }
   const zoom = (f: number): void => ((mine.current = true), show(zoomAt(current(), { x: room.w / 2, y: room.h / 2 }, current().k * f)))
   const size = { width: BOARD.w, height: BOARD.h }
   const cut = lines.find((l) => l.to === edge && l.from !== ME)
@@ -377,7 +370,7 @@ export function OrgPage(): ReactNode {
                 {L('Organizar', 'Tidy up')}
               </button>
             )}
-            <button className="btn btn--primary btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={openTuca}>
+            <button className="btn btn--primary btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={makeWithTuca}>
               <Icon name="plus" size={14} /> {L('Novo agente', 'New agent')}
             </button>
           </>
@@ -470,7 +463,7 @@ export function OrgPage(): ReactNode {
                 onPointerEnter={enter(ME)}
                 onPointerLeave={leave(ME)}
               >
-                <MeAvatar initials={me.initials} size={40} />
+                <MyAvatar initials={me.initials} size={40} />
                 <span className="org-card__who">
                   <strong>{me.name || L('Você', 'You')}</strong>
                   <span>{L('pede, decide e aprova', 'asks, decides and approves')}</span>
@@ -544,15 +537,7 @@ export function OrgPage(): ReactNode {
           </div>
         )}
 
-        {asked && (
-          <form className="org-ask" onSubmit={(e) => (e.preventDefault(), send())}>
-            <AgentAvatar agent={asked} size={24} busy={on.has(asked.id)} />
-            <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder={sent === asked.name ? L(`Enviado a ${sent}. Acompanhe pelas linhas.`, `Sent to ${sent}. Follow it on the lines.`) : L(`Pedir algo a ${asked.name}…`, `Ask ${asked.name} something…`)} aria-label={L(`Pedir algo a ${asked.name}`, `Ask ${asked.name} something`)} />
-            <button className="btn btn--primary btn--sm" disabled={!text.trim()} title={L('Enviar na DM dele (Enter)', 'Send in their DM (Enter)')}>
-              <Icon name="send" size={14} />
-            </button>
-          </form>
-        )}
+        {asked && <OrgAsk agent={asked} busy={on.has(asked.id)} sent={sent} onSent={setSent} onError={setError} />}
 
         {sectorHead && <SectorPanel key={sectorHead.id} head={sectorHead} agents={agents} admin={admin} asks={sectorAsks.filter((d) => d.to === sectorHead.id)} onClose={() => setSector(null)} />}
         {chosen && !sectorHead && (
@@ -775,7 +760,7 @@ function Details({
           <input type="checkbox" checked={!!agent.entry} disabled={!admin} onChange={(e) => onEntry(e.target.checked)} />
           <span>
             <b>{L('Porta de entrada', 'Entry point')}</b>
-            <small>{L('Você fala com ele, e ele passa cada parte ao setor certo. Os times abaixo dele são os setores.', 'You talk to it, and it passes each part to the right sector. The teams below it are the sectors.')}</small>
+            <small>{L('Você fala com ele, e ele passa cada parte ao setor certo. Os times abaixo dele são os setores.', 'Talk to the entry point to send work to the right sector. The teams below it are sectors.')}</small>
           </span>
         </label>
       )}
@@ -828,7 +813,7 @@ function Coach({ agents, admin, onPick }: { agents: Agent[]; admin: boolean; onP
         <p className="muted small">{L('Só um admin monta o organograma.', 'Only an admin sets up the organogram.')}</p>
       ) : agents.length < 2 ? (
         <div className="wk-empty__actions">
-          <button className="btn btn--primary" onClick={openTuca}>
+          <button className="btn btn--primary" onClick={makeWithTuca}>
             <Icon name="plus" size={14} /> {L('Criar agentes com o Tuca', 'Create agents with Tuca')}
           </button>
         </div>
