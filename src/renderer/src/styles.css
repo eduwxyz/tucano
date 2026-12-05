@@ -136,6 +136,35 @@
   color-scheme: dark;
 }
 
+/* ---------- Christmas (shared/holiday.ts) ----------
+   Dec 1 to Jan 6, unless the person turned it off: App.tsx sets data-holiday on the root.
+   Red takes the orange's place; the snow and the lights get their own colors. */
+:root {
+  --snow: rgba(140, 160, 185, 0.6);
+  --lights-wire: #8a8073;
+  --lights-glow: none;
+}
+:root[data-holiday='natal'] {
+  --accent: #c22f2a;
+  --accent-soft: rgba(194, 47, 42, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light']) {
+    --accent: #ff6f61;
+    --accent-soft: rgba(255, 111, 97, 0.14);
+    --snow: rgba(255, 255, 255, 0.75);
+    --lights-wire: #5b544b;
+    --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
+  }
+}
+:root[data-holiday='natal'][data-theme='dark'] {
+  --accent: #ff6f61;
+  --accent-soft: rgba(255, 111, 97, 0.14);
+  --snow: rgba(255, 255, 255, 0.75);
+  --lights-wire: #5b544b;
+  --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
+}
+
 /* ---------- base ---------- */
 * {
   box-sizing: border-box;
@@ -19009,4 +19038,111 @@ button.agent-card__now:hover {
 }
 .items__more:hover {
   color: var(--text);
+}
+
+/* ---------- Christmas: the hat, the lights, the snow (Holiday.tsx) ---------- */
+.tuca__hat {
+  display: none;
+}
+:root[data-holiday] .tuca__hat {
+  display: inline;
+}
+/* The agents' hat sits on their square: as wide as it and a little more, a quarter of it above. */
+:root[data-holiday] .avatar--agent::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -25%;
+  width: 110%;
+  height: 50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 -1 22 10'%3E%3Cpath d='M4 7 C 6 1, 13 -1, 18 2 L 21 6 C 18 4.5, 16 5, 16 7 Z' fill='%23C8302B'/%3E%3Crect x='3' y='5.5' width='14' height='3.4' rx='1.7' fill='%23fff'/%3E%3Ccircle cx='21' cy='6' r='2' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+  pointer-events: none;
+}
+/* A line with no height at the top of the page: the lights hang over the header, take no room
+   and no clicks. */
+.holiday-lights {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.holiday-lights svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 18px;
+  display: block;
+}
+.holiday-lights__wire {
+  fill: none;
+  stroke: var(--lights-wire);
+  stroke-width: 1.2;
+}
+.holiday-lights__cap {
+  fill: var(--lights-wire);
+}
+.holiday-lights__bulb {
+  filter: var(--lights-glow);
+  animation: twinkle 2.4s var(--ease-in-out) infinite;
+}
+.holiday-lights__bulb.is-beat-1 {
+  animation-delay: -0.8s;
+}
+.holiday-lights__bulb.is-beat-2 {
+  animation-delay: -1.6s;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+.snow__flake {
+  position: absolute;
+  top: 0;
+  display: block;
+  color: var(--snow);
+  animation-name: snowfall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.snow__flake.is-steady {
+  animation-iteration-count: infinite;
+}
+.snow__flake svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+@keyframes snowfall {
+  from {
+    transform: translate(0, -24px) rotate(0deg);
+  }
+  50% {
+    transform: translate(var(--drift, 0), 50vh) rotate(90deg);
+  }
+  to {
+    transform: translate(0, calc(100vh + 24px)) rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-lights__bulb {
+    animation: none;
+  }
 }

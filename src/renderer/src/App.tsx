@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { L } from '../../shared/lang'
+import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
 import { navButton, navKey, type NavStep } from './nav-keys'
@@ -61,6 +62,13 @@ export function App(): ReactNode {
     else document.documentElement.dataset['theme'] = theme
   }, [theme])
 
+  // Christmas: the hat and the red come from styles.css under this mark.
+  const holiday = useHoliday()
+  useEffect(() => {
+    if (holiday) document.documentElement.dataset['holiday'] = 'natal'
+    else delete document.documentElement.dataset['holiday']
+  }, [holiday])
+
   // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings · ⌘[ back · ⌘] forward (Ctrl off a Mac)
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
@@ -118,7 +126,13 @@ export function App(): ReactNode {
       </>
     )
   // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
-  if (leve) return <LeveApp />
+  if (leve)
+    return (
+      <>
+        <LeveApp />
+        <Snowfall />
+      </>
+    )
   if (view.kind === 'tuca')
     return (
       <>
@@ -140,6 +154,7 @@ export function App(): ReactNode {
       <Sidebar />
       <SidebarResize />
       <main className="main">
+        <HolidayLights />
         {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
         {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
         {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
@@ -166,6 +181,7 @@ export function App(): ReactNode {
       </main>
       <CoachLayer />
       <AgentCardLayer />
+      <Snowfall />
       <Dialogs />
       <NameModal />
       <WhatsNew />
