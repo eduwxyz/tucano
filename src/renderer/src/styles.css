@@ -10457,6 +10457,21 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
   gap: 10px;
   margin-bottom: 6px;
 }
+/* Custom per-call timeout on a custom connector's modal. */
+.connector-timeout {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.connector-timeout__row {
+  gap: 8px;
+}
+.connector-timeout__input {
+  width: 110px;
+}
+.connector-timeout p {
+  margin: 0;
+}
 .catalog__card .btn {
   flex: none;
 }

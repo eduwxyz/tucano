@@ -119,6 +119,7 @@ export interface Api {
   setConnectorToken(p: { id: string; token: string }): Promise<void>
   setConnectorIcon(p: { id: string; icon: string }): Promise<void> // the picture it wears; empty goes back
   setConnectorScope(p: { id: string; scope: ConnectorScope }): Promise<void> // whose its account is: the team's, or each person's (nothing saved is deleted)
+  setConnectorTimeout(p: { id: string; timeoutSeconds: number | null }): Promise<void> // custom per-call timeout in seconds; null resets to 120 s
   connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the pedir_conta card it was clicked on
   setMyConnectorToken(p: { id: string; token: string; approval?: string }): Promise<void> // the same, for one that takes a token
   disconnectMyAccount(p: { id: string }): Promise<void> // my own account off it, with its credentials
