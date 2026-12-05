@@ -2,6 +2,7 @@
 // person, what was done, how much the team did each day, and the words the screens use for them.
 // Only what the Tucano really has: nothing here guesses money saved or e-mails sorted.
 import { L, locale } from '../../../../shared/lang'
+import { hourStyle, timeOpts } from '../../../../shared/clock'
 import { personScope, type Agent, type Approval, type Inbox, type Memory, type Message, type Routine, type RunStatus, type Skill } from '../../../../shared/types'
 import { nextRun } from '../../../../shared/types'
 import type { InboxDoc } from '../../../../shared/docs'
@@ -306,7 +307,8 @@ export const longDate = (t: number): string => {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export const clock = (t: number): string => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+// The app's clock, not the browser's: 15:05 on 24, 3:05 PM on 12, in either language.
+export const clock = (t: number): string => new Date(t).toLocaleTimeString(locale(), timeOpts({ hour: hourStyle(), minute: '2-digit' }))
 
 export function ago(t: number, now: number): string {
   const min = Math.max(0, Math.round((now - t) / 60_000))

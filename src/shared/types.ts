@@ -680,6 +680,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   language: Lang // the app's, and the language agents answer in
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
+  clock?: '24' | '12' // times as 15:05 or 3:05 PM; unset keeps the app's own reading, by language
   openAtLogin?: boolean // so routines run without me opening the app
   menuBarOnly?: boolean // a Mac: Tucano stays in the menu bar and out of the Dock
   runBudgetPct?: number // per reply, % of the agent's monthly limit before it pauses; default RUN_BUDGET_PCT

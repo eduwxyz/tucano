@@ -133,7 +133,7 @@ export function Home(): ReactNode {
               {today.length === 0 ? (
                 <p className="lv-calm">{L('Nada terminado hoje ainda.', 'Nothing finished today yet.')}</p>
               ) : (
-                <div className="lv-list">
+                <div className="lv-list lv-list--done">
                   {today.slice(0, 6).map((d) => (
                     <DoneRow key={d.id} at={d.at} agentId={d.agentId} text={d.text} failed={d.failed} face={false} sub={forWhom(d)} onOpen={() => navigate({ kind: 'conversation', id: d.conversationId, message: d.id })} />
                   ))}
@@ -481,25 +481,27 @@ export function DoneRow({ at, agentId, text, failed, face = true, sub, onOpen }:
   return (
     <div className={`lv-done ${sub ? 'lvt-h-done--for' : ''}`}>
       <span className="lv-done__at">{clock(at)}</span>
-      {face && <Face agentId={agentId} size={20} />}
-      <span className="lv-done__text">
-        {sub ? (
-          <>
-            <span>
+      <span className="lv-done__rest">
+        {face && <Face agentId={agentId} size={20} />}
+        <span className="lv-done__text">
+          {sub ? (
+            <>
+              <span>
+                <strong>{name}</strong> {text}
+              </span>
+              <span className="lvt-h-done__for">{sub}</span>
+            </>
+          ) : (
+            <>
               <strong>{name}</strong> {text}
-            </span>
-            <span className="lvt-h-done__for">{sub}</span>
-          </>
-        ) : (
-          <>
-            <strong>{name}</strong> {text}
-          </>
-        )}
+            </>
+          )}
+        </span>
+        {failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
+        <button className="lv-btn lv-btn--small" onClick={onOpen}>
+          {L('Ver', 'See')}
+        </button>
       </span>
-      {failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
-      <button className="lv-btn lv-btn--small" onClick={onOpen}>
-        {L('Ver', 'See')}
-      </button>
     </div>
   )
 }

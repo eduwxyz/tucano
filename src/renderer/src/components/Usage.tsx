@@ -1,6 +1,7 @@
 // Uso e limites: this month at a glance (by day, by agent, by model), the
 // Claude and Codex subscriptions' windows, and where each agent will end the month.
 import { L, locale } from '../../../shared/lang'
+import { timeOpts } from '../../../shared/clock'
 import { resetsIn, windowNow } from '../../../shared/quota-window'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { agentById, amAdmin, ENGINES, isTeam, loadUsage, modelInfo, navigate, receipts, useStore, workingOn, type Agent, type EngineId, type EngineStatus, type UsageReport } from '../store'
@@ -241,7 +242,7 @@ function ApiCost({ usd: v, claude }: { usd: number; claude: EngineStatus }): Rea
 function Quota(): ReactNode {
   const q = useStore((s) => s.settings.quota)
   if (!q || (!q.fiveHour && !q.sevenDay)) return null
-  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  const at = new Date(q.at).toLocaleTimeString(locale(), timeOpts({ hour: '2-digit', minute: '2-digit' }))
   return (
     <section className="read-group">
       <h2>
@@ -261,7 +262,7 @@ function Quota(): ReactNode {
 function CodexQuota(): ReactNode {
   const q = useStore((s) => s.settings.codexQuota)
   if (!q?.windows.length) return null
-  const at = new Date(q.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  const at = new Date(q.at).toLocaleTimeString(locale(), timeOpts({ hour: '2-digit', minute: '2-digit' }))
   const plan = q.plan ? ` ${cap(q.plan)}` : ''
   return (
     <section className="read-group">
