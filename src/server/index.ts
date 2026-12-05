@@ -644,24 +644,31 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
   }
   // Starting fresh is how this page reconnects, once the server answers (reloader). What's typed in
   // the message field is kept first (Conversation.tsx listens), so a reload on its own never costs a draft.
+  // Once: the old line is closed first, so a slow reload doesn't keep two streams pulling at once.
+  let stream = null
   let restarting = false
   const restart = () => {
     if (access.gone || restarting) return
     restarting = true
+    if (stream) stream.close()
     window.dispatchEvent(new Event('tucano:reloading'))
     reloader.start()
   }
   // A line that went quiet without closing (the computer slept, the Wi-Fi changed) never says so:
-  // the server beats every 25 s, and a minute without anything means it's gone.
+  // the server beats every 25 s, and a minute without anything means it's gone. Until the first state
+  // has arrived, its beats wait behind it on the same line, and a slow network can take minutes to
+  // bring it: reloading then would only start it over, so the page waits five.
   let heard = Date.now()
-  const STALE_MS = 60_000
-  const stale = () => client && Date.now() - heard > STALE_MS
+  let firstAsk = null
+  let loaded = false
+  const stale = () => client && Date.now() - heard > (loaded ? 60_000 : 300_000)
   setInterval(() => stale() && restart(), 10_000)
   window.addEventListener('online', () => (reloader.nudge(), stale() && restart()))
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (reloader.nudge(), stale() && restart()))
   const connect = () => {
     const ch = new MessageChannel()
     const es = new EventSource('./events')
+    stream = es
     let opened = false
     es.addEventListener('ping', () => (heard = Date.now()))
     es.addEventListener('hello', (e) => {
@@ -678,9 +685,11 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
       heard = Date.now()
       const m = JSON.parse(e.data)
       if (m && m.notify) return notify(m.notify)
+      if (!loaded && m && firstAsk !== null && m.id === firstAsk) loaded = true
       ch.port2.postMessage(m)
     }
     ch.port2.onmessage = (m) => {
+      if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
       fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.data) }).then((r) => {
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()

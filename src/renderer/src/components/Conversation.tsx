@@ -101,6 +101,7 @@ import { canEditChannel,
   personById,
   mentionsOnly,
   teamMode,
+  useWholeSteps,
   type Person,
   type State
 } from '../store'
@@ -2207,6 +2208,18 @@ function useNow(on: boolean): number {
   return now
 }
 
+// While the whole steps come (a finished reply sends them in brief): one muted line, and a retry if they did not.
+export function StepsLoading({ failed, retry }: { failed: boolean; retry: () => void }): ReactNode {
+  return failed ? (
+    <p className="muted small">
+      {L('Não deu para carregar os passos.', 'Could not load the steps.')}{' '}
+      <button className="link" onClick={retry}>{L('Tentar de novo', 'Try again')}</button>
+    </p>
+  ) : (
+    <p className="muted small">{L('Carregando os passos…', 'Loading the steps…')}</p>
+  )
+}
+
 // A reply's run, quiet: while it works, one line with what it is doing now (in words), the last thing it
 // said about its work and the last few things it did; once it's over, one line with what it touched.
 // Every step opens on a click. What the run records that isn't something it did (each time the model
@@ -2231,6 +2244,7 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
   }
   const views = useMemo(() => stepViews(run.steps), [run.steps])
   const open = toggled ?? (working && stepsOpen)
+  const whole = useWholeSteps([message.id], open && !!run.brief)
   const now = useNow(working)
   // Just finished: the pulse turns into a green check for a moment, then the chevron is back.
   const justDone = useJustEnded(working, 1600) && run.status === 'done'
@@ -2268,17 +2282,21 @@ export function RunSteps({ message }: { message: Message }): ReactNode {
         }}
         onDoubleClick={fold}
       />
-      <ol className="steps__list">
-        {views.map((v) =>
-          v.kind === 'say' ? (
-            <li key={v.id} className="step step--say">
-              {v.text}
-            </li>
-          ) : (
-            <StepRow key={v.id} view={v} message={message} />
-          )
-        )}
-      </ol>
+      {run.brief ? (
+        <StepsLoading failed={whole.failed} retry={whole.retry} />
+      ) : (
+        <ol className="steps__list">
+          {views.map((v) =>
+            v.kind === 'say' ? (
+              <li key={v.id} className="step step--say">
+                {v.text}
+              </li>
+            ) : (
+              <StepRow key={v.id} view={v} message={message} />
+            )
+          )}
+        </ol>
+      )}
     </div>
   )
 

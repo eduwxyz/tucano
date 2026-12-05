@@ -268,6 +268,7 @@ export interface FeedbackDraft {
 export interface Run {
   status: RunStatus
   steps: Step[]
+  brief?: true // its steps came without what each sent and got back (src/shared/run-brief.ts): runSteps brings them whole
   endedAt?: number // when this reply ended, however it ended: where the conversation shows it (saidAt)
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
   receipt?: Receipt

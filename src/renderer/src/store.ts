@@ -1,7 +1,7 @@
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
-import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ThoughtCache, type RetainedThought } from './thoughts'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from '../../shared/harness-keys'
 import { L, setLang } from '../../shared/lang'
@@ -509,6 +509,53 @@ export async function loadThread(rootId: string): Promise<void> {
   const list = await call('threadMessages', { rootId }).catch((): Message[] => [])
   const id = list[0]?.conversationId
   if (id) set((s) => ({ ...s, messages: { ...s.messages, [id]: mergeMessages(messagesIn(s, id), list) } }))
+}
+
+// A finished reply arrives with its steps in brief (labels only). The whole steps, when a list of them opens.
+// One already on its way is waited for, not asked again: two places open on the same reply learn the same answer.
+const stepsInFlight = new Map<string, Promise<void>>()
+
+export async function loadSteps(ids: string[]): Promise<void> {
+  const waiting = ids.map((id) => stepsInFlight.get(id)).filter((p): p is Promise<void> => !!p)
+  const want = ids.filter((id) => !stepsInFlight.has(id) && messageById(state, id)?.run?.brief)
+  const chunks: string[][] = []
+  for (let i = 0; i < want.length; i += 200) chunks.push(want.slice(i, i + 200)) // runSteps takes 200 at a time
+  const asked = chunks.map((chunk) => {
+    const p = fetchSteps(chunk)
+    chunk.forEach((id) => stepsInFlight.set(id, p))
+    return p.finally(() => chunk.forEach((id) => stepsInFlight.delete(id)))
+  })
+  await Promise.all([...waiting, ...asked])
+}
+
+async function fetchSteps(want: string[]): Promise<void> {
+  const whole = await call('runSteps', { ids: want })
+  set((s) => {
+    let messages = s.messages
+    for (const [id, steps] of Object.entries(whole)) {
+      const m = messageById(s, id)
+      // A live update may have replaced it with the whole message already: then leave it.
+      if (!m?.run?.brief) continue
+      const { brief: _brief, ...run } = m.run
+      messages = { ...messages, [m.conversationId]: upsertMessage(messagesIn({ ...s, messages }, m.conversationId), { ...m, run: { ...run, steps } }) }
+    }
+    return messages === s.messages ? s : { ...s, messages }
+  })
+  // One the core didn't bring (gone, or out of reach now) would say "loading" forever: say it failed.
+  if (want.some((id) => !whole[id])) throw new Error('steps missing')
+}
+
+// Opens the whole steps of these replies while `on`; `failed` says the last try did not work, `retry` tries again.
+export function useWholeSteps(ids: string[], on: boolean): { failed: boolean; retry: () => void } {
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  const key = ids.join(',')
+  useEffect(() => {
+    if (!on || !key) return
+    setFailed(false)
+    loadSteps(key.split(',')).catch(() => setFailed(true))
+  }, [on, key, tries])
+  return { failed, retry: () => setTries((n) => n + 1) }
 }
 
 // ---------- streaming ----------

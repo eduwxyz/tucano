@@ -16,6 +16,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   typing: { conversationId: 's', threadId: 's?', opened: 'b?' },
   olderMessages: { conversationId: 's', before: 'n', through: 's?' },
   threadMessages: { rootId: 's' },
+  runSteps: { ids: 'S' },
   stopRun: { messageId: 's' },
   retryRun: { messageId: 's', note: 's?' },
   continueRun: { messageId: 's' },
