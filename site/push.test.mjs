@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { forgetBearer, open, payload, register, seal, send } from './push.js'
+import { forgetBearer, open, payload, register, seal, send, watchPayload } from './push.js'
 
 const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
 const env = { PUSH_SEAL: randomBytes(32).toString('base64'), APNS_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }), APNS_KEY_ID: 'KEY123', APNS_TEAM_ID: 'TEAM123' }
@@ -33,6 +33,35 @@ test('a send goes to Apple with a signed token, the right host and the conversat
   assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).iss, 'TEAM123')
   assert.equal(Buffer.from(sig, 'base64url').length, 64)
   assert.deepEqual(JSON.parse(calls[0].init.body), { aps: { alert: { title: 'Ana', body: 'Posso enviar?' }, sound: 'default', 'thread-id': 'c1' }, conversationId: 'c1', kind: 'approval', tag: 'server-1' })
+})
+
+test('an approval a phone may answer carries its buttons’ category and its id; anything odd in the id is left out', () => {
+  const p = payload({ title: 'Lia pede aprovação', body: 'Enviar o e-mail', conversationId: 'c1', kind: 'approval', approvalId: 'a-1_b' }, 'server-1')
+  assert.equal(p.aps.category, 'APPROVAL')
+  assert.equal(p.approvalId, 'a-1_b')
+  for (const approvalId of ['', 'a b', 'x'.repeat(101), 42, '../x']) {
+    const q = payload({ title: 'x', body: 'y', approvalId })
+    assert.equal(q.aps.category, undefined)
+    assert.equal(q.approvalId, undefined)
+  }
+})
+
+test('a watch registers as one, and a send to it goes to the watch app, in the shape its screens read', async () => {
+  const r = await register(post('register', { token: TOKEN, env: 'production', app: 'watch' }), env)
+  const { handle } = await r.json()
+  assert.deepEqual(await open(handle, env), { t: TOKEN, e: 'production', a: 'watch' })
+  forgetBearer()
+  const calls = []
+  const fake = async (url, init) => (calls.push({ url, init }), new Response('', { status: 200 }))
+  const note = { targets: [{ handle }], title: 'Lia pede aprovação', body: 'Enviar o e-mail', conversationId: 'c1', kind: 'approval', approvalId: 'ap1', watch: { category: 'APPROVE', meta: { approvalId: 'ap1', kind: 'normal', agentId: 'lia' } } }
+  assert.deepEqual(await (await send(post('send', note), env, fake)).json(), { sent: 1, gone: [] })
+  assert.equal(calls[0].init.headers['apns-topic'], 'sh.tucano.ios.watchkitapp')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { aps: { alert: { title: 'Lia pede aprovação', body: 'Enviar o e-mail' }, sound: 'default', category: 'APPROVE', 'thread-id': 'c1' }, approvalId: 'ap1', agentId: 'lia', kind: 'normal' })
+})
+
+test('a watch gets only the categories and ids it knows, never anything else of the note', () => {
+  const p = watchPayload({ title: 'x', body: 'y', tag: 'srv', watch: { category: 'EVIL', meta: { approvalId: '../x', messageId: 'q1', kind: 'root', extra: 'no', replyId: 7 } } })
+  assert.deepEqual(p, { aps: { alert: { title: 'x', body: 'y' }, sound: 'default' }, messageId: 'q1' })
 })
 
 test('a phone Apple no longer knows, or a handle that does not open, comes back as gone', async () => {

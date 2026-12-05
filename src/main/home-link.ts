@@ -5,7 +5,8 @@
 //
 // It speaks the part of the server's protocol the phone uses (src/server/index.ts): POST /pair
 // trades a one-time code for a key of the phone's own (the core keeps it, as on a server), then the
-// key opens /events (the core's port, as an event stream), /rpc (requests up), /artifact and /upload.
+// key opens /events (the core's port, as an event stream), /rpc (requests up), /artifact and /upload,
+// and /api/approvals/<id> (a notification's Aprovar or Recusar, with the app closed).
 // Only addresses of a private network get an answer: nothing here is for the internet.
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
@@ -15,6 +16,7 @@ import { homedir } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { ARTIFACT_CSP, BASE_HEADERS, decodedPath, Doors } from '../server/guard'
 import { deviceLabel, PairCodes } from '../server/pair-codes'
+import { APPROVAL_PATH, approvalRequest, coreCaller } from '../server/approval-http'
 import { pairingLink } from '../shared/servers'
 import type { Person } from '../shared/types'
 
@@ -236,6 +238,14 @@ export class HomeLink {
         () => res.writeHead(413, BASE_HEADERS).end()
       )
       return
+    }
+
+    // Aprovar or Recusar on a notification, with the phone's app closed: one call to the core as this person.
+    const approval = APPROVAL_PATH.exec(url.pathname)
+    if (approval) {
+      const device = createHash('sha256').update(key).digest('base64url')
+      const call = coreCaller((onMessage, onClose) => core.open(who.id, onMessage, { device, onClose }))
+      return void approvalRequest(req, res, approval[1]!, call).catch(() => !res.headersSent && res.writeHead(503, BASE_HEADERS).end())
     }
 
     // The conversation open on the phone: the desktop's window keeps telling its own, so the phone's isn't passed on.

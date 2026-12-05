@@ -23,6 +23,9 @@ import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
 import { HOOK_PATH, hookRequest } from './hook-http'
+import { WatchPairs, watchPairClaim, watchPairPublic } from './pair-watch'
+import { createWatchApi } from './watch-api'
+import { APPROVAL_PATH, approvalRequest, coreCaller } from './approval-http'
 import { Preview } from './preview'
 import { vault } from './vault'
 import { applyRestore } from '../core/restore'
@@ -307,6 +310,9 @@ const pairDoor: PairDoor = {
   owner: () => ownerName,
   nameOf: (person) => names.get(person ?? ownerId ?? '')
 }
+// The Apple Watch app: a short code to connect it (pair-watch.ts), then its own door (watch-api.ts).
+const watchPairDoor = { pairs: new WatchPairs(), doors, mint: pairDoor.mint }
+const watchApi = createWatchApi({ makePort: (onMessage) => new Port(onMessage), toCore: (data, port) => toCore(data, [port as Port]), openAiKey: () => process.env['OPENAI_API_KEY']?.trim() || undefined, elevenLabsKey: () => process.env['ELEVENLABS_API_KEY']?.trim() || undefined })
 
 // A request it can't read (a scanner's, a broken client's) gets an answer, never the whole server.
 const server = createServer((req, res) => {
@@ -338,6 +344,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // and so does the page a browser's /?code= opens (opening it spends nothing: see pair-http.ts).
   // No sign-in: the code is what counts, and a wrong one counts as a guess.
   if (url.pathname === '/pair' && req.method === 'POST') return void pairPost(pairDoor, req, res, ip)
+  if (watchPairPublic(watchPairDoor, req, res, url, ip)) return
   const offeredCode = url.searchParams.get('code')
   if (offeredCode !== null && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return pairLinkPage(pairDoor, req, res, ip, offeredCode)
   const offered = url.searchParams.get('token') ?? undefined
@@ -430,6 +437,29 @@ function authed(req: IncomingMessage, res: ServerResponse, url: URL, who: Who): 
 function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who): void {
   // Signed in, but asked from another site's page: a sibling subdomain shares the cookie's site.
   if ((url.pathname === '/events' || url.pathname === '/rpc' || url.pathname === '/upload' || url.pathname === '/viewing' || url.pathname === '/pair/new') && !sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
+
+  // The Apple Watch app (watch-api.ts), and the person typing its code in Settings (pair-watch.ts).
+  if (url.pathname === '/pair/watch/claim' && req.method === 'POST') return void watchPairClaim(watchPairDoor, req, res, clientIp(req, trustProxy), who.owner ? null : who.person).catch(() => !res.headersSent && res.writeHead(503, BASE_HEADERS).end())
+  if (url.pathname.startsWith('/api/watch/')) {
+    const cookie = cookieToken(req)
+    return watchApi(req, res, url, who, cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined)
+  }
+
+  // Aprovar or Recusar on a notification (the phone, or a watch that mirrors it): one call to the core as
+  // this person, with no page open. Same check as the line's: never from another site's page.
+  const approval = APPROVAL_PATH.exec(url.pathname)
+  if (approval) {
+    if (!sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
+    const cookie = cookieToken(req)
+    const as = who.owner ? null : { person: who.person, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }
+    const call = coreCaller((onMessage, onClose) => {
+      const port = new Port(onMessage)
+      port.once('close', onClose)
+      toCore(as, [port])
+      return { post: (data) => void port.emit('message', { data }), close: () => port.close() }
+    })
+    return void approvalRequest(req, res, approval[1]!, call).catch(() => !res.headersSent && res.writeHead(503, BASE_HEADERS).end())
+  }
 
   // Conectar um celular: a one-time code for whoever asks (their own person), as the link the phone
   // opens and as the browser's.

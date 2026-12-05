@@ -44,7 +44,13 @@ import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from '.
 import { asdfEnv, codexEnv } from './engines/codex'
 import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
-import { Push, pushUrl } from './push'
+import { buttonsFor, Push, pushUrl, sealToken, watchCategory } from './push'
+import type { NotifyMeta } from '../shared/watch'
+import { watchGate, watchQuestionGate, watchState } from './watch'
+import { readableMessage, spokenParts, replyBlocks, watchPreview, watchReply } from './watch-reply'
+import { briefText, inboxPage } from './watch-inbox'
+import { watchSkillBody, watchSkillDecide, watchSkillUndo } from './watch-skill'
+import { watchUsage } from './watch-usage'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
 import { relocating } from './engines/relocate'
@@ -645,6 +651,22 @@ const push = new Push({
   targets: (to) => db.pushTargets(to),
   gone: (hash) => db.dropKeyPush(hash)
 })
+// The Apple Watch app's notifications, through the same relay: approvals, questions and finished work.
+const watchPush = new Push({
+  url: fake ? undefined : pushUrl(),
+  targets: (to) => db.watchPushTargets(to),
+  gone: (hash) => db.dropKeyWatchPush(hash)
+})
+// One to the watches of whoever may see what it's about (watchReaders), when the watch has something to do with it.
+const toWatches = (note: { title: string; body: string; conversationId?: string }, meta: NotifyMeta, to: string[] | undefined): void => {
+  const category = watchCategory(meta)
+  if (category) void watchPush.send({ ...note, watch: { category, meta } }, watchReaders(meta, note.conversationId, to))
+}
+// The two buttons on the phone, for an approval the card answers with one tap.
+const phoneButtons = (meta: NotifyMeta | undefined): { approvalId?: string } => {
+  const a = meta?.approvalId ? db.approval(meta.approvalId) : undefined
+  return a && buttonsFor(a) ? { approvalId: a.id } : {}
+}
 
 // "Enviar feedback" and the sidebar's surveys, through tucano.sh (core/feedback.ts). install.json lives in
 // the desktop's data folder, for every workspace (TUCANO_INSTALL_DIR, set by src/main); a server keeps its own.
@@ -654,11 +676,28 @@ const feedback = new Feedback({ url: feedbackUrl(), dir: installDir, version: ap
 // Desktop notification, and the same on the phone.
 // `fullText`: the whole reply, for the phone; `page`: a click opens that screen instead of a conversation.
 // `to`: the people it's for; unset, everyone (but a DM's news only ever reaches its person).
-const notifyAll = (title: string, shortText: string, conversationId?: string, fullText?: string, more: { kind?: 'approval'; page?: 'skills'; threadId?: string; to?: string[] } = {}): void => {
+// `meta`: what the Apple Watch app reads next to the words (approval, question or finished work).
+const notifyAll = (title: string, shortText: string, conversationId?: string, fullText?: string, { meta, ...more }: { kind?: 'approval'; page?: 'skills'; threadId?: string; to?: string[]; meta?: NotifyMeta } = {}): void => {
   const to = notifyTo(conversationId, more.to)
   toMain({ type: 'notify', title, body: shortText, conversationId, ...more, ...(to ? { to } : {}), sound: settings().sounds !== false })
   void push.send({ title, body: shortText, ...(conversationId ? { conversationId } : {}), ...(more.threadId ? { threadId: more.threadId } : {}), ...(more.kind ? { kind: more.kind } : {}) }, to)
+  if (meta) toWatches({ title, body: shortText, ...(conversationId ? { conversationId } : {}) }, meta, to)
   if (!to || to.includes(db.ownerId())) void telegram?.notice(title, fullText ?? shortText)
+}
+// The Apple Watch's pushes reach only who may see the item (the iPhone relay is untouched): an approval, the
+// people who can see it and decide it; a question or finished work, the people who can see its conversation
+// (and, for work, its agent). Unset `to` starts from everyone.
+function watchReaders(meta: NotifyMeta, conversationId: string | undefined, to: string[] | undefined): string[] {
+  const approval = meta.approvalId ? db.approval(meta.approvalId) : undefined
+  return (to ?? db.people().map((p) => p.id)).filter((id) => {
+    const person = db.person(id)
+    if (!person) return false
+    if (meta.skillId) return isAdmin(person) // only admins decide skills
+    if (meta.approvalId) return !!approval && people.canSeeApproval(person, approval) && people.canDecide(person, approval)
+    if (meta.messageId) return people.canSeeFrom(person, conversationId)
+    if (meta.agentId) return people.canSeeFrom(person, conversationId) && agentsFor(db, person, db.agents()).some((a) => a.id === meta.agentId)
+    return false
+  })
 }
 function notifyTo(conversationId: string | undefined, to: string[] | undefined): string[] | undefined {
   const c = conversationId ? db.conversationOwner(conversationId) : undefined
@@ -1171,7 +1210,7 @@ const outsideHooks: OutsideHooks = new OutsideHooks({
 })
 
 // A proposal waits for a decision: the knock at the door, and a click opens Skills.
-const skills = new Skills({ db, emit, notify: (title, body) => notifyAll(title, body, undefined, undefined, { kind: 'approval', page: 'skills' }) })
+const skills = new Skills({ db, emit, notify: (title, body, skill) => notifyAll(title, body, undefined, undefined, { kind: 'approval', page: 'skills', meta: { skillId: skill.id, ...(skill.proposedBy ? { agentId: skill.proposedBy } : {}) } }) })
 // The wiki's folder is the truth (Markdown, as Obsidian opens it); TUCANO_WIKI points it elsewhere.
 // The default folder keeps wiki.db; another folder gets an index of its own, so going back finds the old one.
 const wikiHome = join(dataDir, 'wiki')
@@ -1402,12 +1441,27 @@ const runner = new Runner({
   wikiCurator: curator,
   models: () => availableModels(settings(), allListed()),
   applyNow: (messageId, personId) => applyNow(messageId, personId),
+  // A routine's reply is kept in its requester's watch inbox without a push.
+  keepReply: (messageId, conversationId, personId) => {
+    try {
+      const who = notifyTo(conversationId, [personId])
+      if (who?.length) db.keepReply(messageId, who, true, who.filter((p) => viewing.get(p) === conversationId))
+    } catch (e) { console.error('[inbox]', e instanceof Error ? e.message : 'failed') }
+  },
   // Approvals and questions reach the phone with their buttons, through toPhone; a finished reply stays on the Mac.
-  notify: (title, body, conversationId, kind, threadId, to) => {
+  notify: (title, body, conversationId, kind, threadId, to, meta) => {
     if (!kind) return notifyAll(title, body, conversationId, undefined, { threadId, ...(to ? { to } : {}) })
     const who = notifyTo(conversationId, to)
+    // The reply is kept in each person's watch inbox (never for everyone when it wasn't meant for anyone in particular).
+    if (kind === 'done' && meta?.replyId) {
+      const targets = who ?? to ?? []
+      try { db.keepReply(meta.replyId, targets, false, conversationId ? targets.filter((p) => viewing.get(p) === conversationId) : []) } catch (e) { console.error('[inbox]', e instanceof Error ? e.message : 'failed') }
+    }
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
-    void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
+    void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind, ...(kind === 'approval' ? phoneButtons(meta) : {}) }, who)
+    // The watch gets the reply itself (up to 500 chars), not the phone's short line.
+    const reply = meta?.replyId ? db.message(meta.replyId) : undefined
+    if (meta) toWatches({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}) }, meta, who)
   },
   jev: {
     key: (job) => {
@@ -3882,6 +3936,100 @@ const api: Handlers = {
     db.setKeyPush(ctx.person.id, ctx.device, handle ? { handle, ...(tag ? { tag } : {}) } : null)
     return { on: push.on }
   },
+  // ---------- the Apple Watch app (src/server/watch-api.ts; the rules are in watch.ts) ----------
+  watchState: (_, ctx) => watchState(db, people, ctx.person),
+  watchUsage: ({ tz }, ctx) => watchUsage(db, ctx.person, settings(), Date.now(), tz),
+  watchDecide: ({ id, decision, held }, ctx) => {
+    const out = watchGate(db, people, ctx.person, id, decision, held === true)
+    if ('ok' in out) bg(runner.decide(id, decision, decision === 'refused' ? L('Recusado no relógio', 'Refused on the watch') : undefined, false, ctx.person.id), 'watchDecide')
+    return out
+  },
+  watchAnswer: ({ id, text }, ctx) => {
+    const out = watchQuestionGate(db, people, ctx.person, id)
+    if (!('ok' in out)) return out
+    if (!text.trim()) throw new UserError(L('Escreva a resposta.', 'Write the answer.'))
+    bg(runner.answer(id, text, ctx.person), 'watchAnswer')
+    return out
+  },
+  watchSay: ({ text, agentId }, ctx) => {
+    if (!text.trim()) throw new UserError(L('Diga alguma coisa.', 'Say something.'))
+    const agent = agentId ? db.agent(agentId) : undefined
+    if (agentId && (!agent || agent.archived || agent.deleted)) throw new UserError(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    const conversationId = agent ? dmFor(ctx, agent.id) : ensureTuca(undefined, false, ctx.person.id).conversationId
+    const messageId = randomUUID()
+    bg(runner.send(conversationId, text, [], undefined, ctx.person.id, { id: messageId }), 'watchSay')
+    return { conversationId, messageId }
+  },
+  // A clip from the watch, when OpenAI's transcription wasn't there: whisper on this machine, with a cap on its threads and context.
+  watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), settings().language, ['-t', '6', '-ac', '512']) }),
+  // A finished reply cut for the watch, if this person may read it.
+  watchReply: ({ id }, ctx) => watchReply(db, people, ctx.person, id),
+  // A proposed skill's whole new body (admins).
+  watchSkill: ({ id }, ctx) => watchSkillBody(db, ctx.person, id),
+  watchSkillDecide: ({ id, approve }, ctx) => {
+    const out = watchSkillDecide(skills, db, ctx.person, id, approve)
+    if ('ok' in out) record(ctx, 'skill.decided', id, { approve })
+    return out
+  },
+  watchSkillUndo: ({ id, versionId }, ctx) => {
+    const out = watchSkillUndo(skills, db, ctx.person, id, versionId)
+    if ('ok' in out) record(ctx, versionId === undefined ? 'skill.archived' : 'skill.updated', id, versionId === undefined ? { archived: true } : { restored: versionId })
+    return out
+  },
+  // The text of one part of a reply to speak. Every agent reads in the server's voice (TUCANO_WATCH_VOICE, or the default).
+  watchSpeech: ({ replyId, part }, ctx) => {
+    const m = readableMessage(db, people, ctx.person, replyId)
+    const text = m ? spokenParts(replyBlocks(m.text))[part] : undefined
+    if (!m || text === undefined) return null
+    return { text }
+  },
+  // The watch's reply inbox: unread first, then the last week's read ones (each row checked again for who may read it).
+  watchReplies: ({ before, agentId }, ctx) => inboxPage(db, people, ctx.person, { ...(before !== undefined ? { before } : {}), ...(agentId ? { agentId } : {}) }),
+  // One reply read on the watch; when it was the last unread of its conversation, the app's unread clears too.
+  watchReplyRead: ({ id }, ctx) => {
+    const conversationId = db.markReplyRead(ctx.person.id, id)
+    if (!conversationId) return { error: 'gone' as const }
+    // Not readable any more: it is marked read above, but its conversation is left alone.
+    if (!readableMessage(db, people, ctx.person, id)) return { error: 'gone' as const }
+    if (db.unreadRepliesIn(ctx.person.id, conversationId) === 0) {
+      db.markRead(conversationId, ctx.person.id)
+      emitConversations([conversationId])
+    }
+    return { ok: true as const }
+  },
+  watchRepliesReadAll: ({ upTo }, ctx) => {
+    const { conversations, count } = db.markAllRepliesRead(ctx.person.id, upTo)
+    // Same rule as one reply: a conversation clears in the app only when nothing newer is left unread in it.
+    const cleared = conversations.filter((c) => db.unreadRepliesIn(ctx.person.id, c) === 0)
+    for (const c of cleared) db.markRead(c, ctx.person.id)
+    if (cleared.length) emitConversations(cleared)
+    return { ok: true as const, count }
+  },
+  // The agent's name and the opening of a reply, to speak (the brief).
+  watchSpeechBrief: ({ replyId }, ctx) => {
+    const m = readableMessage(db, people, ctx.person, replyId)
+    if (!m || m.author.kind !== 'agent' || !m.text.trim()) return null
+    const text = briefText(db.agent(m.author.id)?.name ?? '', m.text)
+    return { text }
+  },
+  // A sample line said as an agent, to try the voice on the watch: only an agent this person sees.
+  watchSpeechSample: ({ agentId }, ctx) => {
+    const a = agentsFor(db, ctx.person, db.agents()).find((x) => x.id === agentId && !x.archived && !x.deleted)
+    if (!a) return null
+    return { text: L(`Oi, ${ctx.person.name}. Sou ${a.name}. É assim que eu leio as minhas respostas para você.`, `Hi, ${ctx.person.name}. I'm ${a.name}. This is how I read my replies to you.`) }
+  },
+  // This watch's Apple token (hex), sealed by the relay into a handle kept on its device key: the push key stays
+  // with the relay, never on this Tucano. With the relay off (TUCANO_PUSH_URL=off) the watch just gets no notifications.
+  watchPush: async ({ token, env }, ctx) => {
+    if (!ctx.device) throw new UserError(L('Só um aparelho conectado com a própria chave recebe avisos.', 'Only a device signed in with its own key gets notifications.'))
+    if (!/^[0-9a-f]{16,200}$/i.test(token.trim())) throw new UserError(L('Esse endereço de aviso não vale.', "That notification address isn't valid."))
+    const url = fake ? undefined : pushUrl()
+    if (!url) return { ok: true as const }
+    const handle = await sealToken(url, token.trim().toLowerCase(), env, 'watch')
+    if (!handle) throw new UserError(L('Não consegui ligar os avisos agora. Tente de novo daqui a pouco.', "I couldn't turn on notifications now. Try again in a bit."))
+    db.setKeyWatchPush(ctx.person.id, ctx.device, handle)
+    return { ok: true as const }
+  },
   removeDevice: ({ id }, ctx) => {
     if (!db.removePersonKey(ctx.person.id, id)) throw new Error(L('Esse aparelho já foi desconectado.', 'That device was already disconnected.'))
     toMain({ type: 'person-changed', id: ctx.person.id })
@@ -4219,7 +4367,8 @@ if (!serverMode) {
 }
 
 function handle(port: MessagePortMain, req: Request): void {
-  const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'>): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
+  // userFacing: the error is a UserError, its words are the person's (the watch app shows them; other errors it doesn't).
+  const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'> & { userFacing?: true }): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
   const fn = api[req.method as Method] as ((p: unknown, ctx: Ctx) => unknown) | undefined
   if (!fn) return reply({ error: `unknown method ${req.method}` })
   if (closing) return reply({ error: L('Este workspace está sendo excluído.', 'This workspace is being deleted.') })
@@ -4237,7 +4386,7 @@ function handle(port: MessagePortMain, req: Request): void {
         console.error(`[core] ${req.method}`, e)
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
-        reply({ error: errorFor(e, person.role === 'owner') })
+        reply({ error: errorFor(e, person.role === 'owner'), ...(e instanceof UserError ? { userFacing: true as const } : {}) })
       }
     )
 }

@@ -158,14 +158,15 @@ export async function warmUp(transcriber: Transcriber, status: VoiceStatus): Pro
 export class Transcriber {
   private running = new Map<string, { proc: ChildProcess; cancelled: boolean }>()
 
-  async transcribe(id: string, base64: string, status: VoiceStatus, language: string | undefined): Promise<string> {
+  // `extra`: more flags for whisper-cli (the watch's short clips: a threads and audio-context cap), nothing for the window's dictation.
+  async transcribe(id: string, base64: string, status: VoiceStatus, language: string | undefined, extra: string[] = []): Promise<string> {
     if (!status.bin || !status.model) throw new Error(L('O ditado ainda não está ativado. Veja em Configurações › Geral.', "Dictation isn't turned on yet. See Settings › General."))
     if (base64.length > MAX_AUDIO_BASE64) throw new Error(L('Esse áudio é longo demais.', 'That recording is too long.'))
     const dir = mkdtempSync(join(tmpdir(), 'tucano-voz-'))
     try {
       const file = join(dir, 'audio.wav')
       writeFileSync(file, Buffer.from(base64, 'base64'), { mode: 0o600 })
-      return cleanTranscript(await this.run(id, status.bin, ['-m', status.model, '-f', file, '-nt', '-np', '-l', language ?? 'auto']))
+      return cleanTranscript(await this.run(id, status.bin, ['-m', status.model, '-f', file, '-nt', '-np', '-l', language ?? 'auto', ...extra]))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
