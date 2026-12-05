@@ -97,4 +97,20 @@ describe('a new version in Leve', () => {
     expect(versionRow()!.textContent).toContain('O Tucano 0.3.3 está pronto')
     expect(button('Reiniciar', versionRow()!)).toBeDefined()
   })
+
+  it('when it cannot update by itself, Ajustes links to the download', async () => {
+    await render(<LeveSettings />)
+    await update({ version: '0.3.2', status: 'error', errorKind: 'other' })
+    expect(versionRow()!.textContent).toContain('Baixe a versão nova em Releases')
+    const link = [...versionRow()!.querySelectorAll('a')].find((a) => a.textContent === 'Baixar')
+    expect(link!.getAttribute('href')).toBe('https://github.com/eduwxyz/tucano/releases/latest')
+    expect(button('Procurar', versionRow()!)).toBeUndefined()
+  })
+
+  it('after an update, opens what is new, as in Completo', async () => {
+    as([renata], { settings: { ...real.getState().settings, viewMode: 'leve', seenVersion: '0.3.1' } as Settings })
+    await render(<LeveApp />)
+    await update({ version: '0.3.2', status: 'idle' })
+    expect(document.querySelector('.whats-new')!.textContent).toContain('Novidades do Tucano 0.3.2')
+  })
 })

@@ -4457,6 +4457,9 @@ button.lv-grow-row:hover {
 .lv-update__text a:hover {
   text-decoration: underline;
 }
+a.lv-btn {
+  text-decoration: none;
+}
 .lv-update .lv-btn {
   align-self: stretch;
   justify-content: center;

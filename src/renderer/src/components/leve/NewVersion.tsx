@@ -2,7 +2,7 @@
 // with the version. The same state and actions as Completo's (../Update.tsx).
 import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
-import { notes, status, useUpdate, useWorking, workingNote } from '../Update'
+import { RELEASES, notes, status, useUpdate, useWorking, workingNote } from '../Update'
 import { Icon } from '../ui'
 
 const restart = (): void => window.tucano.installUpdate()
@@ -59,6 +59,11 @@ export function VersionRow(): ReactNode {
         <button className={`lv-btn lv-btn--small ${working > 0 ? '' : 'lv-btn--go'}`} onClick={restart}>
           {working > 0 ? L('Reiniciar mesmo assim', 'Restart anyway') : L('Reiniciar', 'Restart')}
         </button>
+      ) : update.status === 'error' && update.errorKind === 'other' ? (
+        // It can't update by itself: the way out is downloading it again, as the status says.
+        <a className="lv-btn lv-btn--small lv-btn--go" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
+          {L('Baixar', 'Download')}
+        </a>
       ) : (
         <button className="lv-btn lv-btn--small" disabled={update.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
           {L('Procurar', 'Check')}
