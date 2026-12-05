@@ -689,6 +689,7 @@ type ToMain =
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
+  | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -697,6 +698,7 @@ const toMain = (msg: ToMain): void =>
 toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
+if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
@@ -3243,6 +3245,7 @@ const api: Handlers = {
     if (patch.paused !== undefined) runner.setPaused(patch.paused)
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
     if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
+    if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })

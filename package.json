@@ -156,6 +156,10 @@
         "to": "icon.png"
       },
       {
+        "from": "build/icon-natal.png",
+        "to": "icon-natal.png"
+      },
+      {
         "from": "build/whisper/${os}-${arch}",
         "to": "whisper",
         "filter": [
