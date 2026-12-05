@@ -64,8 +64,9 @@ const isCarded = (s: Step): boolean => !!s.card || CARDED.some((re) => re.test(s
 const baseTool = (t: string): string => t.split('__').pop() ?? t
 
 // "cd /tmp; for n in 1 2; do gh pr view $n …" → "gh pr view": the program a command ran, and its
-// subcommand when it has one, skipping the moves around it (cd, export, for, a VAR=value).
-const SKIP = new Set(['cd', 'export', 'set', 'for', 'do', 'done', 'then', 'fi', 'if', 'else', 'while', 'echo', 'sudo', 'time', 'env', 'source', '.', 'true', 'local'])
+// subcommand when it has one, skipping the moves around it (cd, export, for, a VAR=value) and the
+// housekeeping before the work ("mkdir -p x; D=$(mktemp -d); gh pr list …" is gh's).
+const SKIP = new Set(['cd', 'export', 'set', 'unset', 'for', 'do', 'done', 'then', 'fi', 'if', 'else', 'while', 'echo', 'printf', 'sudo', 'time', 'env', 'source', '.', 'true', 'local', 'mkdir', 'mktemp', 'rm', 'touch', 'trap', 'chmod', 'sleep'])
 export function programOf(command: string | undefined): string | undefined {
   if (!command) return undefined
   for (const part of command.split(/&&|\|\||[;|\n]|\$\(/)) {
@@ -134,12 +135,14 @@ export function stepViews(steps: Step[]): StepView[] {
       const program = s.tool ? undefined : programOf(command)
       if (program) row.tag = program
     }
-    // A call that failed and then worked on the same tool: the agent got past it, so it's one row.
+    // A call that failed and then worked on the same tool (a command: the same program): the agent got
+    // past it, so it's one row.
     if (row.status === 'done' && s.tool) {
       const tool = baseTool(s.tool)
+      const command = isCommand(s)
       for (let j = out.length - 1; j >= 0; j--) {
         const v = out[j]!
-        if (v.kind !== 'step' || v.status !== 'error' || !v.step.tool || baseTool(v.step.tool) !== tool) continue
+        if (v.kind !== 'step' || v.status !== 'error' || !v.step.tool || baseTool(v.step.tool) !== tool || (command && v.tag !== row.tag)) continue
         row.retried += 1 + v.retried
         out.splice(j, 1)
       }

@@ -32,6 +32,7 @@ describe('the steps a reply shows', () => {
     expect(programOf('cd /tmp; FOO=1 git log --oneline -5')).toBe('git log')
     expect(programOf('curl -sS -G -u "$KEY:" https://api.stripe.com/v1/x')).toBe('curl')
     expect(programOf('cd /tmp; id=$(gh run list --limit 1)')).toBe('gh run list')
+    expect(programOf('mkdir -p ~/.tmp 2>/dev/null; D=$(mktemp -d); gh pr list -R x/y --json number')).toBe('gh pr list')
   })
 
   it('takes the rule that let a change through out of its name', () => {
@@ -67,6 +68,17 @@ describe('the steps a reply shows', () => {
     expect(views).toHaveLength(1)
     expect((views[0] as StepRowView).retried).toBe(1)
     expect(failedRows(views)).toBe(0)
+  })
+
+  it('joins a failed command only with the same program working after it', () => {
+    const fixed = rows([
+      step({ label: 'Rodou', tool: 'bash', input: 'npm test', status: 'error', error: 'exit code 1' }),
+      step({ label: 'Rodou', tool: 'bash', input: 'gh pr list' }),
+      step({ label: 'Rodou', tool: 'bash', input: 'npm test -- --run' })
+    ])
+    expect(fixed.map((r) => [r.tag, r.retried])).toEqual([['gh pr list', 0], ['npm test', 1]])
+    const other = stepViews([step({ label: 'Rodou', tool: 'bash', input: 'npm test', status: 'error' }), step({ label: 'Rodou', tool: 'bash', input: 'gh pr list' })])
+    expect(failedRows(other)).toBe(1)
   })
 
   it('keeps a failure nobody got past', () => {
