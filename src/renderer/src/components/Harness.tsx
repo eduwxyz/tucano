@@ -6,6 +6,7 @@ import { L } from '../../../shared/lang'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   ACCOUNT_ENGINES,
+  accountsOn,
   addAccount,
   ENGINES,
   ENGINE_IDS,
@@ -39,6 +40,7 @@ import {
   type Settings
 } from '../store'
 import { Icon } from './ui'
+import { primaryAccountOf } from '../../../shared/primary-login'
 import { EngineProblem } from './EngineProblem'
 import { Select } from './Select'
 
@@ -204,6 +206,13 @@ const ROUTE = (): Record<NonNullable<EngineStatus['route']>, { label: string; to
 export function HarnessList(): ReactNode {
   const engines = useStore((s) => s.settings.engines)
   const chosen = useStore((s) => s.settings.harnesses)
+  // A saved pick whose check says it is not installed has no active checkbox to turn it off. Before
+  // the check finishes, installed:false means unknown, so keep every pick until the statuses settle.
+  useEffect(() => {
+    if (!chosen || ENGINE_IDS.some((e) => engines[e].checking)) return
+    const keep = chosen.filter((e) => engines[e].installed)
+    if (keep.length !== chosen.length) updateSettings({ harnesses: keep })
+  }, [chosen, engines])
   // Unpicked: the ones ready to run. Picking one off keeps the rest as they are.
   const picked = (e: EngineId): boolean => (chosen ? chosen.includes(e) : startsPicked(engines[e]))
   const toggle = (e: EngineId): void => {
@@ -261,6 +270,13 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
         ) : st.installed ? (
           <span className="tag tag--warn">{L('falta entrar', 'not signed in')}</span>
         ) : null}
+        {/* A harness that signs in to providers lists models already (OpenCode 2 its free ones, with no
+            sign-in), so Entrar never shows: this adds one more, OpenCode Go or a key of the person's. */}
+        {st.installed && st.route === 'providers' && !st.soon && (
+          <button className="btn btn--sm" title={L(`Abre um terminal com: ${ENGINES[engine].login}`, `Opens a terminal with: ${ENGINES[engine].login}`)} onClick={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))}>
+            {L('Adicionar provedor', 'Add a provider')}
+          </button>
+        )}
         {picked && ready && (
           <button className="btn btn--sm" onClick={() => setTesting(!testing)}>
             {L('Testar', 'Test')}
@@ -285,13 +301,13 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
           </button>
         )}
       </div>
-      {manual && !st.loggedIn && (
+      {manual && (!st.loggedIn || st.route === 'providers') && (
         <div className="harness__body">
           <span className="hint">{L('Não deu pra abrir um terminal daqui. Pra entrar, cole isto no seu terminal:', "A terminal couldn't be opened from here. To sign in, paste this in your terminal:")}</span>
           <code className="harness__cmd">{manual}</code>
         </div>
       )}
-      {!st.installed && install === 'started' && <p className="hint harness__body">{L('Instalando no terminal que abriu. Quando terminar, ele aparece aqui sozinho.', 'Installing in the terminal that opened. Once it finishes, it shows up here on its own.')}</p>}
+      {!st.installed && install === 'started' && <p className="hint harness__body">{L('Instalando no terminal que abriu. Quando terminar, ele aparece aqui sozinho.', "Finish installing in the terminal. Tucano picks it up on its own.")}</p>}
       {!st.installed && install === 'node' && (
         <p className="hint hint--warn harness__body">
           {L(`O ${ENGINES[engine].label} precisa do Node.js. Instale o Node.js e depois clique em Instalar de novo.`, `${ENGINES[engine].label} needs Node.js. Install Node.js, then click Install again.`)}{' '}
@@ -332,9 +348,27 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
   )
 }
 
-// Shortcuts for the address: a provider's, or a local server's on its usual port.
-const ENDPOINT_PRESETS: { label: string; url: string }[] = [
+// Shortcuts for the address: a provider's, or a local server's on its usual port. A provider that
+// people meet here for the first time says where its key comes from and which model to pick.
+type EndpointPreset = { label: string; url: string; note?: () => ReactNode }
+const ENDPOINT_PRESETS: EndpointPreset[] = [
   { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+  {
+    label: 'Maritaca',
+    url: 'https://chat.maritaca.ai/api',
+    note: () => (
+      <>
+        {L('Modelos brasileiros da Maritaca. A chave sai em ', 'Brazilian models by Maritaca. Get a key at ')}
+        <button type="button" className="link" onClick={() => openExternal('https://plataforma.maritaca.ai/')}>
+          plataforma.maritaca.ai
+        </button>
+        {L(
+          ' › Chaves de API. Pros agentes, use o S5; o S5-br-sp roda todo no Brasil.',
+          ' › API keys. For agents, use S5; S5-br-sp runs entirely in Brazil.'
+        )}
+      </>
+    )
+  },
   { label: 'Ollama', url: 'http://localhost:11434/v1' },
   { label: 'LM Studio', url: 'http://localhost:1234/v1' }
 ]
@@ -387,6 +421,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
   }
   const shown = (listed ?? []).filter((m) => m.toLowerCase().includes(filter.trim().toLowerCase())).slice(0, 300)
   const flip = (m: string): void => setChosen((c) => (c.includes(m) ? c.filter((x) => x !== m) : [...c, m]))
+  const note = ENDPOINT_PRESETS.find((p) => p.url === url.trim().replace(/\/+$/, ''))?.note
 
   return (
     <div className={`harness ${picked ? 'is-picked' : ''}`}>
@@ -396,7 +431,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
         </button>
         <label className="grow harness__name" htmlFor={checkId}>
           <strong>{L('Endpoint próprio', 'Your own endpoint')}</strong>
-          <span className="harness__account">{st.installed ? st.account : L('OpenRouter, OmniRoute, Ollama… sem instalar nada', 'OpenRouter, OmniRoute, Ollama… nothing to install')}</span>
+          <span className="harness__account">{st.installed ? st.account : L('OpenRouter, Maritaca, Ollama… sem instalar nada', 'OpenRouter, Maritaca, Ollama… nothing to install')}</span>
         </label>
         {st.installed && <span className="tag tag--ok">endpoint</span>}
         {picked && st.loggedIn && !open && (
@@ -413,7 +448,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
           <p className="hint">
             {L(
               'Um endereço no padrão da OpenAI (/chat/completions) e a chave dele. Os agentes rodam direto nele, sem Claude Code nem Codex, e cada um usa um dos modelos que você marcar.',
-              'An address in OpenAI’s format (/chat/completions) and its key. Agents run straight on it, with no Claude Code or Codex, each on one of the models you tick.'
+              'Enter an OpenAI-compatible address (/chat/completions) and its key. Agents run directly on the selected models, without Claude Code or Codex.'
             )}
           </p>
           <div className="endpoint__presets">
@@ -423,6 +458,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
               </button>
             ))}
           </div>
+          {note && <p className="hint"><span>{note()}</span></p>}
           <label className="field">
             <span className="field__label">{L('Endereço', 'Address')}</span>
             <input value={url} spellCheck={false} placeholder="https://openrouter.ai/api/v1" onChange={(e) => setUrl(e.target.value)} />
@@ -456,7 +492,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
                   </label>
                 ))}
               </div>
-              <p className="hint">{L('O modelo precisa saber chamar ferramentas: é por elas que um agente pede a outro, pergunta a você e usa os conectores.', 'The model must handle tool calls: that’s how an agent asks another, asks you and uses connectors.')}</p>
+              <p className="hint">{L('O modelo precisa saber chamar ferramentas: é por elas que um agente pede a outro, pergunta a você e usa os conectores.', 'The model must support tool calls so the agent can ask other agents or you, and use connectors.')}</p>
             </>
           )}
           <div className="endpoint__actions">
@@ -558,11 +594,21 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
   )
 }
 
-// More logins of Claude Code and Codex: a work account beside a personal one. Each lives in a
-// folder of its own and is signed into through the CLI, in a terminal; an agent picks one on its page.
+// More logins of Claude Code, Codex and Antigravity (that one on a Mac): a work account beside a
+// personal one. Each lives in a folder of its own and is signed into through the CLI, in a terminal;
+// an agent picks one on its page.
 export function AccountsCard(): ReactNode {
   const accounts = useStore((s) => s.settings.accounts ?? [])
   const engines = useStore((s) => s.settings.engines)
+  const settings = useStore((s) => s.settings)
+  const os = useStore((s) => s.platform)
+  // The primary login of a harness: its replies go there first, and the other logins follow in order when it runs out.
+  const setPrimary = (engine: AccountEngine, id: string): void => {
+    const next: Partial<Record<AccountEngine, string>> = { ...(settings.primaryAccounts ?? {}) }
+    if (id) next[engine] = id
+    else delete next[engine]
+    updateSettings({ primaryAccounts: next })
+  }
   const [engine, setEngine] = useState<AccountEngine>('claude')
   const [name, setName] = useState('')
   const [manual, setManual] = useState<Record<string, string>>({})
@@ -595,6 +641,18 @@ export function AccountsCard(): ReactNode {
               {L('Entrar', 'Sign in')}
             </button>
           )}
+          {primaryAccountOf(settings, a.engine) === a.id ? (
+            <>
+              <span className="muted small">{L('Principal', 'Primary')}</span>
+              <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
+                {L('Tirar da principal', 'Unset as primary')}
+              </button>
+            </>
+          ) : (
+            <button className="btn btn--ghost btn--sm" disabled={!a.loggedIn} onClick={() => setPrimary(a.engine, a.id)}>
+              {L('Definir como principal', 'Set as primary')}
+            </button>
+          )}
           {removing === a.id ? (
             <button className="btn btn--sm btn--danger" onClick={() => void removeAccount(a.id).then(() => setRemoving(null))}>
               {L('Remover mesmo', 'Remove it')}
@@ -610,7 +668,7 @@ export function AccountsCard(): ReactNode {
         <Select
           value={engine}
           onChange={(v) => { if (v) void setEngine(v as AccountEngine) }}
-          options={ACCOUNT_ENGINES.filter((e) => engines[e].installed).map((e) => ({ value: e, label: ENGINES[e].label }))}
+          options={ACCOUNT_ENGINES.filter((e) => engines[e].installed && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
           placeholder={L('Motor', 'Engine')}
         />
         <input className="grow" placeholder={L('Nome da conta (ex.: Trabalho)', 'Account name (e.g. Work)')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
@@ -618,6 +676,11 @@ export function AccountsCard(): ReactNode {
           {L('Adicionar e entrar', 'Add and sign in')}
         </button>
       </div>
+      {engine === 'antigravity' && (
+        <p className="hint">
+          {L('O login abre o Antigravity num terminal: entre com a outra conta Google, espere ele responder e saia com /quit.', 'Signing in opens Antigravity in a terminal: sign in with the other Google account, wait for it to answer and leave with /quit.')}
+        </p>
+      )}
       {removing && (
         <p className="hint hint--warn">
           {L(

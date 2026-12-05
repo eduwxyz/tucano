@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { L } from '../../shared/lang'
+import { providerName } from '../../shared/engine-errors'
 import { ENGINES, type AccountEngine, type EngineId, type EngineStatus } from '../../shared/types'
 import { executableNames, isWin, killTree, pathDirs, spawnable, withInstallDirs } from '../platform'
 import { userProvider } from './claude'
@@ -13,7 +14,7 @@ import { parseAntigravityModels } from './antigravity'
 import { cursorSignedIn, parseCursorModels } from './cursor'
 import { grokLogin, parseGrokModels } from './grok'
 import { readClineLogins } from './cline'
-import { hermesAppDir, userHermesProviders, warmHermes } from './hermes'
+import { userHermesProviders } from './hermes'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -124,9 +125,14 @@ const gatewayHost = (url: string | undefined): string | undefined => {
 }
 
 // Checks the app's own Codex login (see codexEnv), not the user's.
-// Whether another login of Claude Code or Codex (Settings › Accounts) is signed in, and on which
-// plan, from the CLI's own status for that folder. The parsing is pure, to test it on their output.
+// Whether another login of a harness (Settings › Accounts) is signed in, and on which plan, from
+// the CLI's own status for that folder. The parsing is pure, to test it on their output.
 export function accountLogin(engine: AccountEngine, out: { code: number; stdout: string; stderr: string }): { loggedIn: boolean; detail?: string } {
+  if (engine === 'antigravity') {
+    // `agy models` in that home: the models its login can run, or "Please sign in".
+    const models = parseAntigravityModels(out.stdout).length
+    return models ? { loggedIn: true, detail: `Google · ${models} ${L('modelos', 'models')}` } : { loggedIn: false }
+  }
   if (engine === 'claude') {
     let status: Record<string, unknown> = {}
     try {
@@ -148,7 +154,12 @@ export function accountLogin(engine: AccountEngine, out: { code: number; stdout:
 export const accountDir = (dataDir: string, id: string): string => join(dataDir, 'accounts', id)
 
 export async function accountStatus(engine: AccountEngine, bin: string, dir: string): Promise<{ loggedIn: boolean; detail?: string }> {
-  const out = engine === 'claude' ? await run(bin, ['auth', 'status'], 15_000, { ...process.env, CLAUDE_CONFIG_DIR: dir }) : await run(bin, ['login', 'status'], 15_000, codexEnv(dir, bin))
+  const out =
+    engine === 'claude'
+      ? await run(bin, ['auth', 'status'], 15_000, { ...process.env, CLAUDE_CONFIG_DIR: dir })
+      : engine === 'antigravity'
+        ? await run(bin, ['models'], 30_000, { ...process.env, HOME: dir })
+        : await run(bin, ['login', 'status'], 15_000, codexEnv(dir, bin))
   return accountLogin(engine, out)
 }
 
@@ -213,7 +224,6 @@ export async function codexModels(path: string, home: string): Promise<CodexMode
 
 // OpenCode and Pi keep their own logins and providers; what they list is what
 // the person can use, so the list is the status. Their models go to `listed`.
-const providerName = (id: string): string => ({ openai: 'OpenAI', anthropic: 'Anthropic', openrouter: 'OpenRouter', google: 'Google', opencode: 'OpenCode', 'opencode-go': 'OpenCode Go', 'openai-codex': 'ChatGPT', 'github-copilot': 'Copilot', cline: 'Cline', 'openai-compatible': 'OpenAI Compatible', deepseek: 'DeepSeek', bedrock: 'Bedrock', ollama: 'Ollama', lmstudio: 'LM Studio' })[id] ?? id
 
 function listedStatus(path: string, v: string, models: string[], login: string): EngineStatus {
   const providers = [...new Set(models.map((m) => m.split('/')[0]!))]
@@ -401,7 +411,6 @@ export async function detectHermes(): Promise<{ status: EngineStatus; models: st
   const path = await which('hermes')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
   const v = await run(path, ['--version'])
-  void warmHermes(path, hermesAppDir()) // started early; every run waits for it
   const models = parseHermesModels(undefined, hermesEndpointProviders(userHermesProviders()['providers'] as Record<string, unknown> | undefined))
   // What the cache lists is what the person can use; the status is the list.
   const status = listedStatus(path, v.stdout, models, 'hermes setup')

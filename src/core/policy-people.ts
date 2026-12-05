@@ -14,7 +14,7 @@ export const ownerError = (): string => L('Só o dono do Tucano pode fazer isso.
 
 // What a person may change of the settings without being an admin: how the app looks to them.
 // Each person's own (kept on them, see People.settingsFor); the owner's are the settings themselves.
-export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'sounds', 'stepsOpen', 'channelLayout', 'folded', 'language', 'seenVersion', 'onboarding']
+export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'seenVersion', 'onboarding', 'lastImageFolder']
 export const isPersonalSetting = (k: string): boolean => (PERSONAL_SETTINGS as readonly string[]).includes(k)
 
 export type Action =
@@ -85,6 +85,7 @@ export const NEEDS: Record<Method, Need> = {
   snapshot: 'anyone',
   artifactText: 'anyone',
   revealArtifact: 'anyone',
+  saveArtifact: 'anyone', // the computer's own window only: see ownArtifactFile
   sendMessage: 'anyone',
   typing: 'anyone',
   olderMessages: 'anyone',
@@ -92,18 +93,31 @@ export const NEEDS: Record<Method, Need> = {
   stopRun: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
+  continueJob: 'anyone',
   createChannel: 'anyone',
   renameChannel: 'anyone',
+  setChannelPeople: 'anyone',
+  leaveChannel: 'anyone',
+  passChannel: 'anyone',
+  restoreChannel: 'anyone',
+  openPair: 'anyone',
   setTopic: 'anyone',
   setChannelMembers: 'anyone',
   deleteConversation: 'target', // one's DM; a channel, admins
   openDm: 'anyone',
+  // one's own to-dos on the board: each handler checks it's theirs
+  tasks: 'anyone',
+  saveTask: 'anyone',
+  removeTask: 'anyone',
+  startTask: 'anyone',
   ensureTuca: 'anyone',
   settleDraft: 'anyone',
   dismissProposal: 'anyone',
   applyProposal: 'target', // agents and teams, admins (a member's card tells them); a routine, its rules; a channel, anyone
   applyProposals: 'target', // each card as applyProposal checks it
   dismissProposals: 'anyone',
+  undoProposal: 'target', // as applying it: agents and teams, admins; a routine, its rules; a channel, whoever made it
+  undoProposals: 'target',
   localPath: 'anyone',
   openLocal: 'anyone',
   openExternal: 'anyone',
@@ -115,6 +129,7 @@ export const NEEDS: Record<Method, Need> = {
   editThreadSummary: 'anyone',
   summarizeThreadNow: 'anyone',
   setWikiCapture: 'anyone',
+  setProactive: 'anyone',
   setThreads: 'anyone',
   decideApproval: 'target',
   addMemory: 'target',
@@ -126,10 +141,33 @@ export const NEEDS: Record<Method, Need> = {
   saveRoutine: 'target',
   removeRoutine: 'target',
   runRoutine: 'target',
+  routineOutside: 'target', // whoever may change the routine (checked in the core)
+  routineNewAddress: 'target',
+  routineHookSecret: 'target',
+  routineCalls: 'target', // whoever sees the routine's agent and conversation
   watchRoutine: 'anyone',
+  sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
+  survey: 'owner', // one answer per install: the owner's
+  answerSurvey: 'owner',
   updateSettings: 'target', // personal preferences, anyone; the rest, admins
-  browserAction: 'target', // a browser working for a conversation one sees; otherwise admins
+  // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
+  vaultKeys: 'anyone',
+  vaultUses: 'anyone',
+  saveVaultKey: 'anyone',
+  removeVaultKey: 'anyone',
+  setVaultKeyAgent: 'anyone',
+  importVaultKeys: 'anyone',
+  vaultLogins: 'anyone',
+  saveVaultLogin: 'anyone',
+  removeVaultLogin: 'anyone',
+  setVaultLoginAgent: 'anyone',
+  answerKeyRequest: 'anyone', // anyone who sees the card's conversation (checked inside)
+  // An agent's browser. Alone: one working for a conversation one sees, otherwise admins. With several people:
+  // one's own profile of an agent one sees, or the team's, which is the admins' (mayBrowser in the core).
+  browserAction: 'target',
   browserInput: 'target',
+  browserSessions: 'anyone', // each reads their own profiles' sites; the team's are an admin's (checked inside)
+  browserSignOut: 'anyone', // one's own profiles; the team's, an admin (checked inside)
   // the team's knowledge: anyone reads and writes pages; the curator's decisions and the wiki's place are the admins'
   wiki: 'anyone',
   wikiPage: 'anyone',
@@ -147,6 +185,30 @@ export const NEEDS: Record<Method, Need> = {
   wikiSource: 'anyone',
   wikiKeepMessage: 'anyone',
   wikiAddFile: 'anyone',
+  // Documentos: who may do what is each folder's own access, checked inside core/docs.ts for the person asking
+  docs: 'anyone',
+  docFolderSave: 'anyone',
+  docFolderRemove: 'anyone',
+  docAdd: 'anyone',
+  docSaveArtifact: 'anyone',
+  docMove: 'anyone',
+  docRename: 'anyone',
+  docTrash: 'anyone',
+  docRestore: 'anyone',
+  docPurge: 'anyone',
+  docText: 'anyone',
+  docHistory: 'anyone',
+  docRestoreVersion: 'anyone',
+  docToWiki: 'anyone',
+  docSearch: 'anyone',
+  docByArtifact: 'anyone',
+  docDecide: 'anyone',
+  docMakeOfficial: 'anyone',
+  docInboxAdd: 'anyone',
+  docUnfile: 'anyone',
+  docDateDismiss: 'anyone',
+  docRemind: 'anyone',
+  docAsk: 'anyone',
   wikiAddLink: 'anyone',
   wikiAddNote: 'anyone',
   wikiOpenOriginal: 'anyone',
@@ -173,16 +235,22 @@ export const NEEDS: Record<Method, Need> = {
   wikiGitDisconnect: 'admin',
   // one's own
   setMyName: 'anyone',
+  setMyPicture: 'anyone',
   setDelegation: 'anyone',
   inbox: 'anyone',
   answerQuestion: 'target',
+  removeTucaLeave: 'anyone', // only one's own is found (db.removeTucaLeave)
+  setConversationTitle: 'anyone', // only one's own conversations with the Tuca (checked there)
   confirmQuestion: 'target',
   answerDecision: 'target', // who may answer the question (Runner.decidable)
   submitDecisions: 'target',
+  cancelQuestion: 'target',
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
   archiveAgent: 'admin',
+  setAgentOwner: 'admin',
+  deleteAgent: 'admin',
   createFromDraft: 'admin',
   computerAction: 'target', // looking again at its state, anyone who sees the agent; the rest, admins (admitComputer)
   stopService: 'admin',
@@ -191,6 +259,7 @@ export const NEEDS: Record<Method, Need> = {
   saveSkill: 'admin',
   localSkills: 'admin',
   linkSkill: 'admin',
+  importSkill: 'admin',
   decideSkill: 'admin',
   restoreSkill: 'admin',
   archiveSkill: 'admin',
@@ -212,16 +281,25 @@ export const NEEDS: Record<Method, Need> = {
   removeConnector: 'admin',
   reconnectConnector: 'admin',
   setConnectorToken: 'admin',
+  setConnectorIcon: 'admin',
+  setConnectorScope: 'admin',
+  setConnectorTimeout: 'admin',
+  // One's own account on a connector that is each person's: the core takes the caller as whose it is.
+  connectMyAccount: 'anyone',
+  setMyConnectorToken: 'anyone',
+  disconnectMyAccount: 'anyone',
   connectorCatalog: 'admin',
   addCatalogConnector: 'admin',
   ownAppGuide: 'admin',
   ownApp: 'admin',
   setOwnApp: 'admin',
   authorizeConnector: 'admin',
-  finishConnectorAuth: 'admin',
+  finishConnectorAuth: 'anyone', // one's own account's sign-in; the team's is checked to be an admin's (ConnectorManager.finishOAuth)
+  linkApps: 'admin',
   harnessMcps: 'admin',
   importHarnessMcp: 'admin',
   updateTool: 'admin',
+  shareComputer: 'target', // a lent computer's person, or an admin (checked in the core)
   checkTrigger: 'admin',
   refreshEngines: 'admin',
   loginEngine: 'admin',
@@ -240,6 +318,12 @@ export const NEEDS: Record<Method, Need> = {
   setJevKey: 'admin',
   probeEndpoint: 'admin',
   setEndpoint: 'admin',
+  nodeInfo: 'owner',
+  setNode: 'owner',
+  addNodeFolder: 'owner',
+  removeNodeFolder: 'owner',
+  nodeLog: 'owner',
+  setClassifierKey: 'admin',
   voiceDownload: 'admin',
   voiceCancelDownload: 'admin',
   voiceRemoveModel: 'admin',
@@ -253,6 +337,11 @@ export const NEEDS: Record<Method, Need> = {
   openBackups: 'admin',
   report: 'admin',
   usage: 'admin',
+  executions: 'admin',
+  executionSteps: 'admin',
+  traces: 'admin',
+  setTraces: 'admin',
+  testTraces: 'admin',
   // people
   createInvite: 'admin',
   revokeInvite: 'admin',
@@ -261,6 +350,12 @@ export const NEEDS: Record<Method, Need> = {
   myDevices: 'anyone', // one's own
   setPush: 'anyone', // one's own device's (ctx.device)
   removeDevice: 'anyone', // one's own (the core looks only among theirs)
+  harnessKeys: 'anyone', // one's own harness keys (src/core/mcp.ts): each acts as its person
+  createHarnessKey: 'anyone',
+  removeHarnessKey: 'anyone',
+  mcpInfo: 'anyone',
+  connectHarness: 'owner', // the desktop's: its config files are the owner's
+  harnessNoticeSeen: 'anyone',
   removePerson: 'target',
   setRole: 'target',
   setPersonAccess: 'target', // the admins change members' (the owner, admins' too: always everything)

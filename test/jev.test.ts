@@ -1,13 +1,14 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, EngineId, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
-import type { Engine } from '../src/core/engines/types'
+import type { Engine, Turn } from '../src/core/engines/types'
 import { checkJevKey, routeJev } from '../src/core/jev'
 import { Runner } from '../src/core/runs'
+import { chimeSystem } from '../src/core/router'
 
 const agent = (id: string, handle: string, role: string): Agent => ({
   id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role, color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false
@@ -65,10 +66,12 @@ describe('in a channel', () => {
   const ready = { installed: true, loggedIn: true }
   let db: Db
   let routerTurns: number
+  let seen: Turn[] // the agents' turns, in the order they started
   let settings: Settings
+  // The router's turn that may call someone in after a reply (chimeSystem) isn't the routing: left out.
   const engines = (): Record<EngineId, Engine> => {
     const base = fakeEngine('claude', { delayMs: 1 })
-    return { claude: { id: 'claude', run: (t) => (t.model === 'haiku' && routerTurns++, base.run(t)) }, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    return { claude: { id: 'claude', run: (t) => (t.system === chimeSystem() ? 0 : t.model === 'haiku' ? routerTurns++ : seen.push(t), base.run(t)) }, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
   }
   const runner = (f: typeof fetch, key: string | undefined): Runner =>
     new Runner({ db, engines: engines(), settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), jev: { key: async () => key, fetch: f } })
@@ -77,6 +80,7 @@ describe('in a channel', () => {
   beforeEach(() => {
     db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-jev-')), 'test.db'))
     routerTurns = 0
+    seen = []
     settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'jev', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     db.saveAgent(lia)
     db.saveAgent(nina)
@@ -92,11 +96,27 @@ describe('in a channel', () => {
     expect(db.messages().filter((m) => m.author.kind === 'agent')).toHaveLength(1)
   })
 
-  it('falls back to Haiku when Jev fails or has no key, and says so', async () => {
+  it('runs the agents it picks one after another, each reading what the one before answered', async () => {
+    const r = runner(typesafe({ lia: 0.1, nina: 0.1, __todos: 0.8 }).f, 'ts-key')
+    await r.send('c1', 'o build quebrou, e alguém avisa os clientes')
+    await r.idle()
+    expect(note()).toMatch(/^Chamei \*\*Lia\*\*, depois \*\*Nina\*\* · Jev/)
+    expect(seen.map((t) => (t.system.includes('Você é Lia') ? 'lia' : t.system.includes('Você é Nina') ? 'nina' : '?'))).toEqual(['lia', 'nina'])
+    const lia = db.messages().find((m) => m.author.kind === 'agent' && m.author.id === 'a1')!
+    expect(seen[0]!.prompt).not.toContain('já respondeu a ela antes de você')
+    expect(seen[1]!.prompt).toContain(lia.text.trim().slice(0, 40))
+    expect(seen[1]!.prompt).toContain('Lia já respondeu a ela antes de você')
+  })
+
+  // How the pick was made goes to the log: the channel reads only who answers and why.
+  it('falls back to Haiku when Jev fails or has no key, and says so in the log only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const r = runner(typesafe(429).f, 'ts-key')
     await r.send('c1', 'o build quebrou')
     await r.idle()
-    expect(note()).toContain('o Jev falhou (o TypeSafe pediu pra esperar (limite de uso)), o Haiku decidiu')
+    expect(note()).toMatch(/^Chamei /)
+    expect(note()).not.toMatch(/Jev|Haiku/)
+    expect(warn.mock.calls.flat().join(' ')).toContain('[router] Jev failed')
     expect(routerTurns).toBe(1)
 
     db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-jev-')), 'test.db'))
@@ -106,6 +126,8 @@ describe('in a channel', () => {
     const r2 = runner(typesafe({ lia: 1 }).f, undefined)
     await r2.send('c1', 'o build quebrou')
     await r2.idle()
-    expect(note()).toContain('o Jev falhou (falta a chave do TypeSafe)')
+    expect(note()).not.toContain('falta a chave do TypeSafe')
+    expect(warn.mock.calls.flat().join(' ')).toContain('falta a chave do TypeSafe')
+    warn.mockRestore()
   })
 })

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM } from '../src/server/web-shim'
+import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from '../src/server/web-shim'
 
 // Runs the page's shim against a stand-in browser that is not a secure context: no
 // crypto.randomUUID, no navigator.clipboard.
@@ -109,7 +109,7 @@ describe('the page when its access ends', () => {
     expect(web).toContain('${ACCESS_SHIM}')
     expect(web).toMatch(/if \(access\.answer\(r\.status\)\) return/)
     expect(web).toMatch(/es\.onerror = /)
-    expect(web).toMatch(/const restart = \(\) => \{\n\s+if \(access\.gone\) return/)
+    expect(web).toMatch(/const restart = \(\) => \{\n\s+if \(access\.gone \|\| restarting\) return/)
   })
 })
 
@@ -118,7 +118,7 @@ describe('the bridge script the server sends', () => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
     const start = server.indexOf('const WEB = `') + 'const WEB = `'.length
     // The template as JS reads it (its escapes, its two shims and the server's version), then the script it makes.
-    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'version', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')(INSECURE_CONTEXT_SHIM, ACCESS_SHIM, '0.0.0') as string
+    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')(INSECURE_CONTEXT_SHIM, ACCESS_SHIM, RELOAD_SHIM, '0.0.0') as string
     expect(() => new Function(web)).not.toThrow()
   })
 
@@ -127,7 +127,7 @@ describe('the bridge script the server sends', () => {
   const updates = (desktop: unknown): { updateState: () => Promise<unknown>; onUpdate: (cb: (s: unknown) => void) => void; checkUpdates: () => void; installUpdate: () => void } => {
     const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
     const start = server.indexOf('const WEB = `') + 'const WEB = `'.length
-    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'version', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')('', '', '0.0.0') as string
+    const web = new Function('INSECURE_CONTEXT_SHIM', 'ACCESS_SHIM', 'RELOAD_SHIM', 'version', 'return `' + server.slice(start, server.indexOf('\n`\n', start)) + '`')('', '', '', '0.0.0') as string
     const from = web.indexOf('    updateState:')
     const lines = web.slice(from, web.indexOf('\n', web.indexOf('    installUpdate:', from)))
     expect(from).toBeGreaterThan(0)
@@ -163,5 +163,77 @@ describe('the bridge script the server sends', () => {
   it("with an older desktop app, whose bridge has no updates, or one that answers nothing, falls back to the server's", async () => {
     expect(await updates({ notify: () => {}, onOpen: () => {} }).updateState()).toEqual({ version: '0.0.0', status: 'off' })
     expect(await updates({ updateState: async () => null }).updateState()).toEqual({ version: '0.0.0', status: 'off' })
+  })
+})
+
+// After the line dropped (the computer slept), the page starts again only once the server answers:
+// reloaded while the network is still coming back, it would fail to load and leave a blank window.
+describe('starting the page again after a drop', () => {
+  afterEach(() => vi.useRealTimers())
+  const browser = (answers: (() => Promise<{ ok: boolean; status: number }>)[]): { reloader: { start: () => void; nudge: () => void }; asked: { url: string; method?: string }[]; reloads: () => number } => {
+    const asked: { url: string; method?: string }[] = []
+    let reloads = 0
+    const fetch = (url: string, init?: { method?: string }) => (asked.push({ url, method: init?.method }), (answers.shift() ?? (() => Promise.reject(new Error('offline'))))())
+    const location = { reload: () => void reloads++ }
+    const reloader = new Function('fetch', 'location', 'AbortController', `${RELOAD_SHIM}; return reloader`)(fetch, location, AbortController)
+    return { reloader, asked, reloads: () => reloads }
+  }
+  const down = () => Promise.reject(new Error('offline'))
+  const up = (status = 200) => () => Promise.resolve({ ok: status < 300, status })
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+
+  it('reloads at once when the server answers', async () => {
+    vi.useFakeTimers()
+    const b = browser([up()])
+    b.reloader.start()
+    await flush()
+    expect(b.asked).toEqual([{ url: './', method: 'HEAD' }])
+    expect(b.reloads()).toBe(1)
+  })
+
+  it('while the network is back, asks again, waiting longer each time, and reloads only then', async () => {
+    vi.useFakeTimers()
+    const b = browser([down, down, up(502), up()])
+    b.reloader.start()
+    await flush()
+    expect(b.reloads()).toBe(0)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(b.asked).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(b.asked).toHaveLength(2) // 1 s later
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(b.asked).toHaveLength(3) // then 2 s: a proxy's 502 isn't the Tucano yet
+    expect(b.reloads()).toBe(0)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(b.asked).toHaveLength(4) // then 4 s
+    expect(b.reloads()).toBe(1)
+  })
+
+  it('the network coming back asks at once; starting twice asks once; a refusal still reloads (the page shows it)', async () => {
+    vi.useFakeTimers()
+    const b = browser([down, up(401)])
+    b.reloader.start()
+    b.reloader.start()
+    await flush()
+    expect(b.asked).toHaveLength(1)
+    b.reloader.nudge()
+    await flush()
+    expect(b.asked).toHaveLength(2)
+    expect(b.reloads()).toBe(1)
+    const idle = browser([])
+    idle.reloader.nudge() // nothing to start again: nothing asked
+    expect(idle.asked).toHaveLength(0)
+  })
+
+  it('the bridge starts it instead of reloading, and the network coming back nudges it', () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const web = server.slice(server.indexOf('const WEB = `'))
+    expect(web).toContain('${RELOAD_SHIM}')
+    const restart = web.slice(web.indexOf('const restart = '), web.indexOf('\n  }\n', web.indexOf('const restart = ')))
+    expect(restart).toContain('reloader.start()')
+    expect(restart).not.toContain('location.reload()')
+    expect(web).toMatch(/addEventListener\('online', \(\) => \(reloader\.nudge\(\)/)
   })
 })
