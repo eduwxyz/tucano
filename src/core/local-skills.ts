@@ -162,8 +162,14 @@ export function unpackSkill(fileName: string, data: Buffer, dir: string): string
   mkdirSync(dir, { recursive: true })
   try {
     let root = dir
-    if (/\.md$/i.test(fileName)) writeFileSync(join(dir, 'SKILL.md'), data)
-    else {
+    if (/\.md$/i.test(fileName)) {
+      // A bare SKILL.md goes in a folder named after the file: a recipe with no `name:` is named by its
+      // folder, and the import folder's own name is only an id. "resumo.md" is "resumo"; "SKILL.md", "skill".
+      const stem = basename(fileName.replace(/\\/g, '/')).replace(/\.md$/i, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '')
+      root = join(dir, !stem || /^skill$/i.test(stem) ? 'skill' : stem)
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'SKILL.md'), data)
+    } else {
       const zip = zipFromBuffer(data)
       try {
         root = extractZip(zip, dir, { file: 10 * 1024 * 1024, total: 50 * 1024 * 1024 })

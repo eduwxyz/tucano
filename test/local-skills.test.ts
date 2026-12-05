@@ -6,7 +6,7 @@ import type { Agent } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { findLocalSkills, frontmatter, readLinked, unpackSkill } from '../src/core/local-skills'
 import { ZipWriter } from '../src/core/zip-write'
-import { Skills } from '../src/core/skills'
+import { Skills, skillName } from '../src/core/skills'
 
 const agent = (id: string, handle: string): Agent => ({
   id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false
@@ -142,6 +142,15 @@ describe('importing a .skill file', () => {
   it('takes a bare SKILL.md', () => {
     const d = mkdtempSync(join(tmpdir(), 'skill-import-'))
     expect(readFileSync(unpackSkill('SKILL.md', Buffer.from(md), join(d, 'out')), 'utf8')).toBe(md)
+  })
+
+  it('names a bare recipe with no name after its file, never after the import folder', () => {
+    const d = mkdtempSync(join(tmpdir(), 'skill-import-'))
+    const skills = new Skills({ db: new Db(':memory:'), emit: () => {} })
+    const source = unpackSkill('Resumo semanal.md', Buffer.from('Resuma a semana em 5 linhas.\n'), join(d, 'out'))
+    expect(source).toBe(join(d, 'out', 'Resumo-semanal', 'SKILL.md'))
+    expect(skills.link(source, []).name).toBe(skillName('Resumo-semanal'))
+    expect(unpackSkill('../../SKILL.md', Buffer.from(md), join(d, 'two'))).toBe(join(d, 'two', 'skill', 'SKILL.md'))
   })
 
   it('refuses a zip without a SKILL.md and leaves nothing behind', () => {
