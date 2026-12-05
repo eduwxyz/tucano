@@ -81,6 +81,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setConnectorToken: { id: 's', token: 's' },
   setConnectorIcon: { id: 's', icon: 's' },
   setConnectorScope: { id: 's', scope: '[team,person]' },
+  setConnectorTimeout: { id: 's', timeoutSeconds: 'n|null' },
   connectMyAccount: { id: 's', approval: 's?' },
   setMyConnectorToken: { id: 's', token: 's', approval: 's?' },
   disconnectMyAccount: { id: 's' },
@@ -142,6 +143,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   saveSkill: { skill: 'o' },
   localSkills: {},
   linkSkill: { source: 's', agents: 'S' },
+  importSkill: { name: 's', data: 's' },
   decideSkill: { id: 's', approve: 'b' },
   restoreSkill: { skillId: 's', versionId: 'n' },
   archiveSkill: { id: 's', archived: 'b' },
@@ -332,6 +334,7 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   wikiSave: { title: 200, body: MB, rename: 200 },
   wikiAddNote: { text: MB, title: 200 },
   wikiAddFile: { name: 300, data: MAX_WIKI_FILE_B64 },
+  importSkill: { name: 300, data: MAX_WIKI_FILE_B64 },
   wikiAddLink: { url: 4_000 },
   docAdd: { name: 300, data: MAX_WIKI_FILE_B64, summary: 2_000 }, // a document is up to the same 20 MB (shared/docs.ts MAX_DOC_BYTES)
   docFolderSave: { name: 200, rule: 5_000 },

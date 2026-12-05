@@ -180,7 +180,12 @@ export function hermesHome(appDir: string, turn: Pick<Turn, 'system' | 'mcpUrl' 
     approvals: { mode: 'off' }, // the gateway decides what runs
     // No built-in tools (shell, files); web search and page reading only when
     // the agent has the web. The app's gateway is the only MCP server.
-    platform_toolsets: { cli: turn.web ? ['web'] : [] },
+    // The gateway MCP server is named even when the web is off: an explicit empty
+    // toolset list fails closed in Hermes (#82010, no MCP merge), so `cli: []`
+    // dropped the gateway's tools (computer, terminal) whenever the web was off.
+    // Naming `tucano` keeps it as an MCP passthrough entry with or without the web,
+    // and makes the list an allowlist instead of auto-merging every enabled server.
+    platform_toolsets: { cli: [...(turn.mcpUrl ? [GATEWAY_NAME] : []), ...(turn.web ? ['web'] : [])] },
     // The gateway's tools reach the model directly (tool_search would defer
     // them behind a search bridge no Tucano tool ever surfaces through).
     tools: { tool_search: { enabled: 'off' } },

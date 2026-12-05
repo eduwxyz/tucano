@@ -14,7 +14,7 @@ export const ownerError = (): string => L('Só o dono do Tucano pode fazer isso.
 
 // What a person may change of the settings without being an admin: how the app looks to them.
 // Each person's own (kept on them, see People.settingsFor); the owner's are the settings themselves.
-export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'seenVersion', 'onboarding', 'lastImageFolder']
+export const PERSONAL_SETTINGS: readonly (keyof Settings)[] = ['theme', 'holidayDecor', 'sounds', 'stepsOpen', 'showThinking', 'channelLayout', 'folded', 'sidebarHidden', 'navOrder', 'agentOrder', 'sectorOrder', 'language', 'viewMode', 'seenVersion', 'onboarding', 'lastImageFolder']
 export const isPersonalSetting = (k: string): boolean => (PERSONAL_SETTINGS as readonly string[]).includes(k)
 
 export type Action =
@@ -259,6 +259,7 @@ export const NEEDS: Record<Method, Need> = {
   saveSkill: 'admin',
   localSkills: 'admin',
   linkSkill: 'admin',
+  importSkill: 'admin',
   decideSkill: 'admin',
   restoreSkill: 'admin',
   archiveSkill: 'admin',
@@ -282,6 +283,7 @@ export const NEEDS: Record<Method, Need> = {
   setConnectorToken: 'admin',
   setConnectorIcon: 'admin',
   setConnectorScope: 'admin',
+  setConnectorTimeout: 'admin',
   // One's own account on a connector that is each person's: the core takes the caller as whose it is.
   connectMyAccount: 'anyone',
   setMyConnectorToken: 'anyone',

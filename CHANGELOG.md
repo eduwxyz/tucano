@@ -8,6 +8,39 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **LogBrew in the connector store.** Errors, logs, traces and product analytics from [LogBrew](https://logbrew.co)'s official MCP server, in Development next to Sentry. It signs in through the browser with dynamic registration, so there is no app to set up first.
 
+## [0.3.4] - 2026-12-05
+
+> **Em português:**
+> - **Mudou:** as respostas dos agentes ficaram mais fáceis de ler: letra maior, linhas mais curtas e mais espaço entre os parágrafos. Uma resposta antiga e comprida fica dobrada atrás de **Ler tudo**, e a última sempre aparece inteira. Os agentes também foram orientados a responder primeiro e em parágrafos curtos, sem títulos e sem listas de "**Rótulo:** texto".
+> - **Novo:** um texto pra mandar pra alguém (e-mail, WhatsApp) chega como um cartão com o destinatário, o assunto e um botão de copiar. Uma lista de coisas com situação (pronto, falhou, esperando) chega como um cartão que conta cada situação e põe os problemas primeiro.
+> - **Mudou:** no modo Completo, uma resposta trabalhando mostra uma linha só com o que o agente está fazendo, o relógio e as últimas ações. Ao terminar, diz o que ele mexeu ("14 comandos gh · 2 consultas no Supabase") em vez de contar passos. Sumiram as linhas de "Pensou" e "Respondeu", e uma aprovação vira uma marca no passo que ela liberou.
+> - **Novo:** no Leve, uma versão nova pronta aparece na barra lateral, e Ajustes mostra a versão com o botão pra atualizar. Depois de atualizar, a janela de novidades abre no Leve também, como no Completo.
+> - **Novo:** no Windows e no Linux, Alt+← e Alt+→ voltam e avançam. Os botões laterais do mouse fazem o mesmo em qualquer sistema.
+> - **Novo:** dá pra importar um arquivo **.skill** (ou um .md solto) na página de Skills.
+> - **Novo:** um conector próprio pode ter um tempo limite de 1 a 900 segundos por chamada (o padrão segue 120 s). Serve pra servidores lentos, como o MCP do Xcode num projeto grande.
+> - **Novo:** o Tuca pode propor mudar a cor de um agente e ligar ou desligar as skills dele, no mesmo cartão de ajuste.
+> - **Mudou:** ao digitar **@**, cada agente que não está na conversa aparece numa linha com o seu próprio **Abrir DM**. Numa DM, o menu avisa que só o agente dali responde.
+> - **Corrigido:** no Hermes, desligar a web não tira mais as ferramentas do Tucano, e elas continuam lá depois que o app reinicia.
+
+### Changed
+
+- **Replies that read well.** Agent replies use larger text, shorter lines and more room between paragraphs; older long replies fold behind **Read all**, and the latest stays open. Single line breaks are kept, and a numbered list that doesn't start at 1 renders as a list. The system prompt gains a short writing guide: answer first, in short paragraphs, without headings or lists of "**Label:** text" lines (#795).
+- **A quieter run in the full mode.** While it works, a reply shows one line with what the agent is doing, the clock and its last actions; when done, one line says what it touched ("14 gh commands · 2 Supabase queries") instead of a step count. No rows for thinking or for the reply itself, a retried call is one row, an approval is a mark on the step it allowed, and the channel router's line shows only when the pick isn't obvious (#792).
+- **Agents outside the conversation in the @ menu.** Each one has its own row with its own **Open DM**, and in a DM the menu says only that DM's agent replies there. Thanks to @stefanosandes (#510).
+
+### Added
+
+- **Two reply blocks.** ```` ```draft ```` is a text for someone to send, drawn as a card with who it goes to, the subject, where it goes and copy buttons. ```` ```items ```` is a list of things with a state each, drawn as a card that counts them by state and puts problems first (#795).
+- **A new version in Simple.** A downloaded version shows in the sidebar, Settings shows the version with its update button (or a Download link when the app can't update itself), and after updating the What's new window opens in Simple as it does in Full. Thanks to @stefanosandes (#786).
+- **Back and forward with Alt+← / Alt+→** on Windows and Linux, and with the mouse's side buttons everywhere. ⌘[ / Ctrl+[ keep working (#794).
+- **Import a .skill file** (or a loose .md) on the Skills page; a loose .md without a name takes the file's. Thanks to @luizcalazans16 (#778).
+- **A call timeout per custom connector**, from 1 to 900 seconds (120 by default), set when adding it or later in its details. Thanks to @Gabriel-Cervo (#780).
+- **The Tuca's adjust card can change an agent's color and its skills.** A skill is not taken off the only agent that follows it, since a skill with no one listed is everyone's. Thanks to @GianCdM (#784).
+
+### Fixed
+
+- **Hermes keeps Tucano's tools.** With web off, the gateway tools dropped out; and after a restart the gateway moved to a new port, so the daemon's cached address failed until the next reconnect. The port, the kept agents' tokens and their last tool lists now survive a restart. Thanks to @GianCdM (#774).
+
 ## [0.3.3] - 2026-12-04
 
 > **Em português:**

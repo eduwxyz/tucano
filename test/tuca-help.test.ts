@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings } from '../src/shared/types'
+import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings, type Skill } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -64,6 +64,28 @@ describe("the Tuca's proposals for what exists", () => {
     expect(proposalFrom('propor_canal', { nome: 'Suporte VIP', agentes: ['lia', '@theo', 'lia'], tema: 'Clientes grandes' }, ctx).proposal).toEqual({ kind: 'channel', name: 'suporte-vip', members: ['a1', 'a2'], topic: 'Clientes grandes' })
     expect(proposalFrom('propor_canal', { nome: 'Engenharia', agentes: ['lia'] }, ctx).error).toContain('Já existe')
     expect(proposalFrom('propor_canal', { nome: 'novo', agentes: [] }, ctx).error).toContain('quais agentes')
+  })
+
+  it('proposes a color change, and only when it differs', () => {
+    const r = proposalFrom('propor_ajuste', { agente: 'lia', cor: 'rose' }, ctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: { color: 'rose' }, before: { color: 'sky' } })
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', cor: 'sky' }, ctx).error).toContain('Nada mudaria')
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', cor: 'dourado' }, ctx).error).toContain('Nada mudaria')
+  })
+
+  it('proposes skills the agent starts or stops following, by name', () => {
+    const skill = (id: string, name: string, agents: string[] = []): Skill => ({ id, name, description: 'quando usar', body: 'receita', agents, state: 'active', createdAt: 0, updatedAt: 0 })
+    const sctx = { ...ctx, skills: [skill('s1', 'testes-do-core', ['a2'])] }
+    const r = proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'testes-do-core', on: true }] }, sctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: {}, before: {}, skills: [{ skillId: 's1', on: true }] })
+    // A name the library doesn't have is refused, not silently ignored.
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'nao-existe', on: true }] }, sctx).error).toContain('nao-existe')
+    // The only one who follows a skill can't be taken off it: an empty list is everyone.
+    const alone = { ...ctx, skills: [skill('s3', 'so-dela', ['a1'])] }
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'so-dela', on: false }] }, alone).error).toContain('arquive a skill')
+    // Following a skill that everyone already follows changes nothing.
+    const everyone = { ...ctx, skills: [skill('s2', 'geral')] }
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', skills: [{ skill: 'geral', on: true }] }, everyone).error).toContain('Nada mudaria')
   })
 })
 

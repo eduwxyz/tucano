@@ -12,6 +12,7 @@ import { Dialogs } from '../Dialogs'
 import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
+import { WhatsNew } from '../Update'
 import { UsagePage } from '../Usage'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
@@ -24,6 +25,7 @@ import { Files } from './Files'
 import { Colleague } from './Colleague'
 import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
+import { NewVersionCard } from './NewVersion'
 import { useNeeds } from './hooks'
 import { Talks } from './team/Talks'
 import { GroupTalk } from './team/Group'
@@ -49,6 +51,7 @@ export function LeveApp(): ReactNode {
       <main className="lv-main">{view && <LevePage view={view} />}</main>
       <Dialogs />
       <NameModal />
+      <WhatsNew />
       <Lightbox />
       <Toasts />
       <CoreDown />
@@ -241,6 +244,7 @@ function LeveSidebar(): ReactNode {
         </button>
       )}
       <span className="grow" />
+      <NewVersionCard />
       {team && (
         <button className={`lv-nav ${at(['pessoas']) ? 'is-on' : ''}`} aria-current={at(['pessoas']) ? 'page' : undefined} onClick={() => navigate({ kind: 'pessoas' })}>
           <Icon name="users" size={18} />

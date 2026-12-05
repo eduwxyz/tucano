@@ -5,8 +5,12 @@ import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
 import { neverAllowedForGood, ruleTool, runnerRules } from '../../../shared/classify'
 import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Markdown, { type ExtraProps } from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
+import { readable } from '../../../shared/reading'
+import { DRAFT_LANGS, draftKind, parseDraft } from '../../../shared/draft'
+import { ITEM_LANGS, parseItems, type ItemGroup, type ItemRow } from '../../../shared/items'
 import { safeUrl } from '../links'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
@@ -381,6 +385,14 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   // A routine's message rides on its reply, and its runs with nothing new fold into one line (routine-runs.ts).
   const routines = useStore((s) => s.routines)
   const shown = useMemo(() => shownMessages(messages, routines, replies ? (mid) => !!replies.get(mid)?.length : undefined), [messages, routines, replies])
+  // The newest reply reads whole; the ones before it fold when long (ReadingText).
+  const latestReply = useMemo(() => {
+    for (let i = shown.length - 1; i >= 0; i--) {
+      const item = shown[i]!
+      if (item.kind === 'message' && item.message.author.kind === 'agent') return item.message.id
+    }
+    return undefined
+  }, [shown])
   // The router's note when its pick was the obvious one (the agent already answering here, or the only one
   // in the conversation): the face that starts working says who it is. A change of agent keeps its line.
   const agents = useStore((s) => s.agents)
@@ -552,7 +564,7 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
           !m.run &&
           m.author.kind !== 'system' &&
           m.author.kind !== 'routine'
-        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} />
+        return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} />
       })}
       {farFromBottom && (
         <div className="messages__jump">
@@ -567,8 +579,9 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
 
 // Steps worth a card in Leve: what someone at work did, not the Tuca reading the request.
 const shownSteps = (run: Message['run']): boolean => !!run?.steps.some((st) => st.kind !== 'steer')
-const AGENT_PLUGINS = [remarkGfm, remarkMentions, remarkLocalPaths]
-const PLAIN_PLUGINS = [remarkGfm, remarkMentions]
+// A line break is a line break: "Para: …" and "Assunto: …" on two lines stay on two lines.
+const AGENT_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions, remarkLocalPaths]
+const PLAIN_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions]
 
 // Parsing is by far the most expensive part of drawing a message, so it only runs when the text changes.
 const MessageMarkdown = memo(Markdown)
@@ -611,7 +624,41 @@ export function CopyMarkdown({ text }: { text: string }): ReactNode {
   )
 }
 
-export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[] }): ReactNode {
+// A reply set for reading. A long one, once it isn't the newest, shows its start and "Read all": whether
+// it folds is settled when it first shows, so the reply someone is reading never folds under them.
+const FOLD_PX = 520
+function ReadingText({ fold, children }: { fold: boolean; children: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null)
+  const [foldable] = useState(fold)
+  const [tall, setTall] = useState(false)
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!foldable || open || !el) return
+    // Only when a good part would hide: folding away three lines saves nothing.
+    const measure = (): void => setTall(el.scrollHeight > FOLD_PX + 160)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [foldable, open])
+  const folded = foldable && tall && !open
+  return (
+    <>
+      <div ref={ref} className={`md md--read${folded ? ' is-folded' : ''}`}>
+        {children}
+      </div>
+      {folded && (
+        <button className="md-fold" onClick={() => setOpen(true)}>
+          {L('Ler tudo', 'Read all')}
+        </button>
+      )}
+    </>
+  )
+}
+
+// `fold`: a long reply shows its start and "Read all" (every reply in the timeline but the newest one).
+export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
   const me = useStore((s) => s.me)
   // In the timeline (not as the thread's own heading), lit while its thread is open on the side.
   const threadOpen = useStore((s) => !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id)
@@ -686,9 +733,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
         ) : (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
         )}
       </div>
     ) : null
@@ -844,13 +891,13 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             {L('Ver o que escreveu', 'See what it wrote')}
           </button>
         ) : text ? (
-          <div className="md">
+          <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
             ) : (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
+              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
             )}
-          </div>
+          </ReadingText>
         ) : null}
         {message.run?.result && <ResultCard message={message} />}
         {attached.length > 0 && (
@@ -1465,9 +1512,19 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
 }
 
 // Fenced code block in a chat message, with a copy button on the top right.
+// The language a fenced block says it is (```rascunho → "rascunho"), and its text.
+const fenced = (children: ReactNode): { lang?: string; text: string } | undefined => {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return undefined
+  const lang = /language-(\S+)/.exec(children.props.className ?? '')?.[1]?.toLowerCase()
+  return { ...(lang ? { lang } : {}), text: String(children.props.children ?? '') }
+}
+
 function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
   const ref = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
+  const block = fenced(children)
+  if (block?.lang && DRAFT_LANGS.includes(block.lang)) return <DraftCard text={block.text} />
+  if (block?.lang && ITEM_LANGS.includes(block.lang)) return <ItemsCard text={block.text} />
   return (
     <div className="md-code">
       <pre ref={ref}>{children}</pre>
@@ -1481,6 +1538,135 @@ function CodeBlock({ children }: { children?: ReactNode }): ReactNode {
       >
         <Icon name={copied ? 'check' : 'copy'} size={13} />
       </button>
+    </div>
+  )
+}
+
+const DRAFT_PLUGINS = [remarkGfm, remarkBreaks]
+
+// A line of an item, its links and emphasis kept and nothing else (no paragraphs, no lists).
+const INLINE = ['a', 'strong', 'em', 'code', 'del']
+const InlineMd = ({ text }: { text: string }): ReactNode => (
+  <Markdown urlTransform={safeUrl} remarkPlugins={DRAFT_PLUGINS} allowedElements={INLINE} unwrapDisallowed>
+    {text}
+  </Markdown>
+)
+
+const ItemLine = ({ row, tone, showState }: { row: ItemRow; tone: ItemGroup['tone']; showState: boolean }): ReactNode => (
+  <li className="items__row">
+    <span className={`items__dot is-${tone}`} aria-hidden />
+    <span className="items__name">
+      <InlineMd text={row.name} />
+    </span>
+    {(row.detail || (showState && row.state)) && (
+      <span className="items__detail">
+        {row.detail && <InlineMd text={row.detail} />}
+        {showState && row.state && <span className="items__state">{row.state}</span>}
+      </span>
+    )}
+  </li>
+)
+
+// A list of things that each stand somewhere (shared/items.ts): how many in each state at a glance, and
+// each state's items a click away. A short one is just its lines.
+const ITEMS_FLAT = 8
+const ITEMS_SHOWN = 6
+function ItemsCard({ text }: { text: string }): ReactNode {
+  const list = parseItems(text)
+  // The first state (what went wrong, when anything did) starts open, its first few items in sight.
+  const [open, setOpen] = useState<Set<string>>(() => new Set(list.groups[0] ? [list.groups[0].state] : []))
+  const [whole, setWhole] = useState<Set<string>>(() => new Set())
+  const flat = list.total <= ITEMS_FLAT
+  const toggle = (state: string): void =>
+    setOpen((was) => {
+      const next = new Set(was)
+      if (next.has(state)) next.delete(state)
+      else next.add(state)
+      return next
+    })
+  const label = (g: ItemGroup): string => g.state || L('outros', 'other')
+  return (
+    <div className="items">
+      <div className="items__head">
+        <span className="items__title">{list.title ? <InlineMd text={list.title} /> : L(`${list.total} itens`, `${list.total} items`)}</span>
+        <span className="items__counts">
+          {list.groups.map((g) => (
+            <button key={g.state} className={`items__count is-${g.tone} ${!flat && open.has(g.state) ? 'is-open' : ''}`} disabled={flat} onClick={() => toggle(g.state)} aria-expanded={flat ? undefined : open.has(g.state)}>
+              <b>{g.rows.length}</b> {label(g)}
+            </button>
+          ))}
+        </span>
+      </div>
+      {flat ? (
+        <ul className="items__rows">
+          {list.groups.flatMap((g) => g.rows.map((r, i) => <ItemLine key={`${g.state}-${i}`} row={r} tone={g.tone} showState={list.groups.length > 1} />))}
+        </ul>
+      ) : (
+        list.groups.map((g) => (
+          <div key={g.state} className={`items__group ${open.has(g.state) ? 'is-open' : ''}`}>
+            <button className="items__group-head" onClick={() => toggle(g.state)} aria-expanded={open.has(g.state)}>
+              <Icon name="chevron" size={12} />
+              <span className={`items__dot is-${g.tone}`} aria-hidden />
+              <span className="items__group-name">{label(g)}</span>
+              <span className="items__group-n">{g.rows.length}</span>
+            </button>
+            {open.has(g.state) && (
+              <ul className="items__rows">
+                {(whole.has(g.state) || g.rows.length <= ITEMS_SHOWN + 1 ? g.rows : g.rows.slice(0, ITEMS_SHOWN)).map((r, i) => (
+                  <ItemLine key={i} row={r} tone={g.tone} showState={false} />
+                ))}
+                {!whole.has(g.state) && g.rows.length > ITEMS_SHOWN + 1 && (
+                  <li>
+                    <button className="items__more" onClick={() => setWhole((was) => new Set(was).add(g.state))}>
+                      {L(`Ver mais ${g.rows.length - ITEMS_SHOWN}`, `See ${g.rows.length - ITEMS_SHOWN} more`)}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+// A text for someone to send (shared/draft.ts): who it goes to, its subject, where, and the text itself
+// set as it will read, with one button that copies it as it will be sent.
+function DraftCard({ text }: { text: string }): ReactNode {
+  const d = parseDraft(text)
+  const [copied, setCopied] = useState<'body' | 'subject' | undefined>()
+  const copy = (what: 'body' | 'subject', value: string): void =>
+    void navigator.clipboard.writeText(value).then(() => (setCopied(what), setTimeout(() => setCopied(undefined), 1500)))
+  const kind = draftKind(d, L('E-mail', 'Email'))
+  return (
+    <div className="draft">
+      <div className="draft__head">
+        <Icon name={d.subject || /e-?mail/i.test(d.via ?? '') ? 'mail' : 'send'} size={13} />
+        <span className="draft__kind">{kind ? `${L('Rascunho', 'Draft')} · ${kind}` : L('Rascunho', 'Draft')}</span>
+        <span className="draft__count">{L(`${d.body.length} caracteres`, `${d.body.length} characters`)}</span>
+        <button className={`btn btn--sm draft__copy ${copied === 'body' ? 'is-copied' : ''}`} onClick={() => copy('body', d.body)}>
+          <Icon name={copied === 'body' ? 'check' : 'copy'} size={13} /> {copied === 'body' ? L('Copiado', 'Copied') : L('Copiar texto', 'Copy text')}
+        </button>
+      </div>
+      {d.to && (
+        <div className="draft__row">
+          <span className="draft__label">{L('Para', 'To')}</span>
+          <span>{d.to}</span>
+        </div>
+      )}
+      {d.subject && (
+        <div className="draft__row">
+          <span className="draft__label">{L('Assunto', 'Subject')}</span>
+          <span className="draft__subject">{d.subject}</span>
+          <button className="icon-btn icon-btn--sm draft__copy-subject" title={copied === 'subject' ? L('Copiado', 'Copied') : L('Copiar o assunto', 'Copy the subject')} aria-label={L('Copiar o assunto', 'Copy the subject')} onClick={() => copy('subject', d.subject!)}>
+            <Icon name={copied === 'subject' ? 'check' : 'copy'} size={12} />
+          </button>
+        </div>
+      )}
+      <div className="draft__body md">
+        <Markdown urlTransform={safeUrl} remarkPlugins={DRAFT_PLUGINS}>{d.body}</Markdown>
+      </div>
     </div>
   )
 }
@@ -3386,12 +3572,26 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
             </button>
           ))}
           {outsiders.length > 0 && (
-            <div className="mention-menu__hint">
-              {outsiders.map((a) => a.name).join(', ')} {L(`não ${outsiders.length === 1 ? 'está' : 'estão'} neste canal.`, `${outsiders.length === 1 ? 'isn’t' : 'aren’t'} in this channel.`)}{' '}
-              <button className="link" onMouseDown={(e) => (e.preventDefault(), openDm(outsiders[0]!.id))}>
-                {L('Abrir DM', 'Open DM')}
-              </button>
-            </div>
+            <>
+              <div className={`mention-menu__hint ${options.length > 0 ? 'has-divider' : ''}`}>
+                {isDm
+                  ? L(`Só ${members[0]?.name ?? 'o agente'} responde aqui; mencioná-los não chama ninguém.`, `Only ${members[0]?.name ?? 'the agent'} replies here; mentioning these won’t call them.`)
+                  : L('Fora deste canal', 'Not in this channel')}
+              </div>
+              <div className="mention-menu__outsiders">
+                {outsiders.map((a) => (
+                  <div key={a.id} className="mention-menu__outsider">
+                    <AgentAvatar agent={a} size={20} />
+                    <span className="mention-menu__who">
+                      <strong>{a.name}</strong> <span className="muted">@{a.handle}</span>
+                    </span>
+                    <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => void openDm(a.id)}>
+                      {L('Abrir DM', 'Open DM')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

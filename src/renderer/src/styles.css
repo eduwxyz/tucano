@@ -136,6 +136,35 @@
   color-scheme: dark;
 }
 
+/* ---------- Christmas (shared/holiday.ts) ----------
+   Dec 1 to Jan 6, unless the person turned it off: App.tsx sets data-holiday on the root.
+   Red takes the orange's place; the snow and the lights get their own colors. */
+:root {
+  --snow: rgba(140, 160, 185, 0.6);
+  --lights-wire: #8a8073;
+  --lights-glow: none;
+}
+:root[data-holiday='natal'] {
+  --accent: #c22f2a;
+  --accent-soft: rgba(194, 47, 42, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-holiday='natal']:not([data-theme='light']) {
+    --accent: #ff6f61;
+    --accent-soft: rgba(255, 111, 97, 0.14);
+    --snow: rgba(255, 255, 255, 0.75);
+    --lights-wire: #5b544b;
+    --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
+  }
+}
+:root[data-holiday='natal'][data-theme='dark'] {
+  --accent: #ff6f61;
+  --accent-soft: rgba(255, 111, 97, 0.14);
+  --snow: rgba(255, 255, 255, 0.75);
+  --lights-wire: #5b544b;
+  --lights-glow: drop-shadow(0 0 2.5px rgba(255, 214, 140, 0.75));
+}
+
 /* ---------- base ---------- */
 * {
   box-sizing: border-box;
@@ -2513,8 +2542,33 @@ h3 {
   font-size: 12px;
   color: var(--text-2);
   padding: 6px 8px;
+}
+.mention-menu__hint.has-divider {
   border-top: 1px solid var(--border);
   margin-top: 4px;
+}
+.mention-menu__outsiders {
+  max-height: 168px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.mention-menu__outsider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.mention-menu__who {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mention-menu__outsider .link {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
 }
 
 /* ---------- pages ---------- */
@@ -10456,6 +10510,21 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .connector-modal__meta {
   gap: 10px;
   margin-bottom: 6px;
+}
+/* Custom per-call timeout on a custom connector's modal. */
+.connector-timeout {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.connector-timeout__row {
+  gap: 8px;
+}
+.connector-timeout__input {
+  width: 110px;
+}
+.connector-timeout p {
+  margin: 0;
 }
 .catalog__card .btn {
   flex: none;
@@ -18604,4 +18673,476 @@ button.agent-card__now:hover {
 }
 .delegation-chip__who {
   font-weight: 600;
+}
+
+/* A reply set for reading: a size and leading for prose, lines of about 70 characters (wider things,
+   a table or code, keep the column's width), air between paragraphs and between a list's items, a
+   heading the size of the text it heads, and code that marks a name without boxing every one. */
+.md--read {
+  font-size: 15px;
+  line-height: 1.65;
+}
+.md--read > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, hr) {
+  max-width: 68ch;
+}
+.md--read p {
+  margin: 0 0 0.75em;
+}
+.md--read :is(ul, ol) {
+  margin: 0 0 0.75em;
+  padding-left: 1.35em;
+}
+.md--read li + li {
+  margin-top: 0.3em;
+}
+.md--read li > :is(ul, ol) {
+  margin: 0.3em 0 0;
+}
+.md--read li > p {
+  margin: 0 0 0.35em;
+}
+.md--read li::marker {
+  color: var(--text-3);
+}
+.md--read :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1em;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0;
+  margin: 1.15em 0 0.3em;
+}
+.md--read > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-top: 0;
+}
+.md--read code {
+  font-size: 0.86em;
+  padding: 0.08em 0.32em;
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: color-mix(in srgb, var(--code-bg) 70%, transparent);
+}
+.md--read pre {
+  margin: 0.25em 0 0.9em;
+}
+.md--read pre code {
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: none;
+  padding: 0;
+}
+.md--read table {
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0.25em 0 0.9em;
+}
+.md--read blockquote {
+  margin: 0 0 0.75em;
+  padding-left: 0.9em;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-2);
+}
+.md--read hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.1em 0;
+}
+.md--read a {
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+/* A long reply, once newer ones came: its start, fading out, and the way to the rest. */
+.md--read.is-folded {
+  max-height: 520px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 110px), transparent);
+}
+.md-fold {
+  display: inline-flex;
+  align-self: flex-start;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 3px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.md-fold:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+/* A text for someone to send: a card ready to copy, the text set as it will read (not as code). */
+.draft {
+  max-width: 68ch;
+  margin: 0.35em 0 0.9em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--panel);
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.draft__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  background: color-mix(in srgb, var(--code-bg) 70%, var(--panel));
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.draft__kind {
+  color: var(--text);
+  font-weight: 600;
+}
+.draft__count {
+  margin-left: auto;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.draft__copy.is-copied {
+  color: var(--ok);
+}
+.draft__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.draft__row:not(:has(.draft__copy-subject)) {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.draft__label {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.draft__subject {
+  font-weight: 600;
+}
+.draft__body {
+  padding: 12px 14px 14px;
+}
+.draft__body p {
+  margin: 0 0 0.7em;
+}
+.draft__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* A list of things that each stand somewhere: the count of each state up top, a state's items a click away. */
+.items {
+  max-width: 76ch;
+  margin: 0.35em 0 0.9em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.items__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 10px 8px 12px;
+  background: color-mix(in srgb, var(--code-bg) 70%, var(--panel));
+  border-bottom: 1px solid var(--border);
+}
+.items__title {
+  font-weight: 600;
+  font-size: 13.5px;
+  min-width: 0;
+}
+.items__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.items__count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.items__count:disabled {
+  cursor: default;
+}
+.items__count b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.items__count.is-bad {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+.items__count.is-bad b {
+  color: var(--danger);
+}
+.items__count.is-good {
+  background: var(--ok-soft);
+  border-color: transparent;
+  color: var(--ok);
+}
+.items__count.is-good b {
+  color: var(--ok);
+}
+.items__count.is-wait {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.items__count.is-wait b {
+  color: var(--warn);
+}
+.items__count.is-open {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.items__group + .items__group {
+  border-top: 1px solid var(--border);
+}
+.items__group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.items__group-head:hover {
+  background: var(--hover);
+}
+.items__group-head .icon {
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.items__group.is-open .items__group-head .icon {
+  transform: rotate(90deg);
+}
+.items__group-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.items__group-name::first-letter {
+  text-transform: uppercase;
+}
+.items__group-n {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.items__rows {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 10px 12px;
+  display: grid;
+  gap: 1px;
+}
+.items__group .items__rows {
+  padding-left: 32px;
+}
+.items__row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 3px 0;
+}
+.items__row + .items__row {
+  border-top: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+}
+.items__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transform: translateY(-1px);
+  flex: none;
+}
+.items__dot.is-bad {
+  background: var(--danger);
+}
+.items__dot.is-good {
+  background: var(--ok);
+}
+.items__dot.is-wait {
+  background: var(--warn);
+}
+.items__name {
+  min-width: 0;
+  color: var(--text);
+}
+.items__name code,
+.items__detail code {
+  font-size: 0.86em;
+}
+.items__detail {
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: right;
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.items__state {
+  color: var(--text-2);
+}
+@media (max-width: 720px) {
+  .items__row {
+    grid-template-columns: 8px minmax(0, 1fr);
+  }
+  .items__detail {
+    grid-column: 2;
+    text-align: left;
+    justify-content: flex-start;
+  }
+}
+.items__more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--border-strong);
+  cursor: pointer;
+}
+.items__more:hover {
+  color: var(--text);
+}
+
+/* ---------- Christmas: the hat, the lights, the snow (Holiday.tsx) ---------- */
+.tuca__hat {
+  display: none;
+}
+:root[data-holiday] .tuca__hat {
+  display: inline;
+}
+/* The agents' hat sits on their square: as wide as it and a little more, a quarter of it above. */
+:root[data-holiday] .avatar--agent::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -25%;
+  width: 110%;
+  height: 50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 -1 22 10'%3E%3Cpath d='M4 7 C 6 1, 13 -1, 18 2 L 21 6 C 18 4.5, 16 5, 16 7 Z' fill='%23C8302B'/%3E%3Crect x='3' y='5.5' width='14' height='3.4' rx='1.7' fill='%23fff'/%3E%3Ccircle cx='21' cy='6' r='2' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+  pointer-events: none;
+}
+/* A line with no height at the top of the page: the lights hang over the header, take no room
+   and no clicks. */
+.holiday-lights {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.holiday-lights svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 18px;
+  display: block;
+}
+.holiday-lights__wire {
+  fill: none;
+  stroke: var(--lights-wire);
+  stroke-width: 1.2;
+}
+.holiday-lights__cap {
+  fill: var(--lights-wire);
+}
+.holiday-lights__bulb {
+  filter: var(--lights-glow);
+  animation: twinkle 2.4s var(--ease-in-out) infinite;
+}
+.holiday-lights__bulb.is-beat-1 {
+  animation-delay: -0.8s;
+}
+.holiday-lights__bulb.is-beat-2 {
+  animation-delay: -1.6s;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2147483000;
+}
+.snow__flake {
+  position: absolute;
+  top: 0;
+  display: block;
+  color: var(--snow);
+  animation-name: snowfall;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.snow__flake.is-steady {
+  animation-iteration-count: infinite;
+}
+.snow__flake svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+@keyframes snowfall {
+  from {
+    transform: translate(0, -24px) rotate(0deg);
+  }
+  50% {
+    transform: translate(var(--drift, 0), 50vh) rotate(90deg);
+  }
+  to {
+    transform: translate(0, calc(100vh + 24px)) rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-lights__bulb {
+    animation: none;
+  }
 }
