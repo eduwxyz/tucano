@@ -848,6 +848,31 @@ const COLUMNS: [string, string, string][] = [
   ['connectors', 'timeout_seconds', 'INTEGER']
 ]
 
+// What a file that ran every migration has, read once per process from the list run on an empty
+// database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
+// rewrites a table's statement on each ADD COLUMN, so a table made from it comes with the columns later
+// migrations added, and one a later migration dropped or renamed isn't there to come back.
+type Shape = { tables: Map<string, string>; columns: Map<string, { name: string; type: string; notnull: number; dflt_value: string | null }[]>; indexes: Map<string, string> }
+let freshShape: Shape | undefined
+export function freshSchema(): Shape {
+  if (freshShape) return freshShape
+  const mem = new DatabaseSync(':memory:')
+  try {
+    for (const sql of MIGRATIONS) mem.exec(sql)
+    for (const [table, column, type] of COLUMNS)
+      if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
+    const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
+    freshShape = {
+      tables,
+      columns: new Map([...tables.keys()].map((t) => [t, mem.prepare(`PRAGMA table_info(${t})`).all() as { name: string; type: string; notnull: number; dflt_value: string | null }[]])),
+      indexes: new Map(rows.filter((r) => r.type === 'index').map((r) => [r.name, r.sql]))
+    }
+    return freshShape
+  } finally {
+    mem.close()
+  }
+}
 
 type Row = Record<string, unknown>
 
@@ -1012,6 +1037,11 @@ export class Db {
   private migrate(file: string): void {
     const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
     this.created = user_version === 0
+    // A count past the list is a file that ran migrations this build no longer has, which a merge that
+    // dropped one (or a rollback) leaves behind: the counter is an index into MIGRATIONS, so from there
+    // every migration added later is skipped, silently, and the app starts without the tables its code
+    // reads. Say it, then make what the list declares, below.
+    if (user_version > MIGRATIONS.length) console.error(`[db] the file is at schema ${user_version}; this build has ${MIGRATIONS.length} migrations`)
     // A copy from before the update, among the daily ones (and pruned with them).
     if (user_version > 0 && user_version < MIGRATIONS.length && file !== ':memory:') {
       const backups = join(dirname(file), 'backups')
@@ -1024,9 +1054,31 @@ export class Db {
         this.db.exec(`PRAGMA user_version = ${v + 1}`)
       })
     }
+    // What a skipped migration makes, made anyway, as a file that ran the whole list has it: the table
+    // (every read of a missing one fails, at the first reply rather than at the start), the column a later
+    // migration added to a table that is here, and the index. One that can't be made is said, not thrown:
+    // the file opened before this pass, and a missing index costs a scan, not a failure.
+    const shape = freshSchema()
+    const columnsOf = (table: string): string[] => (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+    const make = (what: string, sql: string): void => {
+      try {
+        this.db.exec(sql)
+      } catch (e) {
+        console.error(`[db] couldn't make ${what}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    for (const [table, sql] of shape.tables) if (!columnsOf(table).length) make(`table ${table}`, sql)
     for (const [table, column, type] of COLUMNS) {
-      const has = (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)
-      if (!has) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+      if (!columnsOf(table).includes(column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
+    for (const [table, columns] of shape.columns) {
+      const has = columnsOf(table)
+      for (const c of columns)
+        if (has.length && !has.includes(c.name))
+          make(`column ${table}.${c.name}`, `ALTER TABLE ${table} ADD COLUMN ${c.name} ${c.type}${c.notnull ? ' NOT NULL' : ''}${c.dflt_value !== null ? ` DEFAULT ${c.dflt_value}` : ''}`)
+    }
+    for (const [name, sql] of shape.indexes) {
+      if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(name)) make(`index ${name}`, sql)
     }
     // A monthly limit too large to read back as a number (written before limits were checked, by
     // someone meaning "no limit") makes every read of the agents fail, and the workspace doesn't
