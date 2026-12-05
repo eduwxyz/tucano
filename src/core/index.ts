@@ -44,8 +44,8 @@ import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from '.
 import { asdfEnv, codexEnv } from './engines/codex'
 import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
-import { Push, pushUrl } from './push'
-import { Apns, type NotifyMeta } from './apns'
+import { buttonsFor, Push, pushUrl, sealToken, watchCategory } from './push'
+import type { NotifyMeta } from '../shared/watch'
 import { watchGate, watchQuestionGate, watchState } from './watch'
 import { readableMessage, spokenParts, replyBlocks, watchPreview, watchReply } from './watch-reply'
 import { briefText, inboxPage } from './watch-inbox'
@@ -651,8 +651,22 @@ const push = new Push({
   targets: (to) => db.pushTargets(to),
   gone: (hash) => db.dropKeyPush(hash)
 })
-// The Apple Watch app's notifications, straight from Apple (apns.ts): approvals, questions and finished work.
-const apns = new Apns({ targets: (to) => (fake ? [] : db.apnsTargets(to)), gone: (hash) => db.dropKeyApns(hash) })
+// The Apple Watch app's notifications, through the same relay: approvals, questions and finished work.
+const watchPush = new Push({
+  url: fake ? undefined : pushUrl(),
+  targets: (to) => db.watchPushTargets(to),
+  gone: (hash) => db.dropKeyWatchPush(hash)
+})
+// One to the watches of whoever may see what it's about (watchReaders), when the watch has something to do with it.
+const toWatches = (note: { title: string; body: string; conversationId?: string }, meta: NotifyMeta, to: string[] | undefined): void => {
+  const category = watchCategory(meta)
+  if (category) void watchPush.send({ ...note, watch: { category, meta } }, watchReaders(meta, note.conversationId, to))
+}
+// The two buttons on the phone, for an approval the card answers with one tap.
+const phoneButtons = (meta: NotifyMeta | undefined): { approvalId?: string } => {
+  const a = meta?.approvalId ? db.approval(meta.approvalId) : undefined
+  return a && buttonsFor(a) ? { approvalId: a.id } : {}
+}
 
 // "Enviar feedback" and the sidebar's surveys, through tucano.sh (core/feedback.ts). install.json lives in
 // the desktop's data folder, for every workspace (TUCANO_INSTALL_DIR, set by src/main); a server keeps its own.
@@ -667,7 +681,7 @@ const notifyAll = (title: string, shortText: string, conversationId?: string, fu
   const to = notifyTo(conversationId, more.to)
   toMain({ type: 'notify', title, body: shortText, conversationId, ...more, ...(to ? { to } : {}), sound: settings().sounds !== false })
   void push.send({ title, body: shortText, ...(conversationId ? { conversationId } : {}), ...(more.threadId ? { threadId: more.threadId } : {}), ...(more.kind ? { kind: more.kind } : {}) }, to)
-  if (meta) void apns.send({ title, body: shortText, ...(conversationId ? { conversationId } : {}), meta }, watchReaders(meta, conversationId, to))
+  if (meta) toWatches({ title, body: shortText, ...(conversationId ? { conversationId } : {}) }, meta, to)
   if (!to || to.includes(db.ownerId())) void telegram?.notice(title, fullText ?? shortText)
 }
 // The Apple Watch's pushes reach only who may see the item (the iPhone relay is untouched): an approval, the
@@ -1444,10 +1458,10 @@ const runner = new Runner({
       try { db.keepReply(meta.replyId, targets, false, conversationId ? targets.filter((p) => viewing.get(p) === conversationId) : []) } catch (e) { console.error('[inbox]', e instanceof Error ? e.message : 'failed') }
     }
     toMain({ type: 'notify', title, body, conversationId, threadId, kind, ...(who ? { to: who } : {}), sound: settings().sounds !== false })
-    void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind }, who)
+    void push.send({ title, body, ...(conversationId ? { conversationId } : {}), ...(threadId ? { threadId } : {}), kind, ...(kind === 'approval' ? phoneButtons(meta) : {}) }, who)
     // The watch gets the reply itself (up to 500 chars), not the phone's short line.
     const reply = meta?.replyId ? db.message(meta.replyId) : undefined
-    if (meta) void apns.send({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}), meta }, watchReaders(meta, conversationId, who))
+    if (meta) toWatches({ title, body: reply ? watchPreview(reply.text) || body : body, ...(conversationId ? { conversationId } : {}) }, meta, who)
   },
   jev: {
     key: (job) => {
@@ -4004,11 +4018,16 @@ const api: Handlers = {
     if (!a) return null
     return { text: L(`Oi, ${ctx.person.name}. Sou ${a.name}. É assim que eu leio as minhas respostas para você.`, `Hi, ${ctx.person.name}. I'm ${a.name}. This is how I read my replies to you.`) }
   },
-  // This watch's APNs token (Apple's own, hex), kept on its device key. The token goes into a path: only hex gets in.
-  watchPush: ({ token, env }, ctx) => {
+  // This watch's Apple token (hex), sealed by the relay into a handle kept on its device key: the push key stays
+  // with the relay, never on this Tucano. With the relay off (TUCANO_PUSH_URL=off) the watch just gets no notifications.
+  watchPush: async ({ token, env }, ctx) => {
     if (!ctx.device) throw new UserError(L('Só um aparelho conectado com a própria chave recebe avisos.', 'Only a device signed in with its own key gets notifications.'))
     if (!/^[0-9a-f]{16,200}$/i.test(token.trim())) throw new UserError(L('Esse endereço de aviso não vale.', "That notification address isn't valid."))
-    db.setKeyApns(ctx.person.id, ctx.device, { token: token.trim(), env })
+    const url = fake ? undefined : pushUrl()
+    if (!url) return { ok: true as const }
+    const handle = await sealToken(url, token.trim().toLowerCase(), env, 'watch')
+    if (!handle) throw new UserError(L('Não consegui ligar os avisos agora. Tente de novo daqui a pouco.', "I couldn't turn on notifications now. Try again in a bit."))
+    db.setKeyWatchPush(ctx.person.id, ctx.device, handle)
     return { ok: true as const }
   },
   removeDevice: ({ id }, ctx) => {

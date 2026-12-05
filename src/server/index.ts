@@ -25,6 +25,7 @@ import { NodeLinkHttp } from './node-link-http'
 import { HOOK_PATH, hookRequest } from './hook-http'
 import { WatchPairs, watchPairClaim, watchPairPublic } from './pair-watch'
 import { createWatchApi } from './watch-api'
+import { APPROVAL_PATH, approvalRequest, coreCaller } from './approval-http'
 import { Preview } from './preview'
 import { vault } from './vault'
 import { applyRestore } from '../core/restore'
@@ -442,6 +443,22 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   if (url.pathname.startsWith('/api/watch/')) {
     const cookie = cookieToken(req)
     return watchApi(req, res, url, who, cookie && PERSON_KEY.test(cookie) ? createHash('sha256').update(cookie).digest('base64url') : undefined)
+  }
+
+  // Aprovar or Recusar on a notification (the phone, or a watch that mirrors it): one call to the core as
+  // this person, with no page open. Same check as the line's: never from another site's page.
+  const approval = APPROVAL_PATH.exec(url.pathname)
+  if (approval) {
+    if (!sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
+    const cookie = cookieToken(req)
+    const as = who.owner ? null : { person: who.person, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }
+    const call = coreCaller((onMessage, onClose) => {
+      const port = new Port(onMessage)
+      port.once('close', onClose)
+      toCore(as, [port])
+      return { post: (data) => void port.emit('message', { data }), close: () => port.close() }
+    })
+    return void approvalRequest(req, res, approval[1]!, call).catch(() => !res.headersSent && res.writeHead(503, BASE_HEADERS).end())
   }
 
   // Conectar um celular: a one-time code for whoever asks (their own person), as the link the phone

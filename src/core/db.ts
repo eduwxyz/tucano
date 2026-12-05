@@ -793,8 +793,8 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'outside_guard', 'INTEGER'],
   // A phone's push handle (src/core/push.ts), on its device key: {"handle", "tag"} as JSON.
   ['person_keys', 'push', 'TEXT'],
-  // An Apple Watch's APNs token (src/core/apns.ts), on its device key: {"token", "env"} as JSON.
-  ['person_keys', 'apns', 'TEXT'],
+  // An Apple Watch's push handle (src/core/push.ts, sealed by the relay like a phone's), on its device key.
+  ['person_keys', 'watch_push', 'TEXT'],
   // A routine on a date ("2026-11-17", once) or on a day of every month (1–31).
   ['routines', 'date', 'TEXT'],
   ['routines', 'month_day', 'INTEGER'],
@@ -2792,29 +2792,19 @@ export class Db {
     this.db.prepare('UPDATE person_keys SET push = NULL WHERE hash = ?').run(hash)
   }
 
-  // A device's APNs token (an Apple Watch's) and the environment it was built for, or none. False: no such key of this person's.
-  setKeyApns(personId: string, hash: string, apns: { token: string; env: 'production' | 'sandbox' } | null): boolean {
-    return this.db.prepare('UPDATE person_keys SET apns = ? WHERE hash = ? AND person_id = ?').run(apns ? JSON.stringify(apns) : null, hash, personId).changes > 0
+  // An Apple Watch's push handle, or none. False: no such key of this person's.
+  setKeyWatchPush(personId: string, hash: string, handle: string | null): boolean {
+    return this.db.prepare('UPDATE person_keys SET watch_push = ? WHERE hash = ? AND person_id = ?').run(handle, hash, personId).changes > 0
   }
 
   // The watches that take notifications: of these people (unset: everyone still here).
-  apnsTargets(people?: string[]): { hash: string; token: string; env: 'production' | 'sandbox' }[] {
-    const rows = this.db.prepare('SELECT k.hash, k.person_id, k.apns FROM person_keys k JOIN people p ON p.id = k.person_id WHERE k.apns IS NOT NULL AND p.removed_at IS NULL').all() as Row[]
-    const out: { hash: string; token: string; env: 'production' | 'sandbox' }[] = []
-    for (const r of rows) {
-      if (people && !people.includes(str(r['person_id']))) continue
-      try {
-        const a = JSON.parse(str(r['apns'])) as { token?: unknown; env?: unknown }
-        if (typeof a.token === 'string' && (a.env === 'production' || a.env === 'sandbox')) out.push({ hash: str(r['hash']), token: a.token, env: a.env })
-      } catch {
-        // a broken one is skipped
-      }
-    }
-    return out
+  watchPushTargets(people?: string[]): { hash: string; handle: string }[] {
+    const rows = this.db.prepare('SELECT k.hash, k.person_id, k.watch_push FROM person_keys k JOIN people p ON p.id = k.person_id WHERE k.watch_push IS NOT NULL AND p.removed_at IS NULL').all() as Row[]
+    return rows.filter((r) => !people || people.includes(str(r['person_id']))).map((r) => ({ hash: str(r['hash']), handle: str(r['watch_push']) }))
   }
 
-  dropKeyApns(hash: string): void {
-    this.db.prepare('UPDATE person_keys SET apns = NULL WHERE hash = ?').run(hash)
+  dropKeyWatchPush(hash: string): void {
+    this.db.prepare('UPDATE person_keys SET watch_push = NULL WHERE hash = ?').run(hash)
   }
 
   // One of a person's keys goes; its browser reads "no access" (removed_keys) instead of counting a guess.

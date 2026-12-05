@@ -144,6 +144,21 @@ describe('HomeLink', () => {
     expect((await call(port, `/rpc?c=${client}`, { method: 'POST', body: '{"id":1}', cookie: key })).status).toBe(410)
   })
 
+  it('decides an approval from a notification’s button, as the phone’s person, with no stream open', async () => {
+    const port = await link.start(47375, '127.0.0.1')
+    const key = (await core.deviceKey('iPhone'))!
+    expect((await call(port, '/api/approvals/ap1', { method: 'POST', body: '{"decision":"approved"}' })).status).toBe(401)
+    // The core answers the call it was sent, as src/core/index.ts does.
+    const answering = setInterval(() => {
+      const last = core.posted.at(-1) as { id?: number; method?: string } | undefined
+      if (last?.method === 'decideApproval') core.say({ id: last.id, result: null })
+    }, 5)
+    const r = await call(port, '/api/approvals/ap1', { method: 'POST', body: '{"decision":"approved"}', cookie: key })
+    clearInterval(answering)
+    expect(r.status).toBe(200)
+    expect(core.posted.at(-1)).toEqual({ id: 1, method: 'decideApproval', params: { id: 'ap1', decision: 'approved' } })
+  })
+
   it('saves a file sent for a message in Enviados, under a name of its own', async () => {
     const port = await link.start(47380, '127.0.0.1')
     const key = (await core.deviceKey('iPhone'))!

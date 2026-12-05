@@ -5,7 +5,7 @@ import { L, locale } from '../shared/lang'
 import { monthlyCeiling } from '../shared/limits'
 import { friendly, toolLabel } from '../shared/errors'
 import { NODE_APPROVED, NODE_BASH } from './node-server'
-import type { NotifyMeta } from './apns'
+import type { NotifyMeta } from '../shared/watch'
 import { approvalKind } from './watch'
 import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
@@ -335,7 +335,7 @@ export interface RunnerDeps {
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   routines?: Pick<Routines, 'schedule' | 'cancel' | 'forAgent'> // without it, agents can't schedule
   keepReply?: (messageId: string, conversationId: string, personId: string) => void // a routine's finished reply, kept for the person who asked (no push)
-  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], meta?: NotifyMeta) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); meta: what the Apple Watch app reads (src/core/apns.ts)
+  notify?: (title: string, body: string, conversationId?: string, kind?: 'approval' | 'question' | 'done', threadId?: string, to?: string[], meta?: NotifyMeta) => void // threadId: a click opens that thread too; to: the people it's for (unset: everyone who sees the conversation); meta: what the Apple Watch app reads (src/core/push.ts)
   // The classifier that picks who replies, when one is chosen in Settings › Classifiers. `key` and
   // `target` are asked per job: a job with no classifier is off.
   jev?: { key(job?: ClassifierJob): Promise<string | undefined>; target?(job?: ClassifierJob): ClassifierConfig | undefined; fetch?: typeof fetch }

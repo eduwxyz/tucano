@@ -302,7 +302,7 @@ export interface Api {
   myDevices(): Device[] // my own keys: the browsers and phones signed in as me
   setPush(p: { handle: string | null; tag?: string }): { on: boolean } // this phone's push handle (the relay's), or none; on: this Tucano sends pushes
   removeDevice(p: { id: string }): void // one of mine signs out now (Device.id)
-  // The Apple Watch app (src/server/watch-api.ts): what waits on me, a decision, an answer, a word to an agent, a clip of speech, its APNs token.
+  // The Apple Watch app (src/server/watch-api.ts): what waits on me, a decision, an answer, a word to an agent, a clip of speech, its push token.
   watchState(): WatchState
   watchUsage(p: { tz: number }): WatchUsage // today's usage of the agents I see and the Claude logins' pace; tz: minutes east of UTC
   watchDecide(p: { id: string; decision: 'approved' | 'refused'; held?: boolean }): WatchDecideResult // held: a long press, which a high-risk approval needs
@@ -319,7 +319,7 @@ export interface Api {
   watchReplyRead(p: { id: string }): { ok: true } | { error: 'gone' } // one reply read (also clears the app's unread when it was the last of its conversation)
   watchRepliesReadAll(p: { upTo?: number }): { ok: true; count: number } // the unread replies, or only those up to `upTo` (ms)
   watchSpeechBrief(p: { replyId: string; own: boolean }): WatchSpeech | null // the agent's name and the opening of a reply, to speak
-  watchPush(p: { token: string; env: 'production' | 'sandbox' }): { ok: true } // this watch's APNs token, on its device key
+  watchPush(p: { token: string; env: 'production' | 'sandbox' }): Promise<{ ok: true }> // this watch's Apple token, sealed by the push relay and kept on its device key
   // Harnesses connected over MCP (src/core/mcp.ts): my keys, a new one (the key is shown once), one gone.
   harnessKeys(): HarnessKey[]
   createHarnessKey(p: { name: string; level: HarnessLevel }): { key: string; harness: HarnessKey }

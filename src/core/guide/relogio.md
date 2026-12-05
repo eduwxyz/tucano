@@ -25,7 +25,7 @@ Isso só existe no Tucano **em servidor** (veja a página do servidor). No Tucan
 
 ## O que quem cuida do servidor configura
 Tudo isso são variáveis de ambiente do servidor. Nenhuma é obrigatória pra conectar; sem elas, a parte correspondente fica desligada ou usa o plano B.
-- **Avisos no relógio (APNs):** `TUCANO_APNS_KEY_FILE` (o arquivo de chave `.p8` da Apple), `TUCANO_APNS_KEY_ID`, `TUCANO_APNS_TEAM_ID` e `TUCANO_APNS_TOPIC` (o identificador com que o app do relógio foi compilado). Sem isso o relógio funciona, mas não recebe avisos com o app fechado.
+- **Avisos no relógio:** chegam pelo mesmo caminho dos avisos do iPhone, o serviço do tucano.sh, sem nada pra configurar. Com `TUCANO_PUSH_URL=off` eles ficam desligados, no relógio e no iPhone.
 - **Transcrição da fala:** `OPENAI_API_KEY`. Com ela, o áudio de cada fala vai para a OpenAI. Sem ela, o servidor transcreve na própria máquina (whisper local), mais devagar, e o áudio não sai dali.
 - **Ler em voz alta:** `ELEVENLABS_API_KEY`. Sem ela, o relógio mostra a resposta escrita e não oferece o áudio. `TUCANO_WATCH_VOICE` escolhe a voz (todos os agentes leem com ela).
 
