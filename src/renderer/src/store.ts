@@ -1,7 +1,7 @@
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from '../../shared/vault'
 // Renderer state. Everything except the current view comes from the core and
 // is kept in sync by its events; actions go to the core over RPC.
-import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ThoughtCache, type RetainedThought } from './thoughts'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from '../../shared/harness-keys'
 import { L, setLang } from '../../shared/lang'
@@ -76,7 +76,7 @@ import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
 import { hashToView, viewToHash } from './address'
 
-import type { ExecutionPage, ExecutionQuery, ExecutionStep, TracesTest, TracesView } from '../../shared/types'
+import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
 export type View =
@@ -509,6 +509,53 @@ export async function loadThread(rootId: string): Promise<void> {
   const list = await call('threadMessages', { rootId }).catch((): Message[] => [])
   const id = list[0]?.conversationId
   if (id) set((s) => ({ ...s, messages: { ...s.messages, [id]: mergeMessages(messagesIn(s, id), list) } }))
+}
+
+// A finished reply arrives with its steps in brief (labels only). The whole steps, when a list of them opens.
+// One already on its way is waited for, not asked again: two places open on the same reply learn the same answer.
+const stepsInFlight = new Map<string, Promise<void>>()
+
+export async function loadSteps(ids: string[]): Promise<void> {
+  const waiting = ids.map((id) => stepsInFlight.get(id)).filter((p): p is Promise<void> => !!p)
+  const want = ids.filter((id) => !stepsInFlight.has(id) && messageById(state, id)?.run?.brief)
+  const chunks: string[][] = []
+  for (let i = 0; i < want.length; i += 200) chunks.push(want.slice(i, i + 200)) // runSteps takes 200 at a time
+  const asked = chunks.map((chunk) => {
+    const p = fetchSteps(chunk)
+    chunk.forEach((id) => stepsInFlight.set(id, p))
+    return p.finally(() => chunk.forEach((id) => stepsInFlight.delete(id)))
+  })
+  await Promise.all([...waiting, ...asked])
+}
+
+async function fetchSteps(want: string[]): Promise<void> {
+  const whole = await call('runSteps', { ids: want })
+  set((s) => {
+    let messages = s.messages
+    for (const [id, steps] of Object.entries(whole)) {
+      const m = messageById(s, id)
+      // A live update may have replaced it with the whole message already: then leave it.
+      if (!m?.run?.brief) continue
+      const { brief: _brief, ...run } = m.run
+      messages = { ...messages, [m.conversationId]: upsertMessage(messagesIn({ ...s, messages }, m.conversationId), { ...m, run: { ...run, steps } }) }
+    }
+    return messages === s.messages ? s : { ...s, messages }
+  })
+  // One the core didn't bring (gone, or out of reach now) would say "loading" forever: say it failed.
+  if (want.some((id) => !whole[id])) throw new Error('steps missing')
+}
+
+// Opens the whole steps of these replies while `on`; `failed` says the last try did not work, `retry` tries again.
+export function useWholeSteps(ids: string[], on: boolean): { failed: boolean; retry: () => void } {
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  const key = ids.join(',')
+  useEffect(() => {
+    if (!on || !key) return
+    setFailed(false)
+    loadSteps(key.split(',')).catch(() => setFailed(true))
+  }, [on, key, tries])
+  return { failed, retry: () => setTries((n) => n + 1) }
 }
 
 // ---------- streaming ----------
@@ -1233,6 +1280,7 @@ export const removeConnector = (id: string): void => void fire(L('Não consegui 
 export const reconnectConnector = (id: string): void => void fire(L('Não consegui reconectar.', "I couldn't reconnect."), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
+export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
 export const ownApp = (provider: AppProvider): Promise<{ clientId?: string; redirectUrl: string }> => call('ownApp', { provider })
 export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret: string): Promise<void> => call('setOwnApp', { provider, clientId, clientSecret })
 // On a server the authorization page comes back to be opened here, then pasted back.
@@ -1451,6 +1499,7 @@ export const engineModels = (engine: EngineId): Promise<{ models: string[]; labe
 export const testEngine = (model: string): Promise<{ ok: boolean; message: string; seconds?: number }> => call('testEngine', { model })
 export const saveSkill = (skill: SkillInput): Promise<Skill> => call('saveSkill', { skill })
 export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
+export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
   void fire(approve ? L('Não consegui aprovar a skill.', "I couldn't approve the skill.") : L('Não consegui recusar a skill.', "I couldn't refuse the skill."), 'decideSkill', { id, approve })
@@ -1513,6 +1562,11 @@ export const watchRoutine = (id: string, on: boolean): void => void fire(L('Não
 // The link an invite's code makes: this page's address (a server's) with ?invite=.
 export const inviteLink = (code: string): string => `${window.location.origin}/?invite=${encodeURIComponent(code)}`
 export const runRoutine = (id: string): void => void fire(L('Não consegui rodar a rotina.', "I couldn't run the routine."), 'runRoutine', { id })
+// "Receber de fora" on a routine started by a call: its address on the internet (src/core/hooks-outside.ts).
+export const routineOutside = (id: string, on: boolean, service?: HookService): Promise<RoutineRow> => call('routineOutside', { id, on, ...(service ? { service } : {}) })
+export const routineNewAddress = (id: string): Promise<RoutineRow> => call('routineNewAddress', { id })
+export const routineHookSecret = (id: string, check: HookCheck | null, secret?: string): Promise<{ secret?: string; routine: RoutineRow }> => call('routineHookSecret', { id, check, ...(secret ? { secret } : {}) })
+export const routineCalls = (id: string): Promise<RoutineCalls> => call('routineCalls', { id })
 // A @handle from a name: "Lúcia M." → "luciam".
 export const slug = (name: string): string =>
   name

@@ -124,6 +124,23 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           // Access asked for on a card: it never goes in by itself.
           const r = await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', navegador: true, motivo: L('Pra abrir as páginas dos clientes.', "To open the clients' pages.") })
           reply = textOf(r).includes('card') ? L('Pedi o navegador da Nina no card: é só aprovar.', "I asked for Nina's browser on the card: just approve it.") : textOf(r)
+        } else if (/tire a nina da skill `([^`]+)`/i.test(last)) {
+          // A skill change: it stops following a skill. Undo checks nobody changed the skill since.
+          const [, skill] = /tire a nina da skill `([^`]+)`/i.exec(last)!
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('Ela não precisa mais.', "She doesn't need it any more.") })
+          reply = L('Tirei a Nina dessa skill.', 'I took Nina off that skill.')
+        } else if (/pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.test(last)) {
+          // A colour change and a skill change on the same card: Desfazer refuses atomically.
+          const [, color, skill] = /pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.exec(last)!
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', cor: color, skills: [{ skill, on: false }], motivo: L('Uma cor nova e ela sai dessa skill.', 'A new colour and she is off that skill.') })
+          reply = L('Pinquei a Nina e tirei ela dessa skill.', 'I repainted Nina and took her off that skill.')
+        } else if (/tire a nina e a lia da skill `([^`]+)`/i.test(last)) {
+          // Two cards that both change the same skill: a skill is shared, so Desfazer on the first
+          // alone is refused once the second changed it since, and they come back in order.
+          const [, skill] = /tire a nina e a lia da skill `([^`]+)`/i.exec(last)!
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('Ela não precisa mais.', "She doesn't need it any more.") })
+          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'lia', skills: [{ skill, on: false }], motivo: L('Ela também não precisa.', "She doesn't need it either.") })
+          reply = L('Tirei a Nina e a Lia dessa skill.', 'I took Nina and Lia off that skill.')
         } else if (/resumo di[aá]rio/i.test(last)) {
           await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'nina', nome: L('Resumo diário', 'Daily summary'), pedido: L('Resuma o dia.', 'Sum up the day.'), dias: [1, 2, 3, 4, 5], hora: '18:00' })
           reply = L('Criei a rotina.', 'I made the routine.')

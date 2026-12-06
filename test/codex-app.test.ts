@@ -160,7 +160,7 @@ describe('Codex app-server process', () => {
   }
   const reply = (events: EngineEvent[]): string => events.flatMap((e) => (e.type === 'done' ? [e.text] : e.type === 'error' ? [`ERROR ${e.message}`] : [])).join('')
   const field = (s: string, k: string): string => new RegExp(`${k}=(\\S+)`).exec(s)?.[1] ?? ''
-  const requests = (): { pid: number; method?: string; params?: Record<string, unknown>; argv?: string[]; exec?: string[] }[] =>
+  const requests = (): { pid: number; method?: string; params?: Record<string, unknown>; argv?: string[]; home?: string; exec?: string[] }[] =>
     existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []
   const cwd = (): string => {
     const c = join(dir, 'agents', 'a1')
@@ -399,6 +399,14 @@ describe('Codex app-server process', () => {
     const q = await make().planUsage!()
     expect(q).toMatchObject({ plan: 'plus', windows: [{ minutes: 10_080, utilization: 0.09, resetsAt: 1794567151000 }] })
     expect(requests().some((r) => r.method === 'account/rateLimits/read')).toBe(true)
+  })
+
+  it("reads an added account's windows from its own folder, not the usual login's", async () => {
+    const account = join(dir, 'accounts', 'w1')
+    mkdirSync(join(account, '.codex'), { recursive: true })
+    const q = await make().planUsage!(account)
+    expect(q).toMatchObject({ plan: 'plus' })
+    expect(requests().find((r) => r.argv)).toMatchObject({ home: join(account, '.codex') })
   })
 
   it("cleans the threads an earlier run left, of the agents' folders only", async () => {

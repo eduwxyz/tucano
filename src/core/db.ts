@@ -46,6 +46,7 @@ import {
   type Receipt,
   type Role,
   type Routine,
+  type RoutineCall,
   type RoutineRun,
   type Run,
   type Settings,
@@ -54,7 +55,9 @@ import {
   type ThreadSummary,
   type ToolClass,
   type Trigger,
-  type ChannelPerson
+  type ChannelPerson,
+  type Reserve,
+  MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
 import type { Job } from './jobs'
@@ -716,6 +719,27 @@ export const MIGRATIONS = [
     used INTEGER NOT NULL,
     PRIMARY KEY (agent_id, person_id, site)
   );
+  `,
+  // A webhook routine's calls from outside (src/core/hooks-outside.ts): the last ~50 of each, for the
+  // routine to show when, from where and what came of each; and the delivery ids seen in the last
+  // 24 h, so a service sending the same one again fires the routine once.
+  `
+  CREATE TABLE IF NOT EXISTS routine_calls (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    routine_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    result TEXT NOT NULL,
+    source TEXT,
+    ip TEXT,
+    waited INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS routine_calls_by_routine ON routine_calls (routine_id, seq);
+  CREATE TABLE IF NOT EXISTS routine_deliveries (
+    routine_id TEXT NOT NULL,
+    delivery TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (routine_id, delivery)
+  );
   `
 ]
 
@@ -723,6 +747,24 @@ export const MIGRATIONS = [
 // another branch already added (approvals by rule did) is left as it is instead of failing the start.
 // How far each agent goes on its own: a rule per kind of action, its level, the outside-content guard
 // (src/shared/actions.ts). Empty: Settings decide, which out of the box is how Tucano always worked.
+// An agent's reserves after the first, as kept: each with a model, at most MAX_RESERVES - 1 of them.
+const cleanReserves = (list: unknown): Reserve[] =>
+  (Array.isArray(list) ? list : [])
+    .flatMap((x): Reserve[] => {
+      const o = (x ?? {}) as Record<string, unknown>
+      return typeof o['modelId'] === 'string' && o['modelId'] ? [{ modelId: o['modelId'], ...(typeof o['accountId'] === 'string' && o['accountId'] ? { accountId: o['accountId'] } : {}) }] : []
+    })
+    .slice(0, MAX_RESERVES - 1)
+const moreReserves = (v: unknown): Reserve[] => {
+  try {
+    return typeof v === 'string' && v ? cleanReserves(JSON.parse(v)) : []
+  } catch {
+    return []
+  }
+}
+// The same reserves on the harnesses' usual logins: for a workspace copied to where its accounts aren't.
+const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
+
 const COLUMNS: [string, string, string][] = [
   // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
   ['people', 'picture', 'TEXT'],
@@ -770,6 +812,8 @@ const COLUMNS: [string, string, string][] = [
   ['agents', 'deleted_at', 'INTEGER'],
   // A prompt of mine waiting its turn: 'queue' while it waits (src/core/runs.ts, resumeQueued).
   ['messages', 'send_mode', 'TEXT'],
+  // An agent's reserves after the first (Agent.moreReserves), as JSON: [{"modelId", "accountId"?}].
+  ['agents', 'more_reserves', 'TEXT'],
   // An agent whose replies go one at a time (Agent.oneAtATime): 1; unset, as many as the app runs.
   ['agents', 'one_at_a_time', 'INTEGER'],
   // What a conversation with the Tuca is about, in a few words: the person has several, one per request.
@@ -799,9 +843,36 @@ const COLUMNS: [string, string, string][] = [
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
   // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
-  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0']
+  ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
+  // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
+  ['connectors', 'timeout_seconds', 'INTEGER']
 ]
 
+// What a file that ran every migration has, read once per process from the list run on an empty
+// database in memory (a few ms): each table and index with the statement SQLite keeps for it. SQLite
+// rewrites a table's statement on each ADD COLUMN, so a table made from it comes with the columns later
+// migrations added, and one a later migration dropped or renamed isn't there to come back.
+type Shape = { tables: Map<string, string>; columns: Map<string, { name: string; type: string; notnull: number; dflt_value: string | null }[]>; indexes: Map<string, string> }
+let freshShape: Shape | undefined
+export function freshSchema(): Shape {
+  if (freshShape) return freshShape
+  const mem = new DatabaseSync(':memory:')
+  try {
+    for (const sql of MIGRATIONS) mem.exec(sql)
+    for (const [table, column, type] of COLUMNS)
+      if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
+    const tables = new Map(rows.filter((r) => r.type === 'table').map((r) => [r.name, r.sql]))
+    freshShape = {
+      tables,
+      columns: new Map([...tables.keys()].map((t) => [t, mem.prepare(`PRAGMA table_info(${t})`).all() as { name: string; type: string; notnull: number; dflt_value: string | null }[]])),
+      indexes: new Map(rows.filter((r) => r.type === 'index').map((r) => [r.name, r.sql]))
+    }
+    return freshShape
+  } finally {
+    mem.close()
+  }
+}
 
 type Row = Record<string, unknown>
 
@@ -891,8 +962,8 @@ export class Db {
           DELETE FROM artifacts;
           DELETE FROM services;
           UPDATE conversations SET summary = NULL, summary_until = NULL, summary_at = NULL, title = NULL;
-          DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'telegram', 'accounts');
-          UPDATE agents SET account = NULL, fallback_account = NULL;
+          DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts');
+          UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
           DELETE FROM secrets WHERE key LIKE 'telegram:%' OR key = 'github:proxy-key' OR key LIKE '%:oauth_verifier';
           DELETE FROM connector_accounts WHERE person_id <> (SELECT id FROM people WHERE role = 'owner');
           DELETE FROM browser_sites;
@@ -966,6 +1037,11 @@ export class Db {
   private migrate(file: string): void {
     const { user_version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
     this.created = user_version === 0
+    // A count past the list is a file that ran migrations this build no longer has, which a merge that
+    // dropped one (or a rollback) leaves behind: the counter is an index into MIGRATIONS, so from there
+    // every migration added later is skipped, silently, and the app starts without the tables its code
+    // reads. Say it, then make what the list declares, below.
+    if (user_version > MIGRATIONS.length) console.error(`[db] the file is at schema ${user_version}; this build has ${MIGRATIONS.length} migrations`)
     // A copy from before the update, among the daily ones (and pruned with them).
     if (user_version > 0 && user_version < MIGRATIONS.length && file !== ':memory:') {
       const backups = join(dirname(file), 'backups')
@@ -978,9 +1054,31 @@ export class Db {
         this.db.exec(`PRAGMA user_version = ${v + 1}`)
       })
     }
+    // What a skipped migration makes, made anyway, as a file that ran the whole list has it: the table
+    // (every read of a missing one fails, at the first reply rather than at the start), the column a later
+    // migration added to a table that is here, and the index. One that can't be made is said, not thrown:
+    // the file opened before this pass, and a missing index costs a scan, not a failure.
+    const shape = freshSchema()
+    const columnsOf = (table: string): string[] => (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+    const make = (what: string, sql: string): void => {
+      try {
+        this.db.exec(sql)
+      } catch (e) {
+        console.error(`[db] couldn't make ${what}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    for (const [table, sql] of shape.tables) if (!columnsOf(table).length) make(`table ${table}`, sql)
     for (const [table, column, type] of COLUMNS) {
-      const has = (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)
-      if (!has) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+      if (!columnsOf(table).includes(column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
+    for (const [table, columns] of shape.columns) {
+      const has = columnsOf(table)
+      for (const c of columns)
+        if (has.length && !has.includes(c.name))
+          make(`column ${table}.${c.name}`, `ALTER TABLE ${table} ADD COLUMN ${c.name} ${c.type}${c.notnull ? ' NOT NULL' : ''}${c.dflt_value !== null ? ` DEFAULT ${c.dflt_value}` : ''}`)
+    }
+    for (const [name, sql] of shape.indexes) {
+      if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(name)) make(`index ${name}`, sql)
     }
     // A monthly limit too large to read back as a number (written before limits were checked, by
     // someone meaning "no limit") makes every read of the agents fail, and the workspace doesn't
@@ -1020,8 +1118,8 @@ export class Db {
         DELETE FROM mcp_creations;
         DELETE FROM removed_keys;
         DELETE FROM invites;
-        DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'telegram', 'accounts', 'wikiDir', 'harnesses');
-        UPDATE agents SET account = NULL, fallback_account = NULL, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
+        DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
+        UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
         UPDATE routines SET enabled = 0;
       `)
     })
@@ -1102,6 +1200,7 @@ export class Db {
       ...(str(r['account']) ? { accountId: str(r['account']) } : {}),
       ...(str(r['fallback_model']) ? { fallbackModelId: str(r['fallback_model']) } : {}),
       ...(str(r['fallback_account']) ? { fallbackAccountId: str(r['fallback_account']) } : {}),
+      ...(str(r['fallback_model']) && moreReserves(r['more_reserves']).length ? { moreReserves: moreReserves(r['more_reserves']) } : {}),
       effort: str(r['effort']) as Effort,
       limit: Number(r['limit_tokens']),
       maxRoutines: routineCap(Number(r['max_routines'])),
@@ -1166,7 +1265,7 @@ export class Db {
     // An agent made without one belongs to the Tucano's owner; a save that doesn't say keeps it.
     this.db.prepare('UPDATE agents SET owner = COALESCE(?, owner, (SELECT id FROM people WHERE role = ?)) WHERE id = ?').run(a.owner ?? null, 'owner', a.id)
     this.db.prepare('UPDATE agents SET ask_requester = ? WHERE id = ?').run(cleanAskRequester(a.askRequester).length ? JSON.stringify(cleanAskRequester(a.askRequester)) : null, a.id)
-    this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.id)
+    this.db.prepare('UPDATE agents SET reports_to = ?, sector_name = ?, sector_does = ?, entry = ?, proactive = ?, one_at_a_time = ?, avatar_finish = ?, more_reserves = ? WHERE id = ?').run(a.reportsTo || null, a.sectorName || null, a.sectorDoes || null, a.entry ? 1 : null, a.proactive === false ? 0 : null, a.oneAtATime ? 1 : null, a.avatar && a.avatarFinish && AVATAR_FINISHES.includes(a.avatarFinish) ? a.avatarFinish : null, a.fallbackModelId && a.moreReserves?.length ? JSON.stringify(cleanReserves(a.moreReserves)) : null, a.id)
   }
 
   // Kept apart from saveAgent: folders change only after the core checks them.
@@ -1881,6 +1980,7 @@ export class Db {
       auth: str(r['auth']) as ConnectorAuth,
       icon: r['icon'] ? str(r['icon']) : undefined,
       scope: r['scope'] === 'person' ? 'person' : 'team',
+      timeoutSeconds: typeof r['timeout_seconds'] === 'number' ? r['timeout_seconds'] : undefined,
       tools: this.tools(id).map(({ inputSchema: _, ...t }) => t)
     }
   }
@@ -1890,15 +1990,20 @@ export class Db {
     this.db.prepare('UPDATE connectors SET icon = ? WHERE id = ?').run(icon, id)
   }
 
+  // Custom per-call timeout in seconds; null goes back to the 120 s default.
+  setConnectorTimeout(id: string, timeoutSeconds: number | null): void {
+    this.db.prepare('UPDATE connectors SET timeout_seconds = ? WHERE id = ?').run(timeoutSeconds, id)
+  }
+
   // `scope`: whose its account is, when it is made (unset: the team's); saving one again never changes it.
-  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth; scope?: ConnectorScope }): void {
+  saveConnector(c: { id: string; name: string; kind: Connector['kind']; url?: string; command?: string; args?: string[]; envKeys?: string[]; auth: ConnectorAuth; scope?: ConnectorScope; timeoutSeconds?: number }): void {
     this.db
       .prepare(
-        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO connectors (id, name, kind, url, command, args, env_keys, auth, created_at, scope, timeout_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, command = excluded.command,
-           args = excluded.args, env_keys = excluded.env_keys, auth = excluded.auth`
+           args = excluded.args, env_keys = excluded.env_keys, auth = excluded.auth, timeout_seconds = excluded.timeout_seconds`
       )
-      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now(), c.scope ?? 'team')
+      .run(c.id, c.name, c.kind, c.url ?? null, c.command ?? null, JSON.stringify(c.args ?? []), JSON.stringify(c.envKeys ?? []), c.auth, Date.now(), c.scope ?? 'team', c.timeoutSeconds ?? null)
   }
 
   // The accounts people connected are kept either way (their rows and credentials): only which ones are used changes.
@@ -2339,6 +2444,41 @@ export class Db {
 
   removeRoutine(id: string): void {
     this.db.prepare('DELETE FROM routines WHERE id = ?').run(id)
+    this.forgetRoutineCalls(id)
+  }
+
+  // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
+
+  addRoutineCall(routineId: string, c: RoutineCall, keep = 50): void {
+    this.db.prepare('INSERT INTO routine_calls (routine_id, at, result, source, ip, waited) VALUES (?, ?, ?, ?, ?, ?)').run(routineId, c.at, c.result, c.from ?? null, c.ip ?? null, c.waited ? 1 : 0)
+    this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ? AND seq NOT IN (SELECT seq FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC LIMIT ?)').run(routineId, routineId, keep)
+  }
+
+  // Newest first.
+  routineCalls(routineId: string): RoutineCall[] {
+    return (this.db.prepare('SELECT * FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC').all(routineId) as Row[]).map((r) => ({
+      at: Number(r['at']),
+      result: str(r['result']) as RoutineCall['result'],
+      ...(r['source'] ? { from: str(r['source']) } : {}),
+      ...(r['ip'] ? { ip: str(r['ip']) } : {}),
+      ...(r['waited'] === 1 ? { waited: true } : {})
+    }))
+  }
+
+  // true the first time a delivery id is seen within `windowMs`; false for the same one again.
+  firstDelivery(routineId: string, delivery: string, at: number, windowMs: number): boolean {
+    this.db.prepare('DELETE FROM routine_deliveries WHERE at < ?').run(at - windowMs)
+    return this.db.prepare('INSERT OR IGNORE INTO routine_deliveries (routine_id, delivery, at) VALUES (?, ?, ?)').run(routineId, delivery, at).changes > 0
+  }
+
+  // A delivery that didn't fire (the routine was off or busy): sent again, it may still.
+  forgetDelivery(routineId: string, delivery: string): void {
+    this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ? AND delivery = ?').run(routineId, delivery)
+  }
+
+  forgetRoutineCalls(routineId: string): void {
+    this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ?').run(routineId)
+    this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ?').run(routineId)
   }
 
   // ---------- the Cofre (src/core/vault.ts) ----------

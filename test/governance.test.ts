@@ -416,7 +416,7 @@ describe('always allow and asking for access', () => {
     await r.send('d1', 'apaga a 2 de novo')
     await r.idle()
     expect(db.approvals()).toHaveLength(1) // no new request
-    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou (sempre permitido)'))
+    const last = agentMessages().find((m) => m.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always'))
     expect(last).toBeDefined()
   })
 
@@ -429,7 +429,7 @@ describe('always allow and asking for access', () => {
     expect(db.approvals()).toHaveLength(0) // no card, not even from the outside-content guard
     const last = agentMessages().at(-1)!
     expect(last.run?.outside).toBe(true)
-    expect(last.run?.steps.some((s) => s.label === 'Executou (sempre permitido)')).toBe(true)
+    expect(last.run?.steps.some((s) => s.label === 'Executou' && s.unasked === 'always')).toBe(true)
   })
 
   it('without "sempre permitir", the guard still asks after reading something from outside', async () => {

@@ -21,7 +21,7 @@ import { L } from '../shared/lang'
 import type { Agent, AgentApp, ConnectorStatus, ConnectorTool, NodeLogEntry, ToolClass } from '../shared/types'
 import { META_FLOOR, META_HIGH_RISK } from '../shared/classify'
 import { NEVER } from './local-paths'
-import { maskSecrets } from './step-text'
+import { DESCRIPTION_HINT, maskSecrets } from './step-text'
 import type { AppOutcome } from './apps'
 import type { BrowserOutcome } from './browser'
 import { textResult, type ToolDef } from './gateway'
@@ -50,7 +50,7 @@ export function nodeTools(machine = systemName()): Tool[] {
         `Roda um comando no computador da pessoa (${machine}), como ela, com o que ela tem instalado. Por padrão na pasta de trabalho do nó; use cd ou caminhos absolutos pros repositórios dela.`,
         `Runs a command on the person's computer (${machine}), as them, with what they have installed. In the node's working folder by default; use cd or absolute paths for their repositories.`
       ),
-      inputSchema: { type: 'object', properties: { command: { type: 'string' }, timeout_seconds: { type: 'number', description: L('Até 600; padrão 120.', 'Up to 600; 120 by default.') } }, required: ['command'] },
+      inputSchema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: DESCRIPTION_HINT() }, timeout_seconds: { type: 'number', description: L('Até 600; padrão 120.', 'Up to 600; 120 by default.') } }, required: ['command'] },
       annotations: { readOnlyHint: false },
       _meta: meta('write')
     },

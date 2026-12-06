@@ -1,7 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { L } from '../../shared/lang'
+import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
+import { navButton, navKey, type NavStep } from './nav-keys'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -29,6 +31,7 @@ import { WhatsNew } from './components/Update'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { paintOmarchy, useOmarchy } from './omarchy'
 
 export function App(): ReactNode {
   const view = useStore((s) => s.view)
@@ -40,6 +43,7 @@ export function App(): ReactNode {
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
   const tab = hubTab(view)
+  const omarchy = useOmarchy()
   const leve = useStore(isLeve)
   // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
   const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
@@ -55,10 +59,14 @@ export function App(): ReactNode {
     document.documentElement.dataset['os'] = mac ? 'mac' : 'other'
   }, [mac])
 
+  useEffect(() => paintOmarchy(omarchy, theme), [omarchy, theme])
+
+  // Christmas: the hat and the red come from styles.css under this mark.
+  const holiday = useHoliday()
   useEffect(() => {
-    if (theme === 'system') delete document.documentElement.dataset['theme']
-    else document.documentElement.dataset['theme'] = theme
-  }, [theme])
+    if (holiday) document.documentElement.dataset['holiday'] = 'natal'
+    else delete document.documentElement.dataset['holiday']
+  }, [holiday])
 
   // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings · ⌘[ back · ⌘] forward (Ctrl off a Mac)
   useEffect(() => {
@@ -80,6 +88,25 @@ export function App(): ReactNode {
     return () => window.removeEventListener('keydown', keys)
   }, [intro, guest, mac])
 
+  // Alt+← / Alt+→ off a Mac and the mouse's side buttons: back and forward too (nav-keys.ts).
+  useEffect(() => {
+    const go = (step: NavStep | null, e: Event): void => {
+      if (!step || intro || guest) return
+      e.preventDefault()
+      if (step === 'back') goBack()
+      else goForward()
+    }
+    const keys = (e: KeyboardEvent): void => go(navKey(e, mac), e)
+    // On mouseup, where a browser would otherwise leave the page for the one before it.
+    const buttons = (e: MouseEvent): void => go(navButton(e.button), e)
+    window.addEventListener('keydown', keys)
+    window.addEventListener('mouseup', buttons)
+    return () => {
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('mouseup', buttons)
+    }
+  }, [intro, guest, mac])
+
   // The core may stop before the app shows: the banner says so even then.
   if (!view)
     return (
@@ -98,7 +125,13 @@ export function App(): ReactNode {
       </>
     )
   // Leve has its own ways to the Tuca (Pedidos, Alguém novo): his Completo screen opens as those.
-  if (leve) return <LeveApp />
+  if (leve)
+    return (
+      <>
+        <LeveApp />
+        <Snowfall />
+      </>
+    )
   if (view.kind === 'tuca')
     return (
       <>
@@ -120,6 +153,7 @@ export function App(): ReactNode {
       <Sidebar />
       <SidebarResize />
       <main className="main">
+        <HolidayLights />
         {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
         {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
         {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
@@ -146,6 +180,7 @@ export function App(): ReactNode {
       </main>
       <CoachLayer />
       <AgentCardLayer />
+      <Snowfall />
       <Dialogs />
       <NameModal />
       <WhatsNew />

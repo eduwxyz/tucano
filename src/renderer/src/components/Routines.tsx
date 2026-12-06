@@ -34,18 +34,21 @@ import {
   type RunStatus,
   type Schedule,
   type Trigger,
+  type HookOutside,
   isTeam,
   amAdmin,
   personById,
   teamMode,
-  watchRoutine
+  watchRoutine,
+  windowless
 } from '../store'
 import { AdminOnly } from './People'
+import { applySource, OutsideSetup, RoutineOutside, sourceHint, sourceOf, SourcePicker, type Source } from './RoutineOutside'
 import { Card, Field, Sheet, Toggle } from './Pages'
 import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from './ui'
 import { Modal } from './Modal'
 import { Select } from './Select'
-import { FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
 
 const DAYS = (): string[] => (lang() === 'en' ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'])
 const DAY_NAMES = (): string[] => (lang() === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
@@ -87,11 +90,19 @@ const LAST = (): Partial<Record<RunStatus, { label: string; tone: string }>> => 
 
 export const webhookUrl = (token: string, port = WEBHOOK_PORT): string => `http://127.0.0.1:${port}/gatilho/${token}`
 
+// A routine started by a call: from the machine Tucano runs on (this computer, or the server in a
+// browser), or by a service on the internet ("quando o GitHub chamar").
+export function webhookWhen(outside?: HookOutside, server = windowless()): string {
+  if (outside) return capital(calledWords(outside))
+  return server ? L('Quando chamada no servidor', 'When called on the server') : L('Quando chamada neste computador', 'When called on this computer')
+}
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+
 // "Todo dia às 9h", "A cada 5 min, quando aparecer algo novo em Linear · list_issues"
 export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
   const t = r.trigger
   if (!t) return describeSchedule(r.schedule)
-  if (t.kind === 'webhook') return L('Quando chamada neste computador', 'When called on this computer')
+  if (t.kind === 'webhook') return webhookWhen(t.outside)
   return L(`A cada ${t.everyMinutes} min, quando aparecer algo novo em ${connectorName ?? 'um conector'} · ${t.tool}`, `Every ${t.everyMinutes} min, when something new shows up in ${connectorName ?? 'a connector'} · ${t.tool}`)
 }
 
@@ -658,7 +669,7 @@ function RoutineList({
   const [showOff, setShowOff] = useState(false)
 
   const agentOf = (r: Routine): Agent | undefined => agents.find((a) => a.id === r.agentId)
-  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined)
+  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined, windowless())
   const who = (r: Routine): ReactNode => {
     const a = agentOf(r)
     return (
@@ -842,7 +853,7 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
   }, [rect, occ.key])
   useEffect(() => {
     const away = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.cal__ev, .cal-watch__chip, .rt-open, .rt-more')) onClose()
+      if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.cal__ev, .cal-watch__chip, .rt-open, .rt-more, .modal')) onClose()
     }
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
@@ -881,7 +892,8 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
         {!r && <span className="cal-pop__rule">{L('Esta rotina foi apagada.', 'This routine was deleted.')}</span>}
       </p>
       {r && <p className="cal-pop__prompt">{r.prompt}</p>}
-      {r?.trigger?.kind === 'webhook' && <Hook token={r.trigger.token} />}
+      {r?.trigger?.kind === 'webhook' && !r.trigger.outside && <Hook token={r.trigger.token} />}
+      {r?.trigger?.kind === 'webhook' && <RoutineOutside r={r} mayChange={mayChange} />}
       {r?.trigger?.kind === 'poll' && r.trigger.error && (
         <p className="cal-pop__error" title={r.trigger.error}>
           {L(`Não deu pra ler o ${connector?.name ?? 'conector'}: confira se ele está conectado em Conectores.`, `Couldn’t read ${connector?.name ?? 'the connector'}: check that it’s connected in Connectors.`)}
@@ -1049,6 +1061,10 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
     )
   }
 
+  // Who calls a routine started by a call: a service on the internet, or only this machine.
+  const [source, setSource] = useState<Source | null>(() => (saved?.trigger?.kind === 'webhook' ? sourceOf(saved) : null))
+  const [setup, setSetup] = useState<{ id: string; made?: string } | null>(null)
+
   const save = async (): Promise<void> => {
     setSaving(true)
     setError(null)
@@ -1058,6 +1074,11 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
       const schedule = draft.trigger ? draft.schedule : { ...draft.schedule, times: cleanTimes(timesOf(draft.schedule)) }
       const r = await saveRoutine({ ...draft, schedule, trigger: withArgs(draft.trigger), conversationId })
       if (team && r.scope === 'channel' && watch !== !!r.watchers?.includes(you)) watchRoutine(r.id, watch)
+      // Called from the internet: its address, and the step left in the service, here before closing.
+      if (r.trigger?.kind === 'webhook' && source) {
+        const left = await applySource(r, source)
+        if (left) return setSetup({ id: r.id, made: left.made })
+      }
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
@@ -1065,6 +1086,13 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
       setSaving(false)
     }
   }
+
+  if (setup)
+    return (
+      <div className="agent-form routine-form">
+        <OutsideSetup id={setup.id} made={setup.made} created={!draft.id} onDone={onClose} />
+      </div>
+    )
 
   return (
     <div className="agent-form routine-form">
@@ -1091,7 +1119,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
               [
                 ['clock', L('Num horário', 'At a time')],
                 ['poll', L('Quando aparece algo novo', 'When something new shows up')],
-                ['webhook', L('Quando chamada neste computador', 'When called on this computer')]
+                ['webhook', L('Quando um serviço chamar', 'When a service calls')]
               ] as const
             ).map(([k, label]) => (
               <button
@@ -1152,10 +1180,20 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
             </>
           ))}
         {t?.kind === 'webhook' && (
-          <p className="hint hint--text">
-            {L('Depois de salvar, a rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'Once saved, the routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
-            <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>{L(', e o texto enviado chega pro agente.', ', and the text sent reaches the agent.')}
-          </p>
+          <Field group label={L('De onde vem a chamada?', 'Where does the call come from?')}>
+            <SourcePicker value={source} onChange={setSource} disabled={locked} />
+            {source === 'local' ? (
+              <p className="hint hint--text">
+                {windowless()
+                  ? L('A rotina ganha um endereço no servidor (só ele mesmo acessa). Um script ou um hook do git rodando lá chama com', 'The routine gets an address on the server (only the server itself can reach it). A script or a git hook running there calls it with')
+                  : L('A rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'The routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
+                <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>
+                {L(', e o texto enviado chega pro agente.', ', and the text sent reaches the agent.')}
+              </p>
+            ) : (
+              source && <p className="hint hint--text">{sourceHint(source, !draft.id)}</p>
+            )}
+          </Field>
         )}
         {!t && (
           <div className="routine-when">
@@ -1313,7 +1351,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
             <button className="btn btn--sm btn--ghost" onClick={onClose}>
               {L('Cancelar', 'Cancel')}
             </button>
-            <button className="btn btn--sm btn--primary" disabled={locked || saving || !draft.name.trim() || !draft.prompt.trim() || (!t && (noDays || !!timeError)) || (!t && past && draft.enabled) || (t?.kind === 'poll' && (!!argsError || !t.tool))} onClick={() => void save()}>
+            <button className="btn btn--sm btn--primary" disabled={locked || saving || !draft.name.trim() || !draft.prompt.trim() || (!t && (noDays || !!timeError)) || (!t && past && draft.enabled) || (t?.kind === 'poll' && (!!argsError || !t.tool)) || (t?.kind === 'webhook' && !source)} onClick={() => void save()}>
               {draft.id ? L('Salvar', 'Save') : L('Criar rotina', 'Create routine')}
             </button>
           </div>

@@ -37,6 +37,9 @@ export interface CatalogEntry {
   note?: () => string // said before connecting: how the first use goes, when it isn't the usual
   by?: string // who makes the server that runs here, when it isn't the service itself
   readTools?: string[] // tools that only read whatever their name says (a sign-in that waits for the person)
+  // Opens and lists its tools for anyone, and asks for the sign-in only on a call (LogBrew's): it signs in
+  // before connecting, as Google's do, or it would look connected while every call is turned away.
+  signsInFirst?: true
   // Whose account it is in a Tucano with people: each person's own (mail, calendar, documents: one person's
   // mailbox is not the team's). Unset: the team's. Alone, every connector is the team's (see defaultScope).
   scope?: ConnectorScope
@@ -153,6 +156,7 @@ export const CATALOG: CatalogEntry[] = [
 
   e('linear', 'Linear', 'https://mcp.linear.app/mcp', 'dev', 'Issues, projetos e ciclos', 'Issues, projects and cycles'),
   e('sentry', 'Sentry', 'https://mcp.sentry.dev/mcp', 'dev', 'Erros e falhas em produção', 'Errors and crashes in production'),
+  e('logbrew', 'LogBrew', 'https://logbrew.co/mcp', 'dev', 'Erros, logs, traces e analytics de produto', 'Errors, logs, traces and product analytics', 'oauth', { signsInFirst: true }),
   e('vercel', 'Vercel', 'https://mcp.vercel.com', 'dev', 'Deploys, logs e projetos', 'Deploys, logs and projects'),
   e('cloudflare', 'Cloudflare', 'https://mcp.cloudflare.com/mcp', 'dev', 'Workers, DNS e armazenamento', 'Workers, DNS and storage'),
   e('neon', 'Neon', 'https://mcp.neon.tech/mcp', 'dev', 'Bancos Postgres, branches e migrações', 'Postgres databases, branches and migrations'),
@@ -340,6 +344,7 @@ export function searchCatalog(query: string, entries: CatalogEntry[] = CATALOG):
 
 // Whose app a connector signs in with, and what it asks for, by its address; undefined for any other server.
 export const ownAppOf = (url: string | undefined): CatalogEntry['app'] => CATALOG.find((c) => c.app && sameServer(url, c.url))?.app
+export const signsInFirst = (url: string | undefined): boolean => CATALOG.some((c) => c.signsInFirst && sameServer(url, c.url))
 
 // What the person turns on in their Google Cloud project, in one page: each service's API and its MCP API.
 export const GOOGLE_APIS = ['gmail', 'calendar-json', 'drive', 'docs', 'sheets'].flatMap((a) => [`${a}.googleapis.com`, `${a === 'calendar-json' ? 'calendar' : a}mcp.googleapis.com`])

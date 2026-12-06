@@ -121,6 +121,7 @@ describe('words', () => {
 
   it('says what a trigger watches', () => {
     expect(routineWords({ schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: 't' } })).toBe('quando chamada neste computador')
+    expect(routineWords({ schedule: { days: [], time: '' }, trigger: { kind: 'webhook', token: 't' } }, undefined, true)).toBe('quando chamada no servidor')
     const poll = { kind: 'poll' as const, connectorId: 'g', tool: 'search', args: {}, everyMinutes: 5 }
     expect(routineWords({ schedule: { days: [], time: '' }, trigger: poll }, 'Gmail')).toBe('quando chega um e-mail')
     expect(routineWords({ schedule: { days: [], time: '' }, trigger: poll }, 'Linear')).toBe('quando aparece algo novo em Linear')

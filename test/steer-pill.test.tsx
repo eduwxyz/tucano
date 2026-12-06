@@ -1,4 +1,4 @@
-// The steer sub-button, beside Stop in a working reply's steps row: it opens a field under the box,
+// The steer pill, beside Stop on a working reply's live line: it opens a field under the box,
 // and what the person writes goes to that reply (send mode `steer`) instead of becoming a message of
 // its own. The chain then says so in their words — as what it is, not as a tool call.
 import { parseHTML } from 'linkedom'
@@ -93,24 +93,19 @@ const key = async (k: string, extra: { ctrlKey?: boolean } = {}): Promise<void> 
 }
 
 describe('the steer pill', () => {
-  it('is one pill in the row under the chain of a reply at work, not a control inside its header', async () => {
+  it('is one pill on the live line of a reply at work, beside Stop', async () => {
+    fake = { ...fake, settings: { ...fake.settings, stepsOpen: true } } // the list open too, to see the pill doesn't fold it
     await draw(reply('working'))
-    const pills = document.querySelector('.steps__pills')!
-    const steer = pills.querySelector<HTMLElement>('.steps__steer-pill')!
+    const live = document.querySelector('.steps__live')!
+    const steer = live.querySelector<HTMLElement>('.steps__steer-pill')!
     expect(steer.textContent?.trim()).toBe('Orientar')
     expect(steer.getAttribute('title')).toMatch(/Dizer como seguir|Say how to go on/)
-    expect(document.querySelectorAll('.steps__pills')).toHaveLength(1) // one row, not one row per control
     expect(document.querySelectorAll('.steps__steer-pill')).toHaveLength(1) // not a second steer control
-    expect(document.querySelectorAll('.steps__stop')).toHaveLength(1) // Stop stays the stop action
-    // The header keeps Stop alone: a pill inside it would also fire the header's own toggle.
-    expect(document.querySelector('.steps__toggle')!.querySelector('.steps__steer-pill')).toBeNull()
+    expect(live.querySelectorAll('.steps__stop')).toHaveLength(1) // Stop stays the stop action, on the same line
     expect(document.querySelector('.steps__list')).not.toBeNull()
     expect(document.querySelector('.steps__steer')).toBeNull() // no field until it is opened
-    // The row sits inside the box, under the header and above the steps it opened.
-    expect(pills.parentElement!.className).toContain('steps')
-    // The list sits in its body, beside the line that folds it (test/steps-rail.test.tsx).
-    expect(pills.nextElementSibling!.className).toBe('steps__body')
-    expect(pills.nextElementSibling!.querySelector('.steps__list')).not.toBeNull()
+    // The line sits inside the box, above the steps it can open.
+    expect(live.parentElement!.className).toContain('steps')
     await act(async () => steer.click())
     expect(document.querySelector('.steps')!.nextElementSibling?.className).toBe('steps__steer')
     expect(stopped).toHaveLength(0) // steering did not stop the reply
@@ -154,6 +149,7 @@ describe('the steer pill', () => {
   })
 
   it("a steer in the chain is a row of its own, carrying the person's words whole", async () => {
+    fake = { ...fake, settings: { ...fake.settings, stepsOpen: true } }
     // What `steerIn` puts in the chain the moment the person sends it; the words are the row's content.
     const steer: Step = { id: 's1', kind: 'steer', label: 'Orientação', input: 'só as abertas, e o resto como está', status: 'running' }
     await draw(reply('working', [step('a'), steer])) // open while it works: the rows are there to read
