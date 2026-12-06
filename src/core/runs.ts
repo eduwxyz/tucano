@@ -21,7 +21,7 @@ import { COFRE, keyNameError, loginOrigin, PEDIR_CHAVE } from '../shared/vault'
 import { extractFile } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
-import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, readPage, searchWeb, WEB_TOOLS, type WebResult } from './web-tools'
+import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
 import { approvalContext, approvalContextSchema, ENTREGAR_RESULTADO, parseResult, withoutContext } from './result-card'
 import { AGENDAR, CANCELAR, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
@@ -34,6 +34,7 @@ import { covering, FAZER_EU, forRole, freeAsk, freeLeave, kindKey, leaveChoice, 
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
+import { ANTIGRAVITY_TOOL_OUTPUT } from './engines/antigravity'
 import { outOfQuota } from './engines/cli'
 import { hasAccounts, loginsInOrder, nextLogin, noLoginLeft, Spent, USUAL_LOGIN } from '../shared/primary-login'
 import { ALWAYS_LOAD, missingArgs, textResult, type Gateway, type Session, type ToolDef } from './gateway'
@@ -314,7 +315,8 @@ function cleanAnswer(question: Decision, raw: Answer): Answer | undefined {
 export const QUESTION_DEADLINE_HOURS = 4
 
 export interface RunnerDeps {
-  // The web, for agents with no harness's own (an endpoint): a search and a page read (src/core/web-tools.ts).
+  // The web, where the harness has none of its own: a search and a page read on an endpoint, the page read on
+  // Antigravity (src/core/web-tools.ts).
   web?: { search: (query: string, count: number) => Promise<WebResult[]>; read: (url: string) => Promise<string> }
   db: Db
   engines: Record<EngineId, Engine>
@@ -2257,8 +2259,12 @@ ${note}`,
       }
     }
     const canReadFiles = !!this.deps.gateway && filed.length > 0
-    // On an endpoint there's no harness to search the web: the app's own search and page read, for an agent with Web on.
-    const ownWeb = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
+    // The app's own web tools, for an agent with Web on. On an endpoint there's no harness to search the web: the
+    // search and the page read. On Antigravity the page read alone: the CLI searches by itself, and hands the model
+    // nothing that reads a page (engines/antigravity.ts).
+    const ownSearch = !!this.deps.gateway && !!agent.web && engineId === 'endpoint'
+    const ownRead = ownSearch || (!!this.deps.gateway && agent.web !== false && engineId === 'antigravity')
+    const pagesRead = new Map<string, string>() // by address: the next part of a long page comes from what this reply read
     // The app's own tools stay in the prompt; the connectors' wait behind tool search (ALWAYS_LOAD).
     const others = db.people()
     const ownTools: ToolDef[] = [
@@ -2284,7 +2290,8 @@ ${note}`,
       ...(skills ? [...(mySkills.length ? [LER_SKILL] : []), PROPOR_SKILL] : []),
       ...(wiki ? WIKI_TOOLS : []),
       ...(docs ? DOCS_TOOLS : []),
-      ...(ownWeb ? WEB_TOOLS : [])
+      ...(ownSearch ? [BUSCAR_NA_WEB] : []),
+      ...(ownRead ? [LER_PAGINA] : [])
     ]
     // The connector tools it called lately, by the steps of its replies ("Linear · list_issues").
     const byStep = new Map([...exposed].map(([name, { connector, tool }]) => [`${connector.name} · ${tool.name}`, name]))
@@ -2579,7 +2586,7 @@ ${note}`,
           return textResult(L(`Resposta entregue a ${who}, que continua o pedido [${codeOf(d)}]. O resultado volta pra você. Se não há mais nada a dizer a ${settings.workspaceName}, encerre sem texto.`, `Answer delivered to ${who}, who goes on with request [${codeOf(d)}]. The result comes back to you. If there is nothing else to tell ${settings.workspaceName}, end with no text.`))
         }
 
-        if (name === BUSCAR_NA_WEB.name && ownWeb) {
+        if (name === BUSCAR_NA_WEB.name && ownSearch) {
           const query = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
           if (!query) return textResult(L('Diga o que buscar em "busca".', 'Say what to search for in "busca".'), true)
           const count = typeof args['quantos'] === 'number' ? args['quantos'] : 6
@@ -2594,17 +2601,21 @@ ${note}`,
           }
         }
 
-        if (name === LER_PAGINA.name && ownWeb) {
+        if (name === LER_PAGINA.name && ownRead) {
           const url = typeof args['url'] === 'string' ? args['url'].trim() : ''
           if (!url) return textResult(L('Diga o endereço em "url".', 'Say the address in "url".'), true)
+          const from = typeof args['de'] === 'number' && args['de'] > 0 ? Math.floor(args['de']) : 0
+          const detail = from ? `${url} · ${L('de', 'from')} ${from}` : url
           const t0 = Date.now()
           try {
-            const page = await (this.deps.web?.read ?? readPage)(url)
+            const page = pagesRead.get(url) ?? (await (this.deps.web?.read ?? readPage)(url))
+            pagesRead.set(url, page)
             sawOutside() // a page is someone else's text
-            addSteps({ id: randomUUID(), label: L('Leu a página', 'Read the page'), detail: url, tool: name, status: 'done', ms: Date.now() - t0 })
-            return textResult(page)
+            addSteps({ id: randomUUID(), label: L('Leu a página', 'Read the page'), detail, tool: name, status: 'done', ms: Date.now() - t0 })
+            // Antigravity hands its model a tool's answer only up to a size: there a long page goes in parts, with room to spare.
+            return textResult(pagePart(page, from, engineId === 'antigravity' ? ANTIGRAVITY_TOOL_OUTPUT - 1_240 : undefined))
           } catch (e) {
-            addSteps({ id: randomUUID(), label: L('Leu a página', 'Read the page'), detail: url, tool: name, status: 'error', ms: Date.now() - t0 })
+            addSteps({ id: randomUUID(), label: L('Leu a página', 'Read the page'), detail, tool: name, status: 'error', ms: Date.now() - t0 })
             return textResult(L(`Não consegui ler a página: ${e instanceof Error ? e.message : String(e)}`, `I couldn't read the page: ${e instanceof Error ? e.message : String(e)}`), true)
           }
         }
@@ -3703,6 +3714,7 @@ ${note}`,
       ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts: { ...ownAccounts, ...(accountTool ? { ask: true } : {}), ...(followTool ? { follow: true } : {}) } } : {}),
       macFolder: computers?.mac && agent.computerKind === 'mac' ? computers.mac.cwd(agent) : undefined,
       web: agent.web !== false,
+      ...(ownRead && !ownSearch ? { pageTool: LER_PAGINA.name } : {}),
       routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
       skills: skills && mySkills,
       wiki: wiki ? { pages: wiki.count(), kinds: wiki.kinds() } : undefined,

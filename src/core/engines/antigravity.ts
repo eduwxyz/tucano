@@ -38,6 +38,20 @@ import { L } from '../../shared/lang'
 // What the rules don't reach: `search_web` has no permission of its own and stays on (it
 // shows as a web search, so what it brings in counts as outside content), and the CLI's
 // own `schedule`, subagents and messages live only inside the run, under the same rules.
+//
+// Reading a page isn't the CLI's: the `init` event lists `read_url_content`, but no model is
+// handed it. Checked with agy 1.5.25 on Gemini 4 Neon, Carbon and Hydrogen and on Claude
+// Sonnet 5.5, with these rules and with none: asked for its tools, each names `search_web`
+// and no page read, and asked to call `read_url_content` says it isn't declared (the run
+// recorded with 1.5.3, in test/fixtures, has the same tools). So with the web the agent
+// reads a page with the app's own ler_pagina, through the gateway (core/runs.ts). The
+// `read_url` rule and the step for `read_url_content` stay for a CLI that does hand it over.
+//
+// A tool's answer over 10 KiB doesn't reach the model either: the CLI keeps it in a file of
+// the turn's home ("The output was large and was saved to: file://…/brain/<id>/
+// .system_generated/steps/<n>/output.txt") and hands over that line alone, and the rules
+// deny the file read. Measured with agy 1.5.25, a gateway tool answering plain and accented
+// text: 10,240 bytes of UTF-8 arrive whole, 10,300 don't. A page is read in parts under it.
 
 // stream-json events (agy 1.5.3, and the docs at antigravity.google/docs/cli/headless):
 // init {init:{model, cwd, tools, permission_mode}}; step_update {step_update:{step_index,
@@ -49,6 +63,9 @@ import { L } from '../../shared/lang'
 // more cache reads than input, so those came apart from it and are added in (usageOf).
 
 const WEB_TOOLS: Record<string, 'search' | 'fetch'> = { search_web: 'search', read_url_content: 'fetch' }
+
+// The most a tool may answer for the model to get it, in bytes of UTF-8 (see above).
+export const ANTIGRAVITY_TOOL_OUTPUT = 10_240
 
 type Raw = Record<string, unknown>
 const obj = (v: unknown): Raw => (v && typeof v === 'object' ? (v as Raw) : {})
@@ -165,7 +182,8 @@ const imagesLeftOut = (): string =>
   )
 
 // What a turn may do: the gateway's tools, run without asking (the gateway decides), and
-// page reads only with the web. Deny wins over allow in Antigravity.
+// the CLI's page reads only with the web (where it has them: see above). Deny wins over
+// allow in Antigravity.
 export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>): Record<string, unknown> {
   return {
     permissions: {

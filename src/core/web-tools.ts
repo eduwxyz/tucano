@@ -1,8 +1,9 @@
-// Searching the web and reading a page, as the app's own tools: for an agent on an endpoint (no harness,
-// so no harness's web search), with "Web" on. The search is Exa's public MCP server, the one OpenCode
-// searches with by default: no key, with a usage limit of Exa's. A page is read the way the wiki reads a
-// link (wiki-extract.ts): through the guard against the inside of the network, its main content only,
-// a PDF's text too.
+// Searching the web and reading a page, as the app's own tools, with "Web" on: both for an agent on an
+// endpoint (no harness, so no harness's web search), and the page read for one on Antigravity, whose CLI
+// searches but reads no page. The search is Exa's public MCP server, the one OpenCode searches with by
+// default: no key, with a usage limit of Exa's. A page is read the way the wiki reads a link
+// (wiki-extract.ts): through the guard against the inside of the network, its main content only, a PDF's
+// text too.
 import { L } from '../shared/lang'
 import type { ToolDef } from './gateway'
 import { extractLink, type Fetcher } from './wiki-extract'
@@ -38,21 +39,21 @@ export const LER_PAGINA: ToolDef = {
   name: 'ler_pagina',
   get description() {
     return L(
-      'Lê uma página da web (ou um PDF na web) e devolve o texto principal, sem menus nem anúncios. Só endereços públicos, com http:// ou https://.',
-      'Reads a web page (or a PDF on the web) and returns its main text, without menus or ads. Public addresses only, with http:// or https://.'
+      'Lê uma página da web (ou um PDF na web) e devolve o texto principal, sem menus nem anúncios. Só endereços públicos, com http:// ou https://. Uma página longa vem em partes: o aviso no fim diz de onde continuar (de).',
+      'Reads a web page (or a PDF on the web) and returns its main text, without menus or ads. Public addresses only, with http:// or https://. A long page comes in parts: the note at the end says where to go on from (de).'
     )
   },
   get inputSchema() {
     return {
       type: 'object' as const,
-      properties: { url: { type: 'string', description: L('O endereço da página.', "The page's address.") } },
+      properties: {
+        url: { type: 'string', description: L('O endereço da página.', "The page's address.") },
+        de: { type: 'number', description: L('De que caractere começar (0 no início).', 'Which character to start from (0 at the start).') }
+      },
       required: ['url']
     }
   }
 }
-
-export const WEB_TOOLS = [BUSCAR_NA_WEB, LER_PAGINA]
-export const WEB_TOOL_NAMES = new Set(WEB_TOOLS.map((t) => t.name))
 
 export interface WebResult {
   url: string
@@ -131,4 +132,27 @@ export async function readPage(url: string, fetcher: Fetcher = safeFetch()): Pro
   const { title, text } = await extractLink(url.trim(), fetcher)
   const body = text.length > MAX_PAGE ? `${text.slice(0, MAX_PAGE)}\n\n[… ${L(`cortado: mais ${text.length - MAX_PAGE} caracteres`, `cut: ${text.length - MAX_PAGE} more characters`)}]` : text
   return `# ${title}\n${url.trim()}\n\n${body}`
+}
+
+// A page (as readPage gives it) from character `from`, in at most `maxBytes` bytes of UTF-8 with its notes,
+// saying where it goes on when cut. For a harness that hands its model only so much of a tool's answer
+// (engines/antigravity.ts); with no limit and from the start, the page as it is.
+export function pagePart(page: string, from = 0, maxBytes = Number.POSITIVE_INFINITY): string {
+  const start = Math.min(Math.max(0, Math.floor(from) || 0), page.length)
+  if (start >= page.length && start > 0) return L(`[a página acaba no caractere ${page.length}: não há mais o que ler]`, `[the page ends at character ${page.length}: there is nothing more to read]`)
+  const head = start > 0 ? `${L(`[a partir do caractere ${start} de ${page.length}]`, `[from character ${start} of ${page.length}]`)}\n` : ''
+  const more = (end: number, left = page.length - end): string =>
+    `\n${L(`[a página continua: ${left} caracteres a mais. Leia com ler_pagina, a mesma url e de: ${end}]`, `[the page goes on: ${left} more characters. Read them with ler_pagina, the same url and de: ${end}]`)}`
+  const bytes = (t: string): number => Buffer.byteLength(t, 'utf8')
+  const room = maxBytes - bytes(head) - bytes(more(page.length, page.length)) // no note is longer than this one
+  let end = Math.min(page.length, start + Math.max(1, Math.floor(Math.min(room, page.length))))
+  // A UTF-16 unit is at most 3 bytes: dropping a third of what's over never drops too much.
+  for (let over = bytes(page.slice(start, end)) - room; over > 0 && end > start + 1; over = bytes(page.slice(start, end)) - room) end = Math.max(start + 1, end - Math.ceil(over / 3))
+  if (end < page.length) {
+    const code = page.charCodeAt(end - 1)
+    if (code >= 0xd800 && code <= 0xdbff && end > start + 1) end -= 1 // not through the middle of an emoji
+    const line = page.lastIndexOf('\n', end - 1)
+    if (line > start && line >= end - 400) end = line + 1 // at the end of a line, when one is near
+  }
+  return `${head}${page.slice(start, end)}${end < page.length ? more(end) : ''}`
 }
