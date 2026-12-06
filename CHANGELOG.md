@@ -4,12 +4,26 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-06
+
+> **Em português:**
+> - **Corrigido:** o login de um programa pelo navegador (no Pro ou num servidor) ganhou as teclas ←, → e Tab. O Antigravity mostra os termos com "Previous" e "[Done]" lado a lado antes do login, e só dava pra mexer pra cima e pra baixo. O botão de abrir a página de login também não abre mais a página de termos.
+> - **Novo:** de 1º de dezembro a 6 de janeiro o app se veste pro Natal: vermelho no lugar do laranja, gorro no Tuca e nos agentes, luzinhas e neve. Dá pra desligar em Ajustes.
+> - **Novo:** o LogBrew entrou na loja de conectores, em Desenvolvimento.
+> - **Novo:** no Linux com Omarchy, o app pode seguir as cores do tema do sistema ("Cores do Omarchy", no menu do workspace).
+> - **Corrigido:** um servidor abre numa rede lenta e não fica recarregando sem parar.
+> - **Corrigido:** um banco de dados marcado com uma versão à frente das migrações recebe as tabelas que faltam.
+
 ### Added
 
+- **Christmas decoration.** From December 1 to January 6 the app turns red instead of orange, Tuca and the agents wear a hat, and lights and snow show at the top. It goes back by itself, and Settings can turn it off.
+- **Omarchy colours.** On Linux with Omarchy, the workspace menu offers "Omarchy colors": the window follows the desktop theme, light or dark, and changes with it.
 - **LogBrew in the connector store.** Errors, logs, traces and product analytics from [LogBrew](https://logbrew.co)'s official MCP server, in Development next to Sentry. It signs in through the browser with dynamic registration, so there is no app to set up first.
 
 ### Fixed
 
+- **Signing a program in from the browser reaches side-by-side choices.** The sign-in window had only ↑ ↓ Enter Esc; it now has ← → and Tab too. Antigravity CLI shows its terms with Previous and [Done] side by side before the sign-in, and [Done] was out of reach. The "Open the sign-in page" button no longer offers a terms or privacy page.
+- **A database counted past its migrations gets the tables they make.** A file whose schema number was ahead of the build ran no migration and kept missing tables for good; the tables are now created by name.
 - **A server opens on a slow network, and never reloads in a loop.** The first state a window loads carried every finished reply's steps whole, with what each step sent and got back: on a team with months of use that is most of its weight (20 MB on ours). Those steps now come in brief (what each did, how it went, how long it took), which is all the conversation and the board show until someone opens them; opening the steps, on a reply or on a board card, brings the rest. In a browser, the page waited only a minute for that first state before reloading, so on a slow network it reloaded every few seconds and never opened: it now gives it five minutes, and closes the old line before reloading.
 
 ## [0.3.4] - 2026-12-05
