@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { ENGINES, modelInfo, type Agent } from '../../../shared/types'
-import { amAdmin, setAgentModels, useStore } from '../store'
-import { ModelPicker } from './Harness'
+import { amAdmin, refreshModels, setAgentModels, toast, useStore } from '../store'
+import { forgetEngineModels, ModelPicker } from './Harness'
+import { refreshModelToasts } from '../model-refresh-toasts'
 import { AgentAvatar } from './ui'
 
 export function AgentModelsPanel(): ReactNode {
@@ -13,7 +14,9 @@ export function AgentModelsPanel(): ReactNode {
   const [selected, setSelected] = useState<string[]>([])
   const [model, setModel] = useState('')
   const [busy, setBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const saving = useRef(false)
+  const refreshingNow = useRef(false)
   const [result, setResult] = useState('')
   const [error, setError] = useState('')
   const scope = agents.filter((a) => !a.deleted && (archived || !a.archived))
@@ -38,6 +41,21 @@ export function AgentModelsPanel(): ReactNode {
       setBusy(false)
     }
   }
+  const refresh = async (): Promise<void> => {
+    if (refreshingNow.current) return
+    refreshingNow.current = true
+    setRefreshing(true)
+    try {
+      const result = await refreshModels()
+      forgetEngineModels()
+      for (const text of refreshModelToasts(result)) toast(text)
+    } catch (e) {
+      toast(`${L('Não consegui atualizar os modelos.', "Couldn't refresh models.")} ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      refreshingNow.current = false
+      setRefreshing(false)
+    }
+  }
   if (!admin) return null
   return (
     <section className="card agent-models" aria-label={L('Modelos dos agentes', 'Agent models')}>
@@ -50,11 +68,14 @@ export function AgentModelsPanel(): ReactNode {
           <strong>{L('Alterar em lote', 'Bulk change')}</strong>
           <ModelPicker value={model} onChange={setModel} />
           <p className="hint">{L('Ao trocar de harness, o agente passa a usar o login padrão dele. O modelo reserva continua igual.', "Switching harnesses uses the default login. The fallback model stays the same.")}</p>
-          <div className="row">
+          <div className="row agent-models__bulk-foot">
             <button type="button" className="btn btn--primary btn--sm" disabled={!targets.length || !modelInfo(model)?.id} onClick={() => void save(targets.map((a) => a.id), model)}>
               {L(`Aplicar aos selecionados (${targets.length})`, `Apply to selected (${targets.length})`)}
             </button>
             <span className="muted small">{L(`${scope.length} ${scope.length === 1 ? 'agente disponível' : 'agentes disponíveis'}`, `${scope.length} ${scope.length === 1 ? 'agent' : 'agents'} available`)}</span>
+            <button type="button" className="btn btn--sm agent-models__refresh" aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}>
+              {refreshing ? L('Atualizando…', 'Refreshing…') : L('Atualizar modelos', 'Refresh Models')}
+            </button>
           </div>
         </div>
         <div className="agent-models__filters">
