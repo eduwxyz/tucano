@@ -40,7 +40,7 @@ export function loginCommand(engine: EngineId): { args: string[]; env: Record<st
     case 'opencode':
       return { args: ['auth', 'login'], env: {}, hint: L('Escolha o provedor com as setas e toque em Enter.', 'Pick the provider with the arrows and tap Enter.') }
     case 'antigravity':
-      return { args: [], env: {}, hint: L('Abra o link, entre com sua conta Google e cole aqui o código que a página mostrar.', 'Open the link, sign in with your Google account and paste here the code the page shows.') }
+      return { args: [], env: {}, hint: L('Se aparecerem os termos do Antigravity, vá até [Done] com → e toque em Enter. Depois abra o link, entre com sua conta Google e cole aqui o código que a página mostrar.', 'If Antigravity shows its terms, move to [Done] with → and tap Enter. Then open the link, sign in with your Google account and paste here the code the page shows.') }
     case 'pi':
       return { args: [], env: {}, hint: L('Escreva /login e toque em Enter (de novo, se aparecer a lista de comandos); depois escolha o provedor com as setas.', 'Type /login and tap Enter (again, if the list of commands shows up); then pick the provider with the arrows.') }
     case 'endpoint':
