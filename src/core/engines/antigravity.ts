@@ -216,6 +216,14 @@ export function antigravityTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 
     } catch {
       // without it the CLI says it isn't signed in, and the turn shows that
     }
+  } else if (existsSync(join(realHome, ANTIGRAVITY_TOKEN))) {
+    // Linux with no Secret Service (a server, a container): agy kept the person's login in a file
+    // of their home, which a turn's own home doesn't have. Checked with agy 1.5.22 on Tucano Pro.
+    try {
+      symlinkSync(join(realHome, ANTIGRAVITY_TOKEN), join(home, ANTIGRAVITY_TOKEN))
+    } catch {
+      // without it the CLI says it isn't signed in, and the turn shows that
+    }
   }
   writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn), null, 2))
   writeFileSync(join(config, 'mcp_config.json'), JSON.stringify({ mcpServers: turn.mcpUrl ? { [GATEWAY_NAME]: { url: turn.mcpUrl } } : {} }, null, 2))
