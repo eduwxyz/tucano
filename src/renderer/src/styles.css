@@ -15583,6 +15583,43 @@ button.agent-card__now:hover {
 .hub__tab .nav-item__new {
   margin-left: 0;
 }
+/* The Wiki review count sits in the tab as a second, separate button: the tab keeps its own role,
+   arrow keys and focus stop, and the count opens the review pane. Only the active Wiki tab shows it. */
+.hub__tab-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hub__tab-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-bottom: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--warn-soft);
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font: 600 11px var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hub__tab-count > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.hub__tab-count:hover {
+  color: var(--text);
+  border-color: var(--warn);
+}
+.hub__tab-count:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--warn), 0 0 0 4px var(--warn-soft);
+}
 .hub__body {
   flex: 1;
   min-height: 0;
