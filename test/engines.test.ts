@@ -363,6 +363,20 @@ describe('Antigravity config', () => {
     expect(linux.root).not.toBe(dirs.root)
   })
 
+  it("on a server with no keychain, links the person's login file into the turn's home", () => {
+    const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
+    const appDir = mkdtempSync(join(tmpdir(), 'ag-app-'))
+    // Not signed in: nothing to link.
+    const none = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(existsSync(join(none.home, ANTIGRAVITY_TOKEN))).toBe(false)
+    mkdirSync(join(real, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(join(real, ANTIGRAVITY_TOKEN), '{"token":"mine"}')
+    const dirs = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(readlinkSync(join(dirs.home, ANTIGRAVITY_TOKEN))).toBe(join(real, ANTIGRAVITY_TOKEN))
+    expect(readFileSync(join(dirs.home, ANTIGRAVITY_TOKEN), 'utf8')).toBe('{"token":"mine"}')
+    expect(existsSync(join(real, '.gemini', 'antigravity-cli', 'settings.json'))).toBe(false)
+  })
+
   it("runs another account's turn on its login file, with no keychain (or agy would take the person's own login)", () => {
     const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
     mkdirSync(join(real, 'Library', 'Keychains'), { recursive: true })
