@@ -44,6 +44,14 @@ describe('Screen', () => {
 })
 
 describe('signInHints', () => {
+  it("skips a terms page shown before the sign-in (Antigravity's)", () => {
+    const s = new Screen(64, 10)
+    s.write('Terms of Service & Data Use\r\n - Terms of Service: https://antigravity.google/terms\r\n > Previous   [Done]')
+    expect(signInHints(s).url).toBeUndefined()
+    s.write('\r\nOpen: https://accounts.google.com/o/oauth2/auth?x=1')
+    expect(signInHints(s).url).toBe('https://accounts.google.com/o/oauth2/auth?x=1')
+  })
+
   it('finds the page across wrapped lines, and a device code', () => {
     const s = new Screen(30, 10)
     s.write('1. Open https://auth.example.com/device?x=1234567890\r\n2. Enter this code\r\n   6D5A-HIJNZ\r\n')
