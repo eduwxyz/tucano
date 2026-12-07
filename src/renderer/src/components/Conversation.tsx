@@ -12,6 +12,8 @@ import { readable } from '../../../shared/reading'
 import { DRAFT_LANGS, draftKind, parseDraft } from '../../../shared/draft'
 import { ITEM_LANGS, parseItems, type ItemGroup, type ItemRow } from '../../../shared/items'
 import { safeUrl } from '../links'
+import { youtubeIds } from '../../../shared/video-preview'
+import { YouTubePreviewCard } from './VideoPreview'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
 import { MAX_IMAGES_PER_MESSAGE, saidAt, type Run } from '../../../shared/types'
@@ -842,6 +844,8 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
   const name = agent ? agent.name : ghost ? L('Agente', 'Agent') : (other ?? me.name)
+  // Only finished messages build cards: a streaming reply would rebuild them several times a second.
+  const ytIds = agent && message.run?.status === 'working' ? [] : youtubeIds(text)
   return (
     // Someone else's message reads like any other voice in the conversation: on the left, with their name.
     <article className={`msg ${agent || ghost ? 'msg--agent' : other ? 'msg--agent msg--person' : 'msg--me'} ${grouped ? 'msg--grouped' : ''} ${threadOpen ? 'is-thread-open' : ''}`} data-id={message.id}>
@@ -903,6 +907,11 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
             ) : (
               <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
+            )}
+            {ytIds.length > 0 && (
+              <div className="yt-cards">
+                {ytIds.map((id) => <YouTubePreviewCard key={id} id={id} />)}
+              </div>
             )}
           </ReadingText>
         ) : null}

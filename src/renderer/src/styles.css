@@ -19316,3 +19316,147 @@ button.agent-card__now:hover {
     animation: none;
   }
 }
+
+/* A sent video plays where it was sent; a YouTube card keeps its poster and opens on YouTube.
+   Both stay inside the message column, including on a narrow screen. */
+.video-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  min-width: 0;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.artifacts .video-card,
+.video-card.is-stacked {
+  margin-top: 0;
+}
+.video-card__player {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  border-radius: 6px;
+  background: #000;
+}
+.video-card__info,
+.video-card__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.video-card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.video-card__info .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-card__actions {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.yt-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  min-width: 0;
+  margin-top: 10px;
+}
+.yt-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.yt-card__poster {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.yt-card__poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt-card__glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+.yt-card__glyph svg {
+  padding: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  box-sizing: content-box;
+}
+.yt-card__title,
+.yt-card__fallback {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 12px;
+}
+.yt-card__fallback {
+  top: 50%;
+  left: 50%;
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  white-space: normal;
+}
+.video-card :focus-visible,
+.yt-card :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.composer__file-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+@media (max-width: 560px) {
+  .video-card,
+  .yt-cards {
+    max-width: 100%;
+  }
+  .video-card__player {
+    max-height: 240px;
+  }
+  .video-card__actions {
+    padding-left: 0;
+  }
+  .yt-card__title {
+    font-size: 11.5px;
+  }
+}
