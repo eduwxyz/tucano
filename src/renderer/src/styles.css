@@ -18985,7 +18985,8 @@ button.agent-card__now:hover {
 }
 .items__row {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
+  /* The name keeps a readable floor: a long detail grows and wraps on the right instead of eating it. */
+  grid-template-columns: 8px minmax(min(38%, 180px), 1fr) minmax(0, auto);
   align-items: baseline;
   gap: 4px 10px;
   padding: 3px 0;
@@ -19018,16 +19019,19 @@ button.agent-card__now:hover {
 .items__detail code {
   font-size: 0.86em;
 }
+/* Inline flow, not flex: the markdown arrives as loose text and elements, and as flex items they
+   would not wrap as words. A long detail breaks its own lines instead of widening the column. */
 .items__detail {
+  min-width: 0;
   color: var(--text-3);
   font-size: 12.5px;
   text-align: right;
-  display: inline-flex;
-  gap: 8px;
-  justify-content: flex-end;
 }
 .items__state {
   color: var(--text-2);
+}
+.items__detail-text + .items__state {
+  margin-left: 8px;
 }
 @media (max-width: 720px) {
   .items__row {
@@ -19036,7 +19040,6 @@ button.agent-card__now:hover {
   .items__detail {
     grid-column: 2;
     text-align: left;
-    justify-content: flex-start;
   }
 }
 .items__more {
