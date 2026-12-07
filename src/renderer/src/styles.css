@@ -14159,6 +14159,17 @@ button.agent-card__now:hover {
   background: var(--ok-soft, var(--hover));
   color: var(--ok);
 }
+.relay-now__faces {
+  display: flex;
+  align-items: center;
+}
+.relay-now__faces.is-many > * + * {
+  margin-left: -9px;
+}
+.relay-now__faces.is-many > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--panel);
+}
 .relay-now__body {
   min-width: 0;
 }

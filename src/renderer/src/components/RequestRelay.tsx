@@ -19,20 +19,39 @@ function useAgent(id: string): ComponentProps<typeof AgentAvatar>['agent'] {
   return useStore((s) => agentById(s, id)) ?? { name: L('Agente', 'Agent'), color: 'graphite' }
 }
 
-function NowRow({ d, subject, renderApproval }: { d: Delegation; subject: string; renderApproval: (a: Approval) => ReactNode }): ReactNode {
-  const agent = useAgent(d.to)
-  const approval = useStore((s) => (d.approval ? s.approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
-  const step = useStore((s) => runStep(repliesOf(s, d.conversationId, d.threadId ?? d.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === d.to)?.run))
-  const asking = !!d.asking
-  const needsYou = asking || !!approval
-  const what = asking ? L('tem uma dúvida', 'has a question') : approval ? L('espera sua aprovação', 'is waiting for your approval') : L('está trabalhando', 'is working')
+// Who is on one thread right now. Hand-offs to the same thread (several agents asked in one place) are one row:
+// their faces side by side and a single "Abrir a thread", never one card per agent for the same thread.
+function NowRow({ ds, subject, renderApproval }: { ds: Delegation[]; subject: string; renderApproval: (a: Approval) => ReactNode }): ReactNode {
+  const first = ds[0]!
+  const root = first.threadId ?? first.rootId
+  const ids = [...new Set(ds.map((d) => d.to))] // each agent once, however many hand-offs it has here
+  const agents = useStore((s) => ids.map((id) => agentById(s, id) ?? { id, name: L('Agente', 'Agent'), color: 'graphite' as const }))
+  const approvals = useStore((s) => ds.flatMap((d) => (d.approval ? s.approvals.filter((a) => a.id === d.approval && a.state === 'pending') : [])))
+  const step = useStore((s) => runStep(repliesOf(s, first.conversationId, root).findLast((m) => m.author.kind === 'agent' && ids.includes(m.author.id))?.run))
+  const asking = [...new Set(ds.filter((d) => d.asking).map((d) => d.to))]
+  const approving = [...new Set(approvals.map((a) => ds.find((d) => d.approval === a.id)!.to))]
+  const needsYou = asking.length > 0 || approving.length > 0
+  // The headline names whoever needs the person, or everyone on the thread.
+  const named = asking.length ? asking : approving.length ? approving : ids
+  const names = agents.filter((a) => named.includes(a.id)).map((a) => a.name)
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} ${L('e', 'and')} ${names[names.length - 1]}`
+  const many = names.length > 1
+  const what = asking.length
+    ? many ? L('têm uma dúvida', 'have a question') : L('tem uma dúvida', 'has a question')
+    : approving.length
+      ? many ? L('esperam sua aprovação', 'are waiting for your approval') : L('espera sua aprovação', 'is waiting for your approval')
+      : many ? L('estão trabalhando', 'are working') : L('está trabalhando', 'is working')
   return (
     <>
       <div className={`relay-now ${needsYou ? 'is-warn' : ''}`}>
-        <AgentAvatar agent={agent} size={34} busy={!needsYou} />
+        <span className={`relay-now__faces ${agents.length > 1 ? 'is-many' : ''}`}>
+          {agents.slice(0, 3).map((a) => (
+            <AgentAvatar key={a.id} agent={a} size={agents.length > 1 ? 28 : 34} busy={!needsYou} />
+          ))}
+        </span>
         <div className="relay-now__body">
           <div>
-            <b>{agent.name}</b> <span className="relay-now__what">{what}</span>
+            <b>{who}</b> <span className="relay-now__what">{what}</span>
           </div>
           <div className="relay-now__subject">{subject}</div>
           {!needsYou && step && (
@@ -42,11 +61,15 @@ function NowRow({ d, subject, renderApproval }: { d: Delegation; subject: string
             </div>
           )}
         </div>
-        <button className="relay-btn" onClick={() => goToThread(d)}>
+        <button className="relay-btn" onClick={() => goToThread(first)}>
           {L('Abrir a thread', 'Open the thread')}
         </button>
       </div>
-      {approval && <div className="relay-now__approval">{renderApproval(approval)}</div>}
+      {approvals.map((a) => (
+        <div key={a.id} className="relay-now__approval">
+          {renderApproval(a)}
+        </div>
+      ))}
     </>
   )
 }
@@ -185,10 +208,17 @@ export function RequestRelay({ delegations, renderApproval }: { delegations: Del
   const { counts } = relay
   const subjectOfId = new Map(relay.strands.flatMap((s) => s.items.map((d) => [d.id, s.subject] as const)))
   const togglePeek = (id: string): void => setPeek((p) => (p === id ? undefined : id))
-  // Everything waiting on the person shows; of the rest, two at most, so the top stays one glance.
-  const waiting = relay.open.filter((d) => d.asking || d.approval)
-  const shownNow = [...waiting, ...relay.open.filter((d) => !d.asking && !d.approval).slice(0, Math.max(0, 2 - waiting.length))]
-  const moreNow = relay.open.length - shownNow.length
+  // One row per thread. Every thread waiting on the person shows; of the rest, two at most, so the top stays one glance.
+  const byThread = new Map<string, Delegation[]>()
+  for (const d of relay.open) {
+    const key = `${d.conversationId}:${d.threadId ?? d.rootId}`
+    byThread.set(key, [...(byThread.get(key) ?? []), d])
+  }
+  const threads = [...byThread.values()]
+  const waits = (ds: Delegation[]): boolean => ds.some((d) => d.asking || d.approval)
+  const waiting = threads.filter(waits)
+  const shownNow = [...waiting, ...threads.filter((ds) => !waits(ds)).slice(0, Math.max(0, 2 - waiting.length))]
+  const moreNow = relay.open.length - shownNow.reduce((n, ds) => n + ds.length, 0)
   const live = relay.strands.filter((s) => s.state !== 'cancelled')
   const cancelled = relay.strands.filter((s) => s.state === 'cancelled')
   const topics = relay.strands.length
@@ -197,8 +227,8 @@ export function RequestRelay({ delegations, renderApproval }: { delegations: Del
     <div className={`relay ${rest && !path ? 'relay--rest' : ''}`}>
       {relay.open.length > 0 && (
         <>
-          {shownNow.map((d) => (
-            <NowRow key={d.id} d={d} subject={subjectOfId.get(d.id) ?? ''} renderApproval={renderApproval} />
+          {shownNow.map((ds) => (
+            <NowRow key={ds[0]!.id} ds={ds} subject={subjectOfId.get(ds[0]!.id) ?? ''} renderApproval={renderApproval} />
           ))}
           {moreNow > 0 && (
             <button className="relay-more" onClick={() => setPath(true)}>
