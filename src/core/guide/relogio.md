@@ -4,7 +4,7 @@
 O Tucano no relógio entra como você, no seu servidor, e deixa o pulso resolver o que normalmente espera por você. O app do relógio fica em https://github.com/eialanjones/tucano-watch.
 
 ## O que ele faz
-- **Falar com um agente.** Você fala e o relógio escreve. Comece pelo nome ("Nina, revisa o relatório" ou "pra Nina avisar o time") e a frase vai pra ela. Sem nome, vai pra Tuca.
+- **Falar com um agente.** Você fala e o relógio escreve. Comece pelo nome ("Nina, revisa o relatório" ou "pra Nina avisar o time") e a frase vai pra ela. Sem nome, vai pra Tuca; em **Ajustes › Sua voz** dá pra trocar por **Automático** (o roteador escolhe quem responde) ou sempre o mesmo agente.
 - **Aprovar.** As aprovações que esperam por você aparecem no relógio, com o motivo em palavras simples. Dá pra aprovar ou recusar. Uma aprovação de **alto risco** só vale se você **segurar o botão por 2 segundos**, pra não aprovar sem querer.
 - **Responder perguntas** que os agentes fazem: escolha uma opção ou responda falando.
 - **Ler e ouvir respostas.** A aba de respostas guarda o que os agentes terminaram de escrever, com as não lidas primeiro. Cada uma mostra a primeira frase, dá pra ler no pulso ou ouvir em voz alta. Links ficam de fora da leitura; um link de PR do GitHub vira "PR 413".

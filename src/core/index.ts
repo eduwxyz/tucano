@@ -3960,6 +3960,12 @@ const api: Handlers = {
     bg(runner.send(conversationId, text, [], undefined, ctx.person.id, { id: messageId }), 'watchSay')
     return { conversationId, messageId }
   },
+  // Who the router picks for a sentence the watch heard with no name in it: among the agents this person sees, the Tuca left out.
+  watchRoute: async ({ text }, ctx) => {
+    const seen = new Set(watchState(db, people, ctx.person).agents.map((a) => a.id))
+    const agents = db.agents().filter((a) => seen.has(a.id) && a.kind !== 'tuca')
+    return runner.pickForWatch(text, agents, ctx.person)
+  },
   // A clip from the watch, when OpenAI's transcription wasn't there: whisper on this machine, with a cap on its threads and context.
   watchHear: async ({ audio }) => ({ text: await transcriber.transcribe(`watch-${randomUUID()}`, audio, await dictation(), settings().language, ['-t', '6', '-ac', '512']) }),
   // A finished reply cut for the watch, if this person may read it.

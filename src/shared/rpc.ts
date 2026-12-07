@@ -308,6 +308,7 @@ export interface Api {
   watchDecide(p: { id: string; decision: 'approved' | 'refused'; held?: boolean }): WatchDecideResult // held: a long press, which a high-risk approval needs
   watchAnswer(p: { id: string; text: string }): WatchAnswerResult
   watchSay(p: { text: string; agentId?: string }): { conversationId: string; messageId: string } // to the agent's DM with me (the Tuca when none)
+  watchRoute(p: { text: string }): Promise<{ agentId: string | null; via?: string }> // who the router picks among the agents I see for a sentence with no name; null: the Tuca
   watchHear(p: { audio: string }): Promise<{ text: string }> // a WAV in base64, turned into text on this machine
   watchReply(p: { id: string }): WatchReply | null // a finished reply cut for the watch; null when it can't be read
   watchSkill(p: { id: string }): WatchSkillBody // a proposed skill's whole new body (admins)

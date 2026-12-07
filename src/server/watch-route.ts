@@ -63,3 +63,12 @@ export function addressee(text: string, agents: Callable[]): { agentId: string |
   // Only the name was said: there is nothing to tell them yet.
   return rest ? { agentId: best.id, rest } : none
 }
+
+export type VoiceTarget = { kind: 'tuca' } | { kind: 'auto' } | { kind: 'agent'; id: string }
+
+// The watch's "Sua voz vai para" setting, from the `to` query parameter: anything unknown is the Tuca.
+export function parseTarget(raw: string | null): VoiceTarget {
+  if (raw === 'auto') return { kind: 'auto' }
+  const id = raw?.startsWith('agent:') ? raw.slice(6) : ''
+  return /^[\w-]{1,100}$/.test(id) ? { kind: 'agent', id } : { kind: 'tuca' }
+}

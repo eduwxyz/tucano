@@ -355,6 +355,7 @@ export const NEEDS: Record<Method, Need> = {
   watchDecide: 'anyone', // the same rule as decideApproval: People.canDecide, checked in the handler
   watchAnswer: 'anyone',
   watchSay: 'anyone', // their own DM with an agent they see
+  watchRoute: 'anyone', // the router's pick among the agents they see
   watchHear: 'anyone',
   watchReply: 'anyone', // a message they can read, checked in the handler
   watchSkill: 'anyone', // admins only, checked in the handler

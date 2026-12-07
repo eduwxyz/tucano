@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WatchAnswerResult, WatchDecideResult, WatchReply, WatchReplyPage, WatchSkillBody, WatchSkillDecideResult, WatchSkillUndoResult, WatchSpeech, WatchState, WatchUsage } from '../shared/watch'
 import { BASE_HEADERS, body, sameOrigin } from './guard'
 import type { Who } from './people'
-import { addressee } from './watch-route'
+import { addressee, parseTarget, type VoiceTarget } from './watch-route'
 import { cachedSpeech, SPEECH_PARTS_PER_HOUR, SPEECH_PARTS_PER_MINUTE, speak } from './watch-speech'
 
 const CORE_MS = 15_000
@@ -171,7 +171,7 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     }
   }
 
-  async function hear(req: IncomingMessage, res: ServerResponse, who: Who, device: string | undefined): Promise<void> {
+  async function hear(req: IncomingMessage, res: ServerResponse, who: Who, device: string | undefined, target: VoiceTarget): Promise<void> {
     if (tooMany(device ?? who.person ?? 'owner')) {
       req.resume()
       return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '30' }).end()
@@ -191,9 +191,18 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
       if (!local.ok) return failed(res, local)
       text = local.result.text.trim()
     }
-    // Who it is for: the agent named at the start, among the ones this person sees.
+    // Who it is for: the agent named at the start (always first), else what the watch's setting says, among the agents this person sees.
     const state = await call<WatchState>(who, device, 'watchState')
-    const to = state.ok ? addressee(text, state.result.agents) : { agentId: null, rest: text }
+    const named = state.ok ? addressee(text, state.result.agents) : { agentId: null, rest: text }
+    let to: { agentId: string | null; rest: string; by: 'name' | 'router' | 'choice' | 'tuca'; via?: string; missing?: true } = { ...named, by: named.agentId ? 'name' : 'tuca' }
+    if (!named.agentId && target.kind === 'agent') {
+      if (state.ok && state.result.agents.some((a) => a.id === target.id)) to = { agentId: target.id, rest: text, by: 'choice' }
+      // Missing only when the list was read and the agent is not in it; if the state call failed, the Tuca answers.
+      else to = { agentId: null, rest: text, by: 'tuca', ...(state.ok ? { missing: true as const } : {}) }
+    } else if (!named.agentId && target.kind === 'auto' && state.ok) {
+      const picked = await call<{ agentId: string | null; via?: string }>(who, device, 'watchRoute', { text })
+      if (picked.ok && picked.result.agentId) to = { agentId: picked.result.agentId, rest: text, by: 'router', ...(picked.result.via ? { via: picked.result.via } : {}) }
+    }
     json(res, 200, { text, to, engine })
   }
 
@@ -221,7 +230,7 @@ export function createWatchApi(deps: WatchDeps): (req: IncomingMessage, res: Ser
     }
     if (path === 'hear') {
       if (!post) return void res.writeHead(405, BASE_HEADERS).end()
-      return run(hear(req, res, who, device))
+      return run(hear(req, res, who, device, parseTarget(url.searchParams.get('to'))))
     }
     if (path === 'replies') {
       if (req.method !== 'GET') return void res.writeHead(405, BASE_HEADERS).end()

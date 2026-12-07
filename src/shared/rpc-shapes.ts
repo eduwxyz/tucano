@@ -257,6 +257,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   watchDecide: { id: 's', decision: '[approved,refused]', held: 'b?' },
   watchAnswer: { id: 's', text: 's' },
   watchSay: { text: 's', agentId: 's?' },
+  watchRoute: { text: 's' },
   watchHear: { audio: 's' },
   watchReply: { id: 's' },
   watchSkill: { id: 's' },
@@ -369,6 +370,7 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   setPush: { handle: 2_000, tag: 200 },
   watchAnswer: { text: 4_000 },
   watchSay: { text: 4_000 },
+  watchRoute: { text: 4_000 },
   watchHear: { audio: 4_000_000 }, // a short clip's WAV as base64
   watchPush: { token: 400 },
   // The text, and a picture of up to 3 MB as base64 (core/feedback.ts checks the bytes).
