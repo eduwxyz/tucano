@@ -14111,19 +14111,23 @@ button.agent-card__now:hover {
 }
 /* Request relay: a fanned-out request under the person's message */
 .relay {
+  container-type: inline-size;
   width: 560px;
   max-width: 100%;
   margin-top: 12px;
-  padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius);
   background: var(--panel);
   overflow: hidden;
   text-align: left;
   font-size: 13px;
   color: var(--text);
+  transition: var(--transition-ui);
 }
-:where(button.relay-node, .relay-toggle, .relay-btn, .relay-more) {
+.relay:hover {
+  border-color: var(--border-strong);
+}
+:where(button.relay-node, .relay-toggle, .relay-more, .relay-row__head) {
   font: inherit;
   color: inherit;
   background: none;
@@ -14131,129 +14135,123 @@ button.agent-card__now:hover {
   padding: 0;
   cursor: pointer;
 }
-.relay-now {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, rgba(34, 163, 90, 0.13), transparent 70%);
+/* One thread being worked on: the same folded line as a request between agents (who asked whom, how it stands,
+   what was asked, its deadline). */
+.relay-row + .relay-row {
+  border-top: 1px solid var(--border);
 }
-.relay-now + .relay-now {
-  margin-top: 4px;
-}
-.relay-now.is-warn {
-  background: var(--warn-soft);
-}
-.relay-now--rest {
-  grid-template-columns: auto 1fr;
-  background: none;
-}
-.relay-now__check {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--ok-soft, var(--hover));
-  color: var(--ok);
-}
-.relay-now__faces {
+.relay-row__head {
   display: flex;
   align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--text-2);
 }
-.relay-now__faces.is-many > * + * {
-  margin-left: -9px;
+.relay-row__head:hover {
+  background: var(--hover);
 }
-.relay-now__faces.is-many > * {
+.relay-row__faces {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  color: var(--text-3);
+}
+.relay-row__to {
+  display: inline-flex;
+}
+.relay-row__to.is-many > * + * {
+  margin-left: -6px;
+}
+.relay-row__to.is-many > * {
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--panel);
 }
-.relay-now__body {
+.relay-row__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
   min-width: 0;
 }
-.relay-now__what {
-  color: var(--text-2);
-}
-.relay-now__subject {
-  color: var(--text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.relay-now__step {
+.relay-row__who {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 1px;
-  color: var(--accent);
-  font-size: 12.5px;
-  font-weight: 500;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
 }
-.relay-now__step i {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: relay-pulse 1.4s ease-in-out infinite;
-}
-.relay-now__approval {
-  padding: 0 14px 12px;
-  border-radius: 0 0 14px 14px;
-  background: var(--warn-soft);
-}
-.relay-btn {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--text);
-  color: var(--panel);
+.relay-row__who b {
+  flex: 0 1 auto;
+  min-width: 4ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
-  font-size: 12.5px;
+  color: var(--text);
 }
-.relay-btn:hover {
-  filter: brightness(0.92);
+.relay-row__who .msg__time {
+  flex: none;
+}
+.relay-row__who .request-note__state {
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.relay-row__sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.relay-row__side {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.relay-row__approval {
+  padding: 0 10px 10px;
+}
+@container (max-width: 460px) {
+  .relay-row__when {
+    display: none;
+  }
 }
 .relay-sum {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 10px 4px;
-  margin: 6px 4px 0;
+  gap: 10px;
+  padding: 8px 10px;
   border-top: 1px solid var(--border);
 }
 .relay-more {
   display: block;
   width: 100%;
-  padding: 7px 14px 7px 60px;
+  padding: 7px 10px 7px 74px;
   text-align: left;
   font-size: 12.5px;
   color: var(--text-2);
   border-top: 1px solid var(--border);
 }
 .relay-more:hover {
-  border-radius: 10px;
   background: var(--hover);
   color: var(--text);
 }
 .relay-peek__where {
   color: var(--text-3);
 }
-.relay--rest {
-  width: fit-content;
-  padding: 0;
-  border-radius: 999px;
-}
 .relay-sum--rest {
-  gap: 10px;
-  margin: 0;
-  padding: 6px 14px 6px 7px;
   border-top: 0;
-}
-.relay-sum--rest .relay-sum__text {
-  font-size: 13px;
 }
 .relay-sum--rest .relay-toggle {
   margin-left: auto;
@@ -14273,19 +14271,6 @@ button.agent-card__now:hover {
 .relay-sum__mark.is-warn {
   background: var(--warn-soft);
   color: var(--warn);
-}
-.relay-faces {
-  display: flex;
-  flex: none;
-}
-.relay-faces__one {
-  display: flex;
-  margin-left: -6px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--panel);
-}
-.relay-faces__one:first-child {
-  margin-left: 0;
 }
 .relay-sum__text {
   min-width: 0;
@@ -14522,7 +14507,6 @@ button.relay-node:hover,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .relay-now__step i,
   .relay-bar span.is-live,
   .relay-node__mark.is-live::after {
     animation: none;
@@ -14531,17 +14515,12 @@ button.relay-node:hover,
     animation: none;
     opacity: 0.6;
   }
+  .relay,
   .relay-toggle .icon {
     transition: none;
   }
 }
 @media (max-width: 640px) {
-  .relay-now {
-    grid-template-columns: auto 1fr;
-  }
-  .relay-now .relay-btn {
-    grid-column: 1 / -1;
-  }
   .relay-bar {
     display: none;
   }
