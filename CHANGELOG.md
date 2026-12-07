@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent on Antigravity reads a page.** With Web on it could search and nothing else: Antigravity CLI lists a page read among its tools and hands it to no model, so asked for what a page says (a release page on GitHub) the agent searched over and over, or said it had no tool for it. It now reads the page with Tucano's own page read, which its instructions name; the search stays the CLI's. A long page comes in parts, because the CLI keeps a tool's answer over 10 KiB in a file the agent can't open. With Web off there is no page read, as before.
+
 ## [0.3.5] - 2026-12-06
 
 > **Em português:**

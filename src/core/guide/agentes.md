@@ -24,7 +24,7 @@ Clique no agente na barra lateral (ou **Ver perfil** na conversa). Ela tem quatr
 
 **Ferramentas** (Tools), muda na hora, sem salvar:
 - **Ferramentas e acesso**: um nível por conector, **Sem acesso**, **Ler** ou **Ler e escrever**. O que fica de fora nem aparece pro modelo. Ferramentas sensíveis viram pedido de aprovação (veja **aprovacoes**).
-- **Web**: pesquisa e lê páginas com a ferramenta do próprio Claude Code ou Codex.
+- **Web**: pesquisa e lê páginas com ferramentas do harness ou, onde faltam, do Tucano.
 - **Navegador**: um Chrome só dele, com logins separados dos seus (entre pelo **Assumir**). Num time, um perfil por pessoa e o do time (veja **time**).
 - **Computador**: **Nenhum**, **Linux isolado** (Docker) ou **Este computador**, mais as pastas emprestadas (veja **computadores**).
 - **Apps do computador**: Notas, Calendário, Mail… que ele usa como uma pessoa, com **Só ler** ou **Ler e mexer**. Precisa da permissão de Acessibilidade no Mac.
