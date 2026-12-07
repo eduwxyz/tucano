@@ -1561,7 +1561,11 @@ const ItemLine = ({ row, tone, showState }: { row: ItemRow; tone: ItemGroup['ton
     </span>
     {(row.detail || (showState && row.state)) && (
       <span className="items__detail">
-        {row.detail && <InlineMd text={row.detail} />}
+        {row.detail && (
+          <span className="items__detail-text">
+            <InlineMd text={row.detail} />
+          </span>
+        )}
         {showState && row.state && <span className="items__state">{row.state}</span>}
       </span>
     )}
