@@ -14194,6 +14194,422 @@ button.agent-card__now:hover {
   content: '·';
   margin-right: 6px;
 }
+/* Request relay: a fanned-out request under the person's message */
+.relay {
+  container-type: inline-size;
+  width: 560px;
+  max-width: 100%;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+  transition: var(--transition-ui);
+}
+.relay:hover {
+  border-color: var(--border-strong);
+}
+:where(button.relay-node, .relay-toggle, .relay-more, .relay-row__head) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+/* One thread being worked on: the same folded line as a request between agents (who asked whom, how it stands,
+   what was asked, its deadline). */
+.relay-row + .relay-row {
+  border-top: 1px solid var(--border);
+}
+.relay-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--text-2);
+}
+.relay-row__head:hover {
+  background: var(--hover);
+}
+.relay-row__faces {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  color: var(--text-3);
+}
+.relay-row__to {
+  display: inline-flex;
+}
+.relay-row__to.is-many > * + * {
+  margin-left: -6px;
+}
+.relay-row__to.is-many > * {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.relay-row__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.relay-row__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.relay-row__who b {
+  flex: 0 1 auto;
+  min-width: 4ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--text);
+}
+.relay-row__who .msg__time {
+  flex: none;
+}
+.relay-row__who .request-note__state {
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.relay-row__sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.relay-row__side {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.relay-row__approval {
+  padding: 0 10px 10px;
+}
+@container (max-width: 460px) {
+  .relay-row__when {
+    display: none;
+  }
+}
+.relay-sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+.relay-more {
+  display: block;
+  width: 100%;
+  padding: 7px 10px 7px 74px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-2);
+  border-top: 1px solid var(--border);
+}
+.relay-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.relay-peek__where {
+  color: var(--text-3);
+}
+.relay-sum--rest {
+  border-top: 0;
+}
+.relay-sum--rest .relay-toggle {
+  margin-left: auto;
+}
+.relay-sum__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ok-soft, var(--hover));
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 700;
+}
+.relay-sum__mark.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.relay-sum__text {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.relay-sum__text b {
+  color: var(--text);
+  font-weight: 600;
+}
+.relay-sum__warn {
+  color: var(--warn);
+}
+.relay-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex: none;
+}
+.relay-bar span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.relay-bar span.is-live {
+  background: var(--accent);
+  animation: relay-pulse 1.4s ease-in-out infinite;
+}
+.relay-bar span.is-warn {
+  background: var(--warn);
+}
+.relay-bar span.is-off {
+  background: var(--border-strong);
+}
+.relay-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.relay-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.relay-toggle .icon {
+  transform: rotate(90deg);
+  transition: transform 0.2s;
+}
+.relay-toggle[aria-expanded='true'] .icon {
+  transform: rotate(-90deg);
+}
+.relay-path {
+  border-top: 1px solid var(--border);
+  padding: 6px 0 8px;
+}
+.relay-topic {
+  padding: 10px 14px;
+}
+.relay-topic + .relay-topic {
+  border-top: 1px dashed var(--border);
+}
+.relay-topic.is-off {
+  opacity: 0.55;
+}
+.relay-topic.is-off .relay-topic__name {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-3);
+}
+.relay-topic__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.relay-topic__name {
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.relay-topic__name + .request-note__state {
+  flex: none;
+  margin-left: auto;
+  height: 19px;
+  font-size: 11.5px;
+}
+.relay-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.relay-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 54px;
+  padding: 5px 0 4px;
+  border-radius: 10px;
+}
+button.relay-node:hover,
+.relay-node[aria-expanded='true'] {
+  background: var(--hover);
+}
+.relay-node--origin {
+  opacity: 0.75;
+}
+.relay-node__face {
+  display: flex;
+}
+.relay-node__name {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-2);
+}
+.relay-node__mark {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--panel);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.relay-node__mark.is-done {
+  color: var(--ok);
+}
+.relay-node__mark.is-off {
+  color: var(--text-3);
+}
+.relay-node__mark.is-warn {
+  color: var(--warn);
+}
+.relay-node__mark.is-live::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: relay-pulse 1.4s ease-in-out infinite;
+}
+.relay-node__ring {
+  position: absolute;
+  top: 3px;
+  left: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--accent);
+  pointer-events: none;
+  animation: relay-ring 1.8s ease-out infinite;
+}
+.relay-arrow {
+  position: relative;
+  width: 18px;
+  height: 2px;
+  margin: 0 -2px 14px;
+  background: var(--border-strong);
+}
+.relay-arrow::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -3px;
+  border: 4px solid transparent;
+  border-left: 5px solid var(--border-strong);
+  border-right: 0;
+}
+.relay-gap {
+  width: 1px;
+  height: 30px;
+  margin: 0 12px 14px;
+  background: var(--border-strong);
+}
+.relay-split {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.relay-peek {
+  margin: 10px 0 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.relay-peek b {
+  color: var(--text);
+  font-weight: 600;
+}
+.relay-peek__text {
+  margin: 4px 0 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.relay-peek__acts {
+  display: flex;
+  gap: 14px;
+}
+.relay-folded {
+  padding: 8px 14px 4px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+@keyframes relay-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes relay-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .relay-bar span.is-live,
+  .relay-node__mark.is-live::after {
+    animation: none;
+  }
+  .relay-node__ring {
+    animation: none;
+    opacity: 0.6;
+  }
+  .relay,
+  .relay-toggle .icon {
+    transition: none;
+  }
+}
+@media (max-width: 640px) {
+  .relay-bar {
+    display: none;
+  }
+}
 .orgb:has(.org-undo) .org-hint {
   visibility: hidden;
 }
