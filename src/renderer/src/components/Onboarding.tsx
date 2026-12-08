@@ -3,7 +3,7 @@
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ENGINES,
   MODELS,
@@ -38,7 +38,7 @@ import {
   type View
 } from '../store'
 import { ModelPicker, usableEngines } from './Harness'
-import { ColorPicker, LookPicker, Toggle } from './Pages'
+import { ColorPicker, LookPicker, lookSummary, Toggle } from './Pages'
 import { Composer, MessageList } from './Conversation'
 import { draftAgent, EFFORT, UseDraft } from './Tuca'
 import { describeRoutine } from './Routines'
@@ -171,7 +171,8 @@ export interface ManualIntro {
 }
 
 // `making`: opened to make an agent (the + by Agentes), so the proposal is beside the chat from the start.
-export function Onboarding({ build = false, from, manual, making = false }: { build?: boolean; from?: View; manual?: ManualIntro; making?: boolean } = {}): ReactNode {
+// `byHand`: opened on the templates form instead of the Tuca's conversation (one link away from it).
+export function Onboarding({ build = false, from, manual, making = false, byHand = false }: { build?: boolean; from?: View; manual?: ManualIntro; making?: boolean; byHand?: boolean } = {}): ReactNode {
   const settings = useStore((s) => s.settings)
   const handles = useStore((s) => s.agents.map((a) => a.handle))
   const connectors = useStore((s) => s.connectors)
@@ -187,7 +188,10 @@ export function Onboarding({ build = false, from, manual, making = false }: { bu
   const [error, setError] = useState('') // why the agent wasn't created (a person's name, a taken @)
   const [grants, setGrants] = useState<Record<string, GrantLevel>>({})
   // The agent comes from the Tuca's card, or from the form for who prefers it (always, from the introduction).
-  const [hand, setManual] = useState(!!manual)
+  const [hand, setManual] = useState(!!manual || byHand)
+  // Whether the form was reached from the Tuca's conversation ("Prefiro montar eu mesmo"): its "Voltar"
+  // goes back there; opened on the form, it closes the screen.
+  const [handFromTuca, setHandFromTuca] = useState(false)
   const [fromTuca, setFromTuca] = useState<{ messageId: string; task?: string } | null>(null)
   // The person's conversation with the Tuca, where they left it: every way in (the sidebar, the + by
   // Agentes, a mission, the command menu) opens the same one, messages, cards and what was being
@@ -319,9 +323,19 @@ export function Onboarding({ build = false, from, manual, making = false }: { bu
         <div className={`onb__stage ${withTuca && step === 'agent' ? 'onb__stage--tuca' : ''}`} key={step} data-dir={dir}>
           {step === 'agent' &&
             (hand ? (
-              <MakeAgent agent={agent} handle={handle} template={template} pick={pick} patch={patch} computer={computer} onBack={() => (manual ? manual.onBack() : setManual(false))} onNext={next} />
+              <MakeAgent
+                agent={agent}
+                handle={handle}
+                template={template}
+                pick={pick}
+                patch={patch}
+                computer={computer}
+                onBack={() => (manual ? manual.onBack() : byHand && !handFromTuca ? leave() : setManual(false))}
+                onTuca={build && !manual ? () => (setManual(false), setWant({ build: { asked: lastAsk() } })) : undefined}
+                onNext={next}
+              />
             ) : (
-              <MeetTuca conv={tucaConv} setConv={(id) => setTucaConv({ id })} onUse={useDraft} onManual={() => setManual(true)} subject={subject} onBuild={() => setWant({ build: { asked: lastAsk() } })} onTeam={() => setWant({ closed: newest })} />
+              <MeetTuca conv={tucaConv} setConv={(id) => setTucaConv({ id })} onUse={useDraft} onManual={() => (setHandFromTuca(true), setManual(true))} subject={subject} onBuild={() => setWant({ build: { asked: lastAsk() } })} onTeam={() => setWant({ closed: newest })} />
             ))}
           {step === 'powers' && <Powers agent={agent} handle={handle} patch={patch} computer={computer} setComputer={setComputer} grants={grants} setGrants={setGrants} onBack={back} onNext={next} />}
           {step === 'first' && <FirstTask agent={agent} handle={handle} computer={computer} manual={!!manual} tasks={tasks} task={task} setTask={setTask} busy={busy} error={error} onBack={back} onFinish={() => void finish()} />}
@@ -331,9 +345,10 @@ export function Onboarding({ build = false, from, manual, making = false }: { bu
   )
 }
 
-function Nav({ onBack, onNext, next = L('Continuar', 'Continue'), disabled }: { onBack?: () => void; onNext: () => void; next?: ReactNode; disabled?: boolean }): ReactNode {
+// `pinned`: a bar held at the bottom of the column, so it's in sight however long the form is.
+function Nav({ onBack, onNext, next = L('Continuar', 'Continue'), disabled, pinned }: { onBack?: () => void; onNext: () => void; next?: ReactNode; disabled?: boolean; pinned?: boolean }): ReactNode {
   return (
-    <div className="onb__nav">
+    <div className={`onb__nav ${pinned ? 'onb__nav--pinned' : ''}`}>
       {onBack ? (
         <button className="btn btn--ghost" onClick={onBack}>
           <Icon name="back" size={14} /> {L('Voltar', 'Back')}
@@ -800,15 +815,25 @@ function MakeAgent(p: {
   patch: (a: Partial<Agent>) => void
   computer: Computer
   onBack: () => void
+  onTuca?: () => void // the Tuca's conversation, to describe the agent to him instead
   onNext: () => void
 }): ReactNode {
   const { agent, patch } = p
+  // Color and face fold into one line until opened: the form fits the window without scrolling.
+  const [looks, setLooks] = useState(false)
+  const lookId = useId()
+  const [color, face] = lookSummary(agent)
   return (
     <div className="onb__split">
       <section className="onb__main">
         <span className="onb__kicker">{L('Novo agente', 'New agent')}</span>
         <h1>{L('Quem vai trabalhar com você?', 'Who’s going to work with you?')}</h1>
         <p className="onb__lead">{L('Comece por um dos exemplos e ajuste o que quiser. Depois você monta o resto do time.', 'Start from one of the examples and adjust anything. You build the rest of the team later.')}</p>
+        {p.onTuca && (
+          <button type="button" className="link onb__to-tuca" onClick={p.onTuca}>
+            <Icon name="bubble" size={14} /> {L('Prefiro descrever pro Tuca', 'I’d rather describe it to Tuca')}
+          </button>
+        )}
         <div className="onb-templates">
           {TEMPLATES().map((t) => (
             <button key={t.id} className={`onb-template ${p.template.id === t.id ? 'is-active' : ''}`} onClick={() => p.pick(t)}>
@@ -830,24 +855,34 @@ function MakeAgent(p: {
             <input value={agent.role} placeholder={L('Ex.: Pesquisa', 'E.g. Research')} onChange={(e) => patch({ role: e.target.value })} />
           </label>
         </div>
-        <div className="onb__field">
-          <span>{L('Cor', 'Color')}</span>
-          <ColorPicker agent={agent} patch={patch} />
+        <div className={`onb-look ${looks ? 'is-open' : ''}`}>
+          <button type="button" className="onb-look__head" aria-expanded={looks} aria-controls={lookId} onClick={() => setLooks(!looks)}>
+            <AgentAvatar agent={{ ...agent, name: agent.name.trim() || '?' }} size={28} still />
+            <strong>{L('Personalização', 'Look')}</strong>
+            <span className="onb-look__sum">
+              · {color.toLocaleLowerCase()} · {face}
+            </span>
+            <Icon name="chevron" size={14} />
+          </button>
+          {looks && (
+            <div className="onb-look__body" id={lookId}>
+              <span className="field__label">{L('Cor', 'Color')}</span>
+              <ColorPicker agent={agent} patch={patch} />
+              <span className="field__label">{L('Aparência', 'Face')}</span>
+              <LookPicker agent={agent} patch={patch} tile />
+            </div>
+          )}
         </div>
-        <div className="onb__field">
-          <span>{L('Aparência', 'Look')}</span>
-          <LookPicker agent={agent} patch={patch} />
-        </div>
-        <div className="onb__field">
+        <div className="onb__field onb__field--model">
           <span>{L('Modelo', 'Model')}</span>
           <ModelPicker value={agent.modelId} onChange={(modelId) => patch({ modelId })} />
         </div>
         <label className="onb__field">
           <span>{L(`O que ${agent.name.trim() || 'o agente'} faz`, `What ${agent.name.trim() || 'the agent'} does`)}</span>
-          <textarea rows={4} value={agent.instructions} placeholder={L('Escreva como explicaria pra um colega novo: o que fazer, o que evitar, quando perguntar.', 'Write it as you’d explain it to a new colleague: what to do, what to avoid, when to ask.')} onChange={(e) => patch({ instructions: e.target.value })} />
+          <textarea rows={3} value={agent.instructions} placeholder={L('Escreva como explicaria pra um colega novo: o que fazer, o que evitar, quando perguntar.', 'Write it as you’d explain it to a new colleague: what to do, what to avoid, when to ask.')} onChange={(e) => patch({ instructions: e.target.value })} />
           {instructionLengthNote(agent.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(agent.instructions.length)}</p>}
         </label>
-        <Nav onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId))} />
+        <Nav pinned onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId))} />
       </section>
       <aside className="onb__aside">
         <AgentCard agent={agent} handle={p.handle} computer={p.computer} />

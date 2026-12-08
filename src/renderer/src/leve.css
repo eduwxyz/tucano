@@ -967,21 +967,6 @@
 .lv-nums__card {
   padding: 16px 16px 14px;
 }
-.lv-dots {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-}
-.lv-dots span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--lv-dot);
-  transition: background 0.2s ease;
-}
-.lv-dots span.is-on {
-  background: var(--lv-ink);
-}
 .lv-num {
   display: flex;
   flex-direction: column;
@@ -2497,15 +2482,15 @@ button.lv-grow-row:hover {
   gap: 10px;
 }
 
-/* ---------- the conversation's field (prototype: 44px field, the send button a rounded square) ---------- */
+/* ---------- the conversation's field (prototype: a 44px pill, the microphone and the clip, a round send) ---------- */
 .lv .composer--plain {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
-  padding: 8px 8px 8px 18px;
+  padding: 8px 8px 8px 20px;
   border: 0;
-  border-radius: 20px;
+  border-radius: 26px;
   background: var(--lv-card);
   box-shadow: var(--lv-ring-soft);
 }
@@ -2532,19 +2517,31 @@ button.lv-grow-row:hover {
   color: var(--lv-ink-3);
 }
 .lv .composer--plain .composer__bar {
+  align-items: center;
   padding: 0;
-  gap: 0;
+  gap: 2px;
 }
-/* the field and its send button only: Parar lives on the work card, the drawer and hint stay in Completo */
+/* the field, dictation, a file and the send button: Parar lives on the work card, the drawer and hint stay in Completo */
 .lv .composer--plain .composer__hint,
-.lv .composer--plain .composer__bar > :not(.composer__send) {
+.lv .composer--plain .composer__bar > .btn--sm:not(.composer__send) {
   display: none;
+}
+.lv .composer--plain .composer__bar .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--lv-ink-3);
+}
+.lv .composer--plain .composer__bar .icon-btn:hover {
+  background: var(--lv-fill-2);
+  color: var(--lv-ink);
 }
 .lv .composer--plain .composer__send {
   width: 44px;
   height: 44px;
+  margin-left: 6px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 50%;
   background: var(--lv-go);
   color: #fff;
   box-shadow: none;
@@ -4482,4 +4479,290 @@ a.lv-btn {
 .lv-update .lv-btn {
   align-self: stretch;
   justify-content: center;
+}
+
+/* ---------- polish (items 11–20): new chat, recent requests, the numbers' switch, the folding "Precisa de você", tips ---------- */
+
+/* the microphone's first-time balloon opens leftwards: here it sits at the field's right end */
+.lv .composer--plain .voice-pop {
+  left: auto;
+  right: -8px;
+}
+
+/* "Nova conversa", at the right of a conversation with the Tuca */
+.lv-chat__new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.lv-chat__new:hover {
+  background: var(--lv-fill-2);
+}
+
+/* under "Pedidos ao Tuca": a new one, the last three, and the way to all of them */
+.lv-side__asks {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 6px 34px;
+}
+.lv-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lv-warm-2);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-sub:hover {
+  background: var(--lv-fill-2);
+}
+.lv-sub.is-on {
+  background: var(--lv-nav-on);
+  color: var(--lv-link);
+}
+.lv-sub .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lv-sub__at {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--lv-ink-3);
+}
+.lv-sub--new {
+  color: var(--lv-link);
+}
+.lv-sub--all {
+  font-size: 12.5px;
+  color: var(--lv-ink-3);
+}
+
+/* the "…" and its menu, wrapped only so a click outside them is known: the menu still hangs from the head */
+.lv-nums__more {
+  display: contents;
+}
+/* the numbers: Hoje · Semana · Mês, one segment lit */
+.lv-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--lv-chip);
+}
+.lv-seg button {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lv-seg button[aria-pressed='true'] {
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+/* the views share one cell: the card keeps the tallest one's height, the count line at its foot */
+.lv-nums__card {
+  display: grid;
+}
+.lv-nums__view {
+  grid-area: 1 / 1;
+  display: flex;
+  min-width: 0;
+}
+.lv-nums__view:not(.is-on) {
+  visibility: hidden;
+}
+.lv-nums__view > .lv-num {
+  flex: 1;
+  min-width: 0;
+}
+.lv-num > .lv-tally {
+  margin-top: auto;
+}
+/* a day with nothing: a small 0 over a short gray stub */
+.lv-bar__stack .lv-bar__zero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--lv-ink-3);
+}
+.lv-bar__zero::after {
+  content: '';
+  width: 70%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lv-chip);
+}
+
+/* "Precisa de você" folds: with nothing waiting, one closed row; open, the cards under its title */
+.lv-acc__h {
+  display: flex;
+}
+.lv-acc__head {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-acc__head > svg {
+  flex: none;
+  color: var(--lv-ink-3);
+  transition: transform 0.15s ease;
+}
+.lv-acc.is-open .lv-acc__head > svg {
+  transform: rotate(90deg);
+}
+.lv-acc__head .lv-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: var(--lv-chip);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.lv-acc__calm {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--lv-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-acc.is-empty:not(.is-open) .lv-acc__head {
+  min-height: 50px;
+  padding: 0 18px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+  font-size: 17px;
+}
+.lv-acc.is-empty:not(.is-open) .lv-acc__head:hover {
+  background: var(--lv-fill-2);
+}
+.lv-acc__head:focus-visible {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 2px;
+}
+.lv-acc__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-acc__body[hidden] {
+  display: none;
+}
+
+/* a short explanation over a number, on hover or keyboard focus */
+.lv-tip {
+  position: relative;
+}
+.lv-tip__pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 260px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #1f1b16;
+  color: #f2efea;
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+.lv-tip__pop.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+.lv-tip__pop strong {
+  display: block;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+.lv-tip__pop span {
+  display: block;
+  font-size: inherit;
+  color: inherit;
+}
+.lv-tip--plan .lv-tip__pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+.lv-tip--plan .lv-plan {
+  width: 100%;
+}
+/* the counts at the card's foot: each cell is the tip's anchor, the last one opens to its left */
+.lv-tally .lv-tip__pop {
+  max-width: 220px;
+}
+.lv-tally > .lv-tip:last-child .lv-tip__pop {
+  left: auto;
+  right: 0;
+}
+.lv-tally__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  border-radius: 6px;
+  cursor: default;
+}
+.lv-tally__cell:focus-visible {
+  outline: 2px solid var(--lv-go);
+  outline-offset: 3px;
 }

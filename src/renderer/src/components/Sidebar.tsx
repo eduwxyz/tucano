@@ -1,7 +1,6 @@
 import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
-import { navHint } from '../nav-keys'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
@@ -9,15 +8,13 @@ import {
   archiveAgent,
   isWorking,
   messagesIn,
-  makeWithTuca,
+  makeAgent,
   openTuca,
   isTeam,
   deleteConversation,
   openPair,
   personName,
   restoreChannel,
-  goBack,
-  goForward,
   markRead,
   navigate,
   openDialog,
@@ -57,7 +54,8 @@ import { UpdateNote } from './Update'
 import { SidebarFoot, WorkspaceMenu } from './Workspaces'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
-import { setHidden, topLabel, useAvailable, useHidden, useWaitingIn, type TopItem } from './sidebar-top'
+import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHiddenChannels, useWaitingIn, type TopItem } from './sidebar-top'
+import { TourOffer } from './Coach'
 
 // The wiki stays lit on any of its pages.
 const same = (a: View | null, b: View): boolean => (b.kind === 'wiki' ? a?.kind === 'wiki' : JSON.stringify(a) === JSON.stringify(b))
@@ -80,13 +78,25 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
   )
 }
 
-// The Tuca is a screen, not one of the agents: here at the top, and behind the "+" for a new agent.
+// The Tuca is a screen, not one of the agents, but he sits first in their list: the one who passes
+// a request to whoever does it. Its role shows on hover, like theirs.
 function TucaItem(): ReactNode {
   return (
     <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('Peça ao Tuca: ele passa pra quem do time faz. Ele também explica o Tucano, vê por que algo falhou e monta agentes', 'Ask Tuca: he passes it to whoever on the team does it. He also explains Tucano, looks into why something failed and builds agents')}>
       <TucaMark size={18} />
       <span className="nav-item__label">Tuca</span>
-      <span className="nav-item__meta">{L('te ajuda', 'helps you')}</span>
+      <span className="nav-item__meta nav-item__role">{L('chama quem faz', 'routes your requests')}</span>
+    </button>
+  )
+}
+
+// The org chart, as the agents list's last row: quiet, like a way to see them rather than one of them.
+function OrgItem(): ReactNode {
+  const active = useStore((s) => s.view?.kind === 'org')
+  return (
+    <button className={`nav-item nav-item--quiet agents-org ${active ? 'is-active' : ''}`} title={L('Organograma: quem responde a quem', 'Org chart: who answers to whom')} onClick={() => navigate({ kind: 'org' })}>
+      <Glyph name="org" size={16} />
+      <span className="nav-item__label">{L('Organograma', 'Org chart')}</span>
     </button>
   )
 }
@@ -201,7 +211,7 @@ function HubNavItem({ hub, icon }: { hub: HubId; icon: 'knowledge' | 'operations
 // One item at the top of the sidebar, with what it can do besides opening: a right click or its "•••"
 // opens a menu that takes it out of the sidebar (sidebar-top.ts). `back`: Aprovações, taken out, back
 // while something waits on the person, with a line that says so. `sort`: held, it moves among the others.
-function TopRow({ item, back, onMenu, sort, children }: { item: TopItem; back?: boolean; onMenu: (at: { x: number; y: number }, items: MenuItem[]) => void; sort?: HoldReorder; children: ReactNode }): ReactNode {
+function TopRow({ item, back, onMenu, sort, className = '', children }: { item: TopItem; back?: boolean; onMenu: (at: { x: number; y: number }, items: MenuItem[]) => void; sort?: HoldReorder; className?: string; children: ReactNode }): ReactNode {
   const row = useRef<HTMLDivElement>(null)
   const team = useStore(teamMode)
   const items = (): MenuItem[] => [
@@ -211,7 +221,7 @@ function TopRow({ item, back, onMenu, sort, children }: { item: TopItem; back?: 
   return (
     <div
       ref={row}
-      className={`top-row ${back ? 'is-back' : ''}${sort ? sortClass(sort, item) : ''}`}
+      className={`top-row ${className} ${back ? 'is-back' : ''}${sort ? sortClass(sort, item) : ''}`}
       {...sort?.rowProps(item)}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -295,8 +305,6 @@ export function Sidebar(): ReactNode {
   const agents = useStore((s) => s.agents)
   const settings = useStore((s) => s.settings)
   const platform = useStore((s) => s.platform)
-  const canBack = useStore((s) => s.navBack.length > 0)
-  const canForward = useStore((s) => s.navForward.length > 0)
   const people = useStore((s) => s.people)
   const you = useStore((s) => s.you)
   // With a team: who I am, what waits on me, and only what my role may change.
@@ -335,7 +343,7 @@ export function Sidebar(): ReactNode {
   // Taken out, but something waits on the person in it: back, marked, until nothing does.
   const back = (i: TopItem): boolean => available.includes(i) && hidden.includes(i) && (waitingIn[i] ?? 0) > 0
   const tucked = available.filter((i) => hidden.includes(i) && !back(i))
-  // Below the Tuca, which stays first, the items in the person's order (navOrder). Only those that
+  // The items in the person's order (navOrder), the Tuca apart: he heads the agents. Only those that
   // show are drawn; one taken out keeps its place for when it comes back.
   const navItems = ordered(available.filter((i) => i !== 'tuca').map((id) => ({ id })), settings.navOrder)
   const navShown = navItems.map((i) => i.id).filter((i) => shows(i) || back(i))
@@ -346,6 +354,11 @@ export function Sidebar(): ReactNode {
   // The order and groups are the person's: the core only keeps them.
   const layout = settings.channelLayout
   const arranged = arrange(channels, layout)
+  // A channel taken out of the sidebar (sidebar-top.ts) is back while something waits on the person in
+  // it, or while it's the one open: values, so only a change redraws.
+  const hiddenChannels = useHiddenChannels()
+  const channelsBack = useStore((s) => hiddenChannels.filter((id) => (s.view?.kind === 'conversation' && s.view.id === id) || anyWaiting(s, [id])).join(' ')).split(' ')
+  const channelShows = (id: string): boolean => !hiddenChannels.includes(id) || channelsBack.includes(id)
   // Folded, a section or group still says an agent waits on me in it: values, so only a change redraws.
   const channelsWaiting = useStore((s) => anyWaiting(s, channels.map((c) => c.id)))
   const waitingGroups = useStore((s) => arranged.groups.filter((g) => anyWaiting(s, g.channels.map((c) => c.id))).map((g) => g.id).join(' ')).split(' ')
@@ -390,11 +403,33 @@ export function Sidebar(): ReactNode {
     onDrop: (id, before) => updateSettings({ sectorOrder: moveBefore(groups ?? [], settings.sectorOrder, id, before === 'end:sectors' ? undefined : before) }),
     onNudge: (id, by) => updateSettings({ sectorOrder: nudge(groups ?? [], settings.sectorOrder, id, by) })
   })
-  const channelRow = (c: (typeof channels)[number]): ReactNode => (
-    <div key={c.id} className={`channel-row${sortClass(channelSort, c.id)}`} {...channelSort.rowProps(c.id)} onContextMenu={(e) => open(e, channelMenu(c))}>
-      <ChannelItem id={c.id} name={c.name} unread={c.unread} closed={!!c.people} />
-    </div>
-  )
+  // Its "•••", on hover like the top items': open it, or take it out of the sidebar (or put it back).
+  const channelShort = (c: (typeof channels)[number]): MenuItem[] => [
+    { label: L('Abrir', 'Open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
+    channelHide(c)
+  ]
+  const channelHide = (c: (typeof channels)[number]): MenuItem =>
+    hiddenChannels.includes(c.id)
+      ? { label: L('Voltar pra barra', 'Put it back in the sidebar'), icon: 'eye', onClick: () => setChannelHidden(c.id, false) }
+      : { label: L('Tirar da barra', 'Take out of the sidebar'), icon: 'hide', onClick: () => setChannelHidden(c.id, true) }
+  const channelRow = (c: (typeof channels)[number]): ReactNode =>
+    channelShows(c.id) && (
+      <div key={c.id} className={`channel-row${sortClass(channelSort, c.id)}`} {...channelSort.rowProps(c.id)} onContextMenu={(e) => open(e, channelMenu(c))}>
+        <ChannelItem id={c.id} name={c.name} unread={c.unread} closed={!!c.people} />
+        <button
+          type="button"
+          className="icon-btn icon-btn--sm channel-row__more"
+          title={L(`Mais opções: #${c.name}`, `More options: #${c.name}`)}
+          aria-label={L(`Mais opções: #${c.name}`, `More options: #${c.name}`)}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setMenu({ x: r.left, y: r.bottom + 4, items: channelShort(c) })
+          }}
+        >
+          <Icon name="more" size={14} />
+        </button>
+      </div>
+    )
   // The wiki's curator reads every conversation; one can be kept out (a personal DM, say).
   const wikiItem = (id: string, on: boolean): MenuItem => ({
     label: on ? L('Não guardar na wiki', "Don't keep in the wiki") : L('Voltar a guardar na wiki', 'Keep in the wiki again'),
@@ -414,6 +449,7 @@ export function Sidebar(): ReactNode {
     ...(team && (canEditChannel({ people, you }, c) || c.people) ? [{ label: L('Quem lê este canal…', 'Who reads this channel…'), icon: 'lock' as const, onClick: () => openDialog({ kind: 'channel-people', id: c.id }) }] : []),
     ...(c.unread ? [{ label: L('Marcar como lido', 'Mark as read'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
     ...(canEditChannel({ people, you }, c) ? [wikiItem(c.id, c.wikiCapture !== false), proactiveItem(c.id, c.proactive !== false)] : []),
+    channelHide(c),
     ...channelMenuRest(c)
   ]
   const channelMenuRest = (c: (typeof channels)[number]): MenuItem[] => [
@@ -507,23 +543,8 @@ export function Sidebar(): ReactNode {
   return (
     <aside className="sidebar">
       <div className="sidebar__drag" />
+      {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
       <div className="workspace">
-        <button
-          className="icon-btn"
-          disabled={!canBack}
-          title={L(`Voltar (${navHint(platform === 'mac', 'back')})`, `Back (${navHint(platform === 'mac', 'back')})`)}
-          onClick={goBack}
-        >
-          <Icon name="back" />
-        </button>
-        <button
-          className="icon-btn"
-          disabled={!canForward}
-          title={L(`Avançar (${navHint(platform === 'mac', 'forward')})`, `Forward (${navHint(platform === 'mac', 'forward')})`)}
-          onClick={goForward}
-        >
-          <Icon name="forward" />
-        </button>
         <WorkspaceMenu />
       </div>
 
@@ -542,11 +563,6 @@ export function Sidebar(): ReactNode {
         </button>
       )}
       <nav className="sidebar__scroll">
-        {shows('tuca') && (
-          <TopRow item="tuca" onMenu={menuAt}>
-            <TucaItem />
-          </TopRow>
-        )}
         {navShown.map((item) => (
           <TopRow key={item} item={item} back={back(item)} onMenu={menuAt} sort={navSort}>
             {item === 'approvals' ? (
@@ -654,19 +670,21 @@ export function Sidebar(): ReactNode {
           waiting={dmsWaiting}
           action={
             <span className="section__actions">
-              {teamAgents.length > 1 && (
-                <button className="icon-btn icon-btn--sm" title={L('Organograma: quem responde a quem', 'Org chart: who answers to whom')} aria-label={L('Organograma', 'Org chart')} onClick={() => navigate({ kind: 'org' })}>
-                  <Glyph name="org" size={14} />
-                </button>
-              )}
               {admin && (
-                <button className="icon-btn icon-btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={makeWithTuca}>
+                <button className="icon-btn icon-btn--sm" title={L('Novo agente', 'New agent')} aria-label={L('Novo agente', 'New agent')} onClick={makeAgent}>
                   <Icon name="plus" size={14} />
                 </button>
               )}
             </span>
           }
         >
+          {/* The Tuca heads the list, always there unless the person took him out (sidebar-top.ts). */}
+          {shows('tuca') && (
+            <TopRow item="tuca" onMenu={menuAt} className="tuca-row">
+              <TucaItem />
+            </TopRow>
+          )}
+          <TourOffer />
           {groups ? (
             <>
               {groups.map((g) => (
@@ -683,6 +701,7 @@ export function Sidebar(): ReactNode {
               <DropZone sort={agentSort} id="end:agents" className="agent-sector__drop" />
             </>
           )}
+          {teamAgents.length > 0 && <OrgItem />}
           {archived.length > 0 && (
             <SectorGroup id="archived" label={L('Arquivados', 'Archived')} startFolded count={archived.length} unread={unreadIn(archived.map((a) => dmOf.get(a.id) ?? {}))} dms={archived.map((a) => dmOf.get(a.id)?.id ?? '').join(' ')}>
               {archived.map((a) => agentRow(a))}

@@ -17,7 +17,7 @@ vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: 
 let fake: State
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
-  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), navigate: vi.fn(), openDm: vi.fn(async () => {}), updateSettings: vi.fn() }
+  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), navigate: vi.fn(), openDm: vi.fn(async () => {}), updateSettings: vi.fn(), makeAgent: vi.fn() }
 })
 const store = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
@@ -127,11 +127,39 @@ describe("an agent's row in the sidebar", () => {
     expect(parts.findIndex((c) => c.includes('badge'))).toBeLessThan(parts.indexOf('nav-item__mac'))
   })
 
-  it('has the org chart behind an icon in the header, where "Time" was', async () => {
-    await render({ agents: [agent({}), agent({ id: 'a2', name: 'Theo', handle: 'theo' })], conversations: [] })
+  it('closes the list with the org chart as a row, from the first agent', async () => {
+    await render({ agents: [agent({})], conversations: [] })
     expect([...document.querySelectorAll('.nav-item__label')].map((x) => x.textContent)).not.toContain('Time')
-    await click(section('Agentes').querySelector('.section__head [aria-label="Organograma"]')!)
+    expect(section('Agentes').querySelector('.section__head [aria-label="Organograma"]')).toBeNull()
+    const org = section('Agentes').querySelector('.agents-org')!
+    expect(org.textContent).toBe('Organograma')
+    await click(org)
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'org' })
+    // No agent yet, no org chart.
+    await render({ agents: [], conversations: [] })
+    expect(section('Agentes').querySelector('.agents-org')).toBeNull()
+  })
+
+  it('heads the list with the Tuca: his role on hover, his "•••", and the "+" opens the templates', async () => {
+    await render({ agents: [agent({})], conversations: [] })
+    const tuca = section('Agentes').querySelector('.tuca-row')!
+    expect(tuca.querySelector('.nav-item__label')!.textContent).toBe('Tuca')
+    expect(tuca.querySelector('.nav-item__role')!.textContent).toBe('chama quem faz')
+    expect(tuca.querySelector('[data-coach="tuca"]')).not.toBeNull()
+    expect(tuca.querySelector('.top-row__more')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('te ajuda')
+    // The Tuca comes before the agents.
+    const labels = [...section('Agentes').querySelectorAll('.nav-item__label')].map((x) => x.textContent)
+    expect(labels.slice(0, 2)).toEqual(['Tuca', 'Lia'])
+    const plus = section('Agentes').querySelector('.section__head [aria-label="Novo agente"]')!
+    expect(plus.getAttribute('title')).toBe('Novo agente')
+    await click(plus)
+    expect(store.makeAgent).toHaveBeenCalled()
+  })
+
+  it('has no back and forward arrows at the top: the keyboard keeps them', async () => {
+    await render({ agents: [agent({})], conversations: [] })
+    expect(document.querySelector('.workspace > .icon-btn')).toBeNull()
   })
 })
 
@@ -233,8 +261,9 @@ describe('the sidebar in the order the person left it', () => {
 
   it('draws the top items in their order, and one taken out stays out', async () => {
     await render({ agents: [agent({})], conversations: [], settings: { navOrder: ['operations', 'board', 'approvals'], sidebarHidden: ['approvals'] } as State['settings'] })
-    const top = [...document.querySelectorAll('.top-row')].map((r) => r.getAttribute('data-order-id'))
-    expect(top).toEqual([null, 'operations', 'board', 'knowledge']) // the Tuca stays first, unsortable; Aprovações stays out
+    const top = [...document.querySelectorAll('.sidebar__scroll > .top-row')].map((r) => r.getAttribute('data-order-id'))
+    expect(top).toEqual(['operations', 'board', 'knowledge']) // the Tuca heads the agents instead; Aprovações stays out
+    expect(document.querySelector('.tuca-row')!.getAttribute('data-order-id')).toBeNull() // unsortable
   })
 })
 

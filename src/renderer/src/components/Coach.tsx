@@ -1,16 +1,16 @@
 // The tour, done instead of read: a balloon over the real screen at the moment it matters, once
-// each. The first message waiting in #geral; the first time an agent asks for something (only when
+// each. The first message, if it wasn't sent yet; the first time an agent asks for something (only when
 // one really does: nothing is staged, and its words follow how far that agent goes on its own); then
-// the Tuca, for help; then the missions. The screen
-// stays usable under it (the shade lets clicks through), each one closes on its own or with
-// "Entendi", and "Pular tour" ends them all.
+// the Tuca, for help; then the missions. It never starts on its own: "Fazer o tour" under the Tuca in
+// the sidebar starts it (TourOffer). The screen stays usable under it (the shade lets clicks through),
+// each one closes on its own or with "Entendi", and "Pular tour" ends them all.
 import { L } from '../../../shared/lang'
 import { tourCount, tourOn, type TourMark } from '../../../shared/onboarding'
 import { levelOf, policyOf, type Autonomy } from '../../../shared/actions'
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { agentById, amOwner, getState, messagesIn, navigate, teamMode, updateSettings, useStore } from '../store'
 import { missionFacts } from './Missions'
-import { TucaMark } from './ui'
+import { Icon, TucaMark } from './ui'
 
 // What an agent asks the person, in the conversation on screen: an approval, its questions, a proposal.
 const ASKS = '.main .approval--pending, .main .ask--answer, .main .draft-card:not(.is-settled)'
@@ -24,6 +24,41 @@ const done = (mark: TourMark): void => {
 const skip = (): void => {
   const o = getState().settings.onboarding
   if (o?.tour) updateSettings({ onboarding: { ...o, tour: { ...o.tour, skipped: true } } })
+}
+
+// Started on demand, from the first mark still due: the first message only if it wasn't sent (the
+// channel opens for it), else what comes after.
+export const startTour = (): void => {
+  const s = getState()
+  const o = s.settings.onboarding
+  if (!o) return
+  const channel = o.channel && s.conversations.some((c) => c.id === o.channel) ? o.channel : undefined
+  const unsent = !!channel && !messagesIn(s, channel).some((m) => m.author.kind === 'person')
+  updateSettings({ onboarding: { ...o, tour: { done: unsent ? [] : ['first'] } } })
+  if (unsent) navigate({ kind: 'conversation', id: channel })
+}
+// "No, thanks": the offer goes and the tour stays off, as if skipped.
+const dismissTour = (): void => {
+  const o = getState().settings.onboarding
+  if (o) updateSettings({ onboarding: { ...o, tour: { done: [], skipped: true } } })
+}
+
+// The quiet way in, under the Tuca in the sidebar: only after the introduction, and only while the
+// tour was never taken nor turned down. Installs from before the tour existed never see it.
+export function TourOffer(): ReactNode {
+  const show = useStore((s) => !!s.settings.onboarding?.done && !s.settings.onboarding.tour)
+  if (!show) return null
+  return (
+    <div className="tour-offer">
+      <button className="tour-offer__go" onClick={startTour}>
+        <Icon name="play" size={10} />
+        <span>{L('Fazer o tour · 1 min', 'Take the tour · 1 min')}</span>
+      </button>
+      <button className="tour-offer__x" aria-label={L('Dispensar o tour', 'Dismiss the tour')} title={L('Dispensar o tour', 'Dismiss the tour')} onClick={dismissTour}>
+        <Icon name="x" size={12} />
+      </button>
+    </div>
+  )
 }
 
 type Box = { top: number; left: number; width: number; height: number }

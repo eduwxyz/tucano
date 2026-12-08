@@ -7,7 +7,7 @@ import { Icon } from './ui'
 import { useServers } from './Servers'
 import { useSidebarParts } from './Missions'
 import { openFeedback } from './Feedback'
-import { topLabel, setHidden, useAvailable, useHidden } from './sidebar-top'
+import { setChannelHidden, topLabel, setHidden, useAvailable, useHidden, useHiddenChannels } from './sidebar-top'
 import { followOmarchy, useOmarchy } from '../omarchy'
 
 export function useWorkspaceList(): { list: WorkspaceList | null; error: string } {
@@ -63,23 +63,18 @@ function connectorsHint(s: State): string {
 }
 
 // The workspace's name at the top of the sidebar opens this menu: the workspaces (switch, create,
-// manage), pausing the agents, the theme, and the missions when they were hidden. Conectores and
-// Configurações sit at the sidebar's foot (SidebarFoot), where people look for them.
+// manage), pausing the agents, and the missions when they were hidden. The theme and what shows in
+// the sidebar live in Configurações › Aparência; Conectores and Configurações sit at the sidebar's
+// foot (SidebarFoot), where people look for them.
 // `leve`: Leve's sidebar, where the workspace and the person are one card. `face` goes on the
 // workspace's mark, `who` under its name, and `me` opens the menu (it is handed what closes it).
-// "Na barra" stays out there: Leve has no top of the sidebar to pick the parts of.
 export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNode; me: (close: () => void) => ReactNode } } = {}): ReactNode {
   const name = useStore((s) => workspaceLabel(s.settings))
   const platform = useStore((s) => s.platform)
   const paused = useStore((s) => !!s.settings.paused)
-  const theme = useStore((s) => s.settings.theme)
   const omarchy = useOmarchy()
   const admin = useStore(amAdmin)
   const missionsHidden = useStore((s) => amOwner(s) && !!s.settings.onboarding?.done && !!s.settings.onboarding.checklistHidden)
-  // What the top of the sidebar has, each with whether it's in it: unticking takes it out, ticking brings it back.
-  const available = useAvailable()
-  const hidden = useHidden()
-  const team = useStore(teamMode)
   const { list, error: loadError } = useWorkspaceList()
   const selectedId = list?.selected
   const workspaces = sortWorkspaces(list?.workspaces)
@@ -123,7 +118,6 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
     setOpen(false)
     action()
   }
-  const isDark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   return (
     <div className="workspace-picker ws-menu" ref={root}>
       <button ref={button} className="workspace-picker__button" title={name} aria-label={L(`${name}: workspaces e ajustes`, `${name}: workspaces and settings`)} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -217,14 +211,6 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
             <span className="grow">{paused ? L('Retomar o time', 'Resume the team') : L('Pausar o time', 'Pause the team')}</span>
           </button>
         )}
-        {/* Following Omarchy, light or dark is the desktop theme's: the switch would do nothing.
-            A theme with no colours leaves Tucano's, and the person's light or dark with them. */}
-        {!(omarchy?.on && omarchy.palette) && (
-          <button className="menu__item" role="menuitem" onClick={pick(() => updateSettings({ theme: isDark ? 'light' : 'dark' }))}>
-            <Icon name={isDark ? 'sun' : 'moon'} size={15} />
-            <span className="grow">{isDark ? L('Tema claro', 'Light theme') : L('Tema escuro', 'Dark theme')}</span>
-          </button>
-        )}
         {omarchy && (
           <button className="menu__item ws-menu__part" role="menuitemcheckbox" aria-checked={omarchy.on} onClick={() => followOmarchy(!omarchy.on)}>
             <span className={`ws-menu__box ${omarchy.on ? 'is-on' : ''}`} aria-hidden="true">{omarchy.on && <Icon name="check" size={11} />}</span>
@@ -240,22 +226,45 @@ export function WorkspaceMenu({ leve }: { leve?: { face: ReactNode; who: ReactNo
             <span className="grow">{L('Mostrar as missões', 'Show the missions')}</span>
           </button>
         )}
-        {!leve && <div className="menu__sep" role="separator" />}
-        {!leve && <div className="workspace-picker__head"><span className="ws-menu__label">{L('Na barra', 'In the sidebar')}</span></div>}
-        {!leve && available.map((item) => {
-          const on = !hidden.includes(item)
-          return (
-            <button key={item} className="menu__item ws-menu__part" role="menuitemcheckbox" aria-checked={on} onClick={() => setHidden(item, on, true)}>
-              <span className={`ws-menu__box ${on ? 'is-on' : ''}`} aria-hidden="true">{on && <Icon name="check" size={11} />}</span>
-              <span className="grow ws-menu__part-text">
-                <span>{topLabel(item, team)}</span>
-                {item === 'approvals' && <span className="ws-menu__sub">{L('Volta quando algo espera por você', 'Comes back when something waits on you')}</span>}
-              </span>
-            </button>
-          )
-        })}
         {(error || loadError) && <p className="field__error" role="alert">{error || loadError}</p>}
       </div>}
+    </div>
+  )
+}
+
+// Configurações › Aparência: what the sidebar shows, each with whether it's in it. Unticking takes it
+// out, ticking brings it back (sidebar-top.ts); the channels taken out are listed here to come back.
+export function SidebarParts(): ReactNode {
+  const available = useAvailable()
+  const hidden = useHidden()
+  const team = useStore(teamMode)
+  const hiddenChannels = useHiddenChannels()
+  const channels = useStore((s) => s.conversations).filter((c) => c.kind === 'channel' && !c.pair && !c.archived && hiddenChannels.includes(c.id))
+  const box = (on: boolean): ReactNode => <span className={`sidebar-parts__box ${on ? 'is-on' : ''}`} aria-hidden="true">{on && <Icon name="check" size={11} />}</span>
+  return (
+    <div className="sidebar-parts">
+      {available.map((item) => {
+        const on = !hidden.includes(item)
+        return (
+          <button key={item} type="button" className="sidebar-parts__item" role="checkbox" aria-checked={on} onClick={() => setHidden(item, on, true)}>
+            {box(on)}
+            <span className="sidebar-parts__text">
+              <span>{topLabel(item, team)}</span>
+              {item === 'approvals' && <span className="sidebar-parts__sub">{L('Volta quando algo espera por você', 'Comes back when something waits on you')}</span>}
+            </span>
+          </button>
+        )
+      })}
+      {channels.length > 0 && <span className="sidebar-parts__head">{L('Canais fora da barra', 'Channels out of the sidebar')}</span>}
+      {channels.map((c) => (
+        <button key={c.id} type="button" className="sidebar-parts__item" role="checkbox" aria-checked={false} onClick={() => setChannelHidden(c.id, false, true)}>
+          {box(false)}
+          <span className="sidebar-parts__text">
+            <span>#{c.name}</span>
+            <span className="sidebar-parts__sub">{L('Volta quando algo espera por você nele', 'Comes back when something in it waits on you')}</span>
+          </span>
+        </button>
+      ))}
     </div>
   )
 }
