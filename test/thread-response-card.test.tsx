@@ -8,9 +8,14 @@ import type { State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
+// Node 25 has a global localStorage and Node 24 (CI) doesn't: the panels read their width from it.
+const stored = new Map<string, string>()
+const localStorage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) }
+Object.assign(window, { localStorage })
 Object.assign(globalThis, {
   window,
   document,
+  localStorage,
   HTMLElement: window.HTMLElement,
   Node: window.Node,
   IS_REACT_ACT_ENVIRONMENT: true,
