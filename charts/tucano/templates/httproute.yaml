@@ -1,4 +1,7 @@
 {{- if .Values.gateway.enabled }}
+{{- if not .Values.gateway.parentRefs }}
+{{- fail "gateway.enabled needs gateway.parentRefs: the Gateway the HTTPRoute attaches to (e.g. [{name: my-gateway, namespace: gateway-system}]). Without one the route is never accepted." }}
+{{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

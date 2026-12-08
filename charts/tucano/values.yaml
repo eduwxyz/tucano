@@ -15,15 +15,9 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
-# replicaCount is the number of pods. One: the app is a single writer over one volume.
+# replicaCount is 1, or 0 to stop the pod and keep its volume. More is refused: each replica
+# gets its own volume, so a second pod is a second, independent Tucano behind the same Service.
 replicaCount: 1
-
-# autoscaling is refused while the volume is ReadWriteOnce or ReadWriteOncePod (see templates/hpa.yaml).
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 80
 
 # service is the ClusterIP Service in front of the pod.
 service:
@@ -53,7 +47,8 @@ persistence:
       requests:
         storage: 10Gi
 
-# config is what the server reads from the environment. Empty values are left out.
+# config is what the server reads from the environment. Empty strings are left out (false
+# and 0 are kept); an empty TUCANO_PORT is 7337.
 # Theme, agent names, harnesses, router and connections are NOT here: they live in
 # tucano.db/engines.json inside the volume and are set from Settings in the app.
 config:

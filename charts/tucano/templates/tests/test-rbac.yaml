@@ -1,4 +1,6 @@
-{{- /* What the object test may read: the release's own objects, nothing else. */ -}}
+{{- if eq (int .Values.replicaCount) 1 }}
+{{- /* What the object test may read: the release's own objects, by name, nothing else. */}}
+{{- $name := include "tucano.fullname" . }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -24,16 +26,38 @@ metadata:
 rules:
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
+    resourceNames: [{{ $name | quote }}]
     verbs: ["get"]
   - apiGroups: [""]
-    resources: ["configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims", "services"]
+    resources: ["configmaps"]
+    resourceNames: [{{ $name | quote }}{{ if .Values.otel.sidecar.enabled }}, {{ printf "%s-otel" $name | quote }}{{ end }}]
     verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ include "tucano.secretName" . | quote }}{{ if include "tucano.otelSidecarHeaders" . }}, {{ printf "%s-otel" $name | quote }}{{ end }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: [{{ include "tucano.serviceAccountName" . | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    resourceNames: [{{ printf "%s-%s-0" (include "tucano.dataVolumeName" .) $name | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["services"]
+    resourceNames: [{{ $name | quote }}]
+    verbs: ["get"]
+  # A list can't be narrowed by name; the test lists by the service-name label.
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
-    verbs: ["get", "list"]
+    verbs: ["list"]
+  {{- if .Values.gateway.enabled }}
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["httproutes"]
+    resourceNames: [{{ $name | quote }}]
     verbs: ["get"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -52,3 +76,4 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: {{ include "tucano.fullname" . }}-test
+{{- end }}

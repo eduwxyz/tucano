@@ -50,6 +50,11 @@ namespace's "default". */ -}}
 {{- dig "metadata" "name" "data" .Values.persistence -}}
 {{- end -}}
 
+{{- /* The port the app listens on: config.TUCANO_PORT, or the app's own default when empty. */ -}}
+{{- define "tucano.port" -}}
+{{- default "7337" (toString (default "" .Values.config.TUCANO_PORT)) -}}
+{{- end -}}
+
 {{- /* The image's HEALTHCHECK, port taken from the env so TUCANO_PORT stays the only source. */ -}}
 {{- define "tucano.healthcheck" -}}
 ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.TUCANO_PORT||7337)+'/').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]

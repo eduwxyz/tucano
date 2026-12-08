@@ -1,4 +1,5 @@
-{{- /* The server answers and its token works: 401 without it, 302 with it. */ -}}
+{{- if eq (int .Values.replicaCount) 1 }}
+{{- /* The server answers and its token works: 401 without it, 302 with it. */}}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -44,6 +45,8 @@ spec:
           fail() { echo "FAIL: $1"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' "http://$HOST:$PORT/")
           [ "$code" = "401" ] || fail "without a token: expected 401, got $code"
-          code=$(curl -s -o /dev/null -w '%{http_code}' "http://$HOST:$PORT/?token=$TUCANO_TOKEN")
+          # --get --data-urlencode: the token goes percent-encoded, so "+" or "&" in it survive.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --get --data-urlencode "token=$TUCANO_TOKEN" "http://$HOST:$PORT/")
           [ "$code" = "302" ] || fail "with a token: expected 302, got $code"
           echo "OK: 401 without a token, 302 with one"
+{{- end }}
