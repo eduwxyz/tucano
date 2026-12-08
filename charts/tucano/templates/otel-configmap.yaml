@@ -31,8 +31,12 @@ data:
       {{- if .Values.otel.endpoint }}
       otlphttp:
         endpoint: {{ .Values.otel.endpoint | quote }}
-        {{- with .Values.otel.headers }}
-        headers: {{ include "tucano.otelHeaders" $ }}
+        {{- if include "tucano.otelSidecarHeaders" . }}
+        {{- /* Only the names live here; each value comes from the -otel Secret via env. */}}
+        headers:
+          {{- range $i, $k := keys (include "tucano.otelHeaders" . | fromJson) | sortAlpha }}
+          {{ $k | quote }}: {{ printf "${env:OTEL_HEADER_%d}" $i | quote }}
+          {{- end }}
         {{- end }}
       {{- end }}
       prometheus:

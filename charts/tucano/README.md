@@ -23,6 +23,10 @@ Gateway API (`gateway.enabled`). Remember `config.TUCANO_URL` and
 
 ## Configuration
 
+`serviceAccount.create: false` with no `serviceAccount.name` runs the pod as the
+namespace's `default` ServiceAccount. `autoscaling.enabled` is refused while
+`persistence.spec.accessModes` has `ReadWriteOnce` or `ReadWriteOncePod`.
+
 `config` is the environment the server reads (`src/server/index.ts`). Theme, agent names,
 harnesses, router and connections live in the database inside the volume, under Settings
 in the app.
@@ -42,7 +46,9 @@ otel:
 With `otel.sidecar.enabled: true`, an OpenTelemetry Collector runs in the pod. The app then
 sends to `http://127.0.0.1:4318` — the chart fills that env var for you — and the collector:
 
-- forwards the traces to `otel.endpoint`, when set;
+- forwards the traces to `otel.endpoint`, when set, with `otel.headers`. The headers then
+  go only to the collector, from a Secret (`<release>-otel`), never to the app's container
+  nor to the ConfigMap;
 - derives RED metrics (`traces_span_metrics_*`) and serves them from the pod itself on
   `:8889/metrics`.
 

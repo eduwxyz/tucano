@@ -1,7 +1,8 @@
 {{- if .Values.autoscaling.enabled }}
 {{- /* One SQLite database on one volume: a second writer corrupts it (docs/server.md). */ -}}
-{{- if has "ReadWriteOnce" .Values.persistence.spec.accessModes }}
-{{- fail "autoscaling.enabled with a ReadWriteOnce volume: Tucano is a single writer over one SQLite database. Give it ReadWriteMany (and check SQLite on a network filesystem first) or scale up instead." }}
+{{- $modes := .Values.persistence.spec.accessModes }}
+{{- if or (has "ReadWriteOnce" $modes) (has "ReadWriteOncePod" $modes) }}
+{{- fail "autoscaling.enabled with a ReadWriteOnce or ReadWriteOncePod volume: Tucano is a single writer over one SQLite database. Give it ReadWriteMany (and check SQLite on a network filesystem first) or scale up instead." }}
 {{- end }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

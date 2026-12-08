@@ -31,6 +31,12 @@ spec:
           value: {{ .Release.Namespace | quote }}
         - name: NAME
           value: {{ include "tucano.fullname" . | quote }}
+        - name: SECRET
+          value: {{ include "tucano.secretName" . | quote }}
+        - name: PORT
+          value: {{ .Values.config.TUCANO_PORT | quote }}
+        - name: SERVICE_PORT
+          value: {{ .Values.service.port | quote }}
         - name: SANAME
           value: {{ include "tucano.serviceAccountName" . | quote }}
         - name: PVC
@@ -58,8 +64,9 @@ spec:
           eq "ready replicas" "$(k get statefulset "$NAME" -o jsonpath='{.status.readyReplicas}')" 1
           [ -n "$(slices "$NAME")" ] || fail "service has no endpoints"
           [ -n "$(slices "$NAME-headless")" ] || fail "headless service has no endpoints"
-          eq "TUCANO_PORT in the configmap" "$(k get configmap "$NAME" -o jsonpath='{.data.TUCANO_PORT}')" 7337
-          [ -n "$(k get secret "$NAME" -o jsonpath='{.data.token}')" ] || fail "secret has no token"
+          eq "TUCANO_PORT in the configmap" "$(k get configmap "$NAME" -o jsonpath='{.data.TUCANO_PORT}')" "$PORT"
+          eq "service port" "$(k get service "$NAME" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')" "$SERVICE_PORT"
+          [ -n "$(k get secret "$SECRET" -o jsonpath='{.data.token}')" ] || fail "secret $SECRET has no token"
           k get serviceaccount "$SANAME" >/dev/null || fail "serviceaccount missing"
           eq "PVC phase" "$(k get pvc "$PVC" -o jsonpath='{.status.phase}')" Bound
           if [ "$EXPECT_GATEWAY" = "true" ]; then

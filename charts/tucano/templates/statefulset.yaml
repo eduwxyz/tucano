@@ -21,10 +21,11 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
-        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        checksum/secret: {{ include "tucano.secretChecksum" . }}
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         {{- if .Values.otel.sidecar.enabled }}
         checksum/otel: {{ include (print $.Template.BasePath "/otel-configmap.yaml") . | sha256sum }}
+        checksum/otel-secret: {{ include (print $.Template.BasePath "/otel-secret.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
@@ -73,9 +74,10 @@ spec:
             - name: OTEL_SERVICE_NAME
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.otel.headers }}
+            {{- /* With the sidecar, the headers stay in the collector: the app sends to it without them. */}}
+            {{- if and (not .Values.otel.sidecar.enabled) .Values.otel.headers }}
             - name: OTEL_EXPORTER_OTLP_HEADERS
-              value: {{ . | quote }}
+              value: {{ .Values.otel.headers | quote }}
             {{- end }}
           {{- with .Values.readinessProbe }}
           {{- if .enabled }}
@@ -114,6 +116,16 @@ spec:
         - name: otel-collector
           image: {{ .Values.otel.sidecar.image }}
           args: ["--config=/etc/otel/config.yaml"]
+          {{- if include "tucano.otelSidecarHeaders" . }}
+          env:
+            {{- range $i, $k := keys (include "tucano.otelHeaders" . | fromJson) | sortAlpha }}
+            - name: OTEL_HEADER_{{ $i }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tucano.fullname" $ }}-otel
+                  key: header-{{ $i }}
+            {{- end }}
+          {{- end }}
           ports:
             - name: metrics
               containerPort: 8889
