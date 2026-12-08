@@ -4,6 +4,39 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-08
+
+> **Em português:**
+> - **Novo:** o Tuca lê as rotinas e os agentes como estão antes de mudar alguma coisa. Trocar o horário de uma rotina edita a mesma rotina, em vez de deixar cópias ligadas. Ele também apaga, liga ou desliga várias rotinas num cartão só, arquiva agentes e troca o @ de um agente, tudo com Desfazer.
+> - **Novo:** o pedido longo de uma rotina aparece inteiro com "Ver tudo", nas telas de Rotinas e no Leve.
+> - **Novo:** as respostas de uma thread aparecem num cartão alinhado com as mensagens dos agentes, com uma prévia da última resposta.
+> - **Novo:** dá pra rodar o Tucano num servidor com `docker compose` e no Kubernetes com um chart Helm.
+> - **Melhorado:** a primeira vez no app ficou mais curta. Você vê uma prévia do Leve e do Completo antes de entrar, o tour não abre sozinho (fica em "Fazer o tour", embaixo do Tuca) e a primeira mensagem pro agente se escreve e se envia sozinha.
+> - **Melhorado:** no Leve: "Nova conversa" nos pedidos ao Tuca, os últimos pedidos na barra, microfone e anexo no campo, os números com Hoje · Semana · Mês, "Precisa de você" fechado quando não tem nada e dicas ao passar o mouse nos números.
+> - **Melhorado:** no Completo: o Tuca virou o primeiro da lista de agentes, tem uma linha "Organograma", os canais ganharam "Tirar da barra", o "+" de agentes abre os modelos, a tela de criar agente cabe sem rolar e a página do agente ficou centralizada.
+> - **Melhorado:** o texto cinza mais claro ficou mais fácil de ler nos dois temas.
+> - **Corrigido:** um agente no Antigravity consegue olhar a imagem que ele mesmo pediu pra ver.
+> - **Corrigido:** no Leve, o menu "…" dos números fecha com um clique fora ou com Esc.
+
+### Added
+
+- **The Tuca reads what exists and edits it in place.** New read tools give the Tuca every routine (with its full request and rule) and an agent as it is now (instructions, model, access, connectors, skills). Changing a routine's time now edits that routine instead of adding a copy next to it, and a second routine with the same name for the same agent is refused. New cards delete, turn on or turn off several routines at once and archive agents; a handle can be changed, with mentions in routines and instructions rewritten. Every card has Undo. (#810)
+- **A long routine request shows whole.** The Routines panels and Leve's routine screens show the first lines of a long request with Show all / Show less. (#810)
+- **Thread replies in a card.** Under a message, the replies in its thread and the requests it started show in one card aligned with the agents' messages, with a preview of the latest reply or its live state. (#812)
+- **Run Tucano with Docker Compose or on Kubernetes.** A `docker-compose.yml` (hardened like the Pro servers, port bound to localhost) and a Helm chart in `charts/tucano` (one pod with its own volume, optional Gateway route and OpenTelemetry sidecar, `helm test` suites). The chart refuses more than one replica, since one Tucano is one SQLite database. (#798, #807, #811)
+
+### Changed
+
+- **A shorter first run.** The Tuca's first words are plainer, "Build from scratch" is one of the options, and the step that picks Simple or Complete shows a large preview of each one, which grows into the app after Enter. The tour no longer opens by itself: it waits behind "Take the tour" under the Tuca. The first message to the new agent types itself and is sent. (#813)
+- **Simple mode.** "New chat" in conversations with the Tuca; the latest requests under "Requests to Tuca"; dictation and attach in the composer; the numbers card switches with Today · Week · Month, keeps one height and shows zeros on empty days; "Needs you" is collapsed when empty; hints on the numbers. (#813)
+- **Complete mode.** The Tuca is the first agent in the sidebar and the back/forward arrows are gone (⌘[ and ⌘] still work). An "Org chart" row, "Remove from sidebar" on channels, and the sidebar checklist moved from the workspace menu to Settings › Appearance. The agents "+" opens the templates; that screen fits without scrolling. The agent page is centered and its monthly limit reads in millions of tokens. (#813)
+- **More readable gray text.** The lightest text color passes the WCAG AA contrast ratio in both themes. (#813)
+
+### Fixed
+
+- **An agent on Antigravity can look at an image it asked for.** The CLI saves the image to a file and asks the model to read it; that read was blocked. It's now allowed for that folder only. (#812)
+- **The numbers menu in Simple mode closes on an outside click and on Escape.** (#813)
+
 ## [0.3.6] - 2026-12-07
 
 > **Em português:**
