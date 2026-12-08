@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **A store of ready-made agents and teams.** The new Loja (Store) in the sidebar, after Operação, offers agents and teams made by Tucano and bundled with the app: no account, nothing fetched, all free. Agents and Teams show one kind at a time, each with a featured item and a page that says how the work goes, what has to be connected and what stays with you; a team's member can be taken alone. Nothing is created before a review that shows who comes in (an agent whose @ is taken gets another, never touching the one that exists), the routines and the channel, and which services are already connected. What comes in is ordinary agents, routines and a channel: routines arrive off, no account arrives connected and no agent has a computer. In Leve it opens from "Alguém novo". With people in a Tucano, only admins see it. (#NNN)
+
 ### Changed
 
 - **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)

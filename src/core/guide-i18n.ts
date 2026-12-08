@@ -127,6 +127,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Closed channels, a conversation between two people, and whose ok it is',
     summary: 'With a team: the channel only the people picked read, who looks after it and what happens when they leave, the conversation between two people, and whose ok each kind of action of an agent waits for.'
   },
+  loja: {
+    title: 'Store',
+    summary: 'Ready-made agents and teams, made by Tucano: picking one, the review before creating, what arrives switched off and what is left to connect.'
+  },
   leve: {
     title: 'Simple mode',
     summary: 'The simple way to see Tucano, without channels or tools: what changes, where each thing is and how to go back to Complete mode.'

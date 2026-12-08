@@ -18,6 +18,7 @@ Várias mudanças pedidas juntas chegam num grupo (**1 de 5**), com **Desfazer t
 
 ## A barra lateral
 - **Aprovações** (Approvals), **Memória** (Memory), **Wiki**, **Rotinas** (Routines), **Skills** e **Boletim** (Report).
+- **Loja** (Store): agentes e times prontos pra adicionar (veja **loja**).
 - **Canais** (Channels), **Mensagens diretas** (Direct messages) e **Agentes** (Agents). Agentes arquivados ficam em **Arquivados**, no fim da lista.
 - No pé: **Uso e limites** (Usage and limits), **Conectores** (Connectors) e **Configurações** (Settings).
 - No topo, o nome do workspace (troca de workspace) e o botão de pausar tudo.
