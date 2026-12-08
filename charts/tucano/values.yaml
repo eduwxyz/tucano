@@ -98,10 +98,12 @@ otel:
   endpoint: ""
   # serviceName is OTEL_SERVICE_NAME: what the backend groups these traces under.
   serviceName: tucano
-  # headers are the backend's: "authorization=Bearer%20key,team=platform". Each entry
-  # splits on its first "=". Sidecar off: they go to the app as OTEL_EXPORTER_OTLP_HEADERS.
-  # Sidecar on: only the collector gets them, from a Secret (<release>-otel); the app sends
-  # to the loopback with none (docs/server.md).
+  # headers are the backend's, written as OTEL_EXPORTER_OTLP_HEADERS: comma-separated
+  # key=value, percent-encoded ("authorization=Bearer%20key,team=platform"). Each entry
+  # splits on its first "=". Sidecar off: the app gets the string as is, and its SDK decodes
+  # it. Sidecar on: the chart decodes names and values (printable ASCII only) for the
+  # collector, which alone gets them, from a Secret (<release>-otel); the app sends to the
+  # loopback with none (docs/server.md).
   headers: ""
   # sidecar runs an OpenTelemetry Collector in the pod, which is what makes the app's
   # endpoint automatic and gives you spanmetrics without a /metrics in the app.

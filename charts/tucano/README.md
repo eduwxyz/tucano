@@ -48,7 +48,9 @@ sends to `http://127.0.0.1:4318` — the chart fills that env var for you — an
 
 - forwards the traces to `otel.endpoint`, when set, with `otel.headers`. The headers then
   go only to the collector, from a Secret (`<release>-otel`), never to the app's container
-  nor to the ConfigMap;
+  nor to the ConfigMap. `otel.headers` is percent-encoded, as `OTEL_EXPORTER_OTLP_HEADERS`
+  (`authorization=Bearer%20key`): the chart decodes it for the collector, which takes
+  headers as written. A value must decode to printable ASCII, or the render fails;
 - derives RED metrics (`traces_span_metrics_*`) and serves them from the pod itself on
   `:8889/metrics`.
 

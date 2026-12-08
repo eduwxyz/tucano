@@ -55,15 +55,41 @@ namespace's "default". */ -}}
 ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.TUCANO_PORT||7337)+'/').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"]
 {{- end -}}
 
-{{- /* otel.headers ("k=v,k2=v2") as a JSON object. Each entry splits on its first "=" only,
-so a value such as "Basic abc==" stays whole. */ -}}
+{{- /* Percent-decodes .s in one pass, as OTEL_EXPORTER_OTLP_HEADERS is encoded: "%2520" gives
+"%20", not a space. An invalid escape ("%zz", "%4", a trailing "%") stays as written. An escape
+outside printable ASCII (0x20-0x7E) fails the render, naming .header: it is an HTTP header. */ -}}
+{{- define "tucano.percentDecode" -}}
+{{- $hex := dict -}}
+{{- range $i := until 95 -}}
+{{- $c := add $i 32 -}}
+{{- $_ := set $hex (printf "%02X" $c) (printf "%c" $c) -}}
+{{- end -}}
+{{- $parts := splitList "%" .s -}}
+{{- $out := first $parts -}}
+{{- range rest $parts -}}
+{{- if regexMatch "^[0-9A-Fa-f]{2}" . -}}
+{{- $code := substr 0 2 . | upper -}}
+{{- if not (hasKey $hex $code) -}}
+{{- fail (printf "otel.headers: header %q has the escape %%%s, outside printable ASCII (0x20-0x7E). Only printable ASCII is accepted in an HTTP header value." $.header $code) -}}
+{{- end -}}
+{{- $out = print $out (get $hex $code) (substr 2 (len .) .) -}}
+{{- else -}}
+{{- $out = print $out "%" . -}}
+{{- end -}}
+{{- end -}}
+{{- $out -}}
+{{- end -}}
+
+{{- /* otel.headers ("k=v,k2=v2", percent-encoded) as a JSON object of decoded names and values,
+for the sidecar. Each entry splits on its first "=" only, so "Basic abc==" stays whole. */ -}}
 {{- define "tucano.otelHeaders" -}}
 {{- $out := dict -}}
 {{- range splitList "," .Values.otel.headers -}}
 {{- $kv := splitn "=" 2 (trim .) -}}
 {{- $k := trim $kv._0 -}}
 {{- if and $k (index $kv "_1") -}}
-{{- $_ := set $out $k (trim $kv._1) -}}
+{{- $name := include "tucano.percentDecode" (dict "s" $k "header" $k) -}}
+{{- $_ := set $out $name (include "tucano.percentDecode" (dict "s" (trim $kv._1) "header" $k)) -}}
 {{- end -}}
 {{- end -}}
 {{- toJson $out -}}
