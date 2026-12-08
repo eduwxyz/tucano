@@ -2844,13 +2844,19 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
   const [q, setQ] = useState('')
   const [group, setGroup] = useState<string | null>(null)
   const [onlyMine, setOnlyMine] = useState(false)
+  const [error, setError] = useState('')
   const toggle = (k: Skill, on: boolean): void => {
+    setError('')
     // The same list the Tuca's card computes (shared/types.ts), so the two never drift.
-    void saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agentId, on, everyone), source: k.source })
+    // A refused save leaves the box as it was, so the reason has to show, or the click looks lost.
+    saveSkill({ id: k.id, name: k.name, description: k.description, body: k.body, agents: skillAgentsFor(k, agentId, on, everyone), source: k.source }).catch((e: unknown) =>
+      setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
+    )
   }
-  // One that only this agent uses can't be unticked here: the last owner is what keeps it in the
-  // library. Archiving it in Skills is the way out, and the tooltip says so.
-  const last = (k: Skill): boolean => skillApplies(k, agentId) && k.agents.length === 1
+  // One that only this agent follows can't be unticked here: taking it off would leave an empty list,
+  // which means everyone. That's the last follower, and also a skill for all when this agent is the
+  // whole team. Archiving it in Skills is the way out, and the tooltip says so.
+  const last = (k: Skill): boolean => skillApplies(k, agentId) && skillAgentsFor(k, agentId, false, everyone).length === 0
   const groupOf = (k: Skill): string => skillGroup(k.source)
   const counts = new Map<string, number>()
   for (const k of skills) counts.set(groupOf(k), (counts.get(groupOf(k)) ?? 0) + 1)
@@ -2919,6 +2925,7 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
               </button>
             </span>
           </div>
+          {error && <p className="note note--error">{error}</p>}
           {shown.length === 0 ? (
             <p className="muted small">{L('Nenhuma skill bate com esse filtro.', 'No skill matches that filter.')}</p>
           ) : (

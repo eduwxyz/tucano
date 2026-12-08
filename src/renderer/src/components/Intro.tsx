@@ -68,6 +68,22 @@ import { AgentAvatar, Icon, MeAvatar, TucaMark } from './ui'
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
 
+// This computer's Tucano was never set up, but a server is saved: the app opens on the server,
+// not on this introduction. Once per run, so "Back to this computer" still lands here.
+let serverTried = false
+function openSavedServer(): void {
+  const api = window.tucano?.servers
+  if (serverTried || !api) return
+  serverTried = true
+  void api
+    .list()
+    .then((r) => {
+      const list = Array.isArray(r) ? (r as { id: string; open: boolean }[]) : []
+      if (list.length && !list.some((s) => s.open)) api.open(list[0]!.id)
+    })
+    .catch(() => {})
+}
+
 type Step = 'welcome' | 'ai' | 'goal' | 'agent' | 'adjust' | 'manual' | 'view'
 const DOT: Record<Step, number> = { welcome: 0, ai: 1, goal: 2, agent: 3, adjust: 3, manual: 3, view: 4 }
 
@@ -96,6 +112,9 @@ export function Intro(): ReactNode {
   const [error, setError] = useState('')
   const [cheer, setCheer] = useState(false)
   const [dir, setDir] = useState<'next' | 'back'>('next')
+  useEffect(() => {
+    if (settings.onboarding?.fresh) openSavedServer()
+  }, [settings.onboarding?.fresh])
   const go = (s: Step): void => (setDir(DOT[s] < DOT[step] ? 'back' : 'next'), setStep(s), setError(''))
 
   const pick = (g: Goal): void => {

@@ -440,6 +440,37 @@ export class Routines {
     for (const r of this.deps.db.routines()) if (r.agentId === agentId && r.enabled) this.store({ ...r, enabled: false, nextAt: undefined })
   }
 
+  // A routine put back exactly as it was (a Tuca card taken back with Desfazer: one it deleted, edited or
+  // turned on or off), with its id, so its runs and its address from outside are its own again. Only when
+  // it runs next is worked out again; a date that passed meanwhile comes back off, and so does one whose
+  // agent is archived (or gone) now: an archived agent's routines stay off until it comes back.
+  restore(r: Routine): Routine {
+    const agent = this.deps.db.agent(r.agentId)
+    const on = r.enabled && !!agent && !agent.archived && !agent.deleted
+    const nextAt = on && !r.trigger ? nextRun(r.schedule, this.now()) : undefined
+    const back: Routine = !on || (!r.trigger && nextAt === undefined && r.schedule.date) ? { ...r, enabled: false, nextAt: undefined } : { ...r, nextAt }
+    this.store(back)
+    for (const p of r.watchers ?? []) this.deps.db.watchRoutine(r.id, p, true)
+    return back
+  }
+
+  // Only its request changed (an agent's @handle renamed in it): when it runs next stays as it was, so a
+  // run that is due and not taken yet still happens.
+  setPrompt(id: string, prompt: string): Routine | undefined {
+    const r = this.deps.db.routine(id)
+    if (!r || r.prompt === prompt) return r
+    const next = { ...r, prompt }
+    this.store(next)
+    return next
+  }
+
+  // Turned on or off as it is (a Tuca card): on, from its next time; off, not until turned on again.
+  setEnabled(id: string, on: boolean): Routine | undefined {
+    const r = this.deps.db.routine(id)
+    if (!r) return undefined
+    return this.restore({ ...r, enabled: on })
+  }
+
   // Routines on again (their person came back): each from its next time.
   resume(ids: string[]): void {
     for (const id of ids) {

@@ -7176,6 +7176,13 @@ kbd {
   grid-template-columns: 120px 1fr;
   gap: 8px;
 }
+/* routines a card deletes or turns on or off, one per line */
+.proposal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
 .team-card {
   display: grid;
   gap: 8px;
@@ -8676,10 +8683,36 @@ kbd {
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--text-2);
+}
+/* a routine's request (RoutinePrompt): whole when short; long, its first lines and "Ver tudo" */
+.rt-prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rt-prompt.is-clamped {
   display: -webkit-box;
-  -webkit-line-clamp: 5;
+  -webkit-line-clamp: var(--rt-lines, 5);
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.rt-prompt.is-open {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+.rt-prompt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.rt-prompt-box > .rt-prompt {
+  margin-bottom: 4px;
+  align-self: stretch;
+}
+.cal-pop .rt-prompt-box {
+  margin-bottom: 14px;
+}
+.rt-prompt__more {
+  font-size: 12.5px;
 }
 .cal-pop__error {
   margin: 0 0 12px;
@@ -13140,6 +13173,8 @@ button.agent-card__now:hover {
 .agent-models__identity { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .agent-models__choice { display: grid; gap: 6px; flex: 2 1 300px; min-width: 0; }
 .agent-models [role="status"]:not(:empty) { margin-top: 12px; }
+.agent-models__bulk-foot { flex-wrap: wrap; }
+.agent-models__bulk-foot .agent-models__refresh { margin-left: auto; flex-shrink: 0; }
 
 /* The intro of a Tucano on a server: a computer's backup brought in from the first screen. */
 .intro-restore { margin-top: 18px; max-width: 520px; }
@@ -14193,6 +14228,155 @@ button.agent-card__now:hover {
 .request-note__where::before {
   content: '·';
   margin-right: 6px;
+}
+/* Requests other agents made to a DM's agent: a strip at the top of the DM, outside the scroll, and the same
+   folded row for an older one in the timeline. */
+/* In the conversation it keeps the messages' column: their width and their side padding. */
+.messages > .request-row {
+  width: calc(100% - 56px);
+  max-width: 804px;
+  margin: 6px auto;
+}
+.request-row__who .msg__time {
+  flex: none;
+}
+.request-row {
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: var(--transition-ui);
+}
+.request-row:hover,
+.request-row.is-open {
+  border-color: var(--border-strong);
+}
+.request-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: inherit;
+  text-align: left;
+  color: var(--text-2);
+}
+.request-row__head:hover {
+  background: var(--hover);
+}
+.request-row__faces {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  color: var(--text-3);
+}
+.request-row__faces .avatar {
+  flex: none;
+}
+.request-row__arrow {
+  display: inline-flex;
+}
+.request-row__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.request-row__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.request-row__who b {
+  flex: 0 1 auto;
+  min-width: 4ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--text);
+}
+.request-row__who .request-note__state {
+  flex: 0 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.request-row__sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.request-row__side {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.request-row__new {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-weight: 600;
+  color: var(--accent);
+}
+.request-row__chev {
+  display: inline-flex;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.request-row.is-open .request-row__chev {
+  transform: rotate(90deg);
+}
+.request-row__body {
+  padding: 2px 14px 12px 40px;
+  animation: rise var(--dur-enter) var(--ease-out) backwards;
+  --rise: 3px;
+}
+.request-row__text {
+  max-height: 320px;
+  overflow-y: auto;
+  font-size: 14px;
+  color: var(--text);
+}
+.request-row__acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+.request-row__hint {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+/* By the row's own width, not the window's: a thread open beside the conversation narrows it too. */
+@container (max-width: 460px) {
+  .request-row__when {
+    display: none;
+  }
+  .request-row__body {
+    padding-left: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .request-row__body {
+    animation: none;
+  }
+  .request-row,
+  .request-row__chev {
+    transition: none;
+  }
 }
 .orgb:has(.org-undo) .org-hint {
   visibility: hidden;
@@ -18985,7 +19169,8 @@ button.agent-card__now:hover {
 }
 .items__row {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
+  /* The name keeps a readable floor: a long detail grows and wraps on the right instead of eating it. */
+  grid-template-columns: 8px minmax(min(38%, 180px), 1fr) minmax(0, auto);
   align-items: baseline;
   gap: 4px 10px;
   padding: 3px 0;
@@ -19018,16 +19203,19 @@ button.agent-card__now:hover {
 .items__detail code {
   font-size: 0.86em;
 }
+/* Inline flow, not flex: the markdown arrives as loose text and elements, and as flex items they
+   would not wrap as words. A long detail breaks its own lines instead of widening the column. */
 .items__detail {
+  min-width: 0;
   color: var(--text-3);
   font-size: 12.5px;
   text-align: right;
-  display: inline-flex;
-  gap: 8px;
-  justify-content: flex-end;
 }
 .items__state {
   color: var(--text-2);
+}
+.items__detail-text + .items__state {
+  margin-left: 8px;
 }
 @media (max-width: 720px) {
   .items__row {
@@ -19036,7 +19224,6 @@ button.agent-card__now:hover {
   .items__detail {
     grid-column: 2;
     text-align: left;
-    justify-content: flex-start;
   }
 }
 .items__more {
@@ -19160,5 +19347,149 @@ button.agent-card__now:hover {
 @media (prefers-reduced-motion: reduce) {
   .holiday-lights__bulb {
     animation: none;
+  }
+}
+
+/* A sent video plays where it was sent; a YouTube card keeps its poster and opens on YouTube.
+   Both stay inside the message column, including on a narrow screen. */
+.video-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  min-width: 0;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.artifacts .video-card,
+.video-card.is-stacked {
+  margin-top: 0;
+}
+.video-card__player {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  border-radius: 6px;
+  background: #000;
+}
+.video-card__info,
+.video-card__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.video-card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.video-card__info .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-card__actions {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.yt-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(560px, 100%);
+  min-width: 0;
+  margin-top: 10px;
+}
+.yt-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.yt-card__poster {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.yt-card__poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.yt-card__glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+.yt-card__glyph svg {
+  padding: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  box-sizing: content-box;
+}
+.yt-card__title,
+.yt-card__fallback {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 12px;
+}
+.yt-card__fallback {
+  top: 50%;
+  left: 50%;
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  white-space: normal;
+}
+.video-card :focus-visible,
+.yt-card :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.composer__file-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+@media (max-width: 560px) {
+  .video-card,
+  .yt-cards {
+    max-width: 100%;
+  }
+  .video-card__player {
+    max-height: 240px;
+  }
+  .video-card__actions {
+    padding-left: 0;
+  }
+  .yt-card__title {
+    font-size: 11.5px;
   }
 }

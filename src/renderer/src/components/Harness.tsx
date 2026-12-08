@@ -60,6 +60,14 @@ export interface ModelOption {
 // A model list asked once per harness and route (and again after "Verificar de novo").
 type Listed = { models: string[]; labels?: Record<string, { label: string; hint?: string }>; error?: string }
 const lists = new Map<string, Promise<Listed>>()
+const listListeners = new Set<() => void>()
+
+// Refresh Models changed the core's lists: drop what the pickers cached and make mounted ones ask
+// again. The label they read comes from a new recheck, not from a class or a data attribute.
+export function forgetEngineModels(): void {
+  lists.clear()
+  for (const notify of [...listListeners]) notify()
+}
 
 // What a harness offers: the app's list on Claude's plan; Codex's own catalog (newest first);
 // what OpenCode or Pi list; what the gateway lists.
@@ -69,6 +77,15 @@ export function useEngineModels(engine: EngineId | undefined): { options: ModelO
   const fixed = plan && engine === 'claude'
   const id = engine && st?.installed && !fixed ? `${engine}|${st.route}|${st.gateway ?? ''}|${st.account ?? ''}` : ''
   const [got, setGot] = useState<({ id: string } & Listed) | null>(null)
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    const changed = (): void => {
+      setGot(null)
+      setVersion((v) => v + 1)
+    }
+    listListeners.add(changed)
+    return () => { listListeners.delete(changed) }
+  }, [])
   useEffect(() => {
     if (!id || !engine) return
     if (!lists.has(id)) lists.set(id, engineModels(engine).catch((e: unknown) => ({ models: [], error: String(e) })))
@@ -81,7 +98,7 @@ export function useEngineModels(engine: EngineId | undefined): { options: ModelO
     return () => {
       live = false
     }
-  }, [id, engine])
+  }, [id, engine, version])
   if (!engine) return { options: [], loading: false }
   const mine = got?.id === id ? got : undefined
   const app = (): ModelOption[] => MODELS.filter((m) => m.engine === engine).map((m) => ({ value: m.id, label: m.label, hint: m.hint }))

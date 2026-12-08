@@ -66,7 +66,13 @@ export function changedSince(agent: Agent, changes: AgentChanges): (keyof AgentC
   return (Object.keys(changes) as (keyof AgentChanges)[]).filter((k) => stable(norm(k, agent[k])) !== stable(norm(k, changes[k])))
 }
 
-const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), role: L('a função', 'the role'), color: L('a cor', 'the color'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
+// "@lia" written in a text, as the @handle `to` instead: a whole mention only ("@lia-2" and "e-mail@lia" stay).
+export function renameMention(text: string, from: string, to: string): string {
+  const old = from.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+  return text.replace(new RegExp(`(^|[^\\w@])@${old}(?![a-z0-9_-])`, 'gi'), `$1@${to}`)
+}
+
+const FIELDS = (): Record<string, string> => ({ name: L('o nome', 'the name'), handle: L('o @handle', 'the @handle'), role: L('a função', 'the role'), color: L('a cor', 'the color'), instructions: L('as instruções', 'the instructions'), modelId: L('o modelo', 'the model'), effort: L('o esforço', 'the effort'), web: L('a web', 'the web'), grants: L('os conectores', 'the connectors'), limit: L('o limite', 'the limit'), computer: L('o computador', 'the computer'), computerKind: L('o computador', 'the computer'), browser: L('o navegador', 'the browser'), folders: L('as pastas', 'the folders'), fallbackModelId: L('o modelo reserva', 'the reserve model') })
 const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs.at(-1)}`)
 
 // Why it can't be taken back, said so instead of undoing blindly, with what to do instead.
@@ -85,6 +91,9 @@ export const undoErrors = {
   routine: (name: string, routine: string): string => L(`${name} já tem a rotina “${routine}”, criada depois. Apague ela em Rotinas antes.`, `${name} already has the routine “${routine}”, made since. Delete it in Routines first.`),
   routineChanged: (routine: string): string => L(`A rotina “${routine}” mudou depois disso. Desfazer agora apagaria essa mudança: apague em Rotinas, se quiser.`, `The routine “${routine}” changed since. Undoing now would throw that away: delete it in Routines if you want.`),
   skillChanged: (name: string): string => L(`A skill “${name}” mudou depois disso (ou foi arquivada). Desfazer agora apagaria essa mudança: ajuste na tela de Skills.`, `The skill “${name}” changed since (or was archived). Undoing now would throw that away: adjust it on the Skills page.`),
+  routineGone: (routine: string): string => L(`A rotina “${routine}” foi apagada depois disso: não tem o que desfazer nela.`, `The routine “${routine}” was deleted since: there's nothing to undo on it.`),
+  routineHome: (routine: string): string => L(`A rotina “${routine}” não tem mais onde voltar: o agente ou a conversa dela não existe mais.`, `The routine “${routine}” has nowhere to come back to: its agent or its conversation is gone.`),
+  deleted: (name: string): string => L(`${name} foi excluído depois disso: não dá pra trazer de volta.`, `${name} was deleted since: it can't come back.`),
   talked: (channel: string): string => L(`Já tem conversa em #${channel}. Desfazer apagaria o que foi dito: se quiser, apague o canal à mão.`, `There's already talk in #${channel}. Undoing would delete what was said: delete the channel by hand if you want.`)
 }
 

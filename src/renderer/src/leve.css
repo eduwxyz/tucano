@@ -1535,6 +1535,25 @@
   font-size: 14px;
   color: var(--lv-quote-ink);
 }
+/* a routine's request open whole in the week's panel: it scrolls instead of growing past the calendar */
+.lv-pop .rt-prompt.is-open {
+  max-height: 220px;
+}
+.lv-pop .rt-prompt-box {
+  gap: 6px;
+}
+.lv-draft__rows dd .rt-prompt {
+  margin: 0;
+}
+/* on the routine's own page the page scrolls: open, the request shows whole, with no box of its own to scroll */
+.lv-draft__rows dd .rt-prompt.is-open {
+  max-height: none;
+  overflow: visible;
+}
+.lv-pop .rt-prompt__more,
+.lv-draft__rows .rt-prompt__more {
+  font-size: 14px;
+}
 
 /* ---------- Meus arquivos ---------- */
 .lv-search {

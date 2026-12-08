@@ -185,3 +185,11 @@ export function failedWords(at: number, now: number): string {
 
 // What waits on me, in a few words.
 export const waitWords = (status: RunStatus | undefined): string => (status === 'waiting_input' ? L('esperando sua resposta', 'waiting for your answer') : L('esperando você aprovar', 'waiting for your approval'))
+
+// ---------- the request, whole ----------
+
+// How many lines a request takes in a box about `perLine` characters wide: each paragraph its own.
+export const promptLines = (text: string, perLine: number): number => text.split('\n').reduce((n, p) => n + Math.max(1, Math.ceil(p.length / perLine)), 0)
+// Whether a request is shown cut at `lines` with a "Ver tudo" to open it: only when it surely takes more.
+// The estimate leans short (a wide `perLine`), so a request it calls short is never cut: it just shows whole.
+export const promptIsLong = (text: string, lines: number, perLine: number): boolean => promptLines(text.trim(), perLine) > lines

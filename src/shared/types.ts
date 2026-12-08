@@ -411,10 +411,17 @@ export interface UndoInfo {
   prior?: AgentChanges
   stamps?: Record<string, string>
   skillPriors?: Record<string, { before: string[]; after: string[] }> // skill id → its `agents` list before and right after the change
+  routines?: Routine[] // the routines a card edited, deleted or turned on/off, as they were just before (an archive: those it turned off)
+  mentions?: { routines: Record<string, TextChange>; agents: Record<string, TextChange> } // a new @handle: the routine prompts and instructions that said the old one, rewritten
+}
+// A text changed by a card: as it was and right after, so it's put back only while no one changed it since.
+export interface TextChange {
+  before: string
+  after: string
 }
 
 // What the Tuca may propose to change in an agent that exists.
-export type AgentChanges = Partial<Pick<Agent, 'name' | 'role' | 'color' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
+export type AgentChanges = Partial<Pick<Agent, 'name' | 'handle' | 'role' | 'color' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
 // What grants access or spends money: connectors, the month's limit, a computer (a shell), a
 // browser, folders lent to the computer. Asked for on a card, these always wait for a person's click.
 export const ACCESS_CHANGES: readonly string[] = ['grants', 'limit', 'computer', 'computerKind', 'browser', 'folders']
@@ -430,10 +437,14 @@ export const onlyAccessChanges = (c: AgentChanges): boolean => Object.keys(c).ev
 // routine for one has no agentId until then, and a channel adds them to `members`.
 export type Proposal = (
   | { kind: 'agent'; agentId: string; changes: AgentChanges; before?: AgentChanges; skills?: SkillAssignment[] } // before: those fields as they were; skills: which skills it starts/stops following
-  | { kind: 'routine'; routine: RoutineInput }
+  | { kind: 'routine'; routine: RoutineInput; replaces?: string; was?: RoutineInput } // replaces: the routine it edits in place (its id), instead of making one more; was: that routine as it was proposed over, for the card
+  | { kind: 'routines'; action: RoutinesAction; ids: string[]; names: string[] } // routines that exist, deleted or turned on or off at once; names: as they were, for the card
   | { kind: 'channel'; name: string; topic?: string; members: string[]; threads?: boolean }
+  | { kind: 'archive'; agentIds: string[]; names: string[] } // agents archived at once; Desfazer brings them back, with the routines it turned off
   | { kind: 'team'; agents: AgentDraft[]; channel?: { name: string; topic?: string; threads?: boolean }; agentIds?: string[] } // several agents at once, and a channel with them; agentIds: the ones it made, in order
 ) & { id?: string; reason?: string; state?: 'applied' | 'dismissed' | 'undone'; appliedId?: string; error?: string; needs?: string[]; auto?: true; undo?: UndoInfo } // id: given when proposed, the core applies a card once by it (unset on cards from before); auto: applied by itself, as the Tuca proposed it; undo: how to take it back
+
+export type RoutinesAction = 'delete' | 'enable' | 'disable'
 
 // What "apply all" did, card by card: applied, failed (with why), sent to the admins (a member's
 // agents and teams); `draft`: the reply's new-agent card, when it went too.
@@ -453,14 +464,17 @@ export const proposalsOf = (run: { proposal?: Proposal; proposals?: Proposal[] }
 // What a proposal is about: a newer one about the same thing replaces it (in the reply, or a later one).
 export function proposalKey(p: Proposal): string {
   if (p.kind === 'agent') return `agent:${p.agentId}`
-  if (p.kind === 'routine') return `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
+  if (p.kind === 'routine') return p.replaces ? `routine:${p.replaces}` : `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
+  if (p.kind === 'routines') return `routines:${p.action}:${[...p.ids].sort().join(',')}`
+  if (p.kind === 'archive') return `archive:${[...p.agentIds].sort().join(',')}`
   if (p.kind === 'channel') return `channel:${p.name}`
   return `team:${p.channel?.name ?? p.agents.map((a) => a.name.toLowerCase()).sort().join(',')}`
 }
 
 // The order "apply all" goes in: what makes agents first (a team), then changes to agents, then
-// channels and routines, which may need an agent made just before. Same kind: as proposed.
-const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3 }
+// channels and routines, which may need an agent made just before; then what turns routines on, off
+// or deletes them, and last what archives agents (which turns their routines off). Same kind: as proposed.
+const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3, routines: 4, archive: 5 }
 export const applyOrder = (ps: Proposal[]): number[] => ps.map((_, i) => i).sort((a, b) => RANK[ps[a]!.kind] - RANK[ps[b]!.kind] || a - b)
 
 export type Author = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'system' } | { kind: 'routine'; id: string }

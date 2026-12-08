@@ -12,6 +12,8 @@ import { readable } from '../../../shared/reading'
 import { DRAFT_LANGS, draftKind, parseDraft } from '../../../shared/draft'
 import { ITEM_LANGS, parseItems, type ItemGroup, type ItemRow } from '../../../shared/items'
 import { safeUrl } from '../links'
+import { youtubeIds } from '../../../shared/video-preview'
+import { YouTubePreviewCard } from './VideoPreview'
 import { remarkLocalPaths } from '../../../shared/path-text'
 import { remarkMentions, splitMentions } from '../../../shared/mention-text'
 import { MAX_IMAGES_PER_MESSAGE, saidAt, type Run } from '../../../shared/types'
@@ -131,6 +133,7 @@ import { AnswersSummary, AskCard, asShown, cardAnswers, NextStepsCard, ReplacedS
 import { AskStrip } from './AskStrip'
 import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../shared/questions'
 import { AgentCardButton } from './AgentCard'
+import { RequestRow, isRequestRow, requestState } from './RequestRows'
 
 // Something exact a person may want to check (the raw error, a tool's arguments), folded until asked.
 export function Details({ label, initiallyOpen = false, children }: { label: string; initiallyOpen?: boolean; children: ReactNode }): ReactNode {
@@ -659,13 +662,16 @@ function ReadingText({ fold, children }: { fold: boolean; children: ReactNode })
 }
 
 // `fold`: a long reply shows its start and "Read all" (every reply in the timeline but the newest one).
-export const MessageRow = memo(function MessageRow({ message, grouped, replies, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
+// `plain`: as a thread's own heading, where a request reads whole.
+export const MessageRow = memo(function MessageRow({ message, grouped, replies, plain, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; plain?: boolean; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
   const me = useStore((s) => s.me)
   // In the timeline (not as the thread's own heading), lit while its thread is open on the side.
   const threadOpen = useStore((s) => !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id)
   const agent = useStore((s) => (message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined))
   const approval = useStore((s) => (message.run?.approvalId ? s.approvals.find((a) => a.id === message.run!.approvalId) : undefined))
   const team = useStore(teamMode)
+  // In a DM, a request another agent made to this one: a folded line, not that agent's voice.
+  const folded = useStore((s) => !plain && isRequestRow(s, message))
   // Someone else's message reads with their name and initials; mine, as always.
   const other = useStore((s) => (message.author.kind === 'person' && !isMine(s, message.author) ? personName(s, message.author.id) : undefined))
   const attached = useStore((s) => (message.author.kind === 'person' ? attachedTo(s, message.id) : NO_ATTACHED))
@@ -833,9 +839,13 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // A question stays, open: it is the one thing here waiting on me.
   if (message.author.kind === 'agent' && from && !from.private && from.to === message.author.id && message.conversationId !== from.conversationId) return from.back === 'result' ? null : <ReturnedLine message={message} at={from} agent={agent} text={text} components={agentMarkdown} />
 
+  if (folded) return <RequestRow message={message} replies={replies ?? NO_REPLIES} />
+
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
   const name = agent ? agent.name : ghost ? L('Agente', 'Agent') : (other ?? me.name)
+  // Only finished messages build cards: a streaming reply would rebuild them several times a second.
+  const ytIds = agent && message.run?.status === 'working' ? [] : youtubeIds(text)
   return (
     // Someone else's message reads like any other voice in the conversation: on the left, with their name.
     <article className={`msg ${agent || ghost ? 'msg--agent' : other ? 'msg--agent msg--person' : 'msg--me'} ${grouped ? 'msg--grouped' : ''} ${threadOpen ? 'is-thread-open' : ''}`} data-id={message.id}>
@@ -897,6 +907,11 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
               <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
             ) : (
               <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
+            )}
+            {ytIds.length > 0 && (
+              <div className="yt-cards">
+                {ytIds.map((id) => <YouTubePreviewCard key={id} id={id} />)}
+              </div>
             )}
           </ReadingText>
         ) : null}
@@ -1462,7 +1477,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
   }, [])
   const lead = root && (
     <div className="thread__lead">
-      <MessageRow message={root} grouped={false} />
+      <MessageRow message={root} grouped={false} plain />
       <div className="thread__divider">
         {replying.length > 0 ? (
           <span key="replying" className="shimmer">
@@ -1561,7 +1576,11 @@ const ItemLine = ({ row, tone, showState }: { row: ItemRow; tone: ItemGroup['ton
     </span>
     {(row.detail || (showState && row.state)) && (
       <span className="items__detail">
-        {row.detail && <InlineMd text={row.detail} />}
+        {row.detail && (
+          <span className="items__detail-text">
+            <InlineMd text={row.detail} />
+          </span>
+        )}
         {showState && row.state && <span className="items__state">{row.state}</span>}
       </span>
     )}
@@ -1810,17 +1829,7 @@ function MemoryChip({ id }: { id: string }): ReactNode {
 // Under a request, where it was delivered: how it stands, and where its answer goes. One quiet line.
 function RequestNote({ at, from }: { at: DelegationRef; from?: string }): ReactNode {
   const d = useStore((s) => s.delegations.find((x) => x.id === at.id))
-  const state = !d
-    ? null
-    : d.state === 'open'
-      ? d.asking
-        ? { tone: 'is-warn', text: L('esperando uma resposta', "waiting for an answer") }
-        : { tone: 'is-live', text: L('em andamento', 'under way') }
-      : d.state === 'done'
-        ? { tone: 'is-done', text: L('terminado', 'done') }
-        : d.state === 'cancelled'
-          ? { tone: '', text: L('cancelado', 'cancelled') }
-          : { tone: 'is-warn', text: L('não terminou', 'did not finish') }
+  const state = requestState(d)
   return (
     <div className="request-note" title={at.private ? L('O resultado fica aqui: lá só aparece que terminou.', 'The result stays here: there, only that it ended shows.') : L(`A resposta desta thread volta pra ${from ?? 'quem pediu'}.`, `What this thread ends with goes back to ${from ?? 'whoever asked'}.`)}>
       <Icon name="users" size={12} />
