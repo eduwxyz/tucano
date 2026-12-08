@@ -10,7 +10,7 @@
 services:
   tucano:
     image: ghcr.io/eduwxyz/tucano:latest
-    build: .                      # remove this line to only pull the release image
+    # build: .                    # uncomment to build this clone instead of pulling the release image
     container_name: tucano
     restart: unless-stopped
     ports:
@@ -21,7 +21,7 @@ services:
       TZ: ${TZ:-UTC}
       # A token of your own, from a .env next to this file (never commit it), so the sign-in
       # address is always http://127.0.0.1:7337/?token=<yours> and `link` is never needed:
-      TUCANO_TOKEN: ${TUCANO_TOKEN}
+      TUCANO_TOKEN: ${TUCANO_TOKEN:-}
       # Behind an HTTPS reverse proxy, uncomment both:
       # TUCANO_URL: https://tucano.example.com
       # TUCANO_TRUST_PROXY: '1'
