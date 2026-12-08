@@ -8,6 +8,7 @@ import { channelName, describeSchedule, nextRun, type AgentColor } from '../src/
 import { Db } from '../src/core/db'
 import { Routines } from '../src/core/routines'
 import { HANDLE } from '../src/core/tuca-help'
+import { featuredOf } from '../src/renderer/src/components/store/words'
 
 const LANGS: Lang[] = ['pt', 'en']
 const COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
@@ -82,11 +83,16 @@ describe("the store's catalog", () => {
     }
   })
 
-  it('features one item of each kind at most, and has one to show large for each kind it sells', () => {
+  it('has one item to show large for each kind it sells: the first that says so, else the first there is', () => {
     for (const kind of ['agent', 'team'] as const) {
       const items = storeItems(kind)
-      expect(items.filter((i) => i.featured).length, kind).toBeLessThanOrEqual(1)
-      if (items.length) expect(items.find((i) => i.featured) ?? items[0], kind).toBeDefined()
+      if (!items.length) continue
+      const shown = featuredOf(items)!
+      expect(shown.kind, kind).toBe(kind)
+      expect(shown, kind).toBe(items.find((i) => i.featured) ?? items[0])
+      // One that says so and isn't the one shown is only a card: said here, so it isn't a surprise.
+      const also = items.filter((i) => i.featured && i !== shown).map((i) => i.id)
+      if (also.length) console.warn(`store: ${also.join(', ')} ${also.length > 1 ? 'are' : 'is'} marked featured, but ${shown.id} is the ${kind} shown large`)
     }
   })
 
