@@ -6824,9 +6824,11 @@ table.csv th {
 }
 
 /* ---------- Settings: five groups, subjects with a tile, rows in boxes ---------- */
-/* The page is one reading column, like the subjects inside it. */
+/* The page is one reading column, like the subjects inside it, in the middle of the window: left
+   at the edge, a narrow column leaves a wide empty strip on the right of a big window. */
 .page-body:has(> .settings-page) {
   max-width: calc(720px + 64px);
+  margin-inline: auto;
 }
 .settings-search {
   display: flex;
