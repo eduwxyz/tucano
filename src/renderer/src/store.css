@@ -1,0 +1,889 @@
+/* ---------- the Loja (components/store) ----------
+   Agents and teams ready to add. A cover is a flat tint with the agents on it, each wearing a name
+   tag; its title is the one place the brand's display face (Bricolage Grotesque) shows in the app.
+   Boxes, text and lines are the app's tokens, so they follow the theme. A cover doesn't: it is a
+   colored block with its own ink, in the light and in the dark. */
+.lj {
+  --lj-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  --lj-beak: #ff8c24;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lj__drag {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 28px;
+  -webkit-app-region: drag;
+}
+.lj__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* In Leve the frame scrolls, and the window is dragged by its sidebar. */
+.lv-main .lj__scroll {
+  overflow: visible;
+}
+.lv-main .lj__drag {
+  display: none;
+}
+.lj h1,
+.lj h2,
+.lj h3,
+.lj p {
+  margin: 0;
+}
+
+/* One tint per line of work: the cover's ground, its ink and a softer ink. */
+.lj-t-green { --g: #dceedd; --k: #0f3d22; --k2: #2b5a3c; }
+.lj-t-indigo { --g: #e1e4fb; --k: #1f2a6b; --k2: #3b4687; }
+.lj-t-rose { --g: #fbe0e7; --k: #6b1730; --k2: #8a3550; }
+.lj-t-teal { --g: #d5eeee; --k: #0b4a4a; --k2: #2a6464; }
+.lj-t-violet { --g: #e9e0fd; --k: #3b1f86; --k2: #57409a; }
+.lj-t-amber { --g: #faebc8; --k: #5a3d00; --k2: #76561a; }
+.lj-t-sky { --g: #dcebfa; --k: #123e66; --k2: #2f5980; }
+.lj-t-graphite { --g: #e6e8eb; --k: #2a2f38; --k2: #4a505b; }
+.lj-t-ink { --g: var(--ink); --k: var(--on-ink); --k2: var(--on-ink-soft); }
+
+/* ---------- the page ---------- */
+.lj-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 28px 56px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lj-item {
+  gap: 16px;
+}
+.lj-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lj-h1 {
+  font: 700 30px/1.15 var(--font);
+  letter-spacing: -0.02em;
+}
+.lj-sub {
+  max-width: 620px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-h2 {
+  font: 650 19px/1.25 var(--font);
+  letter-spacing: -0.01em;
+}
+.lj-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-crumb:hover {
+  color: var(--text);
+}
+.lj-link {
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lj-link:hover {
+  color: var(--accent);
+}
+.lj-more,
+.lj-quiet {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---------- the filter: agents or teams, one kind on screen at a time ---------- */
+.lj-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.lj-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--active);
+}
+.lj-seg__b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font: 600 14.5px/1 var(--font);
+  color: var(--text-2);
+}
+.lj-seg__b small {
+  font: 600 12px/1 var(--font);
+  color: var(--text-3);
+}
+.lj-seg__b:hover {
+  color: var(--text);
+}
+.lj-seg__b.is-on {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.14), 0 0 0 1px rgba(var(--shadow-tint), 0.05);
+}
+/* The one picked has a shadow of its own: the keyboard's ring goes over it. */
+.lj-seg__b:focus-visible {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.lj-hint {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.lj-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ---------- a cover ---------- */
+.lj-cover {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--g);
+  color: var(--k);
+}
+.lj-cover__eyebrow {
+  font: 650 11.5px/1.2 var(--font);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--k2);
+}
+.lj-cover__title {
+  font-family: var(--lj-display);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--k);
+  text-wrap: balance;
+}
+.lj-cover__text {
+  line-height: 1.5;
+  color: var(--k2);
+}
+/* The dark one would melt into a dark page: a faint edge keeps it a block. */
+.lj-t-ink.lj-cover {
+  box-shadow: inset 0 0 0 1px rgba(var(--white-tint), 0.08);
+}
+.lj-t-ink .lj-cover__eyebrow {
+  color: var(--ember);
+}
+
+/* The photo: faces on one floor, some a step up, each with a tag under it. */
+.lj-lineup {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  align-self: flex-end;
+}
+.lj-mate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lj-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 7px;
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 650 12.5px/1.15 var(--font);
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(20, 15, 5, 0.16);
+}
+.lj-tag small {
+  font: 500 11.5px/1.15 var(--font);
+  color: color-mix(in srgb, var(--ink) 68%, var(--paper));
+}
+/* The app's face, with the shade under it growing with the face. */
+.lj-face {
+  flex: none;
+  display: inline-flex;
+}
+.lj-face .avatar--agent {
+  box-shadow: inset 0 calc(var(--lj-s) * -0.08) 0 rgba(var(--black-tint), 0.14);
+}
+/* On a card the faces only peek over the cover's bottom edge. */
+.lj-peek {
+  position: absolute;
+  right: 18px;
+  bottom: -14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* ---------- buttons on and under a cover ---------- */
+.lj-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 11px;
+  font: 600 14.5px/1 var(--font);
+}
+.lj-cta:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lj-cta:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: var(--dur-instant);
+}
+.lj-cta--beak {
+  background: var(--lj-beak);
+  color: var(--ink);
+}
+/* On a tinted cover: ink in both themes, as the cover is. */
+.lj-cta--ink {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+/* On the page: the app's own primary. */
+.lj-cta--primary {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+.lj-cta--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 86%, var(--accent));
+}
+.lj-cta--wide {
+  align-self: stretch;
+}
+.lj-cta:focus-visible {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
+}
+/* A cover or a card opens from anywhere on it: its button's area covers the whole of it. */
+.lj-stretch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------- the home: the featured cover and the cards ---------- */
+.lj-feature {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 36px 40px 0;
+}
+.lj-feature__text {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 36px;
+}
+.lj-feature .lj-cover__title {
+  max-width: 480px;
+  font-size: 40px;
+}
+.lj-feature .lj-cover__text {
+  max-width: 440px;
+  font-size: 15px;
+}
+.lj-feature .lj-cta {
+  margin-top: 6px;
+}
+.lj-feature .lj-lineup {
+  padding-bottom: 28px;
+}
+.lj-feature .lj-lineup--one {
+  padding: 0 56px 28px 0;
+}
+.lj-feature:has(.lj-stretch:hover) .lj-cta--beak {
+  background: color-mix(in srgb, var(--lj-beak) 90%, #fff);
+}
+
+/* auto-fill, so a kind with one or two items keeps cards the size of a full row's. */
+.lj-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+}
+.lj-grid--solo {
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+}
+.lj-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  transition: var(--transition-ui);
+}
+.lj-card:hover {
+  border-color: var(--border-strong);
+}
+/* The ring goes around the whole card, which is what the button opens. */
+.lj-card:has(.lj-stretch:focus-visible) {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+}
+.lj-card .lj-stretch:focus-visible {
+  box-shadow: none;
+}
+.lj-card .lj-cover {
+  height: 150px;
+  padding: 18px 20px;
+  border-radius: 0;
+}
+.lj-card .lj-cover__title {
+  display: block;
+  font-size: 25px;
+}
+.lj-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 20px 18px;
+}
+.lj-card__body h3 {
+  font: 650 16.5px/1.25 var(--font);
+}
+.lj-card__body h3 button {
+  font: inherit;
+  text-align: left;
+}
+.lj-card__body p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.lj-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+/* One agent is sold like a team is, on a smaller card. */
+.lj-card--solo .lj-cover {
+  height: 124px;
+  padding: 16px 18px;
+}
+.lj-card--solo .lj-cover__title {
+  max-width: 62%;
+  font-size: 19px;
+  line-height: 1.05;
+}
+.lj-card--solo .lj-peek {
+  right: 16px;
+}
+.lj-card--solo .lj-card__body {
+  gap: 4px;
+  padding: 14px 18px 16px;
+}
+.lj-card--solo .lj-card__body h3 {
+  font: 650 15px/1.25 var(--font);
+}
+.lj-card--solo .lj-card__body p {
+  font-size: 13px;
+}
+
+/* ---------- an item's page ---------- */
+.lj-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding: 40px 40px 0;
+}
+.lj-hero__text {
+  flex: 1 1 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 40px;
+}
+.lj-hero .lj-cover__title {
+  max-width: 480px;
+  font-size: 44px;
+}
+.lj-hero .lj-cover__text {
+  max-width: 460px;
+  font-size: 15.5px;
+}
+.lj-hero__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 8px;
+  font-size: 13.5px;
+  color: var(--k2);
+}
+.lj-hero .lj-lineup {
+  padding-bottom: 32px;
+}
+.lj-hero .lj-lineup--one {
+  padding: 0 48px 32px 0;
+}
+.lj-cols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+  padding-top: 20px;
+}
+.lj-cols__main {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.lj-cols__side {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lj-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lj-sec--tight {
+  gap: 12px;
+}
+.lj-sec__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lj-sec__head p {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+/* The work, step by step: when (a team's month) or in which order (one agent's). */
+.lj-tl {
+  display: flex;
+  flex-direction: column;
+}
+.lj-tl__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-tl__row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.lj-tl__text {
+  flex: 1;
+  min-width: 0;
+}
+.lj-tl__text b {
+  display: block;
+  font: 650 14.5px/1.35 var(--font);
+}
+.lj-tl__text p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-day,
+.lj-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: 30px;
+  background: var(--g);
+  color: var(--k);
+}
+.lj-day {
+  min-width: 58px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font: 650 12.5px/1 var(--font);
+  white-space: nowrap;
+}
+.lj-num {
+  width: 30px;
+  border-radius: 50%;
+  font: 700 13px/1 var(--font);
+}
+
+/* Who is who in a team. */
+.lj-whos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 14px;
+}
+.lj-who {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.lj-who__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lj-who b {
+  display: block;
+  font: 650 15px/1.25 var(--font);
+}
+.lj-who small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.lj-who p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lj-who__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: auto;
+}
+.lj-who__foot .tag,
+.lj-svc .tag,
+.lj-line .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font: 550 12px/1 var(--font);
+}
+.lj-who__foot .lj-link {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* The instructions as they arrive, the first lines until "Ver tudo" (RoutinePrompt). Open, the page
+   scrolls: no box of its own to scroll. */
+.lj-instr {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.lj-instr .rt-prompt.is-open {
+  max-height: none;
+  overflow: visible;
+}
+.lj-instr .rt-prompt__more {
+  font-size: 13px;
+}
+/* A request to try, as a message someone would write. */
+.lj-say {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 11px 15px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--bubble);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+/* The team an agent also comes in. */
+.lj-solo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: flex-start;
+  min-height: 76px;
+  padding: 14px 22px 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.lj-solo:hover {
+  border-color: var(--border-strong);
+}
+.lj-solo__faces {
+  display: flex;
+  gap: 4px;
+}
+.lj-solo b {
+  display: block;
+  font: 650 14.5px/1.25 var(--font);
+}
+.lj-solo small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+/* The side column: what it needs connected, what stays with the person. */
+.lj-box {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.lj-box h2 {
+  padding-bottom: 6px;
+  font: 650 15px/1.3 var(--font);
+}
+.lj-box__note {
+  padding-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.lj-svc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-box h2 + .lj-svc {
+  border-top: 0;
+}
+.lj-svc__text {
+  flex: 1;
+  min-width: 0;
+}
+.lj-svc b {
+  display: block;
+  font: 600 14px/1.3 var(--font);
+}
+/* In the side column the name shares its line with whether it's connected, so the reason keeps the width. */
+.lj-svc__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.lj-svc small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lj-svc__ic {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--bubble);
+  color: var(--text);
+}
+.lj-keep {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lj-keep .icon {
+  margin-top: 2px;
+  color: var(--ok);
+  stroke-width: 2.5;
+}
+
+/* ---------- the review before anything is made (Review.tsx) ---------- */
+.form-modal.lj-review {
+  width: min(640px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-radius: 16px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lj-review h2,
+.lj-review h3,
+.lj-review p {
+  margin: 0;
+}
+.lj-review__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 0;
+}
+.lj-review__faces {
+  display: flex;
+  gap: 6px;
+}
+.lj-review__title {
+  flex: 1;
+  min-width: 0;
+}
+.lj-review__title h2 {
+  font: 650 17px/1.25 var(--font);
+  color: var(--k);
+}
+.lj-review__title span {
+  font-size: 13px;
+  color: var(--k2);
+}
+.lj-review__body {
+  padding: 6px 24px 8px;
+}
+.lj-review__sec {
+  padding: 14px 0 6px;
+  font: 600 12px/1 var(--font);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.lj-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.lj-review__sec + .lj-line,
+.lj-review__sec + .lj-svc {
+  border-top: 0;
+}
+label.lj-line {
+  cursor: pointer;
+}
+.lj-line input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.lj-line input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lj-line__text {
+  flex: 1;
+  min-width: 0;
+}
+.lj-line b {
+  font-weight: 600;
+}
+.lj-line small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.lj-review__note {
+  padding: 12px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.lj-review .field__error {
+  padding-bottom: 12px;
+}
+.lj-review__foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+.lj-review__foot .btn {
+  height: 36px;
+  padding: 0 14px;
+}
+.lj-review__foot .btn--primary {
+  height: 40px;
+  padding: 0 18px;
+}
+
+/* Leve's "Alguém novo": the line that leads here. */
+.lv-new__store {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- narrow windows ---------- */
+/* A phone's browser (a server's page): the menu button sits over the page's top left corner. */
+@media (max-width: 760px) {
+  .lj-page {
+    padding: 56px 16px 40px;
+  }
+  .lj-feature,
+  .lj-hero {
+    padding: 28px 24px 0;
+  }
+  .lj-feature .lj-cover__title,
+  .lj-hero .lj-cover__title {
+    font-size: 32px;
+  }
+  .lj-lineup {
+    flex-wrap: wrap;
+  }
+  .lj-feature .lj-lineup--one,
+  .lj-hero .lj-lineup--one {
+    padding-right: 0;
+  }
+}

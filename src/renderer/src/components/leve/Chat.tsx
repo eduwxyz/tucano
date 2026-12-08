@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { newestDraft } from '../../tuca-screen'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
-import { ensureTuca, getState, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
+import { amAdmin, ensureTuca, getState, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -160,6 +160,7 @@ export function NewColleague(): ReactNode {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const tuca = useStore(tucaOf)
+  const admin = useStore(amAdmin)
   const messages = useStore((s) => (id ? messagesIn(s, id) : []))
   const asked = messages.some((m) => m.author.kind === 'person')
   useEffect(() => {
@@ -217,6 +218,15 @@ export function NewColleague(): ReactNode {
                 </button>
               ))}
             </div>
+            {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team. */}
+            {admin && (
+              <p className="lv-new__store">
+                {L('Ou escolha alguém pronto: ', 'Or pick someone ready-made: ')}
+                <button type="button" className="lv-link" onClick={() => navigate({ kind: 'store' })}>
+                  {L('veja a Loja', 'see the Store')}
+                </button>
+              </p>
+            )}
           </div>
         ) : (
           id && <MessageList messages={messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages} conversationId={id} />

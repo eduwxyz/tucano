@@ -173,6 +173,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M7.5 7.5h.01M7.5 16.5h.01" />
     </>
   ),
+  store: <path d="M4 9.5 5.6 4h12.8L20 9.5M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0M5.5 12.2V20h13v-7.8M10 20v-4.5h4V20" />,
   route: (
     <>
       <circle cx="6" cy="18.5" r="2" />

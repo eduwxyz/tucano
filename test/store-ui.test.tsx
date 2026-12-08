@@ -1,0 +1,409 @@
+// The Loja's pages (components/store): the home with its filter, an item's page, the review before
+// anything is made, and the ways in (the sidebar, Leve's "Alguém novo"). Drawn from whatever the
+// catalog holds, so the counts here are the data's.
+import { parseHTML } from 'linkedom'
+import { act } from 'react'
+import type { Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CATALOG } from '../src/shared/connector-catalog'
+import { setLang } from '../src/shared/lang'
+import { storeItem, storeItems } from '../src/shared/store'
+import type { StoreAdded } from '../src/shared/store-plan'
+import type { Agent, Connector, Conversation, Person, Settings } from '../src/shared/types'
+import type { State } from '../src/renderer/src/store'
+
+const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
+const kept = new Map<string, string>()
+Object.assign(globalThis, {
+  window,
+  document,
+  HTMLElement: window.HTMLElement,
+  Node: window.Node,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+  ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} },
+  localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
+})
+Object.assign(window, { tucano: {} })
+vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+
+let fake: State
+const navigate = vi.fn()
+const toast = vi.fn()
+const makeWithTuca = vi.fn()
+let answer: StoreAdded | Error
+const addFromStore = vi.fn(async (_item: string, _handles?: string[]): Promise<StoreAdded> => {
+  if (answer instanceof Error) throw answer
+  return answer
+})
+vi.mock('../src/renderer/src/store', async (original) => {
+  const real = await original<typeof import('../src/renderer/src/store')>()
+  return {
+    ...real,
+    useStore: <T,>(select: (s: State) => T): T => select(fake),
+    navigate: (v: unknown) => navigate(v),
+    toast: (text: string, action?: unknown) => toast(text, action),
+    makeWithTuca: () => makeWithTuca(),
+    addFromStore: (item: string, handles?: string[]) => addFromStore(item, handles),
+    updateSettings: vi.fn(),
+    ensureTuca: vi.fn(async () => ({ agentId: 'tuca', conversationId: 'tuca-dm' }))
+  }
+})
+const openFeedback = vi.fn(async () => {})
+vi.mock('../src/renderer/src/components/Feedback', async (original) => ({ ...(await original<typeof import('../src/renderer/src/components/Feedback')>()), openFeedback: () => openFeedback() }))
+const real = await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')
+const { viewToHash, hashToView } = await import('../src/renderer/src/address')
+const { createRoot } = await import('react-dom/client')
+const { StorePage } = await import('../src/renderer/src/components/store/Store')
+const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
+const { SidebarParts } = await import('../src/renderer/src/components/Workspaces')
+const { LeveApp } = await import('../src/renderer/src/components/leve/Leve')
+const { NewColleague } = await import('../src/renderer/src/components/leve/Chat')
+const { composerDraft, setComposerDraft } = await import('../src/renderer/src/components/Conversation')
+
+const SOLO = 'notas-pro-contador' // Duda
+const TEAM = 'contabilidade' // Bia, Caio, Lia and Rui in #fechamento
+const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
+const bento: Person = { id: 'bento', name: 'Bento', role: 'member', about: '' }
+const agent = (id: string, handle: string): Agent => ({ id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
+const gmail = (): Connector => ({ id: 'gm', name: 'Gmail', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth', status: 'connected', tools: [] })
+const made = (extra: Partial<StoreAdded> = {}): StoreAdded => ({ agents: ['n1'], conversation: 'conv-new', conversations: ['conv-new'], routines: ['r1'], handles: {}, missing: [], ...extra })
+
+let root: Root
+const draw = async (node: React.ReactNode, s: Partial<State> = {}): Promise<void> => {
+  const base = real.getState()
+  fake = { ...base, ready: true, people: [ana], you: 'ana', agents: [], conversations: [], connectors: [], routines: [], messages: {}, approvals: [], memories: [], skills: [], toasts: [], ...s, settings: { ...base.settings, ...s.settings } as Settings }
+  await act(async () => root.render(node))
+}
+const all = (sel: string): Element[] => [...document.querySelectorAll(sel)]
+const one = (sel: string): Element => {
+  const el = document.querySelector(sel)
+  if (!el) throw new Error(`nothing matches ${sel}`)
+  return el
+}
+const button = (has: string, within: ParentNode = document): HTMLButtonElement => {
+  const b = [...within.querySelectorAll('button')].find((x) => x.textContent?.includes(has))
+  if (!b) throw new Error(`no button with "${has}"`)
+  return b as HTMLButtonElement
+}
+const click = (el: Element): Promise<void> => act(async () => void el.dispatchEvent(new window.Event('click', { bubbles: true })))
+// A checkbox as a person ticks it: React hears the click on an input whose `checked` already changed.
+const tick = async (box: HTMLInputElement): Promise<void> => {
+  box.checked = !box.checked
+  await click(box)
+}
+const text = (sel: string): string => one(sel).textContent ?? ''
+const boxes = (): HTMLInputElement[] => all('.lj-review input[type="checkbox"]') as HTMLInputElement[]
+
+beforeEach(() => {
+  setLang('pt')
+  kept.clear()
+  answer = made()
+  setComposerDraft('conv-new', '') // nothing left in the message box by the test before
+  root = createRoot(document.getElementById('root')!)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  vi.clearAllMocks()
+})
+
+describe("the store's home", () => {
+  it('opens on the agents, with each kind counted from the catalog', async () => {
+    await draw(<StorePage />)
+    const tabs = all('[role="tablist"] [role="tab"]')
+    expect(tabs.map((t) => t.textContent)).toEqual([`Agentes${storeItems('agent').length}`, `Times${storeItems('team').length}`])
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
+    expect(one('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe(tabs[0]!.id)
+    expect(text('.lj-hint')).toContain('Cada um chega sabendo fazer um trabalho.')
+    expect(all('.lj-card')).toHaveLength(storeItems('agent').length)
+    expect(all('.lj-card').every((c) => c.classList.contains('lj-card--solo'))).toBe(true)
+    // The featured agent, large and dark, above the grid.
+    const duda = storeItem(SOLO)!
+    expect(text('.lj-feature .lj-cover__eyebrow')).toBe('Agente em destaque')
+    expect(text('.lj-feature h2')).toBe(duda.headline())
+    expect(text('.lj-feature .lj-tag')).toBe(`Duda${duda.agents[0]!.role()}`)
+    // Its card: the routines and what it works with come from the data; everything is free.
+    const card = all('.lj-card').find((c) => c.textContent?.includes('Duda'))!
+    expect(card.querySelector('.lj-cover__title')!.textContent).toBe(duda.title())
+    expect([...card.querySelectorAll('.lj-card__meta span')].map((x) => x.textContent)).toEqual(['1 rotina · E-mail, Arquivos, Planilhas', 'Gratuito'])
+  })
+
+  it('switches to the teams, and only one kind is on screen at a time', async () => {
+    await draw(<StorePage />)
+    await click(button('Times'))
+    expect(navigate).toHaveBeenCalledWith({ kind: 'store', tab: 'teams' })
+    await draw(<StorePage tab="teams" />)
+    expect(all('[role="tab"]').map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true'])
+    expect(all('[role="tab"]').map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0'])
+    expect(text('.lj-hint')).toContain('Dá pra levar o time inteiro ou só um deles.')
+    expect(all('.lj-card')).toHaveLength(storeItems('team').length)
+    expect(all('.lj-card--solo')).toHaveLength(0)
+    const team = storeItem(TEAM)!
+    expect(text('.lj-feature .lj-cover__eyebrow')).toBe(`Time em destaque · ${team.title()}`)
+    expect(all('.lj-feature .lj-mate')).toHaveLength(team.agents.length)
+    const card = all('.lj-card').find((c) => c.textContent?.includes(team.headline()))!
+    expect([...card.querySelectorAll('.lj-card__meta span')].map((x) => x.textContent)).toEqual(['4 agentes', '4 rotinas', 'Gratuito'])
+    expect(card.querySelectorAll('.lj-peek .avatar')).toHaveLength(4)
+    // The arrows walk the two, as in any tab list.
+    await act(async () => void one('[role="tablist"]').dispatchEvent(Object.assign(new window.Event('keydown', { bubbles: true }), { key: 'ArrowLeft' })))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', tab: 'agents' })
+  })
+
+  it('opens an item from its card and from the featured cover', async () => {
+    await draw(<StorePage />)
+    await click(button('Duda', all('.lj-card').find((c) => c.textContent?.includes('Duda'))!))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', item: SOLO })
+    await draw(<StorePage tab="teams" />)
+    await click(button('Ver o time'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', item: TEAM })
+  })
+
+  it('leads to the feedback window and to making one with the Tuca', async () => {
+    await draw(<StorePage />)
+    await click(button('Peça um agente ou um time'))
+    expect(openFeedback).toHaveBeenCalled()
+    await click(button('monte o seu com o Tuca'))
+    expect(makeWithTuca).toHaveBeenCalled()
+  })
+
+  it('reads in English', async () => {
+    setLang('en')
+    await draw(<StorePage />)
+    expect(text('.lj-h1')).toBe('Store')
+    expect(all('[role="tab"]').map((t) => t.textContent![0])).toEqual(['A', 'T'])
+    expect(document.body.textContent).toContain('Free')
+    expect(document.body.textContent).not.toContain('Gratuito')
+  })
+
+  it('has an address a reload comes back to', () => {
+    for (const view of [{ kind: 'store' as const }, { kind: 'store' as const, tab: 'teams' as const }, { kind: 'store' as const, item: TEAM }]) expect(hashToView(viewToHash(view)!)).toEqual(view)
+  })
+})
+
+describe("an item's page", () => {
+  it("shows an agent: how it works, its instructions, what to try, what it needs and what stays with the person", async () => {
+    const duda = storeItem(SOLO)!
+    await draw(<StorePage item={SOLO} />, { connectors: [gmail()] })
+    expect(text('.lj-hero h1')).toBe(duda.headline())
+    expect(text('.lj-hero .lj-cover__eyebrow')).toBe('Agente · feito pelo Tucano')
+    expect(all('.lj-h2').map((h) => h.textContent)).toEqual(expect.arrayContaining(['Como trabalha', 'As instruções', 'Pra testar no primeiro dia']))
+    expect(all('.lj-num').map((x) => x.textContent)).toEqual(duda.steps.map((_, i) => String(i + 1)))
+    expect(text('.lj-note')).toContain('Vem com 1 rotina, “Notas do mês”, todo dia 1 do mês às 8h. Ela chega desligada')
+    expect(all('.lj-say').map((x) => x.textContent)).toEqual(duda.agents[0]!.tasks.map((t) => `@Duda, ${t()}`))
+    // What it needs, by what it is for, and whether a connector here serves it.
+    expect(all('.lj-cols__side .lj-svc').map((x) => [x.querySelector('b')!.textContent, x.querySelector('.tag')!.textContent])).toEqual([['E-mail', 'já ligado aqui'], ['Arquivos', 'falta ligar'], ['Planilhas', 'falta ligar']])
+    expect(all('.lj-keep').map((x) => x.textContent)).toEqual(['Nenhum e-mail sai sem o seu ok.', 'A rotina chega desligada.', 'Nenhuma conta sua vem ligada.', 'Você troca nome, instruções e modelo.'])
+    // The instructions open with their first lines.
+    const more = button('Ver tudo')
+    expect(one('.lj-instr p').classList.contains('is-clamped')).toBe(true)
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    await click(more)
+    expect(one('.lj-instr p').classList.contains('is-open')).toBe(true)
+    expect(button('Ver menos').getAttribute('aria-expanded')).toBe('true')
+    expect(text('.lj-instr p')).toBe(duda.agents[0]!.instructions())
+    // Nowhere a wording that needs the agent's gender.
+    expect(document.body.textContent).not.toMatch(/Adicionar a Duda|As instruções dela|Como ela trabalha|Ela também/)
+    await click(one('.lj-crumb'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store' })
+  })
+
+  it('shows a team: its month, who is who, and one request of each to try', async () => {
+    const team = storeItem(TEAM)!
+    await draw(<StorePage item={TEAM} />)
+    expect(text('.lj-hero .lj-cover__eyebrow')).toBe(`${team.title()} · time oficial do Tucano`)
+    expect(all('.lj-hero .lj-tag').map((x) => x.textContent)).toEqual(team.agents.map((a) => `${a.name}${a.role()}`))
+    expect(all('.lj-h2').map((h) => h.textContent)).toEqual(['Um mês com esse time', 'Quem é quem', 'Pra testar no primeiro dia'])
+    expect(all('.lj-day').map((x) => x.textContent)).toEqual(['Dia 1', 'Dia 5', 'Dia 10', 'Dia 20'])
+    expect(text('.lj-note')).toBe('São 4 rotinas, uma de cada agente. Todas chegam desligadas: você liga uma por vez e muda o dia quando quiser.')
+    expect(all('.lj-who').map((w) => w.querySelector('.lj-link')!.textContent)).toEqual(['Levar só Bia', 'Levar só Caio', 'Levar só Lia', 'Levar só Rui'])
+    expect(all('.lj-who .tag--warn').map((x) => x.textContent)).toEqual(['Pede o seu ok pra enviar'])
+    expect(all('.lj-say')).toHaveLength(4)
+    expect(document.body.textContent).not.toContain('já vêm prontos')
+    await click(one('.lj-crumb'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', tab: 'teams' })
+  })
+
+  it('links an agent to the team it also comes in, when the store has that team', async () => {
+    const also = storeItems('agent').find((i) => i.team && storeItem(i.team))
+    await draw(<StorePage item={SOLO} />)
+    // Duda's team isn't in this catalog until its item is: no link to nowhere.
+    if (!storeItem(storeItem(SOLO)!.team!)) expect(document.body.textContent).not.toContain('Também vem num time')
+    if (!also) return
+    await draw(<StorePage item={also.id} />)
+    expect(document.body.textContent).toContain('Também vem num time')
+    await click(one('.lj-solo'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store', item: also.team })
+  })
+
+  it('goes back to the home for an item the catalog no longer has', async () => {
+    await draw(<StorePage item="saiu-da-loja" />)
+    expect(text('.lj-h1')).toBe('Loja')
+  })
+
+  it('lets only who may create agents add: a member reads the page with the buttons off', async () => {
+    await draw(<StorePage item={TEAM} />, { people: [ana, bento], you: 'bento' })
+    expect(all('.lj-cta').every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
+    expect(all('.lj-who .lj-link')).toHaveLength(0)
+    expect(text('.lj-hero__act')).toContain('só um admin adiciona agentes aqui')
+  })
+})
+
+describe('the review before creating', () => {
+  it('opens with the whole team ticked and counts what is ticked on its button', async () => {
+    await draw(<StorePage item={TEAM} />)
+    expect(document.querySelector('.lj-review')).toBeNull()
+    await click(button('Montar esse time'))
+    const dialog = one('[role="dialog"]')
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(dialog.getAttribute('aria-label')).toBe('Montar o time de Contabilidade')
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true, true])
+    expect(button('Criar 4 agentes').disabled).toBe(false)
+    expect(document.body.textContent).toContain('4 rotinas')
+    expect(all('.lj-review .lj-line small').map((x) => x.textContent)).toEqual(expect.arrayContaining(['Pedir os documentos · Todo dia 1 do mês às 8h', 'Fechar o resumo · Todo dia 20 do mês às 8h']))
+    expect(document.body.textContent).toContain('chegam desligadas')
+    expect(document.body.textContent).toContain('Canal #fechamento')
+    expect(document.body.textContent).toContain('Com os quatro dentro.')
+    await tick(boxes()[1]!)
+    expect(boxes().map((b) => b.checked)).toEqual([true, false, true, true])
+    expect(button('Criar 3 agentes')).toBeTruthy()
+    expect(document.body.textContent).toContain('3 rotinas')
+    expect(document.body.textContent).toContain('Com os três dentro.')
+    // One left: no channel, and the button names who comes.
+    await tick(boxes()[2]!)
+    await tick(boxes()[3]!)
+    expect(button('Adicionar Bia')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('Canal #')
+    await tick(boxes()[0]!)
+    expect(button('Criar agentes').disabled).toBe(true)
+    await click(button('Cancelar'))
+    expect(document.querySelector('.lj-review')).toBeNull()
+    expect(addFromStore).not.toHaveBeenCalled()
+  })
+
+  it('opens from "Levar só Caio" with only Caio ticked', async () => {
+    await draw(<StorePage item={TEAM} />)
+    await click(button('Levar só Caio'))
+    expect(boxes().map((b) => b.checked)).toEqual([false, true, false, false])
+    expect(one('[role="dialog"]').getAttribute('aria-label')).toBe('Adicionar Caio')
+    expect(document.body.textContent).toContain('1 rotina')
+    expect(document.body.textContent).toContain('chega desligada')
+    expect(document.body.textContent).not.toContain('Canal #')
+    await click(button('Adicionar Caio', one('.lj-review__foot')))
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['caio'])
+  })
+
+  it('creates what is ticked, then goes to the conversation with the first request written and says what was made', async () => {
+    answer = made({ agents: ['n1', 'n2', 'n3'], routines: ['r1', 'r2', 'r3'], channel: 'fechamento', missing: ['files', 'sheets'] })
+    await draw(<StorePage item={TEAM} />, { connectors: [gmail()] })
+    await click(button('Montar esse time'))
+    await tick(boxes()[2]!) // without Lia
+    await click(button('Criar 3 agentes'))
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'rui'])
+    expect(document.querySelector('.lj-review')).toBeNull()
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'conversation', id: 'conv-new' })
+    expect(composerDraft('conv-new')).toBe(`@bia, ${storeItem(TEAM)!.agents[0]!.tasks[0]!()}`)
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(toast.mock.calls[0]![0]).toBe('Criei 3 agentes, o canal #fechamento e 3 rotinas (desligadas). Falta ligar: Arquivos, Planilhas.')
+    expect(toast.mock.calls[0]![1]).toMatchObject({ label: 'Conectores' })
+  })
+
+  it('says under an agent the @ it will get when its own is taken, and writes the first request with the one it got', async () => {
+    answer = made({ handles: { duda: 'duda-2' } })
+    await draw(<StorePage item={SOLO} />, { agents: [agent('a1', 'duda')] })
+    await click(button('Adicionar Duda'))
+    expect(all('.lj-review input[type="checkbox"]')).toHaveLength(0) // one agent: nothing to untick
+    expect(text('.lj-review .lj-line small')).toBe('Já existe @duda aqui. Entra como @duda-2.')
+    expect(text('.lj-review .tag--warn')).toBe('o @ muda')
+    await click(button('Adicionar Duda', one('.lj-review__foot')))
+    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined)
+    expect(composerDraft('conv-new')).toBe(`@duda-2, ${storeItem(SOLO)!.agents[0]!.tasks[0]!()}`)
+    expect(toast.mock.calls[0]![0]).toBe('Duda entrou no time, com 1 rotina (desligada). Duda entrou como @duda-2.')
+    expect(toast.mock.calls[0]![1]).toBeUndefined()
+  })
+
+  it('says the channel is another one when its #name is taken', async () => {
+    const taken: Conversation = { id: 'c1', kind: 'channel', name: 'fechamento', members: [] }
+    await draw(<StorePage item={TEAM} />, { conversations: [taken] })
+    await click(button('Montar esse time'))
+    expect(document.body.textContent).toContain('Canal #fechamento-2')
+    expect(document.body.textContent).toContain('Já existe #fechamento aqui: este é outro.')
+  })
+
+  it('shows what is connected and what is left, with a way to Conectores that can wait', async () => {
+    await draw(<StorePage item={SOLO} />, { connectors: [gmail()] })
+    await click(button('Adicionar Duda'))
+    const rows = all('.lj-review .lj-svc')
+    expect(rows.map((r) => r.querySelector('b')!.textContent)).toEqual(['E-mail', 'Arquivos', 'Planilhas'])
+    expect(rows[0]!.querySelector('.tag--ok')!.textContent).toBe('já ligado aqui')
+    expect(rows[0]!.querySelector('button')).toBeNull()
+    expect(rows[1]!.textContent).toContain('Falta ligar. Dá pra fazer depois, em Conectores.')
+    await click(button('Ligar agora', rows[1]!))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'connectors' })
+    expect(document.querySelector('.lj-review')).toBeNull()
+    expect(addFromStore).not.toHaveBeenCalled()
+  })
+
+  it('names no model anywhere, and keeps the review open with the reason when the core refuses', async () => {
+    answer = new Error('Já tem uma pessoa chamada Duda aqui. Dê outro nome e outro @ ao agente.')
+    await draw(<StorePage item={SOLO} />, { models: [{ id: 'sonnet', label: 'Sonnet', engine: 'claude' }] as State['models'] })
+    await click(button('Adicionar Duda'))
+    expect(text('.lj-review__note')).toBe('Usa o modelo padrão daqui; você troca na página do agente. Nada do seu Tucano sai deste computador.')
+    expect(document.body.textContent).not.toMatch(/sonnet|claude|opus|gpt/i)
+    await click(button('Adicionar Duda', one('.lj-review__foot')))
+    expect(text('.lj-review [role="alert"]')).toBe('Já tem uma pessoa chamada Duda aqui. Dê outro nome e outro @ ao agente.')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(toast).not.toHaveBeenCalled()
+    expect(button('Adicionar Duda', one('.lj-review__foot')).disabled).toBe(false)
+  })
+})
+
+describe('the ways into the store', () => {
+  const row = (): Element | undefined => all('.sidebar .nav-item').find((r) => r.querySelector('.nav-item__label')?.textContent === 'Loja')
+
+  it('has a row in the sidebar after Operação that opens it, new until it is opened once', async () => {
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], conversations: [{ id: 'c1', kind: 'channel', name: 'geral', members: ['a1'] }] })
+    // The Tuca's row comes apart (he heads the agents): of the others, the Loja is the last.
+    const labels = all('.sidebar .top-row .nav-item__label').map((x) => x.textContent).filter((l) => l !== 'Tuca')
+    expect(labels.slice(-2)).toEqual(['Operação', 'Loja'])
+    expect(row()!.querySelector('.nav-item__new')!.textContent).toBe('NOVO')
+    await click(row()!)
+    expect(navigate).toHaveBeenCalledWith({ kind: 'store' })
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], view: { kind: 'store', item: TEAM } })
+    expect(row()!.className).toContain('is-active') // lit on any of its pages
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], view: { kind: 'board' } })
+    expect(row()!.querySelector('.nav-item__new')).toBeNull()
+  })
+
+  it('can be taken out of the sidebar and brought back like the other top items, and is on the settings list', async () => {
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], settings: { sidebarHidden: ['store'] } as Settings })
+    expect(row()).toBeUndefined()
+    expect(document.body.textContent).toContain('1 escondido')
+    await draw(<SidebarParts />, { agents: [agent('a1', 'lia')], settings: { sidebarHidden: ['store'] } as Settings })
+    const item = all('.sidebar-parts__item').find((x) => x.textContent?.includes('Loja'))!
+    expect(item.getAttribute('aria-checked')).toBe('false')
+    await draw(<SidebarParts />, { agents: [agent('a1', 'lia')] })
+    expect(all('.sidebar-parts__item').find((x) => x.textContent?.includes('Loja'))!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('is not in a member’s sidebar: only who may create agents adds from it', async () => {
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], people: [ana, bento], you: 'bento' })
+    expect(row()).toBeUndefined()
+    await draw(<Sidebar />, { agents: [agent('a1', 'lia')], people: [ana, bento], you: 'ana' })
+    expect(row()).toBeDefined()
+  })
+
+  it('opens inside Leve, from "Alguém novo", with a way back there', async () => {
+    const leve = { viewMode: 'leve' } as Settings
+    await draw(<NewColleague />, { settings: leve, conversations: [{ id: 'tuca-dm', kind: 'dm', name: 'tuca', members: ['tuca'] }] })
+    await click(button('veja a Loja'))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'store' })
+    await draw(<LeveApp />, { settings: leve, view: { kind: 'store' } })
+    expect(one('.lv-main .lj-home')).toBeTruthy()
+    expect(document.querySelector('.sidebar')).toBeNull() // Leve's own frame, not Completo's
+    await click(button('Alguém novo', one('.lj-home')))
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'new-agent' })
+    await draw(<LeveApp />, { settings: leve, view: { kind: 'store', item: TEAM } })
+    expect(text('.lv-main .lj-hero h1')).toBe(storeItem(TEAM)!.headline())
+  })
+})

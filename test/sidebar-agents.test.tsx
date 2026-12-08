@@ -262,7 +262,7 @@ describe('the sidebar in the order the person left it', () => {
   it('draws the top items in their order, and one taken out stays out', async () => {
     await render({ agents: [agent({})], conversations: [], settings: { navOrder: ['operations', 'board', 'approvals'], sidebarHidden: ['approvals'] } as State['settings'] })
     const top = [...document.querySelectorAll('.sidebar__scroll > .top-row')].map((r) => r.getAttribute('data-order-id'))
-    expect(top).toEqual(['operations', 'board', 'knowledge']) // the Tuca heads the agents instead; Aprovações stays out
+    expect(top).toEqual(['operations', 'board', 'knowledge', 'store']) // the Tuca heads the agents instead; Aprovações stays out; the Loja, which the order doesn't name, comes last
     expect(document.querySelector('.tuca-row')!.getAttribute('data-order-id')).toBeNull() // unsortable
   })
 })

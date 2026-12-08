@@ -22,6 +22,7 @@ import { OrgPage } from './components/OrgChart'
 import { Onboarding } from './components/Onboarding'
 import { GuestWelcome, guestWelcome, Intro } from './components/Intro'
 import { MissionsPage } from './components/Missions'
+import { StorePage } from './components/store/Store'
 import { Hub, hubTab } from './components/Hubs'
 import { DocumentsView } from './components/docs/Documents'
 import { CoachLayer } from './components/Coach'
@@ -177,6 +178,7 @@ export function App(): ReactNode {
         {view.kind === 'board' && <BoardPage />}
         {view.kind === 'settings' && <SettingsPage />}
         {view.kind === 'missions' && <MissionsPage />}
+        {view.kind === 'store' && <StorePage item={view.item} tab={view.tab} />}
       </main>
       <CoachLayer />
       <AgentCardLayer />
