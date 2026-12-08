@@ -16,16 +16,20 @@ same volume corrupt the database; two replicas over different volumes are two in
 Tucanos with no shared session. The StatefulSet gives a stable name
 (`tucano-tucano-0`, used by `kubectl exec ... link`) and one PVC per pod.
 
+So the chart has no HorizontalPodAutoscaler, and `replicaCount` above 1 fails the render
+(whatever the volume's access mode: each replica would get a PVC of its own). `0` stops
+the pod and keeps the volume; `helm test` then has nothing to test and renders no test pods.
+
 ## Ingress
 
-Gateway API (`gateway.enabled`). Remember `config.TUCANO_URL` and
-`config.TUCANO_TRUST_PROXY: "1"`.
+Gateway API (`gateway.enabled`), which needs `gateway.parentRefs` (the Gateway to attach
+to). Remember `config.TUCANO_URL` and `config.TUCANO_TRUST_PROXY: "1"`.
 
 ## Configuration
 
 `serviceAccount.create: false` with no `serviceAccount.name` runs the pod as the
-namespace's `default` ServiceAccount. `autoscaling.enabled` is refused while
-`persistence.spec.accessModes` has `ReadWriteOnce` or `ReadWriteOncePod`.
+namespace's `default` ServiceAccount; either way the pod gets no API token unless
+`serviceAccount.automount` is true.
 
 `config` is the environment the server reads (`src/server/index.ts`). Theme, agent names,
 harnesses, router and connections live in the database inside the volume, under Settings
@@ -65,8 +69,10 @@ ships no monitor): read it with
 
 `helm test` runs two pods: `test-connection` (401 without the token, 302 with it) and
 `test-objects` (StatefulSet ready, endpoints, ConfigMap, Secret, ServiceAccount, PVC Bound,
-HTTPRoute accepted, otel ConfigMap and sidecar when `otel.sidecar.enabled`). `test-objects`
-uses a namespace-scoped ServiceAccount/Role/RoleBinding created as test hooks.
+HTTPRoute accepted, otel ConfigMap and sidecar when `otel.sidecar.enabled`, and the
+`-otel` Secret when the sidecar forwards with headers). `test-objects` uses a
+namespace-scoped ServiceAccount/Role/RoleBinding created as test hooks; the Role can `get`
+only the release's own objects, by name.
 
 Helm 4 deletes the test pods but leaves those three RBAC objects behind (and recreates them
 on every run, without conflict). To clean up: `kubectl -n <ns> delete

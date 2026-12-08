@@ -1,4 +1,5 @@
-{{- /* Every object the chart renders exists and is where it should be. */ -}}
+{{- if eq (int .Values.replicaCount) 1 }}
+{{- /* Every object the chart renders exists and is where it should be. */}}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -34,7 +35,7 @@ spec:
         - name: SECRET
           value: {{ include "tucano.secretName" . | quote }}
         - name: PORT
-          value: {{ .Values.config.TUCANO_PORT | quote }}
+          value: {{ include "tucano.port" . | quote }}
         - name: SERVICE_PORT
           value: {{ .Values.service.port | quote }}
         - name: SANAME
@@ -45,6 +46,8 @@ spec:
           value: {{ .Values.gateway.enabled | quote }}
         - name: EXPECT_OTEL
           value: {{ .Values.otel.sidecar.enabled | quote }}
+        - name: EXPECT_OTEL_SECRET
+          value: {{ include "tucano.otelSidecarHeaders" . | default "false" | quote }}
         - name: HOME
           value: /tmp
       volumeMounts:
@@ -80,8 +83,12 @@ spec:
               http://127.0.0.1:4318
             [ "$(k get statefulset "$NAME" -o jsonpath='{.spec.template.spec.containers[?(@.name=="otel-collector")].name}')" = otel-collector ] \
               || fail "otel sidecar missing"
+            if [ "$EXPECT_OTEL_SECRET" = "true" ]; then
+              [ -n "$(k get secret "$NAME-otel" -o jsonpath='{.data.header-0}')" ] || fail "otel secret missing or empty"
+            fi
           fi
           echo "OK: statefulset, services, configmap, secret, serviceaccount, pvc, gateway=$EXPECT_GATEWAY, otel=$EXPECT_OTEL"
   volumes:
     - name: tmp
       emptyDir: {}
+{{- end }}

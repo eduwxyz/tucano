@@ -1,3 +1,8 @@
+{{- /* Each replica gets its own volume (volumeClaimTemplates), so a second pod is a second
+Tucano with its own database behind the same Service: no scaling out (docs/server.md). */}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail (printf "replicaCount is %v: Tucano runs as one pod (0 stops it). Each replica would get its own volume and database, an independent Tucano behind the same Service. Scale up (resources) instead." .Values.replicaCount) }}
+{{- end }}
 {{- $vol := include "tucano.dataVolumeName" . }}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -6,9 +11,7 @@ metadata:
   labels:
     {{- include "tucano.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
-  {{- end }}
   serviceName: {{ include "tucano.headlessName" . }}
   selector:
     matchLabels:
@@ -32,6 +35,8 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "tucano.serviceAccountName" . }}
+      # The app needs no Kubernetes API; this holds even on the namespace's "default".
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.nodeSelector }}
@@ -52,7 +57,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.config.TUCANO_PORT }}
+              containerPort: {{ include "tucano.port" . }}
           envFrom:
             - configMapRef:
                 name: {{ include "tucano.fullname" . }}

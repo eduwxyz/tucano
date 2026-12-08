@@ -6,7 +6,9 @@ metadata:
     {{- include "tucano.labels" . | nindent 4 }}
 data:
   {{- range $k, $v := .Values.config }}
-  {{- if $v }}
+  {{- if eq $k "TUCANO_PORT" }}
+  {{ $k }}: {{ include "tucano.port" $ | quote }}
+  {{- else if not (or (kindIs "invalid" $v) (eq (toString $v) "")) }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}
   {{- end }}
