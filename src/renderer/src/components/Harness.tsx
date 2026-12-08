@@ -28,6 +28,7 @@ import {
   rememberModels,
   setEndpoint,
   setTab,
+  showLogin,
   testEngine,
   updateSettings,
   useStore,
@@ -146,14 +147,16 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
   )
   // The models, grouped by provider (part before "/", or before ":") when there's more than one;
   // "Other model…" last either way.
+  const labelOf = (o: (typeof options)[number]): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
   const modelChoices = useMemo((): { groups?: Record<string, Record<string, string>>; options?: { value: string; label: string }[] } => {
-    const label = (o: (typeof options)[number]): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
     const otherOne = { value: OTHER, label: L('Outro modelo…', 'Other model…') }
     const byProvider: Record<string, Record<string, string>> = {}
-    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = label(o)
-    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: label(o) })), otherOne] }
+    for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = labelOf(o)
+    if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: labelOf(o) })), otherOne] }
     return { groups: { ...byProvider, [otherOne.label]: { [OTHER]: otherOne.label } } }
   }, [options])
+  // The exact chosen name, for the tooltip when the trigger has to ellipsize it.
+  const selectedModelName = options.find((o) => o.value === value) ? labelOf(options.find((o) => o.value === value)!) : other ? name : ''
 
   // A harness's own card passes just that harness: it's already chosen there, so no select.
   const fixed = engines?.length === 1 && !jev
@@ -186,6 +189,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
           <Select
             className="grow"
             value={other ? OTHER : inList ? value : null}
+            tooltip={selectedModelName || undefined}
             searchable
             {...modelChoices}
             placeholder={loading ? L('Buscando os modelos…', 'Fetching the models…') : options.length ? L('Escolha um modelo…', 'Pick a model…') : L('Sem lista: use Outro modelo', 'No list: use Other model')}
