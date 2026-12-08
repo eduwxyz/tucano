@@ -3,7 +3,7 @@ import type { StoreAgent, StoreItem } from '../store'
 
 export const teoAgent: StoreAgent = {
   handle: 'teo',
-  name: 'Téo',
+  name: 'Teo',
   role: () => L('Preços', 'Prices'),
   color: 'teal',
   does: () => L('Abre toda manhã os sites que você listar, anota o preço de cada produto e mostra onde você está mais caro.', 'Opens the sites you list every morning, notes the price of each product and shows where you are more expensive.'),
@@ -37,8 +37,8 @@ export const teo: StoreItem = {
   pitch: () => L('Lê toda manhã os sites que você listar e mostra onde você está mais caro.', 'Reads the sites you list every morning and shows where you are more expensive.'),
   about: () =>
     L(
-      'O Téo abre toda manhã os sites de concorrentes que você listar, anota o preço de cada produto e mostra, lado a lado com o seu, onde você está mais caro. Ele só lê e compara: o seu preço quem muda é você.',
-      'Every morning Téo opens the competitor sites you list, notes the price of each product and shows, side by side with yours, where you are more expensive. He only reads and compares: changing your price is up to you.'
+      'O Teo abre toda manhã os sites de concorrentes que você listar, anota o preço de cada produto e mostra, lado a lado com o seu, onde você está mais caro. Ele só lê e compara: o seu preço quem muda é você.',
+      'Every morning Teo opens the competitor sites you list, notes the price of each product and shows, side by side with yours, where you are more expensive. He only reads and compares: changing your price is up to you.'
     ),
   agents: [teoAgent],
   steps: [
