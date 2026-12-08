@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
+
 ## [0.3.7] - 2026-12-08
 
 > **Em português:**
