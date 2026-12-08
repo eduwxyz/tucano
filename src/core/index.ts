@@ -45,6 +45,7 @@ import { EngineSetup, SETUP_ENGINES, type SetupEngine, type SetupState } from '.
 import { asdfEnv, codexEnv } from './engines/codex'
 import { CATALOG, CATEGORIES, catalogInput, catalogView, defaultScope, entryOf, ownAppGuide } from '../shared/connector-catalog'
 import { LoginTerminal, type LoginKey } from './login-terminal'
+import { GrokDeviceLogin } from './grok-oauth'
 import { Push, pushUrl } from './push'
 import { Feedback, feedbackUrl } from './feedback'
 import { fakeEngine } from './engines/fake'
@@ -456,12 +457,28 @@ const settings = (): Settings => {
 // the CLI's own status when the harnesses are, and every few seconds after a sign-in.
 const accountLogins = new Map<string, { loggedIn: boolean; detail?: string }>(Object.entries(engineCheck.current.accounts ?? {}))
 const savedAccounts = (): Account[] => (db.getSettings(DEFAULTS).accounts ?? []).map(({ id, engine, name }) => ({ id, engine, name }))
+let grokSignIn: GrokDeviceLogin | undefined
+// xAI's device grant does not use a CLI folder or a terminal; its secret is kept with the other app
+// secrets, and the account becomes ready when the token endpoint answers.
+const grokOauth = (): GrokDeviceLogin => (grokSignIn ??= new GrokDeviceLogin({
+  save: (id, token) => secrets.set(`grok:${id}`, token),
+  done: (id) => {
+    accountLogins.set(id, { loggedIn: true, detail: 'xAI · Grok' })
+    engineCheck.setAccounts(Object.fromEntries(accountLogins))
+    emit({ type: 'settings', settings: settings() })
+  }
+}))
 // `only`: that account; `engine`: that harness's accounts.
 async function checkAccounts(only?: string, engine?: EngineId): Promise<void> {
   await Promise.all(
     savedAccounts()
       .filter((a) => (!only || a.id === only) && (!engine || a.engine === engine))
       .map(async (a) => {
+        if (a.engine === 'grok') {
+          if (fake) accountLogins.set(a.id, { loggedIn: true, detail: L('Motor de teste', 'Test engine') })
+          else if (!accountLogins.has(a.id)) accountLogins.set(a.id, { loggedIn: false })
+          return
+        }
         const bin = engines[a.engine].path
         if (fake) accountLogins.set(a.id, { loggedIn: true, detail: L('Motor de teste', 'Test engine') })
         else accountLogins.set(a.id, bin ? await accountStatus(a.engine, bin, accountDir(dataDir, a.id)) : { loggedIn: false })
@@ -4264,21 +4281,23 @@ const api: Handlers = {
     return fake ? fakeSetup(engine as SetupEngine) : engineSetup.start(engine as SetupEngine)
   },
   // The sign-in on the server's terminal (loginEngine with screen): how it looks now, keys to it, its end.
-  loginScreen: () => loginTerminal.current(),
-  loginInput: ({ id, text, key, enter }) => loginTerminal.send(id, { ...(text ? { text } : {}), ...(key ? { key: key as LoginKey } : {}), ...(enter ? { enter } : {}) }),
-  stopLogin: ({ id }) => loginTerminal.stop(id),
+  loginScreen: () => grokOauth().current() ?? loginTerminal.current(),
+  loginInput: async ({ id, text, key, enter }) => id.startsWith('grok-device:')
+    ? grokOauth().input(id, { ...(text ? { text } : {}), ...(key ? { key } : {}), ...(enter ? { enter } : {}) })
+    : await loginTerminal.send(id, { ...(text ? { text } : {}), ...(key ? { key: key as LoginKey } : {}), ...(enter ? { enter } : {}) }),
+  stopLogin: ({ id }) => id.startsWith('grok-device:') ? grokOauth().stop(id) : loginTerminal.stop(id),
   engineSetupState: () => (fake ? fakeSetupState : engineSetup.current),
   cancelEngineSetup: () => {
     if (fake) return void (fakeSetupState = fakeSetupState && { ...fakeSetupState, state: 'cancelled' })
     engineSetup.cancel()
   },
 
-  // Another login of Claude Code, Codex or Antigravity: a folder of its own, signed into in a terminal like the first.
+  // Another login of Claude Code, Codex or Antigravity, or a Grok account through xAI's device grant.
   addAccount: ({ engine, name }) => {
-    if (!ACCOUNT_ENGINES.includes(engine)) throw new Error(L('Só dá pra ter outra conta do Claude Code, do Codex ou do Antigravity.', 'Only Claude Code, Codex or Antigravity can have another account.'))
+    if (!ACCOUNT_ENGINES.includes(engine)) throw new Error(L('Só dá pra ter outra conta do Claude Code, do Codex, do Antigravity ou do Grok.', 'Only Claude Code, Codex, Antigravity or Grok can have another account.'))
     if (!accountsOn(engine, osOf())) throw new Error(L('Outra conta do Antigravity, por enquanto, só no Mac: no Linux e no Windows o login dele fica no cofre do sistema, um só pra todas.', 'Another Antigravity account is Mac-only for now: on Linux and Windows its login lives in the system store, one for all.'))
     const account: Account = { id: randomUUID().slice(0, 8), engine, name: name.trim() || ENGINES[engine].label }
-    mkdirSync(join(accountDir(dataDir, account.id), '.codex'), { recursive: true })
+    if (engine !== 'grok') mkdirSync(join(accountDir(dataDir, account.id), '.codex'), { recursive: true })
     db.setSettings({ accounts: [...savedAccounts(), account] })
     bg(
       checkAccounts(account.id).then(() => {
@@ -4293,6 +4312,7 @@ const api: Handlers = {
   loginAccount: ({ id, screen }) => {
     const a = savedAccounts().find((x) => x.id === id)
     if (!a) return { opened: false, command: '' }
+    if (a.engine === 'grok') return { opened: true, command: '', screen: grokOauth().start(a.id, a.name) }
     const shown = screen && engines[a.engine].installed ? loginTerminal.start(a.engine, a.id) : undefined
     if (shown) return { opened: true, command: ENGINES[a.engine].login, screen: shown }
     const dir = accountDir(dataDir, a.id)
@@ -4301,9 +4321,12 @@ const api: Handlers = {
   },
   // Its agents go back to the harness's usual login; the folder, with the login in it, goes away.
   removeAccount: ({ id }) => {
+    const gone = savedAccounts().find((a) => a.id === id)
     const { [id]: _gone, ...quotas } = db.getSettings(DEFAULTS).accountQuotas ?? {}
     db.setSettings({ accounts: savedAccounts().filter((a) => a.id !== id), accountQuotas: quotas })
     accountLogins.delete(id)
+    if (gone?.engine === 'grok') void secrets.set(`grok:${id}`, undefined)
+    if (grokOauth().current()?.account === id) grokOauth().stop(`grok-device:${id}`)
     for (const agent of db.agents().filter((x) => x.accountId === id || x.fallbackAccountId === id || x.moreReserves?.some((r) => r.accountId === id))) {
       const rest = { ...agent }
       if (rest.accountId === id) delete rest.accountId

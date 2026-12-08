@@ -13233,6 +13233,16 @@ button.agent-card__now:hover {
 .login-term__go { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .login-term__code { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--bg-2, var(--bg)); color: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; }
 .login-term__screen { margin: 0 0 10px; padding: 10px 12px; max-height: 44vh; overflow: auto; border-radius: 8px; background: #16150f; color: #e9e6dc; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.login-term__screen--device { display: grid; gap: 4px; }
+.login-term__screen--device .login-term__lines { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.login-term__device-controls { display: grid; justify-items: start; gap: 2px; }
+.login-term__url, .login-term__code--device { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.login-term__url { color: #bfe3ff; }
+.login-term__url:hover, .login-term__code--device:hover { color: #fff; }
+.login-term__url-text { min-width: 0; overflow-wrap: anywhere; }
+.login-term__code--device { letter-spacing: 0.02em; }
+.login-term__open, .login-term__clip { display: inline-flex; opacity: 0.8; }
+.login-term__url:hover .login-term__open, .login-term__code--device:hover .login-term__clip { opacity: 1; }
 .login-term__type { gap: 8px; margin-bottom: 8px; }
 .login-term__type input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .login-term__keys { display: flex; gap: 6px; margin-bottom: 4px; }
