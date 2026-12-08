@@ -77,7 +77,7 @@ export const lojaOnline: StoreItem = {
   kind: 'team',
   tint: 'rose',
   title: () => L('Loja online', 'Online shop'),
-  headline: () => L('A loja atendida o dia todo', 'The shop looked after all day'),
+  headline: () => L('Pedidos, preços e promoções em dia', 'Orders, prices and promotions on track'),
   pitch: () => L('Responde dúvidas de pedido, olha o preço dos concorrentes e escreve as promoções.', 'Answers order questions, watches competitor prices and writes the promotions.'),
   about: () => L('Quatro agentes que cuidam do dia da loja: escrevem a resposta das dúvidas de pedido, conferem o que está atrasado, olham o preço dos concorrentes e preparam as promoções. O que vai pro cliente espera o seu ok.', "Four agents that look after the shop's day: they write the replies to order questions, check what is late, watch competitor prices and prepare the promotions. Whatever goes to a customer waits for your OK."),
   agents: [lara, nico, teoAgent, malu],

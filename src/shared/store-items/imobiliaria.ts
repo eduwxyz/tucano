@@ -77,7 +77,7 @@ export const imobiliaria: StoreItem = {
   kind: 'team',
   tint: 'teal',
   title: () => L('Imobiliária', 'Real estate'),
-  headline: () => L('Nenhum contato sem resposta', 'No inquiry left unanswered'),
+  headline: () => L('Todo contato com resposta pronta', 'A reply ready for every inquiry'),
   pitch: () => L('Responde quem pediu informação, sugere horários de visita e atualiza a planilha de imóveis.', 'Answers information requests, suggests viewing times and updates the properties spreadsheet.'),
   about: () => L('Três agentes pra imobiliária ou pro corretor: um escreve a resposta de quem pediu informação, outra sugere os horários de visita pela sua agenda e o terceiro mantém a planilha de imóveis em dia. As respostas esperam o seu ok.', 'Three agents for a real estate agency or a broker: one writes the reply to whoever asked for information, another suggests viewing times from your calendar and the third keeps the properties spreadsheet up to date. The replies wait for your OK.'),
   agents: [rafa, iara, joca],
