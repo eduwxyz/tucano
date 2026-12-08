@@ -184,11 +184,38 @@ const imagesLeftOut = (): string =>
 // What a turn may do: the gateway's tools, run without asking (the gateway decides), and
 // the CLI's page reads only with the web (where it has them: see above). Deny wins over
 // allow in Antigravity.
-export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>): Record<string, unknown> {
+//
+// When `home` is given (every real turn), agy offloads images returned by `ver_imagem` (and
+// large tool outputs) into `<home>/.gemini/antigravity/brain/<id>/.system_generated/...` and
+// tells the model to `read_file` them. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
+// + `allowNonWorkspaceAccess: false` keeps arbitrary outside-workspace `read_file` calls
+// soft-denied in headless mode while allowing only the turn's own `brain` folder (and still
+// denying the turn home's CLI config/OAuth token and Keychains symlink). Checked with agy 1.5.25.
+const permPath = (p: string): string => p.replace(/\\/g, '/')
+
+export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string): Record<string, unknown> {
+  const brain = home ? permPath(join(home, '.gemini', 'antigravity', 'brain')) : undefined
+  const cli = home ? permPath(join(home, '.gemini', 'antigravity-cli')) : undefined
+  const config = home ? permPath(join(home, '.gemini', 'config')) : undefined
+  const library = home ? permPath(join(home, 'Library')) : undefined
   return {
+    agentMode: '',
+    toolPermission: 'request-review',
+    allowNonWorkspaceAccess: false,
     permissions: {
-      allow: [...(turn.mcpUrl ? [`mcp(${GATEWAY_NAME}/*)`] : []), ...(turn.web ? ['read_url(*)'] : [])],
-      deny: ['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', ...(turn.web ? [] : ['read_url(*)'])]
+      allow: [
+        ...(turn.mcpUrl ? [`mcp(${GATEWAY_NAME}/*)`] : []),
+        ...(turn.web ? ['read_url(*)'] : []),
+        ...(brain ? [`read_file(${brain})`] : [])
+      ],
+      deny: [
+        'command(*)',
+        'unsandboxed(*)',
+        ...(brain ? [`read_file(${cli})`, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
+        'write_file(*)',
+        'execute_url(*)',
+        ...(turn.web ? [] : ['read_url(*)'])
+      ]
     },
     showTips: false,
     showFeedbackSurvey: false,
@@ -243,7 +270,7 @@ export function antigravityTurnDirs(appDir: string, turn: Pick<Turn, 'system' | 
       // without it the CLI says it isn't signed in, and the turn shows that
     }
   }
-  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn), null, 2))
+  writeFileSync(join(cli, 'settings.json'), JSON.stringify(antigravitySettings(turn, home), null, 2))
   writeFileSync(join(config, 'mcp_config.json'), JSON.stringify({ mcpServers: turn.mcpUrl ? { [GATEWAY_NAME]: { url: turn.mcpUrl } } : {} }, null, 2))
   if (turn.system && Buffer.byteLength(turn.system, 'utf8') <= RULES_MAX) writeFileSync(join(workspace, 'GEMINI.md'), turn.system)
   return { root, home, workspace }
