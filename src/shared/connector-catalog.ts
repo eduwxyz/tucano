@@ -164,6 +164,15 @@ export const CATALOG: CatalogEntry[] = [
   e('prisma', 'Prisma', 'https://mcp.prisma.io/mcp', 'dev', 'Bancos Prisma Postgres', 'Prisma Postgres databases'),
   e('netlify', 'Netlify', 'https://netlify-mcp.netlify.app/mcp', 'dev', 'Sites, deploys e logs', 'Sites, deploys and logs'),
   e('railway', 'Railway', 'https://mcp.railway.com', 'dev', 'Serviços, deploys e logs', 'Services, deploys and logs'),
+  e('floo', 'Floo', 'https://api.getfloo.com/mcp', 'dev', 'Apps web em produção: hospedagem, Postgres, login, tarefas agendadas e arquivos', 'Production web apps: hosting, Postgres, sign-in, scheduled jobs and files', 'token', {
+    fields: [
+      tokenField(
+        '…',
+        () => L('A sua chave de API do Floo: os agentes a usam pra criar e cuidar dos seus apps no Floo.', 'Your Floo API key: the agents use it to create and look after your apps on Floo.'),
+        () => L('Chave de API', 'API key')
+      )
+    ]
+  }),
   e('jam', 'Jam', 'https://mcp.jam.dev/mcp', 'dev', 'Relatos de bug com vídeo e logs', 'Bug reports with video and logs'),
   e('github', 'GitHub', 'https://api.githubcopilot.com/mcp/', 'dev', 'Repositórios, issues e pull requests', 'Repositories, issues and pull requests', 'token', {
     fields: [
