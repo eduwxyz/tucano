@@ -1853,15 +1853,16 @@ function createDraft(ctx: Ctx, messageId: string, auto = false): { agentId: stri
 
 
 // An agent's new @handle, written where the old one was called: routine requests and the other agents'
-// instructions (its own too, unless the same card gives it new ones). The Tuca's are the app's, and what
-// was said in conversations stays as it was said. Each text as it was and right after, for Desfazer.
+// instructions (its own too, unless `skip`: the same card gives it new ones). The Tuca's are the app's, and
+// what was said in conversations stays as it was said. Desfazer renames back the same way (to → from).
+// Only the text changes: when a routine runs next stays as it was. What was rewritten, for the card.
 function renameMentions(ctx: Ctx, from: string, to: string, skip?: string): NonNullable<UndoInfo['mentions']> {
   const out: NonNullable<UndoInfo['mentions']> = { routines: {}, agents: {} }
   for (const r of db.routines()) {
     const next = renameMention(r.prompt, from, to)
     if (next === r.prompt) continue
-    const saved = routines.restore({ ...r, prompt: next })
-    record(ctx, 'routine.updated', r.id, routineDetail(db, saved))
+    const saved = routines.setPrompt(r.id, next)
+    if (saved) record(ctx, 'routine.updated', r.id, routineDetail(db, saved))
     out.routines[r.id] = { before: r.prompt, after: next }
   }
   for (const a of db.agents()) {
@@ -1874,6 +1875,32 @@ function renameMentions(ctx: Ctx, from: string, to: string, skip?: string): NonN
     out.agents[a.id] = { before: a.instructions, after: next }
   }
   return out
+}
+
+// The @handle changes a reply's cards made, in order: applied (the agent is @to now) or applied and
+// taken back since (it is @from again). Its other cards were written in the words of the moment they were
+// proposed, so what they put in (an agent's instructions, a routine's request) goes in as the renames
+// stand now, and what they compare (has it changed since?) is compared with the agent under either @.
+type Rename = { index: number; agentId: string; from: string; to: string; on: boolean }
+function renamesIn(messageId: string): Rename[] {
+  return proposalsOf(db.message(messageId)?.run).flatMap((q, index) =>
+    q.kind === 'agent' && q.changes.handle && q.undo?.prior?.handle && (q.state === 'applied' || q.state === 'undone') ? [{ index, agentId: q.agentId, from: q.undo.prior.handle, to: q.changes.handle, on: q.state === 'applied' }] : []
+  )
+}
+// A text in the @s of now: an applied rename's old @ becomes the new one, an undone one's new @ the old one.
+const asNow = (text: string, rs: Rename[], except?: number): string => rs.reduce((t, r) => (r.index === except ? t : r.on ? renameMention(t, r.from, r.to) : renameMention(t, r.to, r.from)), text)
+// A text with each renamed agent under one name, whichever @ it was written with: to compare across a rename.
+const canon = (text: string, rs: Rename[]): string => rs.reduce((t, r) => renameMention(renameMention(t, r.from, `~${r.agentId}`), r.to, `~${r.agentId}`), text)
+// Whether a routine is as a stamp took it (routineStamp), its request compared across the reply's renames.
+const sameRoutineStamp = (stamp: string, r: Routine, rs: Rename[]): boolean => {
+  if (!rs.length) return stamp === routineStamp(r)
+  const then = JSON.parse(stamp) as Routine
+  return routineStamp({ ...then, prompt: canon(then.prompt ?? '', rs) }) === routineStamp({ ...r, prompt: canon(r.prompt, rs) })
+}
+// A routine this card would add next to one the agent already has by that name: refused (the Tuca changes that one with substitui).
+function twinRoutine(agentId: string, name: string, except?: string): void {
+  const twin = db.routines().find((r) => r.agentId === agentId && r.id !== except && r.name.trim().toLowerCase() === name.trim().toLowerCase())
+  if (twin) throw new Error(L(`${db.agent(agentId)?.name ?? 'Esse agente'} já tem a rotina “${twin.name}”. Peça ao Tuca pra mudar essa em vez de criar outra.`, `${db.agent(agentId)?.name ?? 'That agent'} already has the routine “${twin.name}”. Ask Tuca to change that one instead of making another.`))
 }
 
 // A member's card for agents or a team: it went to the admins instead of being applied.
@@ -1918,7 +1945,9 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     }
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
-    applyAgentChanges(agent, p.changes, channelIds, ctx, true)
+    // Instructions written before a rename in this same reply call the agent by its @ of now.
+    const changes = p.changes.instructions !== undefined ? { ...p.changes, instructions: asNow(p.changes.instructions, renamesIn(messageId)) } : p.changes
+    applyAgentChanges(agent, changes, channelIds, ctx, true)
     // A new @handle: what calls the old one (routine requests, instructions) calls the new one.
     const mentions = p.changes.handle && p.changes.handle !== agent.handle ? renameMentions(ctx, agent.handle, p.changes.handle, p.changes.instructions !== undefined ? agent.id : undefined) : undefined
     if (p.skills?.length) {
@@ -1940,11 +1969,14 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     if (!prev) throw new Error(L(`A rotina “${p.was?.name ?? p.routine.name}” não existe mais.`, `The routine “${p.was?.name ?? p.routine.name}” no longer exists.`))
     reach(ctx, prev.conversationId)
     mayRoutine(ctx, prev)
-    if (p.was && routineStamp(prev) !== routineStamp({ ...prev, ...p.was })) throw new Error(L(`A rotina “${prev.name}” mudou depois desta proposta. Peça ao Tuca de novo, partindo de como ela está.`, `The routine “${prev.name}” changed after this proposal. Ask Tuca again, starting from how it is.`))
+    // Changed since it was proposed: refused. A rename this same reply made in its request isn't a change.
+    const rs = renamesIn(messageId)
+    if (p.was && !sameRoutineStamp(routineStamp({ ...prev, ...p.was }), prev, rs)) throw new Error(L(`A rotina “${prev.name}” mudou depois desta proposta. Peça ao Tuca de novo, partindo de como ela está.`, `The routine “${prev.name}” changed after this proposal. Ask Tuca again, starting from how it is.`))
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     assertAgentVisible(db, ctx.person, p.routine.agentId)
+    twinRoutine(p.routine.agentId, p.routine.name, prev.id)
     const conversationId = p.routine.conversationId || api.openDm({ agentId: p.routine.agentId }, ctx)
-    const saved = routines.save({ ...p.routine, id: prev.id, conversationId, ...(prev.trigger ? { trigger: prev.trigger } : {}), ...(prev.scope ? { scope: prev.scope } : {}) }, ctx.person.id)
+    const saved = routines.save({ ...p.routine, prompt: asNow(p.routine.prompt, rs), id: prev.id, conversationId, ...(prev.trigger ? { trigger: prev.trigger } : {}), ...(prev.scope ? { scope: prev.scope } : {}) }, ctx.person.id)
     id = saved.id
     record(ctx, 'routine.updated', id, routineDetail(db, saved))
     extra.undo = { until, routines: [prev], stamps: { [id]: routineStamp(db.routine(id) ?? saved) } }
@@ -1983,13 +2015,16 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     const wereOn = db.routines().filter((r) => p.agentIds.includes(r.agentId) && r.enabled)
     for (const a of agents) api.archiveAgent({ id: a.id, archived: true }, ctx)
     id = agents[0]!.id
-    extra.undo = { until, routines: wereOn, stamps: Object.fromEntries(agents.map((a) => [a.id, agentStamp(db.agent(a.id)!)])) }
+    // Each agent and each routine as left, so Desfazer turns back on only what no one touched since.
+    extra.undo = { until, routines: wereOn, stamps: Object.fromEntries([...agents.map((a) => [a.id, agentStamp(db.agent(a.id)!)]), ...wereOn.map((r) => [r.id, routineStamp(db.routine(r.id) ?? r)])]) }
   } else if (p.kind === 'routine') {
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     const agentId = needed[0] ?? p.routine.agentId
     assertAgentVisible(db, ctx.person, agentId)
+    // Checked again here: one by that name may have been made by hand since the card was proposed.
+    twinRoutine(agentId, p.routine.name)
     const conversationId = p.routine.conversationId || api.openDm({ agentId }, ctx)
-    const made = routines.save({ ...p.routine, agentId, conversationId }, ctx.person.id)
+    const made = routines.save({ ...p.routine, prompt: asNow(p.routine.prompt, renamesIn(messageId)), agentId, conversationId }, ctx.person.id)
     id = made.id
     record(ctx, 'routine.created', id, routineDetail(db, made))
     extra.undo = { until, stamps: { [id]: routineStamp(db.routine(id) ?? made) } }
@@ -2135,11 +2170,12 @@ function unmake(ctx: Ctx, messageId: string, ids: string[], stamps: Record<strin
     const other = db.routines().find((r) => r.agentId === a.id && !depRoutines.has(r.id))
     if (other) throw new Error(undoErrors.routine(a.name, other.name))
   }
-  for (const i of deps) checkUndo(ctx, list[i]!)
+  const rs = renamesIn(messageId)
+  for (const i of deps) checkUndo(ctx, list[i]!, rs)
   const team = channelId ? db.conversation(channelId) : undefined
   if (team && db.hasMessages(team.id)) throw new Error(undoErrors.talked(team.name))
   for (const i of deps) {
-    takeBack(ctx, list[i]!)
+    takeBack(ctx, list[i]!, rs)
     markUndone(messageId, i)
   }
   // Their access cards: one still open goes, one confirmed goes with the agent.
@@ -2162,7 +2198,7 @@ function unmake(ctx: Ctx, messageId: string, ids: string[], stamps: Record<strin
 }
 
 // Whether a routine's or a channel's card can be taken back by this person, as it stands now.
-function checkUndo(ctx: Ctx, p: Proposal): void {
+function checkUndo(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
   if (p.kind === 'routine') {
     const r = p.appliedId ? db.routine(p.appliedId) : undefined
     // One it changed in place and someone deleted since: putting it back would undo that deletion.
@@ -2170,7 +2206,7 @@ function checkUndo(ctx: Ctx, p: Proposal): void {
     if (!r) return
     reach(ctx, r.conversationId)
     mayRoutine(ctx, r)
-    if (p.undo?.stamps?.[r.id] && p.undo.stamps[r.id] !== routineStamp(r)) throw new Error(undoErrors.routineChanged(r.name))
+    if (p.undo?.stamps?.[r.id] && !sameRoutineStamp(p.undo.stamps[r.id]!, r, rs)) throw new Error(undoErrors.routineChanged(r.name))
   } else if (p.kind === 'routines') {
     for (const was of p.undo?.routines ?? []) {
       if (p.action === 'delete') {
@@ -2185,7 +2221,7 @@ function checkUndo(ctx: Ctx, p: Proposal): void {
       if (!r) throw new Error(undoErrors.routineGone(was.name))
       reach(ctx, r.conversationId)
       mayRoutine(ctx, r)
-      if (p.undo?.stamps?.[r.id] && p.undo.stamps[r.id] !== routineStamp(r)) throw new Error(undoErrors.routineChanged(r.name))
+      if (p.undo?.stamps?.[r.id] && !sameRoutineStamp(p.undo.stamps[r.id]!, r, rs)) throw new Error(undoErrors.routineChanged(r.name))
     }
   } else if (p.kind === 'channel') {
     const c = p.appliedId ? db.conversation(p.appliedId) : undefined
@@ -2195,14 +2231,14 @@ function checkUndo(ctx: Ctx, p: Proposal): void {
   }
 }
 // …and taking it back, once checked: what it made goes (gone already: nothing to do).
-function takeBack(ctx: Ctx, p: Proposal): void {
+function takeBack(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
   if (p.kind === 'routine') {
     const r = p.appliedId ? db.routine(p.appliedId) : undefined
     if (!r) return
-    // Changed in place: back as it was. Made by the card: gone.
+    // Changed in place: back as it was (its request in the @s of now; off, if its agent was archived since). Made by the card: gone.
     const was = p.replaces ? p.undo?.routines?.find((x) => x.id === r.id) : undefined
     if (was) {
-      const back = routines.restore({ ...was, lastAt: r.lastAt, lastMessageId: r.lastMessageId })
+      const back = routines.restore({ ...was, prompt: asNow(was.prompt, rs), lastAt: r.lastAt, lastMessageId: r.lastMessageId })
       record(ctx, 'routine.updated', r.id, routineDetail(db, back))
       return
     }
@@ -2211,11 +2247,11 @@ function takeBack(ctx: Ctx, p: Proposal): void {
   } else if (p.kind === 'routines') {
     for (const was of p.undo?.routines ?? []) {
       if (p.action === 'delete') {
-        // As it was, with its id: its runs and its address from outside are its own again. Off, if its agent was archived since.
-        const archived = !!db.agent(was.agentId)?.archived
-        const back = routines.restore(archived ? { ...was, enabled: false } : was)
+        // As it was, with its id: its runs and its address from outside are its own again. Off, if its agent was archived since (restore).
+        const back = routines.restore({ ...was, prompt: asNow(was.prompt, rs) })
         record(ctx, 'routine.created', back.id, routineDetail(db, back))
       } else {
+        // On again only if its agent still works (setEnabled → restore keeps an archived agent's off).
         const back = routines.setEnabled(was.id, was.enabled)
         if (back) record(ctx, 'routine.updated', back.id, routineDetail(db, back))
       }
@@ -2236,22 +2272,15 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
   if (p.state !== 'applied' || !p.undo) throw new Error(undoErrors.nothing())
   if (Date.now() > p.undo.until) throw new Error(undoErrors.expired())
   if ((p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !isAdmin(ctx.person)) throw new Error(adminError())
+  const rs = renamesIn(messageId)
   if (p.kind === 'agent') {
     const agent = db.agent(p.agentId)
     if (agent) {
       if (agent.archived) throw new Error(undoErrors.archived(agent.name))
-      const moved = changedSince(agent, p.changes)
+      // Its instructions are compared with each agent this reply renamed under either @.
+      const inst = (x: AgentChanges): AgentChanges => (x.instructions !== undefined ? { ...x, instructions: canon(x.instructions, rs) } : x)
+      const moved = changedSince({ ...agent, instructions: canon(agent.instructions, rs) }, inst(p.changes))
       if (moved.length) throw new Error(undoErrors.changed(agent.name, moved))
-      // What a new @handle rewrote: each text as it was right after, or the card isn't undone.
-      const m = p.undo.mentions
-      for (const [rid, t] of Object.entries(m?.routines ?? {})) {
-        const r = db.routine(rid)
-        if (r && r.prompt !== t.after) throw new Error(undoErrors.mentionChanged(L(`o pedido da rotina “${r.name}”`, `the request of the routine “${r.name}”`)))
-      }
-      for (const [aid, t] of Object.entries(m?.agents ?? {})) {
-        const a = db.agent(aid)
-        if (a && !a.deleted && a.instructions !== t.after) throw new Error(undoErrors.mentionChanged(L(`as instruções de ${a.name}`, `${a.name}'s instructions`)))
-      }
       // Guard every skill before reverting anything: a skill is shared across agents, so if any
       // changed since, the whole card is refused before the agent fields come back — the card is
       // never left half-undone (colour back, skill not).
@@ -2263,17 +2292,12 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
         }
       }
       const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
-      applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
-      for (const [rid, t] of Object.entries(m?.routines ?? {})) {
-        const r = db.routine(rid)
-        if (r) routines.restore({ ...r, prompt: t.before })
-      }
-      for (const [aid, t] of Object.entries(m?.agents ?? {})) {
-        const a = db.agent(aid)
-        if (!a || a.deleted) continue
-        db.saveAgent({ ...a, instructions: t.before })
-        emit({ type: 'agent', agent: db.agent(aid)! })
-      }
+      const prior = p.undo.prior ?? {}
+      // The instructions it had, in the @s of now (the other renames of this reply as they stand).
+      applyAgentChanges(agent, prior.instructions !== undefined ? { ...prior, instructions: asNow(prior.instructions, rs, index) } : prior, channelIds, ctx, false)
+      // Its old @handle back (refused above by saveAgent if someone took it since), and everything
+      // that calls the new one now calls the old one again: what it rewrote, and what was written since.
+      if (p.changes.handle && prior.handle && p.changes.handle !== prior.handle) renameMentions(ctx, p.changes.handle, prior.handle, p.changes.instructions !== undefined ? agent.id : undefined)
       if (p.undo.skillPriors) {
         for (const [skillId, pri] of Object.entries(p.undo.skillPriors)) {
           const k = db.skill(skillId)
@@ -2291,14 +2315,20 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       if (a.archived && p.undo!.stamps?.[aid] && p.undo!.stamps[aid] !== agentStamp(a)) throw new Error(undoErrors.edited(a.name))
       return a
     })
-    for (const a of agents) if (a.archived) api.archiveAgent({ id: a.id, archived: false }, ctx)
-    for (const was of p.undo.routines ?? []) {
+    // The routines it turned off, checked before anything changes. One deleted since has nothing to turn
+    // on; one whose agent someone brought back by hand is theirs now; one changed since refuses the card.
+    const back = new Set(agents.filter((a) => a.archived).map((a) => a.id))
+    const turnOn = (p.undo.routines ?? []).flatMap((was) => {
       const r = db.routine(was.id)
-      if (r && !r.enabled && !db.agent(r.agentId)?.archived) routines.setEnabled(r.id, true)
-    }
+      if (!r || !back.has(r.agentId) || r.enabled) return []
+      if (p.undo!.stamps?.[r.id] && !sameRoutineStamp(p.undo!.stamps[r.id]!, r, rs)) throw new Error(undoErrors.routineChanged(r.name))
+      return [r.id]
+    })
+    for (const a of agents) if (a.archived) api.archiveAgent({ id: a.id, archived: false }, ctx)
+    for (const id of turnOn) routines.setEnabled(id, true)
   } else {
-    checkUndo(ctx, p)
-    takeBack(ctx, p)
+    checkUndo(ctx, p, rs)
+    takeBack(ctx, p, rs)
   }
   markUndone(messageId, index)
 }

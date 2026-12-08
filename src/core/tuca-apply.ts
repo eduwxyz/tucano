@@ -93,7 +93,6 @@ export const undoErrors = {
   skillChanged: (name: string): string => L(`A skill “${name}” mudou depois disso (ou foi arquivada). Desfazer agora apagaria essa mudança: ajuste na tela de Skills.`, `The skill “${name}” changed since (or was archived). Undoing now would throw that away: adjust it on the Skills page.`),
   routineGone: (routine: string): string => L(`A rotina “${routine}” foi apagada depois disso: não tem o que desfazer nela.`, `The routine “${routine}” was deleted since: there's nothing to undo on it.`),
   routineHome: (routine: string): string => L(`A rotina “${routine}” não tem mais onde voltar: o agente ou a conversa dela não existe mais.`, `The routine “${routine}” has nowhere to come back to: its agent or its conversation is gone.`),
-  mentionChanged: (what: string): string => L(`Depois disso, alguém mudou ${what}, que chama o @ novo. Desfazer agora apagaria essa mudança: troque o @ à mão.`, `Since then, someone changed ${what}, which calls the new @. Undoing now would throw that away: change the @ by hand.`),
   deleted: (name: string): string => L(`${name} foi excluído depois disso: não dá pra trazer de volta.`, `${name} was deleted since: it can't come back.`),
   talked: (channel: string): string => L(`Já tem conversa em #${channel}. Desfazer apagaria o que foi dito: se quiser, apague o canal à mão.`, `There's already talk in #${channel}. Undoing would delete what was said: delete the channel by hand if you want.`)
 }

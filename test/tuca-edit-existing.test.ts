@@ -2,11 +2,16 @@
 // the routines (each whole, with its id), one agent (its instructions whole), a routine changed with
 // substitui (never a second one next to it), one made off, routines deleted or turned on and off at
 // once, agents archived at once and a new @handle, checked against every agent there is.
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Agent, Connector, Conversation, Routine, Skill } from '../src/shared/types'
 import { setLang } from '../src/shared/lang'
 import { cleanHandle, proposalFrom, readAgent, readRoutines, type ProposalCtx, type ReadCtx } from '../src/core/tuca-help'
 import { renameMention } from '../src/core/tuca-apply'
+import { Db } from '../src/core/db'
+import { Routines } from '../src/core/routines'
 
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: 'Você tria tickets.', modelId: 'sonnet', effort: 'low', limit: 100_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
 const long = `Leia os tickets novos.\n${'Separe por prioridade e escreva um resumo. '.repeat(200)}\nFIM`
@@ -166,7 +171,53 @@ describe('a new @handle', () => {
     expect(proposalFrom('propor_ajuste', { agente: 'lia', handle: 'tuca' }, ctx).error).toContain('@tuca')
   })
 
+  it('counts the @ changes proposed earlier in the same reply: one they free is free, one they take is taken', () => {
+    // @lia → @lia-2 first: @lia is free for Theo after it, in the same reply.
+    expect(proposalFrom('propor_ajuste', { agente: 'theo', handle: 'lia' }, { ...ctx, renames: [{ agentId: 'a1', to: 'lia-2' }] }).proposal).toMatchObject({ changes: { handle: 'lia' } })
+    // Taken by an earlier card: refused, though no one has it yet.
+    expect(proposalFrom('propor_ajuste', { agente: 'theo', handle: 'novo' }, { ...ctx, renames: [{ agentId: 'a1', to: 'novo' }] }).error).toContain('Já existe um agente com o @novo')
+    // A card for the same agent replaces its earlier one: that one doesn't count.
+    expect(proposalFrom('propor_ajuste', { agente: 'lia', handle: 'outro' }, { ...ctx, renames: [{ agentId: 'a1', to: 'novo' }] }).proposal).toMatchObject({ changes: { handle: 'outro' } })
+  })
+
+  it('refuses two agents trading their @s in one go, saying how to do it', () => {
+    // Lia → @theo while Theo still has it (and Theo → @lia would be refused the same way): a cycle.
+    const r = proposalFrom('propor_ajuste', { agente: 'lia', handle: 'theo' }, ctx)
+    expect(r.error).toContain('Já existe um agente com o @theo')
+    expect(r.error).toContain('@ provisório')
+    expect(proposalFrom('propor_ajuste', { agente: 'theo', handle: 'lia' }, ctx).error).toContain('Já existe um agente com o @lia')
+  })
+
   it('takes the place of the old one only where it is a whole mention', () => {
     expect(renameMention('@lia, e depois @Lia. Fale com @lia-2, escreva pra x@lia.com.\n@lia', 'lia', 'suporte')).toBe('@suporte, e depois @suporte. Fale com @lia-2, escreva pra x@lia.com.\n@suporte')
+  })
+})
+
+describe('a routine whose text or state the Tuca puts back', () => {
+  const setup = (): { db: Db; routines: Routines; clock: { now: number } } => {
+    const db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-edit-')), 'test.db'))
+    db.saveAgent(agent('a1', 'lia'))
+    db.createConversation({ id: 'dm1', kind: 'dm', name: 'a1', members: ['a1'] })
+    const clock = { now: new Date(2026, 10, 9, 7).getTime() }
+    return { db, routines: new Routines({ db, runner: { runRoutine: async () => undefined }, emit: () => {}, now: () => clock.now }), clock }
+  }
+
+  it('a new request keeps when it runs next: a run that is due and not taken yet still happens', () => {
+    const { db, routines, clock } = setup()
+    const r = routines.save({ name: 'Resumo', agentId: 'a1', conversationId: 'dm1', prompt: 'Pergunte a @lia.', schedule: { days: [1, 2, 3, 4, 5], time: '09:00' }, enabled: true })
+    const due = r.nextAt!
+    clock.now = due + 30_000 // 9:00 passed, the tick hasn't taken it yet
+    routines.setPrompt(r.id, 'Pergunte a @lia-suporte.')
+    expect(db.routine(r.id)).toMatchObject({ prompt: 'Pergunte a @lia-suporte.', nextAt: due })
+  })
+
+  it("comes back off when its agent is archived now, whatever it was", () => {
+    const { db, routines } = setup()
+    const r = routines.save({ name: 'Resumo', agentId: 'a1', conversationId: 'dm1', prompt: 'p', schedule: { days: [1], time: '09:00' }, enabled: true })
+    db.saveAgent({ ...db.agent('a1')!, archived: true })
+    expect(routines.restore({ ...r, enabled: true })).toMatchObject({ enabled: false, nextAt: undefined })
+    expect(routines.setEnabled(r.id, true)).toMatchObject({ enabled: false })
+    db.saveAgent({ ...db.agent('a1')!, archived: false })
+    expect(routines.setEnabled(r.id, true)).toMatchObject({ enabled: true, nextAt: expect.any(Number) })
   })
 })

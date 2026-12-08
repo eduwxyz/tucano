@@ -338,6 +338,7 @@ export interface ProposalCtx {
   pending?: string[] // names of the agents proposed earlier in this same reply (a new-agent card, a team): not made yet
   routines?: Routine[] // the routines the person sees: what substitui and propor_rotinas name, and what a new one would repeat
   everyone?: Pick<Agent, 'id' | 'handle' | 'archived'>[] // every agent there is (archived, deleted and the Tuca too): whose @handle is taken
+  renames?: { agentId: string; to: string }[] // the @handle changes proposed earlier in this same reply, in order: they go in before this one
 }
 
 // ---------- reading what exists ----------
@@ -626,9 +627,20 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
       const handle = cleanHandle(args['handle'])
       if (!HANDLE.test(handle)) return { error: L(`"${args['handle']}" não serve de @handle: de 2 a 32 letras minúsculas, números, - ou _, começando por letra ou número.`, `"${args['handle']}" can't be an @handle: 2 to 32 lowercase letters, numbers, - or _, starting with a letter or number.`) }
       if (handle !== agent.handle) {
-        // One handle per agent, and an archived one keeps its own (its history is written under it).
-        const other = (ctx.everyone ?? ctx.agents).find((x) => x.id !== agent.id && x.handle.toLowerCase() === handle)
-        if (other) return { error: L(`Já existe um agente com o @${handle}${other.archived ? ' (arquivado: ele guarda o @ dele)' : ''}. Escolha outro.`, `There's already an agent with @${handle}${other.archived ? ' (archived: it keeps its handle)' : ''}. Pick another.`) }
+        // One handle per agent, and an archived one keeps its own (its history is written under it). Taken as
+        // the earlier cards of this reply leave them, since they go in first: one they free is free, one they take is taken.
+        const earlier = (ctx.renames ?? []).filter((r) => r.agentId !== agent.id)
+        const now = (x: Pick<Agent, 'id' | 'handle'>): string => (earlier.findLast((r) => r.agentId === x.id)?.to ?? x.handle).toLowerCase()
+        const other = (ctx.everyone ?? ctx.agents).find((x) => x.id !== agent.id && now(x) === handle)
+        if (other) {
+          // Two agents trading their @s (a cycle) can't go in card by card: one goes through a temporary @ first.
+          return {
+            error: L(
+              `Já existe um agente com o @${handle}${other.archived ? ' (arquivado: ele guarda o @ dele)' : ''}. Escolha outro.${other.archived ? '' : ` Pra trocar o @ entre dois agentes, passe antes o dono do @${handle} pra um @ provisório (um propor_ajuste antes deste, nesta mesma resposta) e, na próxima resposta, dê a ele o @ que ficou livre.`}`,
+              `There's already an agent with @${handle}${other.archived ? ' (archived: it keeps its handle)' : ''}. Pick another.${other.archived ? '' : ` To trade @s between two agents, first move @${handle}'s owner to a temporary @ (a propor_ajuste before this one, in this same reply) and, in the next reply, give it the @ that was freed.`}`
+            )
+          }
+        }
         changes.handle = handle
       }
     }
