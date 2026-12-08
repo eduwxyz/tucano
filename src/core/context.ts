@@ -617,7 +617,20 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
     const cards = [
       ...(m.run?.agentDraft ? [`${L('agente novo', 'new agent')} ${m.run.agentDraft.name} (${state(m.run.agentDraft.state)})`] : []),
       ...proposalsOf(m.run).map((p) => {
-        const what = p.kind === 'agent' ? L(`mudar ${agents.find((a) => a.id === p.agentId)?.name ?? 'um agente'}`, `change ${agents.find((a) => a.id === p.agentId)?.name ?? 'an agent'}`) : p.kind === 'routine' ? L(`rotina ${p.routine.name}`, `routine ${p.routine.name}`) : p.kind === 'channel' ? `#${p.name}` : L('um time', 'a team')
+        const what =
+          p.kind === 'agent'
+            ? L(`mudar ${agents.find((a) => a.id === p.agentId)?.name ?? 'um agente'}`, `change ${agents.find((a) => a.id === p.agentId)?.name ?? 'an agent'}`)
+            : p.kind === 'routine'
+              ? p.replaces
+                ? L(`mudar a rotina ${p.routine.name}`, `change the routine ${p.routine.name}`)
+                : L(`rotina ${p.routine.name}`, `routine ${p.routine.name}`)
+              : p.kind === 'routines'
+                ? `${{ delete: L('apagar', 'delete'), enable: L('ligar', 'turn on'), disable: L('desligar', 'turn off') }[p.action]} ${p.names.join(', ')}`
+                : p.kind === 'archive'
+                  ? L(`arquivar ${p.names.join(', ')}`, `archive ${p.names.join(', ')}`)
+                  : p.kind === 'channel'
+                    ? `#${p.name}`
+                    : L('um time', 'a team')
         return `${what} (${state(p.state)})`
       })
     ]

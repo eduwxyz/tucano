@@ -105,6 +105,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const again = /next_steps[^"]*"([^"]+)"/.exec(told)
           if (again) await callTool(turn.mcpUrl, 'next_steps', { steps: [{ label: again[1]! }] })
           reply = /^(?:Liberado|Allowed|Pode seguir|Go on)/.test(told) ? L(`Pronto, fiz eu mesmo: ${what}`, `Done, I did it myself: ${what}`) : /^(?:Pergunta enviada|Question sent)/.test(told) ? L('Ninguém do time faz isso ainda.', 'No one on the team does this yet.') : told
+        } else if (/^(?:chame|call) [a-z_]+ (?:com|with) \{/im.test(last)) {
+          // "chame ler_rotinas com {"agente": "lia"}": any of his tools, one line each, as written; the reply
+          // is what each one said back, so a test sees what he reads and what his proposals were told.
+          const out: string[] = []
+          for (const m of last.matchAll(/^(?:chame|call) ([a-z_]+) (?:com|with) (\{.*\})\s*$/gim)) out.push(textOf(await callTool(turn.mcpUrl, m[1]!, JSON.parse(m[2]!) as Record<string, unknown>)))
+          reply = out.join('\n---\n')
         } else if (/(?:mande|send) (?:um |a )?feedback: (.+)/i.test(last)) {
           // "mande um feedback: …": he writes it as a card for the person to review and send.
           const texto = /(?:mande|send) (?:um |a )?feedback: (.+)/i.exec(last)![1]!.trim()

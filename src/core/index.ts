@@ -105,7 +105,7 @@ import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
 import { connectHarness as writeHarnessConfig } from './harness-connect'
 import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
-import { accessCard, agentStamp, appliesNow, changedSince, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
+import { accessCard, agentStamp, appliesNow, changedSince, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
@@ -1852,6 +1852,30 @@ function createDraft(ctx: Ctx, messageId: string, auto = false): { agentId: stri
 }
 
 
+// An agent's new @handle, written where the old one was called: routine requests and the other agents'
+// instructions (its own too, unless the same card gives it new ones). The Tuca's are the app's, and what
+// was said in conversations stays as it was said. Each text as it was and right after, for Desfazer.
+function renameMentions(ctx: Ctx, from: string, to: string, skip?: string): NonNullable<UndoInfo['mentions']> {
+  const out: NonNullable<UndoInfo['mentions']> = { routines: {}, agents: {} }
+  for (const r of db.routines()) {
+    const next = renameMention(r.prompt, from, to)
+    if (next === r.prompt) continue
+    const saved = routines.restore({ ...r, prompt: next })
+    record(ctx, 'routine.updated', r.id, routineDetail(db, saved))
+    out.routines[r.id] = { before: r.prompt, after: next }
+  }
+  for (const a of db.agents()) {
+    if (a.deleted || a.kind === 'tuca' || a.id === skip) continue
+    const next = renameMention(a.instructions, from, to)
+    if (next === a.instructions) continue
+    db.saveAgent({ ...a, instructions: next })
+    emit({ type: 'agent', agent: db.agent(a.id)! })
+    record(ctx, 'agent.updated', a.id, { name: a.name })
+    out.agents[a.id] = { before: a.instructions, after: next }
+  }
+  return out
+}
+
 // A member's card for agents or a team: it went to the admins instead of being applied.
 class Forwarded extends Error {}
 // A card the Tuca's reply would have applied by itself, left for the person to click: what they
@@ -1867,15 +1891,15 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
   if (!p) throw new Error(L('Essa proposta não existe mais.', 'That proposal no longer exists.'))
   if (p.state) throw new Error(p.state === 'applied' ? L('Essa proposta já foi aplicada.', 'That proposal was already applied.') : p.state === 'undone' ? L('Essa proposta foi desfeita.', 'That proposal was undone.') : L('Essa proposta foi descartada.', 'That proposal was discarded.'))
   // Agents are the admins': a member's card goes to them instead (they get what it proposes).
-  if ((p.kind === 'agent' || p.kind === 'team') && !isAdmin(ctx.person)) {
+  if ((p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !isAdmin(ctx.person)) {
     if (auto) throw new Skipped()
-    const what = p.kind === 'agent' ? L(`mudar ${db.agent(p.agentId)?.name ?? 'um agente'}`, `change ${db.agent(p.agentId)?.name ?? 'an agent'}`) : L(`criar ${p.agents.map((a) => a.name).join(', ')}`, `create ${p.agents.map((a) => a.name).join(', ')}`)
+    const what = p.kind === 'agent' ? L(`mudar ${db.agent(p.agentId)?.name ?? 'um agente'}`, `change ${db.agent(p.agentId)?.name ?? 'an agent'}`) : p.kind === 'archive' ? L(`arquivar ${p.names.join(', ')}`, `archive ${p.names.join(', ')}`) : L(`criar ${p.agents.map((a) => a.name).join(', ')}`, `create ${p.agents.map((a) => a.name).join(', ')}`)
     if (!batch) notifyAll(L(`${ctx.person.name} pede pra ${what}`, `${ctx.person.name} asks to ${what}`), p.reason ?? L('Uma proposta do Tuca que só um admin aplica.', 'A Tuca proposal only an admin can apply.'), undefined, undefined, { to: db.people().filter(isAdmin).map((x) => x.id) })
     record(ctx, 'proposal.forwarded', messageId, { kind: p.kind, index })
     if (!batch) emit({ type: 'inbox' })
     throw new Forwarded(L('Só um admin aplica isso: os admins foram avisados.', 'Only an admin can apply this: the admins were told.'))
   }
-  if (p.kind === 'routine') mayRoutine(ctx, { scope: p.routine.scope, owner: ctx.person.id })
+  if (p.kind === 'routine' && !p.replaces) mayRoutine(ctx, { scope: p.routine.scope, owner: ctx.person.id })
   const needed = neededAgents(messageId, p)
   let id: string
   // How to take it back, kept with the card: what it changed, as it was, and what it made, as made.
@@ -1895,6 +1919,8 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
     applyAgentChanges(agent, p.changes, channelIds, ctx, true)
+    // A new @handle: what calls the old one (routine requests, instructions) calls the new one.
+    const mentions = p.changes.handle && p.changes.handle !== agent.handle ? renameMentions(ctx, agent.handle, p.changes.handle, p.changes.instructions !== undefined ? agent.id : undefined) : undefined
     if (p.skills?.length) {
       const everyone = db.agents().filter(isTeam).map((a) => a.id)
       const skillPriors: Record<string, { before: string[]; after: string[] }> = {}
@@ -1906,7 +1932,58 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
       }
       extra.undo = { until, prior, skillPriors }
     } else extra.undo = { until, prior }
+    if (mentions) extra.undo.mentions = mentions
     id = agent.id
+  } else if (p.kind === 'routine' && p.replaces) {
+    // A routine that exists, changed in place: as it was is kept to put it back.
+    const prev = db.routine(p.replaces)
+    if (!prev) throw new Error(L(`A rotina “${p.was?.name ?? p.routine.name}” não existe mais.`, `The routine “${p.was?.name ?? p.routine.name}” no longer exists.`))
+    reach(ctx, prev.conversationId)
+    mayRoutine(ctx, prev)
+    if (p.was && routineStamp(prev) !== routineStamp({ ...prev, ...p.was })) throw new Error(L(`A rotina “${prev.name}” mudou depois desta proposta. Peça ao Tuca de novo, partindo de como ela está.`, `The routine “${prev.name}” changed after this proposal. Ask Tuca again, starting from how it is.`))
+    if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
+    assertAgentVisible(db, ctx.person, p.routine.agentId)
+    const conversationId = p.routine.conversationId || api.openDm({ agentId: p.routine.agentId }, ctx)
+    const saved = routines.save({ ...p.routine, id: prev.id, conversationId, ...(prev.trigger ? { trigger: prev.trigger } : {}), ...(prev.scope ? { scope: prev.scope } : {}) }, ctx.person.id)
+    id = saved.id
+    record(ctx, 'routine.updated', id, routineDetail(db, saved))
+    extra.undo = { until, routines: [prev], stamps: { [id]: routineStamp(db.routine(id) ?? saved) } }
+  } else if (p.kind === 'routines') {
+    // Routines that exist, all checked before any changes: deleted, or turned on or off. As they were is kept.
+    const list = p.ids.map((rid, i) => {
+      const r = db.routine(rid)
+      if (!r) throw new Error(L(`A rotina “${p.names[i] ?? rid}” não existe mais.`, `The routine “${p.names[i] ?? rid}” no longer exists.`))
+      reach(ctx, r.conversationId)
+      mayRoutine(ctx, r)
+      const a = db.agent(r.agentId)
+      if (p.action === 'enable' && (!a || a.archived)) throw new Error(L(`O agente da rotina “${r.name}” está arquivado: ela não liga até ele voltar.`, `The agent of the routine “${r.name}” is archived: it can't be turned on until it comes back.`))
+      return r
+    })
+    for (const r of list) {
+      if (p.action === 'delete') {
+        record(ctx, 'routine.removed', r.id, routineDetail(db, r))
+        routines.remove(r.id)
+      } else {
+        const now = routines.setEnabled(r.id, p.action === 'enable')
+        record(ctx, 'routine.updated', r.id, routineDetail(db, now ?? r))
+      }
+    }
+    id = list[0]!.id
+    extra.undo = { until, routines: list, ...(p.action === 'delete' ? {} : { stamps: Object.fromEntries(list.map((r) => [r.id, routineStamp(db.routine(r.id) ?? r)])) }) }
+  } else if (p.kind === 'archive') {
+    // Agents archived at once: the routines that were on (archiving turns them off) are kept, to turn back on.
+    const agents = p.agentIds.map((aid, i) => {
+      const a = db.agent(aid)
+      if (!a || a.deleted) throw new Error(L(`${p.names[i] ?? 'Esse agente'} não existe mais.`, `${p.names[i] ?? 'That agent'} no longer exists.`))
+      if (a.kind === 'tuca') throw new Error(L('O Tuca faz parte do app e não pode ser arquivado.', 'Tuca is part of the app and can’t be archived.'))
+      if (a.archived) throw new Error(L(`${a.name} já está arquivado.`, `${a.name} is already archived.`))
+      assertAgentVisible(db, ctx.person, a.id)
+      return a
+    })
+    const wereOn = db.routines().filter((r) => p.agentIds.includes(r.agentId) && r.enabled)
+    for (const a of agents) api.archiveAgent({ id: a.id, archived: true }, ctx)
+    id = agents[0]!.id
+    extra.undo = { until, routines: wereOn, stamps: Object.fromEntries(agents.map((a) => [a.id, agentStamp(db.agent(a.id)!)])) }
   } else if (p.kind === 'routine') {
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     const agentId = needed[0] ?? p.routine.agentId
@@ -1984,7 +2061,7 @@ function applyNow(messageId: string, personId: string): void {
     const before = proposalsOf(db.message(messageId)?.run)
     const p = before[index]
     if (!p || p.state) continue
-    if ((p.kind === 'agent' || p.kind === 'team') && !admin) continue
+    if ((p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !admin) continue
     // What applies now, and the access it carried, set apart for a card of its own.
     let now: Proposal = p
     const access: Proposal[] = []
@@ -2088,10 +2165,28 @@ function unmake(ctx: Ctx, messageId: string, ids: string[], stamps: Record<strin
 function checkUndo(ctx: Ctx, p: Proposal): void {
   if (p.kind === 'routine') {
     const r = p.appliedId ? db.routine(p.appliedId) : undefined
+    // One it changed in place and someone deleted since: putting it back would undo that deletion.
+    if (!r && p.replaces) throw new Error(undoErrors.routineGone(p.routine.name))
     if (!r) return
     reach(ctx, r.conversationId)
     mayRoutine(ctx, r)
     if (p.undo?.stamps?.[r.id] && p.undo.stamps[r.id] !== routineStamp(r)) throw new Error(undoErrors.routineChanged(r.name))
+  } else if (p.kind === 'routines') {
+    for (const was of p.undo?.routines ?? []) {
+      if (p.action === 'delete') {
+        // Back where it was: its agent and its conversation must still be there.
+        const a = db.agent(was.agentId)
+        if (!a || a.deleted || !db.conversation(was.conversationId)) throw new Error(undoErrors.routineHome(was.name))
+        reach(ctx, was.conversationId)
+        mayRoutine(ctx, was)
+        continue
+      }
+      const r = db.routine(was.id)
+      if (!r) throw new Error(undoErrors.routineGone(was.name))
+      reach(ctx, r.conversationId)
+      mayRoutine(ctx, r)
+      if (p.undo?.stamps?.[r.id] && p.undo.stamps[r.id] !== routineStamp(r)) throw new Error(undoErrors.routineChanged(r.name))
+    }
   } else if (p.kind === 'channel') {
     const c = p.appliedId ? db.conversation(p.appliedId) : undefined
     if (!c) return
@@ -2104,8 +2199,27 @@ function takeBack(ctx: Ctx, p: Proposal): void {
   if (p.kind === 'routine') {
     const r = p.appliedId ? db.routine(p.appliedId) : undefined
     if (!r) return
+    // Changed in place: back as it was. Made by the card: gone.
+    const was = p.replaces ? p.undo?.routines?.find((x) => x.id === r.id) : undefined
+    if (was) {
+      const back = routines.restore({ ...was, lastAt: r.lastAt, lastMessageId: r.lastMessageId })
+      record(ctx, 'routine.updated', r.id, routineDetail(db, back))
+      return
+    }
     record(ctx, 'routine.removed', r.id, routineDetail(db, r))
     routines.remove(r.id)
+  } else if (p.kind === 'routines') {
+    for (const was of p.undo?.routines ?? []) {
+      if (p.action === 'delete') {
+        // As it was, with its id: its runs and its address from outside are its own again. Off, if its agent was archived since.
+        const archived = !!db.agent(was.agentId)?.archived
+        const back = routines.restore(archived ? { ...was, enabled: false } : was)
+        record(ctx, 'routine.created', back.id, routineDetail(db, back))
+      } else {
+        const back = routines.setEnabled(was.id, was.enabled)
+        if (back) record(ctx, 'routine.updated', back.id, routineDetail(db, back))
+      }
+    }
   } else if (p.kind === 'channel') {
     const c = p.appliedId ? db.conversation(p.appliedId) : undefined
     if (c) dropConversation(ctx, c)
@@ -2121,13 +2235,23 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
   if (p.state === 'undone') return
   if (p.state !== 'applied' || !p.undo) throw new Error(undoErrors.nothing())
   if (Date.now() > p.undo.until) throw new Error(undoErrors.expired())
-  if ((p.kind === 'agent' || p.kind === 'team') && !isAdmin(ctx.person)) throw new Error(adminError())
+  if ((p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !isAdmin(ctx.person)) throw new Error(adminError())
   if (p.kind === 'agent') {
     const agent = db.agent(p.agentId)
     if (agent) {
       if (agent.archived) throw new Error(undoErrors.archived(agent.name))
       const moved = changedSince(agent, p.changes)
       if (moved.length) throw new Error(undoErrors.changed(agent.name, moved))
+      // What a new @handle rewrote: each text as it was right after, or the card isn't undone.
+      const m = p.undo.mentions
+      for (const [rid, t] of Object.entries(m?.routines ?? {})) {
+        const r = db.routine(rid)
+        if (r && r.prompt !== t.after) throw new Error(undoErrors.mentionChanged(L(`o pedido da rotina “${r.name}”`, `the request of the routine “${r.name}”`)))
+      }
+      for (const [aid, t] of Object.entries(m?.agents ?? {})) {
+        const a = db.agent(aid)
+        if (a && !a.deleted && a.instructions !== t.after) throw new Error(undoErrors.mentionChanged(L(`as instruções de ${a.name}`, `${a.name}'s instructions`)))
+      }
       // Guard every skill before reverting anything: a skill is shared across agents, so if any
       // changed since, the whole card is refused before the agent fields come back — the card is
       // never left half-undone (colour back, skill not).
@@ -2140,6 +2264,16 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       }
       const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
       applyAgentChanges(agent, p.undo.prior ?? {}, channelIds, ctx, false)
+      for (const [rid, t] of Object.entries(m?.routines ?? {})) {
+        const r = db.routine(rid)
+        if (r) routines.restore({ ...r, prompt: t.before })
+      }
+      for (const [aid, t] of Object.entries(m?.agents ?? {})) {
+        const a = db.agent(aid)
+        if (!a || a.deleted) continue
+        db.saveAgent({ ...a, instructions: t.before })
+        emit({ type: 'agent', agent: db.agent(aid)! })
+      }
       if (p.undo.skillPriors) {
         for (const [skillId, pri] of Object.entries(p.undo.skillPriors)) {
           const k = db.skill(skillId)
@@ -2149,7 +2283,20 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
       }
     }
   } else if (p.kind === 'team') unmake(ctx, messageId, p.agentIds ?? [], p.undo.stamps ?? {}, p.channel ? p.appliedId : undefined)
-  else {
+  else if (p.kind === 'archive') {
+    // Each back from the archive, unless someone changed it since; then the routines it had on, on again.
+    const agents = p.agentIds.map((aid, i) => {
+      const a = db.agent(aid)
+      if (!a || a.deleted) throw new Error(undoErrors.deleted(a?.name ?? p.names[i] ?? ''))
+      if (a.archived && p.undo!.stamps?.[aid] && p.undo!.stamps[aid] !== agentStamp(a)) throw new Error(undoErrors.edited(a.name))
+      return a
+    })
+    for (const a of agents) if (a.archived) api.archiveAgent({ id: a.id, archived: false }, ctx)
+    for (const was of p.undo.routines ?? []) {
+      const r = db.routine(was.id)
+      if (r && !r.enabled && !db.agent(r.agentId)?.archived) routines.setEnabled(r.id, true)
+    }
+  } else {
     checkUndo(ctx, p)
     takeBack(ctx, p)
   }
