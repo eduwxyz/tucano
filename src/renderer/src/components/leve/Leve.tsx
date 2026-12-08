@@ -128,7 +128,8 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'connectors':
       return <ServicesPage mine={view.mine} />
     case 'store':
-      // The Loja as it is, in Leve's frame: reached from "Alguém novo", which is where it goes back to.
+      // The Loja as it is, in Leve's frame. The sidebar here has no row for it: it opens from the
+      // page that adds someone new, and its way back goes there.
       return <StorePage item={view.item} tab={view.tab} back={{ to: { kind: 'new-agent' }, label: L('Alguém novo', 'Someone new') }} />
     default:
       return <Home />

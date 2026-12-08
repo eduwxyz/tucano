@@ -8,9 +8,8 @@ export const routinesCount = (n: number): string => L(`${n} rotina${n === 1 ? ''
 export const routinesOf = (agents: readonly StoreAgent[]): number => agents.reduce((n, a) => n + a.routines.length, 0)
 
 // "os quatro", as a person would say it; a number past ten.
-const WORDS_PT = ['dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez']
-const WORDS_EN = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-export const countWord = (n: number): string => (n >= 2 && n <= 10 ? L(WORDS_PT[n - 2]!, WORDS_EN[n - 2]!) : String(n))
+const WORDS = (): string[] => [L('dois', 'two'), L('três', 'three'), L('quatro', 'four'), L('cinco', 'five'), L('seis', 'six'), L('sete', 'seven'), L('oito', 'eight'), L('nove', 'nine'), L('dez', 'ten')]
+export const countWord = (n: number): string => WORDS()[n - 2] ?? String(n)
 
 export const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 

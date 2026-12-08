@@ -6,6 +6,7 @@
 .lj {
   --lj-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
   --lj-beak: #ff8c24;
+  --lj-font: var(--font);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -23,7 +24,10 @@
   min-height: 0;
   overflow-y: auto;
 }
-/* In Leve the frame scrolls, and the window is dragged by its sidebar. */
+/* In Leve the frame scrolls, the window is dragged by its sidebar, and the text is in Leve's own face. */
+.lv .lj {
+  --lj-font: var(--lv-font);
+}
 .lv-main .lj__scroll {
   overflow: visible;
 }
@@ -70,7 +74,7 @@
   gap: 8px;
 }
 .lj-h1 {
-  font: 700 30px/1.15 var(--font);
+  font: 700 30px/1.15 var(--lj-font);
   letter-spacing: -0.02em;
 }
 .lj-sub {
@@ -80,7 +84,7 @@
   color: var(--text-2);
 }
 .lj-h2 {
-  font: 650 19px/1.25 var(--font);
+  font: 650 19px/1.25 var(--lj-font);
   letter-spacing: -0.01em;
 }
 .lj-crumb {
@@ -136,11 +140,11 @@
   min-height: 40px;
   padding: 0 18px;
   border-radius: 10px;
-  font: 600 14.5px/1 var(--font);
+  font: 600 14.5px/1 var(--lj-font);
   color: var(--text-2);
 }
 .lj-seg__b small {
-  font: 600 12px/1 var(--font);
+  font: 600 12px/1 var(--lj-font);
   color: var(--text-3);
 }
 .lj-seg__b:hover {
@@ -174,7 +178,7 @@
   color: var(--k);
 }
 .lj-cover__eyebrow {
-  font: 650 11.5px/1.2 var(--font);
+  font: 650 11.5px/1.2 var(--lj-font);
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--k2);
@@ -221,12 +225,12 @@
   border-radius: 9px;
   background: var(--paper);
   color: var(--ink);
-  font: 650 12.5px/1.15 var(--font);
+  font: 650 12.5px/1.15 var(--lj-font);
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(20, 15, 5, 0.16);
 }
 .lj-tag small {
-  font: 500 11.5px/1.15 var(--font);
+  font: 500 11.5px/1.15 var(--lj-font);
   color: color-mix(in srgb, var(--ink) 68%, var(--paper));
 }
 /* The app's face, with the shade under it growing with the face. */
@@ -257,7 +261,7 @@
   min-height: 44px;
   padding: 0 18px;
   border-radius: 11px;
-  font: 600 14.5px/1 var(--font);
+  font: 600 14.5px/1 var(--lj-font);
 }
 .lj-cta:disabled {
   opacity: 0.45;
@@ -380,7 +384,7 @@
   padding: 16px 20px 18px;
 }
 .lj-card__body h3 {
-  font: 650 16.5px/1.25 var(--font);
+  font: 650 16.5px/1.25 var(--lj-font);
 }
 .lj-card__body h3 button {
   font: inherit;
@@ -417,7 +421,7 @@
   padding: 14px 18px 16px;
 }
 .lj-card--solo .lj-card__body h3 {
-  font: 650 15px/1.25 var(--font);
+  font: 650 15px/1.25 var(--lj-font);
 }
 .lj-card--solo .lj-card__body p {
   font-size: 13px;
@@ -522,7 +526,7 @@
 }
 .lj-tl__text b {
   display: block;
-  font: 650 14.5px/1.35 var(--font);
+  font: 650 14.5px/1.35 var(--lj-font);
 }
 .lj-tl__text p {
   font-size: 13.5px;
@@ -542,13 +546,13 @@
   min-width: 58px;
   padding: 0 8px;
   border-radius: 8px;
-  font: 650 12.5px/1 var(--font);
+  font: 650 12.5px/1 var(--lj-font);
   white-space: nowrap;
 }
 .lj-num {
   width: 30px;
   border-radius: 50%;
-  font: 700 13px/1 var(--font);
+  font: 700 13px/1 var(--lj-font);
 }
 
 /* Who is who in a team. */
@@ -573,7 +577,7 @@
 }
 .lj-who b {
   display: block;
-  font: 650 15px/1.25 var(--font);
+  font: 650 15px/1.25 var(--lj-font);
 }
 .lj-who small {
   display: block;
@@ -600,7 +604,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  font: 550 12px/1 var(--font);
+  font: 550 12px/1 var(--lj-font);
 }
 .lj-who__foot .lj-link {
   margin-left: auto;
@@ -658,7 +662,7 @@
 }
 .lj-solo b {
   display: block;
-  font: 650 14.5px/1.25 var(--font);
+  font: 650 14.5px/1.25 var(--lj-font);
 }
 .lj-solo small {
   display: block;
@@ -678,7 +682,7 @@
 }
 .lj-box h2 {
   padding-bottom: 6px;
-  font: 650 15px/1.3 var(--font);
+  font: 650 15px/1.3 var(--lj-font);
 }
 .lj-box__note {
   padding-top: 8px;
@@ -702,7 +706,7 @@
 }
 .lj-svc b {
   display: block;
-  font: 600 14px/1.3 var(--font);
+  font: 600 14px/1.3 var(--lj-font);
 }
 /* In the side column the name shares its line with whether it's connected, so the reason keeps the width. */
 .lj-svc__name {
@@ -775,7 +779,7 @@
   min-width: 0;
 }
 .lj-review__title h2 {
-  font: 650 17px/1.25 var(--font);
+  font: 650 17px/1.25 var(--lj-font);
   color: var(--k);
 }
 .lj-review__title span {
@@ -787,7 +791,7 @@
 }
 .lj-review__sec {
   padding: 14px 0 6px;
-  font: 600 12px/1 var(--font);
+  font: 600 12px/1 var(--lj-font);
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--text-3);
