@@ -395,9 +395,16 @@ describe("the Tuca's prompt, for several changes", () => {
         saw: ['- With ver_estado you see settings', '- You see settings']
       }
     }
-    const helper = (lang: 'pt' | 'en'): string => {
+    // Last of all he came to read what exists before changing it (ler_rotinas, ler_agente, substitui):
+    // every version before lacks those two lines.
+    const unread = (lang: 'pt' | 'en'): string => {
       setLang(lang)
       const now = tucaInstructions()
+      for (const line of [/\n- (?:Antes de mexer no que existe|Before touching what exists)[^\n]*/, /\n- (?:Mudar as instruções de um agente|Changing an agent's instructions)[^\n]*/]) expect(now).toMatch(line)
+      return now.replace(/\n- (?:Antes de mexer no que existe|Before touching what exists)[^\n]*/, '').replace(/\n- (?:Mudar as instruções de um agente|Changing an agent's instructions)[^\n]*/, '')
+    }
+    const helper = (lang: 'pt' | 'en'): string => {
+      const now = unread(lang)
       const h = HELPER[lang]
       expect(now).toContain(h.from)
       expect(now).toContain(h.saw[0])
@@ -420,6 +427,8 @@ describe("the Tuca's prompt, for several changes", () => {
       expect(clicked(lang)).not.toBe(tucaInstructions())
       expect(unfed(lang)).not.toBe(tucaInstructions())
       expect(helper(lang)).not.toBe(tucaInstructions())
+      expect(unread(lang)).not.toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: unread(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: helper(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: unfed(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: clicked(lang) })?.instructions).toBe(tucaInstructions())

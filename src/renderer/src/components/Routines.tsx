@@ -49,6 +49,7 @@ import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from '
 import { Modal } from './Modal'
 import { Select } from './Select'
 import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { RoutinePrompt } from './RoutinePrompt'
 
 const DAYS = (): string[] => (lang() === 'en' ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'])
 const DAY_NAMES = (): string[] => (lang() === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
@@ -840,6 +841,9 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
   const mayChange = useStore((s) => !r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you)))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  // A long request opened whole: the panel grows, and places itself again to stay inside the window.
+  const [whole, setWhole] = useState(false)
+  useEffect(() => setWhole(false), [occ.key])
 
   // Beside the block, inside the window; closes on a click elsewhere.
   useLayoutEffect(() => {
@@ -850,7 +854,7 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
     const left = rect.right + 10 + w < window.innerWidth - 12 ? rect.right + 10 : Math.max(12, rect.left - 10 - w)
     const top = Math.min(Math.max(12, rect.top - 12), window.innerHeight - h - 12)
     setPos({ left, top })
-  }, [rect, occ.key])
+  }, [rect, occ.key, whole])
   useEffect(() => {
     const away = (e: MouseEvent): void => {
       if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.cal__ev, .cal-watch__chip, .rt-open, .rt-more, .modal')) onClose()
@@ -891,7 +895,7 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
         {r && <span className="cal-pop__rule">{describeRoutine(r, connector?.name)}</span>}
         {!r && <span className="cal-pop__rule">{L('Esta rotina foi apagada.', 'This routine was deleted.')}</span>}
       </p>
-      {r && <p className="cal-pop__prompt">{r.prompt}</p>}
+      {r && <RoutinePrompt text={r.prompt} className="cal-pop__prompt" lines={5} perLine={52} open={whole} onOpen={setWhole} />}
       {r?.trigger?.kind === 'webhook' && !r.trigger.outside && <Hook token={r.trigger.token} />}
       {r?.trigger?.kind === 'webhook' && <RoutineOutside r={r} mayChange={mayChange} />}
       {r?.trigger?.kind === 'poll' && r.trigger.error && (

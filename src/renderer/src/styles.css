@@ -7176,6 +7176,13 @@ kbd {
   grid-template-columns: 120px 1fr;
   gap: 8px;
 }
+/* routines a card deletes or turns on or off, one per line */
+.proposal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
 .team-card {
   display: grid;
   gap: 8px;
@@ -8676,10 +8683,36 @@ kbd {
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--text-2);
+}
+/* a routine's request (RoutinePrompt): whole when short; long, its first lines and "Ver tudo" */
+.rt-prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rt-prompt.is-clamped {
   display: -webkit-box;
-  -webkit-line-clamp: 5;
+  -webkit-line-clamp: var(--rt-lines, 5);
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.rt-prompt.is-open {
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+.rt-prompt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.rt-prompt-box > .rt-prompt {
+  margin-bottom: 4px;
+  align-self: stretch;
+}
+.cal-pop .rt-prompt-box {
+  margin-bottom: 14px;
+}
+.rt-prompt__more {
+  font-size: 12.5px;
 }
 .cal-pop__error {
   margin: 0 0 12px;

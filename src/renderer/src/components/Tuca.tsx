@@ -238,7 +238,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   const [sent, setSent] = useState('')
   const [open, setOpen] = useState(false)
   // Agents and teams are the admins': a member's card goes to them instead (the core tells them).
-  const forAdmin = useStore((s) => (p.kind === 'agent' || p.kind === 'team') && !amAdmin(s))
+  const forAdmin = useStore((s) => (p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !amAdmin(s))
   const agentOf = (id: string): Agent | undefined => agents.find((a) => a.id === id)
   // Where each agent this card needs comes from: a card of this reply, the team as it is (made some
   // other way), or nowhere yet, and then it can't be applied (the core says the same: neededAgents).
@@ -292,6 +292,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     const level = (e: Agent['effort']): string => ({ low: L('baixo', 'low'), medium: L('médio', 'medium'), high: L('alto', 'high'), xhigh: L('máximo', 'max') })[e]
     if (agent) {
       if (c.name !== undefined) rows.push([L('Nome', 'Name'), was.name ?? '', c.name])
+      if (c.handle !== undefined) rows.push(['@handle', `@${was.handle ?? ''}`, `@${c.handle}`])
       if (c.role !== undefined) rows.push([L('Função', 'Role'), was.role || '—', c.role])
       if (c.color !== undefined) rows.push([L('Cor', 'Color'), was.color ?? agent.color, c.color])
       if (c.modelId !== undefined) rows.push([L('Modelo', 'Model'), modelName(was.modelId ?? ''), modelName(c.modelId)])
@@ -345,6 +346,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
               : L('Direto no computador, o agente roda como você: vê e muda seus arquivos e usa os programas daqui. Se não precisar de algo que só existe neste computador, prefira o Linux isolado.', 'Right on the computer the agent runs as you: it sees and changes your files and uses the programs here. Unless it needs something only this computer has, prefer the isolated Linux.')}
           </p>
         )}
+        {mentionNote(p) && <p className="hint">{mentionNote(p)}</p>}
         {c.instructions !== undefined && (
           <>
             <span className="muted small">{L('Instruções novas', 'New instructions')}</span>
@@ -366,6 +368,21 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     const agent = agentOf(p.routine.agentId)
     const newName = !agent ? p.needs?.[0] : undefined
     const conv = conversations.find((c) => c.id === p.routine.conversationId)
+    const where = (id: string): string => {
+      const c = conversations.find((x) => x.id === id)
+      return c && c.kind === 'channel' ? `#${c.name}` : L('na DM', 'in the DM')
+    }
+    // A routine that exists, changed in place: what changes, before and after.
+    const w = p.replaces ? p.was : undefined
+    const rows: [string, string, string][] = []
+    if (w) {
+      const r = p.routine
+      if (w.name !== r.name) rows.push([L('Nome', 'Name'), w.name, r.name])
+      if (w.agentId !== r.agentId) rows.push([L('Agente', 'Agent'), agentOf(w.agentId)?.name ?? '—', agent?.name ?? '—'])
+      if (JSON.stringify(w.schedule) !== JSON.stringify(r.schedule)) rows.push([L('Quando', 'When'), describeRoutine(w), describeRoutine(r)])
+      if (w.conversationId !== r.conversationId) rows.push([L('Onde', 'Where'), where(w.conversationId), where(r.conversationId)])
+      if (w.enabled !== r.enabled) rows.push([L('Estado', 'State'), w.enabled ? L('ligada', 'on') : L('desligada', 'off'), r.enabled ? L('ligada', 'on') : L('desligada', 'off')])
+    }
     head = (
       <>
         <span className="proposal-icon">
@@ -373,11 +390,34 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         </span>
         <div className="grow">
           <strong>{p.routine.name}</strong>
-          <span className="muted small">{L('Rotina nova', 'New routine')}</span>
+          <span className="muted small">{w ? L('Mudar a rotina', 'Change the routine') : p.routine.enabled ? L('Rotina nova', 'New routine') : L('Rotina nova, desligada', 'New routine, off')}</span>
         </div>
       </>
     )
-    body = (
+    body = w ? (
+      <>
+        {rows.length > 0 && (
+          <div className="proposal-rows small">
+            {rows.map(([label, before, after]) => (
+              <div key={label}>
+                <span className="muted">{label}</span>
+                <span>
+                  <s className="muted">{before}</s> → <b>{after}</b>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {w.prompt !== p.routine.prompt && (
+          <>
+            <span className="muted small">{L('Pedido novo', 'New request')}</span>
+            <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+              {p.routine.prompt}
+            </p>
+          </>
+        )}
+      </>
+    ) : (
       <>
         <div className="draft-card__facts small">
           <span>{agent && <AgentAvatar agent={agent} size={14} />} {agent?.name ?? newName ?? L('agente', 'agent')}</span>
@@ -395,6 +435,55 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
       <button className="link" onClick={() => navigate({ kind: 'routines' })}>
         {L('Ver em Rotinas', 'See in Routines')}
       </button>
+    )
+  } else if (p.kind === 'routines') {
+    // Routines that exist, deleted or turned on or off at once: their names, as they were.
+    const title = { delete: L('Apagar rotinas', 'Delete routines'), enable: L('Ligar rotinas', 'Turn routines on'), disable: L('Desligar rotinas', 'Turn routines off') }[p.action]
+    head = (
+      <>
+        <span className="proposal-icon">
+          <Icon name="clock" size={18} />
+        </span>
+        <div className="grow">
+          <strong>{title}</strong>
+          <span className="muted small">{p.names.length === 1 ? L('1 rotina', '1 routine') : L(`${p.names.length} rotinas`, `${p.names.length} routines`)}</span>
+        </div>
+      </>
+    )
+    body = (
+      <ul className="small proposal-list">
+        {p.names.map((n, i) => (
+          <li key={`${p.ids[i] ?? i}`}>{n}</li>
+        ))}
+      </ul>
+    )
+    done = (
+      <button className="link" onClick={() => navigate({ kind: 'routines' })}>
+        {L('Ver em Rotinas', 'See in Routines')}
+      </button>
+    )
+  } else if (p.kind === 'archive') {
+    const list = p.agentIds.map((id, i) => ({ id, name: agentOf(id)?.name ?? p.names[i] ?? '', agent: agentOf(id) }))
+    head = (
+      <>
+        <span className="proposal-icon">
+          <Icon name="users" size={18} />
+        </span>
+        <div className="grow">
+          <strong>{list.length === 1 ? L(`Arquivar ${list[0]!.name}`, `Archive ${list[0]!.name}`) : L(`Arquivar ${list.length} agentes`, `Archive ${list.length} agents`)}</strong>
+          <span className="muted small">{L('Para de trabalhar e as rotinas desligam; o histórico e o @ ficam.', 'Stops working and its routines turn off; the history and the @ stay.')}</span>
+        </div>
+      </>
+    )
+    body = (
+      <div className="draft-card__facts small">
+        {list.map((a) => (
+          <span key={a.id}>
+            {a.agent && <AgentAvatar agent={a.agent} size={14} />} {a.name}
+            {a.agent ? ` @${a.agent.handle}` : ''}
+          </span>
+        ))}
+      </div>
     )
   } else if (p.kind === 'team') {
     const channel = p.appliedId ? conversations.find((c) => c.id === p.appliedId) : undefined
@@ -459,11 +548,13 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   // What was done, in the first person, once it applied by itself: the card is its receipt.
   const receipt = (): string => {
     if (p.kind === 'agent') {
-      const FIELDS: Record<string, string> = { name: L('nome', 'name'), role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') }
+      const FIELDS: Record<string, string> = { name: L('nome', 'name'), handle: '@handle', role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') }
       const what = [...Object.keys(p.changes).map((k) => FIELDS[k] ?? k), ...(p.skills?.length ? [L('skills', 'skills')] : [])]
       return L(`Mudei ${agentOf(p.agentId)?.name ?? 'o agente'}: ${what.join(', ')}.`, `I changed ${agentOf(p.agentId)?.name ?? 'the agent'}: ${what.join(', ')}.`)
     }
-    if (p.kind === 'routine') return L(`Criei a rotina “${p.routine.name}”.`, `I made the routine “${p.routine.name}”.`)
+    if (p.kind === 'routine') return p.replaces ? L(`Mudei a rotina “${p.routine.name}”.`, `I changed the routine “${p.routine.name}”.`) : L(`Criei a rotina “${p.routine.name}”${p.routine.enabled ? '' : ', desligada'}.`, `I made the routine “${p.routine.name}”${p.routine.enabled ? '' : ', off'}.`)
+    if (p.kind === 'routines') return routinesLine(p) + '.'
+    if (p.kind === 'archive') return L(`Arquivei ${p.names.join(', ')}.`, `I archived ${p.names.join(', ')}.`)
     if (p.kind === 'channel') return L(`Criei o canal #${p.name}.`, `I made the #${p.name} channel.`)
     const names = p.agents.map((a) => a.name).join(', ')
     return p.channel ? L(`Criei o time: ${names}, no #${p.channel.name}.`, `I made the team: ${names}, in #${p.channel.name}.`) : L(`Criei o time: ${names}.`, `I made the team: ${names}.`)
@@ -522,6 +613,25 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
       </div>
     </div>
   )
+}
+
+// Routines deleted or turned on or off at once, in one line: as a receipt ("Apaguei …") or as what a click does ("Apagar …").
+function routinesLine(p: Extract<Proposal, { kind: 'routines' }>, todo = false): string {
+  const names = p.names.map((n) => `“${n}”`).join(', ')
+  const one = p.names.length === 1
+  if (todo) return { delete: L(`Apagar ${one ? 'a rotina' : 'as rotinas'} ${names}`, `Delete ${one ? 'the routine' : 'the routines'} ${names}`), enable: L(`Ligar ${one ? 'a rotina' : 'as rotinas'} ${names}`, `Turn on ${one ? 'the routine' : 'the routines'} ${names}`), disable: L(`Desligar ${one ? 'a rotina' : 'as rotinas'} ${names}`, `Turn off ${one ? 'the routine' : 'the routines'} ${names}`) }[p.action]
+  return { delete: L(`Apaguei ${one ? 'a rotina' : 'as rotinas'} ${names}`, `I deleted ${one ? 'the routine' : 'the routines'} ${names}`), enable: L(`Liguei ${one ? 'a rotina' : 'as rotinas'} ${names}`, `I turned on ${one ? 'the routine' : 'the routines'} ${names}`), disable: L(`Desliguei ${one ? 'a rotina' : 'as rotinas'} ${names}`, `I turned off ${one ? 'the routine' : 'the routines'} ${names}`) }[p.action]
+}
+
+// What a new @handle rewrote elsewhere, once applied: the routine requests and instructions that called the old one.
+function mentionNote(p: Extract<Proposal, { kind: 'agent' }>): string {
+  const m = p.undo?.mentions
+  if (!m || p.state !== 'applied') return ''
+  const r = Object.keys(m.routines).length
+  const a = Object.keys(m.agents).length
+  if (!r && !a) return ''
+  const parts = [r && L(r === 1 ? '1 rotina' : `${r} rotinas`, r === 1 ? '1 routine' : `${r} routines`), a && L(a === 1 ? 'as instruções de 1 agente' : `as instruções de ${a} agentes`, a === 1 ? "1 agent's instructions" : `${a} agents' instructions`)].filter(Boolean)
+  return L(`O @ novo também entrou no lugar do antigo em ${parts.join(' e ')}.`, `The new @ also took the old one's place in ${parts.join(' and ')}.`)
 }
 
 // A newer card about the same thing (a later reply in the conversation) replaces this one.
@@ -583,7 +693,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
   // What "Desfazer tudo" would take back: the applied cards still in their time (agents', for admins).
   // The new-agent card goes too, even where it's shown apart (the builder).
   const undoables =
-    items.filter((it) => !it.draft && list[it.index]!.state === 'applied' && undoable(list[it.index]!.undo) && (admin || (list[it.index]!.kind !== 'agent' && list[it.index]!.kind !== 'team'))).length +
+    items.filter((it) => !it.draft && list[it.index]!.state === 'applied' && undoable(list[it.index]!.undo) && (admin || !['agent', 'team', 'archive'].includes(list[it.index]!.kind))).length +
     (draft?.state === 'created' && admin && undoable(draft.undo) ? 1 : 0)
   const [undoing, setUndoing] = useState(false)
   async function undoAll(): Promise<void> {
@@ -600,7 +710,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     }
   }
   const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('um agente', 'an agent')
-  const FIELDS = (): Record<string, string> => ({ name: L('nome', 'name'), role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') })
+  const FIELDS = (): Record<string, string> => ({ name: L('nome', 'name'), handle: '@handle', role: L('função', 'role'), color: L('cor', 'color'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') })
   // One line per card, as "apply all" will do it.
   const line = (it: Item): string => {
     if (it.draft) return L(`Criar o agente ${draft!.name}`, `Create the agent ${draft!.name}`)
@@ -611,7 +721,10 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     }
     if (p.kind === 'team') return L(`Criar o time ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` e #${p.channel.name}` : ''}`, `Create the team ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` and #${p.channel.name}` : ''}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
     if (p.kind === 'channel') return L(`Criar o canal #${p.name}`, `Create the #${p.name} channel`)
+    if (p.kind === 'routines') return routinesLine(p, true)
+    if (p.kind === 'archive') return L(`Arquivar ${p.names.join(', ')}`, `Archive ${p.names.join(', ')}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
     const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('um agente', 'an agent'))
+    if (p.replaces) return L(`Mudar a rotina “${p.routine.name}” de ${who} (${describeRoutine(p.routine)})`, `Change the routine “${p.routine.name}” for ${who} (${describeRoutine(p.routine)})`)
     return L(`Criar a rotina “${p.routine.name}” de ${who} (${describeRoutine(p.routine)})`, `Create the routine “${p.routine.name}” for ${who} (${describeRoutine(p.routine)})`)
   }
 
