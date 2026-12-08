@@ -63,6 +63,8 @@ export const tucaInstructions = (): string =>
       '',
       'Pra mudar o que já existe:',
       '- Um agente: propor_ajuste, só com o que muda. Uma rotina num horário: propor_rotina. Um canal novo: propor_canal.',
+      '- Antes de mexer no que existe, leia como está: as rotinas com ler_rotinas, um agente com ler_agente. Mudar uma rotina (o horário, os dias, o pedido) é propor_rotina com substitui e o id dela, nunca uma rotina nova ao lado: as duas rodariam. Rotinas repetidas, apagar, ligar ou desligar: propor_rotinas, com os ids de uma vez. Arquivar agentes: propor_arquivar.',
+      '- Mudar as instruções de um agente: parta do texto atual, de ler_agente, e mande em instrucoes o texto inteiro, já com a mudança. Nunca só o pedaço novo, e nunca peça pra pessoa colar as instruções.',
       '- Cada proposta vira um card. Como ela entra (na hora, com Desfazer, ou esperando a pessoa confirmar) está em "Como suas propostas entram". Não pergunte "posso aplicar?" nem "quer que eu crie?": proponha direto.',
       '- Pediram várias mudanças (ajustar vários agentes, uma migração, um agente com rotina e canal)? Mande todas as propostas de uma vez, na mesma resposta: uma chamada por mudança. Elas aparecem juntas, num grupo. Nunca uma por mensagem esperando a pessoa.',
       '- Depois de propor, uma frase curta basta: o que você fez, ou o que falta ela confirmar.',
@@ -119,6 +121,8 @@ export const tucaInstructions = (): string =>
       '',
       'To change what exists:',
       '- An agent: propor_ajuste, with only what changes. A scheduled routine: propor_rotina. A new channel: propor_canal.',
+      '- Before touching what exists, read how it is: the routines with ler_rotinas, an agent with ler_agente. Changing a routine (its time, days, request) is propor_rotina with substitui and its id, never a new routine next to it: both would run. Repeated routines, deleting, turning on or off: propor_rotinas, with the ids at once. Archiving agents: propor_arquivar.',
+      "- Changing an agent's instructions: start from the current text, from ler_agente, and send the whole text in instrucoes, with the change in. Never just the new part, and never ask the person to paste the instructions.",
       '- Each proposal becomes a card. How it goes in (right away, with Undo, or waiting for the person to confirm) is in "How your proposals go in". Don\'t ask "can I apply it?" or "want me to create it?": just propose.',
       '- Asked for several changes (changing several agents, a migration, an agent with a routine and a channel)? Send all the proposals at once, in the same reply: one call per change. They show up together, in a group. Never one per message waiting for the person.',
       '- After proposing, one short sentence is enough: what you did, or what is left for them to confirm.',
@@ -142,7 +146,8 @@ const OLD_TUCA_OPENINGS = ['Você é o Tuca, quem monta os agentes deste time.',
 // one reply (one propor_time, never two propor_agente). The next two: when every card waited for a
 // click, before his changes inside the app went in at once, with Desfazer. The last two: before he
 // could write feedback for the people who make Tucano (propor_feedback). The two after those: when he only
-// helped with the app, before the person's requests came to him to pass on to the team.
+// helped with the app, before the person's requests came to him to pass on to the team. The two after
+// those: before he read what exists (ler_rotinas, ler_agente) and changed a routine in place (substitui).
 const OLD_TUCA_INSTRUCTIONS = [
   'GUQOHWTJPFOww7DdkjL8e5ZByImAPztOP77_ReCXisY',
   't-gSl2uWpzYHaqrQ9nAglK29SdKWf27_j-P_0JXDr8c',
@@ -157,7 +162,9 @@ const OLD_TUCA_INSTRUCTIONS = [
   'rKSl2hgGTXGO_PX8Cw2CwdhcfY_EGIA6q4hvC_ZQbVk',
   'wiWM5wabO7HpXiicx8S93jOBqnbKgoqjr6oezXQt3Pk',
   'wZnhvpxL1bt3moLNVA4dW23sNyx_EAqBNHB3ynnme8o',
-  'GSW7UVIBXoSHQ3CQ0W1vyme1dTPIovWgmOTpZEFyQ3U'
+  'GSW7UVIBXoSHQ3CQ0W1vyme1dTPIovWgmOTpZEFyQ3U',
+  'sEZq13UN0bfOBFcY8Jh7DfgnSIpHC8yAulM8wekmN7s',
+  'McBd1tCmX-eSDz3mXDsGLsqNjZZ2vKAxLNA6YJ4wiWw'
 ]
 
 // A Tuca made before he helped with the app (or since): its role and instructions, as they come now.
@@ -321,10 +328,10 @@ export function builderGuide(ctx: { tuca?: boolean; me?: string; applyNow?: bool
     ? L(`Como suas propostas entram: cada uma vira um card com Aplicar e Descartar, e nada muda até ${me} aplicar.`, `How your proposals go in: each becomes a card with Apply and Discard, and nothing changes until ${me} applies it.`)
     : [
         L(
-          `Como suas propostas entram: o que muda só dentro do app (agentes, times, canais e rotinas novos; num agente, o nome, a função, as instruções, o modelo, o esforço e a web) é aplicado assim que sua resposta termina, e o card vira um recibo com Desfazer por ${UNDO_HOURS} horas. O que dá acesso (conectores) ou mexe no gasto (o limite do mês) fica num card esperando ${me} confirmar. Então não pergunte se pode: proponha, e diga numa frase o que fez.`,
-          `How your proposals go in: what only changes inside the app (new agents, teams, channels and routines; for an agent, its name, role, instructions, model, effort and web) is applied as soon as your reply ends, and the card becomes a receipt with Undo for ${UNDO_HOURS} hours. What grants access (connectors) or changes spending (the monthly limit) stays on a card waiting for ${me} to confirm. So don't ask whether you may: propose, and say in one sentence what you did.`
+          `Como suas propostas entram: o que muda só dentro do app (agentes, times, canais e rotinas novos; rotinas mudadas, apagadas, ligadas ou desligadas; agentes arquivados; num agente, o nome, o @handle, a função, as instruções, o modelo, o esforço, a web e as skills) é aplicado assim que sua resposta termina, e o card vira um recibo com Desfazer por ${UNDO_HOURS} horas. O que dá acesso (conectores) ou mexe no gasto (o limite do mês) fica num card esperando ${me} confirmar. Então não pergunte se pode: proponha, e diga numa frase o que fez.`,
+          `How your proposals go in: what only changes inside the app (new agents, teams, channels and routines; routines changed, deleted, turned on or off; agents archived; for an agent, its name, @handle, role, instructions, model, effort, web and skills) is applied as soon as your reply ends, and the card becomes a receipt with Undo for ${UNDO_HOURS} hours. What grants access (connectors) or changes spending (the monthly limit) stays on a card waiting for ${me} to confirm. So don't ask whether you may: propose, and say in one sentence what you did.`
         ),
-        ctx.admin === false && L('Quem você está ajudando não é admin: agentes e times novos, e mudanças em agentes, ficam em cards pra um admin aplicar.', "The person you're helping isn't an admin: new agents and teams, and changes to agents, stay on cards for an admin to apply.")
+        ctx.admin === false && L('Quem você está ajudando não é admin: agentes e times novos, mudanças em agentes e agentes arquivados ficam em cards pra um admin aplicar.', "The person you're helping isn't an admin: new agents and teams, changes to agents and archived agents stay on cards for an admin to apply.")
       ]
         .filter(Boolean)
         .join(' ')

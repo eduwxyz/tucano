@@ -16,6 +16,7 @@ const can = (g: GrantLevel): string => (g === 'read_write' ? L('ler e mudar', 'r
 export function changeRows(c: AgentChanges, was: AgentChanges, name: (id: string) => string): [string, string][] {
   const rows: [string, string][] = []
   if (c.name !== undefined && c.name !== was.name) rows.push([L('Nome', 'Name'), c.name])
+  if (c.handle !== undefined && c.handle !== was.handle) rows.push([L('Chamado com', 'Called with'), `@${c.handle}`])
   if (c.role !== undefined && c.role !== was.role) rows.push([L('Cuida de', 'Looks after'), c.role])
   if (c.grants !== undefined) {
     const before = was.grants ?? {}
