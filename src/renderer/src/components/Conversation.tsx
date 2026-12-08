@@ -88,6 +88,7 @@ import { canEditChannel,
   type Artifact,
   type Conversation,
   type Author,
+  type Delegation,
   type DelegationRef,
   type Message,
   isTeam,
@@ -377,6 +378,7 @@ export function ComputerOff({ agent }: { agent: Agent }): ReactNode {
 }
 
 const NO_REPLIES: Message[] = []
+const NO_DELEGATIONS: Delegation[] = []
 
 // `replies`: a timeline with threads, where each message can start one (its replies by its id).
 // `older`: there's more before the first message, loaded as the scroll gets near the top.
@@ -678,6 +680,11 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
   // The browser shows live on the agent's latest message that used it while there is something to watch (store.ts).
   const liveBrowser = useStore((s) => !!agent && liveBrowserOn(s, message))
   const leve = useStore(isLeve) // Leve draws the same message its own way (leve/Message.tsx)
+  const askedHere = useStore((s) =>
+    !message.threadId && message.author.kind === 'person'
+      ? s.delegations.filter((d) => d.originConversationId === message.conversationId && d.originThreadId === message.id)
+      : NO_DELEGATIONS
+  )
   // Among people (a group, or two of them), Leve says who each message is from, and whose request an answer is for.
   const among = useStore((s) => leve && teamMode(s) && s.conversations.find((c) => c.id === message.conversationId)?.kind === 'channel')
   const askedBy = useStore((s) => {
@@ -843,12 +850,15 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
 
   // An agent the server hides from this member (restricted view): a neutral voice, never my own name.
   const ghost = message.author.kind === 'agent' && !agent
+  const isMe = !agent && !ghost && !other
+  const hasTeamReply = !plain && isMe && !message.threadId && !!replies && (askedHere.length > 0 || replies.some((m) => m.author.kind !== 'system'))
   const name = agent ? agent.name : ghost ? L('Agente', 'Agent') : (other ?? me.name)
   // Only finished messages build cards: a streaming reply would rebuild them several times a second.
   const ytIds = agent && message.run?.status === 'working' ? [] : youtubeIds(text)
   return (
-    // Someone else's message reads like any other voice in the conversation: on the left, with their name.
-    <article className={`msg ${agent || ghost ? 'msg--agent' : other ? 'msg--agent msg--person' : 'msg--me'} ${grouped ? 'msg--grouped' : ''} ${threadOpen ? 'is-thread-open' : ''}`} data-id={message.id}>
+    <>
+    {/* Someone else's message reads like any other voice in the conversation: on the left, with their name. */}
+    <article className={`msg ${agent || ghost ? 'msg--agent' : other ? 'msg--agent msg--person' : 'msg--me'} ${grouped ? 'msg--grouped' : ''} ${threadOpen && !hasTeamReply ? 'is-thread-open' : ''}`} data-id={message.id}>
       <div className="msg__gutter">
         {!grouped &&
           (agent?.deleted ? (
@@ -997,14 +1007,226 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
             )}
           </div>
         )}
-        {message.author.kind === 'person' && !message.threadId && <AskedFromHere message={message} />}
-        {replies && <ThreadLink message={message} replies={replies} noReply={!!message.run} />}
+        {!plain && !hasTeamReply && message.author.kind === 'person' && !message.threadId && <AskedFromHere message={message} />}
+        {hasTeamReply ? (
+          replies && !message.run ? <ThreadButton message={message} /> : null
+        ) : (
+          replies && <ThreadLink message={message} replies={replies} noReply={!!message.run} />
+        )}
         {/* The routine's message had a thread of its own: still there, under the reply that carries it. */}
         {ask && !!askReplies?.length && <ThreadLink message={ask} replies={askReplies} noReply />}
       </div>
     </article>
+    {hasTeamReply && <ThreadResponseCard message={message} replies={replies ?? NO_REPLIES} asked={askedHere} />}
+    </>
   )
 })
+
+function threadPreviewText(raw: string): string {
+  return readable(raw)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// Left-aligned ping-pong card for the team's thread response and delegations under a person's message.
+// Keeps the user's bubble on the right and brings the team's answer/activity to the left, with a
+// 1-2 line preview of the latest reply and compact clickable delegation tags inside the same card.
+function ThreadResponseCard({ message, replies, asked }: { message: Message; replies: Message[]; asked: Delegation[] }): ReactNode {
+  const agents = useStore((s) => s.agents)
+  const you = useStore((s) => s.you)
+  const people = useStore((s) => s.people)
+  const me = useStore((s) => s.me)
+  const former = useStore((s) => s.former)
+  const approvals = useStore((s) => s.approvals)
+  const open = useStore((s) => s.panel?.kind === 'thread' && s.panel.id === message.id)
+  const seen = useStore((s) => s.threadSeen[message.id] ?? 0)
+  const mine = (a: Author): boolean => isMine({ you }, a)
+  const someone = (id: string): string => personName({ you, people, me, former }, id)
+
+  const said = replies.filter((m) => m.author.kind !== 'system')
+  const done = said.filter((m) => m.run?.status !== 'working')
+  const working = said.filter((m) => m.run?.status === 'working')
+  const nameOf = (m: Message): string => {
+    const a = m.author
+    return a.kind === 'agent' ? (agents.find((x) => x.id === a.id)?.name ?? L('Agente', 'Agent')) : a.kind === 'person' ? (mine(a) ? L('você', 'you') : someone(a.id)) : L('Rotina', 'Routine')
+  }
+  const busy = [...new Set(working.map(nameOf))]
+  const asks = said.findLast((m) => m.run?.status === 'waiting_input' || m.run?.status === 'waiting_approval')
+  const last = done.at(-1)
+  const lastWithText = [...done].reverse().find((m) => threadPreviewText(m.text).length > 0)
+  const fresh = open ? 0 : done.filter((m) => !mine(m.author) && saidAt(m) > seen).length
+
+  // Lead speaker: prefer the currently working agent, else the latest agent who spoke, else latest author, else delegator.
+  const leadMsg = working.findLast((m) => m.author.kind === 'agent') ?? said.findLast((m) => m.author.kind === 'agent') ?? said.at(-1)
+  const leadAuthor = leadMsg?.author
+  const leadAgent =
+    leadAuthor?.kind === 'agent'
+      ? agents.find((x) => x.id === leadAuthor.id)
+      : asked[0]
+        ? agents.find((x) => x.id === asked[0]!.from) ?? agents.find((x) => x.id === asked[0]!.to)
+        : undefined
+  const leadName = leadAgent?.name ?? (leadMsg ? nameOf(leadMsg) : L('Time', 'Team'))
+  const leadBusy = !!leadAgent && working.some((m) => m.author.kind === 'agent' && m.author.id === leadAgent.id)
+  const liveStep = working.length === 1 ? runStep(working[0]!.run) : undefined
+  const preview = lastWithText ? threadPreviewText(lastWithText.text) : ''
+
+  const pendingApprovals = asked
+    .map((d) => (d.state === 'open' && d.approval ? approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
+    .filter((a): a is Approval => !!a)
+
+  const go = (): void => openThread(message.id)
+  const aria = done.length > 0 ? L(`Abrir a thread: ${repliesLabel(done.length)}`, `Open the thread: ${repliesLabel(done.length)}`) : L('Abrir a thread', 'Open the thread')
+
+  return (
+    <div className={`thread-reply-row ${open ? 'is-open' : ''}`}>
+      <div className={`thread-reply ${open ? 'is-open' : ''} ${asks || pendingApprovals.length > 0 ? 'is-asking' : ''}`}>
+        <button type="button" className="thread-reply__main" onClick={go} aria-label={aria}>
+          <span className="thread-reply__avatar" aria-hidden>
+            {leadAgent ? (
+              <AgentAvatar agent={leadAgent} size={28} busy={leadBusy} />
+            ) : leadMsg?.author.kind === 'person' ? (
+              <PersonAvatar id={leadMsg.author.id} initials={mine(leadMsg.author) ? me.initials : initials(someone(leadMsg.author.id))} size={28} />
+            ) : (
+              <MeAvatar initials="T" size={28} />
+            )}
+          </span>
+          <span className="thread-reply__body">
+            <span className="thread-reply__head">
+              {fresh > 0 && <span className="thread-link__dot" aria-label={L(`${fresh} nova${fresh === 1 ? '' : 's'}`, `${fresh} new`)} />}
+              <span className="thread-reply__name">{leadName}</span>
+              {!busy.length && last && <span className="thread-reply__ago">{ago(saidAt(last))}</span>}
+              <span className="thread-reply__cta">
+                {open ? (
+                  L('Thread aberta', 'Thread open')
+                ) : done.length > 0 ? (
+                  <>
+                    {repliesLabel(done.length)}
+                    {fresh > 0 && <span className="thread-link__fresh">{L(` · ${fresh} nova${fresh === 1 ? '' : 's'}`, ` · ${fresh} new`)}</span>}
+                  </>
+                ) : (
+                  L('Ver thread', 'View thread')
+                )}
+                <Icon name="chevron" size={12} />
+              </span>
+            </span>
+            {asks ? (
+              <span className="thread-reply__status is-asking">
+                {asks.run!.status === 'waiting_input'
+                  ? asks.run!.askedTo && asks.run!.askedTo !== you
+                    ? L(`${nameOf(asks)} perguntou algo a ${someone(asks.run!.askedTo)}`, `${nameOf(asks)} asked ${someone(asks.run!.askedTo)} something`)
+                    : L(`${nameOf(asks)} te perguntou algo`, `${nameOf(asks)} asked you something`)
+                  : L(`${nameOf(asks)} pede aprovação`, `${nameOf(asks)} asks for approval`)}
+              </span>
+            ) : busy.length > 0 ? (
+              <span className="thread-reply__status is-live">
+                <i className="thread-reply__live-dot" aria-hidden />
+                <span className="shimmer">
+                  {busy.length === 1 && liveStep
+                    ? `${L('Respondendo', 'Replying')} · ${lowerFirst(liveStep)}`
+                    : L(`${busy.join(' e ')} ${busy.length === 1 ? 'está' : 'estão'} respondendo…`, `${busy.join(' and ')} ${busy.length === 1 ? 'is' : 'are'} replying…`)}
+                </span>
+              </span>
+            ) : preview ? (
+              <span className="thread-reply__preview">{preview}</span>
+            ) : null}
+          </span>
+        </button>
+        {asked.length > 0 && (
+          <div className="thread-reply__dels asked-here">
+            {asked.map((d) => (
+              <DelegationTag key={d.id} d={d} />
+            ))}
+          </div>
+        )}
+        {pendingApprovals.map((a) => (
+          <div key={a.id} className="thread-reply__approval">
+            <ApprovalCard approval={a} compact />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function DelegationTag({ d }: { d: Delegation }): ReactNode {
+  const to = useStore((s) => agentById(s, d.to))
+  const channel = useStore((s) => s.conversations.find((c) => c.id === d.conversationId))
+  const person = useStore((s) => (d.private && d.requestedBy ? personName(s, d.requestedBy).split(' ')[0] : undefined))
+  const approval = useStore((s) => (d.state === 'open' && d.approval ? s.approvals.find((a) => a.id === d.approval && a.state === 'pending') : undefined))
+  const step = useStore((s) => (d.state === 'open' ? runStep(repliesOf(s, d.conversationId, d.threadId ?? d.rootId).findLast((m) => m.author.kind === 'agent' && m.author.id === d.to)?.run) : undefined))
+
+  if (d.private) {
+    const mine = !!channel
+    const label =
+      d.state === 'open'
+        ? L('trabalhando na DM', 'working in the DM')
+        : d.state === 'done'
+          ? L('concluído na DM', 'done in the DM')
+          : d.state === 'cancelled'
+            ? L('cancelado', 'cancelled')
+            : L('não terminou', 'did not finish')
+    const tone = d.state === 'open' ? 'is-live' : d.state === 'done' ? 'is-done' : d.state === 'cancelled' ? 'is-muted' : 'is-warn'
+    const inner = (
+      <>
+        <Icon name="lock" size={12} />
+        <span className="thread-reply__del-name">{to?.name ?? L('Agente', 'Agent')} → {person ?? L('quem pediu', 'whoever asked')}</span>
+        <span className={`thread-reply__del-state ${tone}`}><i />{label}</span>
+        {mine && <span className="thread-reply__del-arrow" aria-hidden>↗</span>}
+      </>
+    )
+    if (!mine) return <span className={`thread-reply__del ${tone}`}>{inner}</span>
+    return (
+      <button
+        type="button"
+        className={`thread-reply__del is-clickable ${tone}`}
+        onClick={() => {
+          navigate({ kind: 'conversation', id: d.conversationId, message: d.threadId ?? d.rootId })
+          openThread(d.threadId ?? d.rootId)
+        }}
+      >
+        {inner}
+      </button>
+    )
+  }
+
+  if (!channel) return null
+  const state =
+    d.state === 'open'
+      ? d.asking
+        ? { tone: 'is-warn', text: L('com uma dúvida', 'has a question') }
+        : approval
+          ? { tone: 'is-warn', text: L('esperando aprovação', 'waiting for approval') }
+          : { tone: 'is-live', text: step ? `${L('trabalhando', 'working')} · ${lowerFirst(step)}` : L('trabalhando', 'working') }
+      : d.state === 'done'
+        ? { tone: 'is-done', text: d.endedAt ? L(`terminou em ${roughly(Math.max(1000, d.endedAt - d.createdAt))}`, `done in ${roughly(Math.max(1000, d.endedAt - d.createdAt))}`) : L('terminou', 'done') }
+        : d.state === 'cancelled'
+          ? { tone: 'is-muted', text: L('cancelado', 'cancelled') }
+          : { tone: 'is-warn', text: L('não terminou', 'did not finish') }
+
+  return (
+    <button
+      type="button"
+      className={`thread-reply__del is-clickable ${state.tone}`}
+      title={d.state === 'open' ? L('Acompanhar o que está fazendo', 'Follow along') : L('Ver o que fez', 'See what it did')}
+      onClick={() => {
+        navigate({ kind: 'conversation', id: d.conversationId, message: d.threadId ?? d.rootId })
+        openThread(d.threadId ?? d.rootId)
+      }}
+    >
+      {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={12} />}
+      <span className="thread-reply__del-name">{to?.name ?? L('um agente', 'an agent')}</span>
+      {channel.kind !== 'dm' && <span className="thread-reply__del-ch">#{channel.name}</span>}
+      <span className={`thread-reply__del-state ${state.tone}`}><i />{state.text}</span>
+      <span className="thread-reply__del-arrow" aria-hidden>↗</span>
+    </button>
+  )
+}
 
 // What was asked of the team because of a person's message, under it: a status line per request (whom,
 // where, how it stands, an approval it waits on), while the asker's replies stay in the message's thread.

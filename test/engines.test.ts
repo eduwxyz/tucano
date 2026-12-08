@@ -330,10 +330,22 @@ describe('Antigravity config', () => {
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
-    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { permissions: { allow: string[]; deny: string[] } }
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { agentMode: string; toolPermission: string; allowNonWorkspaceAccess: boolean; permissions: { allow: string[]; deny: string[] } }
+    expect(s.agentMode).toBe('')
+    expect(s.toolPermission).toBe('request-review') // never strict (ends the turn on the first denied tool) and never auto
+    expect(s.allowNonWorkspaceAccess).toBe(false)
     expect(s.permissions.allow).toEqual(['mcp(tucano/*)'])
     expect(s.permissions.deny).toEqual(['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', 'read_url(*)'])
-    expect(s).not.toHaveProperty('toolPermission') // strict ends the turn with no reply at the first denied tool
+  })
+
+  it("allows reading only the turn's own brain folder so offloaded ver_imagem media can be opened", () => {
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, '/tmp/turn/home') as { permissions: { allow: string[]; deny: string[] } }
+    expect(s.permissions.allow).toEqual(['mcp(tucano/*)', 'read_file(/tmp/turn/home/.gemini/antigravity/brain)'])
+    expect(s.permissions.deny).not.toContain('read_file(*)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/config)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/Library)')
+    expect(s.permissions.deny).toContain('write_file(*)')
   })
 
   it('lets it read pages only when the agent has the web', () => {
@@ -353,7 +365,7 @@ describe('Antigravity config', () => {
     const dirs = antigravityTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'mac', real)
     expect(dirs.root.startsWith(appDir)).toBe(true)
     expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
-    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }))
+    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, dirs.home))
     expect(readFileSync(join(dirs.workspace, 'GEMINI.md'), 'utf8')).toBe('You are Iris.')
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
