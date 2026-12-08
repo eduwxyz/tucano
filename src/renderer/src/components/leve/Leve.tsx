@@ -26,7 +26,9 @@ import { Colleague } from './Colleague'
 import { Decide } from './Decide'
 import { LeveSettings } from './LeveSettings'
 import { NewVersionCard } from './NewVersion'
-import { useNeeds } from './hooks'
+import { useNeeds, useNow } from './hooks'
+import { newRequest } from './Home'
+import { shortAgo } from './leve-data'
 import { Talks } from './team/Talks'
 import { GroupTalk } from './team/Group'
 import { TeamPage } from './team/Team'
@@ -35,7 +37,7 @@ import { WaitingPage } from './team/Waiting'
 import { QuestionPage } from './team/Question'
 import { PersonFace, personLine } from './team/bits'
 import { talksUnread } from './team/talk-data'
-import { lastSaid } from '../../tuca-conversations'
+import { lastSaid, tucaConversations, tucaTitle } from '../../tuca-conversations'
 
 export function LeveApp(): ReactNode {
   const view = useStore((s) => s.view)
@@ -211,14 +213,15 @@ function LeveSidebar(): ReactNode {
           }}
         />
       </div>
-      {nav.map((n) => (
+      {nav.flatMap((n) => [
         <button key={n.kind} className={`lv-nav ${at([n.kind, ...n.also]) ? 'is-on' : ''}`} aria-current={at([n.kind, ...n.also]) ? 'page' : undefined} onClick={() => navigate(n.to)}>
           <Icon name={n.icon} size={18} />
           <span className="grow">{n.label}</span>
           {n.kind === 'home' && needs > 0 && <span className="lv-badge">{needs}</span>}
           {n.kind === 'conversas' && unread > 0 && <span className="lv-badge">{unread}</span>}
-        </button>
-      ))}
+        </button>,
+        ...(n.kind === 'pedidos' ? [<RecentRequests key="recent" on={view?.kind === 'conversation' ? view.id : undefined} />] : [])
+      ])}
       <div className="lv-side__head">{L('Seu time', 'Your team')}</div>
       {/* Only the team scrolls: with many colleagues the pages above and what is under the list
           (someone new, Pessoas, Ajustes) stay where they are. */}
@@ -256,6 +259,41 @@ function LeveSidebar(): ReactNode {
         <span>{L('Ajustes', 'Settings')}</span>
       </button>
     </nav>
+  )
+}
+
+// Under "Pedidos ao Tuca": a new one, always, and the last three asked (once there is one), each a click
+// from its conversation; the whole list is the Pedidos page.
+const RECENT = 3
+function RecentRequests({ on }: { on: string | undefined }): ReactNode {
+  const now = useNow()
+  // Only the ones with a request in them: the Tuca's empty new conversation isn't one yet.
+  const key = useStore((s) =>
+    JSON.stringify(
+      tucaConversations(s)
+        .filter((c) => c.title || (s.messages[c.id] ?? []).some((m) => m.author.kind === 'person'))
+        .slice(0, RECENT)
+        .map((c) => [c.id, tucaTitle(s, c), lastSaid(s, c)])
+    )
+  )
+  const recent = JSON.parse(key) as [string, string, number][]
+  return (
+    <div className="lv-side__asks" role="group" aria-label={L('Pedidos recentes', 'Recent requests')}>
+      <button className="lv-sub lv-sub--new" onClick={newRequest}>
+        {L('+ Novo pedido', '+ New request')}
+      </button>
+      {recent.map(([id, title, at]) => (
+        <button key={id} className={`lv-sub ${on === id ? 'is-on' : ''}`} aria-current={on === id ? 'page' : undefined} onClick={() => navigate({ kind: 'conversation', id })}>
+          <span className="grow">{title}</span>
+          {at > 0 && <span className="lv-sub__at">{shortAgo(at, now)}</span>}
+        </button>
+      ))}
+      {recent.length > 0 && (
+        <button className="lv-sub lv-sub--all" onClick={() => navigate({ kind: 'pedidos' })}>
+          {L('Ver todos', 'See all')}
+        </button>
+      )}
+    </div>
   )
 }
 

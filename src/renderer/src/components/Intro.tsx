@@ -1,9 +1,10 @@
 // The first run: one guided path that someone who never used an AI app can follow, and that
 // someone who has Claude Code or Codex ready crosses in three clicks. Hello, then the AI (found
 // already set up, or set up here with no terminal: the official CLI and its own sign-in in the
-// browser), then the Tuca asks what to hand off and the first agent is born from the answer. It
-// lands in #geral with the first message written and not sent (Coach.tsx points at it). Someone
-// invited to a team gets their own short welcome instead (GuestWelcome).
+// browser), then the Tuca asks what to hand off and the first agent is born from the answer. Last,
+// how to see the app: the preview of that face grows into the real app, and in Completo the first
+// message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
+// (Coach.tsx). Someone invited to a team gets their own short welcome instead (GuestWelcome).
 import { L } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
@@ -57,6 +58,7 @@ import { Splash } from './Splash'
 import { Composer, composerDraft, MessageList, setComposerDraft, useDictation, VoiceButton } from './Conversation'
 import { draftAgent, UseDraft } from './Tuca'
 import { Onboarding } from './Onboarding'
+import { growIntoApp, typeFirstMessage } from './IntroHandoff'
 import { CatalogLogo, ConnectorGrid } from './ConnectorStore'
 import { Modal } from './Modal'
 import { AutonomyPick } from './AutonomyPick'
@@ -124,7 +126,7 @@ export function Intro(): ReactNode {
     go('agent')
   }
 
-  // The first agent joins #geral, the first message waits in the field, and the tour starts there.
+  // The first agent joins #geral; the first message goes there once the app opens.
   async function call(a: Agent, task: string): Promise<void> {
     if (busy) return
     setBusy(true)
@@ -153,24 +155,32 @@ export function Intro(): ReactNode {
 
   const close = (): void => updateSettings({ onboarding: { ...settings.onboarding, done: true } })
 
-  // Last: Leve or Completo. Completo lands in #geral with the first message waiting, as always;
-  // Leve on its Início, the new agent just arrived.
+  // Last: Leve or Completo. Completo lands in #geral, where the first message types itself and goes;
+  // Leve on its Início, the new agent just arrived. The tour isn't started: it waits in the sidebar.
   const [made, setMade] = useState<{ channelId: string; first: string } | null>(null)
   // Who arrived with nothing installed (the three plans) stays a Leve person even after the
   // introduction sets up an AI for them: Completo is recommended for who already had one, or codes.
   const [startedBare, setStartedBare] = useState(false)
   const technical = (useStore((s) => ENGINE_IDS.some((e) => s.settings.engines[e].installed)) && !startedBare) || goal?.id === 'code'
-  function enter(mode: 'leve' | 'completo'): void {
-    if (!made) return
-    if (mode === 'completo') setComposerDraft(made.channelId, made.first)
-    const o = getState().settings.onboarding
-    updateSettings({
-      workspaceName: name.trim() || settings.workspaceName,
-      ...(models ? { routerModel: models.router, memoryModel: models.memory } : {}),
-      viewMode: mode,
-      onboarding: { ...o, done: true, channel: made.channelId, tour: { done: [] } }
+  // Once: a second click on "Entrar" while the preview grows does nothing.
+  const [leaving, setLeaving] = useState(false)
+  const left = useRef(false)
+  function enter(mode: 'leve' | 'completo', shot: HTMLElement | null): void {
+    if (!made || left.current) return
+    left.current = true
+    setLeaving(true)
+    const { channelId, first } = made
+    const settle = growIntoApp(shot, () => {
+      const o = getState().settings.onboarding
+      updateSettings({
+        workspaceName: name.trim() || settings.workspaceName,
+        ...(models ? { routerModel: models.router, memoryModel: models.memory } : {}),
+        viewMode: mode,
+        onboarding: { ...o, done: true, channel: channelId }
+      })
+      navigate(mode === 'leve' ? { kind: 'home' } : { kind: 'conversation', id: channelId })
     })
-    navigate(mode === 'leve' ? { kind: 'home' } : { kind: 'conversation', id: made.channelId })
+    if (mode === 'completo') typeFirstMessage(channelId, first, settle + 250)
   }
 
   if (opening) return <Splash onDone={onOpened} />
@@ -178,7 +188,7 @@ export function Intro(): ReactNode {
     return <Onboarding manual={{ onBack: () => go('goal'), onCreate: (a, task) => call(a, task) }} />
 
   return (
-    <div className="intro">
+    <div className={`intro ${leaving ? 'is-leaving' : ''}`}>
       <div className="intro__drag" />
       {hasAgents && (
         <button className="intro__close" onClick={close}>
@@ -190,7 +200,7 @@ export function Intro(): ReactNode {
         {step === 'ai' && <ConnectAi name={name} onBack={() => go('welcome')} onBare={() => setStartedBare(true)} onNext={(m) => (setModels(m), go('goal'))} />}
         {step === 'goal' && <AskGoal name={name} onPick={pick} onOwn={(t) => pick(goalForText(t))} onManual={() => go('manual')} onBack={() => go('ai')} />}
         {step === 'agent' && goal && <Born agent={agent} goal={goal} patch={(p) => setAgent((a) => ({ ...a, ...p }))} busy={busy} error={error} onCall={() => void call(agent, goal.task)} onAdjust={() => go('adjust')} onBack={() => go('goal')} />}
-        {step === 'view' && made && <PickView agent={agent} recommend={technical ? 'completo' : 'leve'} onEnter={enter} />}
+        {step === 'view' && made && <PickView recommend={technical ? 'completo' : 'leve'} onEnter={enter} />}
         {step === 'adjust' && goal && (
           <Adjust
             agent={agent}
@@ -560,20 +570,49 @@ function PickPlan({ name, plan, setPlan, onBack }: { name: string; plan: Plan | 
   )
 }
 
+// The pictures of the two faces, per language and light or dark (assets/preview).
+const PREVIEWS = import.meta.glob<string>('../assets/preview/*.webp', { eager: true, import: 'default' })
+const previewOf = (mode: 'leve' | 'completo', language: 'pt' | 'en', dark: boolean): string | undefined => PREVIEWS[`../assets/preview/${mode}-${language}-${dark ? 'dark' : 'light'}.webp`]
+
+// Light or dark as the app shows it now: the person's choice, else the theme followed (Omarchy's), else the system's.
+function useDark(): boolean {
+  const theme = useStore((s) => s.settings.theme)
+  const [system, setSystem] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    const m = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+    const on = (): void => setSystem(!!m?.matches)
+    m?.addEventListener?.('change', on)
+    return () => m?.removeEventListener?.('change', on)
+  }, [])
+  if (theme === 'dark' || theme === 'light') return theme === 'dark'
+  const side = document.documentElement.dataset['theme']
+  return side ? side === 'dark' : system
+}
+
 // The last step: how the app shows itself. Leve is the day to day without the technical parts;
-// Completo is everything, as Tucano has always been. Either can be changed later in Settings.
-function PickView({ agent, recommend, onEnter }: { agent: Agent; recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo') => void }): ReactNode {
+// Completo is everything, as Tucano has always been. Beside the choice, a picture of the face picked;
+// "Entrar" grows it into the real app. Either can be changed later in Settings.
+function PickView({ recommend, onEnter }: { recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo', shot: HTMLElement | null) => void }): ReactNode {
   const [mode, setMode] = useState<'leve' | 'completo'>(recommend)
-  const options: { id: 'leve' | 'completo'; title: string; text: string }[] = [
-    { id: 'leve', title: L('Leve', 'Simple'), text: L('Só o dia a dia: o que precisa de você, o que o time fez, seus arquivos. Sem canais nem ferramentas.', 'Just the day to day: what needs you, what the team did, your files. No channels or tools.') },
-    { id: 'completo', title: L('Completo', 'Complete'), text: L('Tudo: canais, aprovações em lista, as ferramentas e o modelo de cada agente. Como o Tucano sempre foi.', 'Everything: channels, approvals as a list, each agent’s tools and model. As Tucano has always been.') }
+  const language = useStore((s) => s.settings.language)
+  const dark = useDark()
+  const shot = useRef<HTMLDivElement>(null)
+  const options: { id: 'leve' | 'completo'; title: string; text: string; caption: string }[] = [
+    { id: 'leve', title: L('Leve', 'Simple'), text: L('Só o dia a dia: o que precisa de você, o que o time fez, seus arquivos. Sem canais nem ferramentas.', 'Just the day to day: what needs you, what the team did, your files. No channels or tools.'), caption: L('Só o dia a dia: o que precisa de você, o que o time fez e os seus arquivos.', 'Just the day to day: what needs you, what the team did and your files.') },
+    { id: 'completo', title: L('Completo', 'Complete'), text: L('Tudo: canais, aprovações em lista, as ferramentas e o modelo de cada agente. Como o Tucano sempre foi.', 'Everything: channels, approvals as a list, each agent’s tools and model. As Tucano has always been.'), caption: L('Canais, agentes, aprovações e as ferramentas de cada um, tudo à mão.', 'Channels, agents, approvals and each one’s tools, all at hand.') }
   ]
+  const picked = options.find((o) => o.id === mode)!
+  const src = previewOf(mode, language === 'en' ? 'en' : 'pt', dark)
   return (
     <div className="intro__split">
-      <aside className="intro-side intro-side--teal">
-        <TucaHead />
-        <Bubble>{L(`${agent.name} já está no time.`, `${agent.name} is on the team.`)}</Bubble>
-        <Bubble>{L('Última coisa: como você quer ver o Tucano? Dá pra trocar quando quiser, em Ajustes.', 'One last thing: how do you want to see Tucano? You can change it anytime in Settings.')}</Bubble>
+      <aside className="intro-side intro-side--teal intro-side--preview">
+        <div className="intro-preview">
+          <span className="intro-preview__kicker">{L(`Prévia · ${picked.title}`, `Preview · ${picked.title}`)}</span>
+          <div ref={shot} className="intro-preview__shot">
+            {src && <img key={src} src={src} alt={L(`O Tucano no modo ${picked.title}`, `Tucano in ${picked.title} mode`)} />}
+          </div>
+          <p className="intro-preview__caption">{picked.caption}</p>
+        </div>
       </aside>
       <section className="intro__main">
         <Top at={4} />
@@ -593,10 +632,11 @@ function PickView({ agent, recommend, onEnter }: { agent: Agent; recommend: 'lev
             ))}
           </div>
           <div className="intro-actions">
-            <button className="intro-btn" autoFocus onClick={() => onEnter(mode)}>
+            <button className="intro-btn" autoFocus onClick={() => onEnter(mode, shot.current)}>
               {L('Entrar', 'Enter')}
             </button>
           </div>
+          <p className="intro-muted intro-views__note">{L('Dá pra trocar quando quiser, em Ajustes.', 'You can change it anytime in Settings.')}</p>
         </div>
       </section>
     </div>
@@ -1285,14 +1325,15 @@ function AskGoal({ name, onPick, onOwn, onManual, onBack }: { name: string; onPi
         <div className="intro-ask">
           <TucaMark size={56} />
           <div className="intro-ask__bubbles">
-            {/* Who he is from now on, before what he does first: with no one on the team yet, that is building the first agent. */}
+            {/* Who he is from now on, then what comes first: with no one on the team yet, that is building the first agent. */}
             <Bubble>
               {first
-                ? L(`Pronto, ${first}! Eu sou o Tuca: você me pede, e eu passo pra quem do seu time faz. Como ainda não tem ninguém, vamos montar o seu primeiro agente.`, `Done, ${first}! I’m Tuca: you ask me, and I pass it to whoever on your team does it. There’s no one yet, so let’s build your first agent.`)
-                : L('Pronto! Eu sou o Tuca: você me pede, e eu passo pra quem do seu time faz. Como ainda não tem ninguém, vamos montar o seu primeiro agente.', 'Done! I’m Tuca: you ask me, and I pass it to whoever on your team does it. There’s no one yet, so let’s build your first agent.')}
+                ? L(`Oi, ${first}! Eu sou o Tuca. Você me diz o que precisa, e eu chamo o agente certo pra fazer.`, `Hi, ${first}! I’m Tuca. Tell me what you need and I’ll call the right agent to do it.`)
+                : L('Oi! Eu sou o Tuca. Você me diz o que precisa, e eu chamo o agente certo pra fazer.', 'Hi! I’m Tuca. Tell me what you need and I’ll call the right agent to do it.')}
             </Bubble>
+            <Bubble>{L('Agora vamos criar o seu primeiro agente: um ajudante que cuida de uma parte do seu dia.', 'Now let’s create your first agent: a helper that looks after one part of your day.')}</Bubble>
             <Bubble strong>
-              <span id="intro-goal-q">{L('Qual é a primeira coisa que você queria tirar das suas costas?', 'What’s the first thing you’d like off your plate?')}</span>
+              <span id="intro-goal-q">{L('Com o que ele vai te ajudar primeiro?', 'What should it help you with first?')}</span>
             </Bubble>
           </div>
         </div>
@@ -1305,6 +1346,13 @@ function AskGoal({ name, onPick, onOwn, onManual, onBack }: { name: string; onPi
               <span>{g.title}</span>
             </button>
           ))}
+          {/* The detailed form, for whoever would rather write it all: the grid's last, full-width way out. */}
+          <button className="intro-tile intro-tile--scratch" onClick={onManual}>
+            <Icon name="plus" size={18} />
+            <span>
+              <b>{L('Montar do zero', 'Build from scratch')}</b> <span className="intro-tile__aside">{L('· você escreve o que ele faz', '· you write what it does')}</span>
+            </span>
+          </button>
         </div>
         <form
           className="intro-say"
@@ -1332,9 +1380,6 @@ function AskGoal({ name, onPick, onOwn, onManual, onBack }: { name: string; onPi
             {note}
           </p>
         )}
-        <button className="intro-link intro-link--center" onClick={onManual}>
-          {L('Prefiro configurar do zero', 'I’d rather set it up from scratch')}
-        </button>
       </div>
     </section>
   )
@@ -1431,7 +1476,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
               {L(`Chamar ${name} pro time`, `Bring ${name} to the team`)}
             </button>
             <button className="intro-link" onClick={p.onAdjust}>
-              {L('Ajustar com o Tuca', 'Adjust with Tuca')}
+              {L('Personalizar', 'Customize')}
             </button>
           </div>
         </div>
@@ -1445,7 +1490,7 @@ function Born(p: { agent: Agent; goal: Goal; patch: (a: Partial<Agent>) => void;
   )
 }
 
-// "Ajustar com o Tuca": a talk with him about this agent; his card brings the new version back here.
+// "Personalizar": a talk with the Tuca about this agent; his card brings the new version back here.
 function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUse: (d: AgentDraft) => void; onBack: () => void }): ReactNode {
   const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
   const [conv, setConv] = useState<string | null>(null)

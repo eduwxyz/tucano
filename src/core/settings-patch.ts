@@ -46,7 +46,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   primaryAccounts: { kind: 'object', max: 2_000, nullable: true },
   onboarding: { kind: 'object', max: 2_000, nullable: true },
   folded: { kind: 'array', max: 200_000, nullable: true },
-  sidebarHidden: { kind: 'array', max: 500, nullable: true },
+  sidebarHidden: { kind: 'array', max: 20_000, nullable: true }, // the top items and the channels taken out (by id)
   navOrder: { kind: 'array', max: 500, nullable: true },
   agentOrder: { kind: 'array', max: 100_000, nullable: true },
   sectorOrder: { kind: 'array', max: 100_000, nullable: true },

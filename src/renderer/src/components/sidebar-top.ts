@@ -1,10 +1,12 @@
 // The items at the top of the sidebar that a person may take out of it, from the item itself (a right
 // click, or its "•••"), and bring back where they were (the "N escondidos" line under them, the toast's
-// "Desfazer") or from the menu on the workspace's name ("Na barra"). It's only how the sidebar looks to
+// "Desfazer") or from Configurações › Aparência ("Na barra lateral"). It's only how the sidebar looks to
 // that person: the page is still there, and so is what leads to it.
 // Aprovações (Pra você) and Conhecimento may go too, but come back by themselves while something waits
 // on the person in them (an approval; a memory suggested, a skill proposed).
-// The channels, the agents and the foot (Conectores, Configurações) always stay.
+// A channel may go the same way (kept as `channel:<id>` in the same list), and comes back by itself
+// while something waits on the person in it or while it's the one open. The agents and the foot
+// (Conectores, Configurações) always stay.
 import { L } from '../../../shared/lang'
 import { docsWaitingCount, getState, inboxCount, isTeam, pendingApprovals, teamMode, toast, updateSettings, useStore } from '../store'
 import { useHubTabs } from './Hubs'
@@ -41,13 +43,33 @@ export function useAvailable(): TopItem[] {
 }
 
 // Takes an item out of the sidebar, or brings it back. Taking it out from the item says where it comes
-// back from (`quiet`: done from that very place, the menu's list).
+// back from (`quiet`: done from that very place, the settings' list). The channels taken out stay as they are.
 export function setHidden(item: TopItem, hide: boolean, quiet = false): void {
   const s = getState()
-  const now = (s.settings.sidebarHidden ?? []).filter(isTop)
-  if (now.includes(item) === hide) return
-  updateSettings({ sidebarHidden: hide ? [...now, item] : now.filter((i) => i !== item) })
+  const all = s.settings.sidebarHidden ?? []
+  if (all.includes(item) === hide) return
+  updateSettings({ sidebarHidden: hide ? [...all, item] : all.filter((i) => i !== item) })
   if (hide && !quiet) toast(L(`${topLabel(item, teamMode(s))} saiu da barra.`, `${topLabel(item, teamMode(s))} left the sidebar.`), { label: L('Desfazer', 'Undo'), run: () => setHidden(item, false) })
+}
+
+// The channels taken out, by id, as the list keeps them (`channel:<id>`).
+const CHANNEL = 'channel:'
+export function useHiddenChannels(): string[] {
+  const kept = useStore((s) => (s.settings.sidebarHidden ?? []).filter((i) => i.startsWith(CHANNEL)).map((i) => i.slice(CHANNEL.length)).join(' '))
+  return kept ? kept.split(' ') : []
+}
+
+// The same for a channel. Writing the list also drops the channels that no longer exist.
+export function setChannelHidden(id: string, hide: boolean, quiet = false): void {
+  const s = getState()
+  const entry = CHANNEL + id
+  const all = s.settings.sidebarHidden ?? []
+  if (all.includes(entry) === hide) return
+  const exists = new Set(s.conversations.map((c) => CHANNEL + c.id))
+  const kept = all.filter((i) => i !== entry && (!i.startsWith(CHANNEL) || exists.has(i)))
+  updateSettings({ sidebarHidden: hide ? [...kept, entry] : kept })
+  const name = s.conversations.find((c) => c.id === id)?.name ?? ''
+  if (hide && !quiet) toast(L(`#${name} saiu da barra.`, `#${name} left the sidebar.`), { label: L('Desfazer', 'Undo'), run: () => setChannelHidden(id, false) })
 }
 
 // What waits on the person in an item that may come back by itself: Aprovações' approvals (Pra você's

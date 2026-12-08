@@ -10,7 +10,7 @@ import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conve
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { Back, PageHead } from './Leve'
-import { askTuca } from './Home'
+import { askTuca, newRequest } from './Home'
 import { ago } from './leve-data'
 import { useNow } from './hooks'
 
@@ -122,12 +122,20 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
             <span>{title}</span>
           </div>
         )}
+        {/* A new request to the Tuca, beside this one (once this one has something asked: an empty one is
+            already the new one). A colleague has one conversation per person, so this is the Tuca's alone. */}
+        {isTuca && messages.some((m) => m.author.kind === 'person') && (
+          <button type="button" className="lv-chat__new" onClick={newRequest}>
+            <Icon name="edit" size={13} />
+            {L('Nova conversa', 'New chat')}
+          </button>
+        )}
       </header>
       <div className="lv-chat__body">
         <MessageList messages={shown} conversationId={id} focus={focus} />
       </div>
       <div className="lv-chat__compose">
-        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} plain />
+        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={colleague ? L(`Peça ou pergunte qualquer coisa pra ${colleague.name}`, `Ask ${colleague.name} anything`) : L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} plain />
       </div>
     </div>
   )

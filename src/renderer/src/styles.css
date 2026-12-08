@@ -14,8 +14,8 @@
   --border-strong: #d9d2c6;
   --text: #1d1a16;
   --text-2: #5f584e;
-  --text-3: #948b7f;
-  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23948b7f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
+  --text-3: #70685d;
+  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2370685d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
   --accent: #d9581a;
   --accent-soft: rgba(228, 99, 28, 0.12);
   --accent-text: #ffffff;
@@ -95,8 +95,8 @@
     --border-strong: #3a3733;
     --text: #efeae2;
     --text-2: #aaa39a;
-    --text-3: #7a746b;
-    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a746b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
+    --text-3: #948d83;
+    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23948d83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
     --accent: #ff8a3d;
     --accent-soft: rgba(255, 138, 61, 0.14);
     --accent-text: #1a1917;
@@ -129,8 +129,8 @@
   --border-strong: #3a3733;
   --text: #efeae2;
   --text-2: #aaa39a;
-  --text-3: #7a746b;
-  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a746b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
+  --text-3: #948d83;
+  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23948d83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* the caret of the Select component, as an image */
   --accent: #ff8a3d;
   --accent-soft: rgba(255, 138, 61, 0.14);
   --accent-text: #1a1917;
@@ -18401,6 +18401,180 @@ button.agent-card__now:hover {
   vertical-align: middle;
 }
 
+/* ---------- onboarding: preview, transition, tour offer ---------- */
+/* The Tuca's question: the detailed form as the grid's last tile, across it. */
+.intro-tile.intro-tile--scratch {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: transparent;
+  border: 1.5px dashed var(--i-dot);
+  box-shadow: none;
+  font-weight: 500;
+}
+.intro-tile--scratch b {
+  font-weight: 700;
+}
+.intro-tile__aside {
+  font-size: 14px;
+  color: var(--i-ink-3);
+}
+.intro-tile.intro-tile--scratch:hover {
+  background: var(--i-card);
+  border-color: var(--i-lilac-line);
+  box-shadow: none;
+}
+
+/* "Como você quer ver o Tucano?": the teal side shows the face picked, whole, instead of the Tuca's speech. */
+.intro-side.intro-side--preview {
+  width: clamp(440px, 56.5%, 760px); /* 700px of a 1280px window */
+  justify-content: center;
+}
+.intro-preview {
+  position: relative;
+  z-index: 1; /* over the side's blob */
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.intro-preview__kicker {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--i-teal-sub);
+}
+.intro-preview__shot {
+  width: 100%;
+  /* the whole picture, never cropped: narrower when the window is short */
+  max-width: min(628px, calc((100vh - 290px) * 1.52));
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--i-card);
+  box-shadow: 0 2px 6px rgba(var(--ink-tint), 0.08), 0 18px 44px rgba(var(--ink-tint), 0.16);
+}
+.intro-preview__shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: fade var(--dur-enter) var(--ease-out) both;
+}
+.intro-preview__caption {
+  margin: 0;
+  max-width: 628px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--i-teal-ink);
+}
+.intro-views__note {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+/* "Entrar": the introduction fades to its paper while the picture grows into the app (IntroHandoff.ts). */
+.intro.is-leaving .intro__stage,
+.intro.is-leaving .intro__close {
+  animation: intro-leave 180ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes intro-leave {
+  to {
+    opacity: 0;
+  }
+}
+.intro-grow {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+.intro-grow__back {
+  position: absolute;
+  inset: 0;
+  background: var(--i-bg);
+  opacity: 0;
+}
+.intro-grow__box {
+  position: absolute;
+  overflow: hidden;
+  background: var(--i-card);
+  box-shadow: 0 18px 44px rgba(var(--ink-tint), 0.16);
+}
+.intro-grow__box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+
+/* The tour, offered under the Tuca in the sidebar (Coach.tsx TourOffer). */
+.tour-offer {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tour-offer__go {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 3px 28px 3px 36px;
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.tour-offer__go:hover {
+  background: var(--hover);
+}
+.tour-offer__go .icon path {
+  fill: currentColor;
+}
+.tour-offer__go span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tour-offer__x {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.tour-offer:hover .tour-offer__x,
+.tour-offer__x:focus-visible {
+  opacity: 1;
+}
+.tour-offer__x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+@media (hover: none) {
+  .tour-offer__x {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-preview__shot img,
+  .intro.is-leaving .intro__stage,
+  .intro.is-leaving .intro__close {
+    animation: none;
+  }
+}
+
 /* What a reply settled, as a card under it (components/ResultCard.tsx) */
 .rcard {
   width: 100%;
@@ -19716,4 +19890,272 @@ button.agent-card__now:hover {
   .yt-card__title {
     font-size: 11.5px;
   }
+}
+
+/* ---------- new agent screen and agent page ---------- */
+/* The templates screen: the way to the Tuca under the lead, color and face folded into one line,
+   the two model picks side by side, and Voltar/Continuar held at the bottom of the column. */
+.onb__to-tuca {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -8px 0 16px;
+  font-size: 13.5px;
+}
+.onb-look {
+  margin-bottom: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.onb-look__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.onb-look__head strong {
+  font-weight: 600;
+}
+.onb-look__sum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.onb-look__head > .icon {
+  flex: none;
+  color: var(--text-2);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.onb-look.is-open .onb-look__head > .icon {
+  transform: rotate(90deg);
+}
+.onb-look.is-open .onb-look__head {
+  border-radius: 10px 10px 0 0;
+  border-bottom: 1px solid var(--border);
+}
+.onb-look__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border-radius: 0 0 10px 10px;
+  background: var(--bg);
+}
+.onb-look__body .swatches {
+  margin-bottom: 6px;
+}
+/* The "+" at the end of the faces: the upload, with what it takes in a tooltip. */
+.look-add {
+  position: relative;
+  display: inline-flex;
+}
+.look--add {
+  color: var(--text-2);
+  box-shadow: none;
+  border: 1px dashed var(--border-strong);
+  box-sizing: border-box;
+}
+.look--add:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+  box-shadow: none;
+}
+.look-add__tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast);
+}
+.look-add__tip strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.look-add:hover .look-add__tip,
+.look--add:focus-visible + .look-add__tip {
+  opacity: 1;
+  visibility: visible;
+}
+.onb__field--model .model-picker .select {
+  flex: 1 1 0;
+  width: auto;
+}
+.onb__nav--pinned {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 20px -24px 0;
+  padding: 14px 24px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+@media (max-height: 900px) {
+  .onb__nav--pinned {
+    margin-top: 12px;
+    padding: 10px 24px;
+  }
+}
+
+/* The agent's page: head, tabs and sections in one column, centered in the room there is. */
+.page-body:has(> .member-lock > .agent-sections) {
+  max-width: calc(760px + 64px);
+  margin-inline: auto;
+}
+/* A number with its unit in the same box (the monthly limit: "3 mi de tokens"). */
+.unit-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.unit-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.unit-input input,
+.unit-input input:focus {
+  width: 64px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  text-align: right;
+}
+.unit-input__unit {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* ---------- sidebar: tuca row, organograma, channel menu ---------- */
+/* A channel's "•••", on hover like the top items'. */
+.channel-row {
+  position: relative;
+}
+.channel-row__more {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.channel-row:hover > .channel-row__more,
+.channel-row:focus-within > .channel-row__more {
+  opacity: 1;
+  pointer-events: auto;
+}
+.channel-row:hover > .nav-item,
+.channel-row:focus-within > .nav-item {
+  padding-right: 32px;
+}
+.is-folded .channel-row:not(:has(> .nav-item.is-active, > .nav-item.is-attention)) > .channel-row__more {
+  display: none;
+}
+/* The Tuca, first among the agents: his role comes on hover, as theirs does. */
+.tuca-row .nav-item__label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.tuca-row .nav-item__role {
+  flex: 1 1 0;
+  max-width: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.tuca-row:hover .nav-item__role,
+.tuca-row:focus-within .nav-item__role {
+  opacity: 1;
+}
+.section.is-folded .tuca-row {
+  display: none;
+}
+/* The org chart closes the agents list, quieter than an agent. */
+.agents-org .nav-item__label {
+  font-size: 13px;
+}
+/* Configurações › Aparência: what the sidebar shows, ticked while it's in it. */
+.sidebar-parts-row {
+  align-items: flex-start;
+}
+.sidebar-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+.sidebar-parts__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+}
+.sidebar-parts__item:hover {
+  background: var(--hover);
+}
+.sidebar-parts__box {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  display: grid;
+  place-items: center;
+}
+.sidebar-parts__box.is-on {
+  background: var(--accent);
+  box-shadow: none;
+}
+.sidebar-parts__box .icon {
+  color: var(--accent-text);
+  stroke-width: 3px;
+}
+.sidebar-parts__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sidebar-parts__sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.sidebar-parts__head {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
 }

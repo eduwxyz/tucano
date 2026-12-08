@@ -7,7 +7,7 @@ import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Approval } from '../../../../shared/types'
 import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
-import { amAdmin, authorizeConnector, canDecide, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, useStore } from '../../store'
+import { amAdmin, authorizeConnector, canDecide, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, toast, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
 import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
@@ -26,6 +26,14 @@ export async function askTuca(text: string): Promise<void> {
   const { conversationId } = await ensureTuca(undefined, true)
   sendMessage(conversationId, say)
   navigate({ kind: 'conversation', id: conversationId })
+}
+
+// A new request to the Tuca, nothing asked yet: his empty conversation (the one made before, if it is still
+// empty), open and waiting for the first words. "+ Novo pedido" and "Nova conversa" both start here.
+export function newRequest(): void {
+  ensureTuca(undefined, true)
+    .then(({ conversationId }) => navigate({ kind: 'conversation', id: conversationId }))
+    .catch((e: unknown) => toast(`${L('Não consegui começar um pedido novo.', "I couldn't start a new request.")} ${e instanceof Error ? e.message : ''}`.trim()))
 }
 
 // A new conversation with the Tuca, the field already started: "Quero uma rotina: …".
@@ -62,6 +70,10 @@ export function Home(): ReactNode {
   // After months, dozens can wait: the first few here, the rest one click away, so what was done today
   // stays in sight.
   const [allNeeds, setAllNeeds] = useState(false)
+  // "Precisa de você" folds: shut when nothing waits, open when something does. A click holds until it
+  // goes from nothing to something (or back), and then the section opens or shuts again by itself.
+  const [folded, setFolded] = useState<{ empty: boolean; open: boolean }>()
+  const needsOpen = folded && folded.empty === (needs.length === 0) ? folded.open : needs.length > 0
   const shownNeeds = allNeeds ? needs : needs.slice(0, FIRST_NEEDS)
   const all = done.filter((d) => d.at >= dayStart(now))
   const today = team && (!admin || onlyMine) ? all.filter((d) => doneForMe(d, you, routines)) : all
@@ -83,35 +95,39 @@ export function Home(): ReactNode {
       ) : (
         <div className="lv-home__cols">
           <div className="lv-home__main">
-            <section className="lv-sec" aria-labelledby="lv-needs">
-              <div className="lv-sec__head">
-                <h2 id="lv-needs" className="lv-h2">
-                  {L('Precisa de você', 'Needs you')}
-                </h2>
-                {needs.length > 0 && <span className="lv-count">{needs.length}</span>}
+            <section className={`lv-sec lv-acc ${needsOpen ? 'is-open' : ''} ${needs.length === 0 ? 'is-empty' : ''}`} aria-labelledby="lv-needs">
+              <h2 id="lv-needs" className="lv-h2 lv-acc__h">
+                <button type="button" className="lv-acc__head" aria-expanded={needsOpen} aria-controls="lv-needs-body" onClick={() => setFolded({ empty: needs.length === 0, open: !needsOpen })}>
+                  <Icon name="chevron" size={13} />
+                  <span>{L('Precisa de você', 'Needs you')}</span>
+                  <span className="lv-count">{needs.length}</span>
+                  {needs.length === 0 && !needsOpen && <span className="lv-acc__calm">{L('Nada esperando você', 'Nothing waiting on you')}</span>}
+                </button>
+              </h2>
+              <div id="lv-needs-body" className="lv-acc__body" hidden={!needsOpen}>
+                {needs.length === 0 ? (
+                  <div className="lv-card lv-clear">
+                    <span className="lv-clear__icon" aria-hidden>
+                      <Icon name="check" size={16} />
+                    </span>
+                    <span className="lv-clear__text">
+                      <b>{L('Nada esperando você', 'Nothing waiting on you')}</b>
+                      <span>{L('O time segue sozinho. Quando alguém precisar de você, aparece aqui.', 'The team carries on. When someone needs you, it shows up here.')}</span>
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    {shownNeeds.map((n) => (
+                      <NeedCard key={n.key} need={n} now={now} />
+                    ))}
+                    {needs.length > FIRST_NEEDS && (
+                      <button type="button" className="lv-more" aria-expanded={allNeeds} onClick={() => setAllNeeds(!allNeeds)}>
+                        {allNeeds ? L('Mostrar só as primeiras', 'Show only the first ones') : L(`Ver as outras ${needs.length - FIRST_NEEDS}`, `See the other ${needs.length - FIRST_NEEDS}`)}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
-              {needs.length === 0 ? (
-                <div className="lv-card lv-clear">
-                  <span className="lv-clear__icon" aria-hidden>
-                    <Icon name="check" size={16} />
-                  </span>
-                  <span className="lv-clear__text">
-                    <b>{L('Nada esperando você', 'Nothing waiting on you')}</b>
-                    <span>{L('O time segue sozinho. Quando alguém precisar de você, aparece aqui.', 'The team carries on. When someone needs you, it shows up here.')}</span>
-                  </span>
-                </div>
-              ) : (
-                <>
-                  {shownNeeds.map((n) => (
-                    <NeedCard key={n.key} need={n} now={now} />
-                  ))}
-                  {needs.length > FIRST_NEEDS && (
-                    <button type="button" className="lv-more" aria-expanded={allNeeds} onClick={() => setAllNeeds(!allNeeds)}>
-                      {allNeeds ? L('Mostrar só as primeiras', 'Show only the first ones') : L(`Ver as outras ${needs.length - FIRST_NEEDS}`, `See the other ${needs.length - FIRST_NEEDS}`)}
-                    </button>
-                  )}
-                </>
-              )}
             </section>
             {team && <WaitingOthers pending={waiting.pending} decided={waiting.decided} now={now} />}
             <section className="lv-sec lv-today" aria-labelledby="lv-today">

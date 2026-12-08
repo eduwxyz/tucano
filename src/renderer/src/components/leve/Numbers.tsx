@@ -1,17 +1,18 @@
-// The team's numbers on Início, three ways the person flips through: the week in bars, the month in
-// squares, the day on a line. Only what the Tucano counts: things finished, by whom, when. It opens
+// The team's numbers on Início, three ways the person flips through: the day on a line, the week in
+// bars, the month in squares. Only what the Tucano counts: things finished, by whom, when. It opens
 // where it was left, and the "…" says which ones show. Nothing turns on its own.
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { canDecide, navigate, teamMode, useStore } from '../../store'
+import { canDecide, navigate, teamMode, useStore, type State } from '../../store'
 import { windowNow } from '../../../../shared/quota-window'
 import { AgentAvatar, agentHex, Icon } from '../ui'
-import { useDone, useNeeds, useNow } from './hooks'
+import { useDismiss, useDone, useNeeds, useNow } from './hooks'
 import { clock, countByDay, DAY, dayStart, lastDays, laterToday, leaderOf, monthDays, mostActive, tallyOf, things, totalOf } from './leve-data'
 
-type Page = 'week' | 'month' | 'day'
-const PAGES: Page[] = ['week', 'month', 'day']
+type Page = 'day' | 'week' | 'month'
+// In the order the switch shows them: today, the week, the month.
+const PAGES: Page[] = ['day', 'week', 'month']
 const KEY = 'tucano.leve.numbers'
 
 interface Saved {
@@ -37,12 +38,16 @@ function keep(v: Saved): void {
   }
 }
 
-const TITLE = (p: Page): string => (p === 'week' ? L('A semana', 'The week') : p === 'month' ? new Date().toLocaleDateString(locale(), { month: 'long' }).replace(/^./, (c) => c.toUpperCase()) : L('Hoje', 'Today'))
+const SHORT = (p: Page): string => (p === 'week' ? L('Semana', 'Week') : p === 'month' ? L('Mês', 'Month') : L('Hoje', 'Today'))
 const NAME = (p: Page): string => (p === 'week' ? L('A semana em barras', 'The week in bars') : p === 'month' ? L('O mês em quadradinhos', 'The month in squares') : L('A linha do dia', 'The day on a line'))
 
 export function Numbers(): ReactNode {
   const [saved, setSaved] = useState(load)
   const [menu, setMenu] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const close = useCallback(() => setMenu(false), [])
+  useDismiss(menu, box, close, opener)
   const team = useStore((s) => s.agents.filter(isTeam))
   const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
   const { done } = useDone(35)
@@ -53,81 +58,127 @@ export function Numbers(): ReactNode {
   const shown = PAGES.filter((p) => !saved.hide.includes(p))
   const at = shown.includes(saved.at) ? saved.at : shown[0]!
   const set = (v: Saved): void => (setSaved(v), keep(v))
-  const go = (d: number): void => set({ ...saved, at: shown[(shown.indexOf(at) + d + shown.length) % shown.length]! })
   const toggle = (p: Page): void => {
     const hidden = saved.hide.includes(p)
     if (!hidden && shown.length === 1) return
     set({ ...saved, hide: hidden ? saved.hide.filter((x) => x !== p) : [...saved.hide, p] })
   }
   if (!agents.length) return null
+  const view = (p: Page): ReactNode => (p === 'week' ? <Week agents={agents} counts={counts} now={now} /> : p === 'month' ? <Month agents={agents} counts={counts} now={now} /> : <Day agents={agents} now={now} />)
   return (
     <section className="lv-sec lv-nums" aria-labelledby="lv-nums">
       <div className="lv-nums__head">
-        <h2 id="lv-nums" className="lv-h2 grow" aria-live="polite">
-          {TITLE(at)}
+        <h2 id="lv-nums" className="lv-h2 grow">
+          {L('Números', 'Numbers')}
         </h2>
         {shown.length > 1 && (
-          <>
-            <button className="lv-round" aria-label={L('Anterior', 'Previous')} onClick={() => go(-1)}>
-              <Icon name="chevronBack" size={14} />
-            </button>
-            <button className="lv-round" aria-label={L('Próximo', 'Next')} onClick={() => go(1)}>
-              <Icon name="chevron" size={14} />
-            </button>
-          </>
-        )}
-        <button className="lv-round" aria-label={L('Escolher o que aparece', 'Choose what shows')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          <Icon name="more" size={14} />
-        </button>
-        {menu && (
-          <div className="lv-menu" role="menu" aria-label={L('O que aparece aqui', 'What shows here')}>
-            <span className="lv-menu__head">{L('O que aparece aqui', 'What shows here')}</span>
-            {PAGES.map((p) => {
-              const on = !saved.hide.includes(p)
-              return (
-                <button key={p} role="menuitemcheckbox" aria-checked={on} aria-disabled={on && shown.length === 1} className="lv-menu__item" onClick={() => toggle(p)}>
-                  <span className={`lv-check ${on ? 'is-on' : ''}`}>{on && <Icon name="check" size={11} />}</span>
-                  {NAME(p)}
-                </button>
-              )
-            })}
-            <span className="lv-menu__foot">{L('Abre sempre onde você parou.', 'Always opens where you left it.')}</span>
+          <div className="lv-seg" role="group" aria-label={L('Período', 'Period')}>
+            {shown.map((p) => (
+              <button key={p} type="button" aria-pressed={p === at} onClick={() => set({ ...saved, at: p })}>
+                {SHORT(p)}
+              </button>
+            ))}
           </div>
         )}
-      </div>
-      <div className="lv-card lv-nums__card">
-        {at === 'week' && <Week agents={agents} counts={counts} now={now} />}
-        {at === 'month' && <Month agents={agents} counts={counts} now={now} />}
-        {at === 'day' && <Day agents={agents} now={now} />}
-      </div>
-      {shown.length > 1 && (
-        <div className="lv-dots" aria-hidden>
-          {shown.map((p) => (
-            <span key={p} className={p === at ? 'is-on' : ''} />
-          ))}
+        {/* The "…" and its menu: a click anywhere else, or Escape, closes it. */}
+        <div className="lv-nums__more" ref={box}>
+          <button ref={opener} className="lv-round" aria-label={L('Escolher o que aparece', 'Choose what shows')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <Icon name="more" size={14} />
+          </button>
+          {menu && (
+            <div className="lv-menu" role="menu" aria-label={L('O que aparece aqui', 'What shows here')}>
+              <span className="lv-menu__head">{L('O que aparece aqui', 'What shows here')}</span>
+              {PAGES.map((p) => {
+                const on = !saved.hide.includes(p)
+                return (
+                  <button key={p} role="menuitemcheckbox" aria-checked={on} aria-disabled={on && shown.length === 1} className="lv-menu__item" onClick={() => toggle(p)}>
+                    <span className={`lv-check ${on ? 'is-on' : ''}`}>{on && <Icon name="check" size={11} />}</span>
+                    {NAME(p)}
+                  </button>
+                )
+              })}
+              <span className="lv-menu__foot">{L('Abre sempre onde você parou.', 'Always opens where you left it.')}</span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
+      {/* Every view that shows sits in the same cell, only the chosen one seen: the card is as tall as the
+          tallest of them, so switching never makes the page jump. */}
+      <div className="lv-card lv-nums__card">
+        {[at, ...shown.filter((p) => p !== at)].map((p) => (
+          <div key={p} className={`lv-nums__view ${p === at ? 'is-on' : ''}`} aria-hidden={p !== at || undefined} inert={p !== at || undefined}>
+            {view(p)}
+          </div>
+        ))}
+      </div>
       <PlanLine />
     </section>
   )
 }
 
+// A short explanation on hover or keyboard focus, read to a screen reader as the description of what it
+// is about (`describedBy` goes on that element). Escape puts it away.
+function Tip({ tip, className = '', children }: { tip: ReactNode; className?: string; children: (describedBy: string) => ReactNode }): ReactNode {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  return (
+    <div
+      className={`lv-tip ${className}`}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation()
+          setOpen(false)
+        }
+      }}
+    >
+      {children(id)}
+      <div id={id} role="tooltip" className={`lv-tip__pop ${open ? 'is-open' : ''}`}>
+        {tip}
+      </div>
+    </div>
+  )
+}
+
+// The most used of the week's limits, and whose subscription it is: Claude's, or ChatGPT's (Codex).
+function planOf(s: State): { who: 'Claude' | 'ChatGPT'; pct: number } | undefined {
+  const used = [
+    ...(s.settings.quota?.sevenDay ? [{ who: 'Claude' as const, used: windowNow(s.settings.quota.sevenDay).used }] : []),
+    ...(s.settings.codexQuota?.windows.filter((w) => w.minutes === 10_080).map((w) => ({ who: 'ChatGPT' as const, used: windowNow(w).used })) ?? [])
+  ]
+  const top = used.sort((a, b) => b.used - a.used)[0]
+  return top && { who: top.who, pct: Math.round(top.used * 100) }
+}
+
 // How much of the AI subscription this week went, under the numbers (prototype: "Plano ▬ 34% usado").
 // Only when the subscription says it; the most used one when there are two.
 function PlanLine(): ReactNode {
-  const pct = useStore((s) => {
-    const used = [...(s.settings.quota?.sevenDay ? [windowNow(s.settings.quota.sevenDay).used] : []), ...(s.settings.codexQuota?.windows.filter((w) => w.minutes === 10_080).map((w) => windowNow(w).used) ?? [])]
-    return used.length ? Math.round(Math.max(...used) * 100) : undefined
-  })
+  const pct = useStore((s) => planOf(s)?.pct)
+  const who = useStore((s) => planOf(s)?.who)
   if (pct === undefined) return null
   return (
-    <button className="lv-plan" onClick={() => navigate({ kind: 'settings' })}>
-      <span>{L('Plano', 'Plan')}</span>
-      <span className="lv-plan__bar" aria-hidden>
-        <span style={{ width: `${Math.min(100, pct)}%` }} />
-      </span>
-      <span>{L(`${pct}% usado`, `${pct}% used`)}</span>
-    </button>
+    <Tip
+      className="lv-tip--plan"
+      tip={
+        <>
+          <strong>{L(`Assinatura do ${who}`, `${who} subscription`)}</strong>
+          <span>{L(`${pct}% do limite desta semana já foi usado.`, `${pct}% of this week’s limit is already used.`)}</span>
+        </>
+      }
+    >
+      {(tip) => (
+        <button className="lv-plan" aria-describedby={tip} onClick={() => navigate({ kind: 'settings' })}>
+          <span>{L('Plano', 'Plan')}</span>
+          <span className="lv-plan__bar" aria-hidden>
+            <span style={{ width: `${Math.min(100, pct)}%` }} />
+          </span>
+          <span>{L(`${pct}% usado`, `${pct}% used`)}</span>
+        </button>
+      )}
+    </Tip>
   )
 }
 
@@ -165,10 +216,12 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
   const sum = (a: Agent): number => (pick === null ? days : [pick]).reduce((n, d) => n + (counts.get(d)?.get(a.id) ?? 0), 0)
   const total = agents.reduce((n, a) => n + sum(a), 0)
   const { top, rest } = mostActive(agents, (a) => days.reduce((n, d) => n + (counts.get(d)?.get(a.id) ?? 0), 0), agents.length <= 7 ? 7 : 6)
+  // A new team: nothing on the days before today says so, instead of six empty columns.
+  const nothingBefore = days.slice(0, -1).every((d) => totalOf(counts.get(d)) === 0)
   return (
     <div className="lv-num">
       <div className="lv-num__top">
-        <span className="lv-muted">{pick === null ? L('Últimos 7 dias', 'Last 7 days') : new Date(pick).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' })}</span>
+        <span className="lv-muted">{pick === null ? (nothingBefore ? L('Últimos 7 dias · nada antes de hoje ainda', 'Last 7 days · nothing before today yet') : L('Últimos 7 dias', 'Last 7 days')) : new Date(pick).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' })}</span>
         <span className="lv-big">
           {total} <small>{pick === null ? (total === 1 ? L('coisa feita pelo time', 'thing done by the team') : L('coisas feitas pelo time', 'things done by the team')) : things(total).replace(/^\d+ /, '')}</small>
         </span>
@@ -180,6 +233,12 @@ function Week({ agents, counts, now }: { agents: Agent[]; counts: ReturnType<typ
           return (
             <button key={d} className={`lv-bar ${pick !== null && pick !== d ? 'is-dim' : ''}`} aria-pressed={pick === d} aria-label={`${label}: ${things(totalOf(per))}`} onClick={() => setPick(pick === d ? null : d)}>
               <span className="lv-bar__stack">
+                {/* A day with nothing: a small 0 over a short gray stub, so it reads as a zero, not as missing. */}
+                {!totalOf(per) && (
+                  <span className="lv-bar__zero" aria-hidden>
+                    0
+                  </span>
+                )}
                 {top.map((a) => {
                   const n = per?.get(a.id) ?? 0
                   return n ? <span key={a.id} style={{ height: `${n * scale(d)}px`, background: agentHex(a) }} /> : null
@@ -216,17 +275,35 @@ function Tally({ from, to, today }: { from: number; to: number; today?: boolean 
   )
   const t = tallyOf(done, approvals, mine, from, to)
   const cells = [
-    { n: t.asked, label: t.asked === 1 ? L('pedido seu', 'request of yours') : L('pedidos seus', 'requests of yours') },
-    { n: t.alone, label: t.alone === 1 ? L('tarefa sozinha', 'task on its own') : L('tarefas sozinhas', 'tasks on their own') },
-    today ? { n: waiting, label: L('esperando você', 'waiting for you') } : { n: t.needed, label: t.needed === 1 ? L('vez precisou de você', 'time it needed you') : L('vezes precisou de você', 'times it needed you') }
+    {
+      n: t.asked,
+      label: t.asked === 1 ? L('pedido seu', 'request of yours') : L('pedidos seus', 'requests of yours'),
+      tip: L('O que o time terminou porque você pediu.', 'What the team finished because you asked.')
+    },
+    {
+      n: t.alone,
+      label: t.alone === 1 ? L('tarefa sozinha', 'task on its own') : L('tarefas sozinhas', 'tasks on their own'),
+      tip: L('O que o time terminou sozinho, nas rotinas, sem ninguém pedir na hora.', 'What the team finished on its own, on routines, without anyone asking at the time.')
+    },
+    today
+      ? { n: waiting, label: L('esperando você', 'waiting for you'), tip: L('O que está esperando você agora: o mesmo que aparece em Precisa de você.', 'What is waiting for you right now: the same as in Needs you.') }
+      : {
+          n: t.needed,
+          label: t.needed === 1 ? L('vez precisou de você', 'time it needed you') : L('vezes precisou de você', 'times it needed you'),
+          tip: L('Quantas vezes o time parou pra pedir o seu ok ou fazer uma pergunta pra você.', 'How many times the team stopped to ask for your ok or to ask you a question.')
+        }
   ]
   return (
     <div className="lv-tally">
       {cells.map((c) => (
-        <div key={c.label}>
-          <strong>{c.n}</strong>
-          <span>{c.label}</span>
-        </div>
+        <Tip key={c.label} tip={c.tip}>
+          {(tip) => (
+            <div className="lv-tally__cell" tabIndex={0} aria-describedby={tip}>
+              <strong>{c.n}</strong>
+              <span>{c.label}</span>
+            </div>
+          )}
+        </Tip>
       ))}
     </div>
   )

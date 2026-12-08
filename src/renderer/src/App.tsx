@@ -135,7 +135,7 @@ export function App(): ReactNode {
   if (view.kind === 'tuca')
     return (
       <>
-        <Onboarding key={view.making ? 'making' : 'tuca'} build from={view.from} making={view.making} />
+        <Onboarding key={view.byHand ? 'by-hand' : view.making ? 'making' : 'tuca'} build from={view.from} making={view.making} byHand={view.byHand} />
         <Dialogs />
         <Toasts />
         <CoreDown />
