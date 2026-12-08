@@ -71,6 +71,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
+import type { StoreAdded } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
@@ -98,6 +99,7 @@ export type View =
   | { kind: 'board' } // every agent's work as cards (components/Board.tsx)
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
+  | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' } // the Loja (components/store): its home on one kind (agents when unset), or an item's page
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
   | { kind: 'home' } // Início: what needs me, what was done, the team now
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
@@ -1516,6 +1518,8 @@ export const setTelegramToken = (token: string | null): Promise<void> => call('s
 export const unpairTelegram = (): void => void fire(L('Não consegui desconectar o Telegram.', "I couldn't disconnect Telegram."), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
+// A store item, made here after its review (handles: a team's, the agents to bring).
+export const addFromStore = (item: string, handles?: string[]): Promise<StoreAdded> => call('addFromStore', { item, ...(handles ? { handles } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
 export const restoreCheck = (path: string): Promise<BackupSummary> => call('restoreCheck', { path })
 export const restoreApply = (): Promise<void> => call('restoreApply')

@@ -19,7 +19,7 @@ import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
 import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
-import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
+import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
@@ -73,6 +73,7 @@ import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
+import { addFromStore } from './store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
@@ -100,6 +101,7 @@ import { cleanHeaders } from './hook-checks'
 import { relayBase } from './hook-relay'
 import { Runner } from './runs'
 import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
+import { freeChannelName as freeName } from '../shared/free-names'
 import { guideIndex, readGuide } from './guide'
 import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
@@ -1615,15 +1617,10 @@ function emitConversations(ids?: string[]): void {
   for (const c of db.conversations()) if (!ids || ids.includes(c.id)) emit({ type: 'conversation', conversation: c })
 }
 
-// Whether a channel has this #name already (another one than `except`).
-const takenBy = (name: string, except?: string): boolean => db.conversations().some((c) => c.kind === 'channel' && c.name === name && c.id !== except)
+// The #names the channels have (but `except`'s own).
+const channelNames = (except?: string): string[] => db.conversations().filter((c) => c.kind === 'channel' && c.id !== except).map((c) => c.name)
 // A #name no channel has: the one asked, or it with a number.
-function freeChannelName(name: string, except?: string): string {
-  if (!name) return name
-  let free = name
-  for (let n = 2; takenBy(free, except); n++) free = `${name.slice(0, 56)}-${n}`
-  return free
-}
+const freeChannelName = (name: string, except?: string): string => freeName(name, channelNames(except))
 // The #name a person asked for by hand. Taken by a channel they see: that is said. Taken only by closed channels
 // they aren't in: it gets a number without a word (that those exist is not theirs to know).
 function askedChannelName(ctx: Ctx, name: string, except?: string): string {
@@ -1671,6 +1668,9 @@ function readyModel(s: Settings, first?: string): string | undefined {
   const works = worksWith(s)
   return [first, 'sonnet', 'gpt-5.6-luna', s.routerModel, s.memoryModel, availableModels(s, allListed())[0]?.id].find((id): id is string => !!id && id !== 'jev' && works(id))
 }
+
+// What an agent made without anyone picking starts with: a model that runs here, and the install's limit.
+const newAgentDefaults = (): { modelId: string; limit: number } => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit })
 
 // `person`: whose builder screen it is: each person has their own DM with him.
 function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { agentId: string; conversationId: string } {
@@ -3207,6 +3207,25 @@ const api: Handlers = {
     for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
     return r
   },
+  // The store (src/shared/store.ts), after its review: the item's agents, their channel and their
+  // routines (off). In a Tucano with people an agent's @ may not read as a person's either, as in saveAgent.
+  addFromStore: ({ item, handles }, ctx) => {
+    const called = db.teamMode() ? [...db.people(), ...db.removedPeople()].flatMap((p) => Object.values(personHandles(p))).filter(Boolean) : []
+    const added = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), taken: called, refuse: (a) => people.agentNameError(a) })
+    for (const id of added.agents) {
+      const agent = db.agent(id)!
+      emit({ type: 'agent', agent })
+      record(ctx, 'agent.created', id, { name: agent.name })
+    }
+    emitConversations(added.conversations)
+    if (added.channel) record(ctx, 'channel.created', added.conversation, { name: added.channel })
+    for (const id of added.routines) {
+      const routine = db.routine(id)!
+      emit({ type: 'routine', routine })
+      record(ctx, 'routine.created', id, routineDetail(db, routine))
+    }
+    return added
+  },
   importAgents: ({ path, data }, ctx) => {
     record(ctx, 'team.imported')
     if (!path && !data) throw new Error(L('Escolha um arquivo .zip.', 'Choose a .zip file.'))
@@ -4443,7 +4462,7 @@ const mcpDoor = new McpDoor({
     memory.suggest(agentId, text)
     record(ctx, 'memory.proposed', agentId)
   },
-  newAgent: () => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit }),
+  newAgent: newAgentDefaults,
   models: () => availableModels(settings(), allListed()),
   freeHandle,
   creation: (keyId, idem) => db.mcpCreation(keyId, idem),

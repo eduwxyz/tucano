@@ -156,6 +156,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   unpairTelegram: {},
   exportTeam: {},
   importTeam: { text: 's' },
+  addFromStore: { item: 's', handles: 'S?' },
   importAgents: { path: 's?', data: 's?' },
   hermesPreview: { path: 's?' },
   importHermes: { path: 's', profiles: 'S' },
