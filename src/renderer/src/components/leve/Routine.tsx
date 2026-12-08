@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { L, locale } from '../../../../shared/lang'
 import { amAdmin, loadOlder, messagesIn, navigate, removeRoutine, runRoutine, saveRoutine, toast, useStore } from '../../store'
 import { RoutineOutside } from '../RoutineOutside'
+import { RoutinePrompt } from '../RoutinePrompt'
 import { scheduleWords } from '../routines-view'
 import { AgentAvatar, Icon } from '../ui'
 import { useNow } from './hooks'
@@ -64,7 +65,9 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
         <dl className="lv-draft__rows">
           <div>
             <dt>{L('O que você pediu', 'What you asked')}</dt>
-            <dd>“{r.prompt}”</dd>
+            <dd>
+              <RoutinePrompt text={r.prompt} className="lv-routine__prompt" buttonClass="lv-link" quote lines={8} perLine={64} />
+            </dd>
           </div>
           <div>
             <dt>{L('Quando', 'When')}</dt>

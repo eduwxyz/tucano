@@ -9,6 +9,7 @@ import { L, lang, locale } from '../../../../shared/lang'
 import { isTeam, nextRun, type Agent, type Routine } from '../../../../shared/types'
 import { amAdmin, channelTitle, navigate, personName, runRoutine, saveRoutine, teamMode, toast, useStore } from '../../store'
 import { scheduleWords } from '../routines-view'
+import { RoutinePrompt } from '../RoutinePrompt'
 import { AgentAvatar, agentHex, Icon } from '../ui'
 import { useDone, useNeeds, useNow } from './hooks'
 import { DoneRow, Face, startWithTuca } from './Home'
@@ -415,7 +416,7 @@ function Pop({ block, agents, now, close }: { block: Block; agents: Agent[]; now
         {scheduleWords(r.schedule).replace(/^./, (c) => c.toUpperCase())}
         {!off && r.nextAt && r.nextAt > now ? ` · ${L('próxima:', 'next:')} ${dayStart(r.nextAt) === dayStart(now) ? L('hoje', 'today') : dayStart(r.nextAt) === dayStart(now) + DAY ? L('amanhã', 'tomorrow') : new Date(r.nextAt).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')}, ${clock(r.nextAt)}` : ''}
       </span>
-      <p className="lv-quote">“{r.prompt}”</p>
+      <RoutinePrompt text={r.prompt} className="lv-quote" buttonClass="lv-link" quote lines={5} perLine={40} />
       <div className="lv-pop__actions">
         <button className="lv-btn lv-btn--go" onClick={() => runRoutine(r.id)}>
           {L('Fazer agora', 'Do it now')}
