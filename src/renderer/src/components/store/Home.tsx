@@ -37,7 +37,7 @@ export function StoreHome({ tab, back }: { tab: StoreTab; back?: { to: View; lab
       )}
       <header className="lj-head">
         <h1 className="lj-h1">{L('Loja', 'Store')}</h1>
-        <p className="lj-sub">{L('Agentes e times prontos, feitos pelo Tucano. Você revisa antes de criar, e eles só agem com o seu ok.', 'Ready-made agents and teams, made by Tucano. You review before creating, and they only act with your OK.')}</p>
+        <p className="lj-sub">{L('Agentes e times prontos, feitos pelo Tucano. Você revisa antes de criar, e o que eles mandam pra outra pessoa pede o seu ok.', 'Ready-made agents and teams, made by Tucano. You review before creating, and what they send to someone else asks for your OK.')}</p>
       </header>
 
       <div className="lj-filter">

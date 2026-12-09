@@ -2,6 +2,8 @@
 // what comes with them and what still has to be connected. The @ each one gets, the channel's #name,
 // who can't come in and what is connected are the core's own answer (reviewFromStore): it knows what
 // this page doesn't (a person's @, a closed channel's name), and the add then makes exactly that.
+// Its switch asks for the routines already on. It is offered only when one of them can be: a routine
+// is turned on only when its agent has everything it works with connected (src/core/store.ts).
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { STORE_SERVICES, type StoreItem } from '../../../../shared/store'
@@ -10,6 +12,7 @@ import { describeSchedule } from '../../../../shared/types'
 import { addFromStore, isLeve, navigate, reviewFromStore, toast, useStore, windowless } from '../../store'
 import { composerDraft, setComposerDraft } from '../Conversation'
 import { Modal } from '../Modal'
+import { Toggle } from '../Pages'
 import { Face, ServiceIcon } from './parts'
 import { agentsCount, countWord, firstTask, routinesCount } from './words'
 
@@ -34,12 +37,21 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     }
   }, [item.id])
   const leve = useStore(isLeve)
+  const [wantOn, setWantOn] = useState(true) // the switch, on until the person says otherwise
   const coming = item.agents.filter((a) => ticked.has(a.handle) && !here?.refused[a.handle]).map((agent) => ({ agent, handle: here?.handles[agent.handle] ?? agent.handle }))
   const plan = {
     channel: here?.channel && coming.length > 1 ? here.channel : undefined,
-    routines: coming.flatMap(({ agent }) => agent.routines.map((routine) => ({ agent, routine }))),
+    // Each routine with what its agent still waits for: with none, it can arrive on.
+    routines: coming.flatMap(({ agent }) => {
+      const waits = agent.needs.filter((need) => here?.missing.includes(need.service)).map((need) => STORE_SERVICES[need.service].name())
+      return agent.routines.map((routine) => ({ agent, routine, waits }))
+    }),
     needs: storeNeeds(coming.map((a) => a.agent)).map((need) => ({ need, missing: !!here?.missing.includes(need.service) }))
   }
+  const several = plan.routines.length !== 1
+  const canBeOn = plan.routines.some((r) => !r.waits.length)
+  const turnOn = canBeOn && wantOn
+  const onLabel = several ? L('Já ligar as rotinas', 'Turn the routines on right away') : L('Já ligar a rotina', 'Turn the routine on right away')
   const n = coming.length
   const one = n === 1 ? coming[0]!.agent : undefined
   const title = one ? L(`Adicionar ${one.name}`, `Add ${one.name}`) : L(`Montar o time de ${item.title()}`, `Set up the ${item.title()} team`)
@@ -55,7 +67,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     setError('')
     let made: StoreAdded
     try {
-      made = await addFromStore(item.id, team ? coming.map((a) => a.agent.handle) : undefined)
+      made = await addFromStore(item.id, team ? coming.map((a) => a.agent.handle) : undefined, turnOn)
     } catch (e) {
       setBusy(false)
       return setError(message(e))
@@ -66,7 +78,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     onClose()
     navigate({ kind: 'conversation', id: made.conversation })
     const missing = made.missing.map((s) => STORE_SERVICES[s].name())
-    toast(madeText(item, coming.map((a) => a.agent.name), made), missing.length ? { label: where, run: () => navigate({ kind: 'connectors' }) } : undefined)
+    toast(madeText(item, coming.map((a) => a.agent.name), made, turnOn ? plan.routines.filter((r) => r.waits.length).length : 0), missing.length ? { label: where, run: () => navigate({ kind: 'connectors' }) } : undefined)
   }
   return (
     <Modal title={title} variant="form" className="lj-review" onClose={onClose}>
@@ -124,8 +136,41 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
           )
         })}
 
-        {(plan.routines.length > 0 || plan.channel) && <h3 className="lj-review__sec">{L('Vem junto', 'Comes along')}</h3>}
-        {plan.routines.length > 0 && (
+        {here && (plan.routines.length > 0 || plan.channel) && <h3 className="lj-review__sec">{L('Vem junto', 'Comes along')}</h3>}
+        {here && canBeOn && (
+          <div className="lj-line">
+            <span className="lj-line__text">
+              <b>{onLabel}</b>
+              <small>
+                {turnOn
+                  ? several
+                    ? L('Rodam sozinhas a partir do próximo horário. O que vai pra outra pessoa continua pedindo o seu ok.', 'They run by themselves from their next time. What goes to someone else still asks for your OK.')
+                    : L('Roda sozinha a partir do próximo horário. O que vai pra outra pessoa continua pedindo o seu ok.', 'It runs by itself from its next time. What goes to someone else still asks for your OK.')
+                  : several
+                    ? L('Chegam desligadas: você liga uma por vez, em Rotinas.', 'They arrive off: you turn them on one at a time, in Routines.')
+                    : L('Chega desligada: você liga quando quiser, em Rotinas.', 'It arrives off: you turn it on whenever you like, in Routines.')}
+              </small>
+            </span>
+            <Toggle on={wantOn} onChange={setWantOn} disabled={busy} label={onLabel} />
+          </div>
+        )}
+        {/* Asked for on: each routine says how it arrives, and one that stays off says what it waits for. */}
+        {here &&
+          turnOn &&
+          plan.routines.map(({ agent, routine, waits }) => (
+            <div key={`${agent.handle} ${routine.name()}`} className="lj-line">
+              <span className="lj-line__text">
+                <b>{routine.name()}</b>
+                <small>
+                  {team && `${agent.name} · `}
+                  {describeSchedule(routine.schedule)}
+                  {waits.length > 0 && L(` · falta ligar ${waits.join(', ')}`, ` · waiting for ${waits.join(', ')}`)}
+                </small>
+              </span>
+              <span className={`tag ${waits.length ? '' : 'tag--ok'}`}>{waits.length ? L('chega desligada', 'arrives off') : L('chega ligada', 'arrives on')}</span>
+            </div>
+          ))}
+        {here && !turnOn && plan.routines.length > 0 && (
           <div className="lj-line">
             <span className="lj-line__text">
               <b>{routinesCount(plan.routines.length)}</b>
@@ -135,7 +180,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
                 </small>
               ))}
             </span>
-            <span className="tag">{plan.routines.length === 1 ? L('chega desligada', 'arrives off') : L('chegam desligadas', 'arrive off')}</span>
+            <span className="tag">{several ? L('chegam desligadas', 'arrive off') : L('chega desligada', 'arrives off')}</span>
           </div>
         )}
         {plan.channel && (
@@ -193,10 +238,23 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
   )
 }
 
-// The toast once it's made: who came in, what came with them, any @ that changed, and what is left to connect.
-function madeText(item: StoreItem, names: string[], made: StoreAdded): string {
+// How the routines arrived, for the toast: "(ligadas)", "(1 ligada, 3 esperando)", "(desligadas)".
+// `waiting`: those left off because their agent still waits for a service.
+function arrived(total: number, on: number, waiting: number): string {
+  const off = Math.max(0, total - on - waiting)
+  const said = [
+    { n: on, text: L(on === 1 ? 'ligada' : 'ligadas', 'on') },
+    { n: waiting, text: L('esperando', 'waiting') },
+    { n: off, text: L(off === 1 ? 'desligada' : 'desligadas', 'off') }
+  ].filter((p) => p.n > 0)
+  return said.length === 1 ? said[0]!.text : said.map((p) => `${p.n} ${p.text}`).join(', ')
+}
+
+// The toast once it's made: who came in, what came with them (the routines on, waiting or off), any @
+// that changed, and what is left to connect.
+function madeText(item: StoreItem, names: string[], made: StoreAdded, waiting: number): string {
   const routines = made.routines.length
-  const off = routines ? L(` ${routinesCount(routines)} (${routines === 1 ? 'desligada' : 'desligadas'})`, ` ${routinesCount(routines)} (off)`) : ''
+  const off = routines ? ` ${routinesCount(routines)} (${arrived(routines, made.on.length, waiting)})` : ''
   const who =
     names.length === 1
       ? L(`${names[0]} entrou no time${off ? `, com${off}` : ''}.`, `${names[0]} joined the team${off ? `, with${off}` : ''}.`)
@@ -209,5 +267,10 @@ function madeText(item: StoreItem, names: string[], made: StoreAdded): string {
     return L(` ${name} entrou como @${given}.`, ` ${name} came in as @${given}.`)
   })
   const missing = made.missing.map((s) => STORE_SERVICES[s].name())
-  return `${who}${renamed.join('')}${missing.length ? L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself.`) : ''}`
+  const left = !missing.length
+    ? ''
+    : waiting
+      ? L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho, e as rotinas que esperam você liga depois.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself, and you turn the waiting routines on afterwards.`)
+      : L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself.`)
+  return `${who}${renamed.join('')}${left}`
 }

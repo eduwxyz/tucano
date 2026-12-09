@@ -1,14 +1,17 @@
 // Adding from the store (src/shared/store.ts): an item's agents, their channel and their routines,
-// made here as ordinary ones the person can change. Like an imported team (team.ts), nothing comes
-// in running: routines are off, no account is connected and no agent has a computer. Unlike one,
-// nothing is merged into what exists: an agent whose @ is taken gets another, and so does a channel.
+// made here as ordinary ones the person can change. No account is connected and no agent has a
+// computer. Unlike an imported team (team.ts), nothing is merged into what exists: an agent whose @
+// is taken gets another, and so does a channel.
 // What an agent needs connected and isn't here yet is remembered (Agent.awaits): its access comes by
 // itself the day a connector for it does.
+// Routines are made off. The review may ask for them on (`routinesOn`): then the routines of an agent
+// that waits for no service are turned on the way a person turns one on (turnRoutinesOn); those of an
+// agent still waiting stay off, then and when its access arrives.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { STORE_SERVICES, storeItem, type StoreItem, type StoreService } from '../shared/store'
 import { servedBy, storePlan, type StoreAdded, type StorePlan, type StoreReview } from '../shared/store-plan'
-import { MAX_AGENT_ROUTINES, type Agent, type AwaitedAccess, type Effort, type GrantLevel, type Routine } from '../shared/types'
+import { MAX_AGENT_ROUTINES, routineCap, type Agent, type AwaitedAccess, type Effort, type GrantLevel, type Routine } from '../shared/types'
 import type { Db } from './db'
 import { ownDm } from './team'
 
@@ -25,6 +28,7 @@ export interface StoreAdd extends StoreGuard {
   modelId: string // the model a new agent starts with in this install
   effort?: Effort // medium when left out, as a new agent's form starts
   limit: number // the install's default monthly limit
+  routinesOn?: boolean // the review's switch: the routines that can be on are to be turned on (left out: every one stays off)
 }
 
 type Here = ReturnType<Db['connectors']>[number]
@@ -62,7 +66,8 @@ export function reviewFromStore(db: Db, o: { item: string } & StoreGuard): Store
 }
 
 // The texts go in as they read in the app's language now; from then on they are the person's.
-export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
+// `ready`: the routines to turn on next (turnRoutinesOn), none unless `routinesOn`; `on` is filled by that.
+export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[] } {
   const item = found(o.item)
   const by = o.by ?? db.ownerId()
   const plan = planFor(db, item, o.handles, o)
@@ -76,6 +81,7 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
 
   return db.tx(() => {
     const ids = new Map<string, string>() // the item's handle → the agent made
+    const waiting = new Set<string>() // the agents made that wait for a service
     for (const { agent: a, handle } of plan.agents) {
       // Each need, on every connector here that serves it; one that serves two needs keeps the wider.
       // A need nothing here serves is remembered: its access comes when a connector for it does (giveAwaited).
@@ -107,6 +113,7 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
       }
       db.saveAgent(agent)
       db.setAwaited(agent.id, awaits)
+      if (awaits.length) waiting.add(agent.id)
       ids.set(a.handle, agent.id)
     }
 
@@ -125,12 +132,16 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
     }
     const first = channel ?? dm(ids.get(plan.agents[0]!.agent.handle)!)
 
+    // A routine can be on from the start only when its agent has everything it works with: one that
+    // would run without its mail or its spreadsheet has nothing to do but fail.
     const routines: string[] = []
+    const ready: string[] = []
     for (const { agent: a, routine: r } of plan.routines) {
       const agentId = ids.get(a.handle)!
       const routine: Routine = { id: randomUUID(), name: r.name(), agentId, conversationId: channel ?? dm(agentId), prompt: r.prompt(), schedule: { ...r.schedule }, enabled: false, createdAt: Date.now(), owner: by }
       db.saveRoutine(routine)
       routines.push(routine.id)
+      if (o.routinesOn && !waiting.has(agentId)) ready.push(routine.id)
     }
 
     return {
@@ -138,11 +149,35 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
       conversation: first,
       conversations,
       routines,
+      on: [],
+      ready,
       handles: Object.fromEntries(plan.agents.flatMap(({ agent, handle }) => (handle === agent.handle ? [] : [[agent.handle, handle]]))),
       missing: plan.needs.flatMap(({ need, connectors: serving }) => (serving.length ? [] : [need.service])),
       ...(plan.channel ? { channel: plan.channel.name } : {})
     }
   })
+}
+
+// The routines the add left ready, turned on: each through `turnOn`, which is how a person turns one
+// on (the same call their switch makes, so its checks, its next time and its line in the activity are
+// the same). An agent never gets more on than it may have on at once (its own limit, as when it
+// schedules for itself); one that couldn't be turned on stays off. Returns those that are on.
+export function turnRoutinesOn(db: Db, ready: readonly string[], turnOn: (routine: Routine) => void): string[] {
+  const on: string[] = []
+  for (const id of ready) {
+    const routine = db.routine(id)
+    const agent = routine && db.agent(routine.agentId)
+    if (!routine || !agent) continue
+    if (db.routines().filter((r) => r.agentId === agent.id && r.enabled).length >= routineCap(agent.maxRoutines)) continue
+    try {
+      turnOn(routine)
+    } catch (e) {
+      console.warn('[store] a routine stayed off', e)
+      continue
+    }
+    if (db.routine(id)?.enabled) on.push(id)
+  }
+  return on
 }
 
 // An agent that got, by itself, access it was waiting for.
@@ -158,6 +193,7 @@ export interface AccessGiven {
 // asking for, on each such connector, and stops waiting for that service. Given once: what the person
 // changes or takes away afterwards stays as they left it. An access it already has is never lowered.
 // An archived agent keeps waiting; one that no longer exists is forgotten.
+// Its routines are not touched: the ones that came off stay off until the person turns them on.
 export function giveAwaited(db: Db): AccessGiven[] {
   const waiting = db.awaited()
   if (!Object.keys(waiting).length) return []

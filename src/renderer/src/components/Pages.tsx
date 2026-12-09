@@ -482,6 +482,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const channels = useStore((s) => s.conversations.filter((c) => c.kind === 'channel'))
   const handles = agents.map((a) => [a.id, a.handle] as const)
   const notes = useStore((s) => (id ? s.memories.filter((m) => m.scope === id && m.state === 'active').length : 0))
+  // An agent from the Loja waiting for a service: its routines came off and stay off when the access arrives.
+  const routinesOff = useStore((s) => !!id && s.routines.some((r) => r.agentId === id && !r.enabled))
   const globalRules = useStore((s) => s.settings.actionRules)
   const globalAutonomy = useStore((s) => s.settings.autonomy)
   const globalGuard = useStore((s) => s.settings.outsideGuard)
@@ -988,7 +990,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 <Row
                   key={w.service}
                   label={<span className="muted">{STORE_SERVICES[w.service as StoreService]?.name() ?? w.service}</span>}
-                  sub={L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.')}
+                  sub={
+                    routinesOff
+                      ? L('Falta ligar. Quando você ligar, o acesso entra sozinho; as rotinas você liga depois, em Rotinas.', 'Not connected yet. When you connect it, the access comes in by itself; the routines you turn on afterwards, in Routines.')
+                      : L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.')
+                  }
                 >
                   {admin && (
                     <button className="link" onClick={() => navigate({ kind: 'connectors' })}>

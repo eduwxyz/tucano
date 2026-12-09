@@ -157,7 +157,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   exportTeam: {},
   importTeam: { text: 's' },
   reviewFromStore: { item: 's' },
-  addFromStore: { item: 's', handles: 'S?' },
+  addFromStore: { item: 's', handles: 'S?', routinesOn: 'b?' },
   importAgents: { path: 's?', data: 's?' },
   hermesPreview: { path: 's?' },
   importHermes: { path: 's', profiles: 'S' },

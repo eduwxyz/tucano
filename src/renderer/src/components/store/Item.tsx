@@ -153,22 +153,22 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
 const stepsHeading = (item: StoreItem): string =>
   item.rhythm === 'week' ? L('Uma semana com esse time', 'A week with this team') : item.rhythm === 'month' ? L('Um mês com esse time', 'A month with this team') : L('Como esse time trabalha', 'How this team works')
 
-// Under the steps: the routines that come, said from the data, and that they come off.
+// Under the steps: the routines that come, said from the data. Whether they arrive on is the person's
+// to say in the review (and only those whose agent has everything connected can), so nothing here
+// promises either way.
 function routinesNote(item: StoreItem): string {
   const all = item.agents.flatMap((a) => a.routines)
   const when = (i: number): string => lowerFirst(describeSchedule(all[i]!.schedule))
+  const one = L('Você escolhe na revisão se ela já chega ligada, e muda o dia quando quiser.', 'You choose in the review whether it arrives on, and change the day whenever you like.')
+  const many = L('Você escolhe na revisão se já chegam ligadas, e muda o dia quando quiser.', 'You choose in the review whether they arrive on, and change the day whenever you like.')
   if (item.kind === 'team') {
-    if (all.length === 1) return L('Vem com 1 rotina. Ela chega desligada: você liga e muda o dia quando quiser.', 'It comes with 1 routine. It arrives off: you turn it on and change the day whenever you like.')
+    if (all.length === 1) return L(`Vem com 1 rotina. ${one}`, `It comes with 1 routine. ${one}`)
     const each = item.agents.every((a) => a.routines.length === 1)
-    return L(
-      `São ${all.length} rotinas${each ? ', uma de cada agente' : ''}. Todas chegam desligadas: você liga uma por vez e muda o dia quando quiser.`,
-      `There are ${all.length} routines${each ? ', one from each agent' : ''}. They all arrive off: you turn them on one at a time and change the day whenever you like.`
-    )
+    return L(`São ${all.length} rotinas${each ? ', uma de cada agente' : ''}. ${many}`, `There are ${all.length} routines${each ? ', one from each agent' : ''}. ${many}`)
   }
-  if (all.length === 1)
-    return L(`Vem com 1 rotina, “${all[0]!.name()}”, ${when(0)}. Ela chega desligada: você liga e muda o dia quando quiser.`, `Comes with 1 routine, “${all[0]!.name()}”, ${when(0)}. It arrives off: you turn it on and change the day whenever you like.`)
+  if (all.length === 1) return L(`Vem com 1 rotina, “${all[0]!.name()}”, ${when(0)}. ${one}`, `Comes with 1 routine, “${all[0]!.name()}”, ${when(0)}. ${one}`)
   const list = all.map((r, i) => `“${r.name()}” (${when(i)})`).join(', ')
-  return L(`Vem com ${all.length} rotinas: ${list}. Elas chegam desligadas: você liga uma por vez e muda o dia quando quiser.`, `Comes with ${all.length} routines: ${list}. They arrive off: you turn them on one at a time and change the day whenever you like.`)
+  return L(`Vem com ${all.length} rotinas: ${list}. ${many}`, `Comes with ${all.length} routines: ${list}. ${many}`)
 }
 
 // What the design promises on every item, said for what this one has.
@@ -177,7 +177,7 @@ function keeps(item: StoreItem): string[] {
   const routines = routinesOf(item.agents)
   return [
     ...(storeNeeds(item.agents).some((n) => n.service === 'email') ? [L('Nenhum e-mail sai sem o seu ok.', 'No email goes out without your OK.')] : []),
-    ...(routines > 1 ? [L('As rotinas chegam desligadas.', 'The routines arrive off.')] : routines === 1 ? [L('A rotina chega desligada.', 'The routine arrives off.')] : []),
+    ...(routines > 1 ? [L('Você escolhe se as rotinas já chegam ligadas.', 'You choose whether the routines arrive on.')] : routines === 1 ? [L('Você escolhe se a rotina já chega ligada.', 'You choose whether the routine arrives on.')] : []),
     L('Nenhuma conta sua vem ligada.', 'None of your accounts comes connected.'),
     team ? L('Você troca nome, instruções e modelo de cada um.', 'You change the name, instructions and model of each one.') : L('Você troca nome, instruções e modelo.', 'You change the name, instructions and model.')
   ]

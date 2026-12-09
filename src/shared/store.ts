@@ -1,7 +1,8 @@
 // The store ("Loja"): agents and teams made by Tucano, ready to add. Each item ships with the app
 // (no account, nothing fetched): a page shows who comes and what each one does, and adding one goes
 // through a review first. What comes in is an ordinary agent, routine and channel, the person's to
-// change. Routines come in off and no account comes connected, as in an imported team (src/core/team.ts).
+// change. No account comes connected; routines come in off unless the review asks for them on, and then
+// only those of an agent that has everything it works with connected (src/core/store.ts).
 import { L } from './lang'
 import type { AgentColor, GrantLevel, Schedule } from './types'
 import { advocacia } from './store-items/advocacia'

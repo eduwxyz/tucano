@@ -70,7 +70,8 @@ export interface StoreAdded {
   agents: string[] // the new agents' ids, in the item's order
   conversation: string // where to go next: the team's channel, or the DM with the agent
   conversations: string[] // every conversation made: the channel, the DMs
-  routines: string[] // the routines made, all off
+  routines: string[] // the routines made
+  on: string[] // those of them that are on: asked for in the review, and their agent waits for no service
   handles: Record<string, string> // the @ asked → the @ given, for those that changed
   missing: StoreService[] // what they need that no connector here serves yet: each gets it by itself when one comes (Agent.awaits)
   channel?: string // the #name of the channel made

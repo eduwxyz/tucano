@@ -73,7 +73,7 @@ import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
-import { addFromStore, giveAwaited, reviewFromStore, type StoreGuard } from './store'
+import { addFromStore, giveAwaited, reviewFromStore, turnRoutinesOn, type StoreGuard } from './store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
@@ -3229,8 +3229,10 @@ const api: Handlers = {
   // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
   // exactly that: the item's agents, their channel and their routines (off).
   reviewFromStore: ({ item }) => reviewFromStore(db, { item, ...storeGuard() }),
-  addFromStore: ({ item, handles }, ctx) => {
-    const added = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), ...storeGuard() })
+  // With the review's switch (`routinesOn`), the routines of the agents that wait for nothing are then turned
+  // on the way the person would on the Routines page: by saveRoutine itself, with all it checks.
+  addFromStore: ({ item, handles, routinesOn }, ctx) => {
+    const { ready, ...added } = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), ...storeGuard(), routinesOn: routinesOn === true })
     for (const id of added.agents) {
       const agent = db.agent(id)!
       emit({ type: 'agent', agent })
@@ -3243,7 +3245,8 @@ const api: Handlers = {
       emit({ type: 'routine', routine })
       record(ctx, 'routine.created', id, routineDetail(db, routine))
     }
-    return added
+    const on = turnRoutinesOn(db, ready, (r) => void api.saveRoutine({ routine: { id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true } }, ctx))
+    return { ...added, on }
   },
   importAgents: ({ path, data }, ctx) => {
     record(ctx, 'team.imported')

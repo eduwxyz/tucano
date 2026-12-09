@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: process.platform === 'win32' ? 60_000 : 30_000 })
 
 let core: TestCore
 let ana: Client // the owner
-type Snap = { you: string; agents: Agent[]; conversations: Conversation[]; routines: Routine[]; connectors: Connector[]; settings: { defaultLimit: number } }
+type Snap = { you: string; agents: Agent[]; conversations: Conversation[]; routines: Routine[]; connectors: Connector[]; messages: { conversationId: string }[]; settings: { defaultLimit: number } }
 const err = async (p: Promise<unknown>): Promise<string> => p.then(() => 'ok', (e: Error) => e.message)
 const join = async (role: 'member' | 'admin', name: string): Promise<Client> => {
   const { code } = await ana.call<{ code: string }>('createInvite', { role })
@@ -119,5 +119,33 @@ describe('the store, over the API', () => {
     const after = (await ana.call<Snap>('snapshot')).agents.find((a) => a.id === one.id)!
     expect(after.grants[gmail]).toBe('none')
     expect(after.grants[again]).toBeUndefined()
+  })
+
+  it('turns the routines on when the review asks, the way the Routines page does, and only for an agent that waits for nothing', async () => {
+    // Teo works with the web alone: nothing to wait for.
+    ana.events.length = 0
+    const teo = await ana.call<StoreAdded>('addFromStore', { item: 'preco-dos-concorrentes', routinesOn: true })
+    expect(teo.on).toEqual(teo.routines)
+    const snap = await ana.call<Snap>('snapshot')
+    const routine = snap.routines.find((r) => r.id === teo.routines[0])!
+    expect(routine).toMatchObject({ enabled: true, owner: snap.you, conversationId: teo.conversation })
+    expect(routine.nextAt).toBeGreaterThan(Date.now()) // at its next time, like any routine turned on by hand
+    expect(routine.lastAt).toBeUndefined()
+    expect(snap.messages.filter((m) => m.conversationId === teo.conversation)).toEqual([]) // nothing ran by being made
+    expect(ana.events.some((e) => e.type === 'routine' && e.routine.id === routine.id && e.routine.enabled)).toBe(true)
+    // In the activity: made, then turned on, by the person, as when they flip the switch themselves.
+    const log = (await ana.call<ActivityEntry[]>('activity', {})).filter((e) => e.target === routine.id)
+    expect(log.map((e) => e.kind).sort()).toEqual(['routine.created', 'routine.updated'])
+    expect(log.every((e) => e.personId === snap.you)).toBe(true)
+    // Duda still waits for her files and spreadsheets: asked on, her routine arrives off.
+    const duda = await ana.call<StoreAdded>('addFromStore', { item: 'notas-pro-contador', routinesOn: true })
+    expect(duda.missing.length).toBeGreaterThan(0)
+    expect(duda.on).toEqual([])
+    expect((await ana.call<Snap>('snapshot')).routines.find((r) => r.id === duda.routines[0])).toMatchObject({ enabled: false })
+    // Left out, the switch is off: as every caller before it.
+    const nina = await ana.call<StoreAdded>('addFromStore', { item: 'posts-da-semana' })
+    expect(nina.on).toEqual([])
+    expect((await ana.call<Snap>('snapshot')).routines.filter((r) => nina.routines.includes(r.id)).every((r) => !r.enabled)).toBe(true)
+    expect(await err(ana.call('addFromStore', { item: 'posts-da-semana', routinesOn: 'sim' }))).not.toBe('ok')
   })
 })

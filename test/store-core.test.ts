@@ -7,11 +7,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { CATALOG } from '../src/shared/connector-catalog'
 import { setLang } from '../src/shared/lang'
 import { storeItem, storeItems } from '../src/shared/store'
-import { describeSchedule, type Agent } from '../src/shared/types'
+import { describeSchedule, nextRun, type Agent, type Routine } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { People, personHandles } from '../src/core/people'
 import { NEEDS, admit } from '../src/core/policy-people'
-import { addFromStore, giveAwaited, reviewFromStore, type StoreAdd } from '../src/core/store'
+import { Routines } from '../src/core/routines'
+import { addFromStore, giveAwaited, reviewFromStore, turnRoutinesOn, type StoreAdd } from '../src/core/store'
 import { exportTeam, importTeam } from '../src/core/team'
 
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'tucano-store-')), 'test.db'))
@@ -440,5 +441,104 @@ describe('what the review is told', () => {
       expect(review.refused, item.id).toEqual({})
     }
     expect(() => reviewFromStore(fresh(), { item: 'nope' })).toThrow('Esse item não está mais na Loja.')
+  })
+})
+
+// The review's switch, "Já ligar as rotinas": a routine arrives on only when its agent waits for no
+// service, and it is turned on the way a person turns one on (the routines module's own save).
+describe('routines that arrive on', () => {
+  const NOW = new Date(2026, 11, 8, 12, 0).getTime()
+  const by = (db: Db, handle: string): Agent => db.agents().find((a) => a.handle === handle)!
+  // The add as the core's handler makes it: everything off, then the ready ones through the same save
+  // the Routines page uses. `ran` fills if anything runs.
+  const add = (db: Db, o: Omit<StoreAdd, 'modelId' | 'limit'>, turnOn?: (r: Routine) => void): { on: string[]; ready: string[]; ran: Routine[]; routines: string[]; agents: string[]; missing: string[] } => {
+    const ran: Routine[] = []
+    const routines = new Routines({ db, runner: { runRoutine: async (r) => void ran.push(r) }, emit: () => {}, now: () => NOW })
+    const { ready, ...added } = addFromStore(db, { ...o, ...start })
+    const on = turnRoutinesOn(db, ready, turnOn ?? ((r) => void routines.save({ id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true }, r.owner)))
+    routines.tick() // nothing is due: a routine turned on waits for its time
+    return { ...added, on, ready, ran }
+  }
+
+  it('turns on, at its schedule, the routine of an agent that has everything connected', () => {
+    const db = fresh()
+    connect(db, 'ms', 'microsoft-365') // mail, files and spreadsheets
+    const r = add(db, { item: SOLO, routinesOn: true })
+    expect(r.on).toEqual(r.routines)
+    const routine = db.routines()[0]!
+    const asked = storeItem(SOLO)!.agents[0]!.routines[0]!
+    expect(routine).toMatchObject({ enabled: true, schedule: asked.schedule, name: asked.name(), prompt: asked.prompt(), owner: db.ownerId() })
+    // Its next time is the schedule's (the 1st of next month at 8), not now: nothing ran by being made.
+    expect(routine.nextAt).toBe(nextRun(asked.schedule, NOW))
+    expect(routine.nextAt).toBe(new Date(2027, 0, 1, 8, 0).getTime())
+    expect(r.ran).toEqual([])
+    expect(db.routines()[0]!.lastAt).toBeUndefined()
+  })
+
+  it('leaves off the routine of an agent still waiting for a service, whatever the switch says', () => {
+    const db = fresh()
+    connect(db, 'gm', 'gmail') // the files and the spreadsheets are missing
+    const r = add(db, { item: SOLO, routinesOn: true })
+    expect(r.ready).toEqual([])
+    expect(r.on).toEqual([])
+    expect(db.routines()[0]).toMatchObject({ enabled: false })
+    expect(db.routines()[0]!.nextAt).toBeUndefined()
+    // The access arriving later does not turn it on: that stays the person's to do.
+    connect(db, 'ms', 'microsoft-365')
+    expect(giveAwaited(db)).toHaveLength(1)
+    expect(db.agents()[0]!.awaits).toBeUndefined()
+    expect(db.routines()[0]).toMatchObject({ enabled: false })
+  })
+
+  it('goes agent by agent in a team', () => {
+    const db = fresh()
+    connect(db, 'sh', 'google-sheets') // only Rui works with the spreadsheets alone
+    const r = add(db, { item: TEAM, routinesOn: true })
+    const state = Object.fromEntries(db.routines().map((x) => [db.agent(x.agentId)!.handle, x.enabled]))
+    expect(state).toEqual({ bia: false, caio: false, lia: false, rui: true })
+    expect(r.on).toHaveLength(1)
+    expect(db.routine(r.on[0]!)!.agentId).toBe(by(db, 'rui').id)
+    expect(db.routine(r.on[0]!)!.nextAt).toBe(nextRun({ days: [0, 1, 2, 3, 4, 5, 6], time: '08:00', monthDay: 20 }, NOW))
+    // An agent with no needs at all has nothing to wait for.
+    const webOnly = storeItems('agent').find((i) => i.agents[0]!.needs.length === 0 && i.agents[0]!.routines.length > 0)!
+    const bare = fresh()
+    expect(add(bare, { item: webOnly.id, routinesOn: true }).on).toHaveLength(webOnly.agents[0]!.routines.length)
+  })
+
+  it('leaves everything off when the switch is absent or off, as before', () => {
+    for (const routinesOn of [undefined, false]) {
+      const db = fresh()
+      connect(db, 'ms', 'microsoft-365')
+      const r = add(db, { item: TEAM, ...(routinesOn === undefined ? {} : { routinesOn }) })
+      expect(r.ready).toEqual([])
+      expect(r.on).toEqual([])
+      expect(db.routines().map((x) => [x.enabled, x.nextAt])).toEqual([[false, undefined], [false, undefined], [false, undefined], [false, undefined]])
+    }
+  })
+
+  it('keeps to what the agent may have on at once, and leaves off one that cannot be turned on', () => {
+    // An agent with two routines, allowed one on at a time: the first goes on, the second stays off.
+    const two = storeItems('agent').find((i) => i.agents[0]!.routines.length >= 2)!
+    const db = fresh()
+    for (const [i, e] of ['gmail', 'google-calendar', 'google-drive', 'google-sheets', 'github'].entries()) connect(db, `c${i}`, e)
+    const { ready, ...added } = addFromStore(db, { item: two.id, routinesOn: true, ...start })
+    expect(ready).toEqual(added.routines)
+    db.saveAgent({ ...db.agent(added.agents[0]!)!, maxRoutines: 1 })
+    const routines = new Routines({ db, runner: { runRoutine: async () => undefined }, emit: () => {}, now: () => NOW })
+    const on = turnRoutinesOn(db, ready, (r) => void routines.save({ id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true }, r.owner))
+    expect(on).toEqual([ready[0]])
+    expect(db.routines().filter((x) => x.enabled)).toHaveLength(1)
+    // What turning on by hand refuses is refused here too (an archived agent's routine), and the rest go on.
+    const other = fresh()
+    connect(other, 'sh', 'google-sheets')
+    connect(other, 'gm', 'gmail')
+    connect(other, 'dr', 'google-drive')
+    const team = addFromStore(other, { item: TEAM, routinesOn: true, ...start })
+    expect(team.ready).toHaveLength(4)
+    other.saveAgent({ ...by(other, 'caio'), archived: true })
+    const save = new Routines({ db: other, runner: { runRoutine: async () => undefined }, emit: () => {}, now: () => NOW })
+    const went = turnRoutinesOn(other, team.ready, (r) => void save.save({ id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true }, r.owner))
+    expect(went).toHaveLength(3)
+    expect(other.routines().find((x) => x.agentId === by(other, 'caio').id)).toMatchObject({ enabled: false })
   })
 })

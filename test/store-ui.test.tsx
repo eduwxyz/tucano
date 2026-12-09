@@ -33,7 +33,7 @@ const navigate = vi.fn()
 const toast = vi.fn()
 const makeWithTuca = vi.fn()
 let answer: StoreAdded | Error
-const addFromStore = vi.fn(async (_item: string, _handles?: string[]): Promise<StoreAdded> => {
+const addFromStore = vi.fn(async (_item: string, _handles?: string[], _routinesOn?: boolean): Promise<StoreAdded> => {
   if (answer instanceof Error) throw answer
   return answer
 })
@@ -52,7 +52,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
     navigate: (v: unknown) => navigate(v),
     toast: (text: string, action?: unknown) => toast(text, action),
     makeWithTuca: () => makeWithTuca(),
-    addFromStore: (item: string, handles?: string[]) => addFromStore(item, handles),
+    addFromStore: (item: string, handles?: string[], routinesOn?: boolean) => addFromStore(item, handles, routinesOn),
     reviewFromStore: (item: string) => reviewFromStore(item),
     updateSettings: vi.fn(),
     ensureTuca: vi.fn(async () => ({ agentId: 'tuca', conversationId: 'tuca-dm' }))
@@ -77,7 +77,7 @@ const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const bento: Person = { id: 'bento', name: 'Bento', role: 'member', about: '' }
 const agent = (id: string, handle: string): Agent => ({ id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
 const gmail = (): Connector => ({ id: 'gm', name: 'Gmail', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth', status: 'connected', tools: [] })
-const made = (extra: Partial<StoreAdded> = {}): StoreAdded => ({ agents: ['n1'], conversation: 'conv-new', conversations: ['conv-new'], routines: ['r1'], handles: {}, missing: [], ...extra })
+const made = (extra: Partial<StoreAdded> = {}): StoreAdded => ({ agents: ['n1'], conversation: 'conv-new', conversations: ['conv-new'], routines: ['r1'], on: [], handles: {}, missing: [], ...extra })
 
 let root: Root
 const draw = async (node: React.ReactNode, s: Partial<State> = {}): Promise<void> => {
@@ -126,6 +126,7 @@ describe("the store's home", () => {
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false'])
     expect(one('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe(tabs[0]!.id)
     expect(text('.lj-hint')).toContain('Cada um chega sabendo fazer um trabalho.')
+    expect(text('.lj-sub')).toBe('Agentes e times prontos, feitos pelo Tucano. Você revisa antes de criar, e o que eles mandam pra outra pessoa pede o seu ok.')
     expect(all('.lj-card')).toHaveLength(storeItems('agent').length)
     expect(all('.lj-card').every((c) => c.classList.contains('lj-card--solo'))).toBe(true)
     // The featured agent, large and dark, above the grid.
@@ -203,11 +204,13 @@ describe("an item's page", () => {
     expect(text('.lj-hero .lj-cover__eyebrow')).toBe('Agente · feito pelo Tucano')
     expect(all('.lj-h2').map((h) => h.textContent)).toEqual(expect.arrayContaining(['Como trabalha', 'As instruções', 'Pra testar no primeiro dia']))
     expect(all('.lj-num').map((x) => x.textContent)).toEqual(duda.steps.map((_, i) => String(i + 1)))
-    expect(text('.lj-note')).toContain('Vem com 1 rotina, “Notas do mês”, todo dia 1 do mês às 8h. Ela chega desligada')
+    expect(text('.lj-note')).toBe('Vem com 1 rotina, “Notas do mês”, todo dia 1 do mês às 8h. Você escolhe na revisão se ela já chega ligada, e muda o dia quando quiser.')
     expect(all('.lj-say').map((x) => x.textContent)).toEqual(duda.agents[0]!.tasks.map((t) => `@Duda, ${t()}`))
     // What it needs, by what it is for, and whether a connector here serves it.
     expect(all('.lj-cols__side .lj-svc').map((x) => [x.querySelector('b')!.textContent, x.querySelector('.tag')!.textContent])).toEqual([['E-mail', 'já ligado aqui'], ['Arquivos', 'falta ligar'], ['Planilhas', 'falta ligar']])
-    expect(all('.lj-keep').map((x) => x.textContent)).toEqual(['Nenhum e-mail sai sem o seu ok.', 'A rotina chega desligada.', 'Nenhuma conta sua vem ligada.', 'Você troca nome, instruções e modelo.'])
+    expect(all('.lj-keep').map((x) => x.textContent)).toEqual(['Nenhum e-mail sai sem o seu ok.', 'Você escolhe se a rotina já chega ligada.', 'Nenhuma conta sua vem ligada.', 'Você troca nome, instruções e modelo.'])
+    // Nothing on the page promises the routine arrives off: it may arrive on.
+    expect(document.body.textContent).not.toMatch(/chega desligada|chegam desligadas/)
     // The instructions open with their first lines.
     const more = button('Ver tudo')
     expect(one('.lj-instr p').classList.contains('is-clamped')).toBe(true)
@@ -230,7 +233,9 @@ describe("an item's page", () => {
     expect(all('.lj-h2').map((h) => h.textContent)).toEqual(['Um mês com esse time', 'Quem é quem', 'Pra testar no primeiro dia'])
     expect(text('.lj-box__note')).toBe('Cada serviço entra com o seu login. O que faltar, ligue quando quiser: o acesso entra sozinho.')
     expect(all('.lj-day').map((x) => x.textContent)).toEqual(['Dia 1', 'Dia 5', 'Dia 10', 'Dia 20'])
-    expect(text('.lj-note')).toBe('São 4 rotinas, uma de cada agente. Todas chegam desligadas: você liga uma por vez e muda o dia quando quiser.')
+    expect(text('.lj-note')).toBe('São 4 rotinas, uma de cada agente. Você escolhe na revisão se já chegam ligadas, e muda o dia quando quiser.')
+    expect(all('.lj-keep').map((x) => x.textContent)).toContain('Você escolhe se as rotinas já chegam ligadas.')
+    expect(document.body.textContent).not.toMatch(/chega desligada|chegam desligadas/)
     expect(all('.lj-who').map((w) => w.querySelector('.lj-link')!.textContent)).toEqual(['Levar só Bia', 'Levar só Caio', 'Levar só Lia', 'Levar só Rui'])
     expect(all('.lj-who .tag--warn').map((x) => x.textContent)).toEqual(['Pede o seu ok pra enviar'])
     expect(all('.lj-say')).toHaveLength(4)
@@ -317,7 +322,7 @@ describe('the review before creating', () => {
     expect(document.body.textContent).toContain('chega desligada')
     expect(document.body.textContent).not.toContain('Canal #')
     await click(button('Adicionar Caio', one('.lj-review__foot')))
-    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['caio'])
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['caio'], false) // nothing Caio needs is connected: no switch, nothing asked on
   })
 
   it('creates what is ticked, then goes to the conversation with the first request written and says what was made', async () => {
@@ -326,7 +331,7 @@ describe('the review before creating', () => {
     await click(button('Montar esse time'))
     await tick(boxes()[2]!) // without Lia
     await click(button('Criar 3 agentes'))
-    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'rui'])
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'rui'], false)
     expect(document.querySelector('.lj-review')).toBeNull()
     expect(navigate).toHaveBeenLastCalledWith({ kind: 'conversation', id: 'conv-new' })
     expect(composerDraft('conv-new')).toBe(`@bia, ${storeItem(TEAM)!.agents[0]!.tasks[0]!()}`)
@@ -344,7 +349,7 @@ describe('the review before creating', () => {
     expect(text('.lj-review .lj-line small')).toBe('Já existe @duda aqui. Entra como @duda-2.')
     expect(text('.lj-review .tag--warn')).toBe('o @ muda')
     await click(button('Adicionar Duda', one('.lj-review__foot')))
-    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined)
+    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined, false)
     expect(composerDraft('conv-new')).toBe(`@duda-2, ${storeItem(SOLO)!.agents[0]!.tasks[0]!()}`)
     expect(toast.mock.calls[0]![0]).toBe('Duda entrou no time, com 1 rotina (desligada). Duda entrou como @duda-2.')
     expect(toast.mock.calls[0]![1]).toBeUndefined()
@@ -386,7 +391,7 @@ describe('the review before creating', () => {
     expect(lines[3]!.querySelector('.tag')!.textContent).toBe('não entra')
     expect(boxes().map((b) => [b.checked, b.disabled])).toEqual([[true, false], [true, false], [true, false], [false, true]])
     await click(button('Criar 3 agentes'))
-    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'lia'])
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'lia'], false)
   })
 
   it('creates nothing before the core has answered', async () => {
@@ -412,6 +417,105 @@ describe('the review before creating', () => {
     expect(navigate).not.toHaveBeenCalled()
     expect(toast).not.toHaveBeenCalled()
     expect(button('Adicionar Duda', one('.lj-review__foot')).disabled).toBe(false)
+  })
+})
+
+// "Já ligar as rotinas": offered only where a routine can be on, which is when its agent has
+// everything it works with connected. On by default.
+describe('the switch for routines that arrive on', () => {
+  const toggle = (): HTMLButtonElement | null => document.querySelector('.lj-review [role="switch"]')
+  const routineRows = (): [string, string][] => all('.lj-review .lj-line').filter((r) => r.querySelector('.tag') && !r.querySelector('.avatar')).map((r) => [r.querySelector('b')!.textContent ?? '', r.querySelector('.tag')!.textContent ?? ''])
+
+  it('is there and on when what the agent needs is connected, and the routine says it arrives on', async () => {
+    seen = { missing: [] }
+    answer = made({ on: ['r1'] })
+    await draw(<StorePage item={SOLO} />)
+    await click(button('Adicionar Duda'))
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true')
+    expect(toggle()!.getAttribute('aria-label')).toBe('Já ligar a rotina')
+    expect(document.body.textContent).toContain('Roda sozinha a partir do próximo horário. O que vai pra outra pessoa continua pedindo o seu ok.')
+    expect(routineRows()).toEqual([['Notas do mês', 'chega ligada']])
+    expect(document.body.textContent).toContain('Todo dia 1 do mês às 8h')
+    await click(button('Adicionar Duda', one('.lj-review__foot')))
+    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined, true)
+    expect(toast.mock.calls[0]![0]).toBe('Duda entrou no time, com 1 rotina (ligada).')
+  })
+
+  it('turned off, everything arrives off as before and the core is not asked for anything on', async () => {
+    seen = { missing: [] }
+    await draw(<StorePage item={SOLO} />)
+    await click(button('Adicionar Duda'))
+    await click(toggle()!)
+    expect(toggle()!.getAttribute('aria-checked')).toBe('false')
+    expect(document.body.textContent).toContain('Chega desligada: você liga quando quiser, em Rotinas.')
+    expect(routineRows()).toEqual([['1 rotina', 'chega desligada']])
+    await click(button('Adicionar Duda', one('.lj-review__foot')))
+    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined, false)
+    expect(toast.mock.calls[0]![0]).toBe('Duda entrou no time, com 1 rotina (desligada).')
+  })
+
+  it('is not offered when the agent still waits for a service: the rows read as before', async () => {
+    seen = { missing: ['sheets'] } // Duda needs the spreadsheets
+    await draw(<StorePage item={SOLO} />)
+    await click(button('Adicionar Duda'))
+    expect(toggle()).toBeNull()
+    expect(routineRows()).toEqual([['1 rotina', 'chega desligada']])
+    await click(button('Adicionar Duda', one('.lj-review__foot')))
+    expect(addFromStore).toHaveBeenCalledWith(SOLO, undefined, false)
+  })
+
+  it('goes agent by agent in a team: on for who has everything, off with the reason for who waits', async () => {
+    // Spreadsheets are connected; mail and files are not. Only Rui (who only reads the spreadsheets) has all he needs.
+    seen = { missing: ['email', 'files'] }
+    answer = made({ agents: ['n1', 'n2', 'n3', 'n4'], routines: ['r1', 'r2', 'r3', 'r4'], on: ['r4'], channel: 'fechamento', missing: ['email', 'files'] })
+    await draw(<StorePage item={TEAM} />)
+    await click(button('Montar esse time'))
+    expect(toggle()!.getAttribute('aria-label')).toBe('Já ligar as rotinas')
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true')
+    expect(routineRows()).toEqual([['Pedir os documentos', 'chega desligada'], ['Conferir o que chegou', 'chega desligada'], ['Lançar na planilha', 'chega desligada'], ['Fechar o resumo', 'chega ligada']])
+    const small = (name: string): string => all('.lj-review .lj-line').find((r) => r.querySelector('b')?.textContent === name)!.querySelector('small')!.textContent ?? ''
+    expect(small('Pedir os documentos')).toBe('Bia · Todo dia 1 do mês às 8h · falta ligar E-mail')
+    expect(small('Conferir o que chegou')).toBe('Caio · Todo dia 5 do mês às 8h · falta ligar E-mail, Arquivos')
+    expect(small('Fechar o resumo')).toBe('Rui · Todo dia 20 do mês às 8h')
+    await click(button('Criar 4 agentes'))
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'lia', 'rui'], true)
+    expect(toast.mock.calls[0]![0]).toBe('Criei 4 agentes, o canal #fechamento e 4 rotinas (1 ligada, 3 esperando). Falta ligar E-mail, Arquivos: aí o acesso entra sozinho, e as rotinas que esperam você liga depois.')
+  })
+
+  it('goes away, live, when the only agent that could have its routine on is unticked', async () => {
+    seen = { missing: ['email', 'files'] }
+    await draw(<StorePage item={TEAM} />)
+    await click(button('Montar esse time'))
+    expect(toggle()).not.toBeNull()
+    await tick(boxes()[3]!) // without Rui
+    expect(toggle()).toBeNull()
+    expect(routineRows()).toEqual([['3 rotinas', 'chegam desligadas']])
+    await click(button('Criar 3 agentes'))
+    expect(addFromStore).toHaveBeenCalledWith(TEAM, ['bia', 'caio', 'lia'], false)
+  })
+
+  it('comes back, still on, when that agent is ticked again', async () => {
+    seen = { missing: ['email', 'files'] }
+    await draw(<StorePage item={TEAM} />)
+    await click(button('Montar esse time'))
+    await tick(boxes()[3]!)
+    await tick(boxes()[3]!)
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('says in the toast when every routine is on, and reads in English', async () => {
+    seen = { missing: [] }
+    answer = made({ agents: ['n1', 'n2', 'n3', 'n4'], routines: ['r1', 'r2', 'r3', 'r4'], on: ['r1', 'r2', 'r3', 'r4'], channel: 'fechamento' })
+    await draw(<StorePage item={TEAM} />)
+    await click(button('Montar esse time'))
+    expect(routineRows().map((r) => r[1])).toEqual(['chega ligada', 'chega ligada', 'chega ligada', 'chega ligada'])
+    await click(button('Criar 4 agentes'))
+    expect(toast.mock.calls[0]![0]).toBe('Criei 4 agentes, o canal #fechamento e 4 rotinas (ligadas).')
+    setLang('en')
+    await draw(<StorePage item={SOLO} />)
+    await click(button('Add Duda'))
+    expect(toggle()!.getAttribute('aria-label')).toBe('Turn the routine on right away')
+    expect(routineRows()).toEqual([["Month's invoices", 'arrives on']])
   })
 })
 
@@ -473,11 +577,19 @@ describe("an agent from the store, on its own page", () => {
     await draw(<AgentPage id="a1" />, { agents: [duda], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
     expect(rows().map((r) => r.querySelector('.lrow__name')!.textContent)).toEqual(['Arquivos', 'Planilhas'])
     expect(rows()[0]!.textContent).toContain('Falta ligar. Quando você ligar, o acesso entra sozinho.')
+    expect(rows()[0]!.textContent).not.toContain('rotinas')
     await click(button('Ligar em Conectores', rows()[0]!))
     expect(navigate).toHaveBeenLastCalledWith({ kind: 'connectors' })
     // Once the access landed (the core stopped the wait), the row is gone.
     await draw(<AgentPage id="a1" />, { agents: [{ ...duda, awaits: [{ service: 'sheets', level: 'read_write' }] }], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
     expect(rows().map((r) => r.querySelector('.lrow__name')!.textContent)).toEqual(['Planilhas'])
+  })
+
+  it('says on the waiting row that its routines, which came off, are the person’s to turn on afterwards', async () => {
+    const duda: Agent = { ...agent('a1', 'duda'), name: 'Duda', awaits: [{ service: 'files', level: 'read_write' }] }
+    const off = { id: 'r1', name: 'Notas do mês', agentId: 'a1', conversationId: 'd1', prompt: 'x', schedule: { days: [1], time: '08:00' }, enabled: false, createdAt: 1 }
+    await draw(<AgentPage id="a1" />, { agents: [duda], routines: [off], connectors: [gmail()], tabs: { agent: 'ferramentas' }, computers: [], isolatedComputers: true })
+    expect(rows()[0]!.textContent).toContain('Falta ligar. Quando você ligar, o acesso entra sozinho; as rotinas você liga depois, em Rotinas.')
   })
 
   it('shows nothing of it on an agent that waits for nothing', async () => {

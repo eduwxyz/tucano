@@ -1520,8 +1520,8 @@ export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
 // What a store item would become here, as the core works it out: its review shows that, and nothing is made.
 export const reviewFromStore = (item: string): Promise<StoreReview> => call('reviewFromStore', { item })
-// A store item, made here after its review (handles: a team's, the agents to bring).
-export const addFromStore = (item: string, handles?: string[]): Promise<StoreAdded> => call('addFromStore', { item, ...(handles ? { handles } : {}) })
+// A store item, made here after its review (handles: a team's, the agents to bring; routinesOn: its switch).
+export const addFromStore = (item: string, handles?: string[], routinesOn = false): Promise<StoreAdded> => call('addFromStore', { item, ...(handles ? { handles } : {}), ...(routinesOn ? { routinesOn } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
 export const restoreCheck = (path: string): Promise<BackupSummary> => call('restoreCheck', { path })
 export const restoreApply = (): Promise<void> => call('restoreApply')
