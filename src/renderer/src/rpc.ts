@@ -55,6 +55,9 @@ declare global {
         os: string // the desktop's process.platform: 'darwin' keeps room for the window's buttons
       }
       onCoreDown?: (cb: () => void) => void // desktop only: a browser reloads on its own
+      // desktop, on a Mac: a mouse whose side buttons play the page swipe (Logi Options+) arrives
+      // as the window's gesture, not as a click; left is back, right is forward (nav-keys.ts)
+      onSwipe?: (cb: (direction: 'left' | 'right') => void) => () => void
       viewing: (conversationId: string | null) => void
       // Settings › General › Notifications: one sent now ('shown'), or why none can come here
       // (a browser: blocked by the person, or a page without HTTPS, where browsers show none).
