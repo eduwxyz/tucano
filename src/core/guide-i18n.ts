@@ -129,7 +129,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   loja: {
     title: 'Store',
-    summary: 'Ready-made agents and teams, made by Tucano: picking one, the review before creating, what arrives switched off and what is left to connect.'
+    summary: 'Ready-made agents and teams, made by Tucano: picking one, the review before creating, the routines on or off and what is left to connect.'
   },
   leve: {
     title: 'Simple mode',
