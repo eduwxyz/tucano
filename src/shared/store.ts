@@ -61,7 +61,7 @@ export interface StoreAgent {
   tasks: (() => string)[] // requests to try on the first day, each starting with nothing (the @ is added where shown)
 }
 
-// A step of the work, on the page: when it happens (a team's month) and who does it.
+// A step of the work, on the page: when it happens (in a team's week or month) and who does it.
 export interface StoreStep {
   when?: () => string // "Dia 1"; a single agent's steps are numbered instead
   agent: string // a handle of this item
@@ -79,6 +79,7 @@ export interface StoreItem {
   about: () => string // the page's opening paragraph
   agents: StoreAgent[] // one for an agent; a team's, in the order of its photo
   steps: StoreStep[]
+  rhythm?: 'week' | 'month' // a team's: the shortest stretch that holds all its steps, for their heading ("Uma semana com esse time"); unset: no stretch is named
   channel?: { name: string; topic: () => string } // a team's channel, with everyone in it
   team?: string // an agent's: the id of a team it also comes in
   featured?: boolean // the one shown large above its kind's grid (the first, when several say so)

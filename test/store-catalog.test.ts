@@ -51,6 +51,16 @@ describe("the store's catalog", () => {
     }
   })
 
+  it('names a stretch of time only for a team, and one of the two the page can head its steps with', () => {
+    for (const item of STORE) {
+      if (item.rhythm === undefined) continue
+      expect(item.kind, `${item.id}: only a team's steps fill a week or a month`).toBe('team')
+      expect(['week', 'month'], item.id).toContain(item.rhythm)
+      // The heading is about the steps on the page: each says when it happens.
+      expect(item.steps.every((s) => !!s.when), `${item.id}: every step says when`).toBe(true)
+    }
+  })
+
   it('gives every agent of an item its own @, valid as the app takes one, and a color the app has', () => {
     for (const item of STORE) {
       const handles = item.agents.map((a) => a.handle)

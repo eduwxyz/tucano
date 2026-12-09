@@ -41,5 +41,6 @@ export const autonomoMei: StoreItem = {
     { when: () => L('Segunda', 'Monday'), agent: 'gil', title: () => L('O Gil escreve a cobrança', 'Gil writes the reminders'), text: () => L('Vê na planilha quem está com pagamento vencido e escreve um e-mail educado pra cada um. Só sai com o seu ok.', 'Sees in the spreadsheet who has a payment past due and writes each one a polite email. It only goes out with your OK.') },
     { when: () => L('Dia 1', 'Day 1'), agent: 'duda', title: () => L('A Duda junta as notas do mês', "Duda gathers the month's invoices"), text: () => L('Procura as notas no e-mail, guarda na pasta do mês, monta a planilha e escreve pro seu contador.', "Finds the invoices in the email, files them in the month's folder, builds the spreadsheet and writes to your accountant.") }
   ],
+  rhythm: 'month',
   channel: { name: 'financeiro', topic: () => L('Cobranças, pagamentos e as notas do mês', "Late payments, payment questions and the month's invoices") }
 }

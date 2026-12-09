@@ -109,5 +109,6 @@ export const agenciaDeMarketing: StoreItem = {
     { when: () => L('Quarta', 'Wednesday'), agent: 'hugo', title: () => L('O Hugo pede a aprovação do cliente', "Hugo asks for the client's approval"), text: () => L('Escreve o e-mail com os posts da semana pra cada cliente. Fica em rascunho até o seu ok.', "Writes the email with the week's posts for each client. It stays a draft until your OK.") },
     { when: () => L('Dia 1', 'Day 1'), agent: 'ivo', title: () => L('O Ivo fecha o relatório do mês', 'Ivo closes the monthly report'), text: () => L('Lê os números que você pôs na planilha e monta o relatório de cada cliente, pra você revisar.', "Reads the numbers you put in the spreadsheet and builds each client's report, for you to review.") }
   ],
+  rhythm: 'month',
   channel: { name: 'pauta', topic: () => L('A pauta, os posts e o relatório de cada cliente', "Each client's content plan, posts and report") }
 }

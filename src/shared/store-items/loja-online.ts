@@ -87,5 +87,6 @@ export const lojaOnline: StoreItem = {
     { when: () => L('Toda manhã', 'Every morning'), agent: 'teo', title: () => L('O Teo olha os concorrentes', 'Teo watches the competitors'), text: () => L('Abre os sites que você listou e mostra onde o seu preço está mais alto.', 'Opens the sites you listed and shows where your price is higher.') },
     { when: () => L('Segunda', 'Monday'), agent: 'malu', title: () => L('A Malu escreve as promoções', 'Malu writes the promotions'), text: () => L('Propõe a promoção da semana e entrega o texto do post, do e-mail e do banner. Você publica.', "Proposes the week's promotion and delivers the text for the post, the email and the banner. You publish.") }
   ],
+  rhythm: 'week',
   channel: { name: 'loja', topic: () => L('O dia da loja: pedidos, clientes, preços e promoções', "The shop's day: orders, customers, prices and promotions") }
 }

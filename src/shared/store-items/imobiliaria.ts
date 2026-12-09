@@ -86,5 +86,6 @@ export const imobiliaria: StoreItem = {
     { when: () => L('Segunda', 'Monday'), agent: 'iara', title: () => L('A Iara sugere os horários de visita', 'Iara suggests the viewing times'), text: () => L('Mostra as visitas da semana e os horários livres da sua agenda. Só anota uma visita depois que você confirmar.', "Shows the week's viewings and the free time in your calendar. Only adds a viewing once you confirm.") },
     { when: () => L('Sexta', 'Friday'), agent: 'joca', title: () => L('O Joca atualiza a planilha', 'Joca updates the spreadsheet'), text: () => L('Anota os contatos da semana e mostra quem ficou sem resposta e que imóvel está com dado faltando.', "Notes the week's inquiries and shows who got no reply and which property has missing data.") }
   ],
+  rhythm: 'week',
   channel: { name: 'imoveis', topic: () => L('Contatos, visitas e a planilha de imóveis', 'Inquiries, viewings and the properties spreadsheet') }
 }

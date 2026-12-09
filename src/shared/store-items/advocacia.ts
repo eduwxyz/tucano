@@ -121,5 +121,6 @@ export const advocacia: StoreItem = {
     { when: () => L('Quando pedir', 'On request'), agent: 'sara', title: () => L('A Sara pesquisa com as fontes', 'Sara researches with the sources'), text: () => L('Procura a lei e as decisões em páginas públicas e responde com o link de cada uma.', 'Looks for the law and the rulings on public pages and answers with the link to each one.') },
     { when: () => L('Sexta', 'Friday'), agent: 'davi', title: () => L('O Davi escreve pros clientes', 'Davi writes to the clients'), text: () => L('Um e-mail curto de andamento pra cada cliente. Fica em rascunho até você aprovar o envio.', 'A short status email for each client. It stays a draft until you approve sending it.') }
   ],
+  rhythm: 'week',
   channel: { name: 'escritorio', topic: () => L('Prazos, clientes e minutas do escritório', "The firm's deadlines, clients and drafts") }
 }

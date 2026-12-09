@@ -111,6 +111,7 @@ export const contabilidade: StoreItem = {
     { when: () => L('Dia 10', 'Day 10'), agent: 'lia', title: () => L('A Lia lança na planilha', 'Lia enters it in the spreadsheet'), text: () => L('Passa notas e extratos pra planilha de cada cliente e marca o que não bate.', "Enters invoices and statements in each client's spreadsheet and marks what doesn't match.") },
     { when: () => L('Dia 20', 'Day 20'), agent: 'rui', title: () => L('O Rui fecha o resumo', 'Rui closes the summary'), text: () => L('Monta o resumo do mês de cada cliente e te entrega pra revisar antes de ir pra qualquer lugar.', "Builds each client's summary for the month and hands it to you to review before it goes anywhere.") }
   ],
+  rhythm: 'month',
   channel: { name: 'fechamento', topic: () => L('O fechamento do mês de cada cliente', "Each client's month-end") },
   featured: true
 }
