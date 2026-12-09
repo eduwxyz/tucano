@@ -11,8 +11,8 @@ import { describeSchedule, type Agent } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { People, personHandles } from '../src/core/people'
 import { NEEDS, admit } from '../src/core/policy-people'
-import { addFromStore, type StoreAdd } from '../src/core/store'
-import { importTeam } from '../src/core/team'
+import { addFromStore, giveAwaited, reviewFromStore, type StoreAdd } from '../src/core/store'
+import { exportTeam, importTeam } from '../src/core/team'
 
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'tucano-store-')), 'test.db'))
 const start = { modelId: 'haiku', limit: 3_000_000 } satisfies Partial<StoreAdd>
@@ -253,5 +253,192 @@ describe('adding from the store', () => {
         expect(db.conversation(r.conversation)?.kind, item.id).toBe(item.agents.length > 1 && item.channel ? 'channel' : 'dm')
       }
     }
+  })
+})
+
+// "The person adds an agent and that's it": what it needs and isn't connected yet is remembered, and
+// its access comes by itself the day a connector for it exists here.
+describe('access that arrives by itself', () => {
+  const by = (db: Db, handle: string): Agent => db.agents().find((a) => a.handle === handle)!
+
+  it('remembers, on the agent, each need nothing here serves, with its level', () => {
+    const db = fresh()
+    connect(db, 'gm', 'gmail')
+    const r = addFromStore(db, { item: TEAM, ...start })
+    expect(r.missing.sort()).toEqual(['files', 'sheets'])
+    expect(by(db, 'bia').awaits).toEqual([{ service: 'sheets', level: 'read_write' }])
+    expect(by(db, 'caio').awaits).toEqual([{ service: 'files', level: 'read_write' }, { service: 'sheets', level: 'read_write' }])
+    expect(by(db, 'lia').awaits).toEqual([{ service: 'files', level: 'read' }, { service: 'sheets', level: 'read_write' }])
+    expect(by(db, 'rui').awaits).toEqual([{ service: 'sheets', level: 'read' }])
+    // The same through one agent's own read, and nothing else about the agent changed for it.
+    expect(db.agent(by(db, 'rui').id)!.awaits).toEqual([{ service: 'sheets', level: 'read' }])
+    expect(by(db, 'caio').grants).toEqual({ gm: 'read' })
+  })
+
+  it('remembers nothing when everything was connected', () => {
+    const db = fresh()
+    connect(db, 'gm', 'gmail')
+    connect(db, 'ms', 'microsoft-365')
+    const r = addFromStore(db, { item: TEAM, ...start })
+    expect(r.missing).toEqual([])
+    expect(db.agents().every((a) => a.awaits === undefined)).toBe(true)
+    expect(db.awaited()).toEqual({})
+    expect(giveAwaited(db)).toEqual([])
+    // An agent that needs no service at all waits for none either.
+    const webOnly = storeItems('agent').find((i) => i.agents[0]!.needs.length === 0)!
+    const bare = fresh()
+    expect(bare.agent(addFromStore(bare, { item: webOnly.id, ...start }).agents[0]!)!.awaits).toBeUndefined()
+  })
+
+  it('gives each waiting agent the level it asked for when a connector for the service comes, and stops the wait', () => {
+    const db = fresh()
+    addFromStore(db, { item: TEAM, ...start })
+    expect(giveAwaited(db)).toEqual([]) // nothing came yet
+    connect(db, 'sh', 'google-sheets')
+    const given = giveAwaited(db)
+    expect(given.map((g) => g.name).sort()).toEqual(['Bia', 'Caio', 'Lia', 'Rui'])
+    expect(given.every((g) => g.services.join() === 'sheets' && g.connectors.join() === 'Google Sheets')).toBe(true)
+    expect(by(db, 'bia').grants).toEqual({ sh: 'read_write' })
+    expect(by(db, 'rui').grants).toEqual({ sh: 'read' }) // Rui only reads the spreadsheets
+    expect(by(db, 'rui').awaits).toBeUndefined()
+    expect(by(db, 'bia').awaits).toEqual([{ service: 'email', level: 'read_write' }])
+    expect(by(db, 'lia').awaits).toEqual([{ service: 'files', level: 'read' }])
+    // Once: asked again with nothing new, nothing happens.
+    expect(giveAwaited(db)).toEqual([])
+    // One connector that serves two of an agent's needs gives the wider of the two, on that connector.
+    connect(db, 'ms', 'microsoft-365')
+    expect(giveAwaited(db).map((g) => [g.name, g.services]).sort()).toEqual([['Bia', ['email']], ['Caio', ['email', 'files']], ['Lia', ['files']]])
+    expect(by(db, 'caio').grants).toEqual({ sh: 'read_write', ms: 'read_write' }) // mail to read, files to write
+    expect(by(db, 'lia').grants).toEqual({ sh: 'read_write', ms: 'read' })
+    expect(db.awaited()).toEqual({})
+  })
+
+  it('never lowers an access the agent already has', () => {
+    const db = fresh()
+    addFromStore(db, { item: TEAM, handles: ['caio'], ...start }) // waits to read the mail
+    const caio = by(db, 'caio')
+    connect(db, 'gm', 'gmail')
+    db.saveAgent({ ...caio, grants: { gm: 'read_write' } }) // given by hand, wider, before the wait was looked at
+    expect(giveAwaited(db).map((g) => g.services)).toEqual([['email']])
+    expect(by(db, 'caio').grants).toEqual({ gm: 'read_write' })
+    expect(by(db, 'caio').awaits).toEqual([{ service: 'files', level: 'read_write' }, { service: 'sheets', level: 'read_write' }])
+  })
+
+  it('gives it once: what the person takes away afterwards does not come back', () => {
+    const db = fresh()
+    const r = addFromStore(db, { item: SOLO, ...start })
+    connect(db, 'gm', 'gmail')
+    giveAwaited(db)
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({ gm: 'read_write' })
+    // The person lowers it, then takes it away: another connector for the mail changes nothing.
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, grants: { gm: 'read' } })
+    expect(giveAwaited(db)).toEqual([])
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({ gm: 'read' })
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, grants: { gm: 'none' } })
+    connect(db, 'ol', 'outlook') // mail and files
+    expect(giveAwaited(db).map((g) => g.services)).toEqual([['files']]) // the files it still waited for; the mail was settled
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({ gm: 'none', ol: 'read_write' })
+    expect(db.agent(r.agents[0]!)!.awaits).toEqual([{ service: 'sheets', level: 'read_write' }])
+    // Saving the agent, as its page does with what it read, neither brings a wait back nor drops one.
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, awaits: [{ service: 'email', level: 'read_write' }], role: 'Outra' })
+    expect(db.agent(r.agents[0]!)!.awaits).toEqual([{ service: 'sheets', level: 'read_write' }])
+  })
+
+  it('gives it on a connector that is each person’s too, and connects no one’s account', () => {
+    const db = fresh()
+    const r = addFromStore(db, { item: SOLO, ...start })
+    connect(db, 'gm', 'gmail', 'person')
+    expect(giveAwaited(db)).toMatchObject([{ agent: r.agents[0], services: ['email'], connectors: ['Gmail'] }])
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({ gm: 'read_write' })
+    expect(db.connectorAccounts('gm')).toEqual([])
+  })
+
+  it('leaves an archived agent waiting, and gives it when it is back', () => {
+    const db = fresh()
+    const r = addFromStore(db, { item: SOLO, ...start })
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, archived: true })
+    connect(db, 'gm', 'gmail')
+    expect(giveAwaited(db)).toEqual([])
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({})
+    expect(db.agent(r.agents[0]!)!.awaits).toHaveLength(3)
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, archived: false })
+    expect(giveAwaited(db).map((g) => g.services)).toEqual([['email']])
+    expect(db.agent(r.agents[0]!)!.grants).toEqual({ gm: 'read_write' })
+  })
+
+  it('forgets the wait of an agent deleted for good, and touches no agent that came another way', () => {
+    const db = fresh()
+    const r = addFromStore(db, { item: SOLO, ...start })
+    db.saveAgent(agent('mine', 'meu', { grants: {} }))
+    db.saveAgent({ ...db.agent(r.agents[0]!)!, archived: true })
+    db.retireAgent(r.agents[0]!)
+    expect(db.awaited()).toEqual({})
+    connect(db, 'gm', 'gmail')
+    expect(giveAwaited(db)).toEqual([])
+    expect(db.agent('mine')!.grants).toEqual({}) // an agent made by hand gets nothing by itself
+    expect(db.agent('mine')!.awaits).toBeUndefined()
+  })
+
+  it('stays out of a team file, and importing one is as it was', () => {
+    const db = fresh()
+    addFromStore(db, { item: SOLO, ...start })
+    const file = exportTeam(db)
+    expect(file).not.toMatch(/awaits|storeAwaited|"service"/)
+    const other = fresh()
+    connect(other, 'gm', 'gmail')
+    expect(importTeam(other, file, 1)).toBe('Importei 1 agente, 1 rotina (desligadas).')
+    // An imported agent is not a store agent: it waits for nothing, and nothing arrives for it.
+    expect(other.agents()[0]!.awaits).toBeUndefined()
+    expect(giveAwaited(other)).toEqual([])
+    expect(other.agents()[0]!.grants).toEqual({})
+  })
+})
+
+// The review asks the core, and the add makes what the core said: one plan, read twice.
+describe('what the review is told', () => {
+  it('is what adding then does, with people here: a person’s @, a closed channel’s #name, a name refused', () => {
+    const db = fresh()
+    db.renamePerson(db.ownerId(), 'Ana')
+    const people = new People(db)
+    for (const name of ['Bia Souza', 'Rui']) {
+      const r = people.join(people.createInvite(db.owner(), { role: 'member' }).code, name)
+      if (!('person' in r)) throw new Error(r.error)
+    }
+    // A closed channel only its people read, with the #name the team's channel asks for.
+    db.createConversation({ id: 'closed', kind: 'channel', name: 'fechamento', members: [], people: [{ id: db.people()[1]!.id, since: 0 }] })
+    db.saveAgent(agent('old', 'lia', { archived: true }))
+    connect(db, 'gm', 'gmail')
+    const guard = { taken: db.people().flatMap((p) => Object.values(personHandles(p))), refuse: (a: { name: string; handle: string }) => people.agentNameError(a) }
+
+    const review = reviewFromStore(db, { item: TEAM, ...guard })
+    expect(review).toEqual({
+      handles: { bia: 'bia-2', caio: 'caio', lia: 'lia-2', rui: 'rui-2' },
+      refused: { rui: 'Já tem uma pessoa chamada Rui aqui. Dê outro nome e outro @ ao agente.' },
+      channel: 'fechamento-2',
+      missing: ['sheets', 'files']
+    })
+    expect(db.agents().map((a) => a.handle)).toEqual(['lia']) // asking made nothing
+    // Adding what the review left ticked gives exactly those.
+    const coming = Object.keys(review.handles).filter((h) => !review.refused[h])
+    const added = addFromStore(db, { item: TEAM, handles: coming, ...start, ...guard })
+    expect(added.agents.map((id) => db.agent(id)!.handle)).toEqual(coming.map((h) => review.handles[h]))
+    expect(added.channel).toBe(review.channel)
+    expect([...added.missing].sort()).toEqual([...review.missing].sort())
+    expect(added.handles).toEqual({ bia: 'bia-2', lia: 'lia-2' })
+  })
+
+  it('agrees with the add for every item, alone on a computer', () => {
+    for (const item of [...storeItems('agent'), ...storeItems('team')]) {
+      const db = fresh()
+      db.saveAgent(agent('x', item.agents[0]!.handle))
+      connect(db, 'gm', 'gmail')
+      const review = reviewFromStore(db, { item: item.id })
+      const added = addFromStore(db, { item: item.id, ...start })
+      expect(added.agents.map((id) => db.agent(id)!.handle), item.id).toEqual(item.agents.map((a) => review.handles[a.handle]))
+      expect(added.channel, item.id).toBe(review.channel)
+      expect(added.missing, item.id).toEqual(review.missing)
+      expect(review.refused, item.id).toEqual({})
+    }
+    expect(() => reviewFromStore(fresh(), { item: 'nope' })).toThrow('Esse item não está mais na Loja.')
   })
 })

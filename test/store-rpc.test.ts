@@ -2,20 +2,22 @@
 // what every open page hears, and who may make it.
 import { rmSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { StoreAdded } from '../src/shared/store-plan'
-import type { Agent, Conversation, Person, Routine } from '../src/shared/types'
+import { CATALOG } from '../src/shared/connector-catalog'
+import type { StoreAdded, StoreReview } from '../src/shared/store-plan'
+import type { ActivityEntry, Agent, Connector, Conversation, Person, Routine } from '../src/shared/types'
 import { bootCore, type Client, type TestCore } from './helpers/core'
 
 vi.setConfig({ testTimeout: process.platform === 'win32' ? 60_000 : 30_000 })
 
 let core: TestCore
 let ana: Client // the owner
-type Snap = { you: string; agents: Agent[]; conversations: Conversation[]; routines: Routine[]; settings: { defaultLimit: number } }
+type Snap = { you: string; agents: Agent[]; conversations: Conversation[]; routines: Routine[]; connectors: Connector[]; settings: { defaultLimit: number } }
 const err = async (p: Promise<unknown>): Promise<string> => p.then(() => 'ok', (e: Error) => e.message)
 const join = async (role: 'member' | 'admin', name: string): Promise<Client> => {
   const { code } = await ana.call<{ code: string }>('createInvite', { role })
   const r = await core.ask<{ data: { person?: Person } }>({ type: 'join', code, name }, 'join-result')
-  return core.connect(r.data.person!.id)
+  if (!r.data.person) throw new Error(JSON.stringify(r.data))
+  return core.connect(r.data.person.id)
 }
 
 beforeAll(async () => {
@@ -68,5 +70,54 @@ describe('the store, over the API', () => {
     expect(r.handles).toEqual({ duda: 'duda-2' }) // the owner's Duda keeps her @
     // The DM is the admin's own: the owner doesn't get it.
     expect((await ana.call<Snap>('snapshot')).conversations.some((c) => c.id === r.conversation)).toBe(false)
+  })
+
+  it('tells the review what the add then does, with people here: a person’s @ is never an agent’s', async () => {
+    await join('member', 'Caio Prado') // @caio is his from now on
+    const before = (await ana.call<Snap>('snapshot')).agents.length
+    const review = await ana.call<StoreReview>('reviewFromStore', { item: 'contabilidade' })
+    expect(review.handles['caio']).toBe('caio-2')
+    expect(review.refused).toEqual({})
+    expect((await ana.call<Snap>('snapshot')).agents).toHaveLength(before) // asking made nothing
+    const r = await ana.call<StoreAdded>('addFromStore', { item: 'contabilidade', handles: ['caio', 'rui'] })
+    const snap = await ana.call<Snap>('snapshot')
+    expect(r.agents.map((id) => snap.agents.find((a) => a.id === id)!.handle)).toEqual([review.handles['caio'], review.handles['rui']])
+    expect(r.channel).toBe(review.channel)
+    // A person called as one of the agents is refused in the review, and by the add for the same reason.
+    await join('member', 'Mel')
+    const solo = await ana.call<StoreReview>('reviewFromStore', { item: 'agenda-e-emails' })
+    expect(solo.refused['mel']).toContain('Já tem uma pessoa chamada Mel aqui.')
+    expect(await err(ana.call('addFromStore', { item: 'agenda-e-emails' }))).toBe(solo.refused['mel'])
+    const bento = await join('member', 'Benta')
+    expect(await err(bento.call('reviewFromStore', { item: 'contabilidade' }))).toBe('Só um admin pode fazer isso.')
+  })
+
+  it('gives a waiting agent its access by itself when a connector for the service is added, and says so in the activity', async () => {
+    const waiting = (await ana.call<Snap>('snapshot')).agents.filter((a) => a.awaits?.some((w) => w.service === 'email'))
+    expect(waiting.length).toBeGreaterThan(0)
+    ana.events.length = 0
+    // Gmail as the catalog adds it. With people here it comes in as each person's: no account is connected.
+    const gmail = await ana.call<string>('addConnector', { input: { name: 'Gmail', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth' } })
+    const snap = await ana.call<Snap>('snapshot')
+    expect(snap.connectors.find((c) => c.id === gmail)).toMatchObject({ scope: 'person' })
+    for (const was of waiting) {
+      const now = snap.agents.find((a) => a.id === was.id)!
+      expect(now.grants[gmail], now.handle).toBe(was.awaits!.find((w) => w.service === 'email')!.level)
+      expect(now.awaits?.some((w) => w.service === 'email') ?? false, now.handle).toBe(false)
+      expect(ana.events.some((e) => e.type === 'agent' && e.agent.id === was.id && e.agent.grants[gmail] !== undefined), now.handle).toBe(true)
+    }
+    // An agent that waited for nothing got nothing.
+    for (const a of snap.agents.filter((x) => !waiting.some((w) => w.id === x.id))) expect(a.grants[gmail], a.handle).toBeUndefined()
+    const log = await ana.call<ActivityEntry[]>('activity', {})
+    const auto = log.filter((e) => e.kind === 'agent.updated' && !e.personId)
+    expect(auto.map((e) => e.target).sort()).toEqual(waiting.map((a) => a.id).sort())
+    expect(auto[0]!.detail).toMatchObject({ access: 'Gmail' })
+    // The person takes it away from one: a second mail connector does not bring it back.
+    const one = snap.agents.find((a) => a.id === waiting[0]!.id)!
+    await ana.call('saveAgent', { agent: { ...one, grants: { ...one.grants, [gmail]: 'none' } }, channelIds: [] })
+    const again = await ana.call<string>('addConnector', { input: { name: 'Gmail 2', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth' } })
+    const after = (await ana.call<Snap>('snapshot')).agents.find((a) => a.id === one.id)!
+    expect(after.grants[gmail]).toBe('none')
+    expect(after.grants[again]).toBeUndefined()
   })
 })

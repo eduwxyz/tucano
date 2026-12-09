@@ -125,6 +125,15 @@ export interface Agent {
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
   proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
+  awaits?: AwaitedAccess[] // what it came from the store needing and nothing here serves yet; kept by the core apart from its row, so saving an agent never changes it
+}
+
+// A service an agent from the store works with and no connector here serves yet (src/core/store.ts):
+// which one, by what it is for (a StoreService), and the level it asked for. When a connector for it
+// comes to exist, the agent gets that access by itself, once, and stops waiting.
+export interface AwaitedAccess {
+  service: string
+  level: Exclude<GrantLevel, 'none'>
 }
 
 // One of the person's apps given to an agent, by the name the system shows.

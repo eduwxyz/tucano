@@ -73,7 +73,7 @@ import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
-import { addFromStore } from './store'
+import { addFromStore, giveAwaited, reviewFromStore, type StoreGuard } from './store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
@@ -1089,6 +1089,8 @@ const connectors = new ConnectorManager({
   builtinRoot: join(dataDir, 'connectors'),
   runtime: process.env['TUCANO_RUNTIME'] || process.execPath
 })
+// A connector comes to exist: the store's agents that were waiting for one like it get its access.
+connectors.onAdded(() => giveAwaitedAccess())
 const oauthCallback = async (url: URL): Promise<string> => {
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state') ?? ''
@@ -1565,6 +1567,7 @@ void ready.then(async () => {
   // Connectors and computers start programs: they're found on the login shell's PATH.
   await pathReady
   connectors.connectAll()
+  giveAwaitedAccess() // a connector that came while the app was closed (a restored copy)
   returnChannelFolders()
   for (const a of db.agents()) if (a.computer && !a.archived) void computers.refresh(a)
   await enginesReady
@@ -1671,6 +1674,21 @@ function readyModel(s: Settings, first?: string): string | undefined {
 
 // What an agent made without anyone picking starts with: a model that runs here, and the install's limit.
 const newAgentDefaults = (): { modelId: string; limit: number } => ({ modelId: readyModel(settings()) ?? 'sonnet', limit: settings().defaultLimit })
+
+// In a Tucano with people an agent's @ may not read as a person's, nor its name, as in saveAgent: what the
+// store's review and its add both go by.
+const storeGuard = (): StoreGuard => ({
+  taken: db.teamMode() ? [...db.people(), ...db.removedPeople()].flatMap((p) => Object.values(personHandles(p))).filter(Boolean) : [],
+  refuse: (a) => people.agentNameError(a)
+})
+// The store's agents that were waiting for a service get its access now that a connector for it is here
+// (src/core/store.ts). No one did it: the activity says so with no person, as the app's own doing.
+function giveAwaitedAccess(): void {
+  for (const g of giveAwaited(db)) {
+    emit({ type: 'agent', agent: db.agent(g.agent)! })
+    record(undefined, 'agent.updated', g.agent, { name: g.name, access: g.connectors.join(', ') })
+  }
+}
 
 // `person`: whose builder screen it is: each person has their own DM with him.
 function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { agentId: string; conversationId: string } {
@@ -2813,6 +2831,7 @@ const api: Handlers = {
     refreshRestricted()
     emit({ type: 'agent', agent: db.agent(id)! })
     emitConversations()
+    if (!archived) giveAwaitedAccess() // a connector that came while it was put away
   },
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,
   // signed by its name the way Slack keeps a deactivated person's messages, and so do its receipts
@@ -3207,11 +3226,11 @@ const api: Handlers = {
     for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
     return r
   },
-  // The store (src/shared/store.ts), after its review: the item's agents, their channel and their
-  // routines (off). In a Tucano with people an agent's @ may not read as a person's either, as in saveAgent.
+  // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
+  // exactly that: the item's agents, their channel and their routines (off).
+  reviewFromStore: ({ item }) => reviewFromStore(db, { item, ...storeGuard() }),
   addFromStore: ({ item, handles }, ctx) => {
-    const called = db.teamMode() ? [...db.people(), ...db.removedPeople()].flatMap((p) => Object.values(personHandles(p))).filter(Boolean) : []
-    const added = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), taken: called, refuse: (a) => people.agentNameError(a) })
+    const added = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), ...storeGuard() })
     for (const id of added.agents) {
       const agent = db.agent(id)!
       emit({ type: 'agent', agent })

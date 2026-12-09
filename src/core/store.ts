@@ -2,36 +2,71 @@
 // made here as ordinary ones the person can change. Like an imported team (team.ts), nothing comes
 // in running: routines are off, no account is connected and no agent has a computer. Unlike one,
 // nothing is merged into what exists: an agent whose @ is taken gets another, and so does a channel.
+// What an agent needs connected and isn't here yet is remembered (Agent.awaits): its access comes by
+// itself the day a connector for it does.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
-import { storeItem } from '../shared/store'
-import { servedBy, storePlan, type StoreAdded } from '../shared/store-plan'
-import { MAX_AGENT_ROUTINES, type Agent, type Effort, type GrantLevel, type Routine } from '../shared/types'
+import { STORE_SERVICES, storeItem, type StoreItem, type StoreService } from '../shared/store'
+import { servedBy, storePlan, type StoreAdded, type StorePlan, type StoreReview } from '../shared/store-plan'
+import { MAX_AGENT_ROUTINES, type Agent, type AwaitedAccess, type Effort, type GrantLevel, type Routine } from '../shared/types'
 import type { Db } from './db'
 import { ownDm } from './team'
 
-export interface StoreAdd {
+// What only the core knows about names here, in a Tucano with people (src/core/people.ts).
+export interface StoreGuard {
+  taken?: string[] // @handles no agent may take besides the agents' own (the people's)
+  refuse?: (a: { name: string; handle: string }) => string | undefined // why an agent can't be called this here, if it can't
+}
+
+export interface StoreAdd extends StoreGuard {
   item: string // the item's id
   handles?: string[] // a team's: the agents to bring (left out: all of them)
   by?: string // who adds (the owner when left out): the agents, the channel and the routines are theirs
   modelId: string // the model a new agent starts with in this install
   effort?: Effort // medium when left out, as a new agent's form starts
   limit: number // the install's default monthly limit
-  taken?: string[] // @handles no agent may take besides the agents' own (the people's, in a Tucano with people)
-  refuse?: (a: { name: string; handle: string }) => string | undefined // why an agent can't be called this here, if it can't
+}
+
+type Here = ReturnType<Db['connectors']>[number]
+
+const found = (id: string): StoreItem => {
+  const item = storeItem(id)
+  if (!item) throw new Error(L('Esse item não está mais na Loja.', "That item isn't in the Store any more."))
+  return item
+}
+
+// The one plan the review and the add both read: the same item against the same Tucano gives the same
+// @, #name and connectors, whichever of the two asks.
+const planFor = (db: Db, item: StoreItem, picked: readonly string[] | undefined, guard: StoreGuard): StorePlan<Here> =>
+  storePlan(item, item.kind === 'team' ? picked : undefined, {
+    handles: [...db.agents().map((a) => a.handle), ...(guard.taken ?? [])],
+    channels: db.conversations().flatMap((c) => (c.kind === 'channel' ? [c.name] : [])),
+    connectors: db.connectors()
+  })
+
+const wider = (level: GrantLevel, than: GrantLevel | undefined): boolean => level === 'read_write' ? than !== 'read_write' : level === 'read' && (than ?? 'none') === 'none'
+
+// What the item would become here, for the review: nothing is made.
+export function reviewFromStore(db: Db, o: { item: string } & StoreGuard): StoreReview {
+  const item = found(o.item)
+  const whole = planFor(db, item, undefined, o)
+  return {
+    handles: Object.fromEntries(whole.agents.map(({ agent, handle }) => [agent.handle, handle])),
+    refused: Object.fromEntries(whole.agents.flatMap(({ agent, handle }) => {
+      const why = o.refuse?.({ name: agent.name, handle })
+      return why ? [[agent.handle, why]] : []
+    })),
+    ...(whole.channel ? { channel: whole.channel.name } : {}),
+    missing: whole.needs.flatMap(({ need, connectors }) => (connectors.length ? [] : [need.service]))
+  }
 }
 
 // The texts go in as they read in the app's language now; from then on they are the person's.
 export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
-  const item = storeItem(o.item)
-  if (!item) throw new Error(L('Esse item não está mais na Loja.', "That item isn't in the Store any more."))
+  const item = found(o.item)
   const by = o.by ?? db.ownerId()
+  const plan = planFor(db, item, o.handles, o)
   const connectors = db.connectors()
-  const plan = storePlan(item, item.kind === 'team' ? o.handles : undefined, {
-    handles: [...db.agents().map((a) => a.handle), ...(o.taken ?? [])],
-    channels: db.conversations().flatMap((c) => (c.kind === 'channel' ? [c.name] : [])),
-    connectors
-  })
   if (!plan.agents.length) throw new Error(L('Escolha pelo menos um agente.', 'Pick at least one agent.'))
   // Refused before anything is made: a name that reads as a person's here stops the whole add.
   for (const { agent, handle } of plan.agents) {
@@ -43,8 +78,14 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
     const ids = new Map<string, string>() // the item's handle → the agent made
     for (const { agent: a, handle } of plan.agents) {
       // Each need, on every connector here that serves it; one that serves two needs keeps the wider.
+      // A need nothing here serves is remembered: its access comes when a connector for it does (giveAwaited).
       const grants: Record<string, GrantLevel> = {}
-      for (const need of a.needs) for (const c of servedBy(need.service, connectors)) if (grants[c.id] !== 'read_write') grants[c.id] = need.level
+      const awaits: AwaitedAccess[] = []
+      for (const need of a.needs) {
+        const serving = servedBy(need.service, connectors)
+        for (const c of serving) if (wider(need.level, grants[c.id])) grants[c.id] = need.level
+        if (!serving.length) awaits.push({ service: need.service, level: need.level })
+      }
       const agent: Agent = {
         id: randomUUID(),
         name: a.name,
@@ -65,6 +106,7 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
         owner: by
       }
       db.saveAgent(agent)
+      db.setAwaited(agent.id, awaits)
       ids.set(a.handle, agent.id)
     }
 
@@ -101,4 +143,57 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded {
       ...(plan.channel ? { channel: plan.channel.name } : {})
     }
   })
+}
+
+// An agent that got, by itself, access it was waiting for.
+export interface AccessGiven {
+  agent: string // its id
+  name: string
+  services: StoreService[] // what it stopped waiting for
+  connectors: string[] // the names of the connectors it was given
+}
+
+// Whenever a connector comes to exist (and when an agent comes back from the archive, and on start):
+// every agent still waiting for a service that a connector here now serves gets the access it came
+// asking for, on each such connector, and stops waiting for that service. Given once: what the person
+// changes or takes away afterwards stays as they left it. An access it already has is never lowered.
+// An archived agent keeps waiting; one that no longer exists is forgotten.
+export function giveAwaited(db: Db): AccessGiven[] {
+  const waiting = db.awaited()
+  if (!Object.keys(waiting).length) return []
+  const connectors = db.connectors()
+  const given: AccessGiven[] = []
+  db.tx(() => {
+    for (const [id, needs] of Object.entries(waiting)) {
+      const agent = db.agent(id)
+      if (!agent || agent.deleted) {
+        db.setAwaited(id, [])
+        continue
+      }
+      if (agent.archived) continue
+      const grants = { ...agent.grants }
+      const left: AwaitedAccess[] = []
+      const services: StoreService[] = []
+      const names = new Set<string>()
+      for (const need of needs) {
+        if (!(need.service in STORE_SERVICES)) continue // a service the store no longer has: nothing to wait for
+        const service = need.service as StoreService
+        const serving = servedBy(service, connectors)
+        if (!serving.length) {
+          left.push(need)
+          continue
+        }
+        for (const c of serving) {
+          if (wider(need.level, grants[c.id])) grants[c.id] = need.level
+          names.add(c.name)
+        }
+        services.push(service)
+      }
+      if (left.length === needs.length) continue
+      if (services.length) db.saveAgent({ ...agent, grants })
+      db.setAwaited(id, left)
+      if (services.length) given.push({ agent: id, name: agent.name, services, connectors: [...names] })
+    }
+  })
+  return given
 }

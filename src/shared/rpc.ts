@@ -8,7 +8,7 @@ import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion,
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
-import type { StoreAdded } from './store-plan'
+import type { StoreAdded, StoreReview } from './store-plan'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
 export interface Snapshot {
@@ -202,6 +202,7 @@ export interface Api {
   unpairTelegram(): void
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
+  reviewFromStore(p: { item: string }): StoreReview // what a store item would become here, for its review: nothing is made
   addFromStore(p: { item: string; handles?: string[] }): StoreAdded // a store item's agents, channel and routines, made here (handles: a team's, the ones to bring)
   importAgents(p: { path?: string; data?: string }): string // agents from another app's .zip (a path on this computer, or base64); what was added
   // Hermes Agent's folder, read where it is (no path: $HERMES_HOME or ~/.hermes): what would come in,

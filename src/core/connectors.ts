@@ -411,6 +411,7 @@ export class ConnectorManager {
   // By slot (slotOf): the team's account of a connector, or one person's own.
   private live = new Map<string, Live>()
   private accountListeners: ((connectorId: string, personId: string) => void)[] = []
+  private addedListeners: ((connectorId: string) => void)[] = []
   private oauthStates = new Map<string, { slot: string; transport: StreamableHTTPClientTransport }>()
   private authUrls = new Map<string, string>() // a connector's last authorization page
   private loopbackOnly = new Set<string>() // connectors whose authorization page turned the server's own address away
@@ -464,6 +465,12 @@ export class ConnectorManager {
     this.emitConnector(slot)
     const person = personOf(slot)
     if (status === 'connected' && person) for (const tell of this.accountListeners) tell(connectorOf(slot), person)
+  }
+
+  // Told each time a connector comes to exist here: what was waiting for one like it is given then
+  // (the store's agents, src/core/store.ts giveAwaited).
+  onAdded(listener: (connectorId: string) => void): void {
+    this.addedListeners.push(listener)
   }
 
   // Told each time a person's own account on a connector connects (a first sign-in, a token pasted, one that
@@ -520,6 +527,7 @@ export class ConnectorManager {
       if (Object.keys(env).length) await this.deps.secrets.setJson(key(id, 'env'), env)
     }
     this.emitConnector(id)
+    for (const tell of this.addedListeners) tell(id)
     void this.connect(id, interactive)
     return id
   }

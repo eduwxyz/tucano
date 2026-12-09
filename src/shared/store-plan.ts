@@ -55,6 +55,16 @@ export function storePlan<C extends StoreConnector>(item: StoreItem, picked: rea
   }
 }
 
+// What the core says an item would become here, before anything is made (the `reviewFromStore` call):
+// worked out by the core with everything it knows (the people's @, a closed channel's #name), so the
+// review shows what adding really does. Each part is about the whole item: what is ticked only picks from it.
+export interface StoreReview {
+  handles: Record<string, string> // each agent's @ as the item asks it → the @ it would get
+  refused: Record<string, string> // the agents that can't come in here, each with why (a name that reads as a person's)
+  channel?: string // the #name the team's channel would get
+  missing: StoreService[] // what the item's agents need that no connector here serves yet
+}
+
 // What the core answers once it's made (the `addFromStore` call).
 export interface StoreAdded {
   agents: string[] // the new agents' ids, in the item's order
@@ -62,6 +72,6 @@ export interface StoreAdded {
   conversations: string[] // every conversation made: the channel, the DMs
   routines: string[] // the routines made, all off
   handles: Record<string, string> // the @ asked → the @ given, for those that changed
-  missing: StoreService[] // what they need that no connector here serves yet
+  missing: StoreService[] // what they need that no connector here serves yet: each gets it by itself when one comes (Agent.awaits)
   channel?: string // the #name of the channel made
 }
