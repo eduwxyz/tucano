@@ -32,6 +32,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   viewMode: { kind: ['leve', 'completo'], max: 20, nullable: true },
   openAtLogin: { kind: 'boolean', max: 10, nullable: true },
   menuBarOnly: { kind: 'boolean', max: 10, nullable: true },
+  menuBarUsage: { kind: 'boolean', max: 10, nullable: true },
   runBudgetPct: { kind: 'number', max: 30, nullable: true },
   autoContinue: { kind: 'boolean', max: 10, nullable: true },
   runStallMinutes: { kind: 'number', max: 30, nullable: true },

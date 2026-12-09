@@ -19,6 +19,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Team, import and backups',
     summary: 'Exporting and importing the team as a .md file, bringing agents over from OpenBot, Grok Bot or Hermes, and the database backups.'
   },
+  'barra-de-menus': {
+    title: 'Menu bar (Mac)',
+    summary: "The subscriptions' usage panel under the toucan, and the usage next to it."
+  },
   celular: {
     title: 'Phone (iPhone and Telegram)',
     summary: 'The Tucano app on the iPhone, over the home Wi-Fi; or approvals, questions and the end of routines in your Telegram, with a bot of your own.'

@@ -61,6 +61,7 @@ import { checkClassifierKey, classifierSecret } from './classifiers'
 import { checkJevKey, JEV_MODEL, JEV_SECRET } from './jev'
 import { report } from './report'
 import { usage } from './usage'
+import { trayUsage } from './tray-usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
@@ -108,6 +109,7 @@ import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcp
 import { accessCard, agentStamp, appliesNow, changedSince, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
 import { workspacePorts } from './ports'
+import type { TrayUsage } from '../shared/tray-usage'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
 import { isNewQuestion } from '../shared/questions'
 import { companyNetwork } from './network'
@@ -486,31 +488,33 @@ function watchAccount(id: string): void {
 // The subscriptions' windows the CLIs tell when asked, read again when the usage page asks (it does
 // when it opens and after each reply), at most once a minute: Codex's usual login, on a ChatGPT plan,
 // each added Codex account that's signed in (one on an API key has no windows, and keeps none), and
-// OpenCode Go's. Claude Code's come with its replies.
+// OpenCode Go's. Claude Code's come with its replies. The menu bar panel's "read again" forces a read past the throttle.
 let planQuotasAt = 0
-function refreshPlanQuotas(): void {
-  if (Date.now() - planQuotasAt < 60_000) return
+function refreshPlanQuotas(force = false): Promise<unknown> {
+  if (!force && Date.now() - planQuotasAt < 60_000) return Promise.resolve()
   planQuotasAt = Date.now()
+  const reads: (Promise<void> | undefined)[] = []
   if (engines.opencode.installed && engines.opencode.loggedIn) {
-    void engineImpls.opencode.planUsage?.().then((opencodeQuota) => {
+    reads.push(engineImpls.opencode.planUsage?.().then((opencodeQuota) => {
       if (!opencodeQuota) return
       db.setSettings({ opencodeQuota })
       emit({ type: 'settings', settings: settings() })
-    }, () => {})
+    }, () => {}))
   }
   const s = engines.codex
   if (s.loggedIn && s.route === 'plan') {
-    void engineImpls.codex.planUsage?.().then((codexQuota) => {
+    reads.push(engineImpls.codex.planUsage?.().then((codexQuota) => {
       if (!codexQuota) return
       db.setSettings({ codexQuota })
       emit({ type: 'settings', settings: settings() })
-    }, () => {})
+    }, () => {}))
   }
   for (const a of savedAccounts().filter((x) => x.engine === 'codex' && accountLogins.get(x.id)?.loggedIn)) {
-    void engineImpls.codex.planUsage?.(accountDir(dataDir, a.id)).then((q) => {
+    reads.push(engineImpls.codex.planUsage?.(accountDir(dataDir, a.id)).then((q) => {
       if (q) saveAccountQuota(a.id, q)
-    }, () => {})
+    }, () => {}))
   }
+  return Promise.allSettled(reads)
 }
 
 // An added login's windows, kept while the account is.
@@ -720,6 +724,8 @@ type ToMain =
   | { type: 'login_item'; open: boolean }
   | { type: 'dock'; hide: boolean }
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
+  | { type: 'menu-bar-usage'; on: boolean }
+  | { type: 'tray-usage-result'; id: string; data: TrayUsage }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
 const toMain = (msg: ToMain): void =>
@@ -729,13 +735,14 @@ toMain({ type: 'lang', lang: db.getSettings(DEFAULTS).language })
 if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettings(DEFAULTS).theme, initial: true })
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
+if (!serverMode && defaultWorkspace) toMain({ type: 'menu-bar-usage', on: !!db.getSettings(DEFAULTS).menuBarUsage })
 
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown; refresh?: unknown } | undefined
   if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
@@ -750,6 +757,14 @@ process.parentPort.on('message', (e) => {
   // The tray's Show in Dock (a Mac): the same setting as Settings › General › Menu bar only.
   if (r?.type === 'menu-bar-only' && typeof r.on === 'boolean') {
     api.updateSettings({ patch: { menuBarOnly: r.on } }, ownerCtx())
+    return
+  }
+  // The panel under the toucan (src/main/tray-panel.ts). Read again first: what the plans tell when asked
+  // (Codex's logins). A Claude login tells its windows only when a reply runs on it.
+  if (r?.type === 'tray-usage' && typeof r.id === 'string') {
+    const reply = (): void => toMain({ type: 'tray-usage-result', id: r.id, data: trayUsage(db, settings()) })
+    if (r.refresh !== true) return reply()
+    void Promise.race([refreshPlanQuotas(true), new Promise((done) => setTimeout(done, 20_000))]).then(reply)
     return
   }
   if (r?.type === 'workspace-theme' && isTheme(r.theme)) {
@@ -3274,7 +3289,7 @@ const api: Handlers = {
   },
   report: ({ week }, ctx) => report(db, Date.now(), week, readsReply(ctx)),
   usage: () => {
-    refreshPlanQuotas()
+    void refreshPlanQuotas()
     return usage(db)
   },
   executions: (q, ctx) => {
@@ -3477,6 +3492,7 @@ const api: Handlers = {
     if (patch.openAtLogin !== undefined) toMain({ type: 'login_item', open: patch.openAtLogin })
     if (!serverMode && defaultWorkspace && patch.menuBarOnly !== undefined) toMain({ type: 'dock', hide: !!patch.menuBarOnly })
     if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
+    if (!serverMode && defaultWorkspace && patch.menuBarUsage !== undefined) toMain({ type: 'menu-bar-usage', on: !!patch.menuBarUsage })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
     emit({ type: 'settings', settings: settings() })
