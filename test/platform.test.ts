@@ -193,6 +193,23 @@ describe('spawning a CLI', () => {
     expect(JSON.parse(out)).toEqual(lines)
   })
 
+  // Pi's official Windows installer writes `"%node%" "%~dp0pi-launcher.js" %*`:
+  // %~dp0 is not followed by a backslash, unlike npm's "%dp0%\...".
+  const piShim = [
+    '@ECHO off', 'SETLOCAL', 'SET "node=node"', '"%node%" "%~dp0pi-launcher.js" %*', ''
+  ].join('\r\n')
+
+  it.runIf(win)('runs the Pi installer shim directly, so a multi-line system prompt is not refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano shim '))
+    writeFileSync(join(dir, 'pi-launcher.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
+    writeFileSync(join(dir, 'pi.cmd'), piShim)
+    const s = spawnable(join(dir, 'pi.cmd'), lines)
+    expect(s.verbatim).toBe(false)
+    expect(s.args[0]).toBe(join(dir, 'pi-launcher.js'))
+    const out = spawnSync(s.file, s.args, { encoding: 'utf8', timeout: 10_000 }).stdout
+    expect(JSON.parse(out)).toEqual(lines)
+  })
+
   it.runIf(win)("runs a package's own .exe straight from its shim", () => {
     const dir = mkdtempSync(join(tmpdir(), 'tucano shim '))
     mkdirSync(join(dir, 'node_modules', 'fake-cli', 'bin'), { recursive: true })

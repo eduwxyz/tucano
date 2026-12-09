@@ -171,7 +171,7 @@ function shimTarget(shim: string): { file: string; args: string[] } | undefined 
   } catch {
     return undefined
   }
-  const target = [...text.matchAll(/"%~?dp0%?\\([^"%]+)"\s+%\*/g)].at(-1)?.[1]
+  const target = [...text.matchAll(/"%~?dp0%?\\?([^"%]+)"\s+%\*/g)].at(-1)?.[1]
   if (!target) return undefined
   const dir = dirname(shim)
   const file = join(dir, target)
