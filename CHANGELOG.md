@@ -4,6 +4,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **The subscriptions' use, a click away in the Mac's menu bar.** A click on the toucan opens a small panel under it: whether Claude and Codex last until they reset or run over the pace, each one's 5-hour session and week against an even pace (the accounts added up when there is more than one), each account on its own under **See each account**, a button to read the plans again, what today and the last 30 days would cost on the API with a bar per day, and **Open Tucano**. A right-click still opens the menu. **Settings › General › Use in the menu bar** puts the week's use next to the toucan, with an arrow when it runs over the pace. The panel also lists the 30 days **By tool**: each harness's tokens, and its price where it tells one. With no Claude or Codex plan (OpenCode, Cursor, Grok…), the panel opens on the spend, and the menu bar shows today's. Linux and Windows keep a click that shows the window.
+
 ### Changed
 
 - **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
