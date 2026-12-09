@@ -120,6 +120,7 @@ import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan,
 import { Select } from './Select'
 import { UpdateSettings } from './Update'
 import { openFeedback } from './Feedback'
+import { STORE_SERVICES, type StoreService } from '../../../shared/store'
 import type { NotifyState } from '../rpc'
 import { hasServers, NodeCard, ServersCard } from './Servers'
 import { HomePhoneCard } from './HomePhone'
@@ -922,7 +923,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                 </>
               }
             >
-              {connectors.length === 0 && (
+              {connectors.length === 0 && !existing?.awaits?.length && (
                 <Row label={<span className="muted">{L('Nenhum conector ainda.', 'No connectors yet.')}</span>}>
                   {admin && (
                     <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
@@ -982,6 +983,20 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   </Row>
                 )
               })}
+              {/* An agent from the Loja: what it works with and nothing here serves yet. Its access comes by itself when a connector for it does. */}
+              {(existing?.awaits ?? []).map((w) => (
+                <Row
+                  key={w.service}
+                  label={<span className="muted">{STORE_SERVICES[w.service as StoreService]?.name() ?? w.service}</span>}
+                  sub={L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.')}
+                >
+                  {admin && (
+                    <button className="link" onClick={() => navigate({ kind: 'connectors' })}>
+                      {L('Ligar em Conectores', 'Connect in Connectors')}
+                    </button>
+                  )}
+                </Row>
+              ))}
               {connectors.some(isPersonal) && (
                 <p className="lrow-note hint">
                   {L(

@@ -122,11 +122,14 @@ function Card({ item }: { item: StoreItem }): ReactNode {
           </button>
         </h3>
         <p>{item.pitch()}</p>
+        {/* The price keeps its place at the end of the first line: what comes before it wraps under itself. */}
         <div className="lj-card__meta">
-          {meta.map((m) => (
-            <span key={m}>{m}</span>
-          ))}
-          <span>{L('Gratuito', 'Free')}</span>
+          <span className="lj-card__facts">
+            {meta.map((m) => (
+              <span key={m}>{m}</span>
+            ))}
+          </span>
+          <span className="lj-card__free">{L('Gratuito', 'Free')}</span>
         </div>
       </div>
     </article>

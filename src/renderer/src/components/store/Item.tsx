@@ -50,8 +50,8 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
         <div className="lj-cols__main">
           {item.steps.length > 0 && (
             <section className="lj-sec">
-              <h2 className="lj-h2">{team ? (item.steps.every((s) => s.when) ? L('Um mês com esse time', 'A month with this team') : L('Como esse time trabalha', 'How this team works')) : L('Como trabalha', 'How it works')}</h2>
-              <div className="lj-tl">
+              <h2 className="lj-h2">{team ? stepsHeading(item) : L('Como trabalha', 'How it works')}</h2>
+              <div className={`lj-tl ${team ? 'lj-tl--team' : ''}`}>
                 {item.steps.map((s, i) => {
                   const who = byHandle(s.agent)
                   return (
@@ -149,6 +149,10 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
   )
 }
 
+// Over a team's steps: the stretch of time they fill, as the item says it; none said, no stretch is named.
+const stepsHeading = (item: StoreItem): string =>
+  item.rhythm === 'week' ? L('Uma semana com esse time', 'A week with this team') : item.rhythm === 'month' ? L('Um mês com esse time', 'A month with this team') : L('Como esse time trabalha', 'How this team works')
+
 // Under the steps: the routines that come, said from the data, and that they come off.
 function routinesNote(item: StoreItem): string {
   const all = item.agents.flatMap((a) => a.routines)
@@ -242,7 +246,7 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
       })}
       <p className="lj-box__note">
         {needs.length
-          ? L('Cada serviço entra com o seu login, na hora de criar ou depois.', 'Each service comes in with your sign-in, when creating or later.')
+          ? L('Cada serviço entra com o seu login. O que faltar, ligue quando quiser: o acesso entra sozinho.', 'Each service comes in with your sign-in. Connect what is missing whenever you like: the access comes in by itself.')
           : item.agents.some((a) => a.web !== false)
             ? L('Nada pra ligar: trabalha com a web.', 'Nothing to connect: it works with the web.')
             : L('Nada pra ligar.', 'Nothing to connect.')}

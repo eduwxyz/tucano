@@ -71,7 +71,7 @@ import {
   type FeedbackDraft
 } from '../../shared/types'
 import { covers } from '../../shared/access'
-import type { StoreAdded } from '../../shared/store-plan'
+import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
@@ -1518,6 +1518,8 @@ export const setTelegramToken = (token: string | null): Promise<void> => call('s
 export const unpairTelegram = (): void => void fire(L('Não consegui desconectar o Telegram.', "I couldn't disconnect Telegram."), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
+// What a store item would become here, as the core works it out: its review shows that, and nothing is made.
+export const reviewFromStore = (item: string): Promise<StoreReview> => call('reviewFromStore', { item })
 // A store item, made here after its review (handles: a team's, the agents to bring).
 export const addFromStore = (item: string, handles?: string[]): Promise<StoreAdded> => call('addFromStore', { item, ...(handles ? { handles } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
