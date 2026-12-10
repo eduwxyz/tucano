@@ -135,8 +135,11 @@ export function opencodeConfig(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, pr
 // exiting (see opencodeParser's stderr).
 export const OPENCODE_LOGS = ['--print-logs', '--log-level', 'ERROR']
 
+// The model's reasoning only comes as `reasoning` parts of its own with `--thinking`: without
+// it the CLI leaves them out of the JSON altogether (see opencodeParser). Pi's flag takes
+// the effort (`--thinking <level>`); OpenCode's is on or off.
 export function opencodeArgs(turn: Pick<Turn, 'model' | 'images'>): string[] {
-  return ['run', ...OPENCODE_LOGS, '--pure', '--format', 'json', '--agent', 'tucano', '-m', turn.model, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', ...OPENCODE_LOGS, '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // The free models (opencode/…-free) answer only a call that looks like OpenCode's own app's (see

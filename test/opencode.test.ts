@@ -37,7 +37,7 @@ describe('opencode', () => {
     expect(c['mcp']).toEqual({ tucano: { type: 'remote', url: 'http://127.0.0.1:1/mcp/x', enabled: true } })
     expect(c['agent']).toEqual({ tucano: { mode: 'primary', prompt: 'Você é a Iris.' } })
     expect(c['provider']).toEqual({ acme: {} })
-    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
+    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
   })
 
   it('accumulates the cost V2 reports per step', () => {
