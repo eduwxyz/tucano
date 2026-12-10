@@ -8,3 +8,6 @@ dist
 build/whisper
 .tucano-local
 .env
+build/whatsapp
+/native/whatsapp/whatsapp
+/native/whatsapp/tucano-whatsapp
