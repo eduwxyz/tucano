@@ -12,6 +12,10 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
 
+### Fixed
+
+- **Pi runs on Windows when installed with its official installer.** That installer writes `pi.cmd` as `"%node%" "%~dp0pi-launcher.js" %*`, which Tucano didn't read as a shim, so the agent's multi-line instructions went to cmd.exe and every reply failed before it began with "pi.cmd is a script that cmd.exe would run". Tucano now runs `pi-launcher.js` with Node directly, as it does for npm's shims, and with the Node the installer put in `%LOCALAPPDATA%\pi-node` when it installed one. Thanks [@Gujiassh](https://github.com/Gujiassh)! ([#817](https://github.com/eduwxyz/tucano/pull/817))
+
 ## [0.3.7] - 2026-12-08
 
 > **Em português:**
