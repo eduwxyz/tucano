@@ -186,8 +186,9 @@ Details:
 - Sends time out after 60 s (the upload of a file gets 120 s of its own). A send that left
   without a confirmation answers `unconfirmed` with its `messageId`.
 - `download`: `path` must be absolute. The file is written to `path + ".part"` with mode 0600 and
-  renamed only when it is whole. If the declared size is over `maxBytes`, nothing is downloaded,
-  and a file that turns out bigger is discarded (`too_large`). Errors never include the library's
+  renamed only when it is whole. If the declared size is over `maxBytes`, nothing is downloaded.
+  The declared size is the sender's word, so `maxBytes` also holds while the bytes are written:
+  past it the download stops and the part file is deleted (`too_large`). Errors never include the library's
   text, which can hold the file's signed address. Old media that WhatsApp has deleted answers
   `media_expired`. The program doesn't ask the phone to upload it again.
 - `presence`: on every connect the program announces itself as "unavailable". It never announces

@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -204,6 +205,7 @@ func (s *Session) Connect(phone string, onlyLinked bool) (ConnectResult, error) 
 	}
 	s.emit(ConnectingEvent{Event: "connecting"})
 	go func() {
+		defer s.guard(cli, "connecting", true)
 		if err := cli.ConnectContext(s.root); err != nil {
 			s.log.Warnf("connect failed: %v", err)
 			s.fail(cli, "connect_failed", err.Error())
@@ -221,11 +223,25 @@ func (s *Session) dropLocked() {
 	if cli := s.cli; cli != nil {
 		s.cli = nil
 		go func() {
+			defer s.guard(cli, "closing a connection", false)
 			cli.RemoveEventHandlers()
 			cli.Disconnect()
 		}()
 	}
 	s.state = stateDisconnected
+}
+
+// guard, deferred at the top of a goroutine, turns a panic in it into a log line and, with end, the end of
+// cli's connection (the core hears "disconnected") instead of the whole program going down.
+func (s *Session) guard(cli *whatsmeow.Client, what string, end bool) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	s.log.Errorf("panic while %s: %v\n%s", what, r, debug.Stack())
+	if end {
+		s.fail(cli, "connect_failed", what+" failed inside the WhatsApp program")
+	}
 }
 
 // fail ends the connection attempt of cli with a reason the core can read.
@@ -358,6 +374,7 @@ func onlyDigits(s string) string {
 
 // watchQR reads the QR channel until it closes: codes to scan, or (with a phone) one code to type.
 func (s *Session) watchQR(cli *whatsmeow.Client, ch <-chan whatsmeow.QRChannelItem, phone string) {
+	defer s.guard(cli, "linking", true)
 	asked, shown := false, false
 	for item := range ch {
 		if !s.current(cli) {
@@ -376,6 +393,7 @@ func (s *Session) watchQR(cli *whatsmeow.Client, ch <-chan whatsmeow.QRChannelIt
 			}
 			asked = true
 			go func() {
+				defer s.guard(cli, "asking for a pairing code", true)
 				ctx, cancel := context.WithTimeout(s.root, 30*time.Second)
 				defer cancel()
 				code, err := cli.PairPhone(ctx, phone, true, whatsmeow.PairClientChrome, pairDisplayName)
@@ -459,6 +477,7 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 		s.markOffline()
 		// Like WhatsApp Web in the background: "unavailable", so the phone keeps its own notifications.
 		go func() {
+			defer s.guard(cli, "sending the presence", false)
 			ctx, cancel := context.WithTimeout(s.root, actionTimeout)
 			defer cancel()
 			if err := cli.SendPresence(ctx, types.PresenceUnavailable); err != nil {

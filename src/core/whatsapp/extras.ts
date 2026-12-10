@@ -11,12 +11,12 @@ import { MAX_IMAGE_BYTES } from '../../shared/types'
 import { MAX_WIKI_FILE } from '../../shared/rpc-shapes'
 import { accessFor, dayStart, EDIT_WINDOW_MS, MAX_TEXT, MEDIA_OUT_MAX, REACTIONS_PER_DAY, type WhatsAppAccess, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
 import { extractFile } from '../wiki-extract'
-import type { Host, ToolOutcome } from './agent'
+import type { Hold, Host, Scope, ToolOutcome } from './agent'
 import { kindOf, mimeOfFile } from './media'
 import type { QrDriver } from './qr'
 import { edit, history, markRead as qrMarkRead, react as qrReact, remove, type MsgKey, type Outgoing } from './qr-actions'
 import type { NumberRow, StoredMessage } from './store'
-import { pick, REACTION_PREFIX, refusalText, str, type Poll } from './tools'
+import { chatKey, neverSends, pick, REACTION_PREFIX, refusalText, str, type Poll } from './tools'
 import { placeholder } from './wire'
 
 const DOCUMENT_CHARS = 40_000
@@ -77,9 +77,12 @@ export class Extras {
     private s: Shared
   ) {}
 
-  private chatFor(n: NumberRow, agentId: string, query: string): WhatsAppChat {
+  // The conversation a call is about; from here on, what the call says came from there (Scope).
+  private chatFor(n: NumberRow, agentId: string, query: string, scope: Scope): WhatsAppChat {
     if (!query) throw new UserError(L('core.whatsapp.extras.sayWhichConversationChat'))
-    return pick(this.s.usable(n, agentId), query, 'chat')
+    const chat = pick(this.s.usable(n, agentId), query, 'chat')
+    scope.chat = chatKey(n.id, chat.id)
+    return chat
   }
 
   // The one way an agent's message id becomes a stored message: a reaction's row is never a message, whatever its id says.
@@ -108,9 +111,9 @@ export class Extras {
 
   // ---------- seeing a file ----------
 
-  async media(agentId: string, args: Record<string, unknown>, label: string): Promise<ToolOutcome> {
+  async media(agentId: string, args: Record<string, unknown>, label: string, scope: Scope): Promise<ToolOutcome> {
     const n = this.s.pickNumber(agentId, str(args['number']))
-    const chat = this.chatFor(n, agentId, str(args['chat']))
+    const chat = this.chatFor(n, agentId, str(args['chat']), scope)
     const m = this.message(n, chat, str(args['message']))
     const step = { label, detail: `${n.name} · ${chat.name}` }
     const done = (text: string, extra: Partial<ToolOutcome> = {}): ToolOutcome => ({ text, outside: true, step, ...extra })
@@ -165,18 +168,38 @@ export class Extras {
 
   // ---------- reacting ----------
 
-  async react(agentId: string, args: Record<string, unknown>, label: string): Promise<ToolOutcome> {
+  async react(agentId: string, args: Record<string, unknown>, label: string, scope: Scope, hold?: (numberId: string, chatId: string) => Hold): Promise<ToolOutcome> {
     const n = this.s.pickNumber(agentId, str(args['number']))
-    const chat = this.chatFor(n, agentId, str(args['chat']))
+    const chat = this.chatFor(n, agentId, str(args['chat']), scope)
     const step = { label, detail: `${n.name} · ${chat.name}` }
-    this.needReply(n, agentId, chat)
+    const access = this.needReply(n, agentId, chat)
     const emoji = typeof args['emoji'] === 'string' ? args['emoji'].trim() : ''
     if (args['emoji'] !== undefined && typeof args['emoji'] !== 'string') throw new UserError(L('core.whatsapp.extras.emojiMustBeTextEGToRemove'))
     if (emoji && (/[\p{L}\p{N}]/u.test(emoji) || [...emoji].length > 12)) throw new UserError(L('core.whatsapp.extras.useASingleEmojiEGToRemove'))
     const m = this.message(n, chat, str(args['message']))
     if (m.deleted) throw new UserError(L('core.whatsapp.extras.thatMessageWasDeletedYou'))
+    this.reactable(n, chat)
+    // A reaction is seen by the other side like a message: it follows the conversation's rule and the agent's own.
+    const held = hold?.(n.id, chat.id) ?? 'auto'
+    if (held === 'off') return { text: neverSends(), isError: true, step }
+    if (access.send !== 'auto' || held === 'ask' || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined) {
+      return {
+        text: L('core.whatsapp.extras.thisReactionWaitsForAPerson'),
+        step,
+        approval: { args: { number_id: n.id, number: n.name, chat_id: chat.id, chat: chat.name, message_id: m.id, message_text: m.text, emoji }, why: L('core.whatsapp.extras.reactToAMessageInNameFrom', { name: chat.name, name2: n.name }), detail: emoji ? `${emoji} · ${m.text}` : m.text }
+      }
+    }
+    await this.sendReaction(n, chat.id, m, emoji)
+    return { text: emoji ? L('core.whatsapp.extras.reactedWithEmoji', { emoji }) : L('core.whatsapp.extras.removedTheReaction'), step }
+  }
+
+  // What stops a reaction whoever decided it: a conversation someone took over, or the day's reactions used up.
+  private reactable(n: NumberRow, chat: WhatsAppChat): void {
     if (this.paused(n, chat.id)) throw new UserError(refusalText('paused', { chat: chat.name, number: n.name, daily: 0, newChats: 0 }))
     if (this.h.store().reactionsToday(n.id, dayStart(Date.now())) >= REACTIONS_PER_DAY) throw new UserError(L('core.whatsapp.extras.numberNameAlreadyReacted', { name: n.name, reactionsPerDay: REACTIONS_PER_DAY }))
+  }
+
+  private async sendReaction(n: NumberRow, chatId: string, m: StoredMessage, emoji: string): Promise<void> {
     // Everything that can refuse is settled before the slot is taken, so a refusal does not use up one of the day's reactions.
     const driver = driverOf(this.h, n)
     // The slot is taken before the action starts, so reactions sent in parallel can't all pass the day's check.
@@ -186,8 +209,24 @@ export class Extras {
     } catch (e) {
       this.h.fail(e) // the reaction still goes; only its count may be lost
     }
-    await qrReact(driver, chat.id, keyOf(m), emoji)
-    return { text: emoji ? L('core.whatsapp.extras.reactedWithEmoji', { emoji }) : L('core.whatsapp.extras.removedTheReaction'), step }
+    await qrReact(driver, chatId, keyOf(m), emoji)
+  }
+
+  // The reaction a person approved, checked again now: the access, the message, a takeover and the day's reactions.
+  async approvedReact(agentId: string, args: Record<string, unknown>): Promise<string> {
+    const n = this.h.store().number(str(args['number_id']))
+    if (!n) throw new UserError(L('core.whatsapp.extras.thatWhatsappNumberNoLonger'))
+    const chatId = str(args['chat_id'])
+    const chat = this.h.store().chat(n.id, chatId) ?? { id: chatId, name: str(args['chat']) || chatId }
+    const access = accessFor(this.h.store().access(n.id), agentId, chatId)
+    if (access?.level !== 'reply') throw new UserError(refusalText(access ? 'read_only' : 'no_access', { chat: chat.name, number: n.name, daily: 0, newChats: 0 }))
+    const m = chatId ? this.stored(n.id, chatId, str(args['message_id'])) : undefined
+    if (!m) throw new UserError(L('core.whatsapp.extras.messageIsNoLongerKeptNothing'))
+    if (m.deleted) throw new UserError(L('core.whatsapp.extras.thatMessageWasDeletedYou'))
+    const emoji = str(args['emoji'])
+    this.reactable(n, chat)
+    await this.sendReaction(n, chatId, m, emoji)
+    return emoji ? L('core.whatsapp.extras.reactedWithEmoji', { emoji }) : L('core.whatsapp.extras.removedTheReaction')
   }
 
   // ---------- fixing or deleting what the agent sent ----------
@@ -206,10 +245,10 @@ export class Extras {
     if (text.trim() === m.text.trim()) throw new UserError(L('core.whatsapp.extras.newTextIsTheSameAsWhatThe'))
   }
 
-  async correct(agentId: string, args: Record<string, unknown>, label: string): Promise<ToolOutcome> {
+  async correct(agentId: string, args: Record<string, unknown>, label: string, scope: Scope, hold?: (numberId: string, chatId: string) => Hold): Promise<ToolOutcome> {
     const n = this.s.pickNumber(agentId, str(args['number']))
     driverOf(this.h, n) // a number that isn't connected can't edit or delete: said before anything else
-    const chat = this.chatFor(n, agentId, str(args['chat']))
+    const chat = this.chatFor(n, agentId, str(args['chat']), scope)
     const step = { label, detail: `${n.name} · ${chat.name}` }
     const access = this.needReply(n, agentId, chat)
     const m = this.message(n, chat, str(args['message']))
@@ -229,8 +268,12 @@ export class Extras {
     // An empty text must not turn into a delete by accident.
     if (typeof raw !== 'string') throw new UserError(L('core.whatsapp.extras.newTextMustBeTextToDelete'))
     this.editable(m, raw)
+    this.underCap(n)
+    // A fix goes out to the other side like a message: the agent's own rules for sending have their say too.
+    const held = hold?.(n.id, chat.id) ?? 'auto'
+    if (held === 'off') return { text: neverSends(), isError: true, step }
     // Someone who never wrote to this number looks at it first, whatever the rule; so does a conversation a person took over.
-    const ask = access.send !== 'auto' || this.paused(n, chat.id) || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined
+    const ask = held === 'ask' || access.send !== 'auto' || this.paused(n, chat.id) || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined
     if (ask) {
       return {
         text: L('core.whatsapp.extras.thisFixWaitsForAPersonTo'),
@@ -242,8 +285,22 @@ export class Extras {
     return { text: L('core.whatsapp.extras.fixedTheMessage'), step }
   }
 
+  // A fix counts toward the day's messages: WhatsApp sends it again to the other side.
+  private underCap(n: NumberRow): void {
+    const fresh = this.h.store().number(n.id) ?? n
+    if (this.h.store().sentToday(n.id, dayStart(Date.now())) >= fresh.settings.dailyLimit) throw new UserError(refusalText('daily_limit', { chat: '', number: n.name, daily: fresh.settings.dailyLimit, newChats: fresh.settings.newChatsLimit }))
+  }
+
   private async applyEdit(n: NumberRow, chatId: string, m: StoredMessage, text: string): Promise<void> {
-    await edit(driverOf(this.h, n), chatId, keyOf(m), text)
+    this.underCap(n)
+    const driver = driverOf(this.h, n)
+    // The slot is taken before the fix goes, as a reaction's is: fixes in parallel can't all pass the day's check.
+    try {
+      this.h.store().addEvent(n.id, 'edit')
+    } catch (e) {
+      this.h.fail(e) // the fix still goes; only its count may be lost
+    }
+    await edit(driver, chatId, keyOf(m), text)
     try {
       this.h.store().setText(n.id, chatId, m.id, text, true)
       this.h.changed()
@@ -265,6 +322,8 @@ export class Extras {
     const text = typeof args['text'] === 'string' ? args['text'] : ''
     this.mine(m, agentId)
     this.editable(m, text)
+    // The owner answered from the phone after the request was made: the conversation is theirs now.
+    if (this.paused(n, chatId)) throw new UserError(refusalText('paused', { chat: name, number: n.name, daily: 0, newChats: 0 }))
     await this.applyEdit(n, chatId, m, text)
     return L('core.whatsapp.extras.fixedTheMessage')
   }

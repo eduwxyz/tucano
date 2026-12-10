@@ -986,6 +986,8 @@ export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('ui.s
 export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean => {
   if (a.account) return a.account === s.you
   if (amAdmin(s)) return true
+  // A WhatsApp message goes out as the number's owner: admins alone decide it.
+  if (a.connectorId === 'whatsapp') return false
   const agent = s.agents.find((x) => x.id === a.agentId)
   if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
   const owner = personById(s, agent?.owner)

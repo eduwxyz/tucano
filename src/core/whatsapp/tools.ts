@@ -154,6 +154,10 @@ export const snippet = (t: string, n: number): string => {
 
 // ---------- matching by name ----------
 
+// A refusal that names conversations (their contacts' names come from outside): the runner counts it as text
+// read from outside, from no one conversation in particular.
+export class OutsideError extends UserError {}
+
 export const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 // The one item the agent means by an id or a name (exact first, then part of a name or phone);
@@ -172,17 +176,25 @@ export function pick<T extends { id: string; name: string; phone?: string }>(ite
   const loose = items.filter((i) => fold(i.name).includes(q) || (digits.length >= 6 && !!i.phone?.includes(digits)))
   const hits = byId.length ? byId : byName.length ? byName : exact ? [] : loose
   if (hits.length === 1) return hits[0]!
+  // Listing conversations shows their names: someone else's words.
+  const Refusal = what === 'chat' ? OutsideError : UserError
   if (!hits.length) {
-    if (exact && loose.length) throw new UserError(L('core.whatsapp.tools.toSendUseTheConversations', { query, options: options(loose) }))
+    if (exact && loose.length) throw new Refusal(L('core.whatsapp.tools.toSendUseTheConversations', { query, options: options(loose) }))
     if (!items.length) throw new UserError(what === 'number' ? L('core.whatsapp.tools.youHaveNoWhatsappNumberOpen') : L('core.whatsapp.tools.youHaveNoConversationOpen'))
-    throw new UserError(
+    throw new Refusal(
       what === 'number' ? L('core.whatsapp.tools.iCouldntFindTheNumberQuery', { query, options: options(items) }) : L('core.whatsapp.tools.iCouldntFindTheConversation', { query, options: options(items) })
     )
   }
-  throw new UserError(L('core.whatsapp.tools.moreThanOneMatchesQueryOptions', { query, options: options(hits) }))
+  throw new Refusal(L('core.whatsapp.tools.moreThanOneMatchesQueryOptions', { query, options: options(hits) }))
 }
 
 // ---------- sentences ----------
+
+// A conversation of a number, as the runner tells conversations apart (what was read where).
+export const chatKey = (numberId: string, chatId: string): string => `${numberId}/${chatId}`
+
+// The agent's own rules say it never sends messages: nothing goes, and nothing is asked.
+export const neverSends = (): string => L('core.whatsapp.tools.iDidntSendingMessagesIsTurned')
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 

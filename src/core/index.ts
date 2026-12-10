@@ -79,7 +79,7 @@ import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
 import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
-import { lineOf, WhatsApp, type Inbound } from './whatsapp'
+import { chatKey, lineOf, WhatsApp, type Inbound } from './whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -1437,7 +1437,7 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
   // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
   const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
   const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
-  void runner.runInbound(agent, conv, note, task).catch((e: unknown) => console.error('[whatsapp]', e))
+  void runner.runInbound(agent, conv, note, task, chatKey(inbound.numberId, chat.id), `WhatsApp · ${inbound.numberName} · ${chat.name}`).catch((e: unknown) => console.error('[whatsapp]', e))
 }
 
 // One audio at a time goes through dictation: several numbers receiving at once must not start several whisper runs.

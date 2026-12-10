@@ -3026,8 +3026,14 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   // "Sempre permitir": a connector tool for good, or, for a command or a PR, that kind of action on the agent's page.
   // A WhatsApp send: shown as the message itself. "Always" means that conversation's sends go alone, never for a first contact.
   const whatsapp = approval.connectorId === 'whatsapp'
-  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'open_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0) && !(whatsapp && !whatsappCanAlways(approval))
-  const alwaysTitle = whatsapp
+  // It changes who answers alone on the number, which is the admins' to set (Configurações › Celular).
+  const admin = useStore(amAdmin)
+  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'open_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0) && !(whatsapp && !(admin && whatsappCanAlways(approval)))
+  // The agent answers every conversation of the number: "always" lets it answer all of them alone, and says so.
+  const everyChat = whatsapp && approval.args['every_chat'] === true
+  const alwaysTitle = everyChat
+    ? L('ui.conversation.fromNowOnTheAgentSendsOnEvery', { name: agent?.name, hasName: agent?.name != null })
+    : whatsapp
     ? L('ui.conversation.fromNowOnTheAgentSendsOn', { name: agent?.name, hasName: agent?.name != null })
     : command
     ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLowerCase()).join(', ') })
@@ -3228,7 +3234,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
               {(canAlways || forGood) && <span className="approval__grow" />}
               {canAlways && (
                 <button className="btn approval__allow" disabled={asking} title={alwaysTitle} onClick={() => decide('approved', undefined, true)}>
-                  <span className="approval__allow-label">{whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
+                  <span className="approval__allow-label">{everyChat ? L('ui.conversation.approveAndAlwaysSendAlone') : whatsapp ? L('ui.conversation.approveAndAlwaysSendInThis') : L('ui.conversation.approveAndAlwaysAllow')}</span>
                 </button>
               )}
               {forGood && (

@@ -277,8 +277,9 @@ export class WhatsAppStore {
     }
   }
 
-  setSend(numberId: string, agentId: string, chat: string, level: WhatsAppLevel, send: WhatsAppSendMode): void {
-    this.run('INSERT OR REPLACE INTO access (number_id, agent_id, chat, level, send) VALUES (?, ?, ?, ?, ?)', numberId, agentId, chat, level, send)
+  // How an existing "read and answer" row sends. A row that isn't there, or only reads, is left as it is: nothing is made here.
+  setSend(numberId: string, agentId: string, chat: string, send: WhatsAppSendMode): void {
+    this.run("UPDATE access SET send = ? WHERE number_id = ? AND agent_id = ? AND chat = ? AND level = 'reply'", send, numberId, agentId, chat)
   }
 
   hasAgent(agentId: string): boolean {
@@ -395,8 +396,9 @@ export class WhatsAppStore {
 
   // ---------- counting (what the daily limits look at) ----------
 
+  // What agents sent today: their messages, and the fixes they made to them (each one is sent again to everyone).
   sentToday(numberId: string, since: number): number {
-    return num(this.one('SELECT COUNT(*) AS n FROM messages WHERE number_id = ? AND agent_id IS NOT NULL AND at >= ?', numberId, since)?.['n']) ?? 0
+    return (num(this.one('SELECT COUNT(*) AS n FROM messages WHERE number_id = ? AND agent_id IS NOT NULL AND at >= ?', numberId, since)?.['n']) ?? 0) + this.eventsToday(numberId, 'edit', since)
   }
 
   // Conversations an agent started today with someone who had never written to this number. Marked when sent,
@@ -410,7 +412,7 @@ export class WhatsAppStore {
   }
 
   // Things an agent did that are not messages but still count against a number (a reaction).
-  addEvent(numberId: string, kind: 'reaction', at = Date.now()): void {
+  addEvent(numberId: string, kind: 'reaction' | 'edit', at = Date.now()): void {
     this.run('INSERT INTO events (number_id, kind, at) VALUES (?, ?, ?)', numberId, kind, at)
   }
 
@@ -420,5 +422,12 @@ export class WhatsAppStore {
 
   reactionsToday(numberId: string, since: number): number {
     return this.eventsToday(numberId, 'reaction', since)
+  }
+
+  // The last message a person wrote from the phone in each conversation of a number (not an agent's, not a
+  // reaction) since `since`: a conversation someone took over stays theirs for a while, across a restart too.
+  lastHuman(numberId: string, since: number): Map<string, number> {
+    const rows = this.all("SELECT chat, MAX(at) AS at FROM messages WHERE number_id = ? AND from_me = 1 AND agent_id IS NULL AND instr(id, ?) <> 1 AND at >= ? GROUP BY chat", numberId, REACTION_PREFIX, since)
+    return new Map(rows.map((r) => [text(r['chat']), num(r['at']) ?? 0]))
   }
 }

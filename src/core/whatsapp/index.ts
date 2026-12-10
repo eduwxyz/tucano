@@ -36,7 +36,7 @@ import { fold, tools as toolDefs } from './tools'
 import { Arrivals, type Inbound } from './inbound'
 import { WhatsAppMedia } from './media'
 
-export { WHATSAPP_TOOL_NAMES, lineOf } from './tools'
+export { WHATSAPP_TOOL_NAMES, chatKey, lineOf } from './tools'
 export { shortId } from './store'
 export type { ToolOutcome, ToolCtx } from './agent'
 export type { Inbound } from './inbound'
@@ -124,10 +124,26 @@ export class WhatsApp {
   private rt(id: string): Runtime {
     let r = this.runtimes.get(id)
     if (!r) {
-      r = { view: { status: 'disconnected' }, paused: new Map(), tail: Promise.resolve() }
+      r = { view: { status: 'disconnected' }, paused: this.pausedFromStore(id), tail: Promise.resolve() }
       this.runtimes.set(id, r)
     }
     return r
+  }
+
+  // The conversations someone answered from the phone lately stay quiet after a restart too: the pause is read
+  // back from the last message a person sent there (never an agent's), plus the number's quiet time.
+  private pausedFromStore(id: string): Map<string, number> {
+    const paused = new Map<string, number>()
+    try {
+      const n = this.closed ? undefined : this.store.number(id)
+      const ms = (n?.settings.pauseOnHumanMin ?? 0) * 60_000
+      if (!n || ms <= 0) return paused
+      const now = Date.now()
+      for (const [chat, at] of this.store.lastHuman(id, now - ms)) if (at + ms > now) paused.set(chat, Math.min(at, now) + ms)
+    } catch (e) {
+      this.fail(e)
+    }
+    return paused
   }
 
   private fail(e: unknown): void {
@@ -260,7 +276,7 @@ export class WhatsApp {
   }
 
   private withPause(numberId: string, c: WhatsAppChat): WhatsAppChat {
-    const until = this.runtimes.get(numberId)?.paused.get(c.id)
+    const until = this.rt(numberId).paused.get(c.id)
     return until && until > Date.now() ? { ...c, pausedUntil: until } : c
   }
 
@@ -343,13 +359,18 @@ export class WhatsApp {
     r.view = { status: 'disconnected' }
     this.arrivals.wakes.drop((p) => p.numberId === id)
     this.changed()
-    try {
-      await r.linking
-      await driver?.logout()
-    } catch (e) {
-      this.fail(e)
-    }
-    await this.dropSession(id)
+    // In the number's line of link changes: a Connect pressed meanwhile starts its program only after this one
+    // has logged out and its session is erased, so two programs never share a session and the new one's is kept.
+    const run = (r.linking ?? Promise.resolve()).then(async () => {
+      try {
+        await driver?.logout()
+      } catch (e) {
+        this.fail(e)
+      }
+      await this.dropSession(id)
+    })
+    r.linking = run.catch(() => undefined)
+    await run
     this.changed()
   }
 

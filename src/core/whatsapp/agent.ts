@@ -8,21 +8,31 @@ import { describePlan, Extras, notConnected, type Plan, type Spec } from './extr
 import type { WhatsAppMedia } from './media'
 import { jidPhone, Unconfirmed, type QrDriver, type QrStatus } from './qr'
 import type { NumberRow, WhatsAppStore } from './store'
-import { linesOf, pick, pollOf, READ_DEFAULT, READ_MAX, refusalText, snippet, stamp, str } from './tools'
+import { chatKey, linesOf, neverSends, OutsideError, pick, pollOf, READ_DEFAULT, READ_MAX, refusalText, snippet, stamp, str } from './tools'
 
 export interface ToolOutcome {
   text: string
   isError?: boolean
-  outside?: boolean // it read other people's text
+  outside?: boolean // it read other people's text (or their names)
+  seen?: string[] // with `outside`: the conversations it came from (chatKey); none: from no one conversation in particular
   image?: { data: string; mimeType: string } // base64: what an image message looks like, shown to the agent after the text
   step: { label: string; detail: string }
   // Present when the action waits for a person: nothing was done.
   approval?: { args: Record<string, unknown>; why: string; detail: string }
 }
 
-// What the runner lends a call: the files of the conversation the agent is in, found by their exact name.
+// What the runner lends a call: the files of the conversation the agent is in, found by their exact name,
+// and how far the run's own rules let something go out alone in a conversation: 'auto' leaves it to the
+// number's rule, 'ask' makes it wait for a person, 'off' refuses it (left out: the number's rule alone).
 export interface ToolCtx {
   file(name: string): { id: string; path: string; name: string } | undefined
+  hold?(numberId: string, chatId: string): Hold
+}
+export type Hold = 'auto' | 'ask' | 'off'
+
+// The conversation a call is about, once it is known: its words (a name, a message) are in what the call says.
+export interface Scope {
+  chat?: string // chatKey
 }
 
 export interface Runtime {
@@ -68,13 +78,15 @@ export class AgentTools {
 
   // ---------- sending ----------
 
+  // Read from the store each time: the number's limits may have changed since the call began.
   private judge(n: NumberRow, agentId: string, chatId: string, text: string): SendVerdict {
     const now = Date.now()
     const since = dayStart(now)
     const known = this.h.store().chat(n.id, chatId)
     const until = this.h.rt(n.id).paused.get(chatId)
+    const settings = this.h.store().number(n.id)?.settings ?? n.settings
     return judgeSend({
-      settings: n.settings,
+      settings,
       access: accessFor(this.h.store().access(n.id), agentId, chatId),
       sentToday: this.h.store().sentToday(n.id, since),
       newToday: this.h.store().newToday(n.id, since),
@@ -88,18 +100,32 @@ export class AgentTools {
     return refusalText(why, { chat, number: n.name, daily: n.settings.dailyLimit, newChats: n.settings.newChatsLimit })
   }
 
-  // One send at a time per number, judged again at the moment it goes (the day may have filled up while it waited).
-  private deliver(n: NumberRow, agentId: string, target: Target, plan: Plan): Promise<string> {
+  private isPaused(numberId: string, chatId: string): boolean {
+    return (this.h.rt(numberId).paused.get(chatId) ?? 0) > Date.now()
+  }
+
+  // One send at a time per number, judged again when its turn comes and once more right before it leaves, after
+  // the pause and the "typing…": the day may have filled up, the access changed, or the owner answered from the
+  // phone meanwhile. `approved`: a person said yes to it, so a conversation that asks first lets it go (one the
+  // owner took over still doesn't).
+  private deliver(n: NumberRow, agentId: string, target: Target, plan: Plan, approved: boolean): Promise<string> {
     const r = this.h.rt(n.id)
+    const still = (): void => {
+      const fresh = this.h.store().number(n.id)
+      if (!fresh) throw new UserError(L('core.whatsapp.agent.thatWhatsappNumberNoLonger'))
+      const v = this.judge(fresh, agentId, target.id, plan.judged)
+      if (!v.ok) throw new UserError(this.refusal(fresh, target.name, v.why))
+      if (this.isPaused(n.id, target.id)) throw new UserError(this.refusal(fresh, target.name, 'paused'))
+      if (v.ask && !approved) throw new UserError(L('core.whatsapp.agent.messageToNameNowNeedsApproval', { name: target.name }))
+    }
     const run = r.tail.then(async () => {
-      const v = this.judge(n, agentId, target.id, plan.judged)
-      if (!v.ok) throw new UserError(this.refusal(n, target.name, v.why))
+      still()
       // Read before the send: a conversation nobody had written in yet is a new one for the day's limit, even after they answer.
       const first = this.h.store().chat(n.id, target.id)?.inboundAt === undefined
       let id: string
       try {
         if (!r.driver || r.view.status !== 'connected') throw notConnected()
-        id = await r.driver.send(target.id, this.extras.outgoing(plan))
+        id = await r.driver.send(target.id, this.extras.outgoing(plan), still)
       } catch (e) {
         // Not confirmed in time: it may have left, so it is kept (it counts toward the limits) and the agent is still told not to resend.
         if (e instanceof Unconfirmed) this.record(n, agentId, target, e.id, plan, first)
@@ -168,23 +194,29 @@ export class AgentTools {
     }
     const label = labels[name] ?? L('core.whatsapp.agent.seeWhatsappConversations')
     const a = args && typeof args === 'object' ? args : {}
+    // Once a call has found its conversation, what it says (its contact's name, its messages) came from there.
+    const scope: Scope = {}
+    const from = (out: ToolOutcome): ToolOutcome => (scope.chat && !out.seen ? { ...out, outside: true, seen: [scope.chat] } : out)
     try {
       if (name === 'whatsapp_chats') return this.listTool(agent.id, label)
-      if (name === 'whatsapp_read') return this.readTool(agent.id, a, label)
-      if (name === 'whatsapp_send') return await this.sendTool(agent.id, a, label, ctx)
-      if (name === 'whatsapp_media') return await this.extras.media(agent.id, a, label)
-      if (name === 'whatsapp_react') return await this.extras.react(agent.id, a, label)
-      if (name === 'whatsapp_edit') return await this.extras.correct(agent.id, a, label)
+      if (name === 'whatsapp_read') return from(this.readTool(agent.id, a, label, scope))
+      if (name === 'whatsapp_send') return from(await this.sendTool(agent.id, a, label, ctx, scope))
+      if (name === 'whatsapp_media') return from(await this.extras.media(agent.id, a, label, scope))
+      if (name === 'whatsapp_react') return from(await this.extras.react(agent.id, a, label, scope, ctx?.hold))
+      if (name === 'whatsapp_edit') return from(await this.extras.correct(agent.id, a, label, scope, ctx?.hold))
       return { text: L('core.whatsapp.agent.thatWhatsappToolDoesntExist'), isError: true, step: { label, detail: name } }
     } catch (e) {
       if (!(e instanceof UserError)) this.h.fail(e)
-      return { text: e instanceof UserError ? e.message : generic(), isError: true, step: { label, detail: str(a['number']) || name } }
+      const out: ToolOutcome = { text: e instanceof UserError ? e.message : generic(), isError: true, step: { label, detail: str(a['number']) || name } }
+      // A refusal that lists conversations names their contacts: outside, from none in particular.
+      return e instanceof OutsideError ? { ...out, outside: true } : from(out)
     }
   }
 
   private listTool(agentId: string, label: string): ToolOutcome {
     const since = dayStart(Date.now())
     const lines: string[] = []
+    const seen: string[] = [] // the conversations whose names it lists
     for (const n of this.agentNumbers(agentId)) {
       const v = this.h.view(n, since)
       const state = v.status === 'connected' ? L('core.whatsapp.agent.connected') : v.status === 'disconnected' ? L('core.whatsapp.agent.disconnected') : L('core.whatsapp.agent.connecting')
@@ -195,25 +227,28 @@ export class AgentTools {
       const chats = this.usable(n, agentId).slice(0, 30)
       if (all) lines.push(L('core.whatsapp.agent.everyConversationOfThisNumber'))
       for (const c of chats) {
+        seen.push(chatKey(n.id, c.id))
         const level = accessFor(access, agentId, c.id)?.level === 'reply' ? L('core.whatsapp.agent.canAnswer') : L('core.whatsapp.agent.readOnly')
         lines.push(L('core.whatsapp.agent.nameIdIdLevel', { name: c.name, id: c.id, level, hasLastAt: !!c.lastAt, stamp: c.lastAt ? stamp(c.lastAt) : undefined }))
       }
       if (!chats.length && !all) lines.push(L('core.whatsapp.agent.noConversationOpenYet'))
     }
-    return { text: lines.length ? lines.join('\n') : L('core.whatsapp.agent.noWhatsappNumberIsOpenTo'), step: { label, detail: '' } }
+    // The names are their contacts' own (a profile name): text from outside, from each conversation listed.
+    return { text: lines.length ? lines.join('\n') : L('core.whatsapp.agent.noWhatsappNumberIsOpenTo'), ...(seen.length ? { outside: true, seen } : {}), step: { label, detail: '' } }
   }
 
-  private readTool(agentId: string, args: Record<string, unknown>, label: string): ToolOutcome {
+  private readTool(agentId: string, args: Record<string, unknown>, label: string, scope: Scope): ToolOutcome {
     const n = this.pickNumber(agentId, str(args['number']))
     const q = str(args['chat'])
     if (!q) throw new UserError(L('core.whatsapp.agent.sayWhichConversationToRead'))
     const chat = pick(this.usable(n, agentId), q, 'chat')
+    scope.chat = chatKey(n.id, chat.id)
     const asked = Number(args['count'])
     const count = Number.isFinite(asked) && asked >= 1 ? Math.min(READ_MAX, Math.floor(asked)) : READ_DEFAULT
     const messages = this.h.store().messages(n.id, chat.id, count)
     const text = messages.length ? linesOf(messages, chat.name) : L('core.whatsapp.agent.noMessageKeptInThisConversation')
     this.extras.markRead(n, agentId, chat, messages)
-    return { text, outside: true, step: { label, detail: `${n.name} · ${chat.name}` } }
+    return { text, outside: true, seen: [scope.chat], step: { label, detail: `${n.name} · ${chat.name}` } }
   }
 
   // Starting a conversation with someone new: only for an agent that may answer everyone on the number.
@@ -242,13 +277,14 @@ export class AgentTools {
     return { text: typeof args['text'] === 'string' ? args['text'] : '', ...(replyId ? { replyId } : {}), ...(file ? { file } : {}), ...(poll ? { poll } : {}) }
   }
 
-  private async sendTool(agentId: string, args: Record<string, unknown>, label: string, ctx: ToolCtx | undefined): Promise<ToolOutcome> {
+  private async sendTool(agentId: string, args: Record<string, unknown>, label: string, ctx: ToolCtx | undefined, scope: Scope): Promise<ToolOutcome> {
     const n = this.pickNumber(agentId, str(args['number']))
     const spec = this.specOf(args, ctx)
     const chat = str(args['chat'])
     const phone = str(args['phone'])
     if (!chat && !phone) throw new UserError(L('core.whatsapp.agent.sayWhoToSendToChatAn'))
     const target: Target = chat ? pick(this.usable(n, agentId), chat, 'chat', true) : await this.newTarget(n, agentId, phone)
+    scope.chat = chatKey(n.id, target.id)
     const step = { label, detail: `${n.name} · ${target.name}` }
     // A refusal that needs no looking at the file comes first, so nothing is read or asked for nothing.
     const early = this.judge(n, agentId, target.id, spec.text || spec.file?.name || spec.poll?.question || '')
@@ -256,7 +292,12 @@ export class AgentTools {
     const plan = this.extras.plan(n, target, spec)
     const v = this.judge(n, agentId, target.id, plan.judged)
     if (!v.ok) return { text: this.refusal(n, target.name, v.why), isError: true, step }
-    if (v.ask) {
+    // The agent's own rules for sending, and what it read before, have their say too.
+    const held = ctx?.hold?.(n.id, target.id) ?? 'auto'
+    if (held === 'off') return { text: neverSends(), isError: true, step }
+    if (v.ask || held === 'ask') {
+      // Which row lets it answer here: "always" changes that one (the number's whole row, when it answers everyone).
+      const own = this.h.store().access(n.id).some((x) => x.agentId === agentId && x.chat === target.id)
       const approval = {
         args: {
           number_id: n.id,
@@ -265,6 +306,7 @@ export class AgentTools {
           chat: target.name,
           text: plan.text,
           ...(v.firstContact ? { first_contact: true } : {}),
+          ...(own ? {} : { every_chat: true }),
           ...(plan.reply ? { reply_to: { id: plan.reply.id, text: snippet(plan.reply.text, 120) } } : {}),
           ...(plan.file ? { file: { id: plan.file.id, name: plan.file.name } } : {}),
           ...(plan.poll ? { poll: plan.poll } : {})
@@ -274,7 +316,7 @@ export class AgentTools {
       }
       return { text: L('core.whatsapp.agent.thisMessageWaitsForAPerson'), step, approval }
     }
-    return { text: await this.deliver(n, agentId, target, plan), step }
+    return { text: await this.deliver(n, agentId, target, plan, false), step }
   }
 
   // What was approved, read back from the stored arguments (the file is found again by its id: it may be gone).
@@ -296,6 +338,7 @@ export class AgentTools {
   async approved(agentId: string, args: Record<string, unknown>, tool?: string): Promise<{ ok: boolean; text: string }> {
     try {
       if (tool === 'whatsapp_edit') return { ok: true, text: await this.extras.approvedEdit(agentId, args) }
+      if (tool === 'whatsapp_react') return { ok: true, text: await this.extras.approvedReact(agentId, args) }
       const n = this.h.store().number(str(args['number_id']))
       if (!n) return { ok: false, text: L('core.whatsapp.agent.thatWhatsappNumberNoLonger') }
       const id = str(args['chat_id'])
@@ -308,20 +351,28 @@ export class AgentTools {
       const plan = this.extras.plan(n, target, spec)
       const v = this.judge(n, agentId, id, plan.judged)
       if (!v.ok) return { ok: false, text: this.refusal(n, name, v.why) }
-      return { ok: true, text: await this.deliver(n, agentId, target, plan) }
+      // The owner answered from the phone after the request was made: the yes was for a conversation no one had taken over.
+      if (this.isPaused(n.id, id)) return { ok: false, text: this.refusal(n, name, 'paused') }
+      return { ok: true, text: await this.deliver(n, agentId, target, plan, true) }
     } catch (e) {
       if (!(e instanceof UserError)) this.h.fail(e)
       return { ok: false, text: e instanceof UserError ? e.message : generic() }
     }
   }
 
-  // "Always allow": that conversation's sends go alone from now on.
+  // "Always allow": the row that lets the agent answer there now sends alone. That is the conversation's own row,
+  // or the number's "every conversation" row when the agent answers everyone: no row is made, so none outlives
+  // a later change of the number's rules.
   always(agentId: string, args: Record<string, unknown>): void {
     try {
       const n = this.h.store().number(str(args['number_id']))
       const chat = str(args['chat_id'])
-      if (!n || !chat || accessFor(this.h.store().access(n.id), agentId, chat)?.level !== 'reply') return
-      this.h.store().setSend(n.id, agentId, chat, 'reply', 'auto')
+      const access = n ? this.h.store().access(n.id) : []
+      if (!n || !chat || accessFor(access, agentId, chat)?.level !== 'reply') return
+      const mine = access.filter((a) => a.agentId === agentId)
+      const row = mine.find((a) => a.chat === chat) ?? mine.find((a) => a.chat === ALL_CHATS)
+      if (!row || row.level !== 'reply') return
+      this.h.store().setSend(n.id, agentId, row.chat, 'auto')
       this.h.changed()
     } catch (e) {
       this.h.fail(e)
@@ -335,6 +386,10 @@ export class AgentTools {
     if (tool === 'whatsapp_edit') {
       const text = typeof args['text'] === 'string' ? snippet(args['text'], 80) : ''
       return L('core.whatsapp.agent.fixAMessageToTextInChatFrom', { text, chat, number })
+    }
+    if (tool === 'whatsapp_react') {
+      const emoji = str(args['emoji'])
+      return emoji ? L('core.whatsapp.agent.reactWithEmojiToAMessage', { emoji, chat, number }) : L('core.whatsapp.agent.takeBackTheReactionToAMessage', { chat, number })
     }
     const text = typeof args['text'] === 'string' ? args['text'].trim() : ''
     const file = args['file'] && typeof args['file'] === 'object' ? str((args['file'] as Record<string, unknown>)['name']) : ''

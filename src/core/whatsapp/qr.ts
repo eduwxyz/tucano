@@ -297,9 +297,11 @@ export class QrDriver {
 
   // One message at a time, like a person: a pause since the last one, "typing…" for about as long as the
   // words take, then the message. A string is plain text; an `Outgoing` can also quote, carry a file or be a poll.
-  send(chat: string, content: string | Outgoing): Promise<string> {
+  // `still` is asked right before the message leaves (after the pause and the typing): what it throws stops the
+  // send, "typing…" ends, and nothing goes. The owner may have answered from the phone meanwhile.
+  send(chat: string, content: string | Outgoing, still?: () => void): Promise<string> {
     const out: Outgoing = typeof content === 'string' ? { text: content } : content
-    const run = this.tail.then(() => this.sendNow(chat, out))
+    const run = this.tail.then(() => this.sendNow(chat, out, still))
     this.tail = run.catch(noop)
     return run
   }
@@ -319,9 +321,10 @@ export class QrDriver {
     return run
   }
 
-  private async sendNow(chat: string, out: Outgoing): Promise<string> {
+  private async sendNow(chat: string, out: Outgoing, still?: () => void): Promise<string> {
     const req = requestOf(out, chat) // refuses what can't go, before any pause
     this.live()
+    still?.()
     const [low, high] = this.pace.gapMs
     await this.wait(this.lastSentAt + low + Math.random() * (high - low) - Date.now())
     const link = this.live()
@@ -331,6 +334,7 @@ export class QrDriver {
     try {
       await this.wait(this.pace.typingMs(typedLength(out)))
       const live = this.live()
+      still?.()
       const sent = req.cmd === 'send_text' ? await live.sendText(req.params) : req.cmd === 'send_file' ? await live.sendFile(req.params) : await live.sendPoll(req.params)
       return sent.messageId
     } catch (e) {

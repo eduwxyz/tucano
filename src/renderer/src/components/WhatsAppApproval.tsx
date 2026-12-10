@@ -1,5 +1,5 @@
 // WhatsApp for agents, what an approval card says for each WhatsApp tool: a send (text, answer to a
-// message, file, poll) and a correction of a sent message.
+// message, file, poll), a correction of a sent message and a reaction.
 // `args` come from the core, but an old approval or another version may have other shapes: every
 // field is read defensively and a card that can't be understood falls back to a plain sentence.
 import type { ReactNode } from 'react'
@@ -32,6 +32,15 @@ export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: 
     return (
       <>
         {agent} {L('ui.whatsAppApproval.wantsToCorrectAMessage')} {who ? <>{L('ui.whatsAppApproval.in')} {who}</> : L('ui.whatsAppApproval.onWhatsapp')}
+        {where}
+      </>
+    )
+  }
+
+  if (approval.tool === 'whatsapp_react') {
+    return (
+      <>
+        {agent} {L('ui.whatsAppApproval.wantsToReactToAMessage')} {who ? <>{L('ui.whatsAppApproval.in')} {who}</> : L('ui.whatsAppApproval.onWhatsapp')}
         {where}
       </>
     )
@@ -153,9 +162,21 @@ function EditBody({ a }: { a: Args }): ReactNode {
   )
 }
 
+function ReactBody({ a }: { a: Args }): ReactNode {
+  const emoji = str(a['emoji'])
+  const about = str(a['message_text'])
+  return (
+    <div className="wa-send wa-edit">
+      {about && <div className="wa-bubble wa-bubble--old">{about}</div>}
+      <span className="wa-edit__label">{emoji ? L('ui.whatsAppApproval.reactionEmoji', { emoji }) : L('ui.whatsAppApproval.takesTheReactionBack')}</span>
+    </div>
+  )
+}
+
 export function WhatsAppBody({ approval }: { approval: Approval }): ReactNode {
   const a = rec(approval.args) ?? {}
   if (approval.tool === 'whatsapp_edit') return <EditBody a={a} />
+  if (approval.tool === 'whatsapp_react') return <ReactBody a={a} />
   if (approval.tool === 'whatsapp_send') return <SendBody a={a} />
   return <Plain />
 }

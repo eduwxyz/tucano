@@ -560,50 +560,31 @@ func (s *Session) download(_ context.Context, raw json.RawMessage) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(p.Path), 0o700); err != nil {
-		return nil, perr(codeFailed, "could not make the folder")
-	}
-	part := p.Path + ".part"
-	f, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o600)
-	if err != nil {
-		return nil, perr(codeFailed, "could not write the file")
-	}
-	ok := false
-	defer func() {
-		if !ok {
-			_ = f.Close()
-			_ = os.Remove(part)
-		}
-	}()
 	ctx, cancel := context.WithTimeout(s.root, downloadTimeout)
 	defer cancel()
-	if err := cli.DownloadToFile(ctx, msg, f); err != nil {
+	// The declared length is the sender's word: the ceiling holds while the bytes are written (download.go).
+	size, err := fetchCapped(p.Path, p.MaxBytes, cancel, func(f whatsmeow.File) error {
+		err := cli.DownloadToFile(ctx, msg, f)
+		if err == nil {
+			return nil
+		}
+		var pe *ProtoError
 		var he whatsmeow.DownloadHTTPError
 		switch {
+		case errors.As(err, &pe), errors.Is(err, errOverLimit):
+			return err
 		case errors.As(err, &he) && (he.StatusCode == 404 || he.StatusCode == 410):
-			return nil, perr(codeMediaExpired, "WhatsApp no longer has that file")
+			return perr(codeMediaExpired, "WhatsApp no longer has that file")
 		case errors.Is(err, context.DeadlineExceeded):
-			return nil, perr(codeTimeout, "the download took too long")
+			return perr(codeTimeout, "the download took too long")
 		}
 		s.log.Warnf("a file could not be downloaded (%T)", err)
-		return nil, perr(codeFailed, "the file could not be downloaded")
-	}
-	st, err := f.Stat()
+		return perr(codeFailed, "the file could not be downloaded")
+	})
 	if err != nil {
-		return nil, perr(codeFailed, "could not write the file")
+		return nil, err
 	}
-	if p.MaxBytes > 0 && st.Size() > p.MaxBytes {
-		return nil, perr(codeTooLarge, "the file is over the limit")
-	}
-	if err := f.Close(); err != nil {
-		return nil, perr(codeFailed, "could not write the file")
-	}
-	if err := os.Rename(part, p.Path); err != nil {
-		_ = os.Remove(part)
-		return nil, perr(codeFailed, "could not write the file")
-	}
-	ok = true
-	return DownloadResult{Path: p.Path, Size: st.Size(), Mime: mime}, nil
+	return DownloadResult{Path: p.Path, Size: size, Mime: mime}, nil
 }
 
 // ---------- history, phones and names ----------
