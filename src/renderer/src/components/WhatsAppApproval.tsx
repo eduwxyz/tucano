@@ -13,9 +13,11 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v
 const rec = (v: unknown): Args | undefined => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Args) : undefined)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v : []).map(str).filter(Boolean)
 
-// "Always send in this conversation" is for a plain send. A correction and anything marked high risk are decided one by one.
+// "Always send in this conversation" is for a plain send. A correction, anything marked high risk and a template
+// opening a conversation on the official API (which always asks) are decided one by one.
 export function whatsappCanAlways(a: Approval): boolean {
-  return a.tool === 'whatsapp_send' && !a.highRisk
+  const args = rec(a.args)
+  return a.tool === 'whatsapp_send' && !a.highRisk && !(args?.['first_contact'] === true && args?.['template'] !== undefined)
 }
 
 // ---------- the title ----------
@@ -95,9 +97,23 @@ function SendBody({ a }: { a: Args }): ReactNode {
   const poll = rec(a['poll'])
   const question = str(poll?.['question'])
   const options = strings(poll?.['options'])
-  const hasBody = Boolean(text || file || poll)
+  const template = rec(a['template'])
+  const templateName = str(template?.['name'])
+  // A template's parts, as the contact will read them (an older approval has only its filled text).
+  const header = str(template?.['header'])
+  const footer = str(template?.['footer'])
+  const buttons = strings(template?.['buttons'])
+  const templateBody = str(template?.['body'])
+  const parts = templateName && templateBody ? { header, body: templateBody, footer, buttons } : undefined
+  const hasBody = Boolean(text || file || poll || parts)
   return (
     <div className="wa-send">
+      {templateName && (
+        <p className="wa-send__first">
+          <span className="tag">{L('ui.whatsAppApproval.metaTemplate')}</span>
+          <span className="muted small mono">{templateName}{str(template?.['language']) ? ` · ${str(template?.['language'])}` : ''}</span>
+        </p>
+      )}
       {first && (
         <p className="wa-send__first">
           <span className="tag tag--warn">{L('ui.whatsAppApproval.firstContact')}</span>
@@ -122,6 +138,19 @@ function SendBody({ a }: { a: Args }): ReactNode {
                     <li key={i}>{o}</li>
                   ))}
                 </ul>
+              )}
+            </>
+          ) : parts ? (
+            <>
+              {parts.header && <strong className="wa-send__part">{parts.header}</strong>}
+              <span className="wa-send__part">{parts.body}</span>
+              {parts.footer && <span className="wa-send__part muted small">{parts.footer}</span>}
+              {parts.buttons.length > 0 && (
+                <span className="wa-send__part row wa-wrap">
+                  {parts.buttons.map((b, i) => (
+                    <span className="tag" key={i}>{b}</span>
+                  ))}
+                </span>
               )}
             </>
           ) : (

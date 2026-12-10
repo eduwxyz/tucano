@@ -208,3 +208,78 @@ test('the door: https only, a path it knows, claims limited per caller', async (
   assert.equal((await hookRelay(new Request(BASE, { method: 'POST' }), env)).status, 200)
   assert.deepEqual(seen, [ID])
 })
+
+const QUERY = 'hub.mode=subscribe&hub.verify_token=t%C3%B4ken&hub.challenge=1158201444'
+const check = (query = QUERY, headers = {}) => new Request(`${BASE}?${query}`, { headers: { 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'facebookexternalua', ...headers } })
+
+test("a GET with a query (WhatsApp's check) goes to the app live, and its answer back as it is", async () => {
+  const { ctx, r } = await relay()
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  const pending = r.fetch(check(QUERY, { 'x-relay-query': 'forged' }))
+  for (let i = 0; i < 50 && !ws.sent.some((m) => m.type === 'call'); i++) await new Promise((res) => setTimeout(res, 5))
+  const m = ws.sent.find((x) => x.type === 'call')
+  assert.equal(m.late, undefined)
+  const got = open(m)
+  assert.equal(got.body, '')
+  assert.equal(got.h['x-relay-method'], 'GET')
+  assert.equal(got.h['x-relay-query'], QUERY, 'the raw query, as sent, over whatever the caller said')
+  assert.equal(got.h['user-agent'], 'facebookexternalua')
+  assert.equal(got.h['cf-connecting-ip'], undefined)
+  assert.equal(got.ip, '203.0.113.9')
+  // Never kept, not even while the app answers.
+  assert.deepEqual((await ctx.storage.get('ids')) ?? [], [])
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: m.id, status: 200, text: '1158201444' }))
+  const res = await pending
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.equal(await res.text(), '1158201444')
+})
+
+test('a GET with the app away is refused, 503, and nothing is kept', async () => {
+  const { ctx, r } = await relay()
+  const res = await r.fetch(check())
+  assert.equal(res.status, 503)
+  assert.equal(await res.text(), 'app offline')
+  assert.equal(ctx.data.has('ids'), false)
+  assert.equal(ctx.alarm(), null)
+  // The app that comes back gets nothing of it.
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  assert.equal(ws.sent.filter((x) => x.type === 'call').length, 0)
+})
+
+test('a GET: too long a query is 414, no query is 405, no address is 404, and it counts toward the limit', async () => {
+  const { ctx, r } = await relay()
+  assert.equal((await r.fetch(check('hub.challenge=' + 'x'.repeat(2_000)))).status, 414)
+  assert.equal((await r.fetch(new Request(BASE))).status, 405)
+  assert.equal((await new HookRelay(fakeCtx(), {}).fetch(check())).status, 404)
+  for (let i = 0; i < 29; i++) await r.fetch(call(`n${i}`))
+  assert.equal((await r.fetch(check())).status, 429, 'the 414 above counted as one')
+  assert.equal(ctx.data.get('ids').length, 29)
+})
+
+test('an address claimed for WhatsApp takes bodies up to 512 KB and about 600 calls a minute; a routine’s keeps 64 KB and 30', async () => {
+  const ctx = fakeCtx()
+  const r = new HookRelay(ctx, {})
+  let now = 1_800_000_000_000
+  r.now = () => now
+  const claim = (kind) => r.fetch(new Request(`${BASE}/registro`, { method: 'POST', body: JSON.stringify({ secret: SECRET, key: PUB, ...(kind ? { kind } : {}) }) }))
+  assert.equal((await claim('mail')).status, 400, 'a kind it does not know is refused')
+  assert.equal((await claim('whatsapp')).status, 200)
+  assert.equal(ctx.data.get('reg').kind, 'whatsapp', 'the kind is kept with the address')
+  const big = 'x'.repeat(500 * 1024)
+  assert.equal((await r.fetch(call(big))).status, 202)
+  assert.equal((await r.fetch(call('x'.repeat(512 * 1024 + 1)))).status, 413)
+  const codes = []
+  for (let i = 0; i < 600; i++) codes.push((await r.fetch(call(`n${i}`))).status)
+  // The 2 above counted toward the minute: the 599th call of the loop is the 601st.
+  assert.equal(codes.filter((c) => c === 202).length, 598)
+  assert.equal(codes.at(-1), 429)
+  now += 61_000
+  assert.equal((await r.fetch(call('again'))).status, 202)
+  // Claimed again without a kind (a routine's address): today's limits come back.
+  assert.equal((await claim()).status, 200)
+  assert.equal(ctx.data.get('reg').kind, 'routine')
+  assert.equal((await r.fetch(call(big))).status, 413)
+})

@@ -2,6 +2,10 @@
 // conversation. What is shared by the core, the window and the tests lives here: the shapes
 // and the rules that decide a send (who may, how many a day, whether it asks first).
 
+// 'qr': a WhatsApp already on a phone, linked as one more device. 'cloud': a number on Meta's official
+// WhatsApp Cloud API (a business talking to its customers: Meta's own rules, templates, a webhook).
+export type WhatsAppKind = 'qr' | 'cloud'
+
 // 'pairing': waiting for the phone to scan the code (or type the pairing code).
 export type WhatsAppStatus = 'disconnected' | 'connecting' | 'pairing' | 'connected'
 
@@ -52,10 +56,33 @@ export interface WhatsAppMessage {
 
 export type WhatsAppMediaKind = 'image' | 'audio' | 'video' | 'document' | 'sticker'
 
+// Where Meta sends what arrives at a cloud number. 'ok': Meta was told to call `url` (subscribed_apps) and says it
+// does; 'manual': that could not be done, and the person pastes `url` and `verifyToken` in Meta's panel;
+// 'elsewhere': Meta was told, but delivers to `deliversTo` (an override on the number itself comes first).
+export interface WhatsAppWebhook {
+  url?: string // undefined: no address yet (the relay could not be reached)
+  via: 'server' | 'relay'
+  state: 'ok' | 'manual' | 'pending' | 'elsewhere'
+  verifyToken?: string
+  error?: string // why it is 'manual' or 'elsewhere', in words
+  deliversTo?: string // 'elsewhere': where Meta delivers instead
+  online?: boolean // 'relay': the line to tucano.sh is open
+  badSignature?: boolean // Meta's calls for this number come signed with another app secret than the one saved
+}
+
+export interface WhatsAppCloudInfo {
+  phoneId: string
+  wabaId: string
+  verifiedName?: string // the business name Meta shows for the number
+  webhook: WhatsAppWebhook
+}
+
 export interface WhatsAppNumber {
   id: string
   name: string
   description: string // what the number is for: agents read it to pick one
+  kind: WhatsAppKind
+  cloud?: WhatsAppCloudInfo // 'cloud' only
   phone?: string // digits only, once known
   status: WhatsAppStatus
   error?: string // why it isn't connected, in words
@@ -73,9 +100,32 @@ export interface WhatsAppState {
   numbers: WhatsAppNumber[]
 }
 
+export interface WhatsAppCloudInput {
+  phoneId: string // "Phone number ID" in Meta's panel
+  wabaId: string // "WhatsApp Business Account ID": where its templates live
+  token: string // a system user's permanent access token
+  appSecret: string // signs what Meta sends to the webhook
+}
+
 export interface WhatsAppNumberInput {
   name: string
   description: string
+  kind?: WhatsAppKind // 'qr' when left out
+  cloud?: WhatsAppCloudInput
+}
+
+// One of Meta's approved templates of a cloud number: the only thing that may open a conversation, or
+// write again more than 24 h after the contact's last message.
+export interface WhatsAppTemplate {
+  name: string
+  language: string
+  body: string // its text, with {{1}} (or {{name}}) where a variable goes
+  variables: string[] // the names between the braces, in order ("1", "2", or "first_name")
+  header?: string // a text header, as Meta shows it above the body
+  footer?: string
+  buttons?: string[] // the buttons' labels
+  hash?: string // what Meta has now (header, body, footer, buttons): an approval is sent only while it is the same
+  unsupported?: string // why agents can't send it here (a header with a variable or a picture, a button that needs a value)
 }
 
 // ---------- limits ----------
@@ -83,6 +133,11 @@ export interface WhatsAppNumberInput {
 // A linked device isn't made for bulk sending: WhatsApp blocks numbers that behave like a
 // sender. The ceilings below can't be raised from the screen.
 export const LIMITS = { daily: 60, dailyMax: 300, newChats: 10, newChatsMax: 30 } as const
+// The official API is the one made for volume, inside what Meta allows (templates, opt-in, its own tiers).
+export const CLOUD_LIMITS = { daily: 250, dailyMax: 100_000, newChats: 250, newChatsMax: 100_000 } as const
+export const limitsOf = (kind: WhatsAppKind = 'qr'): { daily: number; dailyMax: number; newChats: number; newChatsMax: number } => (kind === 'cloud' ? CLOUD_LIMITS : LIMITS)
+// The official API: free-form messages only this long after the contact's last message; past it, a template.
+export const SERVICE_WINDOW_MS = 24 * 3_600_000
 
 export const MAX_TEXT = 4096 // WhatsApp's own limit for one message
 export const NAME_MAX = 60
@@ -105,19 +160,21 @@ const int = (v: unknown, fallback: number, min: number, max: number): number => 
   return Math.min(max, Math.max(min, n))
 }
 
-export function defaultSettings(): WhatsAppSettings {
-  return { inbound: 'wake', pauseOnHumanMin: 30, dailyLimit: LIMITS.daily, newChatsLimit: LIMITS.newChats, markRead: false }
+export function defaultSettings(kind: WhatsAppKind = 'qr'): WhatsAppSettings {
+  const l = limitsOf(kind)
+  return { inbound: 'wake', pauseOnHumanMin: 30, dailyLimit: l.daily, newChatsLimit: l.newChats, markRead: false }
 }
 
 // What the screen (or an old row) asks for, brought inside what's allowed: never an error.
-export function clampSettings(s: Partial<WhatsAppSettings> | undefined): WhatsAppSettings {
-  const d = defaultSettings()
-  const dailyLimit = int(s?.dailyLimit, d.dailyLimit, 1, LIMITS.dailyMax)
+export function clampSettings(s: Partial<WhatsAppSettings> | undefined, kind: WhatsAppKind = 'qr'): WhatsAppSettings {
+  const d = defaultSettings(kind)
+  const l = limitsOf(kind)
+  const dailyLimit = int(s?.dailyLimit, d.dailyLimit, 1, l.dailyMax)
   return {
     inbound: s?.inbound === 'store' ? 'store' : 'wake',
     pauseOnHumanMin: int(s?.pauseOnHumanMin, d.pauseOnHumanMin, 0, PAUSE_MAX_MIN),
     dailyLimit,
-    newChatsLimit: Math.min(dailyLimit, int(s?.newChatsLimit, d.newChatsLimit, 0, LIMITS.newChatsMax)),
+    newChatsLimit: Math.min(dailyLimit, int(s?.newChatsLimit, d.newChatsLimit, 0, l.newChatsMax)),
     markRead: s?.markRead === true
   }
 }
@@ -197,7 +254,7 @@ export function cleanAccess(rows: readonly WhatsAppAccess[], agentIds: ReadonlyS
 
 // ---------- a send, judged ----------
 
-export type SendRefusal = 'no_access' | 'read_only' | 'daily_limit' | 'new_chats_limit' | 'too_long' | 'empty' | 'paused'
+export type SendRefusal = 'no_access' | 'read_only' | 'daily_limit' | 'new_chats_limit' | 'too_long' | 'empty' | 'paused' | 'needs_template'
 
 export interface SendQuestion {
   settings: WhatsAppSettings
@@ -207,7 +264,11 @@ export interface SendQuestion {
   text: string
   chat: { inboundAt?: number; pausedUntil?: number; contactedToday: boolean } // contactedToday: an agent already wrote there today
   now: number
+  cloud?: { template: boolean } // a number on Meta's official API; `template`: this send is one of its approved templates
 }
+
+// Whether a cloud number may still write free-form to someone: they wrote within the last 24 h.
+export const windowOpen = (inboundAt: number | undefined, now: number): boolean => inboundAt !== undefined && now - inboundAt < SERVICE_WINDOW_MS
 
 export type SendVerdict = { ok: false; why: SendRefusal } | { ok: true; ask: boolean; firstContact: boolean }
 
@@ -219,11 +280,14 @@ export function judgeSend(q: SendQuestion): SendVerdict {
   if (!q.text.trim()) return { ok: false, why: 'empty' }
   if (q.text.length > MAX_TEXT) return { ok: false, why: 'too_long' }
   const firstContact = q.chat.inboundAt === undefined
+  // Meta's rule: outside the day after their last message (or before they ever wrote), only a template goes.
+  if (q.cloud && !q.cloud.template && !windowOpen(q.chat.inboundAt, q.now)) return { ok: false, why: 'needs_template' }
   if (q.sentToday >= q.settings.dailyLimit) return { ok: false, why: 'daily_limit' }
   if (firstContact && !q.chat.contactedToday && q.newToday >= q.settings.newChatsLimit) return { ok: false, why: 'new_chats_limit' }
   if (q.chat.pausedUntil !== undefined && q.chat.pausedUntil > q.now) return { ok: true, ask: true, firstContact }
   // The conversation's rule decides, a first contact included: "sends on its own" means on its own.
-  return { ok: true, ask: q.access.send !== 'auto', firstContact }
+  // On the official API a first contact is a template sent in the business's name: a person still looks at it.
+  return { ok: true, ask: q.access.send !== 'auto' || (!!q.cloud && firstContact), firstContact }
 }
 
 // ---------- small helpers ----------
@@ -240,3 +304,7 @@ export function dayStart(now: number): number {
   d.setHours(0, 0, 0, 0)
   return d.getTime()
 }
+
+// The conversation id of a phone number (digits): the same form a linked number uses, so both kinds keep
+// their conversations alike. A cloud number has no contacts list: a conversation is made this way.
+export const phoneChat = (digits: string): string => `${digits}@s.whatsapp.net`

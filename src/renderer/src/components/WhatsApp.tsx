@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { L } from '../../../shared/lang'
 import { ALL_CHATS, clampSettings, phoneDigits, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings, type WhatsAppState } from '../../../shared/whatsapp'
 import { call } from '../rpc'
-import { useStore, type Agent } from '../store'
+import { toast, useStore, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Card } from './Pages'
 import { Qr } from './People'
 import { AddNumber, ChatPicker } from './WhatsAppAdd'
+import { CloudCard } from './WhatsAppCloud'
 import { AccessCard, BanRisk, DraftText, InboundCard, LimitsCard, StatusTag, WaIcon, errText, phoneText } from './WhatsAppParts'
 import { AgentAvatar, Icon } from './ui'
 
@@ -255,7 +256,7 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
   // Merged and clamped from the newest copy. A change that leaves the settings as they were is not sent.
   const settings = (patch: Partial<WhatsAppSettings>): WhatsAppSettings => {
     const base = latest.current
-    const next = clampSettings({ ...base.settings, ...patch })
+    const next = clampSettings({ ...base.settings, ...patch }, base.kind)
     const same = (Object.keys(next) as (keyof WhatsAppSettings)[]).every((k) => next[k] === base.settings[k])
     if (!same) go(save({ ...base, settings: next }, () => call('whatsappUpdate', { id: n.id, settings: next })))
     return next
@@ -274,11 +275,17 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
   const remove = async (): Promise<void> => {
     const ok = await confirmDialog({
       title: L('ui.whatsApp.removeName', { name: n.name }),
-      body: L('ui.whatsApp.phoneIsDisconnectedAndTucano'),
+      body: n.kind === 'cloud' ? L('ui.whatsApp.tucanoForgetsThisNumbers') : L('ui.whatsApp.phoneIsDisconnectedAndTucano'),
       confirm: L('ui.whatsApp.removeNumber'),
       danger: true
     })
-    if (ok) await act('remove', async () => { await call('whatsappRemove', { id: n.id }); onBack() })
+    if (ok)
+      await act('remove', async () => {
+        const out = await call('whatsappRemove', { id: n.id })
+        // What couldn't be undone at Meta (its webhook address): the number is gone, and the person is told.
+        if (out?.warning) toast(out.warning)
+        onBack()
+      })
   }
 
   const disconnect = async (ask: boolean): Promise<void> => {
@@ -311,7 +318,7 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
         </div>
       )}
       {error && <p className="note note--error" role="alert">{error}</p>}
-      <BanRisk />
+      {n.kind !== 'cloud' && <BanRisk />}
 
       <Card title={L('ui.whatsApp.aboutTheNumber')}>
         <label className="field">
@@ -324,7 +331,11 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
         </label>
       </Card>
 
-      <ConnectionCard n={n} busy={busy} onConnect={(phone) => void act('connect', () => call('whatsappConnect', { id: n.id, ...(phone ? { phone } : {}) }))} onDisconnect={(ask) => void disconnect(ask)} />
+      {n.kind === 'cloud' ? (
+        <CloudCard n={n} busy={busy} onCheck={() => void act('connect', () => call('whatsappConnect', { id: n.id }))} onSubscribe={() => void act('subscribe', () => call('whatsappSubscribe', { id: n.id }))} onChanged={() => void reload()} />
+      ) : (
+        <ConnectionCard n={n} busy={busy} onConnect={(phone) => void act('connect', () => call('whatsappConnect', { id: n.id, ...(phone ? { phone } : {}) }))} onDisconnect={(ask) => void disconnect(ask)} />
+      )}
 
       <AccessCard n={n} agents={agents} onAccess={(edit) => go(setAccess(edit))} onPick={setPickFor} onRevoke={revoke} />
       <InboundCard n={n} onSettings={settings} />

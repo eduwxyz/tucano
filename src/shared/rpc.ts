@@ -6,7 +6,7 @@ import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPa
 import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
-import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState } from './whatsapp'
+import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
@@ -209,14 +209,17 @@ export interface Api {
   unpairTelegram(): void
   // WhatsApp for agents (src/shared/whatsapp.ts): admins only. Each throws a message for the screen.
   whatsappState(): Promise<WhatsAppState>
-  whatsappAdd(p: { number: WhatsAppNumberInput }): Promise<WhatsAppNumber> // linking starts at once: its screen shows the QR code
+  whatsappAdd(p: { number: WhatsAppNumberInput }): Promise<WhatsAppNumber> // QR: linking starts at once, its screen shows the code; cloud: keys checked with Meta, webhook subscribed
   whatsappUpdate(p: { id: string; name?: string; description?: string; settings?: Partial<WhatsAppSettings> }): Promise<WhatsAppNumber>
-  whatsappRemove(p: { id: string }): Promise<void> // unlinks the phone and forgets its conversations
+  whatsappRemove(p: { id: string }): Promise<{ warning?: string }> // unlinks the phone and forgets its conversations; `warning`: what couldn't be undone at Meta
   whatsappConnect(p: { id: string; phone?: string }): Promise<void> // starts the link: a QR code, or with `phone` a code to type there
   whatsappDisconnect(p: { id: string }): Promise<void> // unlinks the phone; the number and its rules stay
   whatsappChats(p: { id: string; q?: string }): Promise<WhatsAppChat[]> // the number's conversations, latest first
   whatsappSetAccess(p: { id: string; access: WhatsAppAccess[] }): Promise<WhatsAppNumber> // replaces who may use what
   whatsappHistory(p: { id: string; chat: string }): Promise<void> // asks the phone for a conversation's earlier messages; they arrive on their own
+  whatsappTemplates(p: { id: string; fresh?: boolean }): Promise<WhatsAppTemplate[]> // a cloud number's approved templates, from Meta
+  whatsappSubscribe(p: { id: string }): Promise<WhatsAppNumber> // tells Meta again where to send a cloud number's webhooks
+  whatsappReplaceKeys(p: { id: string; token?: string; appSecret?: string }): Promise<WhatsAppNumber> // a cloud number's new access token and/or app secret, checked with Meta first
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
   importAgents(p: { path?: string; data?: string }): string // agents from another app's .zip (a path on this computer, or base64); what was added

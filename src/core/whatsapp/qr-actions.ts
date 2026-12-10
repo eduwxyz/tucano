@@ -18,6 +18,7 @@ export interface Outgoing {
   quoted?: { id: string; fromMe: boolean; text: string }
   file?: { path: string; mime: string; name: string; kind: 'image' | 'audio' | 'document' | 'video' } // `path`: absolute, read by the program
   poll?: { name: string; values: string[]; selectableCount: number }
+  template?: { name: string; language: string; variables: string[]; names: string[] } // a cloud number only: one of Meta's approved templates
 }
 
 export type SendRequest =
@@ -29,6 +30,7 @@ export type SendRequest =
 // The file's size and type were checked when the send was planned (extras.ts); the program checks them again.
 export function requestOf(out: Outgoing, chat: string): SendRequest {
   const text = out.text ?? ''
+  if (out.template) throw new UserError(L('core.whatsapp.qrActions.templatesOnlyExistOnNumbers'))
   const reply = out.quoted ? { reply: { id: out.quoted.id, fromMe: out.quoted.fromMe, text: out.quoted.text } } : {}
   if (out.poll) {
     const options = out.poll.values.map((v) => v.trim()).filter(Boolean)

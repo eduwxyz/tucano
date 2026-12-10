@@ -71,6 +71,16 @@ export function tools(): ToolDef[] {
                 multiple: { type: 'boolean', description: L('core.whatsapp.tools.letsPeoplePickMoreThanOne') }
               },
               required: ['question', 'options']
+            },
+            template: {
+              type: 'object',
+              description: L('core.whatsapp.tools.officialApiNumbersOnlyOne'),
+              properties: {
+                name: { type: 'string' },
+                language: { type: 'string', description: L('core.whatsapp.tools.eGPtBr') },
+                variables: { type: 'array', items: { type: 'string' }, description: L('core.whatsapp.tools.valuesOf12InOrder') }
+              },
+              required: ['name']
             }
           },
           required: ['number']
@@ -245,5 +255,7 @@ export function refusalText(why: SendRefusal, c: RefusalContext): string {
       return L('core.whatsapp.tools.messageIsEmptyNothingWas')
     case 'paused':
       return L('core.whatsapp.tools.personIsAnsweringInChatFrom', { chat: c.chat })
+    case 'needs_template':
+      return L('core.whatsapp.tools.nothingWasSentChatHasntWritten', { chat: c.chat })
   }
 }

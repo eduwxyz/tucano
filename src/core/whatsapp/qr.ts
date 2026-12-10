@@ -50,6 +50,7 @@ export interface QrMessage {
   at: number
   live: boolean // it arrived now, not as history: only these wake agents or pause a conversation
   offline?: boolean // live, but part of the backlog delivered right after connecting
+  stamped?: boolean // `at` is the server's own clock (Meta's), never the delivery's: what it pauses counts from then
   media?: { kind: WhatsAppMediaKind; mime: string; fileName?: string; size?: number } // it carries a file (its words are in `text`)
   quoted?: { id: string; text: string } // the message it answers
   // Writes the file to `path` (absolute) and returns its size; UserError past `maxBytes` or when it can't be had.

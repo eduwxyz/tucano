@@ -7,16 +7,27 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import { ALL_CHATS, clampSettings, isGroupChat, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppMediaKind, type WhatsAppMessage, type WhatsAppSendMode, type WhatsAppSettings } from '../../shared/whatsapp'
+import { ALL_CHATS, clampSettings, isGroupChat, type WhatsAppKind, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppMediaKind, type WhatsAppMessage, type WhatsAppSendMode, type WhatsAppSettings } from '../../shared/whatsapp'
 import { REACTION_PREFIX } from './tools'
 
 const KEEP_MS = 90 * 24 * 3_600_000 // messages older than this are dropped when the app starts
 const EVENTS_KEEP_MS = 7 * 24 * 3_600_000 // the daily counters only look at today
 
+// What is kept of a cloud number apart from its keys (those are sealed in the app's secrets, see index.ts).
+export interface CloudRow {
+  phoneId: string
+  wabaId: string
+  verifiedName?: string
+  // The last time Meta was told where to call. 'elsewhere': told, but Meta delivers to `deliversTo` (a number's own override).
+  webhook?: { state: 'ok' | 'manual' | 'elsewhere'; url?: string; deliversTo?: string; error?: string }
+}
+
 export interface NumberRow {
   id: string
   name: string
   description: string
+  kind: WhatsAppKind
+  cloud?: CloudRow // 'cloud' only
   phone?: string
   settings: WhatsAppSettings
   createdAt: number
@@ -95,6 +106,9 @@ export class WhatsAppStore {
       if (!message.has('first')) this.db.exec('ALTER TABLE messages ADD COLUMN "first" INTEGER NOT NULL DEFAULT 0')
       for (const [name, type] of NEW_MESSAGE_COLUMNS) if (!message.has(name)) this.db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${type}`)
       if (!have('chats').has('anchor')) this.db.exec('ALTER TABLE chats ADD COLUMN anchor TEXT')
+      const number = have('numbers')
+      if (!number.has('kind')) this.db.exec("ALTER TABLE numbers ADD COLUMN kind TEXT NOT NULL DEFAULT 'qr'")
+      if (!number.has('cloud')) this.db.exec('ALTER TABLE numbers ADD COLUMN cloud TEXT')
       this.expired = this.prune()
       this.db.prepare('DELETE FROM events WHERE at < ?').run(Date.now() - EVENTS_KEEP_MS)
     } catch (e) {
@@ -132,12 +146,24 @@ export class WhatsAppStore {
     } catch {
       settings = undefined // an unreadable row falls back to the defaults
     }
+    const kind: WhatsAppKind = r['kind'] === 'cloud' ? 'cloud' : 'qr'
+    let cloud: CloudRow | undefined
+    if (kind === 'cloud') {
+      try {
+        const c = JSON.parse(text(r['cloud'])) as Partial<CloudRow> | null
+        if (c && typeof c.phoneId === 'string' && typeof c.wabaId === 'string') cloud = { phoneId: c.phoneId, wabaId: c.wabaId, ...(typeof c.verifiedName === 'string' ? { verifiedName: c.verifiedName } : {}), ...(c.webhook && typeof c.webhook === 'object' ? { webhook: c.webhook } : {}) }
+      } catch {
+        cloud = undefined // an unreadable row: the number says its keys can't be opened
+      }
+    }
     return {
       id: text(r['id']),
       name: text(r['name']),
       description: text(r['description']),
+      kind,
+      ...(cloud ? { cloud } : {}),
       ...(r['phone'] ? { phone: text(r['phone']) } : {}),
-      settings: clampSettings(settings),
+      settings: clampSettings(settings, kind),
       createdAt: num(r['created_at']) ?? 0
     }
   }
@@ -152,13 +178,14 @@ export class WhatsAppStore {
   }
 
   addNumber(n: NumberRow): void {
-    this.run('INSERT INTO numbers (id, name, description, phone, settings, created_at) VALUES (?, ?, ?, ?, ?, ?)', n.id, n.name, n.description, n.phone ?? null, JSON.stringify(n.settings), n.createdAt)
+    this.run('INSERT INTO numbers (id, name, description, phone, settings, created_at, kind, cloud) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', n.id, n.name, n.description, n.phone ?? null, JSON.stringify(n.settings), n.createdAt, n.kind, n.cloud ? JSON.stringify(n.cloud) : null)
   }
 
-  updateNumber(id: string, patch: { name?: string; description?: string; phone?: string; settings?: WhatsAppSettings }): void {
+  updateNumber(id: string, patch: { name?: string; description?: string; phone?: string; settings?: WhatsAppSettings; cloud?: CloudRow }): void {
     const cur = this.number(id)
     if (!cur) return
-    this.run('UPDATE numbers SET name = ?, description = ?, phone = ?, settings = ? WHERE id = ?', patch.name ?? cur.name, patch.description ?? cur.description, patch.phone ?? cur.phone ?? null, JSON.stringify(patch.settings ?? cur.settings), id)
+    const cloud = patch.cloud ?? cur.cloud
+    this.run('UPDATE numbers SET name = ?, description = ?, phone = ?, settings = ?, cloud = ? WHERE id = ?', patch.name ?? cur.name, patch.description ?? cur.description, patch.phone ?? cur.phone ?? null, JSON.stringify(patch.settings ?? cur.settings), cloud ? JSON.stringify(cloud) : null, id)
   }
 
   // A number leaves with everything that belonged to it: conversations, rules and messages.
@@ -368,6 +395,18 @@ export class WhatsAppStore {
       ...(r['mime'] ? { mime: text(r['mime']) } : {}),
       ...(size !== undefined ? { size } : {})
     }
+  }
+
+  // The contact's latest message in a conversation (not a reaction), for a cloud number's read mark.
+  lastInbound(numberId: string, chat: string): string | undefined {
+    const r = this.one("SELECT id FROM messages WHERE number_id = ? AND chat = ? AND from_me = 0 AND deleted = 0 AND instr(id, ?) <> 1 ORDER BY at DESC, rowid DESC LIMIT 1", numberId, chat, REACTION_PREFIX)
+    return r ? text(r['id']) : undefined
+  }
+
+  // A message by its exact id in any conversation of a number: what a failed status from Meta names.
+  messageById(numberId: string, id: string): StoredMessage | undefined {
+    const r = this.one('SELECT chat FROM messages WHERE number_id = ? AND id = ? LIMIT 1', numberId, id)
+    return r ? this.message(numberId, text(r['chat']), id) : undefined
   }
 
   // An edit that arrived or was made: the words change and the message is marked as edited.

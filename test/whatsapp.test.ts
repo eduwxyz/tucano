@@ -76,6 +76,8 @@ describe('judgeSend', () => {
     // "Sends on its own" means on its own, a first contact included; "asks me first" still asks.
     expect(judgeSend(first)).toEqual({ ok: true, ask: false, firstContact: true })
     expect(judgeSend({ ...first, access: { ...reply, send: 'ask' } })).toEqual({ ok: true, ask: true, firstContact: true })
+    // On the official API, the template that opens a conversation still asks.
+    expect(judgeSend({ ...first, cloud: { template: true } })).toEqual({ ok: true, ask: true, firstContact: true })
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit })).toEqual({ ok: false, why: 'new_chats_limit' })
     // A conversation already started today does not count as a new one again.
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit, chat: { contactedToday: true } }).ok).toBe(true)
@@ -151,7 +153,7 @@ describe('store', () => {
   let dir: string
   let store: WhatsAppStore
   const T = NOW
-  const num = (id: string) => ({ id, name: `Número ${id}`, description: '', settings: defaultSettings(), createdAt: 1 })
+  const num = (id: string) => ({ id, name: `Número ${id}`, description: '', kind: 'qr' as const, settings: defaultSettings(), createdAt: 1 })
   const msg = (chat: string, id: string, at: number, agentId?: string) => ({ id, chat, fromMe: !!agentId, text: `m ${id}`, at, ...(agentId ? { agentId } : {}) })
 
   beforeEach(() => {
@@ -334,7 +336,7 @@ describe('short ids and what happens to a message that is kept', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'wa-ids-'))
     store = new WhatsAppStore(dir)
-    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: defaultSettings(), createdAt: 1 })
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', kind: 'qr', settings: defaultSettings(), createdAt: 1 })
   })
   afterEach(() => {
     store.close()
@@ -409,7 +411,7 @@ describe('short ids and what happens to a message that is kept', () => {
   })
 
   it('hands back the files of what it deletes with a number, and of what it prunes', () => {
-    store.addNumber({ id: 'n2', name: 'Outro', description: '', settings: defaultSettings(), createdAt: 2 })
+    store.addNumber({ id: 'n2', name: 'Outro', description: '', kind: 'qr', settings: defaultSettings(), createdAt: 2 })
     store.addMessage('n1', { ...base, id: 'a', chat: 'ana', text: 'x', file: 'n1/a.jpg', media: 'image' })
     store.addMessage('n1', { ...base, id: 'b', chat: 'ana', text: 'y' })
     store.addMessage('n2', { ...base, id: 'c', chat: 'ana', text: 'z', file: 'n2/c.jpg', media: 'image' })
@@ -517,7 +519,7 @@ describe('the tools agents get', () => {
         for (const r of schema.required ?? []) expect(Object.keys(schema.properties), `${t.name}.${r}`).toContain(r)
       }
       const send = defs.find((t) => t.name === 'whatsapp_send')!.inputSchema as { properties: Record<string, unknown> }
-      expect(Object.keys(send.properties)).toEqual(['number', 'chat', 'phone', 'text', 'reply_to', 'file', 'poll'])
+      expect(Object.keys(send.properties)).toEqual(['number', 'chat', 'phone', 'text', 'reply_to', 'file', 'poll', 'template'])
     } finally {
       wa.stop()
       rmSync(dir, { recursive: true, force: true })
@@ -537,7 +539,7 @@ describe('groups are left out', () => {
     vi.useFakeTimers()
     dir = mkdtempSync(join(tmpdir(), 'wa-groups-'))
     store = new WhatsAppStore(dir)
-    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: defaultSettings(), createdAt: 1 })
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', kind: 'qr', settings: defaultSettings(), createdAt: 1 })
     // The agent answers every conversation of the number, so only the group rule can keep a message out.
     store.setAccess('n1', [{ agentId: 'ag', chat: ALL_CHATS, level: 'reply', send: 'auto' }])
     woken = []
@@ -635,7 +637,7 @@ describe('WhatsApp service: one agent answers a conversation', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'wa-answer-'))
     const store = new WhatsAppStore(dir)
-    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: defaultSettings(), createdAt: 1 })
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', kind: 'qr', settings: defaultSettings(), createdAt: 1 })
     store.upsertChat('n1', { id: 'ana', name: 'Ana' })
     store.close()
     wa = new WhatsApp({ dir, agents: () => agents, changed: () => {}, wake: () => {}, artifact: () => undefined })
@@ -680,7 +682,7 @@ describe('arrivals: the answering agent wakes, and a person on the phone quiets 
     vi.useFakeTimers()
     dir = mkdtempSync(join(tmpdir(), 'wa-wake-'))
     store = new WhatsAppStore(dir)
-    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: { ...defaultSettings(), pauseOnHumanMin: pause }, createdAt: 1 })
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', kind: 'qr', settings: { ...defaultSettings(), pauseOnHumanMin: pause }, createdAt: 1 })
     // Vendas answers everyone; Suporte answers Ana; Financeiro only reads Ana.
     store.setAccess('n1', [
       { agentId: 'vendas', chat: ALL_CHATS, level: 'reply', send: 'auto' },

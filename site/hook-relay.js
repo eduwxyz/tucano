@@ -1,8 +1,14 @@
 // The relay for routines' addresses from outside ("Receber de fora", src/core/hooks-outside.ts in the
 // app). A computer has no address on the internet, so its routine's address lives here, one Durable
 // Object per address:
-//   POST   /api/gatilho/<id>           the outside service's call (64 KB at most, about 30 a minute)
-//   POST   /api/gatilho/<id>/registro  the app claims the address: its public key and a secret (kept hashed)
+//   POST   /api/gatilho/<id>           the outside service's call (64 KB at most, about 30 a minute; an
+//                                      address claimed for WhatsApp: 1 MB and about 600 a minute)
+//   GET    /api/gatilho/<id>?<query>   a service checking the address (WhatsApp's hub.challenge): goes to
+//                                      the app live as an empty call with x-relay-method: GET and
+//                                      x-relay-query: <query> (2,000 chars at most), never kept; with the
+//                                      app away or silent, 503
+//   POST   /api/gatilho/<id>/registro  the app claims the address: its public key, a secret (kept hashed)
+//                                      and its kind ('whatsapp' for Meta's webhook; routines' by default)
 //   GET    /api/gatilho/<id>/app       the app's WebSocket: "hello" with the secret, then each call, live
 //   DELETE /api/gatilho/<id>           the app drops the address, with whatever is kept for it
 // Every call is sealed as it arrives with the app's public key (a fresh AES-256-GCM key per call,
@@ -13,12 +19,19 @@
 // caller needs; the app's own token on its computer never leaves it.
 
 const DAY = 24 * 3_600_000
-const MAX_BODY = 64 * 1024
-const PER_MINUTE = 30
-const MAX_KEPT = 300 // calls waiting for the app, per address
+// What one address takes, by its kind. A routine's address is called now and then by a service; Meta's
+// WhatsApp webhook calls once per message, read mark and status, and a message with a long text and its
+// contacts can go past 64 KB, so an address claimed for WhatsApp takes more.
+const KINDS = {
+  routine: { maxBody: 64 * 1024, perMinute: 30, maxKept: 300, label: '64 KB' },
+  // A call goes to the app sealed and in base64 twice (~1.8× its size): 512 KB stays under a WebSocket message's 1 MiB.
+  whatsapp: { maxBody: 512 * 1024, perMinute: 600, maxKept: 2_000, label: '512 KB' },
+}
+const limitsOf = (reg) => KINDS[reg?.kind] ?? KINDS.routine
 const WAIT_MS = 8_000 // how long a caller waits for the app's answer before it's told the call is kept
+const MAX_QUERY = 2_000 // a GET's query string, as it goes to the app
 const ADDRESS = /^\/api\/gatilho\/([A-Za-z0-9_-]{22,64})(\/registro|\/app)?$/
-const DROP = /^(cf-|x-forwarded-|x-real-ip$|cookie$|host$|cdn-loop$|true-client-ip$)/
+const DROP = /^(cf-|x-forwarded-|x-relay-|x-real-ip$|cookie$|host$|cdn-loop$|true-client-ip$)/
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
 
@@ -91,6 +104,7 @@ export class HookRelay {
     if (m[2] === '/app') return this.connect(request)
     if (request.method === 'DELETE') return this.unregister(request)
     if (request.method === 'POST') return this.incoming(request)
+    if (request.method === 'GET' && new URL(request.url).search.length > 1) return this.check(request)
     return text(405, 'Use POST.\n')
   }
 
@@ -108,10 +122,11 @@ export class HookRelay {
     } catch {
       return text(400, 'key\n')
     }
+    if (b.kind !== undefined && !Object.hasOwn(KINDS, b.kind)) return text(400, 'kind\n')
     const hash = await sha256(b.secret)
     const reg = await this.ctx.storage.get('reg')
     if (reg && reg.hash !== hash) return text(409, 'taken\n')
-    await this.ctx.storage.put('reg', { hash, key: b.key, at: reg?.at ?? this.now() })
+    await this.ctx.storage.put('reg', { hash, key: b.key, at: reg?.at ?? this.now(), kind: b.kind ?? 'routine' })
     return text(200, 'ok\n')
   }
 
@@ -208,22 +223,61 @@ export class HookRelay {
     await this.expire()
   }
 
-  async incoming(request) {
-    const reg = await this.ctx.storage.get('reg')
-    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+  // About 30 calls a minute (600 for WhatsApp), GETs and POSTs together; undefined when this one may go on.
+  limited(reg) {
     const now = this.now()
     this.recent = this.recent.filter((t) => now - t < 60_000)
-    if (this.recent.length >= PER_MINUTE) {
+    if (this.recent.length >= limitsOf(reg).perMinute) {
       // The app counts these: enough of them pause the address (and tell its person).
       this.app()?.send(JSON.stringify({ type: 'limited', at: now }))
       return new Response('Chamadas demais. · Too many calls.\n', { status: 429, headers: { 'retry-after': '60', 'content-type': 'text/plain; charset=utf-8' } })
     }
     this.recent.push(now)
-    if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
+  }
+
+  // Sent to the app and waited for, up to WAIT_MS: its answer, or undefined.
+  ask(app, id, call) {
+    const answer = new Promise((resolve) => {
+      this.waits.set(id, resolve)
+      setTimeout(() => resolve(undefined), WAIT_MS)
+    })
+    app.send(JSON.stringify(this.wire(id, call, false)))
+    return answer.finally(() => this.waits.delete(id))
+  }
+
+  // A GET with a query: a service checking the address before it sends anything (WhatsApp's
+  // hub.mode/hub.verify_token/hub.challenge). Only the app can answer it, so it goes live or not at all.
+  async check(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+    const now = this.now()
+    const refused = this.limited(reg)
+    if (refused) return refused
+    const query = new URL(request.url).search.slice(1)
+    if (query.length > MAX_QUERY) return text(414, 'Endereço longo demais. · URI too long.\n')
+    const app = this.app()
+    if (!app) return text(503, 'app offline')
+    const id = crypto.randomUUID()
+    const ip = request.headers.get('cf-connecting-ip') ?? undefined
+    const h = { ...headersOf(request), 'x-relay-method': 'GET', 'x-relay-query': query }
+    const call = { at: now, ...(await seal(reg.key, { h, b: '', ...(ip ? { ip } : {}) })) }
+    const out = await this.ask(app, id, call)
+    return out ? text(out.status, out.text) : text(503, 'app offline')
+  }
+
+  async incoming(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+    const now = this.now()
+    const refused = this.limited(reg)
+    if (refused) return refused
+    const { maxBody, maxKept, label } = limitsOf(reg)
+    const tooBig = () => text(413, `Grande demais (máx. ${label}). · Too big (max. ${label}).\n`)
+    if (Number(request.headers.get('content-length') ?? 0) > maxBody) return tooBig()
     const body = new Uint8Array(await request.arrayBuffer())
-    if (body.length > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
+    if (body.length > maxBody) return tooBig()
     const ids = await this.expire()
-    if (ids.length >= MAX_KEPT) return text(503, 'Chamadas demais esperando. · Too many calls waiting.\n')
+    if (ids.length >= maxKept) return text(503, 'Chamadas demais esperando. · Too many calls waiting.\n')
     const id = crypto.randomUUID()
     const ip = request.headers.get('cf-connecting-ip') ?? undefined
     const sealed = await seal(reg.key, { h: headersOf(request), b: b64(body), ...(ip ? { ip } : {}) })
@@ -234,13 +288,7 @@ export class HookRelay {
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + DAY)
     const app = this.app()
     if (app) {
-      const answer = new Promise((resolve) => {
-        this.waits.set(id, resolve)
-        setTimeout(() => resolve(undefined), WAIT_MS)
-      })
-      app.send(JSON.stringify(this.wire(id, call, false)))
-      const out = await answer
-      this.waits.delete(id)
+      const out = await this.ask(app, id, call)
       if (out) return text(out.status, out.text)
     }
     return text(202, 'Guardada: o computador está fora do ar e a recebe quando voltar (até 24 h). · Kept: the computer is offline and gets it when it is back (up to 24 h).\n')
