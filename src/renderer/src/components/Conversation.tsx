@@ -336,13 +336,37 @@ export function ConversationView({ id }: { id: string }): ReactNode {
         {showSummary && <SummaryPanel conv={conv} messages={timeline} onClose={() => setShowSummary(false)} />}
 
         <MessageList messages={timeline} replies={replies} older={older} conversationId={id} empty={conv.kind === 'channel' && !conv.pair && members.length === 0} focus={jump ? (jump.rootId ? undefined : jump.id) : focus} focusKey={jump && !jump.rootId ? jump.n : undefined} />
+        {dmAgent?.kind === 'tuca' && <GuestStart conversationId={id} />}
         {gone ? (
           <p className="composer-off muted small">{L('ui.conversation.nameWasDeletedTheConversation', { name: gone.name })}</p>
         ) : (
-          <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && <ComputerOff agent={dmAgent} />} />
+          <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : conv.pair ? L('ui.conversation.messageName', { name: title }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && <ComputerOff agent={dmAgent} />} />
         )}
       </section>
       {thread ? <ThreadPanel rootId={thread} conv={conv} title={conv.kind === 'channel' ? `#${title}` : title} members={members} onJump={onJump} {...(jump && jump.rootId === thread ? { focusId: jump.id, focusKey: jump.n } : {})} /> : <SidePanel />}
+    </div>
+  )
+}
+
+// Someone who just came in with an invite, in their DM with the Tuca (his welcome waits there): three ways
+// to start, until they say something. A click sends it, as the Tuca's other starting points do.
+export function GuestStart({ conversationId }: { conversationId: string }): ReactNode {
+  const guest = useStore((s) => !!s.settings.onboarding?.guest)
+  const said = useStore((s) => messagesIn(s, conversationId).some((m) => m.author.kind === 'person'))
+  const channel = useStore((s) => s.conversations.find((c) => c.kind === 'channel' && !c.pair && !c.archived)?.name)
+  if (!guest || said) return null
+  const ideas = [
+    { label: L('ui.conversation.guestMeetTheAgents'), say: L('ui.conversation.guestMeetTheAgentsSay') },
+    { label: L('ui.conversation.guestWhatTheTeamDoes'), say: L('ui.conversation.guestWhatTheTeamDoesSay') },
+    ...(channel ? [{ label: L('ui.conversation.guestSumUpChannel', { channel }), say: L('ui.conversation.guestSumUpChannelSay', { channel }) }] : [])
+  ]
+  return (
+    <div className="guest-start" aria-label={L('ui.conversation.guestIdeas')}>
+      {ideas.map((i) => (
+        <button key={i.label} className="guest-start__idea" onClick={() => sendMessage(conversationId, i.say)}>
+          {i.label}
+        </button>
+      ))}
     </div>
   )
 }

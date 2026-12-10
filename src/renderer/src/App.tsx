@@ -31,6 +31,7 @@ import { WhatsNew } from './components/Update'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { paintOmarchy, useOmarchy } from './omarchy'
 
 export function App(): ReactNode {
@@ -189,10 +190,12 @@ export function App(): ReactNode {
       <AgentCardLayer />
       <Snowfall />
       <Dialogs />
+      <InviteDialogs />
       <NameModal />
       <WhatsNew />
       <Lightbox />
       <ImageMenu />
+      <JoinedNotice />
       <Toasts />
       <CoreDown />
     </div>

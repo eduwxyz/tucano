@@ -171,7 +171,10 @@ export interface Toast {
   leaving?: boolean // fading out
 }
 
-export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+// 'invite': a new invite (its form, and first the team's name when it has none); 'invite-ready': an invite's
+// link to send, shown once (`summary`: its role, what they do and what they see); 'person-access': what a
+// member sees, by their id.
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' | 'invite' } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
@@ -1582,9 +1585,9 @@ export const joinedNoticeSeen = (personId: string): Promise<void> => call('joine
 // Who may invite here: an admin, on a server (a desktop alone has no one to invite in).
 export const canInvite = (s: Pick<State, 'people' | 'you'>): boolean => windowless() && amAdmin(s)
 // The invites, for an admin, read again whenever one is made, taken back, renewed or used ('invites'
-// events). Null until read; always empty for anyone else.
-export function useInvites(): Invite[] | null {
-  const admin = useStore(amAdmin)
+// events). Null until read; always empty for anyone else, and while `on` is false (nothing asked).
+export function useInvites(on = true): Invite[] | null {
+  const admin = useStore(amAdmin) && on
   const rev = useStore((s) => s.invitesRev)
   const [invites, setInvites] = useState<Invite[] | null>(null)
   useEffect(() => {
@@ -1600,6 +1603,10 @@ export function useInvites(): Invite[] | null {
   }, [admin, rev])
   return invites
 }
+// The invites still waiting for someone: not used, not past their week; the oldest first.
+export const pendingInvites = (list: Invite[] | null, now = Date.now()): Invite[] => (list ?? []).filter((i) => !i.usedAt && i.expiresAt > now).sort((a, b) => a.createdAt - b.createdAt)
+// Whom an invite is for, in a word: the name written on it, else what they do.
+export const inviteFor = (i: Pick<Invite, 'name' | 'about'>): string => i.name?.trim() || i.about.trim()
 export const removedPeople = (): Promise<(Person & { removedAt: number })[]> => call('removedPeople')
 export const removePerson = (id: string): Promise<void> => call('removePerson', { id })
 export const myDevices = (): Promise<Device[]> => call('myDevices')
