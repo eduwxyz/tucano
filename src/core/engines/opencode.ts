@@ -167,9 +167,11 @@ export function opencodeStreamError(line: string): { message: string; waitMs: nu
   return { message: L('core.engines.opencode.modelFailedInOpencodeError', { said, hasSaid: !!said }), waitMs: OPENCODE_ERROR_WAIT_MS }
 }
 
-// One JSON event per line: step_start, text (a whole part), tool_use, step_finish (with tokens), error.
+// One JSON event per line: step_start, text (a whole part), reasoning (a whole part, with
+// `--thinking`), tool_use, step_finish (with tokens), error.
 export function opencodeParser(): Parser {
   let text = ''
+  let thought = ''
   let input = 0
   let output = 0
   let cacheRead = 0
@@ -187,6 +189,12 @@ export function opencodeParser(): Parser {
         const delta = text ? `\n\n${part['text']}` : part['text']
         text += delta
         out.push({ type: 'text', delta })
+      } else if (ev['type'] === 'reasoning' && typeof part['text'] === 'string' && part['text']) {
+        // The CLI sends a whole thought per part, not deltas: the parts stay apart from the reply's
+        // text, one line between them like `text` parts.
+        const delta = thought ? `\n\n${part['text']}` : part['text']
+        thought += delta
+        out.push({ type: 'thinking', delta })
       } else if (ev['type'] === 'tool_use') {
         const input = ((part['state'] as Record<string, unknown> | undefined)?.['input'] ?? {}) as Record<string, unknown>
         if (part['tool'] === 'webfetch') out.push({ type: 'web', action: 'fetch', detail: String(input['url'] ?? '') })
