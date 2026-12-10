@@ -12,7 +12,7 @@ WORKDIR /src
 COPY native/whatsapp/go.mod native/whatsapp/go.sum ./
 RUN go mod download
 COPY native/whatsapp/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /whatsapp/tucano-whatsapp .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /whatsapp/tucano-whatsapp . && cp LICENSE /whatsapp/LICENSE
 
 FROM node:24-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*

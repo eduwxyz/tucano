@@ -35,7 +35,7 @@ for (const f of readdirSync(src).filter((f) => /\.go$|^go\.(mod|sum)$/.test(f) &
   hash.update(f).update('\0').update(readFileSync(join(src, f))).update('\0')
 }
 const want = hash.digest('hex').slice(0, 16)
-if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === want && existsSync(join(out, name))) {
+if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === want && existsSync(join(out, name)) && existsSync(join(out, 'NOTICES.txt'))) {
   console.log(`tucano-whatsapp ${want} for ${target}: already there`)
   process.exit(0)
 }
@@ -47,6 +47,19 @@ execFileSync('go', ['build', '-trimpath', '-ldflags', '-s -w', '-o', join(out, n
   stdio: 'inherit',
   env: { ...process.env, CGO_ENABLED: '0', GOOS: GOOS[os], GOARCH: GOARCH[arch], GOFLAGS: '-mod=readonly' }
 })
+// GPL-3.0 (native/whatsapp/LICENSE): the license and every linked module's notice travel with the binary.
+writeFileSync(join(out, 'LICENSE'), readFileSync(join(src, 'LICENSE')))
+const modules = execFileSync('go', ['list', '-deps', '-f', '{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}', '.'], { cwd: src, encoding: 'utf8', env: { ...process.env, CGO_ENABLED: '0', GOOS: GOOS[os], GOARCH: GOARCH[arch] } })
+const seen = new Set()
+const notices = ['tucano-whatsapp: GPL-3.0 (LICENSE). Source: native/whatsapp in https://github.com/eduwxyz/tucano', '']
+for (const line of modules.split('\n').filter(Boolean)) {
+  const [path, version, dir] = line.split('\t')
+  if (seen.has(path)) continue
+  seen.add(path)
+  const file = dir && readdirSync(dir).find((f) => /^(LICEN[CS]E|COPYING)(\.(md|txt))?$/i.test(f))
+  notices.push(`==== ${path} ${version}`, file ? readFileSync(join(dir, file), 'utf8').trim() : '(no license file in the module)', '')
+}
+writeFileSync(join(out, 'NOTICES.txt'), notices.join('\n'))
 writeFileSync(stamp, `${want}\n`)
 const mb = (statSync(join(out, name)).size / 1048576).toFixed(1)
 console.log(`tucano-whatsapp ${want} for ${target}: ${join(out, name)} (${mb} MB)`)

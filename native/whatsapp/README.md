@@ -47,4 +47,8 @@ cd native/whatsapp && go vet ./... && go test ./...
     `modernc.org/*`, `go.mau.fi/util` (MPL-2.0), `github.com/rs/zerolog`, `filippo.io/edwards25519`
     and others. `go version -m tucano-whatsapp` lists them.
 
-  This folder doesn't carry a license file of its own yet. That choice is open.
+  This folder is therefore licensed under **GPL-3.0** (`LICENSE`), unlike the rest of Tucano,
+  which stays Apache-2.0. `scripts/whatsapp-link.mjs` puts `LICENSE` and a `NOTICES.txt` (every
+  linked module, its version and its license text) next to each binary it builds, so they ship
+  with the app and the server image; the source is this folder, in the same public repository.
+
