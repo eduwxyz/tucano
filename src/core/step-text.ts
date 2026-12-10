@@ -24,11 +24,11 @@ export function keyArg(args: Record<string, unknown>): string | undefined {
 
 const clipInput = (v: string): string => (v.length > INPUT_MAX ? `${v.slice(0, INPUT_MAX)}…` : v)
 const n = (x: number): string => x.toLocaleString(locale())
-const rows = (x: number): string => (x === 1 ? L('1 linha', '1 row') : L(`${n(x)} linhas`, `${n(x)} rows`))
+const rows = (x: number): string => (x === 1 ? L('core.stepText.n1Row') : L('core.stepText.nRows', { n: n(x) }))
 
 // Rows in a JSON answer: an array, or the shapes SQL tools answer with (Databricks' statement API among them).
 function jsonCount(v: unknown): string | undefined {
-  if (Array.isArray(v)) return v.length === 1 ? L('1 item', '1 item') : L(`${n(v.length)} itens`, `${n(v.length)} items`)
+  if (Array.isArray(v)) return v.length === 1 ? L('core.stepText.n1Item') : L('core.stepText.nItems', { n: n(v.length) })
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
   const at = (path: string[]): unknown => path.reduce<unknown>((acc, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined), o)
@@ -65,8 +65,8 @@ function tableRows(lines: string[]): number | undefined {
 // the text itself when it's short.
 export function resultSummary(text: string): string {
   const t = text.replace(/\n\[… (resultado cortado|result cut)[^\]]*\]$/, '').trim()
-  const cut = t.length < text.trim().length ? L(' (cortado)', ' (cut)') : ''
-  if (!t) return L('Sem resultado', 'No result')
+  const cut = t.length < text.trim().length ? L('core.stepText.cut') : ''
+  if (!t) return L('core.stepText.noResult')
   if (/^[[{]/.test(t)) {
     try {
       const c = jsonCount(JSON.parse(t))
@@ -80,7 +80,7 @@ export function resultSummary(text: string): string {
   const lines = t.split(/\r?\n/).filter((l) => l.trim())
   const table = tableRows(lines)
   if (table !== undefined) return rows(table) + cut
-  if (lines.length > 3) return L(`${n(lines.length)} linhas de texto`, `${n(lines.length)} lines of text`) + cut
+  if (lines.length > 3) return L('core.stepText.nLinesOfText', { n: n(lines.length) }) + cut
   const one = maskSecrets(lines.join(' · '))
   return (one.length > LINE_MAX ? `${one.slice(0, LINE_MAX)}…` : one) + cut
 }
@@ -180,18 +180,15 @@ export function execSummary(text: string, failed: boolean): { output?: string; e
   const part = (name: string): string => new RegExp(String.raw`--- ${name} ---\n([\s\S]*?)(?=\n--- (?:stdout|stderr) ---\n|$)`).exec(text)?.[1]?.trim() ?? ''
   const stdout = part('stdout')
   const stderr = part('stderr')
-  if (!failed) return { output: stdout ? resultSummary(stdout) : L('Sem saída', 'No output') }
-  if (code === undefined) return { error: maskSecrets(text.trim().split('\n').slice(0, 3).join('\n')) || L('Falhou sem mensagem', 'Failed with no message') }
+  if (!failed) return { output: stdout ? resultSummary(stdout) : L('core.stepText.noOutput') }
+  if (code === undefined) return { error: maskSecrets(text.trim().split('\n').slice(0, 3).join('\n')) || L('core.stepText.failedWithNoMessage') }
   const why = maskSecrets((stderr || stdout).split('\n').filter((l) => l.trim()).slice(-3).join('\n'))
   return { error: `exit code ${code}${why ? `: ${why}` : ''}` }
 }
 
 // What a command does, in the agent's words: the name of its step in the chat, instead of the command.
 export const DESCRIPTION_HINT = (): string =>
-  L(
-    'Em poucas palavras, o que o comando faz, pra quem acompanha: um verbo no infinitivo e o objeto, sem o comando (ex.: "Listar os PRs abertos").',
-    'In a few words, what the command does, for whoever is following along: a verb and its object, not the command (e.g. "List the open PRs").'
-  )
+  L('core.stepText.inAFewWordsWhatTheCommand')
 
 // The description a command came with, for its step: one line, short, masked.
 export function describedAs(args: Record<string, unknown>): string | undefined {

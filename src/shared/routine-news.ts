@@ -4,7 +4,7 @@ import type { Run } from './types'
 // A routine that looks at something every hour mostly finds nothing. Its run is told to answer
 // one fixed phrase then, so the core can mark the reply (Run.noNews) and the conversation folds
 // those runs into one line instead of guessing from whatever the agent wrote.
-export const noNewsPhrase = (): string => L('Sem novidade.', 'Nothing new.')
+export const noNewsPhrase = (): string => L('shared.routineNews.nothingNew')
 
 // The phrase in either language, whatever the case, accents, punctuation or formatting around it
 // ("**Sem novidade.**", "sem novidades", "Nothing new"). Anything more than that is news.

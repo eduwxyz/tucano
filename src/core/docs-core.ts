@@ -51,16 +51,16 @@ const stripHtml = (h: string): string => withoutBlocks(h.slice(0, 2_000_000)).re
 export const summaryOf = (text: string): string => text.replace(/^#+\s*/gm, '').replace(/[|*_`>]+/g, ' ').replace(/(^|\s)-{3,}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
 const safeSegment = (id: string): string => id.replace(/[^\w-]/g, '_')
 
-export const gone = (): UserError => new UserError(L('Esse documento não existe, ou você não tem acesso a ele.', "That document doesn't exist, or you don't have access to it."))
-export const noFolder = (): UserError => new UserError(L('Essa pasta não existe, ou você não tem acesso a ela.', "That folder doesn't exist, or you don't have access to it."))
-export const readOnly = (): UserError => new UserError(L('Você pode ver, mas não mudar o que está nessa pasta.', "You can see what's in this folder, but not change it."))
-export const trashedError = (): UserError => new UserError(L('Esse documento está na lixeira. Restaure antes de mudar.', 'This document is in the trash. Restore it before changing it.'))
+export const gone = (): UserError => new UserError(L('core.docsCore.thatDocumentDoesntExistOr'))
+export const noFolder = (): UserError => new UserError(L('core.docsCore.thatFolderDoesntExistOrYou'))
+export const readOnly = (): UserError => new UserError(L('core.docsCore.youCanSeeWhatsInThisFolder'))
+export const trashedError = (): UserError => new UserError(L('core.docsCore.thisDocumentIsInTheTrash'))
 
 // What a save or a move leaves a document's approval in.
 export type StatusFields = Pick<Doc, 'status' | 'officialVersion' | 'statusBy' | 'statusAt' | 'statusNote'>
 export const NO_STATUS: StatusFields = { status: null, officialVersion: null, statusBy: null, statusAt: null, statusNote: '' }
 
-export const unsupported = (): UserError => new UserError(L('Esse tipo de arquivo não cabe em Documentos. Use PDF, Word, planilha, texto, página web ou imagem.', "That kind of file doesn't fit in Documents. Use a PDF, Word, spreadsheet, text, web page or picture."))
+export const unsupported = (): UserError => new UserError(L('core.docsCore.thatKindOfFileDoesntFitIn'))
 
 export class DocsCore {
   index!: DocsIndex
@@ -69,7 +69,7 @@ export class DocsCore {
 
   // Every public call starts here: when Documentos did not open, the people and the agents are told so, plainly.
   need(): void {
-    if (!this.ready) throw new Error(L('Os documentos não abriram neste computador. Reinicie o Tucano; se continuar, avise quem cuida dele.', 'Documents did not open on this computer. Restart Tucano; if it goes on, tell whoever looks after it.'))
+    if (!this.ready) throw new Error(L('core.docsCore.documentsDidNotOpenOnThis'))
   }
 
   // ---------- lookups with access (a person) ----------
@@ -169,7 +169,7 @@ export class DocsCore {
   }
   folderDir(folders: DocFolder[], id: string): string {
     const parts = this.segments(folders, id)
-    if (!parts.length) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (!parts.length) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     return safeJoin(this.root, ...parts)
   }
   docPath(folders: DocFolder[], d: Doc): string {
@@ -192,7 +192,7 @@ export class DocsCore {
   private place(path: string): string {
     const dir = dirname(path)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    if (!isInside(realpathSync(this.root), realpathSync(dir)) || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UserError(L('Esse caminho não vale.', 'That path is not valid.'))
+    if (!isInside(realpathSync(this.root), realpathSync(dir)) || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new UserError(L('core.docsCore.thatPathIsNotValid'))
     return path
   }
   // The file of a document (`version`: an older one), when it is there: a file of its own, inside the
@@ -233,9 +233,9 @@ export class DocsCore {
   createFolder(p: { parentId: string | null; name: string; rule?: string; access: FolderAccess | null; privateTo?: string | null; needsApproval?: boolean; by: string }): DocFolder {
     const folders = this.index.folders()
     const parent = p.parentId ? folders.find((f) => f.id === p.parentId) : undefined
-    if (p.parentId && !parent) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (p.parentId && !parent) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     const base = cleanName(p.name)
-    if (!base) throw new UserError(L('Dê um nome à pasta.', 'Give the folder a name.'))
+    if (!base) throw new UserError(L('core.docsCore.giveTheFolderAName'))
     const parentDir = parent ? this.folderDir(folders, parent.id) : this.root
     const personal = !!p.privateTo && !p.parentId // lives by the person's id: its name is only a label
     const name = personal ? base : uniqueName(base, (n) => folders.some((f) => f.parentId === p.parentId && !f.privateTo && sameName(f.name) === sameName(n)) || existsSync(join(parentDir, n)))
@@ -249,11 +249,11 @@ export class DocsCore {
   changeFolder(id: string, p: { name?: string; parentId?: string | null }): DocFolder {
     const folders = this.index.folders()
     const f = folders.find((x) => x.id === id)
-    if (!f) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (!f) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     const parentId = p.parentId === undefined ? f.parentId : p.parentId
-    for (let up = parentId; up; up = folders.find((x) => x.id === up)?.parentId ?? null) if (up === id) throw new UserError(L('Uma pasta não vai pra dentro dela mesma.', "A folder can't go inside itself."))
+    for (let up = parentId; up; up = folders.find((x) => x.id === up)?.parentId ?? null) if (up === id) throw new UserError(L('core.docsCore.folderCantGoInsideItself'))
     const base = p.name === undefined ? f.name : cleanName(p.name)
-    if (!base) throw new UserError(L('Dê um nome à pasta.', 'Give the folder a name.'))
+    if (!base) throw new UserError(L('core.docsCore.giveTheFolderAName'))
     const before = this.folderDir(folders, id)
     const parentDir = parentId ? this.folderDir(folders, parentId) : this.root
     const unchanged = parentId === f.parentId && sameName(base) === sameName(f.name)
@@ -272,7 +272,7 @@ export class DocsCore {
   // The folder's rule and access, apart from where it is.
   setFolderInfo(id: string, p: { rule?: string; access?: FolderAccess | null; needsApproval?: boolean }): DocFolder {
     const f = this.index.folders().find((x) => x.id === id)
-    if (!f) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (!f) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     const next: DocFolder = { ...f, ...(p.rule !== undefined ? { rule: p.rule.trim() } : {}), ...(p.access !== undefined ? { access: p.access } : {}), ...(p.needsApproval !== undefined ? { needsApproval: p.needsApproval } : {}) }
     this.index.putFolder(next)
     return next
@@ -303,14 +303,14 @@ export class DocsCore {
     const clean = cleanFileName(name)
     const kind = clean ? docKind(clean) : null
     if (!kind || !acceptsDoc(clean)) throw unsupported()
-    if (data.length > MAX_DOC_BYTES) throw new UserError(L(`O arquivo passa de ${MAX_DOC_BYTES / 1024 / 1024} MB.`, `The file is over ${MAX_DOC_BYTES / 1024 / 1024} MB.`))
+    if (data.length > MAX_DOC_BYTES) throw new UserError(L('core.docsCore.fileIsOverMaxdocbytesMb', { maxDocBytes: MAX_DOC_BYTES / 1024 / 1024 }))
     return { name: clean, kind }
   }
 
   async create(p: { folderId: string; name: string; data: Buffer; summary?: string; origin?: DocOrigin; by: string; note?: string; draft?: boolean; filing?: Doc['filing']; action?: Extract<DocAction, 'created' | 'saved-from-chat'> }): Promise<Doc> {
     const file = this.checkFile(p.name, p.data)
     const folders = this.index.folders()
-    if (!folders.some((f) => f.id === p.folderId)) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (!folders.some((f) => f.id === p.folderId)) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     const text = await this.indexable(file.name, file.kind, p.data)
     const name = uniqueName(file.name, this.nameTaken(folders, p.folderId))
     const path = this.place(safeJoin(this.folderDir(folders, p.folderId), name))
@@ -341,7 +341,7 @@ export class DocsCore {
     const text = await this.indexable(file.name, file.kind, p.data)
     // Read again after the await: a save that came meanwhile has moved the version on (nothing runs between this read and the write).
     const d = this.index.doc(stale.id)
-    if (!d || d.trashedAt) throw new UserError(L('Esse documento não existe, ou você não tem acesso a ele.', "That document doesn't exist, or you don't have access to it."))
+    if (!d || d.trashedAt) throw new UserError(L('core.docsCore.thatDocumentDoesntExistOr'))
     // The bytes changed (the check above only saw `stale`): the new version is catalogued again, so its dates are found.
     const bytesChanged = sha(p.data) !== d.hash
     const folders = this.index.folders()
@@ -369,7 +369,7 @@ export class DocsCore {
   // The kind never changes: the name keeps the document's own extension (a typed one that differs is kept, with it added: "relatorio.html.pdf").
   moveDoc(d: Doc, folderId: string, name: string | undefined, by: string): Doc {
     const folders = this.index.folders()
-    if (!folders.some((f) => f.id === folderId)) throw new UserError(L('Essa pasta não existe mais.', 'That folder no longer exists.'))
+    if (!folders.some((f) => f.id === folderId)) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
     const original = extname(d.name)
     let clean = cleanFileName(name ?? d.name)
     if (!clean) throw unsupported()
@@ -399,9 +399,9 @@ export class DocsCore {
 
   restoreDoc(d: Doc, by: string): Doc {
     const folders = this.index.folders()
-    if (!folders.some((f) => f.id === d.folderId)) throw new UserError(L('A pasta dele não existe mais.', 'Its folder no longer exists.'))
+    if (!folders.some((f) => f.id === d.folderId)) throw new UserError(L('core.docsCore.itsFolderNoLongerExists'))
     const from = this.trashPath(d)
-    if (!existsSync(from)) throw new UserError(L('O arquivo não está mais no disco.', 'The file is no longer on the disk.'))
+    if (!existsSync(from)) throw new UserError(L('core.docsCore.fileIsNoLongerOnTheDisk'))
     const name = uniqueName(d.name, this.nameTaken(folders, d.folderId, { ...d, trashedAt: Date.now() }))
     const next: Doc = { ...d, name, trashedAt: null, updatedBy: by, updatedAt: Date.now() }
     const to = this.place(this.docPath(folders, next))
@@ -415,7 +415,7 @@ export class DocsCore {
   // The bytes of a document (`version`: an older one).
   bytes(d: Doc, version?: number): Buffer {
     const p = this.filePath(d, version)
-    if (!p) throw new UserError(L('Não achei o arquivo desse documento.', "I can't find this document's file."))
+    if (!p) throw new UserError(L('core.docsCore.iCantFindThisDocumentsFile'))
     return readFileSync(p)
   }
 

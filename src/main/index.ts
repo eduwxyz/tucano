@@ -114,7 +114,7 @@ function startCore(workspace: Workspace): Runtime {
   const runtime: Runtime = { child, ready, busy: false, wikiFolder: '', summary: { id: workspace.id, name: workspace.name, isDefault: workspace.isDefault, paused: false, unread: 0, approvals: 0, status: 'starting' }, browsers: new Browsers((agentId, shown) => child.postMessage({ type: 'browser-shown', agentId, shown }), workspace.isDefault ? '' : `${workspace.id}-`, (agentId) => downloadsFolder(workspace.dataDir, agentId)) }
   cores.set(workspace.id, runtime)
   const timer = setTimeout(() => {
-    reject(new Error(L('O workspace demorou demais para iniciar.', 'The workspace took too long to start.')))
+    reject(new Error(L('main.index.workspaceTookTooLongToStart')))
     runtime.summary.status = 'failed'
     publishWorkspaces()
     child.kill()
@@ -304,13 +304,13 @@ function setTray(): void {
 }
 function trayMenu(): Menu {
   return Menu.buildFromTemplate([
-    { label: L(`Abrir o ${NAME}`, `Open ${NAME}`), click: () => showWindow() },
+    { label: L('main.index.openName', { name: NAME }), click: () => showWindow() },
     ...(servers.list().length ? [{ type: 'separator' as const }, ...servers.windowsMenu()] : []),
     ...(process.platform === 'darwin'
-      ? [{ type: 'separator' as const }, { label: L('Mostrar no Dock', 'Show in Dock'), type: 'checkbox' as const, checked: !menuBarOnly, click: (item: Electron.MenuItem) => askMenuBarOnly(!item.checked) }]
+      ? [{ type: 'separator' as const }, { label: L('main.index.showInDock'), type: 'checkbox' as const, checked: !menuBarOnly, click: (item: Electron.MenuItem) => askMenuBarOnly(!item.checked) }]
       : []),
     { type: 'separator' },
-    { label: L(`Encerrar o ${NAME}`, `Quit ${NAME}`), click: () => app.quit() }
+    { label: L('main.index.quitName', { name: NAME }), click: () => app.quit() }
   ])
 }
 // A click in a Mac's menu bar doesn't take the focus from the app in front: the window in front
@@ -365,11 +365,11 @@ function stillOpen(): void {
   toldStillOpen = true
   new Notification({
     ...noteIcon(),
-    title: L(`O ${NAME} continua aberto`, `${NAME} is still open`),
+    title: L('main.index.nameIsStillOpen', { name: NAME }),
     body:
       process.platform === 'win32'
-        ? L('As rotinas seguem rodando. Pra voltar, use o ícone do tucano na bandeja, perto do relógio (talvez dentro da setinha ^), ou abra o Tucano de novo.', 'Routines keep running. To get back, use the toucan icon in the tray by the clock (maybe inside the little ^ arrow), or open Tucano again.')
-        : L('As rotinas seguem rodando. Pra voltar, use o ícone do tucano perto do relógio ou abra o Tucano de novo.', 'Routines keep running. To get back, use the toucan icon by the clock or open Tucano again.'),
+        ? L('main.index.routinesKeepRunningToGet')
+        : L('main.index.routinesKeepRunningToGet2'),
     silent: true
   }).show()
 }
@@ -389,18 +389,15 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       // secret that way, and says what to do.
       if (process.platform === 'linux' && (!safeStorage.isEncryptionAvailable() || ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())))
         throw new Error(
-          L(
-            'Este Linux não tem um chaveiro aberto (GNOME Keyring ou KWallet), e o Tucano não guarda senhas sem cifrar. Abra ou ative o KWallet, ou instale o gnome-keyring, entre de novo na sua sessão e tente outra vez.',
-            "This Linux has no keyring open (GNOME Keyring or KWallet), and Tucano doesn't keep passwords unencrypted. Open or enable KWallet, or install gnome-keyring, log in again and try once more."
-          )
+          L('main.index.thisLinuxHasNoKeyringOpen')
         )
       if (!safeStorage.isEncryptionAvailable())
         throw new Error(
           process.platform === 'darwin'
-            ? L('O Tucano não conseguiu usar as Chaves do macOS. Reinicie o Tucano e, se o Mac pedir, clique em Permitir.', "Tucano couldn't use the macOS Keychain. Restart Tucano and, if the Mac asks, click Allow.")
+            ? L('main.index.tucanoCouldntUseTheMacos')
             : process.platform === 'win32'
-              ? L('O Tucano não conseguiu usar a proteção de dados do Windows. Reinicie o Tucano e entre de novo na sua conta do Windows se continuar.', "Tucano couldn't use Windows data protection. Restart Tucano, and sign in to Windows again if it keeps happening.")
-              : L('O Tucano não conseguiu usar o chaveiro do sistema. Reinicie o Tucano e tente de novo.', "Tucano couldn't use the system's keyring. Restart Tucano and try again.")
+              ? L('main.index.tucanoCouldntUseWindowsData')
+              : L('main.index.tucanoCouldntUseTheSystems')
         )
       let data: string
       if (msg.op === 'encrypt') data = safeStorage.encryptString(msg.data).toString('base64')
@@ -410,7 +407,7 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
         } catch (e) {
           // Saved under another key (the system's changed, or the data came from another computer).
           console.error('[main] decrypt', e)
-          throw new Error(L('Não consegui abrir as credenciais salvas: a chave do sistema mudou ou não foi liberada. Elas continuam guardadas.', "I couldn't open the saved credentials: the system's key changed or wasn't released. They're still saved."))
+          throw new Error(L('main.index.iCouldntOpenTheSavedCredentials'))
         }
       }
       child.postMessage({ type: 'secret-result', id: msg.id, data })
@@ -489,7 +486,7 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 // Loads the page in a hidden window with its own throwaway session (no cookies
 // from anything else) and captures it.
 async function screenshot(o: { url: string; width: number; height: number; fullPage: boolean }): Promise<Buffer> {
-  if (!/^https?:\/\//.test(o.url)) throw new Error(L('Só dá pra capturar endereços http e https.', 'Only http and https addresses can be captured.'))
+  if (!/^https?:\/\//.test(o.url)) throw new Error(L('main.index.onlyHttpAndHttpsAddresses'))
   const win = new BrowserWindow({
     show: false,
     ...(launch.qa ? { focusable: false, skipTaskbar: true } : {}),
@@ -500,7 +497,7 @@ async function screenshot(o: { url: string; width: number; height: number; fullP
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   try {
-    await Promise.race([win.loadURL(o.url), wait(30_000).then(() => Promise.reject(new Error(L('A página não carregou em 30 s. Confira o endereço ou tente de novo.', "The page didn't load in 30 s. Check the address or try again."))))])
+    await Promise.race([win.loadURL(o.url), wait(30_000).then(() => Promise.reject(new Error(L('main.index.pageDidntLoadIn30SCheckThe'))))])
     await wait(1200) // fonts, charts and client-side rendering
     if (o.fullPage) {
       const h = Number(await win.webContents.executeJavaScript('Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)'))
@@ -580,7 +577,7 @@ ipcMain.on('core:connect', async (event) => {
 let switching = false
 async function switchWorkspace(id: string): Promise<void> {
   if (id === registry.selected().id) return // already on screen: nothing to reload
-  if (switching) throw new Error(L('Aguarde a troca de workspace.', 'Wait for the workspace switch.'))
+  if (switching) throw new Error(L('main.index.waitForTheWorkspaceSwitch'))
   switching = true
   try {
     const workspace = registry.get(id)
@@ -639,7 +636,7 @@ ipcMain.handle('workspaces:pause', async (event, paused: unknown, id?: unknown) 
       await requestWorkspace(runtime, { type: 'workspace-pause', paused }, 'workspace-paused')
     }))
     const failed = targets.filter((_w, index) => results[index]!.status === 'rejected')
-    if (failed.length) throw new Error(L(`Não foi possível atualizar a pausa de: ${failed.map((w) => w.name).join(', ')}.`, `Could not update pause state for: ${failed.map((w) => w.name).join(', ')}.`))
+    if (failed.length) throw new Error(L('main.index.couldNotUpdatePauseState', { failed: failed.map((w) => w.name).join(', ') }))
   } finally { switching = false }
 })
 ipcMain.handle('workspaces:switch', async (event, id: unknown) => {
@@ -650,7 +647,7 @@ ipcMain.handle('workspaces:switch', async (event, id: unknown) => {
 ipcMain.handle('workspaces:create', async (event, name?: unknown) => {
   trustedWorkspaceRequest(event)
   if (switching) throw new Error('Wait for the workspace switch')
-  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 120)) throw new Error(L('Dê um nome ao workspace, com até 120 caracteres.', 'Give the workspace a name, up to 120 characters.'))
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 120)) throw new Error(L('main.index.giveTheWorkspaceANameUpTo'))
   const workspace = registry.create(typeof name === 'string' ? name.trim() : undefined)
   startCore(workspace)
   await switchWorkspace(workspace.id)
@@ -660,7 +657,7 @@ ipcMain.handle('workspaces:duplicate', async (event, id: unknown, requestedName?
   trustedWorkspaceRequest(event)
   if (switching) throw new Error('Wait for the workspace operation')
   if (typeof id !== 'string') throw new Error('Invalid workspace')
-  if (requestedName !== undefined && (typeof requestedName !== 'string' || !requestedName.trim() || requestedName.trim().length > 120)) throw new Error(L('Dê um nome ao workspace, com até 120 caracteres.', 'Give the workspace a name, up to 120 characters.'))
+  if (requestedName !== undefined && (typeof requestedName !== 'string' || !requestedName.trim() || requestedName.trim().length > 120)) throw new Error(L('main.index.giveTheWorkspaceANameUpTo'))
   const source = registry.get(id)
   const carried = parts === undefined ? undefined : workspaceParts(parts)
   switching = true
@@ -689,21 +686,21 @@ ipcMain.handle('workspaces:delete', async (event, id: unknown) => {
   if (switching) throw new Error('Wait for the workspace switch')
   if (id !== undefined && typeof id !== 'string') throw new Error('Invalid workspace')
   const workspace = id === undefined ? registry.selected() : registry.get(id as string)
-  if (workspace.isDefault) throw new Error(L('O workspace padrão não pode ser excluído.', 'The default workspace cannot be deleted.'))
+  if (workspace.isDefault) throw new Error(L('main.index.defaultWorkspaceCannotBe'))
   // Workspaces made with this one's wiki brought along use its folder: the wiki stays, moved to them.
   const inside = (p: string): boolean => p === workspace.dataDir || p.startsWith(workspace.dataDir + sep)
   const sharers = registry.list().filter((w) => w.id !== workspace.id && inside(cores.get(w.id)?.wikiFolder ?? ''))
   if (sharers.some((w) => cores.get(w.id)?.summary.status !== 'ready'))
-    throw new Error(L(`A wiki deste workspace também é a de ${sharers.map((w) => `“${w.name}”`).join(', ')}, que não está pronto agora. Tente de novo daqui a pouco.`, `This workspace's wiki is also ${sharers.map((w) => `“${w.name}”`).join(', ')}'s, which isn't ready right now. Try again in a moment.`))
+    throw new Error(L('main.index.thisWorkspacesWikiIsAlso', { sharers: sharers.map((w) => `“${w.name}”`).join(', ') }))
   switching = true
   try {
     const answer = await dialog.showMessageBox(mainWindow!, {
       type: 'warning',
-      title: L('Excluir workspace', 'Delete workspace'),
-      message: L(`Excluir “${workspace.name}” e todos os seus dados?`, `Delete “${workspace.name}” and all its data?`),
-      detail: L('Conversas, agentes, memórias, credenciais, rotinas e backups deste workspace serão apagados. Não dá para desfazer. Pastas de projetos e outros workspaces ficam intactos.', 'Conversations, agents, memories, credentials, routines and backups in this workspace will be deleted. This cannot be undone. Project folders and other workspaces are kept.') +
-        (sharers.length ? L(` A wiki fica: ela também é a de “${sharers[0]!.name}” e passa para a pasta dele.`, ` The wiki stays: it's also “${sharers[0]!.name}”'s, and moves to its folder.`) : ''),
-      buttons: [L('Cancelar', 'Cancel'), L('Excluir todos os dados', 'Delete all data')], defaultId: 0, cancelId: 0, noLink: true
+      title: L('main.index.deleteWorkspace'),
+      message: L('main.index.deleteNameAndAllItsData', { name: workspace.name }),
+      detail: L('main.index.conversationsAgentsMemories') +
+        (sharers.length ? L('main.index.wikiStaysItsAlsoNameSAnd', { name: sharers[0]!.name }) : ''),
+      buttons: [L('main.index.cancel'), L('main.index.deleteAllData')], defaultId: 0, cancelId: 0, noLink: true
     })
     if (answer.response !== 1) return
     const runtime = startCore(workspace)
@@ -831,11 +828,11 @@ ipcMain.on('update:install', (e) => {
   if (awakeBlocker !== null && mainWindow && !mainWindow.isDestroyed()) {
     const answer = dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: [L('Reiniciar agora', 'Restart now'), L('Depois', 'Later')],
+      buttons: [L('main.index.restartNow'), L('main.index.later')],
       defaultId: 1,
       cancelId: 1,
-      message: L('Um agente ainda está trabalhando', 'An agent is still working'),
-      detail: L('Reiniciar agora interrompe o que ele está fazendo. Se esperar, a atualização entra quando você fechar o Tucano.', 'Restarting now stops what it is doing. If you wait, the update goes in when you quit Tucano.')
+      message: L('main.index.agentIsStillWorking'),
+      detail: L('main.index.restartingNowStopsWhatIt')
     })
     if (answer !== 0) return
   }
@@ -855,14 +852,14 @@ ipcMain.on('server:update-install', (e) => {
   if (!fromServer(e) || state.status !== 'ready' || !mainWindow || mainWindow.isDestroyed()) return
   const answer = dialog.showMessageBoxSync(mainWindow, {
     type: 'question',
-    buttons: [L('Reiniciar agora', 'Restart now'), L('Depois', 'Later')],
+    buttons: [L('main.index.restartNow'), L('main.index.later')],
     defaultId: 0,
     cancelId: 1,
-    message: L(`Reiniciar pra instalar o Tucano ${state.next ?? ''}?`.replace(' ?', '?'), `Restart to install Tucano ${state.next ?? ''}?`.replace(' ?', '?')),
+    message: L('main.index.restartToInstallTucano', { next: state.next ?? '' }).replace(' ?', '?'),
     detail:
       awakeBlocker !== null
-        ? L('Um agente deste computador ainda está trabalhando: reiniciar agora interrompe o que ele está fazendo. Se esperar, a atualização entra quando você fechar o Tucano.', 'An agent on this computer is still working: restarting now stops what it is doing. If you wait, the update goes in when you quit Tucano.')
-        : L('O app fecha e abre de novo na versão nova. O servidor continua rodando.', 'The app closes and opens again on the new version. The server keeps running.')
+        ? L('main.index.agentOnThisComputerIsStill')
+        : L('main.index.appClosesAndOpensAgainOn')
   })
   if (answer === 0) updates.install()
 })
@@ -874,8 +871,8 @@ ipcMain.handle('pick-folder', async (event, o?: { start?: string; hidden?: boole
   const win = BrowserWindow.fromWebContents(event.sender)
   const start = typeof o?.start === 'string' ? resolve(homedir(), o.start) : undefined
   const opts = {
-    title: L('Escolher pasta', 'Choose a folder'),
-    buttonLabel: L('Escolher', 'Choose'),
+    title: L('main.index.chooseAFolder'),
+    buttonLabel: L('main.index.choose'),
     properties: (o?.hidden ? ['openDirectory', 'showHiddenFiles'] : ['openDirectory']) as ('openDirectory' | 'showHiddenFiles')[],
     ...(start && existsSync(start) ? { defaultPath: start } : {})
   }
@@ -939,11 +936,11 @@ ipcMain.handle('image:save', async (event, arg: unknown) => {
   }
   const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
   const opts = {
-    title: L('Salvar imagem', 'Save image'),
+    title: L('main.index.saveImage'),
     // The dialog opens where the last picture went, so choosing another folder is one step from there.
     defaultPath: folder ? join(folder, name) : join(app.getPath('downloads'), name),
-    buttonLabel: L('Salvar', 'Save'),
-    filters: [{ name: L('Imagem', 'Image'), extensions: [ext] }]
+    buttonLabel: L('main.index.save'),
+    filters: [{ name: L('main.index.image'), extensions: [ext] }]
   }
   const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
   if (r.canceled || !r.filePath) return { result: 'cancelled' as const }
@@ -1193,7 +1190,7 @@ ipcMain.on('server:lend', (e) => {
 // under Notifications only after its first one), and the person sees whether they come.
 ipcMain.handle('notify:test', (e) => {
   if (launch.qa || !fromApp(e) || !Notification.isSupported()) return 'unsupported'
-  new Notification({ title: NAME, body: L('As notificações estão chegando.', 'Notifications are coming through.'), silent: true, ...noteIcon() }).show()
+  new Notification({ title: NAME, body: L('main.index.notificationsAreComingThrough'), silent: true, ...noteIcon() }).show()
   return 'shown'
 })
 // A tucano://connect link: on a Mac the system hands it over by open-url; on Windows and Linux it
@@ -1222,11 +1219,11 @@ function setMenu(): void {
   const macOnly: Electron.MenuItemConstructorOptions[] =
     process.platform === 'darwin'
       ? [
-          { role: 'services', label: L('Serviços', 'Services') },
+          { role: 'services', label: L('main.index.services') },
           { type: 'separator' },
-          { role: 'hide', label: L(`Ocultar o ${NAME}`, `Hide ${NAME}`) },
-          { role: 'hideOthers', label: L('Ocultar os outros', 'Hide Others') },
-          { role: 'unhide', label: L('Mostrar tudo', 'Show All') },
+          { role: 'hide', label: L('main.index.hideName', { name: NAME }) },
+          { role: 'hideOthers', label: L('main.index.hideOthers') },
+          { role: 'unhide', label: L('main.index.showAll') },
           { type: 'separator' }
         ]
       : []
@@ -1234,12 +1231,12 @@ function setMenu(): void {
     Menu.buildFromTemplate([
       {
         label: NAME,
-        submenu: [{ role: 'about', label: L(`Sobre o ${NAME}`, `About ${NAME}`) }, { type: 'separator' }, ...macOnly, { role: 'quit', label: L(`Encerrar o ${NAME}`, `Quit ${NAME}`) }]
+        submenu: [{ role: 'about', label: L('main.index.aboutName', { name: NAME }) }, { type: 'separator' }, ...macOnly, { role: 'quit', label: L('main.index.quitName', { name: NAME }) }]
       },
-      { role: 'editMenu', label: L('Editar', 'Edit') },
-      { role: 'viewMenu', label: L('Visualizar', 'View') },
-      { label: L('Servidores', 'Servers'), submenu: servers.menu(() => clipboard.readText()) },
-      { role: 'windowMenu', label: L('Janela', 'Window') }
+      { role: 'editMenu', label: L('main.index.edit') },
+      { role: 'viewMenu', label: L('main.index.view') },
+      { label: L('main.index.servers'), submenu: servers.menu(() => clipboard.readText()) },
+      { role: 'windowMenu', label: L('main.index.window') }
     ])
   )
   if (tray) setTray() // its menu, in the new language
@@ -1250,11 +1247,11 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
   void app.whenReady().then(async () => {
     await dialog.showMessageBox({
       type: 'warning',
-      message: moved === 'old-app-open' ? L('Feche o app antigo primeiro', 'Close the old app first') : L('O Tucano precisa da sua chave antiga', 'Tucano needs your old key'),
+      message: moved === 'old-app-open' ? L('main.index.closeTheOldAppFirst') : L('main.index.tucanoNeedsYourOldKey'),
       detail:
         moved === 'old-app-open'
-          ? L('A versão anterior do Tucano ainda está aberta. Encerre ela (⌘Q) e abra o Tucano de novo: seus agentes, conversas e memórias vêm junto.', 'The previous version of Tucano is still open. Quit it (⌘Q) and open Tucano again: your agents, conversations and memories come along.')
-          : L('Pra trazer seus logins salvos, o macOS pede acesso à chave "agent-desk Safe Storage". Abra o Tucano de novo e clique em Permitir. Nada foi mexido.', 'To bring your saved logins along, macOS asks for access to the "agent-desk Safe Storage" key. Open Tucano again and click Allow. Nothing was changed.')
+          ? L('main.index.previousVersionOfTucanoIs')
+          : L('main.index.toBringYourSavedLoginsAlong')
     })
     app.exit(0)
   })

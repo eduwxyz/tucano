@@ -18,20 +18,20 @@ export function NewVersionCard(): ReactNode {
           <Icon name="spark" size={15} />
         </span>
         <span className="lv-update__text">
-          <b>{L(`Tucano ${update.next} pronto`, `Tucano ${update.next} is ready`)}</b>
+          <b>{L('ui.leve.newVersion.tucanoNextIsReady', { next: update.next })}</b>
           <small>
             {working > 0 ? (
               workingNote(working)
             ) : (
               <a href={notes(update.next)} target="_blank" rel="noreferrer">
-                {L('O que mudou', 'What changed')}
+                {L('ui.leve.newVersion.whatChanged')}
               </a>
             )}
           </small>
         </span>
       </div>
       <button className={`lv-btn lv-btn--small ${working > 0 ? '' : 'lv-btn--go'}`} onClick={restart}>
-        {working > 0 ? L('Reiniciar mesmo assim', 'Restart anyway') : L('Reiniciar', 'Restart')}
+        {working > 0 ? L('ui.leve.newVersion.restartAnyway') : L('ui.leve.newVersion.restart')}
       </button>
     </div>
   )
@@ -57,16 +57,16 @@ export function VersionRow(): ReactNode {
       </span>
       {ready ? (
         <button className={`lv-btn lv-btn--small ${working > 0 ? '' : 'lv-btn--go'}`} onClick={restart}>
-          {working > 0 ? L('Reiniciar mesmo assim', 'Restart anyway') : L('Reiniciar', 'Restart')}
+          {working > 0 ? L('ui.leve.newVersion.restartAnyway') : L('ui.leve.newVersion.restart')}
         </button>
       ) : update.status === 'error' && update.errorKind === 'other' ? (
         // It can't update by itself: the way out is downloading it again, as the status says.
         <a className="lv-btn lv-btn--small lv-btn--go" href={`${RELEASES}/latest`} target="_blank" rel="noreferrer">
-          {L('Baixar', 'Download')}
+          {L('ui.leve.newVersion.download')}
         </a>
       ) : (
         <button className="lv-btn lv-btn--small" disabled={update.status === 'off' || busy} onClick={() => window.tucano.checkUpdates()}>
-          {L('Procurar', 'Check')}
+          {L('ui.leve.newVersion.check')}
         </button>
       )}
     </div>

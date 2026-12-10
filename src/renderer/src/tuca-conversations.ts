@@ -25,5 +25,5 @@ export function tucaConversations(s: Pick<State, 'agents' | 'conversations' | 'm
 export function tucaTitle(s: Pick<State, 'messages'>, c: Conversation): string {
   if (c.title) return c.title
   const first = (s.messages[c.id] ?? []).find((m) => m.author.kind === 'person' && !m.threadId)
-  return (first && (first.title || shortTitle(first.text))) || L('Conversa nova', 'New conversation')
+  return (first && (first.title || shortTitle(first.text))) || L('ui.tucaConversations.newConversation')
 }

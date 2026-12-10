@@ -33,9 +33,9 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
   const uses = [
     ...Object.entries(d.grants).flatMap(([id, level]) => {
       const name = connectors.find((c) => c.id === id)?.name
-      return name ? [`${name} (${level === 'read_write' ? L('lê e escreve', 'reads and writes') : L('só lê', 'only reads')})`] : []
+      return name ? [`${name} (${level === 'read_write' ? L('ui.leve.draft.readsAndWrites') : L('ui.leve.draft.onlyReads')})`] : []
     }),
-    ...(d.web ? [L('A internet', 'The web')] : [])
+    ...(d.web ? [L('ui.leve.draft.web')] : [])
   ]
   const asks = rulesOf(level, guard).asks
 
@@ -65,11 +65,11 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
     {d.rehearsal && (
       // The rehearsal: what they would have delivered on the real case, done once by the Tuca, reading only.
       <div className={`lv-rehearsal ${settled ? 'is-settled' : ''}`}>
-        <p className="lv-rehearsal__lead">{L(`${who} te mandaria isto:`, `${who} would send you this:`)}</p>
+        <p className="lv-rehearsal__lead">{L('ui.leve.draft.whoWouldSendYouThis', { who })}</p>
         <div className="lv-rehearsal__bubble">
           <p>{d.rehearsal}</p>
           <p className="lv-rehearsal__note">
-            <Icon name="check" size={14} /> {L('Nada foi enviado. Foi só um ensaio.', 'Nothing was sent. It was only a rehearsal.')}
+            <Icon name="check" size={14} /> {L('ui.leve.draft.nothingWasSentItWasOnlyA')}
           </p>
         </div>
       </div>
@@ -78,32 +78,32 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
       <div className="lv-draft__head">
         <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={40} still />
         <div className="grow">
-          <strong>{L(`O combinado com ${created?.name ?? d.name}`, `The deal with ${created?.name ?? d.name}`)}</strong>
+          <strong>{L('ui.leve.draft.dealWithName', { name: created?.name ?? d.name })}</strong>
           {d.role && <span>{d.role}</span>}
         </div>
       </div>
       <dl className="lv-draft__rows">
         <div>
-          <dt>{L('Faz', 'Does')}</dt>
-          <dd className={open ? 'is-open' : ''} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+          <dt>{L('ui.leve.draft.does')}</dt>
+          <dd className={open ? 'is-open' : ''} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.leve.draft.showAll')}>
             {open ? d.instructions : does}
           </dd>
         </div>
         <div>
-          <dt>{L('Quando', 'When')}</dt>
-          <dd>{routines.length ? routines.map((r) => describeRoutine(r)).join('; ') : L('Quando você pedir', 'When you ask')}</dd>
+          <dt>{L('ui.leve.draft.when')}</dt>
+          <dd>{routines.length ? routines.map((r) => describeRoutine(r)).join('; ') : L('ui.leve.draft.whenYouAsk')}</dd>
         </div>
         <div>
-          <dt>{L('Usa', 'Uses')}</dt>
-          <dd>{uses.length ? uses.join(', ') : L('Só o que você mandar na conversa', 'Only what you send in the conversation')}</dd>
+          <dt>{L('ui.leve.draft.uses')}</dt>
+          <dd>{uses.length ? uses.join(', ') : L('ui.leve.draft.onlyWhatYouSendInTheConversation')}</dd>
         </div>
         <div>
-          <dt>{L('Sempre pede', 'Always asks')}</dt>
+          <dt>{L('ui.leve.draft.alwaysAsks')}</dt>
           <dd>{asks.join('. ')}.</dd>
         </div>
         {d.task && (
           <div>
-            <dt>{L('Pra começar', 'To start')}</dt>
+            <dt>{L('ui.leve.draft.toStart')}</dt>
             <dd>“{d.task}”</dd>
           </div>
         )}
@@ -113,44 +113,44 @@ export function LeveDraft({ message }: { message: Message }): ReactNode {
         {d.state === 'created' ? (
           <>
             <span className="lv-draft__note lv-good">
-              <Icon name="check" size={13} /> {L(`${created?.name ?? d.name} entrou no time.`, `${created?.name ?? d.name} joined the team.`)}
+              <Icon name="check" size={13} /> {L('ui.leve.draft.nameJoinedTheTeam', { name: created?.name ?? d.name })}
             </span>
             {created && (
               <>
                 <button className="lv-btn" onClick={() => navigate({ kind: 'agent', id: created.id })}>
-                  {L('Ver a ficha', 'See the card')}
+                  {L('ui.leve.draft.seeTheCard')}
                 </button>
                 {d.auto && d.task ? (
                   // Asked here, to the Tuca: he hands it on, and what comes back shows in this conversation under who did it.
                   <button className="lv-btn lv-btn--go" disabled={asked} onClick={() => {
                     setAsked(true)
-                    sendMessage(message.conversationId, L(`Pede pro ${created.name}: ${d.task!}`, `Ask ${created.name}: ${d.task!}`))
+                    sendMessage(message.conversationId, L('ui.leve.draft.askNameTask', { name: created.name, task: d.task! }))
                   }}>
-                    {asked ? L('Pedido feito', 'Asked') : L('Fazer o primeiro pedido', 'Make the first request')}
+                    {asked ? L('ui.leve.draft.asked') : L('ui.leve.draft.makeTheFirstRequest')}
                   </button>
                 ) : (
                   <button className="lv-btn lv-btn--go" onClick={() => void openDm(created.id)}>
-                    {L(`Pedir algo pra ${created.name}`, `Ask ${created.name} something`)}
+                    {L('ui.leve.draft.askNameSomething', { name: created.name })}
                   </button>
                 )}
                 {d.auto && d.undo && Date.now() < d.undo.until && (
                   <button className="lv-link" onClick={() => void undoProposal(message.id, undefined, true).catch((e: unknown) => setError(errorText(e)))}>
-                    {L('Desfazer', 'Undo')}
+                    {L('ui.leve.draft.undo')}
                   </button>
                 )}
               </>
             )}
           </>
         ) : settled ? (
-          <span className="lv-draft__note">{d.state === 'undone' ? L('Desfeito.', 'Undone.') : d.state === 'dismissed' ? L('Deixado de lado.', 'Set aside.') : L('Trocado por uma proposta mais nova.', 'Replaced by a newer proposal.')}</span>
+          <span className="lv-draft__note">{d.state === 'undone' ? L('ui.leve.draft.undone') : d.state === 'dismissed' ? L('ui.leve.draft.setAside') : L('ui.leve.draft.replacedByANewerProposal')}</span>
         ) : (
           <>
-            <span className="lv-draft__note">{level === 'free' ? L('O que é de alto risco passa por você antes.', 'What’s high risk goes through you first.') : L('Pagar, comprar, enviar e apagar passam por você antes.', 'Paying, buying, sending and deleting go through you first.')}</span>
+            <span className="lv-draft__note">{level === 'free' ? L('ui.leve.draft.whatsHighRiskGoesThrough') : L('ui.leve.draft.payingBuyingSendingAndDeleting')}</span>
             <button className="lv-btn" disabled={busy} onClick={change}>
-              {L('Mudar algo', 'Change something')}
+              {L('ui.leve.draft.changeSomething')}
             </button>
             <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => void start()}>
-              <Icon name="check" size={14} /> {busy ? L('Criando…', 'Creating…') : L('Começar a trabalhar', 'Start working')}
+              <Icon name="check" size={14} /> {busy ? L('ui.leve.draft.creating') : L('ui.leve.draft.startWorking')}
             </button>
           </>
         )}

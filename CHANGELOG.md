@@ -4,9 +4,17 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **Sign in to GitHub with a code instead of a token.** Adding GitHub from the connector store, its page and each person's own account have **Sign in with GitHub**: Tucano shows a code, you type it at github.com/login/device and allow **Tucano Agents**, Tucano's own GitHub App. The agents then reach only the repositories you install the app on, with write access to contents, pull requests and issues and read access to actions and checks. The access lasts 8 hours and Tucano renews it by itself, with no app secret on your computer (the device flow takes none); after six months without use, or if the access is taken back on GitHub, the connector says to sign in again. When the app isn't installed anywhere yet, the window says where to install it. A pasted token still works as before. (#820)
+
 ### Changed
 
 - **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
+
+### Fixed
+
+- **Pi runs on Windows when installed with its official installer.** That installer writes `pi.cmd` as `"%node%" "%~dp0pi-launcher.js" %*`, which Tucano didn't read as a shim, so the agent's multi-line instructions went to cmd.exe and every reply failed before it began with "pi.cmd is a script that cmd.exe would run". Tucano now runs `pi-launcher.js` with Node directly, as it does for npm's shims, and with the Node the installer put in `%LOCALAPPDATA%\pi-node` when it installed one. Thanks [@Gujiassh](https://github.com/Gujiassh)! ([#817](https://github.com/eduwxyz/tucano/pull/817))
 
 ## [0.3.7] - 2026-12-08
 

@@ -973,33 +973,33 @@ export type LoginKey = (typeof LOGIN_KEYS)[number]
 export const startsPicked = (st: EngineStatus): boolean => !st.soon && st.loggedIn
 
 // Hints and labels read the language when shown (getters), so a list made once still switches.
-const model = (id: string, engine: EngineId, label: string, pt: string, en: string): Model => ({
+const model = (id: string, engine: EngineId, label: string, hint: string): Model => ({
   id,
   engine,
   label,
   get hint() {
-    return L(pt, en)
+    return L(hint)
   }
 })
 
 export const MODELS: Model[] = [
-  model('sonnet', 'claude', 'Sonnet', 'Bom pra maioria', 'Good for most things'),
-  model('opus', 'claude', 'Opus', 'Tarefas longas e difíceis', 'Long, hard tasks'),
-  model('fable', 'claude', 'Fable', 'O mais capaz, pros problemas mais difíceis', 'The most capable, for the hardest problems'),
-  model('haiku', 'claude', 'Haiku', 'Rápido, gasta pouco do plano', 'Fast, uses little of the plan'),
-  model('gpt-5.6-luna', 'codex', 'GPT-5.6 Luna', 'Bom pra maioria', 'Good for most things'),
-  model('gpt-5.6-terra', 'codex', 'GPT-5.6 Terra', 'Problemas difíceis', 'Hard problems'),
-  model('gpt-5.6-sol', 'codex', 'GPT-5.6 Sol', 'O mais capaz, mais lento', 'The most capable, slower')
+  model('sonnet', 'claude', 'Sonnet', 'shared.types.modelHint.sonnet'),
+  model('opus', 'claude', 'Opus', 'shared.types.modelHint.opus'),
+  model('fable', 'claude', 'Fable', 'shared.types.modelHint.fable'),
+  model('haiku', 'claude', 'Haiku', 'shared.types.modelHint.haiku'),
+  model('gpt-5.6-luna', 'codex', 'GPT-5.6 Luna', 'shared.types.modelHint.gpt56Luna'),
+  model('gpt-5.6-terra', 'codex', 'GPT-5.6 Terra', 'shared.types.modelHint.gpt56Terra'),
+  model('gpt-5.6-sol', 'codex', 'GPT-5.6 Sol', 'shared.types.modelHint.gpt56Sol')
 ]
 
-const effort = (id: Effort, pt: string, en: string): { id: Effort; label: string } => ({
+const effort = (id: Effort, label: string): { id: Effort; label: string } => ({
   id,
   get label() {
-    return L(pt, en)
+    return L(label)
   }
 })
 
-export const EFFORTS: { id: Effort; label: string }[] = [effort('low', 'Baixo', 'Low'), effort('medium', 'Médio', 'Medium'), effort('high', 'Alto', 'High'), effort('xhigh', 'Máximo', 'Max')]
+export const EFFORTS: { id: Effort; label: string }[] = [effort('low', 'shared.types.effort.low'), effort('medium', 'shared.types.effort.medium'), effort('high', 'shared.types.effort.high'), effort('xhigh', 'shared.types.effort.xhigh')]
 
 // A model the app doesn't list, by the name a company gateway gives it: kept as "<engine>:<name>".
 export const customModel = (engine: EngineId, name: string): string => `${engine}:${name.trim()}`
@@ -1023,7 +1023,7 @@ export const modelInfo = (id: string): Model | undefined => {
   const engine = ENGINE_IDS.find((e) => id.startsWith(`${e}:`))
   if (!engine) return undefined
   const name = id.slice(engine.length + 1).trim()
-  return { id: name, engine, label: name, hint: L('Nome próprio', 'Custom name') }
+  return { id: name, engine, label: name, hint: L('shared.types.customName') }
 }
 
 export interface ConnectorTool {
@@ -1358,12 +1358,10 @@ export interface RoutineRun {
   event?: { source: string; title: string } // what triggered it, when not the clock
 }
 
-const DAY_LONG = (): string[] => (lang() === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
-const DAY_SHORT = (): string[] => (lang() === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'])
-const EVERY_DAY = (): string[] =>
-  lang() === 'en'
-    ? ['Every Sunday', 'Every Monday', 'Every Tuesday', 'Every Wednesday', 'Every Thursday', 'Every Friday', 'Every Saturday']
-    : ['Todo domingo', 'Toda segunda', 'Toda terça', 'Toda quarta', 'Toda quinta', 'Toda sexta', 'Todo sábado']
+// Sunday first, seven names separated by commas in each catalog.
+const DAY_LONG = (): string[] => L('shared.types.dayNames').split(',')
+const DAY_SHORT = (): string[] => L('shared.types.dayShortNames').split(',')
+const EVERY_DAY = (): string[] => L('shared.types.everyDayNames').split(',')
 
 export const validTime = (t: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
 
@@ -1433,16 +1431,19 @@ const ordinal = (n: number): string => `${n}${n % 10 === 1 && n !== 11 ? 'st' : 
 
 export function describeSchedule(s: Schedule): string {
   const days = [...new Set(s.days)].sort()
-  const and = L(' e ', ' and ')
-  const one = (t: string): string => L(t.replace(/^0(\d)/, '$1').replace(':00', 'h'), t.replace(/^0(\d)/, '$1'))
+  const and = L('shared.types.and')
+  const one = (t: string): string => {
+    const [hour = '', minutes = ''] = t.replace(/^0(\d)/, '$1').split(':')
+    return L('shared.types.hour', { hour, minutes })
+  }
   const hour = (s.date === undefined && !s.once ? timesOf(s) : [s.time]).map(one).join(', ').replace(/, ([^,]+)$/, `${and}$1`)
   const when =
     days.length === 7
-      ? L('Todo dia', 'Every day')
+      ? L('shared.types.everyDay')
       : days.join() === '1,2,3,4,5'
-        ? L('Seg a sex', 'Weekdays')
+        ? L('shared.types.weekdays')
         : days.join() === '0,6'
-          ? L('Fim de semana', 'Weekends')
+          ? L('shared.types.weekends')
           : days.length === 1
             ? EVERY_DAY()[days[0]!]
             : days
@@ -1452,11 +1453,11 @@ export function describeSchedule(s: Schedule): string {
                 .replace(/^./, (c) => c.toUpperCase())
   if (s.date !== undefined && validDate(s.date)) {
     const day = new Date(dateAt(s.date, '12:00')).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(Number(s.date.slice(0, 4)) !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(/\./g, '')
-    return L(`Uma vez, ${day} às ${hour}`, `Once, ${day} at ${hour}`)
+    return L('shared.types.onceDayAtHour', { day, hour })
   }
-  if (s.monthDay !== undefined) return L(`Todo dia ${s.monthDay} do mês às ${hour}`, `Every month on the ${ordinal(s.monthDay)} at ${hour}`)
-  if (s.once) return days.length === 7 ? L(`Uma vez, às ${hour}`, `Once, at ${hour}`) : L(`Uma vez, ${days.map((d) => DAY_LONG()[d]).join(' ou ')} às ${hour}`, `Once, ${days.map((d) => DAY_LONG()[d]).join(' or ')} at ${hour}`)
-  return L(`${when} às ${hour}`, `${when} at ${hour}`)
+  if (s.monthDay !== undefined) return L('shared.types.everyMonthOnTheOrdinalAt', { monthDay: s.monthDay, hour, ordinal: ordinal(s.monthDay) })
+  if (s.once) return days.length === 7 ? L('shared.types.onceAtHour', { hour }) : L('shared.types.onceDays2AtHour', { days: days.map((d) => DAY_LONG()[d]).join(' ou '), hour, days2: days.map((d) => DAY_LONG()[d]).join(' or ') })
+  return L('shared.types.whenAtHour', { when, hour })
 }
 
 // ---------- skills (spec §18) ----------
@@ -1531,7 +1532,7 @@ export interface SkillAssignment {
 // agent page doesn't let it be unticked (the last one keeps it in the library); archiving it is the way out.
 export const lastFollower = (k: { agents: string[] }, agentId: string): boolean => k.agents.length === 1 && k.agents[0] === agentId
 export const lastFollowerError = (agent: string, skill: string): string =>
-  L(`Só ${agent} segue a skill “${skill}”. Tirar ${agent} dela faria todo o time seguir: pra parar de usar, arquive a skill em Skills.`, `Only ${agent} follows the skill “${skill}”. Taking ${agent} off would make the whole team follow it: to stop using it, archive the skill in Skills.`)
+  L('shared.types.onlyAgentFollowsTheSkill', { agent, skill })
 
 // The `agents` list a skill gets once this agent follows it (on) or no longer follows it (off),
 // exactly as the agent page computes it (src/renderer/src/components/Pages.tsx, AgentSkills.toggle).

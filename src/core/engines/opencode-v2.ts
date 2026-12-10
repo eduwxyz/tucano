@@ -166,7 +166,7 @@ export async function* runOpencodeV2(path: string, turn: Turn, appDir: string, s
   const server = await startServer(path, env, turn.cwd)
   try {
     if (!server.url) {
-      yield { type: 'error', message: L('O OpenCode não abriu o servidor dele para a resposta.', "OpenCode didn't start its server for the reply.") }
+      yield { type: 'error', message: L('core.engines.opencodeV2.opencodeDidntStartItsServer') }
       return
     }
     if (turn.mcpUrl) await mcpReady(server.url, password, turn.cwd, turn.signal)

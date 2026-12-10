@@ -8,14 +8,14 @@ import { WorkspacePictureModal, WorkspaceThumbnail } from './WorkspacePicture'
 import { useWorkspaceList } from './Workspaces'
 
 const PARTS = (): Record<WorkspacePart, { label: string; about: string }> => ({
-  general: { label: L('Configurações gerais', 'General settings'), about: L('Seu nome, o idioma, os modelos do roteador e da memória, limites, horário de silêncio e voz.', 'Your name, the language, the router and memory models, limits, quiet hours and voice.') },
-  context: { label: L('Contexto', 'Context'), about: L('O texto que entra em toda conversa: quem você é, o que faz, o que importa.', "Shared instructions included in every conversation.") },
-  wiki: { label: L('Wiki', 'Wiki'), about: L('A mesma wiki, não uma cópia: o que um workspace guarda o outro lê. Sem ela, começa com uma wiki vazia.', "Share the same wiki folder across both workspaces. Otherwise, start with an empty wiki.") },
-  agents: { label: L('Agentes', 'Agents'), about: L('Instruções, modelos, computadores e pastas emprestadas, sem as memórias nem os arquivos.', 'Instructions, models, computers and lent folders, without their memories or files.') },
-  channels: { label: L('Canais', 'Channels'), about: L('Nomes, temas e quem está em cada um, sem as mensagens.', 'Names, topics and who is in each, without the messages.') },
-  skills: { label: L('Skills', 'Skills'), about: L('Sem os agentes, as de agentes específicos vêm arquivadas.', 'Without the agents, those of specific agents come archived.') },
-  connectors: { label: L('Conectores e credenciais', 'Connectors and credentials'), about: L('Os conectores com suas chaves e logins, e o GitHub. Sem eles, os agentes vêm sem permissões.', 'The connectors with their keys and sign-ins, and GitHub. Without them, agents come with no grants.') },
-  routines: { label: L('Rotinas', 'Routines'), about: L('As ligadas rodam aqui também, com endereços de gatilho novos. Vêm com os agentes.', 'Enabled ones run here too, with new trigger addresses. They come with the agents.') }
+  general: { label: L('ui.workspaceManager.generalSettings'), about: L('ui.workspaceManager.yourNameTheLanguageTheRouter') },
+  context: { label: L('ui.workspaceManager.context'), about: L('ui.workspaceManager.sharedInstructionsIncluded') },
+  wiki: { label: L('ui.workspaceManager.wiki'), about: L('ui.workspaceManager.shareTheSameWikiFolderAcross') },
+  agents: { label: L('ui.workspaceManager.agents'), about: L('ui.workspaceManager.instructionsModelsComputers') },
+  channels: { label: L('ui.workspaceManager.channels'), about: L('ui.workspaceManager.namesTopicsAndWhoIsInEach') },
+  skills: { label: L('ui.workspaceManager.skills'), about: L('ui.workspaceManager.withoutTheAgentsThoseOfSpecific') },
+  connectors: { label: L('ui.workspaceManager.connectorsAndCredentials'), about: L('ui.workspaceManager.connectorsWithTheirKeysAnd') },
+  routines: { label: L('ui.workspaceManager.routines'), about: L('ui.workspaceManager.enabledOnesRunHereTooWith') }
 })
 
 // Creating and duplicating are the same: a name, and what comes along from a workspace.
@@ -66,15 +66,15 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
     const info = PARTS()
     const nothing = !WORKSPACE_PARTS.some((p) => draft.parts[p])
     const pick = (p: WorkspacePart, on: boolean): void => setDraft({ ...draft, parts: workspaceParts({ ...draft.parts, [p]: on }) })
-    const title = draft.duplicate ? L('Duplicar workspace', 'Duplicate workspace') : L('Criar workspace', 'Create Workspace')
+    const title = draft.duplicate ? L('ui.workspaceManager.duplicateWorkspace') : L('ui.workspaceManager.createWorkspace')
     return <Modal key="draft" title={title} onClose={close} className="workspace-manager">
       <div className="workspace-manager__body">
         <label className="field">
-          <span className="field__label">{L('Nome do workspace', 'Workspace name')}</span>
-          <input autoFocus maxLength={120} disabled={busy} value={draft.name} placeholder={L('Ex.: Empresa, Pessoal', 'E.g. Company, Personal')} onChange={(event) => setDraft({ ...draft, name: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter' && !busy && draft.name.trim()) { event.preventDefault(); void save() } }} />
+          <span className="field__label">{L('ui.workspaceManager.workspaceName')}</span>
+          <input autoFocus maxLength={120} disabled={busy} value={draft.name} placeholder={L('ui.workspaceManager.eGCompanyPersonal')} onChange={(event) => setDraft({ ...draft, name: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter' && !busy && draft.name.trim()) { event.preventDefault(); void save() } }} />
         </label>
         <div className="field">
-          <span className="field__label">{L(`O que levar de “${draft.from.name}”?`, `What to bring from “${draft.from.name}”?`)}</span>
+          <span className="field__label">{L('ui.workspaceManager.whatToBringFromName', { name: draft.from.name })}</span>
           <div className="workspace-manager__parts">
             {WORKSPACE_PARTS.map((p) => {
               const locked = p === 'routines' && !draft.parts.agents
@@ -89,35 +89,35 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
           </div>
         </div>
         <p className="small muted">{nothing
-          ? L('Sem nada marcado, começa vazio, com a introdução.', 'With nothing ticked, it starts empty, with the introduction.')
+          ? L('ui.workspaceManager.withNothingTickedItStarts')
           : draft.parts.agents
-            ? L('Com os agentes, um workspace já configurado pula a introdução.', 'With the agents, a set-up workspace skips the introduction.')
-            : L('Sem os agentes, começa pela introdução, já com o que veio.', 'Without the agents, it starts with the introduction, from what came.')}</p>
-        <p className="small muted">{L('Nunca vêm: mensagens, memórias, resumos, aprovações, histórico de uso, arquivos dos computadores, sessões do navegador e as contas extras do Claude Code e do Codex (na cópia, os agentes usam o login padrão). O Telegram fica no workspace padrão. Mudanças aqui não alteram o original; pastas emprestadas continuam sendo as mesmas.', 'The copy excludes messages, memories, summaries, approvals, usage history, computer files, browser sessions and extra Claude Code and Codex accounts. Agents use the default sign-in. Telegram stays in the default workspace. Settings are independent; lent folders remain shared.')}</p>
+            ? L('ui.workspaceManager.withTheAgentsASetUpWorkspace')
+            : L('ui.workspaceManager.withoutTheAgentsItStarts')}</p>
+        <p className="small muted">{L('ui.workspaceManager.copyExcludesMessagesMemories')}</p>
         {error && <p className="field__error" role="alert">{error}</p>}
       </div>
       <footer className="modal__foot">
-        <button className="btn btn--ghost btn--sm" disabled={busy} onClick={back}>{L('Cancelar', 'Cancel')}</button>
-        <button className="btn btn--primary btn--sm" disabled={busy || !draft.name.trim()} onClick={() => void save()}>{busy ? L('Criando…', 'Creating…') : title}</button>
+        <button className="btn btn--ghost btn--sm" disabled={busy} onClick={back}>{L('ui.workspaceManager.cancel')}</button>
+        <button className="btn btn--primary btn--sm" disabled={busy || !draft.name.trim()} onClick={() => void save()}>{busy ? L('ui.workspaceManager.creating') : title}</button>
       </footer>
     </Modal>
   }
   const editing = workspaces.find((w) => w.id === editingId)
   return <>
-    <Modal key="manager" title={L('Gerenciar workspaces', 'Manage workspaces')} onClose={close} className="workspace-manager" actions={
-    <button className="btn btn--sm" disabled={busy || !available.length} title={allPaused ? L('Ativar todas as rotinas', 'Resume all routines') : L('Pausar todas as rotinas', 'Pause all routines')} aria-label={allPaused ? L('Ativar todas as rotinas', 'Resume all routines') : L('Pausar todas as rotinas', 'Pause all routines')} onClick={() => void perform(() => api.setPaused(!allPaused))}>
-      <Icon name={allPaused ? 'play' : 'pause'} size={14} />{allPaused ? L('Retomar todos', 'Resume all') : L('Pausar todos', 'Pause all')}
+    <Modal key="manager" title={L('ui.workspaceManager.manageWorkspaces')} onClose={close} className="workspace-manager" actions={
+    <button className="btn btn--sm" disabled={busy || !available.length} title={allPaused ? L('ui.workspaceManager.resumeAllRoutines') : L('ui.workspaceManager.pauseAllRoutines')} aria-label={allPaused ? L('ui.workspaceManager.resumeAllRoutines') : L('ui.workspaceManager.pauseAllRoutines')} onClick={() => void perform(() => api.setPaused(!allPaused))}>
+      <Icon name={allPaused ? 'play' : 'pause'} size={14} />{allPaused ? L('ui.workspaceManager.resumeAll') : L('ui.workspaceManager.pauseAll')}
     </button>
   }>
-    <p className="muted small modal__lead">{L('Cada workspace tem seus próprios agentes, conversas, memórias e configurações.', 'Each workspace has its own agents, conversations, memories and settings.')}</p>
+    <p className="muted small modal__lead">{L('ui.workspaceManager.eachWorkspaceHasItsOwnAgents')}</p>
     <div className="workspace-manager__list">
-      {!list && !loadError && <p className="muted small">{L('Carregando…', 'Loading…')}</p>}
+      {!list && !loadError && <p className="muted small">{L('ui.workspaceManager.loading')}</p>}
       {workspaces.map((w) => {
         const selected = w.id === selectedId
-        const switchTitle = selected ? L(`Workspace atual: ${w.name}`, `Current workspace: ${w.name}`) : L(`Trocar para ${w.name}`, `Switch to ${w.name}`)
-        const duplicateTitle = L(`Duplicar ${w.name}`, `Duplicate ${w.name}`)
-        const pauseTitle = w.paused ? L(`Retomar as rotinas de ${w.name}`, `Resume ${w.name}'s routines`) : L(`Pausar as rotinas de ${w.name}`, `Pause ${w.name}'s routines`)
-        const deleteTitle = w.isDefault ? L('O workspace padrão não pode ser excluído.', 'The default workspace cannot be deleted.') : L(`Excluir ${w.name}`, `Delete ${w.name}`)
+        const switchTitle = selected ? L('ui.workspaceManager.currentWorkspaceName', { name: w.name }) : L('ui.workspaceManager.switchToName', { name: w.name })
+        const duplicateTitle = L('ui.workspaceManager.duplicateName', { name: w.name })
+        const pauseTitle = w.paused ? L('ui.workspaceManager.resumeNameSRoutines', { name: w.name }) : L('ui.workspaceManager.pauseNameSRoutines', { name: w.name })
+        const deleteTitle = w.isDefault ? L('ui.workspaceManager.defaultWorkspaceCannotBe') : L('ui.workspaceManager.deleteName', { name: w.name })
         return <div className="workspace-manager__row" key={w.id}>
           <div className="workspace-manager__lead">
             <WorkspaceThumbnail workspace={w} onEdit={() => setEditingId(w.id)} />
@@ -137,8 +137,8 @@ export function WorkspaceManager({ onClose, create = false }: { onClose: () => v
     </div>
     {(error || loadError) && <p className="field__error modal__lead" role="alert">{error || loadError}</p>}
     <footer className="modal__foot">
-      <button className="btn btn--ghost btn--sm" disabled={busy} onClick={onClose}>{L('Fechar', 'Close')}</button>
-      <button className="btn btn--primary btn--sm" disabled={busy || !list} onClick={() => { setError(''); setDraft(newDraft()) }}><Icon name="plus" size={14} />{L('Criar workspace', 'Create Workspace')}</button>
+      <button className="btn btn--ghost btn--sm" disabled={busy} onClick={onClose}>{L('ui.workspaceManager.close')}</button>
+      <button className="btn btn--primary btn--sm" disabled={busy || !list} onClick={() => { setError(''); setDraft(newDraft()) }}><Icon name="plus" size={14} />{L('ui.workspaceManager.createWorkspace')}</button>
     </footer>
     </Modal>
     {editing && <WorkspacePictureModal workspace={editing} onClose={() => setEditingId(null)} />}

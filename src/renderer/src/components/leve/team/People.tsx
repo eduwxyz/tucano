@@ -28,8 +28,8 @@ function Search({ value, onChange }: { value: string; onChange: (q: string) => v
   return (
     <label className="lvt-ppl__search">
       <Icon name="search" size={16} />
-      <span className="sr-only">{L('Procurar uma pessoa', 'Look for a person')}</span>
-      <input type="search" value={value} placeholder={L('Procurar pelo nome', 'Search by name')} onChange={(e) => onChange(e.target.value)} />
+      <span className="sr-only">{L('ui.leve.team.people.lookForAPerson')}</span>
+      <input type="search" value={value} placeholder={L('ui.leve.team.people.searchByName')} onChange={(e) => onChange(e.target.value)} />
     </label>
   )
 }
@@ -73,7 +73,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
   const inviteBack = (p: Removed): void =>
     void createInvite(p.role === 'admin' ? 'admin' : 'member', p.about, p.id).then(
       (r) => {
-        setBack({ link: inviteLink(r.code), summary: L(`Convite pra ${p.name} voltar · as conversas voltam junto`, `Invite for ${p.name} to come back · their conversations come back too`) })
+        setBack({ link: inviteLink(r.code), summary: L('ui.leve.team.people.inviteForNameToComeBackTheir', { name: p.name }) })
         reload()
       },
       (e: unknown) => toast(errorText(e))
@@ -82,11 +82,11 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
   return (
     <div className="lv-page lvt-ppl">
       <PageHead
-        title={L('Pessoas', 'People')}
-        lead={alone ? L('Só você por enquanto. Chame alguém pra trabalhar junto.', 'Only you for now. Invite someone to work together.') : L(`${people.length} pessoas. Cada uma tem o próprio Início.`, `${people.length} people. Each one has their own Home.`)}
+        title={L('ui.leve.team.people.people')}
+        lead={alone ? L('ui.leve.team.people.onlyYouForNowInviteSomeone') : L('ui.leve.team.people.peoplecountPeopleEachOne', { peopleCount: people.length })}
         right={
           <button className="lv-btn lv-btn--go lv-btn--tall" onClick={call}>
-            <Icon name="plus" size={15} /> {L('Chamar alguém', 'Invite someone')}
+            <Icon name="plus" size={15} /> {L('ui.leve.team.people.inviteSomeone')}
           </button>
         }
       />
@@ -95,10 +95,10 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
         <div className="lvt-ppl__tools">
           <Search value={q} onChange={setQ} />
           {areas.length > 0 && (
-            <div className="lvt-pchips" role="group" aria-label={L('Mostrar', 'Show')}>
+            <div className="lvt-pchips" role="group" aria-label={L('ui.leve.team.people.show')}>
               {['', ...areas].map((a) => (
                 <button key={a} type="button" aria-pressed={(areas.includes(area) ? area : '') === a} className={`lvt-ppill ${(areas.includes(area) ? area : '') === a ? 'is-on' : ''}`} onClick={() => setArea(a)}>
-                  {a || L('Todas', 'Everyone')}
+                  {a || L('ui.leve.team.people.everyone')}
                 </button>
               ))}
             </div>
@@ -107,30 +107,30 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
       )}
 
       {waiting.length > 0 && (
-        <section className="lvt-pinv" aria-label={L('Convites esperando', 'Invites waiting')}>
-          <h2>{waiting.length === 1 ? L('1 convite esperando', '1 invite waiting') : L(`${waiting.length} convites esperando`, `${waiting.length} invites waiting`)}</h2>
+        <section className="lvt-pinv" aria-label={L('ui.leve.team.people.invitesWaiting')}>
+          <h2>{waiting.length === 1 ? L('ui.leve.team.people.n1InviteWaiting') : L('ui.leve.team.people.waitingcountInvitesWaiting', { waitingCount: waiting.length })}</h2>
           {waiting.map((i) => {
             const words = inviteWords(i, removed)
             return (
               <div key={i.id} className="lvt-pinv__row">
                 <span>
-                  <strong>{words.what}</strong> · {roleWords(i.role)} · {L(`vale até ${words.until}`, `good until ${words.until}`)}
+                  <strong>{words.what}</strong> · {roleWords(i.role)} · {L('ui.leve.team.people.goodUntilUntil', { until: words.until })}
                 </span>
                 {canRevoke(i, me) && (
                   <button type="button" onClick={() => void revokeInvite(i.id).then(reload, (e: unknown) => toast(errorText(e)))}>
-                    {L('Cancelar', 'Cancel')}
+                    {L('ui.leve.team.people.cancel')}
                   </button>
                 )}
               </div>
             )
           })}
-          <p>{L('O link foi mostrado quando você criou. Se ele se perdeu, cancele o convite e crie outro.', 'The link was shown when you made it. If it got lost, cancel the invite and make another.')}</p>
+          <p>{L('ui.leve.team.people.linkWasShownWhenYouMadeIt')}</p>
         </section>
       )}
 
       {!alone && (
         <div className="lvt-ppl__cols">
-          <section className="lv-card lvt-ppl__list" aria-label={L('Quem trabalha aqui', 'Who works here')}>
+          <section className="lv-card lvt-ppl__list" aria-label={L('ui.leve.team.people.whoWorksHere')}>
             {shown.map((p) => (
               <button key={p.id} type="button" aria-pressed={open?.id === p.id} className={`lvt-prow ${open?.id === p.id ? 'is-on' : ''}`} onClick={() => setPicked(p.id)}>
                 <PersonFace id={p.id} name={p.name} size={36} />
@@ -142,7 +142,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
                 <Icon name="chevron" size={14} />
               </button>
             ))}
-            {shown.length === 0 && <p className="lvt-ppl__none">{L('Ninguém com esse nome nesta lista.', 'No one by that name in this list.')}</p>}
+            {shown.length === 0 && <p className="lvt-ppl__none">{L('ui.leve.team.people.noOneByThatNameInThisList')}</p>}
           </section>
           {open && <PersonDetail key={open.id} person={open} onRemove={() => setRemoving(open)} />}
         </div>
@@ -151,8 +151,8 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
       {removed.length > 0 && (
         <section className="lv-sec">
           <div className="lvt-sec-head">
-            <h2 className="lv-h2">{L('Quem saiu', 'Who left')}</h2>
-            <span className="lvt-sec-note">{L('As conversas de cada pessoa ficam guardadas por 30 dias. Se a pessoa voltar, voltam junto.', "Each person's conversations are kept for 30 days. If they come back, so do the conversations.")}</span>
+            <h2 className="lv-h2">{L('ui.leve.team.people.whoLeft')}</h2>
+            <span className="lvt-sec-note">{L('ui.leve.team.people.eachPersonsConversations')}</span>
           </div>
           <div className="lv-card lvt-ppl__list">
             {removed.map((p) => {
@@ -163,14 +163,14 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
                   <PersonFace id={p.id} name={p.name} size={36} />
                   <span className="lvt-prow__text">
                     <strong>{p.name}</strong>
-                    <span>{days === 1 ? L('conversas guardadas por mais 1 dia', 'conversations kept for 1 more day') : L(`conversas guardadas por mais ${days} dias`, `conversations kept for ${days} more days`)}</span>
+                    <span>{days === 1 ? L('ui.leve.team.people.conversationsKeptFor1More') : L('ui.leve.team.people.conversationsKeptForDays', { days })}</span>
                   </span>
                   {asked ? (
-                    <span className="lvt-ptag">{L('Convite esperando', 'Invite waiting')}</span>
+                    <span className="lvt-ptag">{L('ui.leve.team.people.inviteWaiting')}</span>
                   ) : (
                     (owner || p.role !== 'admin') && (
                       <button type="button" className="lv-btn lv-btn--small" onClick={() => inviteBack(p)}>
-                        {L('Chamar de volta', 'Invite back')}
+                        {L('ui.leve.team.people.inviteBack')}
                       </button>
                     )
                   )}
@@ -225,20 +225,20 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
-  const give = (role: 'admin' | 'member'): void => run(setRole(person.id, role), role === 'admin' ? L(`${name} agora cuida do Tucano.`, `${name} now looks after Tucano.`) : L(`${name} agora trabalha aqui, sem cuidar do Tucano.`, `${name} now works here, without looking after Tucano.`))
+  const give = (role: 'admin' | 'member'): void => run(setRole(person.id, role), role === 'admin' ? L('ui.leve.team.people.nameNowLooksAfterTucano', { name }) : L('ui.leve.team.people.nameNowWorksHereWithoutLooking', { name }))
   const canSee = person.role === 'member' && manages(me, person)
   const dirty = canSee && !sameAccess(draft, stored)
   const cares = caredBy(agents, people, person.id)
   const cover = coverOf(person, people, now)
   const why =
     person.role === 'owner'
-      ? L('O Tucano tem um Dono só. Isso não muda por aqui.', 'A Tucano has one Owner only. That does not change here.')
+      ? L('ui.leve.team.people.tucanoHasOneOwnerOnlyThat')
       : mine
-        ? L('O seu papel, quem muda é quem é dono do Tucano.', "Your own role is for the Tucano's owner to change.")
+        ? L('ui.leve.team.people.yourOwnRoleIsForTheTucanos')
         : me && me.role !== 'owner'
           ? person.role === 'admin'
-            ? L('Só quem é dono do Tucano muda o papel de quem cuida dele.', "Only the Tucano's owner changes the role of someone who looks after it.")
-            : L('Só quem é dono do Tucano põe alguém pra cuidar dele.', "Only the Tucano's owner puts someone to look after it.")
+            ? L('ui.leve.team.people.onlyTheTucanosOwnerChanges')
+            : L('ui.leve.team.people.onlyTheTucanosOwnerPutsSomeone')
           : ''
 
   return (
@@ -247,18 +247,18 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
         <PersonFace id={person.id} name={person.name} size={44} />
         <span className="lvt-pdetail__who">
           <strong>{person.name}</strong>
-          <span>{[mine ? L('Você', 'You') : '', person.about.trim(), roleWords(person.role)].filter(Boolean).join(' · ')}</span>
+          <span>{[mine ? L('ui.leve.team.people.you') : '', person.about.trim(), roleWords(person.role)].filter(Boolean).join(' · ')}</span>
         </span>
         {!mine && (
           <button type="button" className="lv-btn lv-btn--small" onClick={() => void openPair(person.id).catch((e: unknown) => toast(errorText(e)))}>
-            <Icon name="bubble" size={14} /> {L('Conversar', 'Talk')}
+            <Icon name="bubble" size={14} /> {L('ui.leve.team.people.talk')}
           </button>
         )}
       </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Papel', 'Role')}</span>
-        <div className="lvt-proles" role="radiogroup" aria-label={L('Papel', 'Role')}>
+        <span className="lvt-group__label">{L('ui.leve.team.people.role')}</span>
+        <div className="lvt-proles" role="radiogroup" aria-label={L('ui.leve.team.people.role')}>
           {(['owner', 'admin', 'member'] as const).map((r) => {
             const on = person.role === r
             const can = r !== 'owner' && !on && manages(me, person, r)
@@ -274,17 +274,17 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
       </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{mine ? L('O que você vê', 'What you see') : L(`O que ${name} vê`, `What ${name} sees`)}</span>
+        <span className="lvt-group__label">{mine ? L('ui.leve.team.people.whatYouSee') : L('ui.leve.team.people.whatNameSees', { name })}</span>
         {canSee ? (
           <>
-            <AccessPicker value={draft} onChange={setDraft} label={L(`O que ${name} vê`, `What ${name} sees`)} />
+            <AccessPicker value={draft} onChange={setDraft} label={L('ui.leve.team.people.whatNameSees', { name })} />
             {dirty && (
               <div className="lvt-pdetail__save">
-                <button type="button" className="lv-btn lv-btn--go" disabled={busy} onClick={() => run(setPersonAccess(person.id, tidyAccess(draft)), L(`O que ${name} vê foi salvo.`, `What ${name} sees was saved.`))}>
-                  {L('Salvar', 'Save')}
+                <button type="button" className="lv-btn lv-btn--go" disabled={busy} onClick={() => run(setPersonAccess(person.id, tidyAccess(draft)), L('ui.leve.team.people.whatNameSeesWasSaved', { name }))}>
+                  {L('ui.leve.team.people.save')}
                 </button>
                 <button type="button" className="lv-btn lv-btn--quiet" disabled={busy} onClick={() => setDraft(stored)}>
-                  {L('Desfazer', 'Undo')}
+                  {L('ui.leve.team.people.undo')}
                 </button>
               </div>
             )}
@@ -292,15 +292,15 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
         ) : (
           <span className="lvt-plocked">
             {person.role === 'owner'
-              ? L('Quem é dono sempre vê todas as áreas e todos os colegas.', 'The owner always sees every area and every colleague.')
-              : L('Quem cuida do Tucano sempre vê todas as áreas e todos os colegas.', 'Whoever looks after Tucano always sees every area and every colleague.')}{' '}
-            {L('Grupos fechados e conversas, só os que participa.', 'Closed groups and conversations, only the ones they are in.')}
+              ? L('ui.leve.team.people.ownerAlwaysSeesEveryArea')
+              : L('ui.leve.team.people.whoeverLooksAfterTucanoAlways')}{' '}
+            {L('ui.leve.team.people.closedGroupsAndConversations')}
           </span>
         )}
       </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Cuida de', 'Looks after')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.people.looksAfter')}</span>
         {cares.length ? (
           <>
             <div className="lvt-pchips">
@@ -310,21 +310,21 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
                 </button>
               ))}
             </div>
-            <span className="lvt-psees__note">{mine ? L('Os oks desses colegas chegam pra você.', "These colleagues' oks come to you.") : L(`Os oks desses colegas chegam pra ${name}.`, `These colleagues' oks go to ${name}.`)}</span>
+            <span className="lvt-psees__note">{mine ? L('ui.leve.team.people.theseColleaguesOksComeTo') : L('ui.leve.team.people.theseColleaguesOksGoToName', { name })}</span>
           </>
         ) : (
-          <span className="lvt-plocked">{L('Nenhum colega por enquanto.', 'No colleague for now.')}</span>
+          <span className="lvt-plocked">{L('ui.leve.team.people.noColleagueForNow')}</span>
         )}
       </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{mine ? L('Quem responde por mim', 'Who answers for me') : L(`Quem responde por ${name}`, `Who answers for ${name}`)}</span>
+        <span className="lvt-group__label">{mine ? L('ui.leve.team.people.whoAnswersForMe') : L('ui.leve.team.people.whoAnswersForName', { name })}</span>
         {mine ? (
           <Cover key={`${person.delegateTo ?? ''}:${person.delegateUntil ?? 0}`} bare />
         ) : (
           <>
-            <span className="lvt-plocked">{cover ? L(`${cover.by.name}, até ${dayWords(cover.until)}`, `${cover.by.name}, until ${dayWords(cover.until)}`) : L('Ninguém', 'No one')}</span>
-            <span className="lvt-psees__note">{L(`Só ${name} escolhe isso, na própria página Pessoas.`, `Only ${name} picks this, on their own People page.`)}</span>
+            <span className="lvt-plocked">{cover ? L('ui.leve.team.people.nameUntilDaywords', { name: cover.by.name, dayWords: dayWords(cover.until) }) : L('ui.leve.team.people.noOne')}</span>
+            <span className="lvt-psees__note">{L('ui.leve.team.people.onlyNamePicksThisOnTheir', { name })}</span>
           </>
         )}
       </div>
@@ -333,7 +333,7 @@ function PersonDetail({ person, onRemove }: { person: Person; onRemove: () => vo
       {manages(me, person) && (
         <div className="lvt-pdetail__foot">
           <button type="button" className="lvt-premove" onClick={onRemove}>
-            {L('Tirar do Tucano', 'Remove from Tucano')}
+            {L('ui.leve.team.people.removeFromTucano')}
           </button>
         </div>
       )}
@@ -353,18 +353,18 @@ function WorkerPage(): ReactNode {
   const shown = findPeople(people, q)
   return (
     <div className="lv-page lvt-ppl lvt-ppl--mine">
-      <PageHead title={L('Pessoas', 'People')} lead={place ? L(`Quem trabalha com você em ${place}.`, `Who works with you at ${place}.`) : L('Quem trabalha com você aqui.', 'Who works with you here.')} />
+      <PageHead title={L('ui.leve.team.people.people')} lead={place ? L('ui.leve.team.people.whoWorksWithYouAtPlace', { place }) : L('ui.leve.team.people.whoWorksWithYouHere')} />
 
       <YouCard />
 
       <div className="lvt-ppl__tools">
         <h2 className="lv-h2 lvt-ppl__count">
-          {L('Todo mundo', 'Everyone')} <span>{people.length}</span>
+          {L('ui.leve.team.people.everyone2')} <span>{people.length}</span>
         </h2>
         <Search value={q} onChange={setQ} />
       </div>
 
-      <section className="lv-card lvt-ppl__list" aria-label={L('Todo mundo', 'Everyone')}>
+      <section className="lv-card lvt-ppl__list" aria-label={L('ui.leve.team.people.everyone2')}>
         {shown.map((p) => (
           <div key={p.id} className="lvt-prow lvt-prow--static">
             <PersonFace id={p.id} name={p.name} size={36} />
@@ -375,15 +375,15 @@ function WorkerPage(): ReactNode {
             <span className="lvt-ptag">{roleWords(p.role)}</span>
             {p.id !== you && (
               <button type="button" className="lv-btn lv-btn--small" onClick={() => void openPair(p.id).catch((e: unknown) => toast(errorText(e)))}>
-                {L('Conversar', 'Talk')}
+                {L('ui.leve.team.people.talk')}
               </button>
             )}
           </div>
         ))}
-        {shown.length === 0 && <p className="lvt-ppl__none">{L('Ninguém com esse nome.', 'No one by that name.')}</p>}
+        {shown.length === 0 && <p className="lvt-ppl__none">{L('ui.leve.team.people.noOneByThatName')}</p>}
       </section>
 
-      <p className="lvt-ppl__foot">{L('Pra falar com alguém daqui, abra uma conversa com a pessoa em Conversas, ou chame com @ num grupo.', 'To talk to someone here, open a conversation with them in Conversations, or call them with @ in a group.')}</p>
+      <p className="lvt-ppl__foot">{L('ui.leve.team.people.toTalkToSomeoneHereOpenA')}</p>
     </div>
   )
 }

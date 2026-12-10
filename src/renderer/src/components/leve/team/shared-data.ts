@@ -8,7 +8,7 @@ import { headsOf, reportsOf, sectorName } from '../../../../../shared/org'
 import { isTeam, type ActivityEntry, type Agent, type Message, type Person, type Routine } from '../../../../../shared/types'
 
 const first = (name: string): string => name.trim().split(/\s+/)[0] || name
-const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs[xs.length - 1]}`)
+const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('ui.leve.team.sharedData.and')} ${xs[xs.length - 1]}`)
 
 // ---------- who asked ----------
 
@@ -56,15 +56,15 @@ export function askedLine(
   ctx: { you: string; name: (personId: string) => string; routines: Pick<Routine, 'id' | 'scope' | 'owner' | 'conversationId'>[]; group: (conversationId: string) => string | undefined }
 ): AskedLine | undefined {
   if (!who) return undefined
-  if (who.kind === 'person') return { text: who.id === ctx.you ? L('seu pedido', 'your request') : L(`pedido de ${first(ctx.name(who.id))}`, `asked by ${first(ctx.name(who.id))}`), person: true }
+  if (who.kind === 'person') return { text: who.id === ctx.you ? L('ui.leve.team.sharedData.yourRequest') : L('ui.leve.team.sharedData.askedByFirst', { first: first(ctx.name(who.id)) }), person: true }
   const r = ctx.routines.find((x) => x.id === who.id)
-  if (!r) return { text: L('uma rotina', 'a routine'), person: false }
+  if (!r) return { text: L('ui.leve.team.sharedData.routine'), person: false }
   if (r.scope === 'channel') {
     const group = ctx.group(r.conversationId)
-    return { text: group ? L(`rotina do grupo ${group}`, `routine of the group ${group}`) : L('rotina de um grupo', 'routine of a group'), person: false }
+    return { text: group ? L('ui.leve.team.sharedData.routineOfTheGroupGroup', { group }) : L('ui.leve.team.sharedData.routineOfAGroup'), person: false }
   }
-  if (!r.owner) return { text: L('uma rotina', 'a routine'), person: false }
-  return { text: r.owner === ctx.you ? L('sua rotina', 'your routine') : L(`rotina de ${first(ctx.name(r.owner))}`, `routine of ${first(ctx.name(r.owner))}`), person: false }
+  if (!r.owner) return { text: L('ui.leve.team.sharedData.routine'), person: false }
+  return { text: r.owner === ctx.you ? L('ui.leve.team.sharedData.yourRoutine') : L('ui.leve.team.sharedData.routineOfFirst', { first: first(ctx.name(r.owner)) }), person: false }
 }
 
 // ---------- the areas ----------
@@ -82,7 +82,7 @@ export function areasOf(agents: Member[]): Area[] {
   const team = agents.filter(isTeam)
   return headsOf(team).map((head) => ({
     id: head.id,
-    name: sectorName(head, L('Área de', 'Area of')),
+    name: sectorName(head, L('ui.leve.team.sharedData.areaOf')),
     members: [head, ...reportsOf(team, head.id)].map((a) => ({ id: a.id, name: a.name }))
   }))
 }
@@ -197,16 +197,16 @@ type Folders = Pick<DocFolder, 'id' | 'parentId' | 'access' | 'privateTo' | 'nee
 export function folderWho(folders: Folders, folderId: string, ctx: { me: string; people: Pick<Person, 'id' | 'name'>[]; areas: Pick<Area, 'id' | 'name'>[] }): FolderWho {
   const { access, privateTo } = effectiveAccess(folders, folderId)
   const approval = approvalNeeded(folders, folderId)
-  if (privateTo) return { text: privateTo === ctx.me ? L('Só você', 'Only you') : L('Só quem é dono da pasta', 'Only whose folder it is'), open: false, own: true, approval: false }
-  if (access.everyone) return { text: L('Toda a empresa', 'The whole company'), open: true, own: false, approval }
+  if (privateTo) return { text: privateTo === ctx.me ? L('ui.leve.team.sharedData.onlyYou') : L('ui.leve.team.sharedData.onlyWhoseFolderItIs'), open: false, own: true, approval: false }
+  if (access.everyone) return { text: L('ui.leve.team.sharedData.wholeCompany'), open: true, own: false, approval }
   const areas = Object.keys(access.sectors).flatMap((id) => ctx.areas.find((a) => a.id === id)?.name ?? [])
   const people = Object.keys(access.people)
     .flatMap((id) => (id === ctx.me ? [] : (ctx.people.find((p) => p.id === id)?.name ?? [])))
     .map(first)
-  const named = [...areas, ...(access.allAgents ? [L('todos os colegas', 'every colleague')] : []), ...people]
-  if (!named.length) return { text: L('Só quem cuida do Tucano', 'Only who looks after Tucano'), open: false, own: false, approval }
-  const you = L('você', 'you')
-  const text = named.length > 2 ? L(`${named[0]}, ${named[1]} e mais ${named.length - 2}`, `${named[0]}, ${named[1]} and ${named.length - 2} more`) : list([...named, you])
+  const named = [...areas, ...(access.allAgents ? [L('ui.leve.team.sharedData.everyColleague')] : []), ...people]
+  if (!named.length) return { text: L('ui.leve.team.sharedData.onlyWhoLooksAfterTucano'), open: false, own: false, approval }
+  const you = L('ui.leve.team.sharedData.you')
+  const text = named.length > 2 ? L('ui.leve.team.sharedData.namedNamed2AndNamedcount', { named: named[0], named2: named[1], namedCount: named.length - 2 }) : list([...named, you])
   return { text: text.charAt(0).toUpperCase() + text.slice(1), open: false, own: false, approval }
 }
 
@@ -218,71 +218,71 @@ export function folderWho(folders: Folders, folderId: string, ctx: { me: string;
 export function activityWords(e: ActivityEntry, ctx: { person: (id: string) => string | undefined; agent: (id: string) => string | undefined; date: (at: number) => string }): string | undefined {
   const d = e.detail ?? {}
   const text = (key: string): string => (typeof d[key] === 'string' ? (d[key] as string) : '')
-  const who = (id: unknown): string => (typeof id === 'string' ? ctx.person(id) : undefined) ?? L('alguém', 'someone')
-  const colleague = (id: unknown): string => (typeof id === 'string' ? ctx.agent(id) : undefined) ?? L('um colega', 'a colleague')
+  const who = (id: unknown): string => (typeof id === 'string' ? ctx.person(id) : undefined) ?? L('ui.leve.team.sharedData.someone')
+  const colleague = (id: unknown): string => (typeof id === 'string' ? ctx.agent(id) : undefined) ?? L('ui.leve.team.sharedData.colleague')
   const named = text('name')
-  const as = (role: unknown): string => (role === 'admin' ? L('pra cuidar do Tucano', 'to look after Tucano') : role === 'owner' ? L('como quem é dono', 'as the owner') : L('pra trabalhar aqui', 'to work here'))
-  const now = (role: unknown): string => (role === 'admin' ? L('agora cuida do Tucano', 'now looks after Tucano') : role === 'owner' ? L('agora é quem é dono', 'now the owner') : L('agora trabalha aqui', 'now works here'))
+  const as = (role: unknown): string => (role === 'admin' ? L('ui.leve.team.sharedData.toLookAfterTucano') : role === 'owner' ? L('ui.leve.team.sharedData.asTheOwner') : L('ui.leve.team.sharedData.toWorkHere'))
+  const now = (role: unknown): string => (role === 'admin' ? L('ui.leve.team.sharedData.nowLooksAfterTucano') : role === 'owner' ? L('ui.leve.team.sharedData.nowTheOwner') : L('ui.leve.team.sharedData.nowWorksHere'))
   const service = text('connector') ? ` (${text('connector')})` : ''
   switch (e.kind) {
     case 'person.joined':
-      return d['role'] === 'owner' ? L('entrou no Tucano', 'joined Tucano') : L(`entrou ${as(d['role'])}`, `joined ${as(d['role'])}`)
+      return d['role'] === 'owner' ? L('ui.leve.team.sharedData.joinedTucano') : L('ui.leve.team.sharedData.joinedAs', { as: as(d['role']) })
     case 'person.restored':
-      return L('voltou ao Tucano', 'came back to Tucano')
+      return L('ui.leve.team.sharedData.cameBackToTucano')
     case 'person.removed':
-      return L(`tirou ${named || who(e.target)} do Tucano`, `removed ${named || who(e.target)} from Tucano`)
+      return L('ui.leve.team.sharedData.removedNamedFromTucano', { named: named || who(e.target) })
     case 'person.role':
-      return L(`mudou o papel de ${who(e.target)}: ${now(d['to'])}`, `changed ${who(e.target)}'s role: ${now(d['to'])}`)
+      return L('ui.leve.team.sharedData.changedWhoSRoleNow', { who: who(e.target), now: now(d['to']) })
     case 'person.access':
-      return L(`mudou o que ${who(e.target)} vê`, `changed what ${who(e.target)} sees`)
+      return L('ui.leve.team.sharedData.changedWhatWhoSees', { who: who(e.target) })
     case 'person.delegation':
       return d['to']
-        ? L(`escolheu ${who(d['to'])} pra responder em seu lugar${typeof d['until'] === 'number' ? ` até ${ctx.date(d['until'])}` : ''}`, `picked ${who(d['to'])} to answer in their place${typeof d['until'] === 'number' ? ` until ${ctx.date(d['until'])}` : ''}`)
-        : L('voltou a responder por conta própria', 'is answering for themselves again')
+        ? L('ui.leve.team.sharedData.pickedWhoToAnswerInTheir', { who: who(d['to']), until: typeof d['until'], date: (typeof d['until'] === 'number') ? ctx.date(d['until']) : undefined })
+        : L('ui.leve.team.sharedData.isAnsweringForThemselves')
     case 'person.purged':
-      return L(`apagou os dados de ${named || who(e.target)}`, `deleted ${named || who(e.target)}'s data`)
+      return L('ui.leve.team.sharedData.deletedNamedSData', { named: named || who(e.target) })
     case 'invite.created':
-      return d['restore'] ? L(`chamou ${who(d['restore'])} de volta`, `invited ${who(d['restore'])} back`) : L(`chamou alguém ${as(d['role'])}`, `invited someone ${as(d['role'])}`)
+      return d['restore'] ? L('ui.leve.team.sharedData.invitedWhoBack', { who: who(d['restore']) }) : L('ui.leve.team.sharedData.invitedSomeoneAs', { as: as(d['role']) })
     case 'invite.revoked':
-      return L('cancelou um convite', 'cancelled an invite')
+      return L('ui.leve.team.sharedData.cancelledAnInvite')
     case 'approval.decided':
-      return L(`${d['decision'] === 'approved' ? 'aprovou' : 'recusou'} uma ação de ${colleague(d['agentId'])}${service}`, `${d['decision'] === 'approved' ? 'approved' : 'refused'} an action of ${colleague(d['agentId'])}${service}`)
+      return L('ui.leve.team.sharedData.refusedAnActionOfColleague', { decision: d['decision'], colleague: colleague(d['agentId']), service })
     case 'approval.always':
-      return L(`liberou um tipo de ação${service} sem pedir ok`, `allowed a kind of action${service} without asking`)
+      return L('ui.leve.team.sharedData.allowedAKindOfActionService', { service })
     case 'proposal.forwarded':
-      return L('pediu a quem cuida do Tucano pra aplicar uma proposta do Tuca', 'asked whoever looks after Tucano to apply a proposal from Tuca')
+      return L('ui.leve.team.sharedData.askedWhoeverLooksAfterTucano')
     case 'team.imported':
-      return L('trouxe um time pronto', 'brought in a ready-made team')
+      return L('ui.leve.team.sharedData.broughtInAReadyMadeTeam')
     case 'wiki.source_removed':
-      return text('title') ? L(`apagou “${text('title')}” do que o time sabe`, `deleted “${text('title')}” from what the team knows`) : L('apagou uma fonte do que o time sabe', 'deleted a source from what the team knows')
+      return text('title') ? L('ui.leve.team.sharedData.deletedTextFromWhatTheTeam', { text: text('title') }) : L('ui.leve.team.sharedData.deletedASourceFromWhatThe')
     case 'channel.deleted':
-      return named ? L(`apagou o grupo ${named}`, `deleted the group ${named}`) : L('apagou um grupo', 'deleted a group')
+      return named ? L('ui.leve.team.sharedData.deletedTheGroupNamed', { named }) : L('ui.leve.team.sharedData.deletedAGroup')
     case 'channel.created':
-      return d['closed'] ? L('criou um grupo fechado', 'made a closed group') : named ? L(`criou o grupo ${named}`, `made the group ${named}`) : L('criou um grupo', 'made a group')
+      return d['closed'] ? L('ui.leve.team.sharedData.madeAClosedGroup') : named ? L('ui.leve.team.sharedData.madeTheGroupNamed', { named }) : L('ui.leve.team.sharedData.madeAGroup')
     case 'channel.summary_edited':
-      return L('mudou o resumo de um grupo', "changed a group's summary")
+      return L('ui.leve.team.sharedData.changedAGroupsSummary')
     case 'agent.owner':
-      return L(`pôs ${text('to') || 'outra pessoa'} pra cuidar de ${named || 'um colega'}`, `put ${text('to') || 'someone else'} to look after ${named || 'a colleague'}`)
+      return L('ui.leve.team.sharedData.putSomeoneElseToLookAfter', { text: text('to'), hasText: !!text('to'), named, hasNamed: !!named })
     case 'document.to_personal':
-      return named ? L(`levou o arquivo “${named}” pra pasta pessoal`, `took the file “${named}” to their personal folder`) : L('levou um arquivo pra pasta pessoal', 'took a file to their personal folder')
+      return named ? L('ui.leve.team.sharedData.tookTheFileNamedToTheirPersonal', { named }) : L('ui.leve.team.sharedData.tookAFileToTheirPersonal')
     case 'document.folder_access':
-      return named ? L(`mudou quem vê a pasta ${named}`, `changed who sees the folder ${named}`) : L('mudou quem vê uma pasta', 'changed who sees a folder')
+      return named ? L('ui.leve.team.sharedData.changedWhoSeesTheFolderNamed', { named }) : L('ui.leve.team.sharedData.changedWhoSeesAFolder')
     case 'document.deleted':
-      return named ? L(`apagou de vez o arquivo “${named}”`, `deleted the file “${named}” for good`) : L('apagou um arquivo de vez', 'deleted a file for good')
+      return named ? L('ui.leve.team.sharedData.deletedTheFileNamedForGood', { named }) : L('ui.leve.team.sharedData.deletedAFileForGood')
     case 'dm.deleted':
-      return L('apagou uma conversa', 'deleted a conversation')
+      return L('ui.leve.team.sharedData.deletedAConversation')
   }
   const [thing, verb] = e.kind.split('.')
   const noun = (
     {
-      agent: [L('o colega', 'the colleague'), L('um colega', 'a colleague')],
-      connector: [L('o serviço', 'the service'), L('um serviço', 'a service')],
-      routine: [L('a rotina', 'the routine'), L('uma rotina', 'a routine')],
-      channel: [L('o grupo', 'the group'), L('um grupo', 'a group')],
-      vault_login: [L('o login guardado de', 'the saved login for'), L('um login guardado', 'a saved login')]
+      agent: [L('ui.leve.team.sharedData.colleague2'), L('ui.leve.team.sharedData.colleague')],
+      connector: [L('ui.leve.team.sharedData.service'), L('ui.leve.team.sharedData.service2')],
+      routine: [L('ui.leve.team.sharedData.routine2'), L('ui.leve.team.sharedData.routine')],
+      channel: [L('ui.leve.team.sharedData.group'), L('ui.leve.team.sharedData.group2')],
+      vault_login: [L('ui.leve.team.sharedData.savedLoginFor'), L('ui.leve.team.sharedData.savedLogin')]
     } as Record<string, [string, string]>
   )[thing ?? '']
-  const did = ({ created: L('criou', 'made'), updated: L('mudou', 'changed'), removed: L('tirou', 'removed'), archived: L('arquivou', 'archived'), deleted: L('apagou', 'deleted'), restored: L('trouxe de volta', 'brought back') } as Record<string, string>)[verb ?? '']
+  const did = ({ created: L('ui.leve.team.sharedData.made'), updated: L('ui.leve.team.sharedData.changed'), removed: L('ui.leve.team.sharedData.removed'), archived: L('ui.leve.team.sharedData.archived'), deleted: L('ui.leve.team.sharedData.deleted'), restored: L('ui.leve.team.sharedData.broughtBack') } as Record<string, string>)[verb ?? '']
   if (!noun || !did) return undefined
   return named ? `${did} ${noun[0]} ${named}` : `${did} ${noun[1]}`
 }

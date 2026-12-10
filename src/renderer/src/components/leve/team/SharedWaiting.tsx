@@ -22,19 +22,19 @@ function WaitingDoc({ item }: { item: InboxDoc }): ReactNode {
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const who = actor.outside ? '' : actor.agent || actor.person ? actor.name : L('Um colega', 'A colleague')
+  const who = actor.outside ? '' : actor.agent || actor.person ? actor.name : L('ui.leve.team.sharedWaiting.colleague')
   const where = folderPath.join(' › ')
   const decide = (ok: boolean): void => {
     if (busy || (!ok && !note.trim())) return
     setBusy(true)
     call('docDecide', { id: doc.id, ok, ...(ok ? {} : { note: note.trim() }), version: doc.version }).then(
       () => {
-        toast(ok ? L('Aprovado. Agora é a versão oficial.', 'Approved. This is now the official version.') : doc.origin.conversationId ? L('Pedido de ajuste enviado ao colega.', 'Request for changes sent to the colleague.') : L('Ajuste anotado.', 'Change noted.'))
+        toast(ok ? L('ui.leve.team.sharedWaiting.approvedThisIsNowTheOfficial') : doc.origin.conversationId ? L('ui.leve.team.sharedWaiting.requestForChangesSentToThe') : L('ui.leve.team.sharedWaiting.changeNoted'))
         setBusy(false)
         setAsking(false)
       },
       (e: unknown) => {
-        toast(`${ok ? L('Não consegui aprovar.', "I couldn't approve it.") : L('Não consegui enviar o pedido.', "I couldn't send the request.")} ${errorText(e)}`.trim())
+        toast(`${ok ? L('ui.leve.team.sharedWaiting.iCouldntApproveIt') : L('ui.leve.team.sharedWaiting.iCouldntSendTheRequest')} ${errorText(e)}`.trim())
         setBusy(false)
       }
     )
@@ -49,14 +49,14 @@ function WaitingDoc({ item }: { item: InboxDoc }): ReactNode {
             {doc.origin.askedBy && (
               <>
                 {' · '}
-                <b className="lvt-wait__for">{doc.origin.askedBy === you ? L('seu pedido', 'your request') : L(`pedido de ${firstName(asker)}`, `asked by ${firstName(asker)}`)}</b>
+                <b className="lvt-wait__for">{doc.origin.askedBy === you ? L('ui.leve.team.sharedWaiting.yourRequest') : L('ui.leve.team.sharedWaiting.askedByFirstname', { firstName: firstName(asker) })}</b>
               </>
             )}
           </span>
           <span>{ago(doc.updatedAt, now)}</span>
         </div>
         <h3 className="lvt-wait__name">{doc.name.replace(/\.[^.]+$/, '')}</h3>
-        <p className="lvt-wait__text">{doc.summary.trim() ? firstLine(doc.summary, 200) : L('Foi guardado numa pasta que pede aprovação.', 'It was kept in a folder that asks for approval.')}</p>
+        <p className="lvt-wait__text">{doc.summary.trim() ? firstLine(doc.summary, 200) : L('ui.leve.team.sharedWaiting.itWasKeptInAFolderThatAsks')}</p>
         {asking ? (
           <div className="lvt-wait__ask">
             <textarea
@@ -64,8 +64,8 @@ function WaitingDoc({ item }: { item: InboxDoc }): ReactNode {
               rows={2}
               maxLength={1000}
               value={note}
-              placeholder={L('O que precisa mudar?', 'What needs to change?')}
-              aria-label={L('O que precisa mudar?', 'What needs to change?')}
+              placeholder={L('ui.leve.team.sharedWaiting.whatNeedsToChange')}
+              aria-label={L('ui.leve.team.sharedWaiting.whatNeedsToChange')}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') (e.preventDefault(), setAsking(false))
@@ -74,23 +74,23 @@ function WaitingDoc({ item }: { item: InboxDoc }): ReactNode {
             />
             <div className="lvt-wait__acts">
               <button className="lv-btn lv-btn--go" disabled={busy || !note.trim()} onClick={() => decide(false)}>
-                {busy ? L('Enviando…', 'Sending…') : L('Enviar pedido', 'Send request')}
+                {busy ? L('ui.leve.team.sharedWaiting.sending') : L('ui.leve.team.sharedWaiting.sendRequest')}
               </button>
               <button className="lv-btn" onClick={() => setAsking(false)}>
-                {L('Agora não', 'Not now')}
+                {L('ui.leve.team.sharedWaiting.notNow')}
               </button>
             </div>
           </div>
         ) : (
           <div className="lvt-wait__acts">
             <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide(true)}>
-              {busy ? L('Aprovando…', 'Approving…') : L('Aprovar', 'Approve')}
+              {busy ? L('ui.leve.team.sharedWaiting.approving') : L('ui.leve.team.sharedWaiting.approve')}
             </button>
             <button className="lv-btn" disabled={busy} onClick={() => setAsking(true)}>
-              {L('Pedir ajuste', 'Ask for changes')}
+              {L('ui.leve.team.sharedWaiting.askForChanges')}
             </button>
             <button className="lv-link lvt-wait__open" onClick={() => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id })}>
-              {L('Abrir o arquivo', 'Open the file')}
+              {L('ui.leve.team.sharedWaiting.openTheFile')}
             </button>
           </div>
         )}
@@ -105,7 +105,7 @@ export function SharedWaiting(): ReactNode {
   return (
     <section className="lv-sec">
       <div className="lv-sec__head">
-        <h2 className="lv-h2">{L('Esperando o seu sim', 'Waiting for your yes')}</h2>
+        <h2 className="lv-h2">{L('ui.leve.team.sharedWaiting.waitingForYourYes')}</h2>
         <span className="lv-count">{docs.length}</span>
       </div>
       {docs.map((x) => (

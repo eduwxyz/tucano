@@ -11,9 +11,9 @@ import { AgentAvatar, Icon } from './ui'
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
 const sameAccess = (a: PersonAccess, b: PersonAccess): boolean => a.mode === b.mode && JSON.stringify([[...a.sectors].sort(), [...a.agents].sort(), [...a.channels].sort()]) === JSON.stringify([[...b.sectors].sort(), [...b.agents].sort(), [...b.channels].sort()])
-const sentence = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs[xs.length - 1]}`)
+const sentence = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('ui.personAccess.and')} ${xs[xs.length - 1]}`)
 // A short list of names: the first few, then "e mais 3".
-const some = (xs: string[], max = 4): string[] => (xs.length > max ? [...xs.slice(0, max), L(`mais ${xs.length - max}`, `${xs.length - max} more`)] : xs)
+const some = (xs: string[], max = 4): string[] => (xs.length > max ? [...xs.slice(0, max), L('ui.personAccess.xscountMore', { xsCount: xs.length - max })] : xs)
 
 function Box({ state }: { state: 'on' | 'part' | 'off' }): ReactNode {
   return <span className={`access-box ${state === 'off' ? '' : `access-box--${state}`}`}>{state === 'on' ? <Icon name="check" size={12} /> : state === 'part' ? '–' : ''}</span>
@@ -60,7 +60,7 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
   const hiddenAgents = agents.length - seenAgents.length
   const seenRooms = channels.filter((c) => value.channels.includes(c.id)).map((c) => `#${c.name}`)
   const hiddenRooms = channels.length - seenRooms.length
-  const count = (n: number, one: string, many: string, oneEn: string, manyEn: string): string => (n === 1 ? L(`1 ${one}`, `1 ${oneEn}`) : L(`${n} ${many}`, `${n} ${manyEn}`))
+  const count = (n: number, one: string, many: string, oneEn: string, manyEn: string): string => (n === 1 ? L('ui.personAccess.n1Oneen', { one, oneEn }) : L('ui.personAccess.nManyen', { n, many, manyEn }))
   const hiddenText = [hiddenAgents > 0 ? count(hiddenAgents, 'agente', 'agentes', 'agent', 'agents') : '', hiddenRooms > 0 ? count(hiddenRooms, 'canal', 'canais', 'channel', 'channels') : ''].filter(Boolean)
   const seeing = [...seenAgents, ...seenRooms]
 
@@ -91,18 +91,18 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
 
   return (
     <div className="access">
-      <div className="access-modes" role="radiogroup" aria-label={L('O que a pessoa vê', 'What they see')}>
-        {mode('all', L('Vê tudo', 'Sees everything'), L('Todos os agentes e canais, como hoje.', 'All agents and channels.'))}
-        {mode('picked', L('Só o que eu escolher', 'Only what I pick'), L(`${who ? firstName(who) : 'A pessoa'} vê só o que você marcar.`, who ? `${firstName(who)} sees only what you mark.` : 'They see only what you mark.'))}
+      <div className="access-modes" role="radiogroup" aria-label={L('ui.personAccess.whatTheySee')}>
+        {mode('all', L('ui.personAccess.seesEverything'), L('ui.personAccess.allAgentsAndChannels'))}
+        {mode('picked', L('ui.personAccess.onlyWhatIPick'), L('ui.personAccess.theySeeOnlyWhatYouMark2', { hasWho: !!who, firstName: who ? firstName(who) : undefined }))}
       </div>
 
       {picked && (
         <>
           <section>
-            <div className="access-label">{L('Setores e agentes', 'Sectors and agents')}</div>
-            <div className="access-hint">{L('Marque o setor inteiro, ou só alguns agentes dele. Quem entrar depois num setor marcado aparece sozinho.', 'Select sectors or individual agents. New agents in selected sectors are included automatically.')}</div>
+            <div className="access-label">{L('ui.personAccess.sectorsAndAgents')}</div>
+            <div className="access-hint">{L('ui.personAccess.selectSectorsOrIndividual')}</div>
             {agents.length === 0 ? (
-              <p className="access-empty">{L('Ainda não há agentes. Eles aparecem aqui quando você montar o time.', 'No agents yet. Build the team to see them here.')}</p>
+              <p className="access-empty">{L('ui.personAccess.noAgentsYetBuildTheTeamTo')}</p>
             ) : (
               <>
                 {sectors.map(({ head, members }) => {
@@ -113,15 +113,15 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
                   return (
                     <div key={head.id} className="access-sector">
                       <div className="access-sector__head">
-                        <button type="button" role="checkbox" aria-checked={state === 'part' ? 'mixed' : state === 'on'} aria-label={sectorName(head, L('Setor de', 'Sector of'))} className="access-sector__check" onClick={() => toggleSector(head, members)}>
+                        <button type="button" role="checkbox" aria-checked={state === 'part' ? 'mixed' : state === 'on'} aria-label={sectorName(head, L('ui.personAccess.sectorOf'))} className="access-sector__check" onClick={() => toggleSector(head, members)}>
                           <Box state={state} />
                         </button>
                         <button type="button" className="access-sector__open" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [head.id]: !isOpen })}>
                           <span className="access-sector__name">
-                            <strong>{sectorName(head, L('Setor de', 'Sector of'))}</strong>
-                            <span>{others.length === 0 ? head.name : others.length === 1 ? sentence([head.name, others[0]!.name]) : L(`${head.name} e mais ${others.length}`, `${head.name} and ${others.length} more`)}</span>
+                            <strong>{sectorName(head, L('ui.personAccess.sectorOf'))}</strong>
+                            <span>{others.length === 0 ? head.name : others.length === 1 ? sentence([head.name, others[0]!.name]) : L('ui.personAccess.nameAndOtherscountMore', { name: head.name, othersCount: others.length })}</span>
                           </span>
-                          <span className="access-count">{L(`${marked} de ${members.length}`, `${marked} of ${members.length}`)}</span>
+                          <span className="access-count">{L('ui.personAccess.markedOfMemberscount', { marked, membersCount: members.length })}</span>
                           <span className={`access-chev ${isOpen ? 'is-open' : ''}`}><Icon name="down" size={14} /></span>
                         </button>
                       </div>
@@ -134,26 +134,26 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
                     <div className="access-sector__head">
                       <button type="button" className="access-sector__open" aria-expanded={open['_loose'] ?? false} onClick={() => setOpen({ ...open, _loose: !open['_loose'] })}>
                         <span className="access-sector__name">
-                          <strong>{L('Outros agentes', 'Other agents')}</strong>
-                          <span>{L('Fora de qualquer setor', 'Not in any sector')}</span>
+                          <strong>{L('ui.personAccess.otherAgents')}</strong>
+                          <span>{L('ui.personAccess.notInAnySector')}</span>
                         </span>
-                        <span className="access-count">{L(`${loose.filter((a) => agentOn(undefined, a)).length} de ${loose.length}`, `${loose.filter((a) => agentOn(undefined, a)).length} of ${loose.length}`)}</span>
+                        <span className="access-count">{L('ui.personAccess.loosecountOfLoosecount2', { looseCount: loose.filter((a) => agentOn(undefined, a)).length, looseCount2: loose.length })}</span>
                         <span className={`access-chev ${open['_loose'] ? 'is-open' : ''}`}><Icon name="down" size={14} /></span>
                       </button>
                     </div>
                     {open['_loose'] && agentGrid(undefined, loose)}
                   </div>
                 )}
-                {sectors.length === 0 && loose.length > 0 && <p className="access-hint">{L('Ainda não há setores: marque os agentes um a um.', 'There are no sectors yet: mark the agents one by one.')}</p>}
+                {sectors.length === 0 && loose.length > 0 && <p className="access-hint">{L('ui.personAccess.thereAreNoSectorsYetMark')}</p>}
               </>
             )}
           </section>
 
           <section>
-            <div className="access-label">{L('Canais', 'Channels')}</div>
-            <div className="access-hint">{who ? L(`${firstName(who)} lê tudo o que é dito nos canais que vê.`, `${firstName(who)} reads everything said in the channels they see.`) : L('A pessoa lê tudo o que é dito nos canais que vê.', 'They read everything said in the channels they see.')}</div>
+            <div className="access-label">{L('ui.personAccess.channels')}</div>
+            <div className="access-hint">{who ? L('ui.personAccess.firstnameReadsEverything', { firstName: firstName(who) }) : L('ui.personAccess.theyReadEverythingSaidIn')}</div>
             {channels.length === 0 ? (
-              <p className="access-empty">{L('Ainda não há canais.', 'There are no channels yet.')}</p>
+              <p className="access-empty">{L('ui.personAccess.thereAreNoChannelsYet')}</p>
             ) : (
               <div className="access-channels">
                 {channels.map((c) => (
@@ -169,21 +169,21 @@ export function AccessChoice({ value, onChange, who }: { value: PersonAccess; on
 
       <div className="access-result" aria-live="polite">
         {!picked ? (
-          <span>{who ? L(`${firstName(who)} vê tudo, como hoje.`, `${firstName(who)} sees everything, as today.`) : L('Quem entrar vê tudo, como hoje.', 'Whoever joins sees everything, as today.')}</span>
+          <span>{who ? L('ui.personAccess.firstnameSeesEverythingAs', { firstName: firstName(who) }) : L('ui.personAccess.whoeverJoinsSeesEverything')}</span>
         ) : (
           <>
             <span>
-              {who ? firstName(who) : L('Quem entrar', 'Whoever joins')} {L('vai ver:', 'will see:')} {seeing.length ? <strong>{sentence(some(seeing, 5))}</strong> : <strong>{L('nenhum agente nem canal', 'no agent or channel')}</strong>}.
+              {who ? firstName(who) : L('ui.personAccess.whoeverJoins')} {L('ui.personAccess.willSee')} {seeing.length ? <strong>{sentence(some(seeing, 5))}</strong> : <strong>{L('ui.personAccess.noAgentOrChannel')}</strong>}.
             </span>
             {hiddenText.length > 0 && (
               <span className="access-no">
-                {L('Não vai ver:', "Won't see:")} {sentence(hiddenText)}. {L(`Os agentes que ficam de fora também não são chamados a pedido dessa pessoa.`, 'Excluded agents cannot be called on this person’s behalf.')} {L('Na wiki, também não vê as páginas que vieram desses canais.', 'They also cannot see wiki pages derived from excluded channels.')}
+                {L('ui.personAccess.wontSee')} {sentence(hiddenText)}. {L('ui.personAccess.excludedAgentsCannotBeCalled')} {L('ui.personAccess.theyAlsoCannotSeeWikiPages')}
               </span>
             )}
           </>
         )}
       </div>
-      <p className="access-fine">{L('O dono e os admins sempre veem tudo. O Tuca aparece para todos.', 'The owner and admins always see everything. Tuca shows up for everyone.')}</p>
+      <p className="access-fine">{L('ui.personAccess.ownerAndAdminsAlwaysSeeEverything')}</p>
     </div>
   )
 }
@@ -201,21 +201,21 @@ export function PersonAccessDialog({ person, onClose }: { person: Person; onClos
     setBusy(true)
     const next = draft.mode === 'all' ? EVERYTHING : draft
     void setPersonAccess(person.id, next).then(
-      () => (toast(L(`Acesso de ${name} salvo.`, `${name}'s access saved.`)), onClose()),
+      () => (toast(L('ui.personAccess.nameSAccessSaved', { name })), onClose()),
       (e: unknown) => (setError(message(e)), setBusy(false))
     )
   }
   return (
-    <Modal title={L(`O que ${name} vê`, `What ${name} sees`)} onClose={onClose} className="access-dialog">
+    <Modal title={L('ui.personAccess.whatNameSees', { name })} onClose={onClose} className="access-dialog">
       <AccessChoice value={draft} onChange={(a) => (setDraft(a), setError(''))} who={name} />
       {error && <p className="note note--error">{error}</p>}
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.personAccess.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={busy || sameAccess(draft, start)} onClick={save}>
-          {L('Salvar', 'Save')}
+          {L('ui.personAccess.save')}
         </button>
       </footer>
     </Modal>

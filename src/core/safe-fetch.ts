@@ -18,7 +18,7 @@ const MAX_BODY = 21 * 1024 * 1024 // a little past the wiki's 20 MB, so it can s
 type Resolve = (host: string) => Promise<{ address: string; family: number }[]>
 
 const insideError = (): Error =>
-  new InsideNetworkError(L('Esse link aponta pra rede interna do servidor; não dá pra ler daqui.', "That link points into the server's internal network; it can't be read from here."))
+  new InsideNetworkError(L('core.safeFetch.thatLinkPointsIntoTheServers'))
 
 // A fetch (the parts the wiki uses) that refuses the inside. `resolve` and `blocked` are for tests.
 export function safeFetch(opts: { resolve?: Resolve; blocked?: (ip: string) => boolean } = {}): (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<Response> {
@@ -27,7 +27,7 @@ export function safeFetch(opts: { resolve?: Resolve; blocked?: (ip: string) => b
   return async (url, init = {}) => {
     let at = new URL(url)
     for (let hop = 0; ; hop++) {
-      if (at.protocol !== 'http:' && at.protocol !== 'https:') throw new Error(L('O link precisa começar com http:// ou https://.', 'The link must start with http:// or https://.'))
+      if (at.protocol !== 'http:' && at.protocol !== 'https:') throw new Error(L('core.safeFetch.linkMustStartWithHttpOrHttps'))
       const host = at.hostname.replace(/^\[|\]$/g, '')
       const addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await resolve(host)
       if (!addrs.length || addrs.some((a) => blocked(a.address))) throw insideError()
@@ -35,7 +35,7 @@ export function safeFetch(opts: { resolve?: Resolve; blocked?: (ip: string) => b
       const location = res.statusCode && res.statusCode >= 300 && res.statusCode < 400 ? res.headers.location : undefined
       if (!location) return toResponse(res, at.href, init.signal)
       res.resume()
-      if (hop >= MAX_REDIRECTS) throw new Error(L('A página tem redirecionamentos demais.', 'The page redirects too many times.'))
+      if (hop >= MAX_REDIRECTS) throw new Error(L('core.safeFetch.pageRedirectsTooManyTimes'))
       at = new URL(location, at)
     }
   }

@@ -68,10 +68,7 @@ export function maskShown(data: Buffer, keys: readonly ShownKey[]): { data: Buff
 
 // Refusing a file that would carry a key's value out of the agent's computer.
 export const leakedError = (names: string[]): string =>
-  L(
-    `Não mostrei: o arquivo contém o valor de ${names.map(masked).join(', ')} do Cofre. Tire o valor do arquivo e mostre de novo.`,
-    `I didn't show it: the file holds the value of ${names.map(masked).join(', ')} from the Cofre. Take the value out of the file and show it again.`
-  )
+  L('core.vault.iDidntShowItTheFileHolds', { names: names.map(masked).join(', ') })
 
 export type Opened = { key: VaultKey; value: string }
 
@@ -109,14 +106,14 @@ export class Vault {
     const bad = keyNameError(name)
     if (bad) throw new Error(bad)
     const before = input.id ? db.vaultKey(input.id) : undefined
-    if (input.id && (!before || (before.owner && before.owner !== who.id))) throw new Error(L('Essa chave não existe mais.', 'That key no longer exists.'))
+    if (input.id && (!before || (before.owner && before.owner !== who.id))) throw new Error(L('core.vault.thatKeyNoLongerExists'))
     // A member's keys are their own; an admin's are the team's unless they say "mine". Alone, there is no "mine".
     const owner = before ? before.owner : who.team && (input.mine || !who.admin) ? who.id : undefined
-    if (!this.mayChange(who, { owner })) throw new Error(L('Só um admin muda as chaves do time.', 'Only an admin changes the team’s keys.'))
+    if (!this.mayChange(who, { owner })) throw new Error(L('core.vault.onlyAnAdminChangesTheTeams'))
     const clash = db.vaultKeys().find((k) => k.name === name && (k.owner ?? '') === (owner ?? '') && k.id !== before?.id)
-    if (clash) throw new Error(L(`Já existe a chave ${name}${owner ? ' entre as suas' : ''}.`, `There's already a ${name} key${owner ? ' among yours' : ''}.`))
+    if (clash) throw new Error(L('core.vault.theresAlreadyANameKey', { name, hasOwner: !!owner }))
     const value = input.value?.trim()
-    if (!before && !value) throw new Error(L('Cole o valor da chave.', 'Paste the key’s value.'))
+    if (!before && !value) throw new Error(L('core.vault.pasteTheKeysValue'))
     const live = new Set(db.agents().filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
     const id = before?.id ?? randomUUID()
     const at = this.now()
@@ -146,7 +143,7 @@ export class Vault {
   async remove(who: Asker, id: string): Promise<VaultKey | undefined> {
     const k = this.deps.db.vaultKey(id)
     if (!k || (k.owner && k.owner !== who.id)) return undefined
-    if (!this.mayChange(who, k)) throw new Error(L('Só um admin apaga as chaves do time.', 'Only an admin deletes the team’s keys.'))
+    if (!this.mayChange(who, k)) throw new Error(L('core.vault.onlyAnAdminDeletesTheTeams'))
     this.deps.db.removeVaultKey(id)
     await this.deps.secrets.set(secretKey(id), undefined)
     this.values.delete(id)
@@ -156,8 +153,8 @@ export class Vault {
   // Gives a key to an agent, or takes it back: the key's owner, or an admin for the team's.
   setAgent(who: Asker, id: string, agentId: string, on: boolean): VaultKey {
     const k = this.deps.db.vaultKey(id)
-    if (!k || (k.owner && k.owner !== who.id)) throw new Error(L('Essa chave não existe mais.', 'That key no longer exists.'))
-    if (!this.mayChange(who, k)) throw new Error(L('Só um admin libera as chaves do time.', 'Only an admin gives out the team’s keys.'))
+    if (!k || (k.owner && k.owner !== who.id)) throw new Error(L('core.vault.thatKeyNoLongerExists'))
+    if (!this.mayChange(who, k)) throw new Error(L('core.vault.onlyAnAdminGivesOutTheTeams'))
     const agents = on ? [...new Set([...k.agents, agentId])] : k.agents.filter((a) => a !== agentId)
     const next = { ...k, agents, updatedAt: this.now() }
     this.deps.db.saveVaultKey(next)
@@ -180,10 +177,7 @@ export class Vault {
     if (missing.length) {
       const have = usable.map((k) => k.name)
       return {
-        error: L(
-          `Não rodei: ${missing.join(', ')} não ${missing.length > 1 ? 'estão' : 'está'} no Cofre pra você. ${have.length ? `As chaves que você pode usar: ${have.join(', ')}.` : 'Nenhuma chave do Cofre foi liberada pra você.'} Peça a quem você atende que salve a chave no Cofre e libere pra você; nunca peça que cole a chave na conversa.`,
-          `Not run: ${missing.join(', ')} ${missing.length > 1 ? "aren't" : "isn't"} in the Vault for you. ${have.length ? `The keys you may use: ${have.join(', ')}.` : 'No key in the Vault was given to you.'} Ask the person you're working for to save the key in the Vault and give it to you; never ask them to paste the key in the conversation.`
-        )
+        error: L('core.vault.notRunMissingArentInTheVault', { missing: missing.join(', '), missingCount: missing.length, hasHaveCount: !!have.length, have: have.length ? have.join(', ') : undefined })
       }
     }
     return { keys: wanted.map((n) => usable.find((k) => k.name === n)!) }
@@ -192,7 +186,7 @@ export class Vault {
   // A key's value: from the keychain, or read from 1Password when it's a reference.
   private async value(k: VaultKey): Promise<string> {
     const stored = await this.deps.secrets.get(secretKey(k.id))
-    if (stored === undefined) throw new Error(L(`A chave ${k.name} está sem valor no Cofre: salve de novo.`, `The ${k.name} key has no value in the Vault: save it again.`))
+    if (stored === undefined) throw new Error(L('core.vault.nameKeyHasNoValueInTheVault', { name: k.name }))
     const value = isOpRef(stored) ? await resolveOp(stored, this.deps.readOp) : stored
     this.values.set(k.id, value)
     return value
@@ -276,18 +270,18 @@ export class Vault {
   async saveLogin(who: Asker, input: VaultLoginInput): Promise<VaultLogin> {
     const { db } = this.deps
     const origin = loginOrigin(input.site)
-    if (!origin) throw new Error(L('Endereço inválido. Use o do site, como conta.exemplo.com.br (só https).', 'Invalid address. Use the site’s, like account.example.com (https only).'))
+    if (!origin) throw new Error(L('core.vault.invalidAddressUseTheSites'))
     const before = input.id ? db.vaultLogin(input.id) : undefined
-    if (input.id && (!before || (before.owner && before.owner !== who.id))) throw new Error(L('Esse login não existe mais.', 'That login no longer exists.'))
+    if (input.id && (!before || (before.owner && before.owner !== who.id))) throw new Error(L('core.vault.thatLoginNoLongerExists'))
     const owner = before ? before.owner : who.team && (input.mine || !who.admin) ? who.id : undefined
-    if (!this.mayChange(who, { owner })) throw new Error(L('Só um admin muda os logins do time.', 'Only an admin changes the team’s logins.'))
+    if (!this.mayChange(who, { owner })) throw new Error(L('core.vault.onlyAnAdminChangesTheTeams2'))
     const typed = { username: input.username?.trim() ?? '', password: input.password ?? '' }
     let stored: Stored | undefined
     if (typed.username || typed.password) {
       const old = before && (!typed.username || !typed.password) ? await this.stored(before) : undefined
       stored = { username: typed.username || old?.username || '', password: typed.password || old?.password || '' }
-      if (!stored.username || !stored.password) throw new Error(L('Falta o usuário ou a senha.', 'The username or the password is missing.'))
-    } else if (!before) throw new Error(L('Falta o usuário ou a senha.', 'The username or the password is missing.'))
+      if (!stored.username || !stored.password) throw new Error(L('core.vault.usernameOrThePasswordIsMissing'))
+    } else if (!before) throw new Error(L('core.vault.usernameOrThePasswordIsMissing'))
     const live = new Set(db.agents().filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
     const at = this.now()
     const login: VaultLogin = {
@@ -311,7 +305,7 @@ export class Vault {
   async removeLogin(who: Asker, id: string): Promise<VaultLogin | undefined> {
     const l = this.deps.db.vaultLogin(id)
     if (!l || (l.owner && l.owner !== who.id)) return undefined
-    if (!this.mayChange(who, l)) throw new Error(L('Só um admin apaga os logins do time.', 'Only an admin deletes the team’s logins.'))
+    if (!this.mayChange(who, l)) throw new Error(L('core.vault.onlyAnAdminDeletesTheTeams2'))
     this.deps.db.removeVaultLogin(id)
     await this.deps.secrets.set(loginSecret(id), undefined)
     return l
@@ -319,8 +313,8 @@ export class Vault {
 
   setLoginAgent(who: Asker, id: string, agentId: string, on: boolean): VaultLogin {
     const l = this.deps.db.vaultLogin(id)
-    if (!l || (l.owner && l.owner !== who.id)) throw new Error(L('Esse login não existe mais.', 'That login no longer exists.'))
-    if (!this.mayChange(who, l)) throw new Error(L('Só um admin libera os logins do time.', 'Only an admin gives out the team’s logins.'))
+    if (!l || (l.owner && l.owner !== who.id)) throw new Error(L('core.vault.thatLoginNoLongerExists'))
+    if (!this.mayChange(who, l)) throw new Error(L('core.vault.onlyAnAdminGivesOutTheTeams2'))
     const next = { ...l, agents: on ? [...new Set([...l.agents, agentId])] : l.agents.filter((a) => a !== agentId), updatedAt: this.now() }
     this.deps.db.saveVaultLogin(next)
     if (on) this.takeOff(next, [agentId])
@@ -407,18 +401,18 @@ export class Vault {
     if (nome) {
       if (a.existing) {
         const k = this.list(who).find((x) => x.id === a.existing && x.name === nome)
-        if (!k) throw new Error(L('Essa chave não existe mais.', 'That key no longer exists.'))
+        if (!k) throw new Error(L('core.vault.thatKeyNoLongerExists'))
         return { kind: 'key', item: this.setAgent(who, k.id, agentId, true), created: false }
       }
-      if (!a.value?.trim()) throw new Error(L('Cole o valor da chave.', 'Paste the key’s value.'))
+      if (!a.value?.trim()) throw new Error(L('core.vault.pasteTheKeysValue'))
       const same = this.list(who).find((k) => k.name === nome && k.owner === drawer)
       const item = await this.save(who, same ? { id: same.id, name: nome, value: a.value, agents: [...same.agents, agentId], approve: same.approve, ...(same.note ? { note: same.note } : {}) } : { name: nome, value: a.value, mine, agents: [agentId], approve: false })
       return { kind: 'key', item, created: !same }
     }
-    if (!site) throw new Error(L('Esse pedido não diz o que falta.', "That request doesn't say what's missing."))
+    if (!site) throw new Error(L('core.vault.thatRequestDoesntSayWhats'))
     if (a.existing) {
       const l = this.logins(who).find((x) => x.id === a.existing && x.origin === site)
-      if (!l) throw new Error(L('Esse login não existe mais.', 'That login no longer exists.'))
+      if (!l) throw new Error(L('core.vault.thatLoginNoLongerExists'))
       return { kind: 'login', item: this.setLoginAgent(who, l.id, agentId, true), created: false }
     }
     const item = await this.saveLogin(who, { site, username: a.username ?? '', password: a.password ?? '', mine, agents: [agentId] })

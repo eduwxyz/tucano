@@ -39,7 +39,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     model: 'jev-latest',
     models: ['jev-latest', 'jev-1.14.0', 'jev-1.13.0'],
     box: true,
-    keyHint: () => L('A chave do console do TypeSafe. Também acha o elemento pelo print da tela.', 'The key from the TypeSafe console. It also finds an element from the screenshot.')
+    keyHint: () => L('shared.classifiers.keyFromTheTypesafeConsole')
   },
   {
     provider: 'openrouter',
@@ -48,7 +48,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     model: 'typesafe/jev-1.13',
     models: ['typesafe/jev-1.13'],
     box: false,
-    keyHint: () => L('A chave do OpenRouter serve para o Jev, cobrado na mesma fatura dos outros modelos.', 'An OpenRouter key serves Jev, billed on the same invoice as the other models.')
+    keyHint: () => L('shared.classifiers.openrouterKeyServesJevBilled')
   },
   {
     provider: 'openai',
@@ -57,7 +57,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     model: 'gpt-6-luna',
     models: ['gpt-6-luna'],
     box: false,
-    keyHint: () => L('A chave da OpenAI, com a Decisions API liberada na organização.', 'The OpenAI key, with the Decisions API enabled for the organization.')
+    keyHint: () => L('shared.classifiers.openaiKeyWithTheDecisions')
   },
   {
     provider: 'gemini',
@@ -66,7 +66,7 @@ export const PROVIDERS: readonly ProviderSpec[] = [
     model: 'gemini-decision-1',
     models: ['gemini-decision-1'],
     box: false,
-    keyHint: () => L('A chave do Google AI Studio, com a Decisions API liberada.', 'The Google AI Studio key, with the Decisions API enabled.')
+    keyHint: () => L('shared.classifiers.googleAiStudioKeyWithThe')
   }
 ]
 
@@ -81,18 +81,12 @@ const MAX_CLASSIFIERS = 20
 export const CLASSIFIER_JOBS: readonly ClassifierJob[] = ['routing', 'browser']
 
 export const jobLabel = (job: ClassifierJob): string =>
-  job === 'routing' ? L('Quem responde no canal', 'Who replies in a channel') : L('O que o agente clica na página', 'What an agent clicks in a page')
+  job === 'routing' ? L('shared.classifiers.whoRepliesInAChannel') : L('shared.classifiers.whatAnAgentClicksInAPage')
 
 export const jobAbout = (job: ClassifierJob): string =>
   job === 'routing'
-    ? L(
-        'Lê a conversa e escolhe quem responde, no lugar do modelo pequeno do roteador.',
-        'Reads the conversation and picks who replies, in place of the router’s small model.'
-      )
-    : L(
-        'Acha o elemento que o agente pediu (“o botão Buscar”). O print da tela, que resolve os casos sem texto, só o TypeSafe lê.',
-        'Finds the element the agent asked for (“the Search button”). The screenshot, which handles the cases without text, only TypeSafe reads.'
-      )
+    ? L('shared.classifiers.readsTheConversationAndPicks')
+    : L('shared.classifiers.findsTheElementTheAgentAsked')
 
 type ClassifierSettings = Pick<Settings, 'classifiers' | 'classifierJobs' | 'jevKey' | 'routerModel' | 'browserJev'>
 
@@ -163,17 +157,8 @@ export function classifierLabel(c: ClassifierConfig): string {
 export function jobNotice(job: ClassifierJob, c: ClassifierConfig): string {
   const spec = providerSpec(c.provider)
   if (job === 'routing')
-    return L(
-      `cada mensagem sem @menção manda as mensagens recentes do canal para ${spec.label} escolher quem responde, cobrado na sua conta de lá. Se falhar, o modelo do roteador decide.`,
-      `every message without an @mention sends the channel’s recent messages to ${spec.label} to pick who replies, billed to your account there. If it fails, the router’s model decides.`
-    )
+    return L('shared.classifiers.everyMessageWithoutAnMention', { label: spec.label })
   return spec.box
-    ? L(
-        `cada clique que o texto não resolve manda para ${spec.label} a lista de elementos da página e, às vezes, o print dela, inclusive em áreas logadas.`,
-        `every click text can’t resolve sends ${spec.label} the page’s element list and sometimes its screenshot, including signed-in areas.`
-      )
-    : L(
-        `cada clique que o texto não resolve manda para ${spec.label} a lista de elementos da página, inclusive em áreas logadas. O print da tela não vai.`,
-        `every click text can’t resolve sends ${spec.label} the page’s element list, including signed-in areas. The screenshot isn’t sent.`
-      )
+    ? L('shared.classifiers.everyClickTextCantResolve', { label: spec.label })
+    : L('shared.classifiers.everyClickTextCantResolve2', { label: spec.label })
 }

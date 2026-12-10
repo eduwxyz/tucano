@@ -12,13 +12,13 @@ const n = (count: number, one: string, many: string): string => `${count} ${coun
 // What one profile brings, in one line: "instruções, 12 memórias, 3 sobre você, 5 skills, 2 rotinas".
 function brings(p: HermesProfile): string {
   const parts = [
-    p.instructions && L('instruções (SOUL.md)', 'instructions (SOUL.md)'),
-    p.memories > 0 && L(n(p.memories, 'memória', 'memórias'), n(p.memories, 'memory', 'memories')),
-    p.userMemories > 0 && L(`${n(p.userMemories, 'memória', 'memórias')} sobre você`, `${n(p.userMemories, 'memory', 'memories')} about you`),
+    p.instructions && L('ui.hermesImport.instructionsSoulMd'),
+    p.memories > 0 && L('ui.hermesImport.nMemories', { memories: p.memories }),
+    p.userMemories > 0 && L('ui.hermesImport.nMemoriesAboutYou', { userMemories: p.userMemories }),
     p.skills > 0 && n(p.skills, 'skill', 'skills'),
-    p.routines > 0 && L(n(p.routines, 'rotina', 'rotinas'), n(p.routines, 'routine', 'routines'))
+    p.routines > 0 && L('ui.hermesImport.nRoutines', { routines: p.routines })
   ].filter((x): x is string => !!x)
-  return parts.length ? parts.join(', ') : L('só o nome', 'just the name')
+  return parts.length ? parts.join(', ') : L('ui.hermesImport.justTheName')
 }
 
 export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone: (summary: string) => void }): ReactNode {
@@ -62,29 +62,29 @@ export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone:
   const many = (preview?.profiles.length ?? 0) > 1
   const names = preview
     ? [
-        { label: L('Servidores MCP', 'MCP servers'), items: preview.servers },
-        { label: L('Gateways', 'Gateways'), items: preview.gateways },
-        { label: L('Modelo', 'Model'), items: preview.models }
+        { label: L('ui.hermesImport.mcpServers'), items: preview.servers },
+        { label: L('ui.hermesImport.gateways'), items: preview.gateways },
+        { label: L('ui.hermesImport.model'), items: preview.models }
       ].filter((g) => g.items.length)
     : []
-  const leftOut = preview?.profiles.flatMap((p) => p.routinesAsNames.map((r) => L(`a rotina “${r}” (a agenda não cabe aqui)`, `the “${r}” routine (its schedule doesn't fit here)`))) ?? []
+  const leftOut = preview?.profiles.flatMap((p) => p.routinesAsNames.map((r) => L('ui.hermesImport.rRoutineItsScheduleDoesnt', { r }))) ?? []
 
   return (
-    <Modal title={L('Importar do Hermes', 'Import from Hermes')} onClose={onClose} className="hermes-import">
+    <Modal title={L('ui.hermesImport.importFromHermes')} onClose={onClose} className="hermes-import">
       <div className="hermes-import__where">
-        <span className="small muted mono">{preview?.path ?? (busy ? L('Procurando a pasta do Hermes…', 'Looking for the Hermes folder…') : '')}</span>
+        <span className="small muted mono">{preview?.path ?? (busy ? L('ui.hermesImport.lookingForTheHermesFolder') : '')}</span>
         <button className="btn btn--ghost btn--sm" onClick={pick} disabled={busy}>
-          {preview ? L('Outra pasta…', 'Another folder…') : L('Escolher pasta…', 'Choose folder…')}
+          {preview ? L('ui.hermesImport.anotherFolder') : L('ui.hermesImport.chooseFolder')}
         </button>
       </div>
 
       {error && <p className="hint hint--warn">{error}</p>}
-      {!preview && !busy && !error && <p className="small muted">{L('Escolha a pasta do Hermes (normalmente ~/.hermes).', 'Choose the Hermes folder (usually ~/.hermes).')}</p>}
+      {!preview && !busy && !error && <p className="small muted">{L('ui.hermesImport.chooseTheHermesFolderUsually')}</p>}
 
       {preview && (
         <div className="hermes-import__body">
           <section>
-            <h4>{many ? L('Perfis: cada um vira um agente', 'Profiles: each one becomes an agent') : L('Vira um agente', 'Becomes an agent')}</h4>
+            <h4>{many ? L('ui.hermesImport.profilesEachOneBecomesAn') : L('ui.hermesImport.becomesAnAgent')}</h4>
             <div className="checks checks--skills">
               {preview.profiles.map((p) => (
                 <label key={p.key} className="check check--skill">
@@ -100,17 +100,17 @@ export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone:
           </section>
 
           <section>
-            <h4>{L('Como entra', 'How it comes in')}</h4>
+            <h4>{L('ui.hermesImport.howItComesIn')}</h4>
             <ul className="small">
-              <li>{L('Sem nenhum conector, sem busca na web e sem computador: você libera o que quiser depois.', 'No connectors, web search or computer are enabled. You can enable them later.')}</li>
-              <li>{L('As memórias esperam você confirmar, em Memórias.', 'Memories wait for you to confirm them, in Memories.')}</li>
-              <li>{L('As rotinas chegam desligadas.', 'Routines come in turned off.')}</li>
+              <li>{L('ui.hermesImport.noConnectorsWebSearchOrComputer')}</li>
+              <li>{L('ui.hermesImport.memoriesWaitForYouToConfirm')}</li>
+              <li>{L('ui.hermesImport.routinesComeInTurnedOff')}</li>
             </ul>
           </section>
 
           {names.length > 0 && (
             <section>
-              <h4>{L('Fica só o nome, pra configurar aqui à mão', 'Names only; configure manually')}</h4>
+              <h4>{L('ui.hermesImport.namesOnlyConfigureManually')}</h4>
               <dl className="hermes-import__names small">
                 {names.map((g) => (
                   <div key={g.label}>
@@ -124,7 +124,7 @@ export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone:
 
           {(leftOut.length > 0 || preview.notes.length > 0) && (
             <section>
-              <h4>{L('Fica de fora', 'Stays out')}</h4>
+              <h4>{L('ui.hermesImport.staysOut')}</h4>
               <ul className="small muted">
                 {[...leftOut, ...preview.notes].map((x) => (
                   <li key={x}>{x}</li>
@@ -136,12 +136,12 @@ export function HermesImport({ onClose, onDone }: { onClose: () => void; onDone:
       )}
 
       <footer className="modal__foot">
-        <span className="small muted">{preview && many && !chosen.length ? L('Escolha pelo menos um perfil.', 'Choose at least one profile.') : ''}</span>
+        <span className="small muted">{preview && many && !chosen.length ? L('ui.hermesImport.chooseAtLeastOneProfile') : ''}</span>
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.hermesImport.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" onClick={apply} disabled={!preview || !chosen.length || busy}>
-          {chosen.length > 1 ? L(`Importar ${chosen.length} agentes`, `Import ${chosen.length} agents`) : L('Importar', 'Import')}
+          {chosen.length > 1 ? L('ui.hermesImport.importChosencountAgents', { chosenCount: chosen.length }) : L('ui.hermesImport.import')}
         </button>
       </footer>
     </Modal>

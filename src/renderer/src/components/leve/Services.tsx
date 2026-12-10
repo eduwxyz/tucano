@@ -41,31 +41,31 @@ export const serviceName = (c: Connector): string => {
 }
 // Whether it is one of the services Leve names: Google or Microsoft.
 export const isLeveService = (c: Connector): boolean => !!kindOf(c)
-const connectWord = (k: Kind): string => (k === 'google' ? L('Ligar o Google', 'Connect Google') : L('Ligar a Microsoft', 'Connect Microsoft'))
-const sub = (k: Kind): string => (k === 'google' ? L('E-mail, Agenda e Documentos', 'Email, Calendar and Docs') : L('Outlook e Hotmail', 'Outlook and Hotmail'))
+const connectWord = (k: Kind): string => (k === 'google' ? L('ui.leve.services.connectGoogle') : L('ui.leve.services.connectMicrosoft'))
+const sub = (k: Kind): string => (k === 'google' ? L('ui.leve.services.emailCalendarAndDocs') : L('ui.leve.services.outlookAndHotmail'))
 // What a service is for, under its name: Leve's own line for the two it names, else the store's.
 export const serviceSub = (c: Connector): string => {
   const k = kindOf(c)
   return k ? sub(k) : (entryOf(c)?.about() ?? '')
 }
 const errorOf = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
-const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('e', 'and')} ${list.at(-1)}`)
+const names = (list: string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${L('ui.leve.services.and')} ${list.at(-1)}`)
 
 // A service that puts a partner's servers between the colleagues and the person's account says so, in Leve's words.
 export function partnerWords(c: Connector): string | undefined {
   const e = entryOf(c)
   if (!e?.warning) return undefined
-  return L(`Este serviço passa por um parceiro (${e.name}): o que os colegas leem e enviam por você passa pelos servidores dele.`, `This service goes through a partner (${e.name}): what the colleagues read and send for you goes through its servers.`)
+  return L('ui.leve.services.thisServiceGoesThroughAPartner', { name: e.name })
 }
 
 // What the colleagues get to do with a service once someone links their own account to it, a line each.
 export function serviceParts(c: Connector): { title: string; text: string }[] {
-  const mail = { title: L('E-mail', 'Email'), text: L('Ler e organizar. Enviar, só com o seu ok.', 'Read and sort. Sending, only with your ok.') }
-  const calendar = { title: L('Agenda', 'Calendar'), text: L('Ver, marcar e remarcar os seus compromissos.', 'See, set and move your appointments.') }
+  const mail = { title: L('ui.leve.services.email'), text: L('ui.leve.services.readAndSortSendingOnlyWith') }
+  const calendar = { title: L('ui.leve.services.calendar'), text: L('ui.leve.services.seeSetAndMoveYourAppointments') }
   const k = kindOf(c)
-  if (k === 'google') return [mail, calendar, { title: L('Documentos e planilhas', 'Documents and sheets'), text: L('Abrir os seus arquivos e criar novos.', 'Open your files and make new ones.') }]
+  if (k === 'google') return [mail, calendar, { title: L('ui.leve.services.documentsAndSheets'), text: L('ui.leve.services.openYourFilesAndMakeNewOnes') }]
   if (k === 'microsoft') return [mail, calendar]
-  return [{ title: c.name, text: entryOf(c)?.about() || L('Ler e usar por você. O que muda algo lá fora pede o seu ok.', 'Read and use it for you. What changes something out there asks for your ok.') }]
+  return [{ title: c.name, text: entryOf(c)?.about() || L('ui.leve.services.readAndUseItForYouWhatChanges') }]
 }
 
 function State({ c }: { c: Connector }): ReactNode {
@@ -73,26 +73,26 @@ function State({ c }: { c: Connector }): ReactNode {
   if (isPersonal(c))
     return myAccountOn(c) ? (
       <span className="lv-on">
-        <span className="lv-on__dot" /> {L('ligado', 'connected')}
+        <span className="lv-on__dot" /> {L('ui.leve.services.connected')}
       </span>
     ) : (
       <button className="lv-link lv-svc__go" onClick={() => navigate({ kind: 'connectors', mine: true })}>
-        {L('Ligar', 'Connect')}
+        {L('ui.leve.services.connect')}
       </button>
     )
   if (c.status === 'connected')
     return (
       <span className="lv-on">
-        <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
+        <span className="lv-on__dot" /> {L('ui.leve.services.connected')} <Icon name="chevron" size={13} />
       </span>
     )
   if (c.status === 'needs_auth')
     return (
       <button className="lv-link" onClick={() => authorizeConnector(c.id)}>
-        {L('Entrar de novo', 'Sign in again')}
+        {L('ui.leve.services.signInAgain')}
       </button>
     )
-  return <span className="lv-muted lv-small">{c.status === 'error' ? L('não respondeu', 'not answering') : L('ligando…', 'connecting…')}</span>
+  return <span className="lv-muted lv-small">{c.status === 'error' ? L('ui.leve.services.notAnswering') : L('ui.leve.services.connecting')}</span>
 }
 
 // Google and Microsoft, and below them what else is connected: on Ajustes and on the services page.
@@ -119,16 +119,16 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
             </span>
             {c && k === 'google' && on(c) && admin ? (
               <button className="lv-on lv-on--go" onClick={() => setApps(c.id)}>
-                <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
+                <span className="lv-on__dot" /> {L('ui.leve.services.connected')} <Icon name="chevron" size={13} />
               </button>
             ) : c ? (
               <State c={c} />
             ) : admin ? (
               <button className="lv-link lv-svc__go" onClick={() => setAsking(k)}>
-                {L('Ligar', 'Connect')}
+                {L('ui.leve.services.connect')}
               </button>
             ) : (
-              <span className="lv-muted lv-small">{L('não ligado', 'not connected')}</span>
+              <span className="lv-muted lv-small">{L('ui.leve.services.notConnected')}</span>
             )}
           </div>
         )
@@ -140,7 +140,7 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
                 <Icon name="plug" size={15} />
               </span>
               <span className="lv-set__text">
-                <span>{L('Outros serviços', 'Other services')}</span>
+                <span>{L('ui.leve.services.otherServices')}</span>
                 <span className="lv-muted lv-small">{rest.map((c) => c.name).slice(0, 3).join(', ') + (rest.length > 3 ? '…' : '')}</span>
               </span>
               <span className="lv-muted">{rest.length}</span>
@@ -164,8 +164,8 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
             <Icon name="plus" size={15} />
           </span>
           <span className="lv-set__text">
-            <span>{L('Outro serviço', 'Another service')}</span>
-            <span className="lv-muted lv-small">{L('Notion, Slack, WhatsApp e outros', 'Notion, Slack, WhatsApp and more')}</span>
+            <span>{L('ui.leve.services.anotherService')}</span>
+            <span className="lv-muted lv-small">{L('ui.leve.services.notionSlackWhatsappAndMore')}</span>
           </span>
           <Icon name="chevron" size={13} />
         </button>
@@ -181,13 +181,13 @@ export function ServiceRows({ others = 'list' }: { others?: 'list' | 'count' }):
 function leadWords(kind: Kind | undefined, name: string, own: boolean): string {
   if (kind === 'google')
     return own
-      ? L('Os colegas passam a ler o seu e-mail, a sua agenda e os seus documentos do Google, só nos seus pedidos, nas suas conversas. Enviar, apagar e pagar continuam passando por você.', 'The colleagues can read your Google email, calendar and documents, only in your requests, in your conversations. Sending, deleting and paying still go through you.')
-      : L('O time passa a ler o seu e-mail, a sua agenda e os seus documentos do Google. Enviar, apagar e pagar continuam passando por você.', 'The team can read your Google email, calendar and documents. Sending, deleting and paying still go through you.')
+      ? L('ui.leve.services.colleaguesCanReadYourGoogle')
+      : L('ui.leve.services.teamCanReadYourGoogleEmail')
   if (kind === 'microsoft')
     return own
-      ? L('Os colegas passam a ler o seu e-mail e a sua agenda do Outlook ou Hotmail, só nos seus pedidos, nas suas conversas. Enviar e apagar continuam passando por você.', 'The colleagues can read your Outlook or Hotmail email and calendar, only in your requests, in your conversations. Sending and deleting still go through you.')
-      : L('O time passa a ler o seu e-mail e a sua agenda do Outlook ou Hotmail. Enviar e apagar continuam passando por você.', 'The team can read your Outlook or Hotmail email and calendar. Sending and deleting still go through you.')
-  return L(`Os colegas passam a usar ${ownService(name, 'the')}, só nos seus pedidos, nas suas conversas. O que muda algo lá fora continua passando por você.`, `The colleagues can use ${ownService(name, 'the')}, only in your requests, in your conversations. What changes something out there still goes through you.`)
+      ? L('ui.leve.services.colleaguesCanReadYourOutlook')
+      : L('ui.leve.services.teamCanReadYourOutlookOr')
+  return L('ui.leve.services.colleaguesCanUseOwnservice', { ownService: ownService(name, 'the') })
 }
 
 // One plain sentence on how it connects, then the browser's sign-in.
@@ -232,28 +232,28 @@ function ConnectSheet({ kind, onClose, linking }: { kind: Kind; onClose: () => v
           <span>
             {kind === 'google'
               ? own
-                ? L('Abre o navegador pra você entrar na Composio, o serviço parceiro que liga o Google. O que os colegas leem e enviam por você passa por ela.', 'The browser opens for you to sign in to Composio, the partner that connects Google. What the colleagues read and send for you goes through it.')
-                : L('Abre o navegador pra você entrar na Composio, o serviço parceiro que liga o Google. O que o time lê e envia passa por ela.', 'The browser opens for you to sign in to Composio, the partner that connects Google. What the team reads and sends goes through it.')
+                ? L('ui.leve.services.browserOpensForYouToSign')
+                : L('ui.leve.services.browserOpensForYouToSign2')
               : own
-                ? L('Nada abre agora. Na primeira vez que um colega precisar, num pedido seu, aparece um link e um código da Microsoft pra você entrar.', 'Nothing opens now. The first time a colleague needs it, in a request of yours, a Microsoft link and code show up for you to sign in.')
-                : L('Nada abre agora. Na primeira vez que alguém do time precisar, aparece um link e um código da Microsoft pra você entrar.', 'Nothing opens now. The first time someone on the team needs it, a Microsoft link and code show up for you to sign in.')}
+                ? L('ui.leve.services.nothingOpensNowTheFirstTime')
+                : L('ui.leve.services.nothingOpensNowTheFirstTime2')}
           </span>
         </p>
         <p className="lv-sheet__line">
           <b className="lv-sheet__same">2</b>
           <span>
             {own
-              ? L('Aqui cada pessoa liga a sua conta. Esta é só sua: ninguém mais do time usa nem vê.', 'Here each person links their own account. This one is only yours: no one else on the team uses or sees it.')
-              : L('Depois é só pedir: “organiza a minha caixa de entrada”.', 'Then just ask: “sort my inbox”.')}
+              ? L('ui.leve.services.hereEachPersonLinksTheir')
+              : L('ui.leve.services.thenJustAskSortMyInbox')}
           </span>
         </p>
         {error && <p className="lv-draft__error">{error}</p>}
         <div className="lv-sheet__actions">
           <button className="lv-btn" autoFocus onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.services.notNow')}
           </button>
           <button className="lv-btn lv-btn--go" disabled={busy || !entry} onClick={go}>
-            {busy ? L('Ligando…', 'Connecting…') : connectWord(kind)}
+            {busy ? L('ui.leve.services.connecting2') : connectWord(kind)}
           </button>
         </div>
       </div>
@@ -266,11 +266,11 @@ function ConnectSheet({ kind, onClose, linking }: { kind: Kind; onClose: () => v
 // How the reader's own account on a service reads. The service's own state says nothing there (it has no
 // company account). One that runs on this computer only starts when the account is used: at rest it is linked.
 export function mineWords(c: Pick<Connector, 'mine' | 'kind'>): string {
-  if (!c.mine) return L('Você ainda não ligou.', 'You haven’t linked it yet.')
-  if (myAccountOn(c)) return L('Ligado por você.', 'Linked by you.')
-  if (c.mine.status === 'connecting') return L('Ligando…', 'Connecting…')
-  if (c.mine.status === 'needs_auth') return L('Precisa entrar de novo.', 'You need to sign in again.')
-  return c.mine.status === 'error' ? L('Não ligou.', 'It didn’t connect.') : L('Desligado.', 'Disconnected.')
+  if (!c.mine) return L('ui.leve.services.youHaventLinkedItYet')
+  if (myAccountOn(c)) return L('ui.leve.services.linkedByYou')
+  if (c.mine.status === 'connecting') return L('ui.leve.services.connecting2')
+  if (c.mine.status === 'needs_auth') return L('ui.leve.services.youNeedToSignInAgain')
+  return c.mine.status === 'error' ? L('ui.leve.services.itDidntConnect') : L('ui.leve.services.disconnected')
 }
 
 // The reader's own account on a service, as a row: how it is, and Ligar or Desligar. Anyone's to use, whoever
@@ -285,9 +285,9 @@ export function MyServiceRow({ c, name = serviceName(c) }: { c: Connector; name?
   const again = c.mine?.status === 'needs_auth'
   const off = (): void =>
     void confirmDialog({
-      title: L(`Desligar ${ownService(name, 'the')}?`, `Disconnect ${ownService(name, 'the')}?`),
-      body: L('O acesso guardado é apagado e os colegas deixam de usar a sua conta. Pra voltar, é só ligar de novo.', 'The saved access is deleted and the colleagues stop using your account. To get it back, just link it again.'),
-      confirm: L('Desligar', 'Disconnect')
+      title: L('ui.leve.services.disconnectOwnservice', { ownService: ownService(name, 'the') }),
+      body: L('ui.leve.services.savedAccessIsDeletedAndThe'),
+      confirm: L('ui.leve.services.disconnect')
     }).then((ok) => ok && disconnect())
   const trouble = error || (!on && c.mine?.error) || ''
   return (
@@ -303,22 +303,22 @@ export function MyServiceRow({ c, name = serviceName(c) }: { c: Connector; name?
       {on &&
         (apps ? (
           <button className="lv-on lv-on--go" onClick={() => setLinking(true)}>
-            <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
+            <span className="lv-on__dot" /> {L('ui.leve.services.connected')} <Icon name="chevron" size={13} />
           </button>
         ) : (
           <span className="lv-on">
-            <span className="lv-on__dot" /> {L('ligado', 'connected')}
+            <span className="lv-on__dot" /> {L('ui.leve.services.connected')}
           </span>
         ))}
       {!on && c.mine?.status !== 'connecting' && (
         // Signing in again needs no sentence first: the person already read it when they linked.
         <button className="lv-btn lv-btn--go lv-btn--small" disabled={busy} onClick={() => (again && !usesToken(c) ? void connect() : setAsking(true))}>
-          {again ? L('Entrar de novo', 'Sign in again') : c.mine ? L('Ligar de novo', 'Connect again') : L('Ligar', 'Connect')}
+          {again ? L('ui.leve.services.signInAgain') : c.mine ? L('ui.leve.services.connectAgain') : L('ui.leve.services.connect')}
         </button>
       )}
       {c.mine && (
         <button className="lv-btn lv-btn--small" disabled={busy} onClick={off}>
-          {L('Desligar', 'Disconnect')}
+          {L('ui.leve.services.disconnect')}
         </button>
       )}
       {asking && <MineSheet c={c} name={name} onClose={() => setAsking(false)} />}
@@ -342,7 +342,7 @@ function MineSheet({ c, name, onClose }: { c: Connector; name: string; onClose: 
     void (byToken ? saveToken(token) : connect()).then((ok) => ok && (apps ? setLinked(true) : onClose()))
   }
   if (linked) return <GoogleApps id={c.id} onClose={onClose} />
-  const word = L(`Ligar ${ownService(name, 'my')}`, `Connect ${ownService(name, 'my')}`)
+  const word = L('ui.leve.services.connectOwnservice', { ownService: ownService(name, 'my') })
   return (
     <div className="lv-sheet" role="presentation" onClick={onClose}>
       <form
@@ -365,21 +365,21 @@ function MineSheet({ c, name, onClose }: { c: Connector; name: string; onClose: 
         <p className="lv-muted">{leadWords(kindOf(c), name, true)}</p>
         <p className="lv-sheet__line">
           <b className="lv-sheet__same">1</b>
-          <span>{byToken ? L('Cole o seu token: fica guardado no Tucano, e ninguém do time vê.', 'Paste your token: it is kept in Tucano, and no one on the team sees it.') : c.auth === 'oauth' ? L('Abre o navegador pra você entrar na sua conta.', 'The browser opens for you to sign in to your account.') : L('Nada abre agora. Na primeira vez que um colega precisar, num pedido seu, ele mostra como entrar.', 'Nothing opens now. The first time a colleague needs it, in a request of yours, it shows how to sign in.')}</span>
+          <span>{byToken ? L('ui.leve.services.pasteYourTokenItIsKeptIn') : c.auth === 'oauth' ? L('ui.leve.services.browserOpensForYouToSign3') : L('ui.leve.services.nothingOpensNowTheFirstTime3')}</span>
         </p>
         <p className="lv-sheet__line">
           <b className="lv-sheet__same">2</b>
-          <span>{L('É só sua: ninguém mais do time usa nem vê. Dá pra desligar quando quiser, em Ajustes › Suas contas.', 'It is only yours: no one else on the team uses or sees it. You can disconnect it whenever you want, in Settings › Your accounts.')}</span>
+          <span>{L('ui.leve.services.itIsOnlyYoursNoOneElseOn')}</span>
         </p>
         {partnerWords(c) && <p className="lv-muted lv-small">{partnerWords(c)}</p>}
-        {byToken && <input className="lv-mine__token" type="password" autoComplete="new-password" spellCheck={false} aria-label={L(`Seu token de ${name}`, `Your ${name} token`)} value={token} placeholder={L('Cole o seu token', 'Paste your token')} onChange={(e) => setToken(e.target.value)} />}
+        {byToken && <input className="lv-mine__token" type="password" autoComplete="new-password" spellCheck={false} aria-label={L('ui.leve.services.yourNameToken', { name })} value={token} placeholder={L('ui.leve.services.pasteYourToken')} onChange={(e) => setToken(e.target.value)} />}
         {error && <p className="lv-draft__error">{error}</p>}
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.services.notNow')}
           </button>
           <button type="submit" className="lv-btn lv-btn--go" disabled={busy || (byToken && !token.trim())}>
-            {busy ? L('Ligando…', 'Connecting…') : word}
+            {busy ? L('ui.leve.services.connecting2') : word}
           </button>
         </div>
       </form>
@@ -390,7 +390,7 @@ function MineSheet({ c, name, onClose }: { c: Connector; name: string; onClose: 
 // The company's services as anyone reads them: which they are and how each one is, with nothing to press.
 export function CompanyRows(): ReactNode {
   const team = useStore((s) => s.connectors.filter((c) => !isPersonal(c)))
-  if (!team.length) return <p className="lv-calm lv-svc__none">{L('Nenhum serviço da empresa ainda.', 'No company services yet.')}</p>
+  if (!team.length) return <p className="lv-calm lv-svc__none">{L('ui.leve.services.noCompanyServicesYet')}</p>
   return (
     <div className="lv-card lv-set__card">
       {team.map((c) => (
@@ -414,10 +414,10 @@ function CompanyState({ c }: { c: Connector }): ReactNode {
   if (c.status === 'connected')
     return (
       <span className="lv-on">
-        <span className="lv-on__dot" /> {L('ligado', 'connected')}
+        <span className="lv-on__dot" /> {L('ui.leve.services.connected')}
       </span>
     )
-  return <span className="lv-muted lv-small">{c.status === 'needs_auth' ? L('precisa entrar de novo', 'needs signing in again') : c.status === 'error' ? L('não respondeu', 'not answering') : c.status === 'connecting' ? L('ligando…', 'connecting…') : L('desligado', 'disconnected')}</span>
+  return <span className="lv-muted lv-small">{c.status === 'needs_auth' ? L('ui.leve.services.needsSigningInAgain') : c.status === 'error' ? L('ui.leve.services.notAnswering') : c.status === 'connecting' ? L('ui.leve.services.connecting') : L('ui.leve.services.disconnected2')}</span>
 }
 
 // A group of services under its title and what its accounts mean.
@@ -455,7 +455,7 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
     if (!k) return c.name
     const same = connectors.filter((x) => kindOf(x) === k)
     if (same.filter((x) => isPersonal(x) === isPersonal(c)).length > 1) return c.name
-    return !isPersonal(c) && same.length > 1 ? L(`${title(k)} da empresa`, `The company’s ${title(k)}`) : title(k)
+    return !isPersonal(c) && same.length > 1 ? L('ui.leve.services.companysTitle', { title: title(k) }) : title(k)
   }
   const add = (k: Kind): ReactNode => (
     <div key={k} className="lv-set__row">
@@ -467,7 +467,7 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
         <span className="lv-muted lv-small">{sub(k)}</span>
       </span>
       <button className="lv-link lv-svc__go" onClick={() => setAsking(k)}>
-        {L('Ligar', 'Connect')}
+        {L('ui.leve.services.connect')}
       </button>
     </div>
   )
@@ -475,9 +475,9 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
   const addsPersonal = everyone > 1
   return (
     <div className="lv-page lv-narrow lv-settings">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
-      <PageHead title={L('Serviços ligados', 'Connected services')} lead={L('Cada conta tem um dono: a empresa ou uma pessoa. O colega usa a conta certa pra quem pediu.', 'Every account has an owner: the company or a person. The colleague uses the right account for whoever asked.')} />
-      <Whose title={L('De cada pessoa', 'Each person’s')} lead={L('Cada um liga a sua conta. O colega usa a de quem pediu, e só na conversa privada com essa pessoa.', 'Everyone links their own account. The colleague uses the one of whoever asked, and only in the private conversation with that person.')}>
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.services.settings')} />
+      <PageHead title={L('ui.leve.services.connectedServices')} lead={L('ui.leve.services.everyAccountHasAnOwnerThe')} />
+      <Whose title={L('ui.leve.services.eachPersons')} lead={L('ui.leve.services.everyoneLinksTheirOwnAccount')}>
         {personal.map((c) => {
           const n = c.people?.length ?? 0
           return (
@@ -487,17 +487,17 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
               </span>
               <span className="lv-set__text">
                 <span>{nameOf(c)}</span>
-                <span className="lv-muted lv-small">{[serviceSub(c), myAccountOn(c) ? L('a sua está ligada', 'yours is linked') : L('você ainda não ligou a sua', 'you haven’t linked yours yet')].filter(Boolean).join(' · ')}</span>
+                <span className="lv-muted lv-small">{[serviceSub(c), myAccountOn(c) ? L('ui.leve.services.yoursIsLinked') : L('ui.leve.services.youHaventLinkedYoursYet')].filter(Boolean).join(' · ')}</span>
               </span>
-              <span className="lv-set__value">{n === 1 ? L(`1 de ${everyone} ligou`, `1 of ${everyone} linked`) : L(`${n} de ${everyone} ligaram`, `${n} of ${everyone} linked`)}</span>
+              <span className="lv-set__value">{n === 1 ? L('ui.leve.services.n1OfEveryoneLinked', { everyone }) : L('ui.leve.services.nOfEveryoneLinked', { n, everyone })}</span>
               <Icon name="chevron" size={13} />
             </button>
           )
         })}
         {addsPersonal && missing.map(add)}
-        {personal.length === 0 && !(addsPersonal && missing.length) && <div className="lv-set__row lv-muted">{L('Nenhum serviço de cada pessoa ainda.', 'No service that is each person’s yet.')}</div>}
+        {personal.length === 0 && !(addsPersonal && missing.length) && <div className="lv-set__row lv-muted">{L('ui.leve.services.noServiceThatIsEachPersons')}</div>}
       </Whose>
-      <Whose title={L('Da empresa', 'The company’s')} lead={L('Uma conta só, ligada por quem cuida do Tucano. Os colegas usam pra qualquer pessoa que pedir, e nos grupos.', 'One account, linked by whoever looks after Tucano. The colleagues use it for anyone who asks, and in groups.')}>
+      <Whose title={L('ui.leve.services.companys')} lead={L('ui.leve.services.oneAccountLinkedByWhoever')}>
         {company.map((c) => {
           const using = agents.filter((a) => (a.grants[c.id] ?? 'none') !== 'none').map((a) => a.name)
           return (
@@ -507,7 +507,7 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
               </span>
               <span className="lv-set__text">
                 <span>{nameOf(c)}</span>
-                <span className="lv-muted lv-small">{using.length ? names(using.slice(0, 3)) + (using.length > 3 ? L(` e mais ${using.length - 3}`, ` and ${using.length - 3} more`) : '') : L('Nenhum colega usa ainda', 'No colleague uses it yet')}</span>
+                <span className="lv-muted lv-small">{using.length ? names(using.slice(0, 3)) + (using.length > 3 ? L('ui.leve.services.andUsingcountMore', { usingCount: using.length - 3 }) : '') : L('ui.leve.services.noColleagueUsesItYet')}</span>
               </span>
               <CompanyState c={c} />
               <Icon name="chevron" size={13} />
@@ -520,13 +520,13 @@ function SharedServices({ onAll }: { onAll: () => void }): ReactNode {
             <Icon name="plus" size={15} />
           </span>
           <span className="lv-set__text">
-            <span>{L('Outro serviço', 'Another service')}</span>
-            <span className="lv-muted lv-small">{L('Notion, Slack, WhatsApp e outros', 'Notion, Slack, WhatsApp and more')}</span>
+            <span>{L('ui.leve.services.anotherService')}</span>
+            <span className="lv-muted lv-small">{L('ui.leve.services.notionSlackWhatsappAndMore')}</span>
           </span>
           <Icon name="chevron" size={13} />
         </button>
       </Whose>
-      <p className="lv-set__note">{L('Um serviço novo já vem marcado pelo tipo: e-mail e agenda são de cada pessoa; banco e sistemas são da empresa. Você muda quando quiser, abrindo o serviço.', 'A new service comes marked by its kind: mail and calendar are each person’s; banks and systems are the company’s. You change it whenever you want, by opening the service.')}</p>
+      <p className="lv-set__note">{L('ui.leve.services.newServiceComesMarkedByIts')}</p>
       {asking && <ConnectSheet kind={asking} onClose={() => setAsking(null)} />}
     </div>
   )
@@ -556,12 +556,9 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
     // Made the company's, the accounts people linked stop being used: said before, since they are other people's.
     if (scope === 'team' && done.length > 0)
       void confirmDialog({
-        title: L(`Passar ${name} pra empresa?`, `Make ${name} the company’s?`),
-        body: L(
-          `${done.length === 1 ? 'A conta que uma pessoa ligou deixa de ser usada. Ela continua guardada, e volta' : `As ${done.length} contas que as pessoas ligaram deixam de ser usadas. Elas continuam guardadas, e voltam`} se você marcar De cada pessoa de novo.`,
-          `${done.length === 1 ? 'The account one person linked stops being used. It stays kept, and comes' : `The ${done.length} accounts people linked stop being used. They stay kept, and come`} back if you pick Each person’s again.`
-        ),
-        confirm: L('Passar pra empresa', 'Make it the company’s')
+        title: L('ui.leve.services.makeNameTheCompanys', { name }),
+        body: L('ui.leve.services.donecountAccountsPeopleLinked', { doneCount: done.length }),
+        confirm: L('ui.leve.services.makeItTheCompanys')
       }).then((ok) => ok && go())
     else go()
   }
@@ -569,26 +566,26 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
   return (
     <div className="lv-page lv-narrow lv-settings">
       <button className="lv-back" onClick={onBack}>
-        <Icon name="chevronBack" size={15} /> {L('Serviços ligados', 'Connected services')}
+        <Icon name="chevronBack" size={15} /> {L('ui.leve.services.connectedServices')}
       </button>
       <PageHead title={name} lead={serviceSub(c)} />
       <section className="lv-set" aria-labelledby="lv-whose">
         <h2 id="lv-whose" className="lv-set__head">
-          {L('De quem é a conta', 'Whose account it is')}
+          {L('ui.leve.services.whoseAccountItIs')}
         </h2>
         <div className="lv-svc__whose" role="radiogroup" aria-labelledby="lv-whose">
           <Choice
             on={personal}
             pick={() => pick('person')}
-            title={L('De cada pessoa', 'Each person’s')}
-            text={L(`Cada um liga ${ownService(name, 'the')}. O colega usa a conta de quem pediu, e só na conversa privada com essa pessoa.`, `Everyone links their own ${name}. The colleague uses the account of whoever asked, and only in the private conversation with that person.`)}
+            title={L('ui.leve.services.eachPersons')}
+            text={L('ui.leve.services.everyoneLinksTheirOwnName', { ownService: ownService(name, 'the'), name })}
           />
-          <Choice on={!personal} pick={() => pick('team')} title={L('Da empresa', 'The company’s')} text={L('Uma conta só. Os colegas usam a mesma pra qualquer pessoa que pedir, e nos grupos.', 'One account. The colleagues use the same one for anyone who asks, and in groups.')} />
+          <Choice on={!personal} pick={() => pick('team')} title={L('ui.leve.services.companys')} text={L('ui.leve.services.oneAccountTheColleaguesUse')} />
         </div>
         {error && <p className="lv-draft__error">{error}</p>}
         {personal && (
           <p className="lv-set__note">
-            {L('Nos grupos os colegas usam só os serviços da empresa. Uma conta da empresa neste serviço entra como outro serviço, da empresa.', 'In groups the colleagues use only the company’s services. A company account on this service is added as another service, the company’s.')}
+            {L('ui.leve.services.inGroupsTheColleaguesUse')}
           </p>
         )}
       </section>
@@ -596,13 +593,13 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
         <>
           <section className="lv-set" aria-labelledby="lv-who">
             <h2 id="lv-who" className="lv-set__head lv-svc__count">
-              <span>{L('Quem já ligou a sua', 'Who already linked theirs')}</span>
-              <span>{L(`${done.length} de ${people.length} pessoas`, `${done.length} of ${people.length} people`)}</span>
+              <span>{L('ui.leve.services.whoAlreadyLinkedTheirs')}</span>
+              <span>{L('ui.leve.services.donecountOfPeoplecountPeople', { doneCount: done.length, peopleCount: people.length })}</span>
             </h2>
             <div className="lv-card lv-set__card">
               {done.length === 0 ? (
                 // No one yet: one sentence, not the list of everyone who did nothing.
-                <div className="lv-set__row lv-muted">{L('Ninguém ligou ainda. O colega pede quando precisar.', 'No one linked theirs yet. The colleague asks when it needs to.')}</div>
+                <div className="lv-set__row lv-muted">{L('ui.leve.services.noOneLinkedTheirsYetTheColleague')}</div>
               ) : (
                 <div className="lv-set__row">
                   <span className="lvt-stack" aria-hidden>
@@ -610,18 +607,18 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
                       <PersonFace key={p.id} id={p.id} name={p.name} size={28} />
                     ))}
                   </span>
-                  <span className="lv-set__text">{names(shown.map((p) => firstName(p.name))) + (done.length > shown.length ? L(` e mais ${done.length - shown.length}`, ` and ${done.length - shown.length} more`) : '')}</span>
+                  <span className="lv-set__text">{names(shown.map((p) => firstName(p.name))) + (done.length > shown.length ? L('ui.leve.services.andDonecountMore', { doneCount: done.length - shown.length }) : '')}</span>
                 </div>
               )}
             </div>
             <p className="lv-set__note">
-              {done.length > 0 && done.length < people.length && `${L('Quem ainda não ligou, o colega pede quando precisar.', 'Whoever has not yet, the colleague asks when it needs to.')} `}
-              {L('Você vê quem ligou, nunca o que está na conta. Uma ação na conta de alguém só essa pessoa aprova.', 'You see who linked theirs, never what is in the account. An action on someone’s account only that person approves.')}
+              {done.length > 0 && done.length < people.length && `${L('ui.leve.services.whoeverHasNotYetTheColleague')} `}
+              {L('ui.leve.services.youSeeWhoLinkedTheirsNever')}
             </p>
           </section>
           <section className="lv-set" aria-labelledby="lv-own">
             <h2 id="lv-own" className="lv-set__head">
-              {L('A minha', 'Mine')}
+              {L('ui.leve.services.mine')}
             </h2>
             <div className="lv-card lv-set__card">
               <MyServiceRow c={c} name={name} />
@@ -631,7 +628,7 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
       ) : (
         <section className="lv-set" aria-labelledby="lv-one">
           <h2 id="lv-one" className="lv-set__head">
-            {L('A conta que todo o time usa', 'The account the whole team uses')}
+            {L('ui.leve.services.accountTheWholeTeamUses')}
           </h2>
           <div className="lv-card lv-set__card">
             <div className="lv-set__row">
@@ -640,11 +637,11 @@ function ServicePage({ c, onBack }: { c: Connector; onBack: () => void }): React
               </span>
               <span className="lv-set__text">
                 <span>{name}</span>
-                <span className="lv-muted lv-small">{L('Vale nas conversas privadas e nos grupos', 'It counts in private conversations and in groups')}</span>
+                <span className="lv-muted lv-small">{L('ui.leve.services.itCountsInPrivateConversations')}</span>
               </span>
               {c.status === 'connected' && admin && entryOf(c)?.id === ENTRY.google ? (
                 <button className="lv-on lv-on--go" onClick={() => setApps(true)}>
-                  <span className="lv-on__dot" /> {L('ligado', 'connected')} <Icon name="chevron" size={13} />
+                  <span className="lv-on__dot" /> {L('ui.leve.services.connected')} <Icon name="chevron" size={13} />
                 </button>
               ) : (
                 <State c={c} />
@@ -667,7 +664,7 @@ export function Services(): ReactNode {
     return (
       <div className="lv-frame">
         <button className="lv-back" onClick={() => setAll(false)}>
-          <Icon name="chevronBack" size={13} /> {L('Serviços ligados', 'Connected services')}
+          <Icon name="chevronBack" size={13} /> {L('ui.leve.services.connectedServices')}
         </button>
         <div className="lv-frame__body">
           <ConnectorsPage />
@@ -677,8 +674,8 @@ export function Services(): ReactNode {
   if (shared) return <SharedServices onAll={() => setAll(true)} />
   return (
     <div className="lv-page lv-narrow lv-settings">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
-      <PageHead title={L('Serviços ligados', 'Connected services')} lead={L('O que o time pode ler e usar por você. Enviar, apagar e pagar sempre passam por você.', 'What the team can read and use for you. Sending, deleting and paying always go through you.')} />
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.services.settings')} />
+      <PageHead title={L('ui.leve.services.connectedServices')} lead={L('ui.leve.services.whatTheTeamCanReadAndUse')} />
       <section className="lv-set">
         <div className="lv-card lv-set__card">
           <ServiceRows />
@@ -686,7 +683,7 @@ export function Services(): ReactNode {
       </section>
       <div className="lv-set__foot">
         <button className="lv-link" onClick={() => setAll(true)}>
-          {L('Procurar outros serviços', 'Find other services')}
+          {L('ui.leve.services.findOtherServices')}
         </button>
       </div>
     </div>
@@ -695,9 +692,9 @@ export function Services(): ReactNode {
 
 // The Google apps the team uses, each with its own sign-in on Composio: Gmail, the calendar and Drive.
 const APPS: { id: string; name: () => string; what: () => string }[] = [
-  { id: 'gmail', name: () => 'Gmail', what: () => L('Ler e organizar o seu e-mail', 'Read and sort your email') },
-  { id: 'googlecalendar', name: () => L('Agenda', 'Calendar'), what: () => L('Ver e marcar os seus compromissos', 'See and set your appointments') },
-  { id: 'googledrive', name: () => 'Drive', what: () => L('Achar e ler os seus arquivos', 'Find and read your files') }
+  { id: 'gmail', name: () => 'Gmail', what: () => L('ui.leve.services.readAndSortYourEmail') },
+  { id: 'googlecalendar', name: () => L('ui.leve.services.calendar'), what: () => L('ui.leve.services.seeAndSetYourAppointments') },
+  { id: 'googledrive', name: () => 'Drive', what: () => L('ui.leve.services.findAndReadYourFiles') }
 ]
 type AppState = { app: string; url?: string; linked?: boolean }
 
@@ -734,14 +731,14 @@ function GoogleApps({ id, onClose }: { id: string; onClose: () => void }): React
     <div className="lv-sheet" role="presentation" onClick={onClose}>
       <div className="lv-sheet__box" role="dialog" aria-modal="true" aria-labelledby="lv-apps" onClick={(e) => e.stopPropagation()}>
         <h2 id="lv-apps" className="lv-h2">
-          {waiting ? L('Termine de entrar na Composio', 'Finish signing in to Composio') : L('Agora, cada app do Google', 'Now, each Google app')}
+          {waiting ? L('ui.leve.services.finishSigningInToComposio') : L('ui.leve.services.nowEachGoogleApp')}
         </h2>
         <p className="lv-muted">
           {waiting
-            ? L('O navegador abriu pra você entrar. Quando terminar, volte aqui: os apps do Google aparecem logo abaixo.', 'The browser opened for you to sign in. When you’re done, come back: the Google apps show up right below.')
+            ? L('ui.leve.services.browserOpenedForYouToSign')
             : own
-              ? L('Cada um pede a sua permissão uma vez. Depois disso os colegas usam nos seus pedidos, sem pedir de novo.', 'Each one asks for your permission once. After that the colleagues use it in your requests, without asking again.')
-              : L('Cada um pede a sua permissão uma vez. Depois disso o time usa sem pedir de novo.', 'Each one asks for your permission once. After that the team uses it without asking again.')}
+              ? L('ui.leve.services.eachOneAsksForYourPermission')
+              : L('ui.leve.services.eachOneAsksForYourPermission2')}
         </p>
         <div className="lv-card lv-apps">
           {APPS.map((a) => {
@@ -754,14 +751,14 @@ function GoogleApps({ id, onClose }: { id: string; onClose: () => void }): React
                 </span>
                 {st?.linked ? (
                   <span className="lv-on">
-                    <span className="lv-on__dot" /> {L('ligado', 'connected')}
+                    <span className="lv-on__dot" /> {L('ui.leve.services.connected')}
                   </span>
                 ) : st?.url ? (
                   <button className={`lv-btn ${opened.includes(a.id) ? '' : 'lv-btn--go'}`} onClick={() => open(st)}>
-                    {opened.includes(a.id) ? L('Abrir de novo', 'Open again') : L('Entrar', 'Sign in')}
+                    {opened.includes(a.id) ? L('ui.leve.services.openAgain') : L('ui.leve.services.signIn')}
                   </button>
                 ) : (
-                  <span className="lv-muted lv-small">{waiting || checking ? L('esperando…', 'waiting…') : L('sem link', 'no link')}</span>
+                  <span className="lv-muted lv-small">{waiting || checking ? L('ui.leve.services.waiting') : L('ui.leve.services.noLink')}</span>
                 )}
               </div>
             )
@@ -770,10 +767,10 @@ function GoogleApps({ id, onClose }: { id: string; onClose: () => void }): React
         {error && <p className="lv-draft__error">{error}</p>}
         <div className="lv-sheet__actions">
           <button className="lv-btn" disabled={waiting || checking} onClick={check}>
-            {checking ? L('Conferindo…', 'Checking…') : L('Conferir', 'Check')}
+            {checking ? L('ui.leve.services.checking') : L('ui.leve.services.check')}
           </button>
           <button className="lv-btn lv-btn--go" onClick={onClose}>
-            {L('Pronto', 'Done')}
+            {L('ui.leve.services.done')}
           </button>
         </div>
       </div>

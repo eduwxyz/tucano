@@ -60,7 +60,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   }
 
   const form = draft && (
-    <Modal title={draft.id ? L('Editar skill', 'Edit skill') : L('Nova skill', 'New skill')} variant="form" onClose={() => setDraft(null)}>
+    <Modal title={draft.id ? L('ui.skills.editSkill') : L('ui.skills.newSkill')} variant="form" onClose={() => setDraft(null)}>
       <SkillForm key={draft.id ?? 'new'} draft={draft} onChange={setDraft} onClose={() => setDraft(null)} />
     </Modal>
   )
@@ -75,7 +75,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
 
   if (place.kind === 'review' && pending.length > 0)
     return (
-      <Sheet back={{ label: 'Skills', onClick: toList }} title={L('Propostas', 'Proposals')} lede={L('Dos agentes. Só entram em uso se você aprovar.', "Proposed by the agents. They’re used only once you approve.")}>
+      <Sheet back={{ label: 'Skills', onClick: toList }} title={L('ui.skills.proposals')} lede={L('ui.skills.proposedByTheAgentsTheyre')}>
         {pending.map((k) => (
           <Proposal key={k.id} proposal={k} />
         ))}
@@ -85,7 +85,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
   return (
     <Sheet
       title="Skills"
-      lede={L('Receitas que os agentes seguem pra um tipo de tarefa.', "Reusable instructions for specific tasks.")}
+      lede={L('ui.skills.reusableInstructionsForSpecific')}
       actions={
         admin && (
           <>
@@ -101,36 +101,36 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
               }}
             />
             <button className="text-btn" onClick={() => picker.current?.click()}>
-              {L('Importar .skill', 'Import .skill')}
+              {L('ui.skills.importSkill')}
             </button>
             <button className="text-btn" onClick={() => setAdding(true)}>
-              {L('Buscar skills existentes', 'Find existing skills')}
+              {L('ui.skills.findExistingSkills')}
             </button>
             <button className="btn btn--primary btn--sm" onClick={() => setDraft({ name: '', description: '', body: '', agents: [] })}>
-              <Icon name="plus" size={14} /> {L('Nova skill', 'New skill')}
+              <Icon name="plus" size={14} /> {L('ui.skills.newSkill')}
             </button>
           </>
         )
       }
     >
-      {!admin && <AdminOnly>{L('Só um admin cria, aprova ou muda skills.', 'Only an admin creates, approves or changes skills.')}</AdminOnly>}
+      {!admin && <AdminOnly>{L('ui.skills.onlyAnAdminCreatesApproves')}</AdminOnly>}
       {admin && pending.length > 0 && (
         <div className="notice-line">
           <span>
-            <b>{pending.length}</b> {pending.length === 1 ? L('proposta dos agentes esperando você', 'proposal from the agents waiting for you') : L('propostas dos agentes esperando você', 'proposals from the agents waiting for you')}
+            <b>{pending.length}</b> {pending.length === 1 ? L('ui.skills.proposalFromTheAgentsWaiting') : L('ui.skills.proposalsFromTheAgentsWaiting')}
           </span>
-          <button onClick={() => setPlace({ kind: 'review' })}>{L('Revisar', 'Review')}</button>
+          <button onClick={() => setPlace({ kind: 'review' })}>{L('ui.skills.review')}</button>
         </div>
       )}
 
       {active.length === 0 ? (
         <div className="read-empty">
-          <p>{L('Nenhuma skill em uso ainda.', 'No skills in use yet.')}</p>
-          <p>{L('Escreva uma, traga uma das que você já usa no terminal, ou deixe os agentes proporem: quando resolverem algo em vários passos, eles sugerem guardar o caminho.', "Create a skill, import one from your CLI, or review reusable workflows proposed by agents.")}</p>
+          <p>{L('ui.skills.noSkillsInUseYet')}</p>
+          <p>{L('ui.skills.createASkillImportOneFrom')}</p>
         </div>
       ) : (
         <section className="read-group">
-          <h2>{L('Em uso', 'In use')}</h2>
+          <h2>{L('ui.skills.inUse')}</h2>
           {active.map((k) => (
             <button key={k.id} className="skill-line" onClick={() => setPlace({ kind: 'skill', id: k.id })}>
               <span className="skill-line__body">
@@ -150,7 +150,7 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
         <section className="read-group">
           <h2>
             <button onClick={() => setShowArchived(!showArchived)}>
-              {L('Arquivadas', 'Archived')} ({archived.length}) {showArchived ? '▾' : '▸'}
+              {L('ui.skills.archived')} ({archived.length}) {showArchived ? '▾' : '▸'}
             </button>
           </h2>
           {showArchived &&
@@ -161,20 +161,20 @@ function Skills({ admin }: { admin: boolean }): ReactNode {
                   <span className="skill-line__desc">{k.description}</span>
                 </span>
                 <button className="text-btn" onClick={() => archiveSkill(k.id, false)}>
-                  {L('Reativar', 'Reactivate')}
+                  {L('ui.skills.reactivate')}
                 </button>
                 <button
                   className="text-btn"
                   onClick={() =>
                     void confirmDialog({
-                      title: L(`Apagar a skill “${k.name}”?`, `Delete the skill “${k.name}”?`),
-                      body: L('Ela some da lista e nenhum agente volta a usar. Não dá pra desfazer.', "It leaves the list and no agent uses it again. This can't be undone."),
-                      confirm: L(`Apagar “${k.name}”`, `Delete “${k.name}”`),
+                      title: L('ui.skills.deleteTheSkillName', { name: k.name }),
+                      body: L('ui.skills.itLeavesTheListAndNoAgent'),
+                      confirm: L('ui.skills.deleteName', { name: k.name }),
                       danger: true
                     }).then((ok) => ok && removeSkill(k.id))
                   }
                 >
-                  {L('Apagar', 'Delete')}
+                  {L('ui.skills.delete')}
                 </button>
               </div>
             ))}

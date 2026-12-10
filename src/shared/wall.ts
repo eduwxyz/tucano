@@ -169,14 +169,14 @@ export function readWall(signs: PageSigns | undefined, page: { url?: string; tit
 
   // One password field is a sign-in; two or three are a sign-up or a change of password, on a page the
   // agent is already past the door of.
-  if (short && signs.chars <= WALL_CHARS && signs.password === 1) return { kind: 'login', why: L('campo de senha', 'a password field') }
+  if (short && signs.chars <= WALL_CHARS && signs.password === 1) return { kind: 'login', why: L('shared.wall.passwordField') }
   const asks = sized ? (opens(words, LOGIN_WORDS) ?? found(title, LOGIN_WORDS)) : undefined
   if (asks) return { kind: 'login', why: asks }
   const consent = controls > 0 ? says(CONSENT_WORDS, CONSENT_OPENERS) : undefined
   if (consent) return { kind: 'consent', why: consent }
   // A picture, a video, a canvas or a document opened by itself has no words and is all there.
   if (signs.chars < 20 && controls < 3 && !signs.frames.length && !signs.media)
-    return { kind: 'empty', why: L(`${signs.chars} caracteres`, `${signs.chars} characters`) }
+    return { kind: 'empty', why: L('shared.wall.charsCharacters', { chars: signs.chars }) }
   return undefined
 }
 
@@ -190,42 +190,18 @@ export const windowGetsPast = (w: Wall | undefined): boolean => w?.kind === 'cha
 // The line the agent reads, in place of the page's own words: what it landed on, and the one move
 // that helps. Short on purpose — it goes in every action's result.
 export function wallNote(w: Wall, me?: string, opts: { headful?: boolean } = {}): string {
-  const who = me || L('a pessoa', 'the person')
+  const who = me || L('shared.wall.person')
   const said: Record<WallKind, string> = {
     challenge: opts.headful
-      ? L(
-          `Barreira: desafio de robô (${w.why}) — e já é uma janela de verdade, então esperar não muda nada. Use outra fonte, ou peça pra ${who} assumir o navegador e resolver na mão.`,
-          `Wall: a bot check (${w.why}) — and this is already a real window, so waiting changes nothing. Use another source, or ask ${who} to take the browser over and solve it by hand.`
-        )
-      : L(
-          `Barreira: desafio de robô (${w.why}) — isto não é o site, é um teste. Não clique de novo: espere com navegador_esperar, peça pra ${who} assumir o navegador, ou use outra fonte.`,
-          `Wall: a bot check (${w.why}) — this is not the site, it is a test. Don't click again: wait with navegador_esperar, ask ${who} to take the browser over, or use another source.`
-        ),
+      ? L('shared.wall.wallABotCheckWhyAndThisIs', { why: w.why, who })
+      : L('shared.wall.wallABotCheckWhyThisIsNot', { why: w.why, who }),
     blocked: opts.headful
-      ? L(
-          `Barreira: o site recusou este navegador, mesmo numa janela de verdade (${w.why}). Use outra fonte: clicar de novo, esperar ou assumir não muda nada.`,
-          `Wall: the site refused this browser even in a real window (${w.why}). Use another source: clicking again, waiting or taking over changes nothing.`
-        )
-      : L(
-          `Barreira: o site recusou este navegador (${w.why}). Abrir o mesmo endereço de novo não muda nada: tente outra fonte, ou peça pra ${who} assumir o navegador.`,
-          `Wall: the site refused this browser (${w.why}). Opening the same address again changes nothing: try another source, or ask ${who} to take the browser over.`
-        ),
-    login: L(
-      `Barreira: a página pede login (${w.why}). Se o Cofre tem o login deste site, use navegador_login; senão, peça com pedir_chave (site).`,
-      `Wall: the page wants a sign-in (${w.why}). If the Vault has this site's login, use navegador_login; otherwise ask for it with pedir_chave (site).`
-    ),
-    consent: L(
-      `Barreira: um aviso de cookies cobre a página (${w.why}). Aceite pelo botão da lista, pelo número dele, e leia a página de novo.`,
-      `Wall: a cookie notice covers the page (${w.why}). Accept it with the button in the list, by its number, and read the page again.`
-    ),
-    failed: L(
-      `A página não carregou (${w.why}). Confira o endereço, tente uma vez mais, ou use outra fonte: clicar na tela não adianta.`,
-      `The page did not load (${w.why}). Check the address, try once more, or use another source: clicking on it won't help.`
-    ),
-    empty: L(
-      `Página vazia (${w.why}). Ou ainda está carregando (navegador_esperar), ou o site não desenhou nada: abrir de novo não resolve.`,
-      `Empty page (${w.why}). It is either still loading (navegador_esperar) or the site drew nothing: opening it again won't fix it.`
-    )
+      ? L('shared.wall.wallTheSiteRefusedThisBrowser', { why: w.why })
+      : L('shared.wall.wallTheSiteRefusedThisBrowser2', { why: w.why, who }),
+    login: L('shared.wall.wallThePageWantsASignInWhy', { why: w.why }),
+    consent: L('shared.wall.wallACookieNoticeCoversThe', { why: w.why }),
+    failed: L('shared.wall.pageDidNotLoadWhyCheckThe', { why: w.why }),
+    empty: L('shared.wall.emptyPageWhyItIsEitherStill', { why: w.why })
   }
   return said[w.kind]
 }
