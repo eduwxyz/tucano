@@ -3,7 +3,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CATALOG } from '../src/shared/connector-catalog'
 import { setLang } from '../src/shared/lang'
 import { storeItem, storeItems } from '../src/shared/store'
@@ -14,6 +14,9 @@ import { NEEDS, admit } from '../src/core/policy-people'
 import { Routines } from '../src/core/routines'
 import { addFromStore, giveAwaited, reviewFromStore, turnRoutinesOn, type StoreAdd } from '../src/core/store'
 import { exportTeam, importTeam } from '../src/core/team'
+
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
 
 const fresh = (): Db => new Db(join(mkdtempSync(join(tmpdir(), 'tucano-store-')), 'test.db'))
 const start = { modelId: 'haiku', limit: 3_000_000 } satisfies Partial<StoreAdd>

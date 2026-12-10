@@ -8,6 +8,7 @@ import { channelName, describeSchedule, nextRun, type AgentColor } from '../src/
 import { Db } from '../src/core/db'
 import { Routines } from '../src/core/routines'
 import { HANDLE } from '../src/core/tuca-help'
+import { FIXTURE_STORE } from './fixtures/store'
 import { featuredOf } from '../src/renderer/src/components/store/words'
 
 const LANGS: Lang[] = ['pt', 'en']
@@ -26,20 +27,23 @@ const NAMED = /\b(claude|sonnet|opus|haiku|gpt|codex|gemini|opencode|openai|anth
 
 afterEach(() => setLang('pt'))
 
-describe("the store's catalog", () => {
-  it('has items, each with an id of its own that reads as an address', () => {
-    expect(STORE.length).toBeGreaterThan(0)
-    const ids = STORE.map((i) => i.id)
+// Every check an item has to pass, over a catalog: the one the app ships, and the test one.
+function checks(catalog: readonly StoreItem[]): void {
+  const byId = (id: string): StoreItem | undefined => catalog.find((i) => i.id === id)
+  const ofKind = (kind: StoreItem['kind']): StoreItem[] => catalog.filter((i) => i.kind === kind)
+
+  it('gives each item an id of its own that reads as an address', () => {
+    const ids = catalog.map((i) => i.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) {
       expect(id, id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-      expect(storeItem(id)?.id).toBe(id)
+      expect(byId(id)?.id).toBe(id)
     }
-    expect(storeItems('agent').length + storeItems('team').length).toBe(STORE.length)
+    expect(ofKind('agent').length + ofKind('team').length).toBe(catalog.length)
   })
 
   it('sells one agent as an agent and two or more as a team', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       if (item.kind === 'agent') {
         expect(item.agents, item.id).toHaveLength(1)
         expect(item.channel, `${item.id}: an agent has no channel`).toBeUndefined()
@@ -52,7 +56,7 @@ describe("the store's catalog", () => {
   })
 
   it('names a stretch of time only for a team, and one of the two the page can head its steps with', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       if (item.rhythm === undefined) continue
       expect(item.kind, `${item.id}: only a team's steps fill a week or a month`).toBe('team')
       expect(['week', 'month'], item.id).toContain(item.rhythm)
@@ -62,7 +66,7 @@ describe("the store's catalog", () => {
   })
 
   it('gives every agent of an item its own @, valid as the app takes one, and a color the app has', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       const handles = item.agents.map((a) => a.handle)
       expect(new Set(handles).size, item.id).toBe(handles.length)
       for (const a of item.agents) {
@@ -76,16 +80,16 @@ describe("the store's catalog", () => {
   })
 
   it('names in each step an agent of that item', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       expect(item.steps.length, item.id).toBeGreaterThan(0)
       for (const s of item.steps) expect(item.agents.map((a) => a.handle), `${item.id}: step by @${s.agent}`).toContain(s.agent)
     }
   })
 
   it('points an agent only at a team that has that very agent', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       if (!item.team) continue
-      const team = storeItem(item.team)
+      const team = byId(item.team)
       // A team that isn't in the catalog yet is simply not linked on the page; one that is must hold the agent.
       if (!team) continue
       expect(team.kind, `${item.id} → ${item.team}`).toBe('team')
@@ -95,7 +99,7 @@ describe("the store's catalog", () => {
 
   it('has one item to show large for each kind it sells: the first that says so, else the first there is', () => {
     for (const kind of ['agent', 'team'] as const) {
-      const items = storeItems(kind)
+      const items = ofKind(kind)
       if (!items.length) continue
       const shown = featuredOf(items)!
       expect(shown.kind, kind).toBe(kind)
@@ -107,7 +111,7 @@ describe("the store's catalog", () => {
   })
 
   it('writes every text in Portuguese and in English', () => {
-    for (const item of STORE) {
+    for (const item of catalog) {
       const at = (what: string): string => `${item.id}: ${what}`
       filled(item.title, at('title'))
       filled(item.headline, at('headline'))
@@ -138,7 +142,7 @@ describe("the store's catalog", () => {
   it('never names a model or a harness', () => {
     for (const lang of LANGS) {
       setLang(lang)
-      for (const item of STORE) {
+      for (const item of catalog) {
         const texts = [item.title(), item.headline(), item.pitch(), item.about(), ...item.steps.flatMap((s) => [s.title(), s.text()]), ...item.agents.flatMap((a) => [a.role(), a.does(), a.keeps(), a.instructions(), ...a.needs.map((n) => n.why()), ...a.routines.flatMap((r) => [r.name(), r.prompt()]), ...a.tasks.map((t) => t())])]
         for (const t of texts) expect(t, `${item.id} (${lang})`).not.toMatch(NAMED)
       }
@@ -152,7 +156,7 @@ describe("the store's catalog", () => {
       expect(s.entries.length, service).toBeGreaterThan(0)
       for (const e of s.entries) expect(entries.has(e), `${service}: ${e} is in the connectors catalog`).toBe(true)
     }
-    for (const item of STORE)
+    for (const item of catalog)
       for (const a of item.agents) {
         const services = a.needs.map((n) => n.service)
         expect(new Set(services).size, `${item.id} @${a.handle}: each service once`).toBe(services.length)
@@ -164,7 +168,7 @@ describe("the store's catalog", () => {
   })
 
   it('gives a team a channel name the app keeps as written', () => {
-    for (const item of STORE) if (item.channel) expect(channelName(item.channel.name), item.id).toBe(item.channel.name)
+    for (const item of catalog) if (item.channel) expect(channelName(item.channel.name), item.id).toBe(item.channel.name)
   })
 
   it('schedules every routine the way the app accepts and keeps a schedule', () => {
@@ -192,6 +196,24 @@ describe("the store's catalog", () => {
         }
       }
     }
-    for (const item of STORE) check(item)
+    for (const item of catalog) check(item)
   })
+}
+
+describe("the store's catalog, as the app ships it", () => {
+  // Empty while its items are chosen one at a time: every check below holds over it, and holds for
+  // each item that comes into it.
+  checks(STORE)
+  it('is read by the app through storeItem and storeItems', () => {
+    expect(storeItems('agent').length + storeItems('team').length).toBe(STORE.length)
+    for (const item of STORE) expect(storeItem(item.id)).toBe(item)
+  })
+})
+
+describe("the test catalog (test/fixtures/store.ts), so the checks keep checking something", () => {
+  it('holds the fourteen items the Loja is tested with', () => {
+    expect(FIXTURE_STORE).toHaveLength(14)
+    expect(FIXTURE_STORE.filter((i) => i.kind === 'agent')).toHaveLength(8)
+  })
+  checks(FIXTURE_STORE)
 })

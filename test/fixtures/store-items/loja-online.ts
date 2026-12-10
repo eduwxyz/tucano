@@ -1,5 +1,5 @@
-import { L } from '../lang'
-import type { StoreAgent, StoreItem } from '../store'
+import { L } from '../../../src/shared/lang'
+import type { StoreAgent, StoreItem } from '../../../src/shared/store'
 import { teoAgent } from './teo'
 
 const lara: StoreAgent = {

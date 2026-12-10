@@ -5,20 +5,6 @@
 // only those of an agent that has everything it works with connected (src/core/store.ts).
 import { L } from './lang'
 import type { AgentColor, GrantLevel, Schedule } from './types'
-import { advocacia } from './store-items/advocacia'
-import { agenciaDeMarketing } from './store-items/agencia-de-marketing'
-import { autonomoMei } from './store-items/autonomo-mei'
-import { contabilidade } from './store-items/contabilidade'
-import { duda } from './store-items/duda'
-import { gil } from './store-items/gil'
-import { imobiliaria } from './store-items/imobiliaria'
-import { iris } from './store-items/iris'
-import { leo } from './store-items/leo'
-import { lojaOnline } from './store-items/loja-online'
-import { mel } from './store-items/mel'
-import { nina } from './store-items/nina'
-import { teo } from './store-items/teo'
-import { tom } from './store-items/tom'
 
 // A cover's color, one per line of work (the store's own tints, not the agents' colors).
 export type StoreTint = 'green' | 'indigo' | 'rose' | 'teal' | 'violet' | 'amber' | 'sky' | 'graphite'
@@ -87,7 +73,10 @@ export interface StoreItem {
 }
 
 // In the order they show. A team's member that is also sold alone is the same StoreAgent object.
-export const STORE: readonly StoreItem[] = [duda, teo, gil, nina, iris, mel, tom, leo, contabilidade, advocacia, lojaOnline, imobiliaria, agenciaDeMarketing, autonomoMei]
+// Empty for now: the items are being chosen one at a time. While it is, the app shows no way into the
+// Loja, and its address leads back home. The tests run the Loja over a catalog of their own
+// (test/fixtures/store.ts).
+export const STORE: readonly StoreItem[] = []
 
 export const storeItem = (id: string): StoreItem | undefined => STORE.find((i) => i.id === id)
 export const storeItems = (kind: StoreItem['kind']): StoreItem[] => STORE.filter((i) => i.kind === kind)

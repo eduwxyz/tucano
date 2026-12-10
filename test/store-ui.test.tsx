@@ -27,6 +27,8 @@ Object.assign(globalThis, {
 })
 Object.assign(window, { tucano: {} })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
 
 let fake: State
 const navigate = vi.fn()
@@ -69,6 +71,7 @@ const { SidebarParts } = await import('../src/renderer/src/components/Workspaces
 const { LeveApp } = await import('../src/renderer/src/components/leve/Leve')
 const { NewColleague } = await import('../src/renderer/src/components/leve/Chat')
 const { AgentPage } = await import('../src/renderer/src/components/Pages')
+const { Dialogs } = await import('../src/renderer/src/components/Dialogs')
 const { composerDraft, setComposerDraft } = await import('../src/renderer/src/components/Conversation')
 
 const SOLO = 'notas-pro-contador' // Duda
@@ -545,6 +548,13 @@ describe('the ways into the store', () => {
     expect(item.getAttribute('aria-checked')).toBe('false')
     await draw(<SidebarParts />, { agents: [agent('a1', 'lia')] })
     expect(all('.sidebar-parts__item').find((x) => x.textContent?.includes('Loja'))!.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('is among the places ⌘K goes to, for an admin', async () => {
+    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [] })
+    expect([...document.querySelectorAll('.search__hit .grow')].map((x) => x.textContent)).toContain('Loja')
+    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [], people: [ana, bento], you: 'bento' })
+    expect([...document.querySelectorAll('.search__hit .grow')].map((x) => x.textContent)).not.toContain('Loja')
   })
 
   it('is not in a member’s sidebar: only who may create agents adds from it', async () => {

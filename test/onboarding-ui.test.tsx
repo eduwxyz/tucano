@@ -19,6 +19,8 @@ Object.assign(globalThis, { ResizeObserver: class { observe(): void {} unobserve
 Object.assign(document, { oninput: null })
 
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
 // The opening animation: done at once.
 vi.mock('../src/renderer/src/components/Splash', () => ({
   Splash: ({ onDone }: { onDone: () => void }) => {

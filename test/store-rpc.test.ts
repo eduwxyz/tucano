@@ -7,6 +7,10 @@ import type { StoreAdded, StoreReview } from '../src/shared/store-plan'
 import type { ActivityEntry, Agent, Connector, Conversation, Person, Routine } from '../src/shared/types'
 import { bootCore, type Client, type TestCore } from './helpers/core'
 
+// The Loja over the test catalog: the one the app ships is empty while its items are chosen (test/fixtures/store.ts).
+// The core boots in this test's own process (helpers/core.ts), so it reads this catalog too.
+vi.mock('../src/shared/store', async (original) => ({ ...(await original<typeof import('../src/shared/store')>()), ...(await import('./fixtures/store')).fixtureStore() }))
+
 vi.setConfig({ testTimeout: process.platform === 'win32' ? 60_000 : 30_000 })
 
 let core: TestCore
@@ -30,6 +34,11 @@ afterAll(() => {
 })
 
 describe('the store, over the API', () => {
+  it('runs on the test catalog: the mock reaches the core in this process', async () => {
+    const { FIXTURE_STORE } = await import('./fixtures/store')
+    for (const item of FIXTURE_STORE) expect((await ana.call<StoreReview>('reviewFromStore', { item: item.id })).handles, item.id).toBeDefined()
+  })
+
   it('makes an agent for the owner and tells the open pages', async () => {
     const before = await ana.call<Snap>('snapshot')
     ana.events.length = 0
