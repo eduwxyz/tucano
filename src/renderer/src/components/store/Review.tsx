@@ -13,6 +13,7 @@ import { addFromStore, isLeve, navigate, reviewFromStore, toast, useStore, windo
 import { composerDraft, setComposerDraft } from '../Conversation'
 import { Modal } from '../Modal'
 import { Toggle } from '../Pages'
+import { Icon } from '../ui'
 import { Face, ServiceIcon } from './parts'
 import { agentsCount, countWord, firstTask, routinesCount } from './words'
 
@@ -43,10 +44,15 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     channel: here?.channel && coming.length > 1 ? here.channel : undefined,
     // Each routine with what its agent still waits for: with none, it can arrive on.
     routines: coming.flatMap(({ agent }) => {
-      const waits = agent.needs.filter((need) => here?.missing.includes(need.service)).map((need) => STORE_SERVICES[need.service].name())
+      // A computer this machine can't run counts as what it waits for: its routines can't run either.
+      const waits = [
+        ...agent.needs.filter((need) => here?.missing.includes(need.service)).map((need) => STORE_SERVICES[need.service].name()),
+        ...(agent.computer && here?.computer && !here.computer.runs ? [L('o computador', 'its computer')] : [])
+      ]
       return agent.routines.map((routine) => ({ agent, routine, waits }))
     }),
-    needs: storeNeeds(coming.map((a) => a.agent)).map((need) => ({ need, missing: !!here?.missing.includes(need.service) }))
+    needs: storeNeeds(coming.map((a) => a.agent)).map((need) => ({ need, missing: !!here?.missing.includes(need.service), brings: here?.brings.find((b) => b.service === need.service)?.name })),
+    computer: coming.some(({ agent }) => agent.computer) ? here?.computer : undefined
   }
   const several = plan.routines.length !== 1
   const canBeOn = plan.routines.some((r) => !r.waits.length)
@@ -195,24 +201,49 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
           </div>
         )}
 
-        {here && plan.needs.length > 0 && <h3 className="lj-review__sec">{L('Pra funcionar', 'To work')}</h3>}
+        {here && (plan.needs.length > 0 || plan.computer) && <h3 className="lj-review__sec">{L('Pra funcionar', 'To work')}</h3>}
         {here &&
-          plan.needs.map(({ need, missing }) => (
+          plan.needs.map(({ need, missing, brings }) => (
             <div key={need.service} className="lj-svc">
               <ServiceIcon service={need.service} />
               <div className="lj-svc__text">
                 <b>{STORE_SERVICES[need.service].name()}</b>
-                <small>{missing ? L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.') : need.why()}</small>
+                <small>
+                  {missing
+                    ? L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.')
+                    : brings
+                      ? L(`Adiciona o ${brings}: não precisa de login.`, `Adds ${brings}: it needs no sign-in.`)
+                      : need.why()}
+                </small>
               </div>
               {missing ? (
                 <button type="button" className="btn" disabled={busy} onClick={connect}>
                   {L('Ligar agora', 'Connect now')}
                 </button>
+              ) : brings ? (
+                <span className="tag tag--ok">{L('sem login', 'no sign-in')}</span>
               ) : (
                 <span className="tag tag--ok">{L('já ligado aqui', 'connected here')}</span>
               )}
             </div>
           ))}
+        {/* An agent that comes with its computer: turned on as by hand, or off with why when this machine can't run one. */}
+        {here && plan.computer && (
+          <div className="lj-svc">
+            <span className="lj-svc__ic" aria-hidden="true">
+              <Icon name="laptop" size={18} />
+            </span>
+            <div className="lj-svc__text">
+              <b>{L('Computador', 'Computer')}</b>
+              <small>
+                {plan.computer.runs
+                  ? L('Liga sozinho. Na primeira vez, baixa o sistema.', 'Turns on by itself. The first time, it downloads the system.')
+                  : `${plan.computer.why ?? ''} ${L('Chega desligado: dá pra ligar depois, na página do agente.', "It arrives off: it can be turned on later, on the agent's page.")}`.trim()}
+              </small>
+            </div>
+            <span className={`tag ${plan.computer.runs ? 'tag--ok' : 'tag--warn'}`}>{plan.computer.runs ? L('liga sozinho', 'turns on') : L('fica desligado', 'stays off')}</span>
+          </div>
+        )}
 
         <p className="lj-review__note">
           {n > 1 ? L(`Os ${countWord(n)} usam o modelo padrão daqui; você troca na página de cada um.`, `The ${countWord(n)} use the default model here; you change it on each one's page.`) : L('Usa o modelo padrão daqui; você troca na página do agente.', "It uses the default model here; you change it on the agent's page.")}{' '}
@@ -272,5 +303,11 @@ function madeText(item: StoreItem, names: string[], made: StoreAdded, waiting: n
     : waiting
       ? L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho, e as rotinas que esperam você liga depois.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself, and you turn the waiting routines on afterwards.`)
       : L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself.`)
-  return `${who}${renamed.join('')}${left}`
+  const brought = made.brought.length ? L(` Adicionei o ${made.brought.join(', ')}: não precisa de login.`, ` Added ${made.brought.join(', ')}: it needs no sign-in.`) : ''
+  const computer = made.computers.length
+    ? L(' O computador está ligando: na primeira vez, baixa o sistema.', ' Its computer is turning on: the first time, it downloads the system.')
+    : made.noComputer
+      ? L(` O computador ficou desligado: ${made.noComputer}`, ` Its computer stayed off: ${made.noComputer}`)
+      : ''
+  return `${who}${renamed.join('')}${brought}${computer}${left}`
 }

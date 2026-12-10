@@ -1,7 +1,7 @@
 // What adding a store item makes here, worked out one way for the two that need it: the review that
 // shows it before anything exists, and the core that then makes it (src/core/store.ts). The @ each
 // agent gets, the channel's #name, the routines, and which of what they need is already connected.
-import { entryOf } from './connector-catalog'
+import { CATALOG, entryOf, type CatalogEntry } from './connector-catalog'
 import { freeChannelName, freeHandle } from './free-names'
 import { STORE_SERVICES, type StoreAgent, type StoreItem, type StoreNeed, type StoreRoutine, type StoreService } from './store'
 import { channelName } from './types'
@@ -16,6 +16,16 @@ export const servedBy = <C extends StoreConnector>(service: StoreService, connec
     const entry = entryOf(c)
     return !!entry && entries.includes(entry.id)
   })
+}
+
+// The catalog entry a service can be served by with nothing asked of the person: a server on the internet
+// that takes no sign-in and has nothing to fill in (no address, no token), and that is the team's (not one
+// each person connects). The store adds it by itself when nothing here serves the service yet. One that runs
+// on this computer is never one of these: those sign in through the agent (Microsoft's) or ask for keys.
+export function freeEntry(service: StoreService): CatalogEntry | undefined {
+  return STORE_SERVICES[service].entries
+    .map((id) => CATALOG.find((e) => e.id === id))
+    .find((e): e is CatalogEntry => !!e && !e.local && e.auth === 'none' && !e.fields?.length && !e.app && !e.url.includes('{') && e.scope !== 'person')
 }
 
 // Everything the item's agents need, each service once: the widest level asked and the first reason given.
@@ -62,7 +72,9 @@ export interface StoreReview {
   handles: Record<string, string> // each agent's @ as the item asks it → the @ it would get
   refused: Record<string, string> // the agents that can't come in here, each with why (a name that reads as a person's)
   channel?: string // the #name the team's channel would get
-  missing: StoreService[] // what the item's agents need that no connector here serves yet
+  missing: StoreService[] // what the item's agents need that no connector here serves yet, and that the store can't add by itself
+  brings: { service: StoreService; name: string }[] // what no connector serves yet and the store adds itself (no sign-in): the catalog's name
+  computer?: { runs: boolean; why?: string } // when one of its agents comes with its computer on: whether this machine can run one, and why not
 }
 
 // What the core answers once it's made (the `addFromStore` call).
@@ -74,5 +86,8 @@ export interface StoreAdded {
   on: string[] // those of them that are on: asked for in the review, and their agent waits for no service
   handles: Record<string, string> // the @ asked → the @ given, for those that changed
   missing: StoreService[] // what they need that no connector here serves yet: each gets it by itself when one comes (Agent.awaits)
+  brought: string[] // the connectors the store added itself (no sign-in), by name
+  computers: string[] // the agents whose computer was turned on
+  noComputer?: string // why an agent that comes with its computer arrived with it off
   channel?: string // the #name of the channel made
 }

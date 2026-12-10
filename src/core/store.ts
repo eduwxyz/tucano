@@ -4,13 +4,18 @@
 // is taken gets another, and so does a channel.
 // What an agent needs connected and isn't here yet is remembered (Agent.awaits): its access comes by
 // itself the day a connector for it does.
+// A service no connector serves yet, and that a catalog entry serves with no sign-in, gets that connector
+// added by the core before the add, the way the person adds one (toBring). An agent that comes with its
+// computer has it turned on as by hand, unless this machine can't run one (`computerProblem`): then it
+// arrives with it off and its routines off, as an agent waiting for a service.
 // Routines are made off. The review may ask for them on (`routinesOn`): then the routines of an agent
 // that waits for no service are turned on the way a person turns one on (turnRoutinesOn); those of an
 // agent still waiting stay off, then and when its access arrives.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { STORE_SERVICES, storeItem, type StoreItem, type StoreService } from '../shared/store'
-import { servedBy, storePlan, type StoreAdded, type StorePlan, type StoreReview } from '../shared/store-plan'
+import { freeEntry, servedBy, storePlan, type StoreAdded, type StorePlan, type StoreReview } from '../shared/store-plan'
+import type { CatalogEntry } from '../shared/connector-catalog'
 import { MAX_AGENT_ROUTINES, routineCap, type Agent, type AwaitedAccess, type Effort, type GrantLevel, type Routine } from '../shared/types'
 import type { Db } from './db'
 import { ownDm } from './team'
@@ -29,6 +34,7 @@ export interface StoreAdd extends StoreGuard {
   effort?: Effort // medium when left out, as a new agent's form starts
   limit: number // the install's default monthly limit
   routinesOn?: boolean // the review's switch: the routines that can be on are to be turned on (left out: every one stays off)
+  computerProblem?: string // why this machine can't run an agent's computer now (left out: it can)
 }
 
 type Here = ReturnType<Db['connectors']>[number]
@@ -50,10 +56,23 @@ const planFor = (db: Db, item: StoreItem, picked: readonly string[] | undefined,
 
 const wider = (level: GrantLevel, than: GrantLevel | undefined): boolean => level === 'read_write' ? than !== 'read_write' : level === 'read' && (than ?? 'none') === 'none'
 
+// The catalog entries the add would bring itself for these agents: one per service nothing here serves
+// yet and that a no-sign-in entry serves (freeEntry), each entry once.
+export function toBring(db: Db, o: { item: string; handles?: string[] } & StoreGuard): CatalogEntry[] {
+  const plan = planFor(db, found(o.item), o.handles, o)
+  const out: CatalogEntry[] = []
+  for (const { need, connectors } of plan.needs) {
+    const entry = connectors.length ? undefined : freeEntry(need.service)
+    if (entry && !out.includes(entry)) out.push(entry)
+  }
+  return out
+}
+
 // What the item would become here, for the review: nothing is made.
-export function reviewFromStore(db: Db, o: { item: string } & StoreGuard): StoreReview {
+export function reviewFromStore(db: Db, o: { item: string; computerProblem?: string } & StoreGuard): StoreReview {
   const item = found(o.item)
   const whole = planFor(db, item, undefined, o)
+  const unserved = whole.needs.filter(({ connectors }) => !connectors.length).map(({ need }) => need.service)
   return {
     handles: Object.fromEntries(whole.agents.map(({ agent, handle }) => [agent.handle, handle])),
     refused: Object.fromEntries(whole.agents.flatMap(({ agent, handle }) => {
@@ -61,7 +80,12 @@ export function reviewFromStore(db: Db, o: { item: string } & StoreGuard): Store
       return why ? [[agent.handle, why]] : []
     })),
     ...(whole.channel ? { channel: whole.channel.name } : {}),
-    missing: whole.needs.flatMap(({ need, connectors }) => (connectors.length ? [] : [need.service]))
+    missing: unserved.filter((s) => !freeEntry(s)),
+    brings: unserved.flatMap((service) => {
+      const entry = freeEntry(service)
+      return entry ? [{ service, name: entry.name }] : []
+    }),
+    ...(item.agents.some((a) => a.computer) ? { computer: o.computerProblem ? { runs: false, why: o.computerProblem } : { runs: true } } : {})
   }
 }
 
@@ -81,7 +105,8 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
 
   return db.tx(() => {
     const ids = new Map<string, string>() // the item's handle → the agent made
-    const waiting = new Set<string>() // the agents made that wait for a service
+    const waiting = new Set<string>() // the agents made that wait for a service, or for a computer this machine can't run
+    const computers: string[] = []
     for (const { agent: a, handle } of plan.agents) {
       // Each need, on every connector here that serves it; one that serves two needs keeps the wider.
       // A need nothing here serves is remembered: its access comes when a connector for it does (giveAwaited).
@@ -106,14 +131,18 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
         used: 0,
         grants,
         memory: 'auto',
-        computer: false, // turned on by hand: it downloads a system
+        // Its Linux computer, when it comes with one and this machine can run it: the caller starts it, as saving
+        // an agent does when it is turned on by hand (the first time downloads the system).
+        computer: !!a.computer && !o.computerProblem,
+        ...(a.computer && !o.computerProblem ? { computerKind: 'linux' as const } : {}),
         web: a.web !== false,
         archived: false,
         owner: by
       }
       db.saveAgent(agent)
       db.setAwaited(agent.id, awaits)
-      if (awaits.length) waiting.add(agent.id)
+      if (awaits.length || (a.computer && o.computerProblem)) waiting.add(agent.id)
+      if (agent.computer) computers.push(agent.id)
       ids.set(a.handle, agent.id)
     }
 
@@ -153,6 +182,9 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
       ready,
       handles: Object.fromEntries(plan.agents.flatMap(({ agent, handle }) => (handle === agent.handle ? [] : [[agent.handle, handle]]))),
       missing: plan.needs.flatMap(({ need, connectors: serving }) => (serving.length ? [] : [need.service])),
+      brought: [],
+      computers,
+      ...(o.computerProblem && plan.agents.some(({ agent }) => agent.computer) ? { noComputer: o.computerProblem } : {}),
       ...(plan.channel ? { channel: plan.channel.name } : {})
     }
   })

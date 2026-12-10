@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { STORE_SERVICES, type StoreAgent, type StoreItem } from '../../../../shared/store'
-import { servedBy, storeNeeds } from '../../../../shared/store-plan'
+import { freeEntry, servedBy, storeNeeds } from '../../../../shared/store-plan'
 import { describeSchedule } from '../../../../shared/types'
 import { amAdmin, navigate, useStore } from '../../store'
 import { RoutinePrompt } from '../RoutinePrompt'
@@ -229,14 +229,16 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
       <h2>{L('Pra funcionar', 'To work')}</h2>
       {needs.map((n) => {
         const here = servedBy(n.service, connectors)
+        // Nothing here serves it, but a connector with no sign-in does: the Loja adds it when the agent comes.
+        const free = here.length ? undefined : freeEntry(n.service)
         return (
           <div key={n.service} className="lj-svc">
             <ServiceIcon service={n.service} />
             <div className="lj-svc__text">
               <div className="lj-svc__name">
                 <b>{STORE_SERVICES[n.service].name()}</b>
-                <span className={`tag ${here.length ? 'tag--ok' : ''}`} title={here.map((c) => c.name).join(', ') || undefined}>
-                  {here.length ? L('já ligado aqui', 'connected here') : L('falta ligar', 'not connected')}
+                <span className={`tag ${here.length || free ? 'tag--ok' : ''}`} title={here.map((c) => c.name).join(', ') || undefined}>
+                  {here.length ? L('já ligado aqui', 'connected here') : free ? L('sem login', 'no sign-in') : L('falta ligar', 'not connected')}
                 </span>
               </div>
               <small>{n.why()}</small>
@@ -244,6 +246,17 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
           </div>
         )
       })}
+      {item.agents.some((a) => a.computer) && (
+        <div className="lj-svc">
+          <span className="lj-svc__ic" aria-hidden="true">
+            <Icon name="laptop" size={18} />
+          </span>
+          <div className="lj-svc__text">
+            <b>{L('Computador próprio', 'A computer of its own')}</b>
+            <small>{L('Liga sozinho: um Linux isolado do seu computador. Na primeira vez, baixa o sistema.', 'Turns on by itself: a Linux isolated from your computer. The first time, it downloads the system.')}</small>
+          </div>
+        </div>
+      )}
       <p className="lj-box__note">
         {needs.length
           ? L('Cada serviço entra com o seu login. O que faltar, ligue quando quiser: o acesso entra sozinho.', 'Each service comes in with your sign-in. Connect what is missing whenever you like: the access comes in by itself.')

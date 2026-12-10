@@ -202,8 +202,8 @@ export interface Api {
   unpairTelegram(): void
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
-  reviewFromStore(p: { item: string }): StoreReview // what a store item would become here, for its review: nothing is made
-  addFromStore(p: { item: string; handles?: string[]; routinesOn?: boolean }): StoreAdded // a store item's agents, channel and routines, made here (handles: a team's, the ones to bring; routinesOn: the review's switch, off when left out)
+  reviewFromStore(p: { item: string }): Promise<StoreReview> // what a store item would become here, for its review: nothing is made
+  addFromStore(p: { item: string; handles?: string[]; routinesOn?: boolean }): Promise<StoreAdded> // a store item's agents, channel and routines, made here (handles: a team's, the ones to bring; routinesOn: the review's switch, off when left out)
   importAgents(p: { path?: string; data?: string }): string // agents from another app's .zip (a path on this computer, or base64); what was added
   // Hermes Agent's folder, read where it is (no path: $HERMES_HOME or ~/.hermes): what would come in,
   // adding nothing. Throws, in the person's words, when the folder isn't Hermes's or has nothing to bring.

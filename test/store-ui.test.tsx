@@ -44,7 +44,7 @@ const addFromStore = vi.fn(async (_item: string, _handles?: string[], _routinesO
 let seen: Partial<StoreReview> = {}
 const reviewFromStore = vi.fn(async (id: string): Promise<StoreReview> => {
   const item = storeItem(id)!
-  return { handles: Object.fromEntries(item.agents.map((a) => [a.handle, a.handle])), refused: {}, ...(item.channel ? { channel: item.channel.name } : {}), missing: storeNeeds(item.agents).map((n) => n.service), ...seen }
+  return { handles: Object.fromEntries(item.agents.map((a) => [a.handle, a.handle])), refused: {}, ...(item.channel ? { channel: item.channel.name } : {}), missing: storeNeeds(item.agents).map((n) => n.service), brings: [], ...seen }
 })
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
@@ -80,7 +80,7 @@ const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const bento: Person = { id: 'bento', name: 'Bento', role: 'member', about: '' }
 const agent = (id: string, handle: string): Agent => ({ id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
 const gmail = (): Connector => ({ id: 'gm', name: 'Gmail', kind: 'remote', url: CATALOG.find((e) => e.id === 'gmail')!.url, auth: 'oauth', status: 'connected', tools: [] })
-const made = (extra: Partial<StoreAdded> = {}): StoreAdded => ({ agents: ['n1'], conversation: 'conv-new', conversations: ['conv-new'], routines: ['r1'], on: [], handles: {}, missing: [], ...extra })
+const made = (extra: Partial<StoreAdded> = {}): StoreAdded => ({ agents: ['n1'], conversation: 'conv-new', conversations: ['conv-new'], routines: ['r1'], on: [], handles: {}, missing: [], brought: [], computers: [], ...extra })
 
 let root: Root
 const draw = async (node: React.ReactNode, s: Partial<State> = {}): Promise<void> => {
@@ -404,7 +404,7 @@ describe('the review before creating', () => {
     await click(button('Adicionar Duda'))
     expect(button('Adicionar Duda', one('.lj-review__foot')).disabled).toBe(true)
     expect(all('.lj-review .lj-svc')).toHaveLength(0)
-    await act(async () => answerNow({ handles: { duda: 'duda' }, refused: {}, missing: [] }))
+    await act(async () => answerNow({ handles: { duda: 'duda' }, refused: {}, missing: [], brings: [] }))
     expect(button('Adicionar Duda', one('.lj-review__foot')).disabled).toBe(false)
     expect(all('.lj-review .lj-svc .tag--ok')).toHaveLength(3)
   })

@@ -46,7 +46,7 @@ export function Peek({ agents, size }: { agents: readonly StoreAgent[]; size?: n
   )
 }
 
-const SERVICE_ICON: Record<StoreService, IconName> = { email: 'mail', calendar: 'calendar', files: 'folder', sheets: 'grid', github: 'code' }
+const SERVICE_ICON: Record<StoreService, IconName> = { email: 'mail', calendar: 'calendar', files: 'folder', sheets: 'grid', github: 'code', vulnerabilities: 'shield' }
 export function ServiceIcon({ service }: { service: StoreService }): ReactNode {
   return (
     <span className="lj-svc__ic" aria-hidden="true">

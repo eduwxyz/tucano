@@ -73,7 +73,8 @@ import { Docs } from './docs'
 import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
-import { addFromStore, giveAwaited, reviewFromStore, turnRoutinesOn, type StoreGuard } from './store'
+import { addFromStore, giveAwaited, reviewFromStore, toBring, turnRoutinesOn, type StoreGuard } from './store'
+import { storeItem } from '../shared/store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
@@ -86,7 +87,7 @@ import { Browser, BROWSER_OWNER, browserTools, CHAT_ONLY_BROWSER_TOOLS, laneOf, 
 import { downloadsFolder } from './downloads'
 import { findOnPath, isWin, loginShell, onPath, openWindowsConsole, osOf, shellCommand, terminalCommand } from './platform'
 import { ChromeBrowsers, hasChrome } from './chrome'
-import { checkFolder, Computers, folderName, lentWhereTheyAre, type Shooter } from './computer'
+import { checkFolder, Computers, dockerMissing, folderName, lentWhereTheyAre, type Shooter } from './computer'
 import { Memories } from './memory'
 import { Titles } from './titles'
 import { shortTitle } from '../shared/titles'
@@ -1681,6 +1682,10 @@ const storeGuard = (): StoreGuard => ({
   taken: db.teamMode() ? [...db.people(), ...db.removedPeople()].flatMap((p) => Object.values(personHandles(p))).filter(Boolean) : [],
   refuse: (a) => people.agentNameError(a)
 })
+// Why a Linux computer can't run here now, or nothing: a server without Docker never offers one (the agent
+// page leaves it out, see isolatedComputers); elsewhere, what Docker says about itself.
+const linuxProblem = async (): Promise<string | undefined> => (serverMode && !onPath('docker') ? dockerMissing(true) : computers.linuxProblem())
+
 // The store's agents that were waiting for a service get its access now that a connector for it is here
 // (src/core/store.ts). No one did it: the activity says so with no person, as the app's own doing.
 function giveAwaitedAccess(): void {
@@ -3228,11 +3233,24 @@ const api: Handlers = {
   },
   // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
   // exactly that: the item's agents, their channel and their routines (off).
-  reviewFromStore: ({ item }) => reviewFromStore(db, { item, ...storeGuard() }),
+  reviewFromStore: async ({ item }) => reviewFromStore(db, { item, ...storeGuard(), ...(storeItem(item)?.agents.some((a) => a.computer) ? { computerProblem: await linuxProblem() } : {}) }),
   // With the review's switch (`routinesOn`), the routines of the agents that wait for nothing are then turned
   // on the way the person would on the Routines page: by saveRoutine itself, with all it checks.
-  addFromStore: ({ item, handles, routinesOn }, ctx) => {
-    const { ready, ...added } = addFromStore(db, { item, ...(handles ? { handles } : {}), by: ctx.person.id, ...newAgentDefaults(), ...storeGuard(), routinesOn: routinesOn === true })
+  // A service that a no-sign-in connector serves gets that connector first, added the way the person adds one
+  // (addCatalogConnector), so it is an ordinary connector afterwards. A computer the item's agent comes with is
+  // started as saveAgent starts one turned on by hand, when this machine can run it.
+  addFromStore: async ({ item, handles, routinesOn }, ctx) => {
+    const guard = storeGuard()
+    const picked = handles ? { handles } : {}
+    const brought: string[] = []
+    for (const entry of toBring(db, { item, ...picked, ...guard })) {
+      await api.addCatalogConnector({ id: entry.id }, ctx)
+      brought.push(entry.name)
+    }
+    const coming = storeItem(item)?.agents.filter((a) => !handles || storeItem(item)?.kind !== 'team' || handles.includes(a.handle)) ?? []
+    const computerProblem = coming.some((a) => a.computer) ? await linuxProblem() : undefined
+    const { ready, ...made } = addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) })
+    const added = { ...made, brought }
     for (const id of added.agents) {
       const agent = db.agent(id)!
       emit({ type: 'agent', agent })
@@ -3245,6 +3263,7 @@ const api: Handlers = {
       emit({ type: 'routine', routine })
       record(ctx, 'routine.created', id, routineDetail(db, routine))
     }
+    for (const id of added.computers) void computers.ensure(id).catch(() => {}) // as saveAgent does: the card says how it goes
     const on = turnRoutinesOn(db, ready, (r) => void api.saveRoutine({ routine: { id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true } }, ctx))
     return { ...added, on }
   },

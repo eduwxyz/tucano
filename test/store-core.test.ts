@@ -419,7 +419,8 @@ describe('what the review is told', () => {
       handles: { bia: 'bia-2', caio: 'caio', lia: 'lia-2', rui: 'rui-2' },
       refused: { rui: 'Já tem uma pessoa chamada Rui aqui. Dê outro nome e outro @ ao agente.' },
       channel: 'fechamento-2',
-      missing: ['sheets', 'files']
+      missing: ['sheets', 'files'],
+      brings: []
     })
     expect(db.agents().map((a) => a.handle)).toEqual(['lia']) // asking made nothing
     // Adding what the review left ticked gives exactly those.
