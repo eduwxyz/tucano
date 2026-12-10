@@ -3964,7 +3964,7 @@ export function SettingsPage(): ReactNode {
         {/* ---------- You ---------- */}
         {on('geral') && admin && (
           <SectionAnchor id="workspace-context" sections={structure}>
-            <Card title="Workspace" section="workspace-context" lead={L('ui.pages.agentsConversationsConnectors')}>
+            <Card title={L('ui.pages.workspace')} section="workspace-context" lead={L('ui.pages.agentsConversationsConnectors')}>
               <div className="settings-pair">
                 {window.tucano.workspaces && (
                   <Field label={L('ui.pages.workspaceName')}>

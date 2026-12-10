@@ -73,7 +73,7 @@ const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
 }
 
 export const settingsGroupLabel = (page: SettingsPageId): string =>
-  ({ geral: L('ui.settingsStructure.you'), agentes: L('ui.settingsStructure.agents'), modelos: L('ui.settingsStructure.models'), conexoes: L('ui.settingsStructure.connections'), workspace: 'Workspace' })[page]
+  ({ geral: L('ui.settingsStructure.you'), agentes: L('ui.settingsStructure.agents'), modelos: L('ui.settingsStructure.models'), conexoes: L('ui.settingsStructure.connections'), workspace: L('ui.settingsStructure.workspace') })[page]
 
 // The groups this person has something in, in order: a member never sees an empty Agents group.
 export function settingsGroups(sections: readonly SettingsSection[]): readonly SettingsPageId[] {
