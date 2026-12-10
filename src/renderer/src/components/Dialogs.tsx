@@ -9,6 +9,7 @@ import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
+import { STORE } from '../../../shared/store'
 import { call } from '../rpc'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
@@ -492,7 +493,7 @@ const fold = (s: string): string =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
 
-// The report, the usage and the Loja are the admins' screens, as in the sidebar.
+// The report, the usage and the Loja are the admins' screens, as in the sidebar (the Loja, once it has something in it).
 const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] => [
   { label: L('Aprovações', 'Approvals'), view: { kind: 'approvals' }, icon: 'shield' },
   { label: L('Quadro', 'Board'), view: { kind: 'board' }, icon: 'board' },
@@ -506,7 +507,7 @@ const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] =>
     ? ([
         { label: L('Boletim', 'Report'), view: { kind: 'report' }, icon: 'report' },
         { label: L('Uso e limites', 'Usage and limits'), view: { kind: 'usage' }, icon: 'chart' },
-        { label: L('Loja', 'Store'), view: { kind: 'store' }, icon: 'store' }
+        ...(STORE.length ? ([{ label: L('Loja', 'Store'), view: { kind: 'store' }, icon: 'store' }] as const) : [])
       ] as const)
     : []),
   { label: L('Conectores', 'Connectors'), view: { kind: 'connectors' }, icon: 'plug' },

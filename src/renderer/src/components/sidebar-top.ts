@@ -9,6 +9,7 @@
 // (Conectores, Configurações) always stay.
 import { L } from '../../../shared/lang'
 import { amAdmin, docsWaitingCount, getState, inboxCount, isTeam, pendingApprovals, teamMode, toast, updateSettings, useStore } from '../store'
+import { STORE } from '../../../shared/store'
 import { useHubTabs } from './Hubs'
 import { useSidebarParts } from './Missions'
 
@@ -35,14 +36,14 @@ export function useHidden(): TopItem[] {
 
 // The items this sidebar has at all, hidden or not: the Quadro once there are agents (and a new
 // install's missions brought it), a hub once one of its tabs shows, the Loja for whoever may add
-// agents (with people here, the admins).
+// agents (with people here, the admins) once it has something in it.
 export function useAvailable(): TopItem[] {
   const parts = useSidebarParts()
   const agents = useStore((s) => s.agents.filter(isTeam).length)
   const knowledge = useHubTabs('knowledge').length
   const operations = useHubTabs('operations').length
   const admin = useStore(amAdmin)
-  return TOP_ITEMS.filter((i) => (i === 'board' ? agents > 0 && parts.shows('board') : i === 'knowledge' ? knowledge > 0 : i === 'operations' ? operations > 0 : i === 'store' ? admin : true))
+  return TOP_ITEMS.filter((i) => (i === 'board' ? agents > 0 && parts.shows('board') : i === 'knowledge' ? knowledge > 0 : i === 'operations' ? operations > 0 : i === 'store' ? admin && STORE.length > 0 : true))
 }
 
 // Takes an item out of the sidebar, or brings it back. Taking it out from the item says where it comes

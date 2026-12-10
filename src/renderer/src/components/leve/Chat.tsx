@@ -3,6 +3,7 @@
 // agent's, where a card pointed) opens the same way.
 import { useEffect, useState, type ReactNode } from 'react'
 import { newestDraft } from '../../tuca-screen'
+import { STORE } from '../../../../shared/store'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
 import { amAdmin, ensureTuca, getState, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
@@ -218,8 +219,8 @@ export function NewColleague(): ReactNode {
                 </button>
               ))}
             </div>
-            {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team. */}
-            {admin && (
+            {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team, once it has something in it. */}
+            {admin && STORE.length > 0 && (
               <p className="lv-new__store">
                 {L('Ou escolha alguém pronto: ', 'Or pick someone ready-made: ')}
                 <button type="button" className="lv-link" onClick={() => navigate({ kind: 'store' })}>
