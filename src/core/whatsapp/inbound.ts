@@ -5,7 +5,7 @@
 // still gets its answer. Only conversations with contacts count: anything from a group is dropped
 // before it is stored. The service in index.ts lends the host (store, numbers, screen refresh).
 import { L } from '../../shared/lang'
-import { accessFor, isGroupChat, MEDIA_IN_MAX, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
+import { accessFor, answererOf, isGroupChat, MEDIA_IN_MAX, type WhatsAppAccess, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
 import { MAX_AUDIO_BASE64 } from '../transcribe'
 import type { Runtime } from './agent'
 import { toWav, type WhatsAppMedia } from './media'
@@ -212,23 +212,29 @@ export class Arrivals {
     else wake(msg.text)
   }
 
-  // The agents this arrival wakes now, in order; none when it wakes nobody: the number does not wake agents, the chat is
-  // paused (a person answered there), or no agent may reply in this chat.
+  // The rows of a number's agents that are still at work: an archived agent's rows answer nothing.
+  private liveAccess(numberId: string): WhatsAppAccess[] {
+    const live = new Set(this.h.agents().filter((a) => !a.archived).map((a) => a.id))
+    return this.h.store().access(numberId).filter((a) => live.has(a.agentId))
+  }
+
+  // The agent this arrival wakes now (one at most: a conversation has one agent that answers, see answererOf);
+  // none when the number does not wake agents, the chat is paused (a person answered there), or no agent answers it.
   private targetsOf(numberId: string, n: NumberRow, m: QrMessage): string[] {
     if (n.settings.inbound !== 'wake') return []
     if ((this.h.rt(numberId).paused.get(m.chat) ?? 0) > Date.now()) return []
-    const access = this.h.store().access(numberId)
-    const agents = new Map(this.h.agents().map((a) => [a.id, a]))
-    return [...new Set(access.map((a) => a.agentId))].filter((id) => accessFor(access, id, m.chat)?.level === 'reply' && agents.get(id) && !agents.get(id)!.archived)
+    const id = answererOf(this.liveAccess(numberId), m.chat)
+    return id ? [id] : []
   }
 
-  // A burst that is still due when it fires: the conversation must still be open to the agent, and not paused.
+  // A burst that is still due when it fires: the agent must still be the one that answers there, and the chat not paused.
   private deliver(p: Pending): void {
     const store = this.h.store()
     const n = store.number(p.numberId)
     const chat = store.chat(p.numberId, p.chat)
-    const a = accessFor(store.access(p.numberId), p.agentId, p.chat)
-    if (!n || !chat || a?.level !== 'reply' || (this.h.rt(p.numberId).paused.get(p.chat) ?? 0) > Date.now()) return
+    const access = this.liveAccess(p.numberId)
+    const a = accessFor(access, p.agentId, p.chat)
+    if (!n || !chat || a?.level !== 'reply' || answererOf(access, p.chat) !== p.agentId || (this.h.rt(p.numberId).paused.get(p.chat) ?? 0) > Date.now()) return
     // A message whose audio took longer than a later one still reads in the order it was said.
     const messages = [...p.messages].sort((x, y) => x.at - y.at)
     this.h.wake(p.agentId, { numberId: n.id, numberName: n.name, chat: this.h.withPause(n.id, chat), messages, send: a.send })

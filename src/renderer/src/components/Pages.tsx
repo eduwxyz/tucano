@@ -98,6 +98,7 @@ import {
 } from '../store'
 import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { WhatsAppPane } from './WhatsApp'
+import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -905,6 +906,9 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
           {!isNew && pane('canais') && <AgentSkills agentId={draft.id} name={draft.name} />}
+
+          {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
+          {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
 
           {pane('ferramentas') && (
             <Section

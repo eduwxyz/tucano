@@ -127,10 +127,56 @@ export const isGroupChat = (id: string): boolean => id.endsWith('@g.us')
 
 // ---------- access ----------
 
+// The one agent that answers a conversation of a number, if any. Others may read it, but only one answers:
+// the agent given that very conversation to answer comes first; else the one that answers every
+// conversation, unless its own row for this conversation says read only. With ALL_CHATS: the agent that
+// answers every conversation. Rows saved before this rule may name two: the first one in the list answers.
+export function answererOf(access: readonly WhatsAppAccess[], chat: string): string | undefined {
+  const own = access.find((a) => a.chat === chat && a.level === 'reply')
+  if (own) return own.agentId
+  return access.find((a) => a.chat === ALL_CHATS && a.level === 'reply' && !access.some((b) => b.agentId === a.agentId && b.chat === chat))?.agentId
+}
+
+// Another agent that answers this very conversation (or, for ALL_CHATS, every conversation): while it
+// does, this agent may only read there. An agent that answers every conversation doesn't hold one
+// given to someone else: the conversation's own row wins.
+export function replyHolder(access: readonly WhatsAppAccess[], agentId: string, chat: string): string | undefined {
+  return access.find((a) => a.chat === chat && a.level === 'reply' && a.agentId !== agentId)?.agentId
+}
+
 // What an agent may do in a conversation: its own row there, else the number's "every conversation" row.
+// A 'reply' there counts only when this agent is the one that answers (answererOf): otherwise it reads.
 export function accessFor(access: readonly WhatsAppAccess[], agentId: string, chat: string): WhatsAppAccess | undefined {
   const mine = access.filter((a) => a.agentId === agentId)
-  return mine.find((a) => a.chat === chat) ?? mine.find((a) => a.chat === ALL_CHATS)
+  const row = mine.find((a) => a.chat === chat) ?? mine.find((a) => a.chat === ALL_CHATS)
+  if (!row || row.level !== 'reply' || answererOf(access, chat) === agentId) return row
+  return { ...row, level: 'read', send: 'ask' }
+}
+
+// A 'reply' asked for where another agent already answers: `agentId` wanted to answer `chat`, `holder` does.
+export interface AnswerClash {
+  chat: string
+  agentId: string
+  holder: string
+}
+
+// One agent answers a conversation, and one answers "every conversation" of a number: a second 'reply' for
+// the same one is turned into read only and reported. An agent that already answered there (`before`, the
+// rows kept until now) keeps it over one asked for now; otherwise the first in the list wins.
+export function oneAnswerer(rows: readonly WhatsAppAccess[], before: readonly WhatsAppAccess[] = []): { rows: WhatsAppAccess[]; clashes: AnswerClash[] } {
+  const holders = new Map<string, string>()
+  const answered = (r: WhatsAppAccess): boolean => before.some((b) => b.agentId === r.agentId && b.chat === r.chat && b.level === 'reply')
+  for (const r of rows) if (r.level === 'reply' && answered(r) && !holders.has(r.chat)) holders.set(r.chat, r.agentId)
+  const clashes: AnswerClash[] = []
+  const out = rows.map((r) => {
+    if (r.level !== 'reply') return r
+    const holder = holders.get(r.chat)
+    if (holder === undefined) holders.set(r.chat, r.agentId)
+    if (holder === undefined || holder === r.agentId) return r
+    clashes.push({ chat: r.chat, agentId: r.agentId, holder })
+    return { ...r, level: 'read' as const, send: 'ask' as const }
+  })
+  return { rows: out, clashes }
 }
 
 // Rows as the screen sends them, made safe to keep: one per agent and conversation, known values only.

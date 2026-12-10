@@ -12,6 +12,7 @@ import { chatPatchOf, keep, mediaOf, quotedOf, special } from '../src/core/whats
 import {
   accessFor,
   ALL_CHATS,
+  answererOf,
   clampSettings,
   cleanAccess,
   dayStart,
@@ -19,7 +20,9 @@ import {
   judgeSend,
   LIMITS,
   MAX_TEXT,
+  oneAnswerer,
   phoneDigits,
+  replyHolder,
   type SendQuestion,
   type WhatsAppAccess
 } from '../src/shared/whatsapp'
@@ -586,5 +589,170 @@ describe('groups are left out', () => {
     expect(chatPatchOf({ id: CONTACT, name: 'Ana' }, ids)).toMatchObject({ id: CONTACT, name: 'Ana', phone: '5511900000001' })
     store.upsertChat('n1', { id: GROUP, name: 'Família' })
     expect(store.chats('n1')).toEqual([])
+  })
+})
+
+describe('one agent answers a conversation', () => {
+  const row = (agentId: string, chat: string, level: 'read' | 'reply' = 'reply'): WhatsAppAccess => ({ agentId, chat, level, send: level === 'reply' ? 'auto' : 'ask' })
+
+  it('lets a conversation given to an agent beat another agent that answers every conversation', () => {
+    const rows = [row('a1', ALL_CHATS), row('a2', 'c1'), row('a3', 'c1', 'read')]
+    expect(answererOf(rows, 'c1')).toBe('a2')
+    expect(answererOf(rows, 'c2')).toBe('a1')
+    // The one that answers everything only reads where someone else answers.
+    expect(accessFor(rows, 'a1', 'c1')).toEqual({ agentId: 'a1', chat: ALL_CHATS, level: 'read', send: 'ask' })
+    expect(accessFor(rows, 'a1', 'c2')?.level).toBe('reply')
+    expect(accessFor(rows, 'a2', 'c1')?.level).toBe('reply')
+    expect(accessFor(rows, 'a3', 'c1')?.level).toBe('read')
+    expect(replyHolder(rows, 'a3', 'c1')).toBe('a2')
+    expect(replyHolder(rows, 'a3', 'c2')).toBeUndefined() // answering every conversation doesn't hold one given to someone else
+    expect(replyHolder(rows, 'a3', ALL_CHATS)).toBe('a1')
+  })
+
+  it('leaves a conversation unanswered when the one that answers everything only reads it', () => {
+    const rows = [row('a1', ALL_CHATS), row('a1', 'c1', 'read')]
+    expect(answererOf(rows, 'c1')).toBeUndefined()
+    expect(answererOf(rows, 'c2')).toBe('a1')
+  })
+
+  it('makes a second answer in the same conversation, or in every conversation, read only', () => {
+    const asked = [row('a1', 'c1'), row('a2', 'c1'), row('a1', ALL_CHATS), row('a2', ALL_CHATS), row('a3', 'c1', 'read')]
+    const { rows, clashes } = oneAnswerer(asked)
+    expect(rows.filter((r) => r.level === 'reply').map((r) => `${r.agentId} ${r.chat}`)).toEqual(['a1 c1', `a1 ${ALL_CHATS}`])
+    expect(rows.find((r) => r.agentId === 'a2' && r.chat === 'c1')).toEqual({ agentId: 'a2', chat: 'c1', level: 'read', send: 'ask' })
+    expect(clashes).toEqual([
+      { chat: 'c1', agentId: 'a2', holder: 'a1' },
+      { chat: ALL_CHATS, agentId: 'a2', holder: 'a1' }
+    ])
+  })
+
+  it('keeps the agent that already answered over one asked for now, wherever it is in the list', () => {
+    const { rows, clashes } = oneAnswerer([row('a1', 'c1'), row('a2', 'c1')], [row('a2', 'c1')])
+    expect(rows.map((r) => r.level)).toEqual(['read', 'reply'])
+    expect(clashes).toEqual([{ chat: 'c1', agentId: 'a1', holder: 'a2' }])
+  })
+})
+
+describe('WhatsApp service: one agent answers a conversation', () => {
+  let dir: string
+  let wa: WhatsApp
+  const agents = [{ id: 'a1', name: 'Vendas' }, { id: 'a2', name: 'Suporte' }]
+  const row = (agentId: string, chat: string, level: 'read' | 'reply' = 'reply'): WhatsAppAccess => ({ agentId, chat, level, send: 'ask' })
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'wa-answer-'))
+    const store = new WhatsAppStore(dir, plainCipher)
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: defaultSettings(), createdAt: 1 })
+    store.upsertChat('n1', { id: 'ana', name: 'Ana' })
+    store.close()
+    wa = new WhatsApp({ dir, cipher: plainCipher, agents: () => agents, changed: () => {}, wake: () => {}, artifact: () => undefined })
+  })
+  afterEach(() => {
+    wa.stop()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('refuses a second agent answering the same conversation, in words, and keeps what was there', async () => {
+    await wa.setAccess('n1', [row('a1', 'ana')])
+    await expect(wa.setAccess('n1', [row('a1', 'ana'), row('a2', 'ana')])).rejects.toThrow('O agente Vendas já responde Ana neste número')
+    // Asked in the other order, the one that already answered still wins.
+    await expect(wa.setAccess('n1', [row('a2', 'ana'), row('a1', 'ana')])).rejects.toThrow('Vendas já responde Ana')
+    const kept = (await wa.state()).numbers[0]!.access
+    expect(kept).toEqual([row('a1', 'ana')])
+    // Reading the same conversation is fine.
+    const both = await wa.setAccess('n1', [row('a1', 'ana'), row('a2', 'ana', 'read')])
+    expect(both.access.map((a) => `${a.agentId} ${a.level}`)).toEqual(['a1 reply', 'a2 read'])
+  })
+
+  it('lets one agent answer every conversation of a number, and another take a single conversation over', async () => {
+    await wa.setAccess('n1', [row('a1', ALL_CHATS)])
+    await expect(wa.setAccess('n1', [row('a1', ALL_CHATS), row('a2', ALL_CHATS)])).rejects.toThrow('Vendas já responde todas as conversas')
+    const n = await wa.setAccess('n1', [row('a1', ALL_CHATS), row('a2', 'ana')])
+    expect(answererOf(n.access, 'ana')).toBe('a2')
+    expect(answererOf(n.access, 'bia')).toBe('a1')
+  })
+})
+
+describe('arrivals: the answering agent wakes, and a person on the phone quiets it', () => {
+  const ANA = '5511900000001@s.whatsapp.net'
+  const BIA = '5511900000002@s.whatsapp.net'
+  let dir: string
+  let store: WhatsAppStore
+  let woken: { agentId: string; chat: string }[]
+  let arrivals: Arrivals
+  let runtime: { view: { status: 'connected' }; paused: Map<string, number>; tail: Promise<unknown> }
+  const pause = 30
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    dir = mkdtempSync(join(tmpdir(), 'wa-wake-'))
+    store = new WhatsAppStore(dir, plainCipher)
+    store.addNumber({ id: 'n1', name: 'Loja', description: '', settings: { ...defaultSettings(), pauseOnHumanMin: pause }, createdAt: 1 })
+    // Vendas answers everyone; Suporte answers Ana; Financeiro only reads Ana.
+    store.setAccess('n1', [
+      { agentId: 'vendas', chat: ALL_CHATS, level: 'reply', send: 'auto' },
+      { agentId: 'suporte', chat: ANA, level: 'reply', send: 'ask' },
+      { agentId: 'financeiro', chat: ANA, level: 'read', send: 'ask' }
+    ])
+    woken = []
+    runtime = { view: { status: 'connected' }, paused: new Map(), tail: Promise.resolve() }
+    arrivals = new Arrivals({
+      store: () => store,
+      rt: () => runtime,
+      live: () => true,
+      agents: () => [{ id: 'vendas', name: 'Vendas' }, { id: 'suporte', name: 'Suporte' }, { id: 'financeiro', name: 'Financeiro' }],
+      media: new WhatsAppMedia(dir),
+      withPause: (_, c) => c,
+      wake: (agentId, inbound) => void woken.push({ agentId, chat: inbound.chat.id }),
+      changed: () => {},
+      fail: (e) => {
+        throw e
+      }
+    })
+  })
+  afterEach(() => {
+    arrivals.clear()
+    vi.useRealTimers()
+    store.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  let seq = 0
+  const say = (chat: string, over: { fromMe?: boolean; live?: boolean } = {}): void =>
+    arrivals.message('n1', { id: `m${++seq}`, chat, fromMe: over.fromMe ?? false, ours: false, text: 'oi', at: Date.now(), live: over.live ?? true, ...(over.fromMe ? {} : { chatName: 'Cliente' }) })
+
+  it('wakes only the agent that answers each conversation', () => {
+    say(ANA)
+    say(BIA)
+    vi.advanceTimersByTime(60_000)
+    expect(woken).toEqual([
+      { agentId: 'suporte', chat: ANA },
+      { agentId: 'vendas', chat: BIA }
+    ])
+  })
+
+  it('stays quiet in a conversation the owner answered from the phone, and comes back on its own', () => {
+    say(ANA, { fromMe: true }) // typed on the phone: not one of the agents' sends
+    say(ANA)
+    say(BIA) // another conversation goes on as usual
+    vi.advanceTimersByTime(60_000)
+    expect(woken).toEqual([{ agentId: 'vendas', chat: BIA }])
+    expect(runtime.paused.get(ANA)).toBeGreaterThan(Date.now())
+    vi.advanceTimersByTime(pause * 60_000)
+    say(ANA)
+    vi.advanceTimersByTime(60_000)
+    expect(woken.at(-1)).toEqual({ agentId: 'suporte', chat: ANA })
+  })
+
+  it('drops a wake already waiting when the owner steps in, and is not paused by old messages from the phone', () => {
+    say(ANA)
+    say(ANA, { fromMe: true })
+    vi.advanceTimersByTime(60_000)
+    expect(woken).toEqual([])
+    runtime.paused.clear()
+    say(BIA, { fromMe: true, live: false }) // history delivered after a reconnect
+    say(BIA)
+    vi.advanceTimersByTime(60_000)
+    expect(woken).toEqual([{ agentId: 'vendas', chat: BIA }])
   })
 })

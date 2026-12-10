@@ -2,7 +2,7 @@
 // what happens when a message arrives, the limits) and the helpers they share.
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, LIMITS, MEDIA_OUT_MAX, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
+import { ALL_CHATS, LIMITS, MEDIA_OUT_MAX, replyHolder, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
 import { call } from '../rpc'
 import { isTeam, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
@@ -139,6 +139,42 @@ export function DigitsField({ value, onCommit, label }: { value: number; onCommi
   )
 }
 
+// ---------- how an agent takes part in a conversation ----------
+
+// One choice for a conversation: the agent answers alone, asks first, or only reads.
+export type AccessMode = 'auto' | 'ask' | 'read'
+
+export const modeOf = (a: Pick<WhatsAppAccess, 'level' | 'send'>): AccessMode => (a.level !== 'reply' ? 'read' : a.send === 'auto' ? 'auto' : 'ask')
+
+export const levelOf = (mode: AccessMode): Pick<WhatsAppAccess, 'level' | 'send'> => (mode === 'read' ? { level: 'read', send: 'ask' } : { level: 'reply', send: mode })
+
+// The name of another agent that already answers this conversation (or every conversation): only one answers.
+export const holderName = (access: readonly WhatsAppAccess[], agents: readonly Agent[], agentId: string, chat: string): string | undefined => {
+  const id = replyHolder(access, agentId, chat)
+  return id === undefined ? undefined : (agents.find((a) => a.id === id)?.name ?? L('ui.whatsAppParts.removedAgent'))
+}
+
+// The three ways side by side, so the choice is made in one look. `holder`: another agent already
+// answers there, so this one can only read (the other two say why when hovered).
+export function ModeChoice({ value, onChange, holder }: { value: AccessMode; onChange: (mode: AccessMode) => void; holder?: string }): ReactNode {
+  const taken = holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined
+  const option = (mode: AccessMode, label: string): ReactNode => {
+    const off = mode !== 'read' && !!holder
+    return (
+      <button type="button" role="radio" data-mode={mode} aria-checked={value === mode} className={value === mode ? 'is-active' : ''} disabled={off} title={off ? taken : undefined} onClick={() => value !== mode && onChange(mode)}>
+        {label}
+      </button>
+    )
+  }
+  return (
+    <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
+      {option('auto', L('ui.whatsAppParts.sendsByItself'))}
+      {option('ask', L('ui.whatsAppParts.asksMeFirst'))}
+      {option('read', L('ui.whatsAppParts.readOnly'))}
+    </div>
+  )
+}
+
 // ---------- who may use the number ----------
 
 type HistoryNote = { ok: boolean; text: string }
@@ -175,7 +211,7 @@ function HistoryButton({ n, chat, onNote }: { n: WhatsAppNumber; chat: string; o
   )
 }
 
-function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAppAccess; onChange: (patch: Partial<WhatsAppAccess>) => void; onRemove: () => void }): ReactNode {
+function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAppAccess; holder?: string; onChange: (patch: Partial<WhatsAppAccess>) => void; onRemove: () => void }): ReactNode {
   const [note, setNote] = useState<HistoryNote | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -195,6 +231,7 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
         <div className="grow">
           <strong className="wa-chat__name">{name}</strong>
           {all ? <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div> : chat?.phone && <div className="muted small">{phoneText(chat.phone)}</div>}
+          {holder && <div className="muted small">{L('ui.whatsAppParts.answeredByHolder', { holder })}</div>}
         </div>
       </div>
       <div className="wa-chat__ctl">
@@ -203,7 +240,8 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
           <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
             {L('ui.whatsAppParts.readOnly')}
           </button>
-          <button type="button" role="radio" aria-checked={a.level === 'reply'} className={a.level === 'reply' ? 'is-active' : ''} onClick={() => a.level !== 'reply' && onChange({ level: 'reply' })}>
+          {/* One agent answers a conversation: while another does, this one can only read. */}
+          <button type="button" role="radio" aria-checked={a.level === 'reply'} className={a.level === 'reply' ? 'is-active' : ''} disabled={!!holder} title={holder ? L('ui.whatsAppParts.holderAlreadyAnswersHere', { holder }) : undefined} onClick={() => a.level !== 'reply' && onChange({ level: 'reply' })}>
             {L('ui.whatsAppParts.readAndReply')}
           </button>
         </div>
@@ -311,6 +349,7 @@ export function AccessCard({ n, agents, onAccess, onPick, onRevoke }: {
                   key={a.chat}
                   n={n}
                   a={a}
+                  holder={holderName(n.access, agents, agentId, a.chat)}
                   onChange={(patch) => onAccess((rows) => rows.map((r) => (same(r, a) ? { ...r, ...patch } : r)))}
                   onRemove={() => onRevoke(agentId, a)}
                 />

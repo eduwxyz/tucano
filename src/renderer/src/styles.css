@@ -18723,6 +18723,9 @@ button.agent-card__now:hover {
 .wa-wrap { flex-wrap: wrap; }
 .wa-mark { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); display: grid; place-items: center; }
 .wa-mark--off { background: var(--warn-soft); color: var(--warn); }
+.wa-mark--sm { width: 28px; height: 28px; }
+/* Answering where another agent already answers: shown, but closed. */
+.wa-chat .segmented button:disabled, .wa-modal .segmented button:disabled, .wa-picker .member:disabled { opacity: 0.45; cursor: not-allowed; }
 .wa-tag-live { display: inline-flex; align-items: center; gap: 6px; }
 .wa-pulse { display: inline-block; margin-right: 6px; }
 .wa-inline-spinner { display: inline-block; vertical-align: -2px; margin-right: 8px; }

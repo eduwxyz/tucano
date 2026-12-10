@@ -15,6 +15,7 @@ import {
   defaultSettings,
   DESCRIPTION_MAX,
   NAME_MAX,
+  oneAnswerer,
   phoneDigits,
   type WhatsAppAccess,
   type WhatsAppChat,
@@ -338,8 +339,20 @@ export class WhatsApp {
   async setAccess(id: string, access: WhatsAppAccess[]): Promise<WhatsAppNumber> {
     const n = this.need(id)
     if (!Array.isArray(access)) throw new UserError(L('core.whatsapp.index.permissionsToSaveAreMissing'))
-    const ids = new Set(this.deps.agents().filter((a) => !a.archived).map((a) => a.id))
-    this.store.setAccess(n.id, cleanAccess(access, ids))
+    const agents = this.deps.agents().filter((a) => !a.archived)
+    const ids = new Set(agents.map((a) => a.id))
+    // One agent answers a conversation. Asking a second one to answer where another already does is refused
+    // in words; two that both answered before this rule existed are settled quietly (the first keeps it).
+    const before = this.store.access(n.id)
+    const { rows, clashes } = oneAnswerer(cleanAccess(access, ids), before)
+    const clash = clashes.find((c) => !before.some((b) => b.agentId === c.agentId && b.chat === c.chat && b.level === 'reply'))
+    if (clash) {
+      const name = agents.find((a) => a.id === clash.holder)?.name ?? '?'
+      if (clash.chat === ALL_CHATS) throw new UserError(L('core.whatsapp.index.agentNameAlreadyAnswersEvery', { name }))
+      const chat = (this.store.chat(n.id, clash.chat) ?? this.stub(clash.chat)).name
+      throw new UserError(L('core.whatsapp.index.agentNameAlreadyAnswersChat', { name, chat }))
+    }
+    this.store.setAccess(n.id, rows)
     this.changed()
     return this.numberView(id)
   }
