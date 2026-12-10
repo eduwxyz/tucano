@@ -4097,8 +4097,8 @@ ${note}`,
       db.addActivity({ personId: decider, kind: 'approval.always', target: owner.id, detail: { connector: ap.connectorName, tool: fresh.map((r) => r.slice(r.indexOf(':') + 1)).join(', ') } })
     }
     // "Always" on a WhatsApp send: that conversation's sends go alone from now on (the number's page shows it).
-    // Never for a fix, nor for something marked high risk or a first contact.
-    if (always && decision === 'approved' && ap.connectorId === WHATSAPP && ap.tool === 'whatsapp_send' && !ap.highRisk && !ap.args['first_contact'] && this.deps.whatsapp) {
+    // Never for a fix, nor for something marked high risk.
+    if (always && decision === 'approved' && ap.connectorId === WHATSAPP && ap.tool === 'whatsapp_send' && !ap.highRisk && this.deps.whatsapp) {
       this.deps.whatsapp.always(ap.agentId, ap.args)
       db.addActivity({ personId: decider, kind: 'approval.always', target: ap.agentId, detail: { connector: ap.connectorName, tool: ap.tool } })
     }

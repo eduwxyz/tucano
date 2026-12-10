@@ -13,10 +13,9 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v
 const rec = (v: unknown): Args | undefined => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Args) : undefined)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v : []).map(str).filter(Boolean)
 
-// "Always send in this conversation" only makes sense for a plain send to someone who already wrote.
-// A correction, a first contact and anything marked high risk are decided one by one.
+// "Always send in this conversation" is for a plain send. A correction and anything marked high risk are decided one by one.
 export function whatsappCanAlways(a: Approval): boolean {
-  return a.tool === 'whatsapp_send' && rec(a.args)?.['first_contact'] !== true && !a.highRisk
+  return a.tool === 'whatsapp_send' && !a.highRisk
 }
 
 // ---------- the title ----------

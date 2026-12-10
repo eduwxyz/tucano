@@ -18643,6 +18643,11 @@ button.agent-card__now:hover {
 .wa-chat__name { overflow-wrap: anywhere; }
 .wa-chat__ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wa-chat__warn { flex-basis: 100%; margin: 0; }
+.wa-risk { display: flex; gap: 10px; padding: 12px 14px; margin-bottom: 14px; border-radius: 8px; background: var(--warn-soft); color: var(--text); font-size: 13px; line-height: 1.5; }
+.wa-risk > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.wa-risk strong { display: block; margin-bottom: 2px; }
+.wa-risk p { margin: 0; color: var(--text-2); }
+.wa-modal__body .wa-risk { margin-bottom: 0; }
 .wa-select { flex: none; width: 180px; }
 .wa-select--add { width: 200px; }
 .wa-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

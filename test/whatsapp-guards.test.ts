@@ -103,6 +103,18 @@ describe('judged again right before it leaves', () => {
     expect(sentTexts()).toEqual(['um'])
   })
 
+  it('sends a first message to someone new on its own when the rule says so, and asks when it says ask', async () => {
+    const id = await connected()
+    const alone = await wa.call(agent, 'whatsapp_send', { number: id, phone: '+55 11 90000-0009', text: 'oi, aqui é da loja' }, { file: noFile })
+    expect(alone.isError).toBeUndefined()
+    expect(alone.approval).toBeUndefined()
+    expect(sentTexts()).toEqual(['oi, aqui é da loja'])
+    await wa.setAccess(id, [{ agentId: 'ag', chat: ALL_CHATS, level: 'reply', send: 'ask' }])
+    const asked = await wa.call(agent, 'whatsapp_send', { number: id, phone: '+55 11 90000-0008', text: 'oi de novo' }, { file: noFile })
+    expect(asked.approval?.args['first_contact']).toBe(true)
+    expect(sentTexts()).toEqual(['oi, aqui é da loja'])
+  })
+
   it('does not send what was approved once the owner took the conversation over, and says so to whoever approved', async () => {
     const id = await connected([{ agentId: 'ag', chat: ALL_CHATS, level: 'reply', send: 'ask' }])
     const asked = await wa.call(agent, 'whatsapp_send', { number: id, chat: ANA, text: 'proposta' }, { file: noFile })

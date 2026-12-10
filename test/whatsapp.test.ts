@@ -71,9 +71,11 @@ describe('judgeSend', () => {
     expect(judgeSend(question({ settings, sentToday: 5 }))).toEqual({ ok: false, why: 'daily_limit' })
   })
 
-  it('always asks for someone who never wrote, and limits how many new conversations a day', () => {
+  it('follows the conversation\'s rule for someone who never wrote, and limits how many new conversations a day', () => {
     const first = question({ chat: { contactedToday: false } })
-    expect(judgeSend(first)).toEqual({ ok: true, ask: true, firstContact: true })
+    // "Sends on its own" means on its own, a first contact included; "asks me first" still asks.
+    expect(judgeSend(first)).toEqual({ ok: true, ask: false, firstContact: true })
+    expect(judgeSend({ ...first, access: { ...reply, send: 'ask' } })).toEqual({ ok: true, ask: true, firstContact: true })
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit })).toEqual({ ok: false, why: 'new_chats_limit' })
     // A conversation already started today does not count as a new one again.
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit, chat: { contactedToday: true } }).ok).toBe(true)

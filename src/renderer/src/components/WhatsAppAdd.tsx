@@ -6,7 +6,7 @@ import { ALL_CHATS, DESCRIPTION_MAX, NAME_MAX, type WhatsAppAccess, type WhatsAp
 import { call } from '../rpc'
 import { useStore, type Agent } from '../store'
 import { Modal } from './Modal'
-import { ChatWho, errText, holderName, levelOf, ModeChoice, phoneText, type AccessMode } from './WhatsAppParts'
+import { BanRisk, ChatWho, errText, holderName, levelOf, ModeChoice, phoneText, type AccessMode } from './WhatsAppParts'
 import { AgentAvatar, Icon, ago } from './ui'
 
 // ---------- adding a number ----------
@@ -47,6 +47,7 @@ export function AddNumber({ onClose, onAdded }: { onClose: () => void; onAdded: 
           <Icon name="shield" size={13} />
           {L('ui.whatsAppAdd.afterAddingACodeShowsUpTo')}
         </p>
+        <BanRisk />
 
         {error && <p className="note note--error" role="alert">{error}</p>}
         <div className="row wa-modal__foot">

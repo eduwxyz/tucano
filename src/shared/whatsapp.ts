@@ -222,8 +222,8 @@ export function judgeSend(q: SendQuestion): SendVerdict {
   if (q.sentToday >= q.settings.dailyLimit) return { ok: false, why: 'daily_limit' }
   if (firstContact && !q.chat.contactedToday && q.newToday >= q.settings.newChatsLimit) return { ok: false, why: 'new_chats_limit' }
   if (q.chat.pausedUntil !== undefined && q.chat.pausedUntil > q.now) return { ok: true, ask: true, firstContact }
-  // Someone who never wrote to this number: a person looks at it first, whatever the conversation's rule.
-  return { ok: true, ask: firstContact || q.access.send !== 'auto', firstContact }
+  // The conversation's rule decides, a first contact included: "sends on its own" means on its own.
+  return { ok: true, ask: q.access.send !== 'auto', firstContact }
 }
 
 // ---------- small helpers ----------

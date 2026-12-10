@@ -182,7 +182,7 @@ export class Extras {
     // A reaction is seen by the other side like a message: it follows the conversation's rule and the agent's own.
     const held = hold?.(n.id, chat.id) ?? 'auto'
     if (held === 'off') return { text: neverSends(), isError: true, step }
-    if (access.send !== 'auto' || held === 'ask' || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined) {
+    if (access.send !== 'auto' || held === 'ask') {
       return {
         text: L('core.whatsapp.extras.thisReactionWaitsForAPerson'),
         step,
@@ -272,8 +272,8 @@ export class Extras {
     // A fix goes out to the other side like a message: the agent's own rules for sending have their say too.
     const held = hold?.(n.id, chat.id) ?? 'auto'
     if (held === 'off') return { text: neverSends(), isError: true, step }
-    // Someone who never wrote to this number looks at it first, whatever the rule; so does a conversation a person took over.
-    const ask = held === 'ask' || access.send !== 'auto' || this.paused(n, chat.id) || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined
+    // A conversation a person took over is looked at first, whatever the rule.
+    const ask = held === 'ask' || access.send !== 'auto' || this.paused(n, chat.id)
     if (ask) {
       return {
         text: L('core.whatsapp.extras.thisFixWaitsForAPersonTo'),

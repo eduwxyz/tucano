@@ -9,7 +9,7 @@ import { confirmDialog } from './Dialogs'
 import { Card } from './Pages'
 import { Qr } from './People'
 import { AddNumber, ChatPicker } from './WhatsAppAdd'
-import { AccessCard, DraftText, InboundCard, LimitsCard, StatusTag, WaIcon, errText, phoneText } from './WhatsAppParts'
+import { AccessCard, BanRisk, DraftText, InboundCard, LimitsCard, StatusTag, WaIcon, errText, phoneText } from './WhatsAppParts'
 import { AgentAvatar, Icon } from './ui'
 
 // `onOpen`: told when one number's screen opens or closes, so the tab can show it alone.
@@ -311,6 +311,7 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
         </div>
       )}
       {error && <p className="note note--error" role="alert">{error}</p>}
+      <BanRisk />
 
       <Card title={L('ui.whatsApp.aboutTheNumber')}>
         <label className="field">

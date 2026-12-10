@@ -424,6 +424,19 @@ export function LimitRow({ label, value, onCommit, used, caption }: { label: str
   )
 }
 
+// A number linked by QR goes around Meta's rules: say plainly what that can cost, before and after linking it.
+export function BanRisk(): ReactNode {
+  return (
+    <div className="wa-risk" role="note">
+      <Icon name="shield" size={16} />
+      <div>
+        <strong>{L('ui.whatsAppParts.banRiskTitle')}</strong>
+        <p>{L('ui.whatsAppParts.banRiskBody')}</p>
+      </div>
+    </div>
+  )
+}
+
 export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (patch: Partial<WhatsAppSettings>) => WhatsAppSettings }): ReactNode {
   const s = n.settings
   // The screen clamps the change (the new-conversations ceiling follows the daily one) and answers with
@@ -452,10 +465,6 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
         />
       </div>
       <ul className="wa-notes">
-        <li>
-          <Icon name="lock" size={14} />
-          <span>{L('ui.whatsAppParts.firstMessageToSomeoneNew')}</span>
-        </li>
         <li>
           <Icon name="clock" size={14} />
           <span>{L('ui.whatsAppParts.fewSecondsBetweenMessages')}</span>
