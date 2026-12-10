@@ -619,7 +619,8 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
 
 // `checked`: an on/off item, ticked while on.
 export type MenuItem = { label: string; icon?: IconName; danger?: boolean; checked?: boolean; onClick: () => void } | 'separator'
-export type MenuState = { x: number; y: number; items: MenuItem[] } | null
+// `head`: a few lines over the items, saying what they act on (an invite: whom for, when it was sent).
+export type MenuState = { x: number; y: number; items: MenuItem[]; head?: { title: string; lines: string[] } } | null
 
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
@@ -645,6 +646,16 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   if (!menu) return null
   return (
     <div ref={ref} className="menu" role="menu" style={{ left: pos?.x ?? menu.x, top: pos?.y ?? menu.y }} onMouseDown={(e) => e.stopPropagation()}>
+      {menu.head && (
+        <div className="menu__head">
+          <strong>{menu.head.title}</strong>
+          {menu.head.lines.map((l, i) => (
+            <span key={i} className="muted small">
+              {l}
+            </span>
+          ))}
+        </div>
+      )}
       {menu.items.map((it, i) =>
         it === 'separator' ? (
           <div key={i} className="menu__sep" />

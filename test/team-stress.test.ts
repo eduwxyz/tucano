@@ -414,7 +414,8 @@ describe('who manages invites and people (13)', () => {
     expect(db.invites().filter((i) => !i.usedAt)).toEqual([])
     expect(db.activity({ kind: 'invite.revoked' })).toHaveLength(2)
     const src = readFileSync(join(import.meta.dirname, '..', 'src', 'core', 'index.ts'), 'utf8')
-    expect(src).toContain('revokeInvite: ({ id }, ctx) => people.revokeInvite(ctx.person, id),')
+    expect(src).toMatch(/revokeInvite: \(\{ id \}, ctx\) => \{\n\s+people\.revokeInvite\(ctx\.person, id\)/)
+    expect(src).toMatch(/renewInvite: \(\{ id \}, ctx\) => \{\n\s+const invite = people\.renewInvite\(ctx\.person, id\)/)
   })
 
   it('an admin refused about a person reads that it is the owner’s, never "only an admin"', () => {

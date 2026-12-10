@@ -353,6 +353,7 @@ export const NEEDS: Record<Method, Need> = {
   // people
   createInvite: 'admin',
   revokeInvite: 'admin',
+  renewInvite: 'admin',
   listInvites: 'admin',
   removedPeople: 'admin',
   myDevices: 'anyone', // one's own
@@ -364,6 +365,7 @@ export const NEEDS: Record<Method, Need> = {
   mcpInfo: 'anyone',
   connectHarness: 'owner', // the desktop's: its config files are the owner's
   harnessNoticeSeen: 'anyone',
+  joinedNoticeSeen: 'anyone',
   removePerson: 'target',
   setRole: 'target',
   setPersonAccess: 'target', // the admins change members' (the owner, admins' too: always everything)

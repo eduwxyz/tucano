@@ -9,21 +9,23 @@ import {
   createInvite,
   doneNaming,
   initials,
+  inviteFor,
   inviteLink,
-  listInvites,
   myDevices,
+  openDialog,
+  pendingInvites,
   loadActivity,
   personById,
   purgePerson,
   removedPeople,
   removeDevice,
   removePerson,
-  revokeInvite,
   roleLabel,
   setDelegation,
   setMyName,
   setRole,
   toast,
+  useInvites,
   useStore,
   windowless,
   youPerson,
@@ -39,7 +41,8 @@ import { confirmDialog } from './Dialogs'
 import { Modal } from './Modal'
 import { Card, Field } from './Pages'
 import { PersonAvatar, useMyPicture } from './PersonPicture'
-import { CopyLink, InviteCard, message } from './Invite'
+import { message } from './Invite'
+import { cancelInvite, inviteDates, inviteSummary, renewAndShow } from './InviteFlow'
 import { PersonAccessDialog } from './PersonAccess'
 import { ago, Icon, MeAvatar, time } from './ui'
 
@@ -106,21 +109,20 @@ export function PeoplePane(): ReactNode {
   const me = useStore(youPerson)
   const admin = useStore(amAdmin)
   const owner = useStore(amOwner)
-  const team = useStore((s) => s.settings.workspaceLabel || s.settings.workspaceName)
+  // The company's name, when it has one: never the owner's name ("Pessoas de Eduardo" reads as one person's people).
+  const team = useStore((s) => s.settings.workspaceLabel?.trim() ?? '')
   const agents = useStore((s) => s.agents.filter((a) => !a.archived && a.kind !== 'tuca'))
   const conversations = useStore((s) => s.conversations)
-  const [inviting, setInviting] = useState(false)
   const [editing, setEditing] = useState<Person | null>(null)
-  const [invites, setInvites] = useState<Invite[]>([])
+  const invites = useInvites()
   const [removed, setRemoved] = useState<(Person & { removedAt: number })[]>([])
   const reload = (): void => {
     if (!admin) return
-    void listInvites().then(setInvites, () => {})
     void removedPeople().then(setRemoved, () => {})
   }
   useEffect(reload, [admin, people.length])
   const now = Date.now()
-  const pending = invites.filter((i) => !i.usedAt && i.expiresAt > now)
+  const pending = pendingInvites(invites, now)
   const ownsAgents = (p: Person): string[] => agents.filter((a) => a.owner === p.id).map((a) => a.name)
 
   const remove = (p: Person): void =>
@@ -142,8 +144,8 @@ export function PeoplePane(): ReactNode {
         title={L('ui.people.peopleInThisTucano', { hasTeam: !!team, team })}
         lead={L('ui.people.whoHasAccessToThisTucano')}
         action={
-          admin && !inviting ? (
-            <button className="btn btn--primary btn--sm" onClick={() => setInviting(true)}>
+          admin ? (
+            <button className="btn btn--primary btn--sm" onClick={() => openDialog({ kind: 'invite' })}>
               <Icon name="plus" size={14} /> {L('ui.people.invite')}
             </button>
           ) : undefined
@@ -197,27 +199,35 @@ export function PeoplePane(): ReactNode {
 
       {editing && <PersonAccessDialog key={editing.id} person={people.find((x) => x.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
 
-      {admin && inviting && <InviteCard onClose={() => (setInviting(false), reload())} owner={owner} />}
-
       {admin && pending.length > 0 && (
         <Card title={L('ui.people.pendingInvites')}>
           <div className="table">
             {pending.map((i) => {
-              const days = Math.max(1, Math.ceil((i.expiresAt - now) / 86_400_000))
               const back = i.restore ? removed.find((r) => r.id === i.restore)?.name : undefined
+              const who = inviteFor(i)
+              const by = personById({ people }, i.createdBy)?.name
               return (
                 <div key={i.id} className="table__row">
+                  <span className="avatar avatar--me invite-face" style={{ width: 26, height: 26, fontSize: 26 * 0.36 }} aria-hidden>
+                    {who ? initials(who) : <Icon name="user" size={13} />}
+                  </span>
                   <div className="grow person-row__who">
-                    <strong>{back ? L('ui.people.inviteForBackToComeBack', { back }) : i.role === 'admin' ? L('ui.people.adminInvite') : L('ui.people.memberInvite')}{i.about ? <span className="muted"> · {i.about}</span> : null}</strong>
-                    <span className="muted small">
-                      {L('ui.people.createdByExpiresInDaysDays', { name: personById({ people }, i.createdBy)?.name, hasName: personById({ people }, i.createdBy)?.name != null, days })}
+                    <span>
+                      <strong>{back ? L('ui.people.inviteForBackToComeBack', { back }) : i.name?.trim() || (i.role === 'admin' ? L('ui.people.adminInvite') : L('ui.people.memberInvite'))}</strong>
+                      {i.about && !back ? <span className="muted"> · {i.about}</span> : null}
                     </span>
+                    <span className="muted small">{[inviteDates(i, now), by ? L('ui.people.byName', { name: by }) : ''].filter(Boolean).join(' · ')}</span>
                   </div>
                   <span className="tag">{roleLabel(i.role)}</span>
                   {canRevoke(i, me) && (
-                    <button className="btn btn--ghost btn--sm" onClick={() => void revokeInvite(i.id).then(reload, (e: unknown) => toast(message(e)))}>
-                      {L('ui.people.revoke')}
-                    </button>
+                    <>
+                      <button className="btn btn--sm" onClick={() => void renewAndShow(i)}>
+                        {L('ui.invite.makeAnotherLink')}
+                      </button>
+                      <button className="btn btn--ghost btn--sm" onClick={() => void cancelInvite(i)}>
+                        {L('ui.invite.cancelInvite')}
+                      </button>
+                    </>
                   )}
                 </div>
               )
@@ -266,17 +276,16 @@ export function PeoplePane(): ReactNode {
   )
 }
 
-// A removed person back: an invite that restores them (same DMs and memories).
+// A removed person back: an invite that restores them (same DMs and memories), ready to send.
 function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean; onDone: () => void }): ReactNode {
-  const [link, setLink] = useState('')
   if (person.role === 'admin' && !owner) return null
-  if (link) return <CopyLink link={link} />
+  const role = person.role === 'admin' ? 'admin' : 'member'
   return (
     <button
       className="btn btn--sm"
       onClick={() =>
-        void createInvite(person.role === 'admin' ? 'admin' : 'member', person.about, person.id).then(
-          (r) => (setLink(inviteLink(r.code)), onDone()),
+        void createInvite({ role, about: person.about, name: person.name, restore: person.id }).then(
+          (r) => (openDialog({ kind: 'invite-ready', link: inviteLink(r.code), name: person.name, summary: inviteSummary(role, person.about, restricted(person)) }), onDone()),
           (e: unknown) => toast(message(e))
         )
       }

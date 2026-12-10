@@ -788,6 +788,8 @@ const COLUMNS: [string, string, string][] = [
   // What a person sees of the team (PersonAccess, as JSON; empty: everything), and what an invite grants.
   ['people', 'access', 'TEXT'],
   ['invites', 'access', 'TEXT'],
+  // Whom an invite is for, as whoever made it wrote it (its page fills the name in).
+  ['invites', 'name', 'TEXT'],
   // A request that answered as far as it goes before stopping on an approval of mine, and how often
   // the one asked was knocked on after leaving no reply at all (src/core/delegations.ts).
   ['delegations', 'parked_told', 'INTEGER NOT NULL DEFAULT 0'],
@@ -2895,6 +2897,7 @@ export class Db {
       id: str(r['hash']),
       role: str(r['role']) as Invite['role'],
       about: str(r['about']),
+      ...(r['name'] ? { name: str(r['name']) } : {}),
       ...(r['restore'] ? { restore: str(r['restore']) } : {}),
       ...(parseAccess(r['access']) ? { access: parseAccess(r['access']) } : {}),
       createdBy: str(r['created_by']),
@@ -2906,8 +2909,8 @@ export class Db {
 
   saveInvite(i: Omit<Invite, 'usedAt' | 'usedBy'>): void {
     this.db
-      .prepare('INSERT INTO invites (hash, role, about, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(i.id, i.role, i.about, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
+      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
   }
 
   invites(): Invite[] {

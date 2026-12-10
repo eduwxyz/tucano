@@ -28,6 +28,19 @@ export const setLang = (code: Lang): void => {
 }
 export const lang = (): Lang => current
 
+// `fn` in another language, then back to the one there was, even when it throws. Synchronous only:
+// the language is the whole process's, so nothing else may run while it's swapped (a server's page
+// in the visitor's language, a welcome in the language of whoever just joined).
+export function inLang<T>(code: Lang, fn: () => T): T {
+  const was = current
+  setLang(code)
+  try {
+    return fn()
+  } finally {
+    current = was
+  }
+}
+
 const BCP47: Record<string, string> = { pt: 'pt-BR', en: 'en-US', [PSEUDO]: 'en-US' }
 // A language's BCP 47 tag, for Intl and the page's lang attribute.
 export const tagOf = (code: Lang): string => BCP47[code] ?? code

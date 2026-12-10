@@ -32,6 +32,9 @@ export const roleLine = (role: Person['role']): string =>
     : role === 'admin'
       ? L('ui.leve.team.bits.setsUpColleaguesLinksServices')
       : L('ui.leve.team.bits.asksMakesGroupsAndRoutines')
+// "Trabalha aqui · cuida do comercial · vê tudo": an invite (or whoever came in with one) in a line.
+export const inviteLine = (role: Exclude<Person['role'], 'owner'>, about: string, picked: boolean): string =>
+  [roleWords(role), about.trim(), role === 'member' && picked ? L('ui.leve.team.inviteSheets.seesOnlyWhatYouPicked') : L('ui.leve.team.inviteSheets.seesEverything')].filter(Boolean).join(' · ')
 // The line under a person's name: what they do here ("Financeiro"), or what they are.
 export const personLine = (p: Pick<Person, 'role' | 'about'>): string => (p.role === 'owner' ? roleWords('owner') : p.about.trim() || roleWords(p.role))
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] || name

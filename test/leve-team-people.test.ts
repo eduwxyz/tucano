@@ -20,7 +20,6 @@ import {
   flipColleague,
   flipGroup,
   handOverOf,
-  inviteMail,
   inviteWords,
   keptDays,
   looseColleagues,
@@ -271,11 +270,10 @@ describe('an invite', () => {
     expect(inviteWords(invite('a', { restore: 'gone' })).what).toBe('Pra alguém voltar')
   })
 
-  it('becomes an e-mail with the link in the body', () => {
-    const url = inviteMail('https://x.tucano.sh/?invite=abc%2B1', 'Costa & Lima')
-    expect(url.startsWith('mailto:?subject=')).toBe(true)
-    expect(decodeURIComponent(url)).toContain('Convite pro Tucano de Costa & Lima')
-    expect(decodeURIComponent(url.split('&body=')[1]!)).toContain('https://x.tucano.sh/?invite=abc%2B1')
-    expect(decodeURIComponent(inviteMail('https://x/?invite=a'))).toContain('subject=Convite pro Tucano&body=')
+  it('says whom it is for by the name written on it, before what they do', () => {
+    expect(inviteWords(invite('a', { name: ' Júlia ' })).what).toBe('Júlia')
+    expect(inviteWords(invite('a', { name: '' })).what).toBe('Financeiro')
+    // An invite back whose person is no longer listed still has the name written on it.
+    expect(inviteWords(invite('a', { restore: 'gone', name: 'Paulo Alves' })).what).toBe('Pra Paulo Alves voltar')
   })
 })

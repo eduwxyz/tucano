@@ -17,7 +17,7 @@ const catalogPart = (groups: string[]): Plugin => ({
 
 export default defineConfig({
   main: {
-    plugins: [catalogPart(['core', 'main', 'shared'])],
+    plugins: [catalogPart(['core', 'main', 'server', 'shared'])],
     build: {
       rolldownOptions: {
         input: { index: 'src/main/index.ts', core: 'src/core/index.ts', server: 'src/server/index.ts' }
