@@ -62,4 +62,12 @@ jobs:
       - run: npx vitest run --shard=${{ matrix.shard }}
       - if: startsWith(matrix.shard, '1/') # once per system
         run: npm run build
+      - if: startsWith(matrix.shard, '1/')
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache-dependency-path: native/whatsapp/go.sum
+      - if: startsWith(matrix.shard, '1/') # the WhatsApp link program: vet and its own tests
+        working-directory: native/whatsapp
+        run: go vet ./... && go test ./...
 

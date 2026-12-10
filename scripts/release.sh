@@ -67,6 +67,9 @@ npm run build
 # Dictation's whisper-cli, built for each chip and signed with the app (scripts/whisper.mjs).
 node scripts/whisper.mjs mac arm64
 node scripts/whisper.mjs mac x64
+# The WhatsApp link program (native/whatsapp, Go), built for each chip and signed with the app.
+node scripts/whatsapp-link.mjs mac arm64
+node scripts/whatsapp-link.mjs mac x64
 npx electron-builder --mac dmg zip --arm64 --x64 --publish never \
   --config.directories.output="$OUT" \
   --config.mac.identity="$IDENTITY" \

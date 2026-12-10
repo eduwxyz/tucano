@@ -56,6 +56,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/whisper.mjs linux ${{ matrix.arch }} # dictation's whisper-cli, packed in the app
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache-dependency-path: native/whatsapp/go.sum
+      - run: node scripts/whatsapp-link.mjs linux ${{ matrix.arch }} # the WhatsApp link program, packed in the app
       - name: Build the .deb and the AppImage
         run: npx electron-builder --linux deb AppImage --${{ matrix.arch }} --publish never --config.directories.output=dist-linux
         env:

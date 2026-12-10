@@ -14,7 +14,7 @@ export const LINK_BIN_ENV = 'TUCANO_WHATSAPP_BIN'
 const binName = (platform: NodeJS.Platform = process.platform): string => (platform === 'win32' ? 'tucano-whatsapp.exe' : 'tucano-whatsapp')
 
 // The program's path: the env override, else the copy packed in the app (Resources/whatsapp), else a
-// dev build (build/whatsapp/<platform>-<arch>, from scripts/whatsapp-link.mjs). undefined when none is there.
+// dev build (build/whatsapp/<mac|win|linux>-<arch>, from scripts/whatsapp-link.mjs). undefined when none is there.
 export function resolveLinkBinary(opts: { env?: NodeJS.ProcessEnv; resourcesPath?: string; roots?: string[]; platform?: NodeJS.Platform; arch?: string } = {}): string | undefined {
   const env = opts.env ?? process.env
   const fromEnv = env[LINK_BIN_ENV]?.trim()
@@ -24,7 +24,8 @@ export function resolveLinkBinary(opts: { env?: NodeJS.ProcessEnv; resourcesPath
   const resources = opts.resourcesPath ?? (process as { resourcesPath?: string }).resourcesPath
   const candidates: string[] = []
   if (resources) candidates.push(join(resources, 'whatsapp', name))
-  const dev = join('build', 'whatsapp', `${platform}-${opts.arch ?? process.arch}`, name)
+  const os = ({ darwin: 'mac', win32: 'win' } as Record<string, string>)[platform] ?? platform
+  const dev = join('build', 'whatsapp', `${os}-${opts.arch ?? process.arch}`, name)
   // The repo root: where the app runs from, or two folders up from out/main (the bundle) or three from src/core/whatsapp.
   const roots = opts.roots ?? [process.cwd(), join(import.meta.dirname, '..', '..'), join(import.meta.dirname, '..', '..', '..')]
   for (const root of roots) candidates.push(join(root, dev))

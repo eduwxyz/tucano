@@ -45,6 +45,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/whisper.mjs win x64 # dictation's whisper-cli, packed in the app
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache-dependency-path: native/whatsapp/go.sum
+      - run: node scripts/whatsapp-link.mjs win x64 # the WhatsApp link program, packed in the app
       - name: Build the installer
         run: npx electron-builder --win nsis --x64 --publish never --config.directories.output=dist-win
       - run: ls -la dist-win && cat dist-win/latest.yml

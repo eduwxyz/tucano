@@ -2,11 +2,11 @@
 // The program that links a WhatsApp number (native/whatsapp, Go + whatsmeow), packed inside the app:
 // build/whatsapp/<os>-<arch>/, which electron-builder copies to Resources/whatsapp.
 //
-//   node scripts/whatsapp-link.mjs darwin arm64|x64
-//   node scripts/whatsapp-link.mjs win32 x64
+//   node scripts/whatsapp-link.mjs mac arm64|x64
+//   node scripts/whatsapp-link.mjs win x64
 //   node scripts/whatsapp-link.mjs linux x64|arm64
 //
-// Names are Node's (process.platform, process.arch). Pure Go (CGO_ENABLED=0), so any machine with
+// Names are scripts/whisper.mjs's (electron-builder's ${os}). Pure Go (CGO_ENABLED=0), so any machine with
 // Go builds every target. The Go version comes from native/whatsapp/go.mod (GOTOOLCHAIN=auto
 // downloads it when the installed one is older).
 import { execFileSync } from 'node:child_process'
@@ -14,19 +14,19 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const GOOS = { darwin: 'darwin', win32: 'windows', linux: 'linux' }
+const GOOS = { mac: 'darwin', win: 'windows', linux: 'linux' }
 const GOARCH = { x64: 'amd64', arm64: 'arm64' }
 
 const [os, arch] = process.argv.slice(2)
 if (!GOOS[os] || !GOARCH[arch]) {
-  console.error('usage: node scripts/whatsapp-link.mjs darwin|win32|linux x64|arm64')
+  console.error('usage: node scripts/whatsapp-link.mjs mac|win|linux x64|arm64')
   process.exit(2)
 }
 const target = `${os}-${arch}`
 const root = join(import.meta.dirname, '..')
 const src = join(root, 'native', 'whatsapp')
 const out = join(root, 'build', 'whatsapp', target)
-const name = os === 'win32' ? 'tucano-whatsapp.exe' : 'tucano-whatsapp'
+const name = os === 'win' ? 'tucano-whatsapp.exe' : 'tucano-whatsapp'
 const stamp = join(out, 'VERSION')
 
 // Rebuilt only when the source changed: the stamp is a hash of every file the build reads.
