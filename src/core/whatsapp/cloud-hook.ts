@@ -88,6 +88,7 @@ export class CloudHook {
           base: this.d.relay,
           id: r.id,
           creds: r.creds,
+          kind: 'whatsapp', // the relay takes Meta's pace and body sizes on this address
           onCall: (call) => this.fromRelay(call),
           onStatus: (on) => {
             if (on) for (const w of [...this.waiters]) w()

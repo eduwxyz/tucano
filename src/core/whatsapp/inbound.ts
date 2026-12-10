@@ -195,16 +195,8 @@ export class Arrivals {
     // The file comes after the message is stored: nothing waits for it, and nothing that goes wrong with it loses the message.
     const filing = readable && m.media && m.download ? this.file(numberId, msg, m, targets.length > 0) : undefined
     if (m.live === false) return // history delivered after a reconnect: stored, but it wakes no one and pauses nothing
-    const r = this.h.rt(numberId)
     if (m.fromMe) {
-      // A person answered from the phone: the agents leave that conversation to them for a while.
-      // One that came in the backlog after connecting counts from when it was written, so an old answer pauses only what is left of its time.
-      const until = (m.offline ? Math.min(m.at, Date.now()) : Date.now()) + n.settings.pauseOnHumanMin * 60_000
-      if (n.settings.pauseOnHumanMin > 0 && until > Date.now()) {
-        r.paused.set(m.chat, Math.max(until, r.paused.get(m.chat) ?? 0))
-        this.wakes.drop((p) => p.numberId === numberId && p.chat === m.chat)
-      }
-      this.h.changed()
+      this.paused(numberId, n, m.chat, m.at, !!(m.offline || m.stamped))
       return
     }
     if (!targets.length) return
@@ -215,6 +207,29 @@ export class Arrivals {
     // An audio wakes the agent with its words, so the wake waits for them (a file that fails to come never blocks it for long).
     if (filing) void filing.then((text) => wake(text ?? msg.text)).catch((e: unknown) => this.h.fail(e))
     else wake(msg.text)
+  }
+
+  // A person answered from the phone (or fixed or took back an answer there): the agents leave that conversation
+  // to them for a while. `dated`: `at` is when it was written (the backlog after connecting, or Meta's own time
+  // on a webhook the relay kept while this computer slept), so an old answer pauses only what is left of its time.
+  private paused(numberId: string, n: NumberRow, chat: string, at: number, dated: boolean): void {
+    const r = this.h.rt(numberId)
+    const until = (dated ? Math.min(at, Date.now()) : Date.now()) + n.settings.pauseOnHumanMin * 60_000
+    if (n.settings.pauseOnHumanMin > 0 && until > Date.now()) {
+      r.paused.set(chat, Math.max(until, r.paused.get(chat) ?? 0))
+      this.wakes.drop((p) => p.numberId === numberId && p.chat === chat)
+    }
+    this.h.changed()
+  }
+
+  // The owner fixed or took back a message from the phone (Meta's echo of it): that is answering too.
+  ownerActed(numberId: string, chat: string, at: number): void {
+    try {
+      const n = this.h.live(numberId) && !isGroupChat(chat) ? this.h.store().number(numberId) : undefined
+      if (n) this.paused(numberId, n, chat, at, true)
+    } catch (e) {
+      this.h.fail(e)
+    }
   }
 
   // The rows of a number's agents that are still at work: an archived agent's rows answer nothing.

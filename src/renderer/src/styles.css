@@ -18705,6 +18705,13 @@ button.agent-card__now:hover {
 .wa-template__preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wa-template__row .tag { flex: none; }
 .wa-template__body { margin: 0; padding: 10px 14px 12px 36px; max-height: 260px; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; color: var(--text-2); background: var(--hover); }
+.wa-template__part { display: block; margin: 6px 0; }
+.wa-template__part:first-child { margin-top: 0; }
+.wa-template__why { margin: 0 0 8px; color: var(--warn); white-space: normal; }
+.wa-replace { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.wa-replace p { margin: 0; }
+.wa-send__part { display: block; }
+.wa-send__part + .wa-send__part, .wa-send__part + span, span + .wa-send__part { margin-top: 6px; }
 @media (max-width: 560px) {
   .wa-opts { grid-template-columns: 1fr; }
   .wa-template__preview { display: none; }

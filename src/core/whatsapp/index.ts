@@ -77,6 +77,9 @@ export interface WhatsAppDeps {
 }
 
 const SUBSCRIBE_WAIT_MS = 10_000 // how long the relay's line may take to open before Meta is told the address
+// Signed POSTs for one of this app's numbers that its app secret didn't sign, in a row: past this, the number's
+// screen says Meta signs with another secret (one or two may be someone else's forgery; Meta's keep coming).
+const BAD_SIGNATURES = 3
 
 const gone = (): UserError => new UserError(L('core.whatsapp.index.thatWhatsappNumberNoLonger'))
 const noKeys = (): string => L('core.whatsapp.index.iCouldntOpenThisNumbersMeta')
@@ -104,6 +107,8 @@ export class WhatsApp {
   private agent: AgentTools
   private hook?: CloudHook // the address Meta calls, made with the first cloud number
   private graph: cloud.Graph
+  private badSignatures = new Map<string, number>() // cloud number → POSTs for it in a row that its app secret didn't sign
+  private unopened = new Set<string>() // cloud numbers whose keys could not be opened: said once, not on every webhook
 
   constructor(private deps: WhatsAppDeps) {
     this.graph = deps.graph ?? cloud.realGraph()
@@ -131,7 +136,7 @@ export class WhatsApp {
       media: this.media,
       artifact: (id) => this.deps.artifact(id),
       speech: (data) => this.arrivals.speech(data),
-      templates: (n) => this.templates(n.id)
+      templates: (n, fresh) => this.templates(n.id, fresh)
     })
     const secrets = deps.secrets
     if (secrets)
@@ -241,16 +246,21 @@ export class WhatsApp {
   }
 
   // A cloud number's keys, opened from the app's secrets: it is "connected" from here on (Meta keeps no line open).
-  private async openKeys(n: NumberRow): Promise<CloudNumber | undefined> {
+  // Keys that cannot be opened are said once (the log and the screen), not again on every webhook that finds them so:
+  // `again` (a person pressed a button) tries them anew.
+  private async openKeys(n: NumberRow, again = false): Promise<CloudNumber | undefined> {
     const r = this.rt(n.id)
     if (r.cloud) return r.cloud
+    if (this.unopened.has(n.id) && !again) return undefined
     try {
       const keys = n.cloud ? await this.deps.secrets?.getJson<{ token?: string; appSecret?: string }>(secretKey(n.id)) : undefined
       if (!n.cloud || !keys?.token || !keys.appSecret) throw new Error('missing cloud keys')
       r.cloud = this.cloudNumber(n.id, { phoneId: n.cloud.phoneId, wabaId: n.cloud.wabaId, token: keys.token, appSecret: keys.appSecret })
       r.view = { status: 'connected' }
+      this.unopened.delete(n.id)
     } catch (e) {
-      this.fail(e) // keys that cannot be opened become a sentence on the screen, not a crash
+      if (!this.unopened.has(n.id)) this.fail(e) // keys that cannot be opened become a sentence on the screen, not a crash
+      this.unopened.add(n.id)
       r.view = { status: 'disconnected', error: noKeys() }
     }
     this.changed()
@@ -260,6 +270,7 @@ export class WhatsApp {
   private cloudNumber(id: string, creds: cloud.CloudCreds): CloudNumber {
     return new CloudNumber(creds, this.graph, this.deps.pace ?? PACE, {
       lastInbound: (chat) => this.store.lastInbound(id, chat),
+      markRead: () => this.store.number(id)?.settings.markRead === true,
       badToken: (text) => {
         const r = this.runtimes.get(id)
         if (r) r.view = { status: 'disconnected', error: text }
@@ -330,7 +341,7 @@ export class WhatsApp {
     const chats = [...named].map((id) => this.withPause(n.id, this.store.chat(n.id, id) ?? this.stub(id)))
     const r = this.rt(n.id)
     const phone = r.view.phone ?? n.phone
-    const info = n.kind === 'cloud' && n.cloud ? this.cloudInfo(n.cloud) : undefined
+    const info = n.kind === 'cloud' && n.cloud ? this.cloudInfo(n.id, n.cloud) : undefined
     return {
       id: n.id,
       name: n.name,
@@ -352,11 +363,12 @@ export class WhatsApp {
   }
 
   // What a cloud number's screen shows of its webhook: where Meta calls, and whether Meta was told so.
-  private cloudInfo(c: CloudRow): WhatsAppCloudInfo {
+  private cloudInfo(id: string, c: CloudRow): WhatsAppCloudInfo {
     const h = this.hook
     const url = h?.url
     const told = c.webhook && c.webhook.url === url ? c.webhook : undefined
     const token = h?.knownToken
+    const last = told ?? c.webhook
     return {
       phoneId: c.phoneId,
       wabaId: c.wabaId,
@@ -366,8 +378,10 @@ export class WhatsApp {
         via: h?.via ?? 'relay',
         state: told?.state ?? (c.webhook?.state === 'manual' ? 'manual' : 'pending'),
         ...(token ? { verifyToken: token } : {}),
-        ...((told ?? c.webhook)?.error ? { error: (told ?? c.webhook)!.error } : {}),
-        ...(h?.via === 'relay' ? { online: h.online } : {})
+        ...(last?.error ? { error: last.error } : {}),
+        ...(told?.state === 'elsewhere' && told.deliversTo ? { deliversTo: told.deliversTo } : {}),
+        ...(h?.via === 'relay' ? { online: h.online } : {}),
+        ...((this.badSignatures.get(id) ?? 0) >= BAD_SIGNATURES ? { badSignature: true } : {})
       }
     }
   }
@@ -461,7 +475,10 @@ export class WhatsApp {
       const token = await this.hook.verifyToken()
       if (!(await this.hook.waitOnline(SUBSCRIBE_WAIT_MS))) throw new UserError(L('core.whatsapp.index.lineToTucanoShDidntOpenIn'))
       await cn.subscribe(url, token)
-      webhook = { state: 'ok', url }
+      // Read back where Meta delivers now: an override on the number itself (another integration's) wins over the
+      // business account's that was just set.
+      const at = await cn.deliversTo().catch((e: unknown) => (this.fail(e), undefined))
+      webhook = at && at !== url ? { state: 'elsewhere', url, deliversTo: at, error: L('core.whatsapp.index.metaDeliversThisNumbersMessages', { at }) } : { state: 'ok', url }
     } catch (e) {
       if (!(e instanceof UserError)) this.fail(e)
       const url = this.hook.url
@@ -475,7 +492,38 @@ export class WhatsApp {
   async subscribe(id: string): Promise<WhatsAppNumber> {
     const n = this.need(id)
     if (n.kind !== 'cloud') throw new UserError(L('core.whatsapp.index.onlyNumbersOnMetasOfficial'))
-    if (!(await this.openKeys(n))) throw new UserError(noKeys())
+    if (!(await this.openKeys(n, true))) throw new UserError(noKeys())
+    await this.subscribeNow(id)
+    return this.numberView(id)
+  }
+
+  // "Replace keys" on a cloud number's screen: a new access token and/or app secret, checked with Meta as when the
+  // number was added (the secret included), then sealed in place of the old ones. The number, its rules and its
+  // conversations stay; Meta is told where to call again (the new token may be another app's).
+  async replaceKeys(id: string, input: { token?: unknown; appSecret?: unknown }): Promise<WhatsAppNumber> {
+    const n = this.need(id)
+    const secrets = this.deps.secrets
+    if (n.kind !== 'cloud' || !n.cloud) throw new UserError(L('core.whatsapp.index.onlyNumbersOnMetasOfficial'))
+    if (!secrets) throw new UserError(L('core.whatsapp.index.metasOfficialApiIsntAvailable'))
+    const o = input && typeof input === 'object' ? input : {}
+    const token = field(o.token, L('core.whatsapp.index.accessToken'), 2_000, false)
+    const appSecret = field(o.appSecret, L('core.whatsapp.index.appSecret'), 200, false)
+    if (!token && !appSecret) throw new UserError(L('core.whatsapp.index.writeTheNewAccessTokenThe'))
+    // What isn't replaced is the one saved now (when it can still be opened).
+    const old = await secrets.getJson<{ token?: string; appSecret?: string }>(secretKey(id)).catch(() => undefined)
+    const keys: cloud.CloudCreds = { phoneId: n.cloud.phoneId, wabaId: n.cloud.wabaId, token: token || old?.token || '', appSecret: appSecret || old?.appSecret || '' }
+    if (!keys.token || !keys.appSecret) throw new UserError(L('core.whatsapp.index.iCouldntOpenThisNumbersSaved'))
+    const checked = await cloud.check(this.graph, keys)
+    if (!this.store.number(id) || this.removing.has(id)) throw gone()
+    await secrets.setJson(secretKey(id), { token: keys.token, appSecret: keys.appSecret })
+    const r = this.rt(id)
+    r.cloud = this.cloudNumber(id, keys)
+    r.view = { status: 'connected' }
+    this.unopened.delete(id)
+    this.badSignatures.delete(id)
+    const phone = phoneDigits(checked.phone)
+    this.store.updateNumber(id, { ...(phone ? { phone } : {}), cloud: { ...n.cloud, ...(checked.name ? { verifiedName: checked.name } : {}) } })
+    this.changed()
     await this.subscribeNow(id)
     return this.numberView(id)
   }
@@ -484,7 +532,7 @@ export class WhatsApp {
   async templates(id: string, fresh = false): Promise<WhatsAppTemplate[]> {
     const n = this.need(id)
     if (n.kind !== 'cloud') throw new UserError(L('core.whatsapp.index.templatesOnlyExistOnNumbers'))
-    const cn = await this.openKeys(n)
+    const cn = await this.openKeys(n, true)
     if (!cn) throw new UserError(noKeys())
     return cn.templates(fresh)
   }
@@ -500,12 +548,27 @@ export class WhatsApp {
     return this.numberView(id)
   }
 
-  async remove(id: string): Promise<void> {
-    this.need(id)
+  // Returns what could not be undone at Meta (the number leaves either way), for the screen to say.
+  async remove(id: string): Promise<{ warning?: string }> {
+    const n = this.need(id)
     this.removing.add(id) // a connect() during the logout must not open a link for a number that is leaving
+    let warning: string | undefined
     try {
+      // The last of this app's numbers on its business account: Meta's own callback goes back on it, so the
+      // account's messages stop coming to an address nobody reads (and another integration gets them again).
+      const cn = n.kind === 'cloud' ? await this.openKeys(n).catch(() => undefined) : undefined
+      if (cn && n.cloud && !this.store.numbers().some((x) => x.id !== id && x.kind === 'cloud' && x.cloud?.wabaId === n.cloud!.wabaId)) {
+        await cn.unsubscribe().catch((e: unknown) => {
+          const why = e instanceof UserError ? e.message : L('core.whatsapp.index.iCouldntTellMeta')
+          warning = L('core.whatsapp.index.numberIsGoneButICouldntTake', { why })
+          if (!(e instanceof UserError)) this.fail(e)
+          this.deps.log?.(warning)
+        })
+      }
       const r = this.runtimes.get(id)
       this.runtimes.delete(id) // from here on, nothing that number's link says is heard
+      this.badSignatures.delete(id)
+      this.unopened.delete(id)
       this.arrivals.wakes.drop((p) => p.numberId === id)
       this.arrivals.wakes.forget(id)
       try {
@@ -524,6 +587,7 @@ export class WhatsApp {
     } finally {
       this.removing.delete(id)
     }
+    return warning ? { warning } : {}
   }
 
   async connect(id: string, phone?: string): Promise<void> {
@@ -531,7 +595,7 @@ export class WhatsApp {
     if (n.kind === 'cloud') {
       // "Reconnect" on a cloud number: its keys are opened and checked with Meta again, and Meta told where to call.
       const r = this.rt(id)
-      const cn = await this.openKeys(n)
+      const cn = await this.openKeys(n, true)
       if (!cn) throw new UserError(noKeys())
       await cn.check()
       r.view = { status: 'connected' }
@@ -644,20 +708,27 @@ export class WhatsApp {
       if (method !== 'POST') return { status: 405, body: 'method not allowed' }
       const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
       if (!req.signature || raw.length > cloud.WEBHOOK_MAX) return { status: 401, body: 'invalid signature' }
-      const signers: { n: NumberRow; cn: CloudNumber }[] = []
-      for (const n of this.store.numbers()) {
-        if (n.kind !== 'cloud' || this.removing.has(n.id)) continue
-        const cn = await this.openKeys(n)
-        if (cn && cloud.signed(cn.creds.appSecret, raw, req.signature)) signers.push({ n, cn })
-      }
-      // No number's app secret matches: nothing is read.
-      if (!signers.length) return { status: 401, body: 'invalid signature' }
       let json: unknown
       try {
         json = JSON.parse(raw.toString('utf8'))
       } catch {
-        return { status: 200, body: 'ok' } // signed by Meta but not JSON: an error would only make Meta resend it
+        return { status: 400, body: 'bad request' } // Meta only ever sends JSON
       }
+      // Cheap first: only the numbers the body names (by phone number id, or by business account for an event
+      // with no number) have their app secret tried, so a flood of forged calls costs a parse, not every secret.
+      const { phoneIds, wabaIds } = cloud.addressees(json)
+      const named = this.store.numbers().filter((n) => n.kind === 'cloud' && n.cloud && !this.removing.has(n.id) && (phoneIds.has(n.cloud.phoneId) || wabaIds.has(n.cloud.wabaId)))
+      const signers: { n: NumberRow; cn: CloudNumber }[] = []
+      const opened: NumberRow[] = []
+      for (const n of named) {
+        const cn = await this.openKeys(n)
+        if (!cn) continue
+        opened.push(n)
+        if (cloud.signed(cn.creds.appSecret, raw, req.signature)) signers.push({ n, cn })
+      }
+      this.countSignatures(opened.filter((n) => phoneIds.has(n.cloud!.phoneId)), signers, req.signature)
+      // No number's app secret matches: nothing is read.
+      if (!signers.length) return { status: 401, body: 'invalid signature' }
       const events = cloud.parse(json)
       const to = (phoneId: string): { n: NumberRow; cn: CloudNumber } | undefined => signers.find((s) => s.cn.creds.phoneId === phoneId)
       for (const m of events.messages) {
@@ -675,9 +746,18 @@ export class WhatsApp {
           text: m.text,
           at: m.at,
           live: true,
+          stamped: true, // Meta's own time: an echo that waited pauses only what is left of its time, and wakes go by it too
           ...(media ? { media: { kind: media.kind, mime: media.mime, ...(media.fileName ? { fileName: media.fileName } : {}) }, download: (path: string, maxBytes: number) => s.cn.download(media.id, path, maxBytes) } : {}),
           ...(m.quotedId ? { quoted: { id: m.quotedId, text: quoted && !quoted.deleted ? quoted.text.replace(/\s+/g, ' ').slice(0, 200) : '' } } : {})
         })
+      }
+      // A message fixed or taken back changes what is stored; done by the owner from the phone, it is answering too.
+      for (const c of events.edits) {
+        const s = to(c.phoneId)
+        if (!s) continue
+        const chat = phoneChat(c.peer)
+        this.arrivals.change(s.n.id, { chat, target: c.target, kind: c.kind, ...(c.text ? { text: c.text } : {}), fromMe: c.fromMe, at: c.at })
+        if (c.fromMe) this.arrivals.ownerActed(s.n.id, chat, c.at)
       }
       // Reactions change what is stored; they never wake anyone.
       for (const c of events.reactions) {
@@ -703,6 +783,26 @@ export class WhatsApp {
     } catch (e) {
       this.fail(e)
       return { status: 200, body: 'ok' } // a problem of ours: an error would only make Meta resend
+    }
+  }
+
+  // A signed POST for one of this app's numbers that its own app secret didn't sign: Meta signs with another secret
+  // (the app secret was mistyped, or reset at Meta). Past a few in a row the number's screen says so; one that
+  // its secret signs clears it.
+  private countSignatures(named: NumberRow[], signers: { n: NumberRow }[], signature: string): void {
+    for (const n of named) {
+      const before = this.badSignatures.get(n.id) ?? 0
+      if (signers.some((x) => x.n.id === n.id)) {
+        this.badSignatures.delete(n.id)
+        if (before >= BAD_SIGNATURES) this.changed()
+        continue
+      }
+      if (!/^sha256=[0-9a-f]{64}$/i.test(signature.trim())) continue
+      this.badSignatures.set(n.id, before + 1)
+      if (before + 1 === BAD_SIGNATURES) {
+        this.deps.log?.(L('core.whatsapp.index.whatsappMetasCallsForName', { name: n.name }))
+        this.changed()
+      }
     }
   }
 

@@ -2,7 +2,7 @@
 // webhook needs (the handshake, the signature check and reading what Meta sends). Nothing here keeps
 // state: the service (index.ts) holds the keys and calls these with them. Every refusal from Meta
 // becomes a sentence (UserError) that says what to do next; the token never appears in one.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { L } from '../../shared/lang'
@@ -19,6 +19,7 @@ const FILE_TIMEOUT_MS = 60_000 // a file goes up or comes down slower than a tex
 // Where Meta keeps the files people send. The token is only ever shown to these hosts (and to the Graph API itself).
 const MEDIA_HOSTS = ['fbsbx.com', 'facebook.com', 'fbcdn.net', 'whatsapp.net', 'whatsapp.com']
 export const WEBHOOK_MAX = 1024 * 1024 // a webhook body past this is not read
+const MAX_HOPS = 3 // redirects a file download may follow, each to one of Meta's hosts
 
 // Where the calls go: Meta's Graph API, or a fake one in the tests.
 export interface Graph {
@@ -42,6 +43,8 @@ interface MetaError {
 
 // A Meta error code (from an answer or a failed status) as a sentence that says what to do next.
 export function metaText(code: number | undefined, status: number, detail?: string): string {
+  // The app secret was sent as a proof (appsecret_proof) and Meta found it isn't the secret of the token's app.
+  if (/appsecret_proof/i.test(detail ?? '')) return L('core.whatsapp.cloud.appSecretIsntTheSecretOf')
   if (code === 190 || status === 401) return L('core.whatsapp.cloud.metasAccessTokenExpiredOr')
   if (code === 131047 || code === 131051) return L('core.whatsapp.cloud.itsBeenOver24HoursSinceThat')
   if (code === 131026) return L('core.whatsapp.cloud.thatNumberCouldntReceive')
@@ -98,9 +101,14 @@ async function call(g: Graph, path: string, token: string, init: { method?: 'GET
 
 const part = (v: string): string => encodeURIComponent(v)
 
-// The number's display phone and verified name, proving the id and the token belong together.
-export async function check(g: Graph, c: Pick<CloudCreds, 'phoneId' | 'token'>): Promise<{ phone: string; name?: string }> {
-  const body = (await call(g, `/${part(c.phoneId)}?fields=display_phone_number,verified_name`, c.token)) as { display_phone_number?: string; verified_name?: string } | null
+// The proof that whoever calls knows the app secret: an HMAC-SHA256 of the access token with the app secret as
+// its key, in hex (https://developers.facebook.com/docs/graph-api/securing-requests). Meta refuses a call whose
+// proof doesn't match the token's app, so a wrong app secret is found here instead of in every webhook.
+export const appSecretProof = (token: string, appSecret: string): string => createHmac('sha256', appSecret).update(token).digest('hex')
+
+// The number's display phone and verified name, proving the id, the token and the app secret belong together.
+export async function check(g: Graph, c: Pick<CloudCreds, 'phoneId' | 'token' | 'appSecret'>): Promise<{ phone: string; name?: string }> {
+  const body = (await call(g, `/${part(c.phoneId)}?fields=display_phone_number,verified_name&appsecret_proof=${appSecretProof(c.token, c.appSecret)}`, c.token)) as { display_phone_number?: string; verified_name?: string } | null
   if (!body?.display_phone_number) throw new UserError(L('core.whatsapp.cloud.metaDidntReturnThatNumbers'))
   return { phone: body.display_phone_number, ...(body.verified_name ? { name: body.verified_name } : {}) }
 }
@@ -109,6 +117,22 @@ export async function check(g: Graph, c: Pick<CloudCreds, 'phoneId' | 'token'>):
 // Meta checks the address with a GET handshake before it says yes.
 export async function subscribe(g: Graph, c: CloudCreds, url: string, verifyToken: string): Promise<void> {
   const body = (await call(g, `/${part(c.wabaId)}/subscribed_apps`, c.token, { method: 'POST', body: { override_callback_uri: url, verify_token: verifyToken } })) as { success?: boolean } | null
+  if (body?.success !== true) throw new UserError(L('core.whatsapp.cloud.metaDidntConfirmTheWebhook'))
+}
+
+// Where Meta delivers this number's webhooks now: the number's own override first, then its business account's,
+// then the app's callback (https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/override).
+export async function deliversTo(g: Graph, c: CloudCreds): Promise<string | undefined> {
+  const body = (await call(g, `/${part(c.phoneId)}?fields=webhook_configuration`, c.token)) as { webhook_configuration?: { phone_number?: unknown; whatsapp_business_account?: unknown; application?: unknown } } | null
+  const w = body?.webhook_configuration
+  const first = [w?.phone_number, w?.whatsapp_business_account, w?.application].find((u) => typeof u === 'string' && u.trim())
+  return typeof first === 'string' ? first.trim() : undefined
+}
+
+// Takes this app's override off the business account: subscribing again with no body puts back the app's own
+// callback (DELETE would stop every webhook of the account for the app).
+export async function unsubscribe(g: Graph, c: CloudCreds): Promise<void> {
+  const body = (await call(g, `/${part(c.wabaId)}/subscribed_apps`, c.token, { method: 'POST' })) as { success?: boolean } | null
   if (body?.success !== true) throw new UserError(L('core.whatsapp.cloud.metaDidntConfirmTheWebhook'))
 }
 
@@ -165,11 +189,48 @@ export function sendTemplate(g: Graph, c: CloudCreds, to: string, t: TemplateSen
   return send(g, c, to, { type: 'template', template: { name: t.name, language: { code: t.language }, ...(parameters.length ? { components: [{ type: 'body', parameters }] } : {}) } })
 }
 
+interface TemplateButton {
+  type?: string
+  text?: string
+  url?: string
+  phone_number?: string
+}
 interface TemplateRow {
   name?: string
   language?: string
   status?: string
-  components?: { type?: string; text?: string }[]
+  components?: { type?: string; format?: string; text?: string; buttons?: TemplateButton[] }[]
+}
+
+// Buttons that go as they are; any other kind needs a value at send time (a link's variable, a code to copy).
+const PLAIN_BUTTONS = new Set(['QUICK_REPLY', 'PHONE_NUMBER', 'VOICE_CALL', 'URL'])
+
+// A template as Meta keeps it, read into what agents send and what an approval shows. Only the body's variables
+// are filled here: one with a variable or a picture in its header, a button that needs a value, or parts such as a
+// carousel is listed with why it can't be sent.
+function templateOf(t: TemplateRow & { name: string; language: string }): WhatsAppTemplate {
+  const parts = t.components ?? []
+  const text = parts.find((x) => x.type === 'BODY')?.text ?? ''
+  const head = parts.find((x) => x.type === 'HEADER')
+  const header = head && (head.format ?? 'TEXT') === 'TEXT' && typeof head.text === 'string' && head.text.trim() ? head.text : undefined
+  const footer = parts.find((x) => x.type === 'FOOTER')?.text?.trim() || undefined
+  const raw = parts.find((x) => x.type === 'BUTTONS')?.buttons ?? []
+  const buttons = raw.map((b) => (typeof b?.text === 'string' ? b.text.trim() : '')).filter(Boolean)
+  let unsupported: string | undefined
+  if (head && (head.format ?? 'TEXT') !== 'TEXT') unsupported = L('core.whatsapp.cloud.itsHeaderIsAnImageVideoDocument')
+  else if (header && variablesOf(header).length) unsupported = L('core.whatsapp.cloud.itsHeaderHasAVariable')
+  else if (raw.some((b) => !PLAIN_BUTTONS.has(b?.type ?? '') || (b?.type === 'URL' && /\{\{/.test(b.url ?? ''))))
+    unsupported = L('core.whatsapp.cloud.buttonNeedsAValueALinkWith')
+  else if (parts.some((x) => !['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(x.type ?? ''))) unsupported = L('core.whatsapp.cloud.itHasPartsTucanoDoesntFill')
+  // What Meta has now, every part the contact reads: an approved send goes only while this is the same.
+  const shown = { header: head ? { format: head.format ?? 'TEXT', text: head.text ?? '' } : null, body: text, footer: footer ?? '', buttons: raw.map((b) => [b?.type ?? '', b?.text ?? '', b?.url ?? '', b?.phone_number ?? '']) }
+  const hash = createHash('sha256').update(JSON.stringify(shown)).digest('hex').slice(0, 32)
+  return { name: t.name, language: t.language, body: text, variables: variablesOf(text), ...(header ? { header } : {}), ...(footer ? { footer } : {}), ...(buttons.length ? { buttons } : {}), hash, ...(unsupported ? { unsupported } : {}) }
+}
+
+// What the contact reads of a template once its body is filled: its header, body, footer and buttons.
+export function preview(t: Pick<WhatsAppTemplate, 'header' | 'footer' | 'buttons'>, body: string): string {
+  return [t.header, body, t.footer, t.buttons?.length ? t.buttons.map((b) => `[${b}]`).join(' ') : undefined].filter((x) => x && x.trim()).join('\n\n')
 }
 
 // The names between a template's braces, in the order they first appear.
@@ -195,8 +256,7 @@ export async function templates(g: Graph, c: CloudCreds): Promise<WhatsAppTempla
     const body = (await call(g, path, c.token)) as { data?: TemplateRow[]; paging?: { next?: string } } | null
     for (const t of body?.data ?? []) {
       if (t.status !== 'APPROVED' || !t.name || !t.language) continue
-      const text = t.components?.find((x) => x.type === 'BODY')?.text ?? ''
-      out.push({ name: t.name, language: t.language, body: text, variables: variablesOf(text) })
+      out.push(templateOf({ ...t, name: t.name, language: t.language }))
     }
     // Meta's next link is a full address; only its path and query are followed, on our own base.
     const next = body?.paging?.next
@@ -220,15 +280,27 @@ export async function download(g: Graph, c: CloudCreds, mediaId: string, path: s
   } catch {
     throw notDownloaded()
   }
-  // Only Meta's own storage ever sees the token.
+  // Only Meta's own storage ever sees the token: the address Meta gave, and every address it sends on to.
   const graphOrigin = new URL(g.base).origin
-  const atMeta = url.protocol === 'https:' && MEDIA_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))
-  if (!atMeta && url.origin !== graphOrigin) throw new UserError(L('core.whatsapp.cloud.metaPointedToAFileAddress'))
-  let res: Response
-  try {
-    res = await g.fetch(url, { headers: { Authorization: `Bearer ${c.token}` }, signal: AbortSignal.timeout(FILE_TIMEOUT_MS) })
-  } catch {
-    throw notDownloaded()
+  const atMeta = (u: URL): boolean => (u.protocol === 'https:' && MEDIA_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`))) || u.origin === graphOrigin
+  let res: Response | undefined
+  for (let hop = 0; ; hop++) {
+    if (!atMeta(url)) throw new UserError(L('core.whatsapp.cloud.metaPointedToAFileAddress'))
+    try {
+      res = await g.fetch(url, { headers: { Authorization: `Bearer ${c.token}` }, redirect: 'manual', signal: AbortSignal.timeout(FILE_TIMEOUT_MS) })
+    } catch {
+      throw notDownloaded()
+    }
+    if (res.status < 300 || res.status >= 400) break
+    // Sent on: followed by hand, so the token goes with it only to another of Meta's hosts.
+    void res.body?.cancel().catch(() => {})
+    const next = res.headers.get('location')
+    if (!next || hop >= MAX_HOPS) throw notDownloaded()
+    try {
+      url = new URL(next, url)
+    } catch {
+      throw notDownloaded()
+    }
   }
   if (!res.ok || !res.body) throw notDownloaded()
   if (Number(res.headers.get('content-length')) > maxBytes) throw tooBig()
@@ -320,9 +392,22 @@ export interface CloudFailure {
   text: string // why, in words
 }
 
+// A message fixed or taken back. On `smb_message_echoes` (`fromMe`) it is the owner doing it from the WhatsApp
+// Business app; on `messages`, the contact.
+export interface CloudEdit {
+  phoneId: string
+  peer: string
+  fromMe: boolean
+  at: number
+  target: string // the message changed
+  kind: 'edit' | 'delete'
+  text?: string // 'edit': its new text
+}
+
 export interface CloudEvents {
   messages: CloudIncoming[]
   reactions: CloudReaction[]
+  edits: CloudEdit[]
   failures: CloudFailure[]
 }
 
@@ -347,6 +432,8 @@ interface WebhookMessage {
   document?: MediaPart
   context?: { id?: string }
   reaction?: { message_id?: string; emoji?: string }
+  edit?: { original_message_id?: string; message?: WebhookMessage } // the message as it reads now
+  revoke?: { original_message_id?: string }
   button?: { text?: string }
   interactive?: { type?: string; button_reply?: { title?: string }; list_reply?: { title?: string; description?: string } }
   location?: { name?: string; address?: string; latitude?: number; longitude?: number }
@@ -412,9 +499,27 @@ interface ChangeValue {
   statuses?: { id?: string; status?: string; recipient_id?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[]
 }
 
+// Who a webhook body says it is for, read before any signature is checked: the phone number ids of its changes
+// and the business accounts of its entries. Only the app secrets of those numbers are tried on it.
+export function addressees(body: unknown): { phoneIds: Set<string>; wabaIds: Set<string> } {
+  const phoneIds = new Set<string>()
+  const wabaIds = new Set<string>()
+  const entries = (body as { entry?: unknown } | null)?.entry
+  if (!Array.isArray(entries)) return { phoneIds, wabaIds }
+  for (const entry of entries.slice(0, 100) as { id?: unknown; changes?: unknown }[]) {
+    if (typeof entry?.id === 'string') wabaIds.add(entry.id)
+    if (!Array.isArray(entry?.changes)) continue
+    for (const change of entry.changes.slice(0, 100) as { value?: ChangeValue }[]) {
+      const id = change?.value?.metadata?.phone_number_id
+      if (typeof id === 'string' && id) phoneIds.add(id)
+    }
+  }
+  return { phoneIds, wabaIds }
+}
+
 // Everything a webhook body carries; whatever is shaped differently is skipped, never an error.
 export function parse(body: unknown): CloudEvents {
-  const out: CloudEvents = { messages: [], reactions: [], failures: [] }
+  const out: CloudEvents = { messages: [], reactions: [], edits: [], failures: [] }
   const entries = (body as { entry?: unknown } | null)?.entry
   if (!Array.isArray(entries)) return out
   for (const entry of entries as { changes?: unknown }[]) {
@@ -430,6 +535,14 @@ export function parse(body: unknown): CloudEvents {
         const at = when(m.timestamp)
         if (m.type === 'reaction') {
           if (typeof m.reaction?.message_id === 'string' && m.reaction.message_id) out.reactions.push({ phoneId, peer, fromMe, at, target: m.reaction.message_id, emoji: typeof m.reaction.emoji === 'string' ? m.reaction.emoji : '' })
+          return
+        }
+        // https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/smb_message_echoes
+        if (m.type === 'edit' || m.type === 'revoke') {
+          const target = m.type === 'edit' ? m.edit?.original_message_id : m.revoke?.original_message_id
+          if (typeof target !== 'string' || !target) return
+          const text = m.type === 'edit' && m.edit?.message ? textOf(m.edit.message) : undefined
+          out.edits.push({ phoneId, peer, fromMe, at, target, kind: m.type === 'edit' ? 'edit' : 'delete', ...(text ? { text } : {}) })
           return
         }
         const text = textOf(m)

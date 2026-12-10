@@ -3327,8 +3327,9 @@ const api: Handlers = {
     must(ctx.person, { kind: 'admin' })
     const wa = needWhatsApp()
     const name = (await wa.state()).numbers.find((n) => n.id === id)?.name
-    await wa.remove(id)
+    const out = await wa.remove(id)
     record(ctx, 'whatsapp.removed', id, { name })
+    return out
   },
   whatsappConnect: ({ id, phone }, ctx) => {
     must(ctx.person, { kind: 'admin' })
@@ -3359,6 +3360,12 @@ const api: Handlers = {
   whatsappSubscribe: ({ id }, ctx) => {
     must(ctx.person, { kind: 'admin' })
     return needWhatsApp().subscribe(id)
+  },
+  whatsappReplaceKeys: async ({ id, token, appSecret }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = await needWhatsApp().replaceKeys(id, { token, appSecret })
+    record(ctx, 'whatsapp.updated', id, { name: updated.name, keys: true })
+    return updated
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {

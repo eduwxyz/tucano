@@ -61,7 +61,12 @@ export interface TemplatePick {
   language: string
   variables: string[]
   names: string[] // the template's own variable names, in order
-  text: string
+  text: string // its header, filled body, footer and buttons
+  body: string // the body with its variables in place
+  header?: string
+  footer?: string
+  buttons?: string[]
+  hash?: string // the template as Meta had it when it was filled (cloud.ts)
 }
 
 // What one send carries, as the agent asked for it (or as it was stored with an approval).

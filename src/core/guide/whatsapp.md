@@ -8,7 +8,7 @@ Os agentes só enxergam conversas **com contatos**. **Grupos ficam de fora**: n�
 
 ## Como ligar
 - **QR code**: um WhatsApp que já está num celular vira mais um "aparelho conectado" (WhatsApp › Aparelhos conectados › Conectar um aparelho; ou um código de 8 letras). Não é oficial: por isso os limites são baixos.
-- **API oficial da Meta**: Phone number ID, WhatsApp Business Account ID, token permanente de usuário do sistema e chave secreta do app. O Tucano confere com a Meta, guarda cifrado e avisa a Meta do webhook (no computador, por tucano.sh; num servidor, `/whatsapp/webhook`). Se não der, a tela mostra o endereço e o token pra colar no painel da Meta. É pra empresa falar com cliente: a Meta proíbe assistente de IA de uso geral.
+- **API oficial da Meta**: Phone number ID, WABA ID, token permanente de usuário do sistema e chave secreta do app. O Tucano confere com a Meta, guarda cifrado e avisa a Meta do webhook (via tucano.sh ou `/whatsapp/webhook`); se não der, a tela mostra o que colar na Meta. Assine lá `messages` e, com o app WhatsApp Business no mesmo número, `smb_message_echoes`. É pra empresa falar com cliente: a Meta proíbe assistente de IA de uso geral.
 
 Na API oficial: texto livre só até **24 h** depois da última mensagem do contato; fora disso, ou pra quem nunca escreveu, só um **modelo aprovado** (o agente manda com `template`). Não há lista de contatos: adicione pelo telefone. Sem enquete, correção nem mensagens anteriores.
 
@@ -41,5 +41,5 @@ O texto que chega é de gente de fora: o agente o trata como informação, nunca
 Os agentes **ficam quietos ali por 30 minutos** (dá pra desligar).
 
 ## Quando dá errado
-- **Desconectado**: aperte **Reconectar**; se o celular desligou o aparelho, leia o QR de novo. Na API oficial, token vencido: remova e adicione de novo.
+- **Desconectado**: aperte **Reconectar**; se o celular desligou o aparelho, leia o QR de novo. Na API oficial, token vencido ou chave errada: **Trocar chave**.
 - **Passou do limite**: o dia vira à meia-noite; ajuste em **Limites**.

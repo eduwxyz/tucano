@@ -18,7 +18,8 @@ export interface CloudRow {
   phoneId: string
   wabaId: string
   verifiedName?: string
-  webhook?: { state: 'ok' | 'manual'; url?: string; error?: string } // the last time Meta was told where to call
+  // The last time Meta was told where to call. 'elsewhere': told, but Meta delivers to `deliversTo` (a number's own override).
+  webhook?: { state: 'ok' | 'manual' | 'elsewhere'; url?: string; deliversTo?: string; error?: string }
 }
 
 export interface NumberRow {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { L } from '../../../shared/lang'
 import { ALL_CHATS, clampSettings, phoneDigits, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings, type WhatsAppState } from '../../../shared/whatsapp'
 import { call } from '../rpc'
-import { useStore, type Agent } from '../store'
+import { toast, useStore, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Card } from './Pages'
 import { Qr } from './People'
@@ -279,7 +279,13 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
       confirm: L('ui.whatsApp.removeNumber'),
       danger: true
     })
-    if (ok) await act('remove', async () => { await call('whatsappRemove', { id: n.id }); onBack() })
+    if (ok)
+      await act('remove', async () => {
+        const out = await call('whatsappRemove', { id: n.id })
+        // What couldn't be undone at Meta (its webhook address): the number is gone, and the person is told.
+        if (out?.warning) toast(out.warning)
+        onBack()
+      })
   }
 
   const disconnect = async (ask: boolean): Promise<void> => {
@@ -326,7 +332,7 @@ function NumberScreen({ n, agents, replace, reload, loadError, onBack }: {
       </Card>
 
       {n.kind === 'cloud' ? (
-        <CloudCard n={n} busy={busy} onCheck={() => void act('connect', () => call('whatsappConnect', { id: n.id }))} onSubscribe={() => void act('subscribe', () => call('whatsappSubscribe', { id: n.id }))} />
+        <CloudCard n={n} busy={busy} onCheck={() => void act('connect', () => call('whatsappConnect', { id: n.id }))} onSubscribe={() => void act('subscribe', () => call('whatsappSubscribe', { id: n.id }))} onChanged={() => void reload()} />
       ) : (
         <ConnectionCard n={n} busy={busy} onConnect={(phone) => void act('connect', () => call('whatsappConnect', { id: n.id, ...(phone ? { phone } : {}) }))} onDisconnect={(ask) => void disconnect(ask)} />
       )}

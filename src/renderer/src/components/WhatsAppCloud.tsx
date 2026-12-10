@@ -1,7 +1,7 @@
-// A number on Meta's official API, on its screen: its connection (the keys Meta accepted), where Meta
-// sends what arrives (the webhook, told to Meta by itself or pasted by hand), and its approved templates,
-// a list made to hold many: each one a single line, its whole text on a click.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// A number on Meta's official API, on its screen: its connection (the keys Meta accepted, and a way to
+// replace them), where Meta sends what arrives (the webhook, told to Meta by itself or pasted by hand),
+// and its approved templates, a list made to hold many: each one a single line, its whole text on a click.
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import type { WhatsAppNumber, WhatsAppTemplate } from '../../../shared/whatsapp'
 import { call } from '../rpc'
@@ -30,10 +30,53 @@ function CopyField({ label, value, secret }: { label: string; value: string; sec
   )
 }
 
-export function CloudCard({ n, busy, onCheck, onSubscribe }: { n: WhatsAppNumber; busy: string; onCheck: () => void; onSubscribe: () => void }): ReactNode {
+// A new access token and/or app secret for the number, checked with Meta before they replace the saved ones.
+function ReplaceKeys({ id, onDone, onCancel }: { id: string; onDone: () => void; onCancel: () => void }): ReactNode {
+  const [token, setToken] = useState('')
+  const [appSecret, setAppSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const ready = (token.trim() || appSecret.trim()) && !busy
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!ready) return
+    setBusy(true)
+    setError('')
+    try {
+      await call('whatsappReplaceKeys', { id, ...(token.trim() ? { token: token.trim() } : {}), ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}) })
+      toast(L('ui.whatsAppCloud.keysReplacedMetaCheckedThem'))
+      onDone()
+    } catch (err) {
+      setError(errText(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="wa-keys wa-replace" onSubmit={(e) => void submit(e)}>
+      <p className="muted small">{L('ui.whatsAppCloud.writeOnlyWhatChangedWhat')}</p>
+      <label className="field">
+        <span className="field__label">{L('ui.whatsAppAdd.permanentAccessTokenSystem')}</span>
+        <input type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+      </label>
+      <label className="field">
+        <span className="field__label">{L('ui.whatsAppAdd.appSecret')}</span>
+        <input type="password" autoComplete="off" spellCheck={false} value={appSecret} onChange={(e) => setAppSecret(e.target.value)} />
+      </label>
+      {error && <p className="note note--error" role="alert">{error}</p>}
+      <div className="row">
+        <span className="grow" />
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={onCancel}>{L('ui.whatsAppAdd.cancel')}</button>
+        <button type="submit" className="btn btn--primary btn--sm" disabled={!ready}>{busy ? L('ui.whatsAppAdd.checkingWithMeta') : L('ui.whatsAppCloud.replaceKeys')}</button>
+      </div>
+    </form>
+  )
+}
+
+export function CloudCard({ n, busy, onCheck, onSubscribe, onChanged }: { n: WhatsAppNumber; busy: string; onCheck: () => void; onSubscribe: () => void; onChanged: () => void }): ReactNode {
   const c = n.cloud
   const hook = c?.webhook
   const working = busy === 'connect' || busy === 'subscribe'
+  const [replacing, setReplacing] = useState(false)
   return (
     <Card title={L('ui.whatsAppCloud.connectionToMeta')}>
       <div className="row wa-wrap wa-conn">
@@ -42,18 +85,38 @@ export function CloudCard({ n, busy, onCheck, onSubscribe }: { n: WhatsAppNumber
         {n.phone && <span className="num mono muted small">{phoneText(n.phone)}</span>}
         {c?.verifiedName && <span className="muted small">{c.verifiedName}</span>}
         <span className="grow" />
+        <button className="btn btn--sm btn--ghost" disabled={working || replacing} onClick={() => setReplacing(true)}>
+          {L('ui.whatsAppCloud.replaceKeys2')}
+        </button>
         <button className="btn btn--sm" disabled={working} onClick={onCheck}>
           {busy === 'connect' ? L('ui.whatsAppCloud.checking') : L('ui.whatsAppCloud.checkAgain')}
         </button>
       </div>
       {n.error ? <p className="note note--error">{n.error}</p> : <p className="muted small wa-conn__text">{L('ui.whatsAppCloud.keysWorkTheAllowedAgents')}</p>}
+      {hook?.badSignature && (
+        <p className="note note--error" role="alert">
+          {L('ui.whatsAppCloud.metasSignatureOnTheMessages')}
+        </p>
+      )}
       {c && <p className="muted small mono wa-conn__text">Phone number ID {c.phoneId} · WABA {c.wabaId}</p>}
+      {replacing && (
+        <ReplaceKeys
+          id={n.id}
+          onCancel={() => setReplacing(false)}
+          onDone={() => {
+            setReplacing(false)
+            onChanged()
+          }}
+        />
+      )}
 
       <div className="wa-hook">
         <div className="row wa-wrap">
           <strong className="grow">{L('ui.whatsAppCloud.webhookWhatArrives')}</strong>
           {hook?.state === 'ok' ? (
             <span className="tag tag--ok">{L('ui.whatsAppCloud.metaTold')}</span>
+          ) : hook?.state === 'elsewhere' ? (
+            <span className="tag tag--warn">{L('ui.whatsAppCloud.metaDeliversElsewhere')}</span>
           ) : hook?.state === 'manual' ? (
             <span className="tag tag--warn">{L('ui.whatsAppCloud.oneStepLeft')}</span>
           ) : (
@@ -71,7 +134,9 @@ export function CloudCard({ n, busy, onCheck, onSubscribe }: { n: WhatsAppNumber
               : L('ui.whatsAppCloud.messagesArriveStraightAt')}
           </p>
         )}
-        {hook?.state !== 'ok' && (
+        {(hook?.state === 'ok' || hook?.state === 'elsewhere') && <p className="muted small">{L('ui.whatsAppCloud.underWebhookFieldsSubscribe')}</p>}
+        {hook?.state === 'elsewhere' && hook.error && <p className="note note--error">{hook.error}</p>}
+        {hook?.state !== 'ok' && hook?.state !== 'elsewhere' && (
           <>
             {hook?.error && <p className="note note--error">{hook.error}</p>}
             <ol className="small steps-list">
@@ -157,8 +222,23 @@ function Templates({ numberId }: { numberId: string }): ReactNode {
                   <span className="muted small wa-template__preview">{on ? '' : t.body.replace(/\s+/g, ' ').trim()}</span>
                   <span className="tag">{t.language}</span>
                   {t.variables.length > 0 && <span className="tag">{L('ui.whatsAppCloud.variablescountVar', { variablesCount: t.variables.length })}</span>}
+                  {t.unsupported && <span className="tag tag--warn" title={t.unsupported}>{L('ui.whatsAppCloud.agentsCantSend')}</span>}
                 </button>
-                {on && <div className="small wa-template__body">{t.body || L('ui.whatsAppCloud.thisTemplateHasNoText')}</div>}
+                {on && (
+                  <div className="small wa-template__body">
+                    {t.unsupported && <p className="wa-template__why">{L('ui.whatsAppCloud.agentsCantSendThisTemplate', { unsupported: t.unsupported })}</p>}
+                    {t.header && <strong className="wa-template__part">{t.header}</strong>}
+                    <div>{t.body || L('ui.whatsAppCloud.thisTemplateHasNoText')}</div>
+                    {t.footer && <div className="wa-template__part muted">{t.footer}</div>}
+                    {t.buttons && t.buttons.length > 0 && (
+                      <div className="row wa-wrap wa-template__part">
+                        {t.buttons.map((b, i) => (
+                          <span className="tag" key={i}>{b}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}

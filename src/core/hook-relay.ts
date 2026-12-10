@@ -55,6 +55,7 @@ export interface RelayLinkOptions {
   base: string
   id: string
   creds: RelayCreds
+  kind?: RelayKind // what the address is for: the relay's limits follow it (a routine's, unless said)
   onCall: (call: RelayCall) => Promise<{ status: number; text: string }>
   onLimited?: (at: number) => void // the relay turned a call away: too many at once
   onStatus?: (online: boolean) => void
@@ -66,9 +67,13 @@ export interface RelayLinkOptions {
 const PING_MS = 30_000
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000]
 
-// Tells the relay this address is this computer's: its public key, and its secret (the relay keeps the hash).
-export async function registerRelay(base: string, id: string, creds: RelayCreds, f: Fetch = fetch): Promise<void> {
-  const r = await f(`${base}/api/gatilho/${id}/registro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: creds.secret, key: creds.pub }), signal: AbortSignal.timeout(15_000) })
+// 'whatsapp': Meta's webhook, which calls far more often and with bigger bodies than a routine's service.
+export type RelayKind = 'routine' | 'whatsapp'
+
+// Tells the relay this address is this computer's: its public key, its secret (the relay keeps the hash)
+// and what it is for.
+export async function registerRelay(base: string, id: string, creds: RelayCreds, f: Fetch = fetch, kind?: RelayKind): Promise<void> {
+  const r = await f(`${base}/api/gatilho/${id}/registro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: creds.secret, key: creds.pub, ...(kind && kind !== 'routine' ? { kind } : {}) }), signal: AbortSignal.timeout(15_000) })
   if (!r.ok) throw new Error(`relay ${r.status}`)
 }
 
@@ -128,7 +133,7 @@ export class RelayLink {
   private async loop(): Promise<void> {
     while (!this.stopped) {
       try {
-        await registerRelay(this.o.base, this.o.id, this.o.creds, this.o.fetch)
+        await registerRelay(this.o.base, this.o.id, this.o.creds, this.o.fetch, this.o.kind)
         if (this.stopped) return
         await this.connect()
       } catch (e) {

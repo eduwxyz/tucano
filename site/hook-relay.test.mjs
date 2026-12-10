@@ -258,3 +258,28 @@ test('a GET: too long a query is 414, no query is 405, no address is 404, and it
   assert.equal((await r.fetch(check())).status, 429, 'the 414 above counted as one')
   assert.equal(ctx.data.get('ids').length, 29)
 })
+
+test('an address claimed for WhatsApp takes bodies up to 512 KB and about 600 calls a minute; a routine’s keeps 64 KB and 30', async () => {
+  const ctx = fakeCtx()
+  const r = new HookRelay(ctx, {})
+  let now = 1_800_000_000_000
+  r.now = () => now
+  const claim = (kind) => r.fetch(new Request(`${BASE}/registro`, { method: 'POST', body: JSON.stringify({ secret: SECRET, key: PUB, ...(kind ? { kind } : {}) }) }))
+  assert.equal((await claim('mail')).status, 400, 'a kind it does not know is refused')
+  assert.equal((await claim('whatsapp')).status, 200)
+  assert.equal(ctx.data.get('reg').kind, 'whatsapp', 'the kind is kept with the address')
+  const big = 'x'.repeat(500 * 1024)
+  assert.equal((await r.fetch(call(big))).status, 202)
+  assert.equal((await r.fetch(call('x'.repeat(512 * 1024 + 1)))).status, 413)
+  const codes = []
+  for (let i = 0; i < 600; i++) codes.push((await r.fetch(call(`n${i}`))).status)
+  // The 2 above counted toward the minute: the 599th call of the loop is the 601st.
+  assert.equal(codes.filter((c) => c === 202).length, 598)
+  assert.equal(codes.at(-1), 429)
+  now += 61_000
+  assert.equal((await r.fetch(call('again'))).status, 202)
+  // Claimed again without a kind (a routine's address): today's limits come back.
+  assert.equal((await claim()).status, 200)
+  assert.equal(ctx.data.get('reg').kind, 'routine')
+  assert.equal((await r.fetch(call(big))).status, 413)
+})

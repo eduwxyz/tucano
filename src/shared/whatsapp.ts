@@ -56,15 +56,18 @@ export interface WhatsAppMessage {
 
 export type WhatsAppMediaKind = 'image' | 'audio' | 'video' | 'document' | 'sticker'
 
-// Where Meta sends what arrives at a cloud number. 'ok': Meta was told to call `url` (subscribed_apps);
-// 'manual': that could not be done, and the person pastes `url` and `verifyToken` in Meta's panel.
+// Where Meta sends what arrives at a cloud number. 'ok': Meta was told to call `url` (subscribed_apps) and says it
+// does; 'manual': that could not be done, and the person pastes `url` and `verifyToken` in Meta's panel;
+// 'elsewhere': Meta was told, but delivers to `deliversTo` (an override on the number itself comes first).
 export interface WhatsAppWebhook {
   url?: string // undefined: no address yet (the relay could not be reached)
   via: 'server' | 'relay'
-  state: 'ok' | 'manual' | 'pending'
+  state: 'ok' | 'manual' | 'pending' | 'elsewhere'
   verifyToken?: string
-  error?: string // why it is 'manual', in words
+  error?: string // why it is 'manual' or 'elsewhere', in words
+  deliversTo?: string // 'elsewhere': where Meta delivers instead
   online?: boolean // 'relay': the line to tucano.sh is open
+  badSignature?: boolean // Meta's calls for this number come signed with another app secret than the one saved
 }
 
 export interface WhatsAppCloudInfo {
@@ -118,6 +121,11 @@ export interface WhatsAppTemplate {
   language: string
   body: string // its text, with {{1}} (or {{name}}) where a variable goes
   variables: string[] // the names between the braces, in order ("1", "2", or "first_name")
+  header?: string // a text header, as Meta shows it above the body
+  footer?: string
+  buttons?: string[] // the buttons' labels
+  hash?: string // what Meta has now (header, body, footer, buttons): an approval is sent only while it is the same
+  unsupported?: string // why agents can't send it here (a header with a variable or a picture, a button that needs a value)
 }
 
 // ---------- limits ----------

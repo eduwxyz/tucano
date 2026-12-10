@@ -78,6 +78,7 @@ export function AddNumber({ onClose, onAdded }: { onClose: () => void; onAdded: 
               <li>{L('ui.whatsAppAdd.inWhatsappApiSetupCopyThe')}</li>
               <li>{L('ui.whatsAppAdd.inBusinessSettingsSystem')}</li>
               <li>{L('ui.whatsAppAdd.inTheAppsSettingsBasicCopy')}</li>
+              <li>{L('ui.whatsAppAdd.inWhatsappConfigurationUnder')}</li>
             </ol>
             <div className="wa-keys">
               {fields.map((f) => (
@@ -94,6 +95,10 @@ export function AddNumber({ onClose, onAdded }: { onClose: () => void; onAdded: 
             <p className="hint hint--warn">
               <Icon name="hand" size={13} />
               {L('ui.whatsAppAdd.metasBusinessApiIsForABusiness')}
+            </p>
+            <p className="hint hint--warn">
+              <Icon name="shield" size={13} />
+              {L('ui.whatsAppAdd.tucanoTakesOverThisWhatsapp')}
             </p>
           </>
         ) : (
