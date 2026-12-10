@@ -92,7 +92,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           if (again) await callTool(turn.mcpUrl, 'next_steps', { steps: [{ label: again[1]! }] })
           reply = L('core.engines.fake.doneIDidItMyselfLet', { let: let_[1] })
         } else if (rather) {
-          const r = await callTool(turn.mcpUrl, 'propor_agente', { nome: 'Caio', funcao: L('core.engines.fake.research'), cor: 'green', instrucoes: L('core.engines.fake.youTakeCareOfThisRatherDeliver', { rather: rather[1] }), esforco: 'low', web: true })
+          const r = await callTool(turn.mcpUrl, 'propose_agent', { name: 'Caio', role: L('core.engines.fake.research'), color: 'green', instructions: L('core.engines.fake.youTakeCareOfThisRatherDeliver', { rather: rather[1] }), effort: 'low', web: true })
           reply = textOf(r).includes('card') || /Anotado|Noted/.test(textOf(r)) ? L('core.engines.fake.iPutCaioTogetherForThisOnce') : textOf(r)
         } else if (/^fa[çc]a voc[êe](?: \(([^)]*)\))?: (.+)/im.test(last)) {
           // "faça você (pesquisa de preços, web, +Linear): pesquisar os preços": he asks leave to do it himself,
@@ -101,12 +101,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const [, how = '', what] = /^fa[çc]a voc[êe](?: \(([^)]*)\))?: (.+)/im.exec(last)!
           const parts = how.split(',').map((x) => x.trim()).filter(Boolean)
           const place = parts.find((x) => /^(?:no lugar de|in place of) /i.test(x))
-          const told = textOf(await callTool(turn.mcpUrl, 'fazer_eu_mesmo', { ...(place ? { no_lugar_de: place.replace(/^(?:no lugar de|in place of) /i, '') } : {}), o_que: what!, tipo: parts.find((x) => x !== 'web' && !x.startsWith('+') && x !== place) ?? what!.slice(0, 40), web: parts.includes('web'), conectores: parts.filter((x) => x.startsWith('+')).map((x) => ({ conector: x.slice(1).replace(/!$/, ''), ...(x.endsWith('!') ? { nivel: 'escrita' } : {}) })) }))
+          const told = textOf(await callTool(turn.mcpUrl, 'do_it_myself', { ...(place ? { instead_of: place.replace(/^(?:no lugar de|in place of) /i, '') } : {}), what: what!, kind: parts.find((x) => x !== 'web' && !x.startsWith('+') && x !== place) ?? what!.slice(0, 40), web: parts.includes('web'), connectors: parts.filter((x) => x.startsWith('+')).map((x) => ({ connector: x.slice(1).replace(/!$/, ''), ...(x.endsWith('!') ? { level: 'write' } : {}) })) }))
           const again = /next_steps[^"]*"([^"]+)"/.exec(told)
           if (again) await callTool(turn.mcpUrl, 'next_steps', { steps: [{ label: again[1]! }] })
           reply = /^(?:Liberado|Allowed|Pode seguir|Go on)/.test(told) ? L('core.engines.fake.doneIDidItMyselfWhat', { what }) : /^(?:Pergunta enviada|Question sent)/.test(told) ? L('core.engines.fake.noOneOnTheTeamDoesThisYet') : told
         } else if (/^(?:chame|call) [a-z_]+ (?:com|with) \{/im.test(last)) {
-          // "chame ler_rotinas com {"agente": "lia"}": any of his tools, one line each, as written; the reply
+          // "chame read_routines com {"agent": "lia"}": any of his tools, one line each, as written; the reply
           // is what each one said back, so a test sees what he reads and what his proposals were told.
           const out: string[] = []
           for (const m of last.matchAll(/^(?:chame|call) ([a-z_]+) (?:com|with) (\{.*\})\s*$/gim)) out.push(textOf(await callTool(turn.mcpUrl, m[1]!, JSON.parse(m[2]!) as Record<string, unknown>)))
@@ -114,98 +114,98 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         } else if (/(?:mande|send) (?:um |a )?feedback: (.+)/i.test(last)) {
           // "mande um feedback: …": he writes it as a card for the person to review and send.
           const texto = /(?:mande|send) (?:um |a )?feedback: (.+)/i.exec(last)![1]!.trim()
-          const r = await callTool(turn.mcpUrl, 'propor_feedback', { tipo: /bug|erro|quebr/i.test(texto) ? 'bug' : 'idea', texto })
+          const r = await callTool(turn.mcpUrl, 'propose_feedback', { kind: /bug|erro|quebr/i.test(texto) ? 'bug' : 'idea', text: texto })
           reply = textOf(r).includes('card') ? L('core.engines.fake.iWroteTheFeedbackOnTheCard') : textOf(r)
         } else if (/time de conte[uú]do/i.test(last)) {
           // A team with a channel, one of them with a connector to write to, and a routine for the other.
-          const each = (nome: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ nome, funcao: L('core.engines.fake.content'), cor: 'violet', instrucoes: L('core.engines.fake.youAreNomeLookAfterTheTeams', { nome }), esforco: 'low', web: false, ...extra })
-          await callTool(turn.mcpUrl, 'propor_time', { agentes: [each('Escriba', { conectores: [{ conector: 'Planilha', nivel: 'escrita' }] }), each('Revisora')], canal: { nome: L('core.engines.fake.writing'), tema: L('core.engines.fake.weeksPosts') } })
-          await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'Revisora', nome: L('core.engines.fake.morningReview'), pedido: L('core.engines.fake.reviewTheDaysPosts'), dias: [1, 2, 3, 4, 5], hora: '09:00' })
+          const each = (nome: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ name: nome, role: L('core.engines.fake.content'), color: 'violet', instructions: L('core.engines.fake.youAreNomeLookAfterTheTeams', { nome }), effort: 'low', web: false, ...extra })
+          await callTool(turn.mcpUrl, 'propose_team', { agents: [each('Escriba', { connectors: [{ connector: 'Planilha', level: 'write' }] }), each('Revisora')], channel: { name: L('core.engines.fake.writing'), topic: L('core.engines.fake.weeksPosts') } })
+          await callTool(turn.mcpUrl, 'propose_routine', { agent: 'Revisora', name: L('core.engines.fake.morningReview'), request: L('core.engines.fake.reviewTheDaysPosts'), days: [1, 2, 3, 4, 5], time: '09:00' })
           reply = L('core.engines.fake.iMadeTheContentTeamItCan')
         } else if (/mais esperta/i.test(last)) {
           // A change with a part inside the app (effort) and a part that spends money (the month's limit).
-          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', esforco: 'high', limite: 500_000, motivo: L('core.engines.fake.harderTasks') })
+          await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'nina', effort: 'high', limit: 500_000, reason: L('core.engines.fake.harderTasks') })
           reply = L('core.engines.fake.iRaisedNinasEffortTheNew')
         } else if (/precisa de navegador/i.test(last)) {
           // Access asked for on a card: it never goes in by itself.
-          const r = await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', navegador: true, motivo: L('core.engines.fake.toOpenTheClientsPages') })
+          const r = await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'nina', browser: true, reason: L('core.engines.fake.toOpenTheClientsPages') })
           reply = textOf(r).includes('card') ? L('core.engines.fake.iAskedForNinasBrowserOnThe') : textOf(r)
         } else if (/tire a nina da skill `([^`]+)`/i.test(last)) {
           // A skill change: it stops following a skill. Undo checks nobody changed the skill since.
           const [, skill] = /tire a nina da skill `([^`]+)`/i.exec(last)!
-          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('core.engines.fake.sheDoesntNeedItAnyMore') })
+          await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'nina', skills: [{ skill, on: false }], reason: L('core.engines.fake.sheDoesntNeedItAnyMore') })
           reply = L('core.engines.fake.iTookNinaOffThatSkill')
         } else if (/pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.test(last)) {
           // A colour change and a skill change on the same card: Desfazer refuses atomically.
           const [, color, skill] = /pinte a nina de ([a-z]+) e tire ela da skill `([^`]+)`/i.exec(last)!
-          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', cor: color, skills: [{ skill, on: false }], motivo: L('core.engines.fake.newColourAndSheIsOffThat') })
+          await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'nina', color: color, skills: [{ skill, on: false }], reason: L('core.engines.fake.newColourAndSheIsOffThat') })
           reply = L('core.engines.fake.iRepaintedNinaAndTookHer')
         } else if (/tire a nina e a lia da skill `([^`]+)`/i.test(last)) {
           // Two cards that both change the same skill: a skill is shared, so Desfazer on the first
           // alone is refused once the second changed it since, and they come back in order.
           const [, skill] = /tire a nina e a lia da skill `([^`]+)`/i.exec(last)!
-          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'nina', skills: [{ skill, on: false }], motivo: L('core.engines.fake.sheDoesntNeedItAnyMore') })
-          await callTool(turn.mcpUrl, 'propor_ajuste', { agente: 'lia', skills: [{ skill, on: false }], motivo: L('core.engines.fake.sheDoesntNeedItEither') })
+          await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'nina', skills: [{ skill, on: false }], reason: L('core.engines.fake.sheDoesntNeedItAnyMore') })
+          await callTool(turn.mcpUrl, 'propose_agent_change', { agent: 'lia', skills: [{ skill, on: false }], reason: L('core.engines.fake.sheDoesntNeedItEither') })
           reply = L('core.engines.fake.iTookNinaAndLiaOffThatSkill')
         } else if (/resumo di[aá]rio/i.test(last)) {
-          await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'nina', nome: L('core.engines.fake.dailySummary'), pedido: L('core.engines.fake.sumUpTheDay'), dias: [1, 2, 3, 4, 5], hora: '18:00' })
+          await callTool(turn.mcpUrl, 'propose_routine', { agent: 'nina', name: L('core.engines.fake.dailySummary'), request: L('core.engines.fake.sumUpTheDay'), days: [1, 2, 3, 4, 5], time: '18:00' })
           reply = L('core.engines.fake.iMadeTheRoutine')
         } else if (/importa os bots/i.test(last)) {
-          // Two new agents, each with a routine: a second propor_agente is refused and says to use a team,
+          // Two new agents, each with a routine: a second propose_agent is refused and says to use a team,
           // and the team with both takes the first one's place. What it was told is kept in the reply.
-          const agent = (nome: string): Record<string, unknown> => ({ nome, funcao: 'Bot', cor: 'rose', instrucoes: L('core.engines.fake.youAreNomeDoWhatTheOldBot', { nome }), esforco: 'low', web: false })
+          const agent = (nome: string): Record<string, unknown> => ({ name: nome, role: 'Bot', color: 'rose', instructions: L('core.engines.fake.youAreNomeDoWhatTheOldBot', { nome }), effort: 'low', web: false })
           const told: string[] = []
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_agente', agent('Sustinho'))))
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'Sustinho', nome: 'Preparo do susto', pedido: 'Prepare o susto do dia.', dias: [0, 1, 2, 3, 4, 5, 6], hora: '08:00' })))
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_agente', agent('Faro'))))
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_time', { agentes: [agent('Sustinho'), agent('Faro')] })))
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_rotina', { agente: 'Faro', nome: 'Faro da manhã', pedido: 'Fareje as novidades.', dias: [1, 2, 3, 4, 5], hora: '09:00' })))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_agent', agent('Sustinho'))))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_routine', { agent: 'Sustinho', name: 'Preparo do susto', request: 'Prepare o susto do dia.', days: [0, 1, 2, 3, 4, 5, 6], time: '08:00' })))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_agent', agent('Faro'))))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_team', { agents: [agent('Sustinho'), agent('Faro')] })))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_routine', { agent: 'Faro', name: 'Faro da manhã', request: 'Fareje as novidades.', days: [1, 2, 3, 4, 5], time: '09:00' })))
           reply = told.join('\n---\n')
         } else if (/migra/i.test(last)) {
           const calls: [string, Record<string, unknown>][] = [
-            ['propor_agente', { nome: 'Léo', funcao: L('core.engines.fake.finance'), cor: 'amber', instrucoes: L('core.engines.fake.youLookAfterTheTeamsAccounts'), esforco: 'low', web: false, motivo: L('core.engines.fake.someoneJustForTheAccounts') }],
-            ...['lia', 'theo', 'nina'].map((agente): [string, Record<string, unknown>] => ['propor_ajuste', { agente, limite: 345_000, motivo: L('core.engines.fake.migrationTheTeamsNewLimit') }]),
-            ['propor_rotina', { agente: 'Léo', nome: L('core.engines.fake.dailyClose'), pedido: L('core.engines.fake.sumUpTheDaysExpenses'), dias: [1, 2, 3, 4, 5], hora: '18:00' }],
-            ['propor_canal', { nome: L('core.engines.fake.finance2'), agentes: ['nina', 'Léo'], tema: L('core.engines.fake.accountsAndClosing') }]
+            ['propose_agent', { name: 'Léo', role: L('core.engines.fake.finance'), color: 'amber', instructions: L('core.engines.fake.youLookAfterTheTeamsAccounts'), effort: 'low', web: false, reason: L('core.engines.fake.someoneJustForTheAccounts') }],
+            ...['lia', 'theo', 'nina'].map((agente): [string, Record<string, unknown>] => ['propose_agent_change', { agent: agente, limit: 345_000, reason: L('core.engines.fake.migrationTheTeamsNewLimit') }]),
+            ['propose_routine', { agent: 'Léo', name: L('core.engines.fake.dailyClose'), request: L('core.engines.fake.sumUpTheDaysExpenses'), days: [1, 2, 3, 4, 5], time: '18:00' }],
+            ['propose_channel', { name: L('core.engines.fake.finance2'), agents: ['nina', 'Léo'], topic: L('core.engines.fake.accountsAndClosing') }]
           ]
           for (const [tool, args] of calls) await callTool(turn.mcpUrl, tool, args)
           reply = L('core.engines.fake.iSentItAllAtOnceLeoTheNew')
         } else if (/rem[ée]dio|medicine/i.test(last)) {
           // Someone new, rehearsed first on the real case: what they would send, and nothing sent.
-          await callTool(turn.mcpUrl, 'propor_agente', {
-            nome: 'Nina',
-            funcao: L('core.engines.fake.yourMothersMedicine'),
-            cor: 'rose',
-            instrucoes: L('core.engines.fake.youRemindThePersonOfTheir'),
-            esforco: 'low',
+          await callTool(turn.mcpUrl, 'propose_agent', {
+            name: 'Nina',
+            role: L('core.engines.fake.yourMothersMedicine'),
+            color: 'rose',
+            instructions: L('core.engines.fake.youRemindThePersonOfTheir'),
+            effort: 'low',
             web: false,
-            ensaio: L('core.engines.fake.goodMorningTodayYourMother')
+            rehearsal: L('core.engines.fake.goodMorningTodayYourMother')
           })
           reply = L('core.engines.fake.iSetUpNinaBeforeSheStarts')
         } else if (/cardiologista|cardiologist/i.test(last)) {
           // A request settled in something concrete: handed over as a card, with what could come next.
-          await callTool(turn.mcpUrl, 'entregar_resultado', {
-            titulo: L('core.engines.fake.appointmentBooked'),
-            selo: L('core.engines.fake.alreadyOnYourCalendar'),
-            linhas: [
-              { rotulo: L('core.engines.fake.when'), valor: L('core.engines.fake.thursdayDec32pm') },
-              { rotulo: L('core.engines.fake.withWhom'), valor: L('core.engines.fake.drPauloMendesCardiologist') },
-              { rotulo: L('core.engines.fake.where'), valor: L('core.engines.fake.clinicaCoracao1200Vergueiro') },
-              { rotulo: L('core.engines.fake.healthPlan'), valor: L('core.engines.fake.coveredWithAR40Copay') }
+          await callTool(turn.mcpUrl, 'deliver_result', {
+            title: L('core.engines.fake.appointmentBooked'),
+            badge: L('core.engines.fake.alreadyOnYourCalendar'),
+            rows: [
+              { label: L('core.engines.fake.when'), value: L('core.engines.fake.thursdayDec32pm') },
+              { label: L('core.engines.fake.withWhom'), value: L('core.engines.fake.drPauloMendesCardiologist') },
+              { label: L('core.engines.fake.where'), value: L('core.engines.fake.clinicaCoracao1200Vergueiro') },
+              { label: L('core.engines.fake.healthPlan'), value: L('core.engines.fake.coveredWithAR40Copay') }
             ],
-            acoes: [L('core.engines.fake.letMyMotherKnowOnWhatsapp'), L('core.engines.fake.changeTheTime')]
+            actions: [L('core.engines.fake.letMyMotherKnowOnWhatsapp'), L('core.engines.fake.changeTheTime')]
           })
           reply = L('core.engines.fake.iBookedYourMothersAppointment')
         } else if (/suporte|ticket|cliente|support|customer/i.test(last)) {
-          const r = await callTool(turn.mcpUrl, 'propor_agente', {
-            nome: 'Rafa',
-            funcao: L('core.engines.fake.support'),
-            cor: 'green',
-            instrucoes: L('core.engines.fake.youTriageIncomingSupport'),
-            esforco: 'medium',
+          const r = await callTool(turn.mcpUrl, 'propose_agent', {
+            name: 'Rafa',
+            role: L('core.engines.fake.support'),
+            color: 'green',
+            instructions: L('core.engines.fake.youTriageIncomingSupport'),
+            effort: 'medium',
             web: false,
-            primeira_tarefa: L('core.engines.fake.showMeHowYoudAnswerACustomer'),
-            motivo: L('core.engines.fake.agentJustForTriageAndDrafts')
+            first_task: L('core.engines.fake.showMeHowYoudAnswerACustomer'),
+            reason: L('core.engines.fake.agentJustForTriageAndDrafts')
           })
           reply = textOf(r).includes('card') ? L('core.engines.fake.iPutRafaTogetherYouCanCreate') : textOf(r)
         } else reply = L('core.engines.fake.niceWhatKindOfTaskDoYouWant')
@@ -213,12 +213,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         // Any agent proposing a team (not only the Tuca). "de novo em N s": proposes the same team again
         // that much later, in the same reply, to see what it's told once the first card was applied.
         const [, a, b] = /proponha o time (\p{L}+) e (\p{L}+)/iu.exec(last)!
-        const team = { agentes: [a!, b!].map((nome) => ({ nome, funcao: 'Ops', cor: 'amber', instrucoes: `Você é ${nome}.\nCuida da entrega.\nResponde curto.`, esforco: 'low', web: false })) }
-        const told = [textOf(await callTool(turn.mcpUrl, 'propor_time', team))]
+        const team = { agents: [a!, b!].map((nome) => ({ name: nome, role: 'Ops', color: 'amber', instructions: `Você é ${nome}.\nCuida da entrega.\nResponde curto.`, effort: 'low', web: false })) }
+        const told = [textOf(await callTool(turn.mcpUrl, 'propose_team', team))]
         const again = /de novo em (\d+) ?s/i.exec(last)
         if (again) {
           await new Promise((r) => setTimeout(r, Number(again[1]) * 1000))
-          told.push(textOf(await callTool(turn.mcpUrl, 'propor_time', team)))
+          told.push(textOf(await callTool(turn.mcpUrl, 'propose_team', team)))
         }
         reply = told.join('\n---\n')
       } else if (turn.mcpUrl && back) {
@@ -227,7 +227,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         const waiting = /\[([0-9a-f]{8})\][^\n]*(?:deixou uma pergunta|left a question)/.exec(back)
         const known = /respond[ae] (?:a d[úu]vida|the question) com `([^`]+)`/i.exec(turn.prompt)
         if (waiting && known) {
-          await callTool(turn.mcpUrl, 'responder_pedido', { id: waiting[1]!, resposta: known[1]! })
+          await callTool(turn.mcpUrl, 'answer_delegation', { id: waiting[1]!, answer: known[1]! })
           reply = '' // answered it itself: nothing for the person to read
         } else if (waiting) {
           await callTool(turn.mcpUrl, 'ask_user', { question: 'Pra quando você precisa disso?' })
@@ -238,13 +238,13 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
           const [, kind, what] = /se n[ãa]o sair, fa[çc]a voc[êe] \(([^)]*)\): ([^\n"]+)/i.exec(turn.prompt)!
           // In whose place: the colleague the notice names. The card then asks this once, or wait for them.
           const who = /\] ([^,\n]+),[^\n]*?: (?:não terminou|did not finish)/.exec(back)?.[1]?.trim()
-          const told = textOf(await callTool(turn.mcpUrl, 'fazer_eu_mesmo', { o_que: what!.trim(), tipo: kind!.trim(), web: false, ...(who ? { no_lugar_de: who } : {}) }))
+          const told = textOf(await callTool(turn.mcpUrl, 'do_it_myself', { what: what!.trim(), kind: kind!.trim(), web: false, ...(who ? { instead_of: who } : {}) }))
           reply = /^(?:Pergunta enviada|Question sent)/.test(told) ? L('core.engines.fake.colleagueDidNotFinishItHit', { who, hasWho: who != null }) : told
         } else reply = /passou do prazo|past its deadline/.test(back) ? 'Passou do prazo e ainda não terminou.' : /: não terminou|did not finish/.test(back) ? 'Não deu certo: o pedido não terminou.' : 'Pronto: o time terminou o que pedi.'
       } else if (turn.mcpUrl && /(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?([\w-]+)(?: (?:em|in) #([\w-]+))?: ([^\n]+)/i.test(last)) {
         // "delegue a clara: responda o Fulano" (several lines: several requests), "delegue a clara em #vendas: …".
         const out: string[] = []
-        for (const m of last.matchAll(/(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?([\w-]+)(?: (?:em|in) #([\w-]+))?: ([^\n]+)/gi)) out.push(textOf(await callTool(turn.mcpUrl, 'pedir', { para: m[1]!, pedido: m[3]!, ...(m[2] ? { canal: m[2] } : {}), ...(/prazo de (\d+) ?h/i.test(m[3]!) ? { prazo_horas: Number(/prazo de (\d+) ?h/i.exec(m[3]!)![1]) } : {}) })))
+        for (const m of last.matchAll(/(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?([\w-]+)(?: (?:em|in) #([\w-]+))?: ([^\n]+)/gi)) out.push(textOf(await callTool(turn.mcpUrl, 'delegate', { to: m[1]!, request: m[3]!, ...(m[2] ? { channel: m[2] } : {}), ...(/prazo de (\d+) ?h/i.test(m[3]!) ? { due_hours: Number(/prazo de (\d+) ?h/i.exec(m[3]!)![1]) } : {}) })))
         // Asked: it ends with no text of its own (the person sees whom it asked under their message). What
         // didn't go out is said.
         reply = out.filter((t) => !/^(?:Pedido|Request) \[/.test(t)).join('\n')
@@ -253,10 +253,10 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         const made = /\[([0-9a-f]{8})\]/.exec(out[0] ?? '')?.[1]
         if (made && /\((?:e confirme|and confirm)\)/i.test(last)) {
           const who = /(?:delegue|hand) (?:a|à|ao|pr[ao]|to) @?([\w-]+)/i.exec(last)![1]!
-          const saved = textOf(await callTool(turn.mcpUrl, 'lembrar', { texto: L('core.engines.fake.noticesToCustomersGoToWhoever'), sobre: 'usuario' }))
-          await callTool(turn.mcpUrl, 'pedir', { para: who, pedido: L('core.engines.fake.justConfirmingFollowTheRequest'), continuar: made })
+          const saved = textOf(await callTool(turn.mcpUrl, 'remember', { text: L('core.engines.fake.noticesToCustomersGoToWhoever'), about: 'user' }))
+          await callTool(turn.mcpUrl, 'delegate', { to: who, request: L('core.engines.fake.justConfirmingFollowTheRequest'), continues: made })
           // ...and once more, and then asks the person "Ok" for something to end on: what each was told is its text.
-          const again = textOf(await callTool(turn.mcpUrl, 'pedir', { para: who, pedido: L('core.engines.fake.ignoreTheConfirmationItWas'), continuar: made }))
+          const again = textOf(await callTool(turn.mcpUrl, 'delegate', { to: who, request: L('core.engines.fake.ignoreTheConfirmationItWas'), continues: made }))
           const ok = textOf(await callTool(turn.mcpUrl, 'ask_user', { question: 'Ok' }))
           reply = [saved, again, ok].join('\n')
         }
@@ -264,15 +264,15 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         // "continue com clara: e mande também pro Beltrano": the request that came back from her, in its thread.
         const [, who, what] = /^continue (?:com|with) @?([\w-]+): (.+)/i.exec(last)!
         const code = new RegExp(`\\[([0-9a-f]{8})\\] ${who![0]!.toUpperCase()}${who!.slice(1)},`).exec(turn.prompt)?.[1] ?? ''
-        const out = textOf(await callTool(turn.mcpUrl, 'pedir', { para: who!, pedido: what!, continuar: code }))
+        const out = textOf(await callTool(turn.mcpUrl, 'delegate', { to: who!, request: what!, continues: code }))
         reply = /^(?:Pedido|Request) \[/.test(out) ? '' : out
       } else if (turn.mcpUrl && /^repasse: (.+)/i.test(last)) {
         // The person's answer to a question that came up from the team, passed on to whoever waits for it.
         const code = /\[([0-9a-f]{8})\][^\n]*(?:esperando uma resposta sua|waiting for an answer from you)/.exec(turn.prompt)?.[1] ?? ''
-        reply = textOf(await callTool(turn.mcpUrl, 'responder_pedido', { id: code, resposta: /^repasse: (.+)/i.exec(last)![1]! }))
+        reply = textOf(await callTool(turn.mcpUrl, 'answer_delegation', { id: code, answer: /^repasse: (.+)/i.exec(last)![1]! }))
       } else if (turn.mcpUrl && /cancele o pedido/i.test(last)) {
         const code = [...turn.prompt.matchAll(/\[([0-9a-f]{8})\]/g)].at(-1)?.[1] ?? ''
-        reply = textOf(await callTool(turn.mcpUrl, 'cancelar_pedido', { id: code, motivo: 'mudou o plano' }))
+        reply = textOf(await callTool(turn.mcpUrl, 'cancel_delegation', { id: code, reason: 'mudou o plano' }))
       } else if (/pe[çc]a pr[oa] (\w+)/i.test(last)) {
         reply = `@${/pe[çc]a pr[oa] (\w+)/i.exec(last)![1]!.toLowerCase()}, pode ajudar aqui?`
       } else if (/agrade[çc]a (?:a|ao|à) (\w+)/i.test(last)) {
@@ -281,12 +281,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /^guarde em ([^:]+): ([^\n]+\.\w+) = ([\s\S]+)/i.test(last)) {
         // Documentos: "guarde em Empresa: ata.md = texto" saves a file; the two below list and read.
         const [, pasta, nome, texto] = /^guarde em ([^:]+): ([^\n]+\.\w+) = ([\s\S]+)/i.exec(last)!
-        reply = textOf(await callTool(turn.mcpUrl, 'docs_guardar', { pasta: pasta!.trim(), nome: nome!.trim(), texto: texto!, resumo: texto!.split(/(?<=\.)\s/)[0]!.slice(0, 140) }))
+        reply = textOf(await callTool(turn.mcpUrl, 'docs_save', { folder: pasta!.trim(), name: nome!.trim(), text: texto!, summary: texto!.split(/(?<=\.)\s/)[0]!.slice(0, 140) }))
       } else if (turn.mcpUrl && /^liste os documentos(?: de (.+))?/i.test(last)) {
         const pasta = /^liste os documentos(?: de (.+))?/i.exec(last)![1]?.trim()
-        reply = textOf(await callTool(turn.mcpUrl, 'docs_listar', pasta ? { pasta } : {}))
+        reply = textOf(await callTool(turn.mcpUrl, 'docs_list', pasta ? { folder: pasta } : {}))
       } else if (turn.mcpUrl && /^leia o documento (.+)/i.test(last)) {
-        reply = textOf(await callTool(turn.mcpUrl, 'docs_ler', { documento: /^leia o documento (.+)/i.exec(last)![1]!.trim() }))
+        reply = textOf(await callTool(turn.mcpUrl, 'docs_read', { document: /^leia o documento (.+)/i.exec(last)![1]!.trim() }))
       } else if (turn.mcpUrl && /^rode no computador: (.+)/i.test(last)) {
         // A command on a computer lent to this server (core/node-link.ts), for trying the line end to end.
         const r = await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'node_bash'), { command: /^rode no computador: (.+)/i.exec(last)![1]! })
@@ -299,14 +299,14 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         const id = Number(/apag\w* a tarefa (\d+)/i.exec(last)![1])
         await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'delete_task'), {
           id,
-          _motivo: L('core.engines.fake.itWasAlreadyDone'),
-          _conferi: L('core.engines.fake.taskIdWasDeliveredYesterday', { id }),
-          _fontes: [{ nome: L('core.engines.fake.taskList') }, { nome: L('core.engines.fake.taskPage'), link: 'https://example.com/tarefas' }]
+          _reason: L('core.engines.fake.itWasAlreadyDone'),
+          _checked: L('core.engines.fake.taskIdWasDeliveredYesterday', { id }),
+          _sources: [{ name: L('core.engines.fake.taskList') }, { name: L('core.engines.fake.taskPage'), link: 'https://example.com/tarefas' }]
         })
         reply = L('core.engines.fake.iAskedForYourApprovalToDelete', { id })
       } else if (turn.mcpUrl && /apag\w* a tarefa (\d+)/i.test(last)) {
         const id = Number(/apag\w* a tarefa (\d+)/i.exec(last)![1])
-        await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'delete_task'), { id, _motivo: 'Você pediu pra apagar.' })
+        await callTool(turn.mcpUrl, await toolNamed(turn.mcpUrl, 'delete_task'), { id, _reason: 'Você pediu pra apagar.' })
         reply = `Pedi sua aprovação pra apagar a tarefa #${id}.`
       } else if (turn.mcpUrl && /(?:consulte|run the sql) `([^`]+)`/i.test(last)) {
         // A SQL connector's tool (Databricks' execute_sql_read_only), to see its steps and errors.
@@ -316,7 +316,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       } else if (turn.mcpUrl && /com a skill ([\w-]+),? rode `([^`]+)`(?: e depois `([^`]+)`)?/is.test(last)) {
         // A skill that runs a CLI (a databricks-query skill and the databricks command): read it, then run.
         const [, skill, first, then] = /com a skill ([\w-]+),? rode `([^`]+)`(?: e depois `([^`]+)`)?/is.exec(last)!
-        await callTool(turn.mcpUrl, 'ler_skill', { nome: skill })
+        await callTool(turn.mcpUrl, 'read_skill', { name: skill })
         for (const command of [first!, then].filter(Boolean)) await callTool(turn.mcpUrl, 'bash', { command })
         reply = L('core.engines.fake.iRanTheSqlThroughTheSkill')
       } else if (turn.mcpUrl && /sem pressa com a skill `([\w-]+)`/i.test(last)) {
@@ -324,9 +324,9 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         // in (TUCANO_FAKE_HOLD_MS), then a second call, which is where the steer is handed over. Only
         // the fake engine holds: it is how the steer pill can be shown at all (screens-steer-pill.mjs).
         const [, nome] = /sem pressa com a skill `([\w-]+)`/i.exec(last)!
-        await callTool(turn.mcpUrl, 'ler_skill', { nome })
+        await callTool(turn.mcpUrl, 'read_skill', { name: nome })
         await new Promise((ok) => setTimeout(ok, Number(process.env['TUCANO_FAKE_HOLD_MS'] ?? 6000)))
-        await callTool(turn.mcpUrl, 'ler_skill', { nome })
+        await callTool(turn.mcpUrl, 'read_skill', { name: nome })
         reply = L('core.engines.fake.iFollowedTheSteerAndFinished')
       } else if (turn.mcpUrl && /rode `([^`]+)`/i.test(last)) {
         const r = await callTool(turn.mcpUrl, 'bash', { command: /rode `([^`]+)`/i.exec(last)![1]! })
@@ -343,11 +343,11 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         reply = textOf(r)
       } else if (turn.mcpUrl && /agend\w* `([^`]+)`(?: em (\d{4}-\d{2}-\d{2}))? às (\d{1,2}:\d{2})( uma vez)?: (.+)/i.test(last)) {
         const [, nome, data, horario, once, pedido] = /agend\w* `([^`]+)`(?: em (\d{4}-\d{2}-\d{2}))? às (\d{1,2}:\d{2})( uma vez)?: (.+)/i.exec(last)!
-        const r = await callTool(turn.mcpUrl, 'agendar_rotina', { nome, horario, pedido, uma_vez: !!once, ...(data ? { data } : {}) })
+        const r = await callTool(turn.mcpUrl, 'schedule_routine', { name: nome, time: horario, request: pedido, once: !!once, ...(data ? { date: data } : {}) })
         reply = textOf(r)
       } else if (turn.mcpUrl && /proponha a skill `([^`]+)` \(quando: ([^)]+)\): (.+)/is.test(last)) {
         const [, nome, quando_usar, receita] = /proponha a skill `([^`]+)` \(quando: ([^)]+)\): (.+)/is.exec(last)!
-        const r = await callTool(turn.mcpUrl, 'propor_skill', { nome, quando_usar, receita, motivo: 'Faço isso sempre do mesmo jeito.' })
+        const r = await callTool(turn.mcpUrl, 'propose_skill', { name: nome, when_to_use: quando_usar, recipe: receita, reason: 'Faço isso sempre do mesmo jeito.' })
         reply = textOf(r)
       } else if (/gaste (\d+) tokens/i.test(last)) {
         spend = Number(/gaste (\d+) tokens/i.exec(last)![1])
@@ -366,13 +366,13 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         // long enough for the app to be killed between them (scripts/e2e-kill-restart.mjs). Neither
         // call needs a computer, so this runs on any host the app runs on.
         const texto = /lembre e procure:\s*(.+)/is.exec(last)![1]!.trim()
-        await callTool(turn.mcpUrl, 'lembrar', { texto, sobre: 'usuario' })
-        await callTool(turn.mcpUrl, 'buscar_memorias', { busca: texto })
+        await callTool(turn.mcpUrl, 'remember', { text: texto, about: 'user' })
+        await callTool(turn.mcpUrl, 'search_memories', { query: texto })
         await new Promise((ok) => setTimeout(ok, Number(process.env['TUCANO_FAKE_HOLD_MS'] ?? 6000)))
         reply = L('core.engines.fake.iSavedItAndSearchedItBack')
       } else if (turn.mcpUrl && /lembr[ae] que (.+)/i.test(last)) {
         const texto = /lembr[ae] que (.+)/i.exec(last)![1]!.trim()
-        await callTool(turn.mcpUrl, 'lembrar', { texto, sobre: 'usuario' })
+        await callTool(turn.mcpUrl, 'remember', { text: texto, about: 'user' })
         reply = 'Anotado.'
       } else if (/A pessoa preferiu não responder|The person chose not to answer/.test(turn.prompt)) {
         // Its question was cancelled (Cancelar on the card): it goes on without the answer, and says what it assumed.
@@ -394,7 +394,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
             { question: 'Paginação no menu?', kind: 'single', options: [{ label: 'Busca remota' }, { label: 'Scroll infinito' }] },
             { question: 'Pra quando?', kind: 'text' }
           ],
-          ...(para ? { para } : {})
+          ...(para ? { to: para } : {})
         })
         reply = textOf(r).includes('autorizar') || textOf(r).includes('allow') ? 'Vou perguntar se deixarem.' : 'Te mandei duas decisões.'
       } else if (turn.mcpUrl && /pr[oó]ximos passos/i.test(last)) {
@@ -411,7 +411,7 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         reply = textOf(r).includes('card') ? 'Deixei os próximos passos no card.' : textOf(r)
       } else if (turn.mcpUrl && /pergunte (?:a|à|pra|para) (\p{L}+)/iu.test(last)) {
         // "pergunte a Bia": a question to someone in particular (a Tucano with people).
-        const r = await callTool(turn.mcpUrl, 'ask_user', { question: 'Pra quando você precisa disso?', para: /pergunte (?:a|à|pra|para) (\p{L}+)/iu.exec(last)![1]! })
+        const r = await callTool(turn.mcpUrl, 'ask_user', { question: 'Pra quando você precisa disso?', to: /pergunte (?:a|à|pra|para) (\p{L}+)/iu.exec(last)![1]! })
         reply = textOf(r).includes('autorizar') || textOf(r).includes('allow') ? 'Vou perguntar se deixarem.' : 'Mandei a pergunta.'
       } else if (/pergunt/i.test(last) && turn.mcpUrl) {
         await callTool(turn.mcpUrl, 'ask_user', { question: 'Pra quando você precisa disso?' })

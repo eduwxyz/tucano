@@ -1,5 +1,5 @@
 // A piece of work: what a message sets off, from the first reply to the last. The agents work on it by
-// themselves, passing the turn with @, handing parts on with pedir, called in when it's theirs, until a
+// themselves, passing the turn with @, handing parts on with delegate, called in when it's theirs, until a
 // reply passes the turn to no one and has nothing left out: that reply is the answer. There is no count of
 // replies to stop at. What stops it is the work no longer moving: replies in a row that changed nothing,
 // the same reply or the same request coming around again, hours with nothing new, and a last backstop.

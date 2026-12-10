@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto'
 import { L } from '../shared/lang'
 import { offline, UserError } from '../shared/errors'
-import { LIGAR_CONTA, type Approval, type Message, type TelegramInfo } from '../shared/types'
+import { CONNECT_ACCOUNT, type Approval, type Message, type TelegramInfo } from '../shared/types'
 import type { Secrets } from './secrets'
 import { questionsAsText, questionsOf } from '../shared/questions'
 import { COFRE } from '../shared/vault'
@@ -213,13 +213,13 @@ export class Telegram {
       return
     }
     const approve = action === 'ok' || action === 'sure'
-    // A key or a login asked for (pedir_chave) is pasted in the app's card, never typed into a chat.
+    // A key or a login asked for (request_key) is pasted in the app's card, never typed into a chat.
     if (approve && ap.connectorId === COFRE) {
       await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('core.telegram.pasteTheKeyInTheCardInTucano') })
       return
     }
-    // An account asked for (pedir_conta) is connected in the app's card: a yes here would connect nothing.
-    if (approve && ap.tool === LIGAR_CONTA) {
+    // An account asked for (request_account) is connected in the app's card: a yes here would connect nothing.
+    if (approve && ap.tool === CONNECT_ACCOUNT) {
       await this.api('answerCallbackQuery', { callback_query_id: q.id, text: L('core.telegram.connectTheAccountInTheCard') })
       return
     }
@@ -238,14 +238,14 @@ export class Telegram {
 
   async approvalAsked(ap: Approval, agentName: string): Promise<void> {
     if (ap.connectorId === COFRE) {
-      const what = typeof ap.args['nome'] === 'string' ? L('core.telegram.nomeKey', { nome: ap.args['nome'] }) : L('core.telegram.loginForSite', { site: String(ap.args['site'] ?? '') })
+      const what = typeof ap.args['name'] === 'string' ? L('core.telegram.nomeKey', { keyName: ap.args['name'] }) : L('core.telegram.loginForSite', { site: String(ap.args['site'] ?? '') })
       await this.send(
         `${L('core.telegram.agentnameAsksForWhat', { agentName, what })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.pasteItInTheCardInTheConversation')}`,
         { reply_markup: { inline_keyboard: [[{ text: L('core.telegram.refuse'), callback_data: `ap:${ap.id}:no` }]] } }
       )
       return
     }
-    if (ap.tool === LIGAR_CONTA) {
+    if (ap.tool === CONNECT_ACCOUNT) {
       await this.send(
         `${L('core.telegram.agentnameAsksYouToConnect', { agentName, connectorName: ap.connectorName })}${ap.why ? `\n\n${ap.why}` : ''}\n\n${L('core.telegram.connectItInTheCardInTheConversation')}`,
         { reply_markup: { inline_keyboard: [[{ text: L('core.telegram.notNow'), callback_data: `ap:${ap.id}:no` }]] } }

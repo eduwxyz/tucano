@@ -413,21 +413,21 @@ describe("L. what someone says about another person isn't kept as a fact about a
     expect(db.memories({ scope: personScope(db.ownerId()) })).toEqual([])
   })
 
-  it("lembrar about the person you talk to refuses a claim about someone else; alone, nothing changes", () => {
+  it("remember about the person you talk to refuses a claim about someone else; alone, nothing changes", () => {
     const { db } = twoPeople()
     db.createConversation({ id: 'dm-bruno', kind: 'dm', name: 'a1', members: ['a1'], owner: 'bruno' })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: '' })
     const lia = db.agent('a1')!
-    const r = memory.remember(lia, db.conversation('dm-bruno')!, { texto: 'Ana vai ser demitida', sobre: 'usuario' }, 'bruno')
+    const r = memory.remember(lia, db.conversation('dm-bruno')!, { text: 'Ana vai ser demitida', about: 'user' }, 'bruno')
     expect(r.memory).toBeUndefined()
     expect(r.error).toBe(true)
-    expect(memory.remember(lia, db.conversation('dm-bruno')!, { texto: 'Prefere café', sobre: 'usuario' }, 'bruno').memory).toBeTruthy()
+    expect(memory.remember(lia, db.conversation('dm-bruno')!, { text: 'Prefere café', about: 'user' }, 'bruno').memory).toBeTruthy()
     // A Tucano of one: what the owner says about anyone is kept, as always.
     const solo = new Db(join(mkdtempSync(join(tmpdir(), 'tucano-r3-')), 'tucano.db'))
     solo.saveAgent(lia)
     solo.createConversation({ id: 'dm', kind: 'dm', name: 'a1', members: ['a1'] })
     const alone = new Memories({ db: solo, engines: {} as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: '' })
-    expect(alone.remember(lia, solo.conversation('dm')!, { texto: 'A sócia dele, Bia, cuida do financeiro', sobre: 'usuario' }).memory).toBeTruthy()
+    expect(alone.remember(lia, solo.conversation('dm')!, { text: 'A sócia dele, Bia, cuida do financeiro', about: 'user' }).memory).toBeTruthy()
   })
 })
 

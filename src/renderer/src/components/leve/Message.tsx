@@ -20,17 +20,18 @@ import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
 import { AgentAvatar, Icon } from '../ui'
 import { clock, firstLine } from './leve-data'
+import { toolName } from '../../../../shared/tool-aliases'
 
 const shown = (steps: Step[]): Step[] => steps.filter((s) => s.kind !== 'steer' && s.label.trim())
 
-// Every tool of the colleague's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
-const BROWSER_TOOL = 'navegador_'
+// Every tool of the colleague's own browser is named browser_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'browser_'
 
 // Whose account a step ran on, when people share this Tucano: "Seu Google" on the reader's own, "da empresa" on a
 // service of the company's. The step names its service first ("Gmail · search_messages"); anything else says nothing.
 // A step of the colleague's browser carries no account of a service: it ran in the browser that person has there.
 function stepAccount(s: State, step: Step): string | undefined {
-  if (step.account && step.tool?.startsWith(BROWSER_TOOL)) {
+  if (step.account && step.tool && toolName(step.tool).startsWith(BROWSER_TOOL)) {
     if (!browserProfiles(s)) return undefined
     return step.account === s.you ? L('ui.leve.message.inYourBrowser') : L('ui.leve.message.inFirstnameSBrowser', { firstName: firstName(personName(s, step.account)) })
   }

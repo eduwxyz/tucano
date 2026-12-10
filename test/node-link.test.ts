@@ -227,14 +227,14 @@ describe('what only its person reaches', () => {
     const routines = new Routines({ db, runner: { runRoutine: async () => undefined }, connectors, emit: () => {} })
     const lia = db.agent('a1')!
     const ch = db.conversation('c1')!
-    const r = routines.schedule(lia, ch, { nome: 'Da Maria', pedido: 'olhe meu computador', horario: '09:00' }, 'maria').routine!
+    const r = routines.schedule(lia, ch, { name: 'Da Maria', request: 'olhe meu computador', time: '09:00' }, 'maria').routine!
     expect(r.owner).toBe('maria')
-    const byJoao = routines.schedule(lia, ch, { nome: 'Da Maria', pedido: 'apague tudo', horario: '09:00', substitui: r.id }, 'joao')
+    const byJoao = routines.schedule(lia, ch, { name: 'Da Maria', request: 'apague tudo', time: '09:00', replaces: r.id }, 'joao')
     expect(byJoao.error).toBe(true)
     expect(db.routine(r.id)?.prompt).toBe('olhe meu computador')
     expect(routines.cancel(lia, r.id, () => true, 'joao').error).toBe(true)
     expect(db.routine(r.id)).toBeTruthy()
-    expect(routines.schedule(lia, ch, { nome: 'Da Maria', pedido: 'olhe a pasta X', horario: '10:00', substitui: r.id }, 'maria').error).toBeFalsy()
+    expect(routines.schedule(lia, ch, { name: 'Da Maria', request: 'olhe a pasta X', time: '10:00', replaces: r.id }, 'maria').error).toBeFalsy()
     expect(routines.cancel(lia, r.id, () => true, 'maria').error).toBeFalsy()
   })
 })

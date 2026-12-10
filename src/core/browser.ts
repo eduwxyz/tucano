@@ -10,7 +10,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { JEV_CLASSIFIER, type ClassifierConfig } from '../shared/classifiers'
 import { L } from '../shared/lang'
 import type { CoreEvent } from '../shared/rpc'
-import { MAX_FILE_BYTES, SEGUIR_NA_DM, type Agent, type Artifact, type BrowserElement, type BrowserOp, type BrowserReply, type BrowserView } from '../shared/types'
+import { MAX_FILE_BYTES, CONTINUE_IN_DM, type Agent, type Artifact, type BrowserElement, type BrowserOp, type BrowserReply, type BrowserView } from '../shared/types'
 import { laneAgent, laneKey, laneSuffix, onSite, siteOf, TEAM_LANE } from '../shared/lane'
 import { pageOrigin } from '../shared/vault'
 import { readWall, wallNote, windowGetsPast } from '../shared/wall'
@@ -21,12 +21,12 @@ import { textResult, type ToolDef } from './gateway'
 import { jevBox, jevElement } from './jev'
 
 export const NAVEGADOR = 'navegador' // the "connector" of browser click approvals
-export const CLICAR = 'navegador_clicar'
-export const BAIXADOS = 'navegador_baixados'
-export const ANEXAR = 'navegador_anexar'
-export const LOGIN = 'navegador_login'
+export const BROWSER_CLICK = 'browser_click'
+export const BROWSER_DOWNLOADS = 'browser_downloads'
+export const BROWSER_ATTACH = 'browser_attach'
+export const LOGIN = 'browser_login'
 // What only makes sense in the app's own chat, with the person's saved logins: not on a computer lent to a server.
-export const CHAT_ONLY_BROWSER_TOOLS = new Set([BAIXADOS, ANEXAR, LOGIN])
+export const CHAT_ONLY_BROWSER_TOOLS = new Set([BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
 
 // `lane`: which profile of which agent (shared/lane.ts). Alone it is the agent's id, as it always was.
 export type BrowserHost = (lane: string, op: BrowserOp, args?: Record<string, unknown>) => Promise<BrowserReply>
@@ -50,68 +50,68 @@ export const laneOf =
 const KEYS = ['enter', 'escape', 'tab', 'backspace', 'space', 'arrowdown', 'arrowup', 'arrowleft', 'arrowright', 'pagedown', 'pageup']
 // The tools, in the app's language.
 export const browserTools = (): ToolDef[] => {
-  const alvo = {
+  const target = {
     type: 'string',
     description: L('core.browser.whatByTheTextThatShowsThe')
   }
   return [
     {
-      name: 'navegador_abrir',
+      name: 'browser_open',
       description: L('core.browser.opensAnAddressInYourBrowser'),
       inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] }
     },
     {
-      name: CLICAR,
+      name: BROWSER_CLICK,
       description: L('core.browser.clicksAnElementOfThePage'),
       inputSchema: {
         type: 'object',
-        properties: { alvo, motivo: { type: 'string', description: L('core.browser.whyInOneSentenceItShowsIn') } },
-        required: ['alvo']
+        properties: { target, reason: { type: 'string', description: L('core.browser.whyInOneSentenceItShowsIn') } },
+        required: ['target']
       }
     },
     {
-      name: 'navegador_digitar',
+      name: 'browser_type',
       description: L('core.browser.typesInAFieldReplacingWhat'),
-      inputSchema: { type: 'object', properties: { alvo, texto: { type: 'string' }, enter: { type: 'boolean' } }, required: ['alvo', 'texto'] }
+      inputSchema: { type: 'object', properties: { target, text: { type: 'string' }, enter: { type: 'boolean' } }, required: ['target', 'text'] }
     },
     {
-      name: 'navegador_tecla',
+      name: 'browser_key',
       description: L('core.browser.pressesAKeyKeysEnterOrSpace', { keys: KEYS.join(', ') }),
-      inputSchema: { type: 'object', properties: { tecla: { type: 'string' } }, required: ['tecla'] }
+      inputSchema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] }
     },
     {
-      name: 'navegador_rolar',
+      name: 'browser_scroll',
       description: L('core.browser.scrollsThePageOneScreenDown'),
-      inputSchema: { type: 'object', properties: { direcao: { type: 'string', enum: ['baixo', 'cima'] } }, required: ['direcao'] }
+      inputSchema: { type: 'object', properties: { direction: { type: 'string', enum: ['down', 'up'] } }, required: ['direction'] }
     },
-    { name: 'navegador_voltar', description: L('core.browser.goesBackToThePreviousPage'), inputSchema: { type: 'object', properties: {} } },
+    { name: 'browser_back', description: L('core.browser.goesBackToThePreviousPage'), inputSchema: { type: 'object', properties: {} } },
     {
-      name: 'navegador_ler',
+      name: 'browser_read',
       description: L('core.browser.readsTheTextOfTheWholePage'),
       inputSchema: { type: 'object', properties: {} }
     },
     {
-      name: 'navegador_ver',
+      name: 'browser_screenshot',
       description: L('core.browser.youGetAScreenshotOfTheScreen'),
-      inputSchema: { type: 'object', properties: { mostrar: { type: 'boolean' } } }
+      inputSchema: { type: 'object', properties: { show: { type: 'boolean' } } }
     },
     {
-      name: 'navegador_esperar',
+      name: 'browser_wait',
       description: L('core.browser.waits1To20SecondsForAPage'),
-      inputSchema: { type: 'object', properties: { segundos: { type: 'number' } }, required: ['segundos'] }
+      inputSchema: { type: 'object', properties: { seconds: { type: 'number' } }, required: ['seconds'] }
     },
     {
-      name: BAIXADOS,
+      name: BROWSER_DOWNLOADS,
       description: L('core.browser.listsTheFilesYourBrowser'),
       inputSchema: { type: 'object', properties: {} }
     },
     {
-      name: ANEXAR,
+      name: BROWSER_ATTACH,
       description: L('core.browser.postsInTheChatAFileYourBrowser'),
       inputSchema: {
         type: 'object',
-        properties: { arquivo: { type: 'string', description: L('core.browser.fileNameEGInvoiceNovember') }, titulo: { type: 'string', description: L('core.browser.shortTitleForTheCardInThe') } },
-        required: ['arquivo']
+        properties: { file: { type: 'string', description: L('core.browser.fileNameEGInvoiceNovember') }, title: { type: 'string', description: L('core.browser.shortTitleForTheCardInThe') } },
+        required: ['file']
       }
     },
     {
@@ -120,15 +120,15 @@ export const browserTools = (): ToolDef[] => {
       inputSchema: {
         type: 'object',
         properties: {
-          usuario: { type: 'string', description: L('core.browser.numberOfTheUsernameOrEmail') },
-          senha: { type: 'string', description: L('core.browser.numberOfThePasswordField') }
+          username: { type: 'string', description: L('core.browser.numberOfTheUsernameOrEmail') },
+          password: { type: 'string', description: L('core.browser.numberOfThePasswordField') }
         }
       }
     }
   ]
 }
 
-export const BROWSER_TOOL_NAMES = new Set(['navegador_abrir', CLICAR, 'navegador_digitar', 'navegador_tecla', 'navegador_rolar', 'navegador_voltar', 'navegador_ler', 'navegador_ver', 'navegador_esperar', BAIXADOS, ANEXAR, LOGIN])
+export const BROWSER_TOOL_NAMES = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_scroll', 'browser_back', 'browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS, BROWSER_ATTACH, LOGIN])
 
 // ---------- pure helpers (tested on their own) ----------
 
@@ -223,33 +223,33 @@ const failed = (e: unknown): string => L('core.browser.browserFailedMessage', { 
 const sameUrl = (a: string, b: string): boolean => a.split('#')[0] === b.split('#')[0]
 
 const labels = (): Record<string, string> => ({
-  navegador_abrir: L('core.browser.opened'),
-  [CLICAR]: L('core.browser.clicked'),
-  navegador_digitar: L('core.browser.typed'),
-  navegador_tecla: L('core.browser.pressed'),
-  navegador_rolar: L('core.browser.scrolled'),
-  navegador_voltar: L('core.browser.wentBack'),
-  navegador_ler: L('core.browser.readThePage'),
-  navegador_ver: L('core.browser.lookedAtTheScreen'),
-  navegador_esperar: L('core.browser.waited'),
-  [BAIXADOS]: L('core.browser.checkedTheDownloads'),
-  [ANEXAR]: L('core.browser.postedInTheChat'),
+  browser_open: L('core.browser.opened'),
+  [BROWSER_CLICK]: L('core.browser.clicked'),
+  browser_type: L('core.browser.typed'),
+  browser_key: L('core.browser.pressed'),
+  browser_scroll: L('core.browser.scrolled'),
+  browser_back: L('core.browser.wentBack'),
+  browser_read: L('core.browser.readThePage'),
+  browser_screenshot: L('core.browser.lookedAtTheScreen'),
+  browser_wait: L('core.browser.waited'),
+  [BROWSER_DOWNLOADS]: L('core.browser.checkedTheDownloads'),
+  [BROWSER_ATTACH]: L('core.browser.postedInTheChat'),
   [LOGIN]: L('core.browser.filledInTheSavedLogin')
 })
 
 // What it's doing right now, for the live view.
 const doing = (): Record<string, string> => ({
-  navegador_abrir: L('core.browser.opening'),
-  [CLICAR]: L('core.browser.clicking'),
-  navegador_digitar: L('core.browser.typingIn'),
-  navegador_tecla: L('core.browser.pressing'),
-  navegador_rolar: L('core.browser.scrolling'),
-  navegador_voltar: L('core.browser.goingBack'),
-  navegador_ler: L('core.browser.readingThePage'),
-  navegador_ver: L('core.browser.lookingAtTheScreen'),
-  navegador_esperar: L('core.browser.waiting'),
-  [BAIXADOS]: L('core.browser.checkingTheDownloads'),
-  [ANEXAR]: L('core.browser.postingInTheChat'),
+  browser_open: L('core.browser.opening'),
+  [BROWSER_CLICK]: L('core.browser.clicking'),
+  browser_type: L('core.browser.typingIn'),
+  browser_key: L('core.browser.pressing'),
+  browser_scroll: L('core.browser.scrolling'),
+  browser_back: L('core.browser.goingBack'),
+  browser_read: L('core.browser.readingThePage'),
+  browser_screenshot: L('core.browser.lookingAtTheScreen'),
+  browser_wait: L('core.browser.waiting'),
+  [BROWSER_DOWNLOADS]: L('core.browser.checkingTheDownloads'),
+  [BROWSER_ATTACH]: L('core.browser.postingInTheChat'),
   [LOGIN]: L('core.browser.fillingInTheSavedLogin')
 })
 
@@ -257,21 +257,21 @@ const doing = (): Record<string, string> => ({
 export function browserStep(name: string, args: Record<string, unknown>): { label: string; detail: string } {
   const s = (k: string): string => String(args[k] ?? '')
   const detail =
-    name === 'navegador_abrir'
+    name === 'browser_open'
       ? s('url')
-      : name === 'navegador_tecla'
-        ? s('tecla')
-        : name === 'navegador_rolar'
-          ? s('direcao') === 'cima'
+      : name === 'browser_key'
+        ? s('key')
+        : name === 'browser_scroll'
+          ? s('direction') === 'up'
             ? L('core.browser.up')
             : L('core.browser.down')
-          : name === 'navegador_esperar'
-            ? `${s('segundos')} s`
-            : name === ANEXAR
-              ? s('arquivo')
-              : name === BAIXADOS || name === LOGIN
+          : name === 'browser_wait'
+            ? `${s('seconds')} s`
+            : name === BROWSER_ATTACH
+              ? s('file')
+              : name === BROWSER_DOWNLOADS || name === LOGIN
                 ? ''
-                : s('alvo')
+                : s('target')
   return { label: labels()[name] ?? name, detail: detail.length > 140 ? `${detail.slice(0, 140)}…` : detail }
 }
 
@@ -297,7 +297,7 @@ export interface BrowserDeps {
   // Which profile a piece of work uses (laneOf, unless a test brings its own).
   laneFor?: (agentId: string, person?: string) => string
   // The Cofre's site logins (vault.ts): which sites this agent has one for in work for that person, and
-  // the login itself for navegador_login (each use goes in the Cofre's log). `own`: whose own logins count,
+  // the login itself for browser_login (each use goes in the Cofre's log). `own`: whose own logins count,
   // when that isn't whoever the work is for (several people: the profile's person, or no one's in the team's).
   logins?: {
     loginSites(agentId: string, personId?: string): string[]
@@ -316,7 +316,7 @@ const LIVE_MS = 20_000 // frames stream at full speed while it works, and a litt
 const USED_MS = 60_000 // a site it is signed in to is marked as used at most this often
 const DOWNLOAD_WAIT_MS = 20_000 // a bill a click started: most are whole in a second or two
 // What an action may start a download with.
-const ACTS = new Set(['navegador_abrir', CLICAR, 'navegador_digitar', 'navegador_tecla', 'navegador_voltar', 'navegador_esperar', LOGIN])
+const ACTS = new Set(['browser_open', BROWSER_CLICK, 'browser_type', 'browser_key', 'browser_back', 'browser_wait', LOGIN])
 
 const kb = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`)
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -550,7 +550,7 @@ export class Browser {
   private async locate(target: string, page: BrowserReply): Promise<Spot | { error: string }> {
     const els = page.elements ?? []
     const hit = findByText(target, els)
-    if (hit) return { ref: hit.ref, el: hit, via: 'texto' }
+    if (hit) return { ref: hit.ref, el: hit, via: 'text' }
     if (/^#?\s*\d+$/.test(target.trim())) return { error: L('core.browser.theresNoElementTargetInThe', { target: target.trim() }) }
 
     const classifier = this.deps.jev?.on() ? (this.deps.jev.target?.() ?? JEV_CLASSIFIER) : undefined
@@ -620,15 +620,15 @@ export class Browser {
     const lines = notes.map((n) =>
       n.refused
         ? L('core.browser.downloadRefusedNameKbIsOver', { name: n.name, kb: kb(n.size), kb2: kb(MAX_FILE_BYTES) })
-        : L('core.browser.downloadedNameKbToPostIt', { name: n.name, kb: kb(n.size), anexar: ANEXAR })
+        : L('core.browser.downloadedNameKbToPostIt', { name: n.name, kb: kb(n.size), attach: BROWSER_ATTACH })
     )
-    if (still) lines.push(L('core.browser.stillDownloadingStillFile', { still, baixados: BAIXADOS }))
+    if (still) lines.push(L('core.browser.stillDownloadingStillFile', { still, downloads: BROWSER_DOWNLOADS }))
     return lines.join('\n')
   }
 
   private async act(id: string, agent: Agent, name: string, args: Record<string, unknown>, ctx: Ctx): Promise<BrowserOutcome> {
     const step = browserStep(name, args)
-    const driving = this.views.get(id)?.shown && !['navegador_ler', 'navegador_ver', 'navegador_esperar', BAIXADOS, ANEXAR].includes(name)
+    const driving = this.views.get(id)?.shown && !['browser_read', 'browser_screenshot', 'browser_wait', BROWSER_DOWNLOADS, BROWSER_ATTACH].includes(name)
     if (driving)
       return {
         result: textResult(
@@ -640,14 +640,14 @@ export class Browser {
     this.update(id, { doing: { label: doing()[name] ?? step.label, detail: step.detail }, conversationId: ctx.conversationId })
     try {
       switch (name) {
-        case 'navegador_abrir': {
+        case 'browser_open': {
           let url = String(args['url'] ?? '').trim()
           if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`
           if (!/^https?:\/\//i.test(url)) return { result: textResult(L('core.browser.onlyHttpAndHttpsAddresses'), true) }
           return { result: await this.after(id, await this.deps.host(id, 'open', { url }), { ...step, detail: url }) }
         }
-        case CLICAR: {
-          const target = String(args['alvo'] ?? '').trim()
+        case BROWSER_CLICK: {
+          const target = String(args['target'] ?? '').trim()
           if (!target) return { result: textResult(L('core.browser.missingTheTarget'), true) }
           const page = await this.page(id, !!this.deps.jev?.on())
           const spot = await this.locate(target, page)
@@ -658,14 +658,14 @@ export class Browser {
           const named = label || L('core.browser.targetNoNameOnThePage', { target })
           this.update(id, { doing: { label: L('core.browser.clicking'), detail: named } })
           if (!label || risky(label)) {
-            const callArgs: Record<string, unknown> = { url: page.url, alvo: label, ...('x' in spot && page.w && page.h ? { x: spot.x / page.w, y: spot.y / page.h } : {}), ...('el' in spot && !label ? { ref: spot.ref } : {}) }
+            const callArgs: Record<string, unknown> = { url: page.url, target: label, ...('x' in spot && page.w && page.h ? { x: spot.x / page.w, y: spot.y / page.h } : {}), ...('el' in spot && !label ? { ref: spot.ref } : {}) }
             return this.ask(id, agent.id, ctx, page, args, callArgs, L('core.browser.clickNamed', { named }), L('core.browser.thisClickNamedNeedsApproval', { named }))
           }
           const r = await this.deps.host(id, 'click', 'el' in spot ? { ref: spot.ref } : { x: spot.x, y: spot.y })
           return { result: await this.after(id, r, { ...step, detail: label || target }), detail: label || target }
         }
-        case 'navegador_digitar': {
-          const target = String(args['alvo'] ?? '').trim()
+        case 'browser_type': {
+          const target = String(args['target'] ?? '').trim()
           if (!target) return { result: textResult(L('core.browser.missingTheTarget'), true) }
           const page = await this.page(id, false)
           const fields = (page.elements ?? []).filter((e) => e.role === 'campo' || e.role === 'lista' || /textbox|searchbox|combobox/.test(e.role))
@@ -675,16 +675,16 @@ export class Browser {
           this.update(id, { doing: { label: L('core.browser.typingIn'), detail: spot.el.label || target } })
           // Enter where it sends: the text goes in now, and the Enter waits for an approval.
           const sends = args['enter'] === true && enterSends(spot.el)
-          const r = await this.deps.host(id, 'type', { ref: spot.ref, text: String(args['texto'] ?? ''), enter: args['enter'] === true && !sends })
+          const r = await this.deps.host(id, 'type', { ref: spot.ref, text: String(args['text'] ?? ''), enter: args['enter'] === true && !sends })
           if (sends) {
             this.seen(id, r, { ...step, detail: spot.el.label || target })
             const field = spot.el.label || L('core.browser.field')
-            return this.ask(id, agent.id, ctx, { ...page, frame: undefined }, args, { url: page.url, tecla: 'enter', alvo: spot.el.label, ref: spot.ref }, L('core.browser.pressEnterInField', { field }), L('core.browser.iTypedInFieldPressingEnter', { field }))
+            return this.ask(id, agent.id, ctx, { ...page, frame: undefined }, args, { url: page.url, key: 'enter', target: spot.el.label, ref: spot.ref }, L('core.browser.pressEnterInField', { field }), L('core.browser.iTypedInFieldPressingEnter', { field }))
           }
           return { result: await this.after(id, r, { ...step, detail: spot.el.label || target }), detail: spot.el.label || target }
         }
-        case 'navegador_tecla': {
-          const key = String(args['tecla'] ?? '').toLowerCase().replace(/[^a-z]/g, '')
+        case 'browser_key': {
+          const key = String(args['key'] ?? '').toLowerCase().replace(/[^a-z]/g, '')
           if (!KEYS.includes(key)) return { result: textResult(L('core.browser.unknownKeyUseOneOfTheseKeys', { keys: KEYS.join(', ') }), true) }
           if (key === 'enter' || key === 'space') {
             const page = await this.page(id, false)
@@ -692,23 +692,23 @@ export class Browser {
             if (keyActs(key, focused)) {
               const what = focused!.label || L('core.browser.elementWithNoName')
               const k = key === 'enter' ? 'Enter' : L('core.browser.space')
-              return this.ask(id, agent.id, ctx, page, args, { url: page.url, tecla: key, alvo: focused!.label, ref: focused!.ref }, L('core.browser.pressKOnWhat', { k, what }), L('core.browser.pressingKOnWhatNeedsApproval', { k, what }))
+              return this.ask(id, agent.id, ctx, page, args, { url: page.url, key, target: focused!.label, ref: focused!.ref }, L('core.browser.pressKOnWhat', { k, what }), L('core.browser.pressingKOnWhatNeedsApproval', { k, what }))
             }
           }
           return { result: await this.after(id, await this.deps.host(id, 'key', { key }), step) }
         }
-        case 'navegador_rolar': {
-          const dy = args['direcao'] === 'cima' ? -650 : 650
+        case 'browser_scroll': {
+          const dy = args['direction'] === 'up' ? -650 : 650
           return { result: await this.after(id, await this.deps.host(id, 'scroll', { dy }), step) }
         }
-        case 'navegador_voltar':
+        case 'browser_back':
           return { result: await this.after(id, await this.deps.host(id, 'back'), step) }
-        case 'navegador_esperar': {
-          const s = Math.min(20, Math.max(1, Number(args['segundos']) || 3))
+        case 'browser_wait': {
+          const s = Math.min(20, Math.max(1, Number(args['seconds']) || 3))
           await new Promise((r) => setTimeout(r, s * 1000))
           return { result: await this.after(id, await this.deps.host(id, 'frame'), step) }
         }
-        case 'navegador_ler': {
+        case 'browser_read': {
           const [t, snap] = [await this.deps.host(id, 'text'), await this.deps.host(id, 'snapshot')]
           if (!t.url || t.url === 'about:blank') return { result: textResult(L('core.browser.browserHasntOpenedAnyPage'), true) }
           this.seen(id, t, step)
@@ -719,17 +719,17 @@ export class Browser {
             )
           }
         }
-        case 'navegador_ver': {
+        case 'browser_screenshot': {
           const r = await this.deps.host(id, 'frame')
           if (!r.frame) return { result: textResult(L('core.browser.iCouldntSeeTheScreen'), true) }
           this.seen(id, r, step)
-          const artifact = args['mostrar'] === true ? this.keep(agent.id, ctx, Buffer.from(r.frame, 'base64'), r.title || r.url, r.url) : undefined
+          const artifact = args['show'] === true ? this.keep(agent.id, ctx, Buffer.from(r.frame, 'base64'), r.title || r.url, r.url) : undefined
           return {
             result: { content: [{ type: 'image', data: r.frame, mimeType: 'image/jpeg' }, { type: 'text', text: L('core.browser.screenOfUrl', { url: r.url, hasArtifact: !!artifact }) }] },
             artifact
           }
         }
-        case BAIXADOS: {
+        case BROWSER_DOWNLOADS: {
           const folder = this.downloads(id)
           const files = listDownloads(folder).slice(0, 30)
           const still = pendingDownloads(folder)
@@ -748,22 +748,22 @@ export class Browser {
             )
           }
         }
-        case ANEXAR: {
-          const name = String(args['arquivo'] ?? '').trim()
+        case BROWSER_ATTACH: {
+          const name = String(args['file'] ?? '').trim()
           const file = downloaded(this.downloads(id), name)
           if ('error' in file)
             return {
               result: textResult(
                 file.error === 'too-big'
                   ? L('core.browser.nameIsOverTheKbLimit', { name, kb: kb(MAX_FILE_BYTES) })
-                  : L('core.browser.iCouldntFindNameAmongYour', { name, baixados: BAIXADOS }),
+                  : L('core.browser.iCouldntFindNameAmongYour', { name, downloads: BROWSER_DOWNLOADS }),
                 true
               )
             }
-          const title = (typeof args['titulo'] === 'string' && args['titulo'].trim().slice(0, 120)) || name
+          const title = (typeof args['title'] === 'string' && args['title'].trim().slice(0, 120)) || name
           const artifact = this.keepFile(id, agent.id, ctx, file.path, name, title)
           if ('error' in artifact) return { result: textResult(artifact.error, true) }
-          this.update(id, {}, { label: labels()[ANEXAR]!, detail: name })
+          this.update(id, {}, { label: labels()[BROWSER_ATTACH]!, detail: name })
           return { result: textResult(L('core.browser.showedNameInTheChat', { name })), artifact, detail: name }
         }
         case LOGIN:
@@ -795,7 +795,7 @@ export class Browser {
       return {
         result: textResult(
           teams
-            ? L('core.browser.theresNoLoginInTheCofreFor', { origin, hasOrigin: origin != null, saved, seguirNaDm: SEGUIR_NA_DM })
+            ? L('core.browser.theresNoLoginInTheCofreFor', { origin, hasOrigin: origin != null, saved, continueInDm: CONTINUE_IN_DM })
             : L('core.browser.theresNoLoginInTheCofreFor2', { origin, hasOrigin: origin != null, saved, driver: this.driver(id) }),
           true
         )
@@ -805,8 +805,8 @@ export class Browser {
       const m = /^#?\s*(\d+)$/.exec(String(args[k] ?? '').trim())
       return m ? Number(m[1]) : undefined
     }
-    const user = num('usuario')
-    const pass = num('senha')
+    const user = num('username')
+    const pass = num('password')
     if (user === undefined && pass === undefined) return { result: textResult(L('core.browser.giveTheNumberOfTheUsername'), true) }
     const els = page.elements ?? []
     for (const ref of [user, pass]) if (ref !== undefined && !els.some((e) => e.ref === ref)) return { result: textResult(L('core.browser.theresNoElementRefOnThePage', { ref }), true) }
@@ -826,7 +826,7 @@ export class Browser {
   private async ask(id: string, agentId: string, ctx: Ctx, page: BrowserReply, args: Record<string, unknown>, callArgs: Record<string, unknown>, detail: string, said: string): Promise<BrowserOutcome> {
     const shot = page.frame ? { frame: page.frame } : await this.deps.host(id, 'frame')
     const artifact = shot.frame ? this.keep(agentId, ctx, Buffer.from(shot.frame, 'base64'), L('core.browser.beforeDetail', { detail }), page.url) : undefined
-    const why = typeof args['motivo'] === 'string' ? args['motivo'].trim() : ''
+    const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
     return { result: textResult(said), artifact, approval: { args: callArgs, why: why || `${detail} ${L('core.browser.on')} ${page.title || page.url}`, detail } }
   }
 
@@ -842,13 +842,13 @@ export class Browser {
 
   private async approvedNow(lane: string, args: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
     const url = String(args['url'] ?? '')
-    const target = String(args['alvo'] ?? '')
+    const target = String(args['target'] ?? '')
     this.update(lane, { doing: { label: L('core.browser.clicking'), detail: target } })
     try {
       const snap = await this.deps.host(lane, 'snapshot')
       if (!sameUrl(snap.url, url)) return { ok: false, text: L('core.browser.pageChangedSinceTheRequest', { url: snap.url }) }
       let r: BrowserReply
-      const key = typeof args['tecla'] === 'string' ? args['tecla'] : undefined
+      const key = typeof args['key'] === 'string' ? args['key'] : undefined
       if (typeof args['x'] === 'number' && typeof args['y'] === 'number' && snap.w && snap.h) r = await this.deps.host(lane, 'click', { x: args['x'] * snap.w, y: args['y'] * snap.h })
       else {
         // An element with no name is the same one only at the same number, still with no name.

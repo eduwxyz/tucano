@@ -6,7 +6,7 @@
 // and the live context again only when it changed.
 import { L, lang, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
-import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, PEDIR_CONTA, PROJECTS_DIR, proposalsOf, SEGUIR_NA_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
+import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { describeQuestions, hasOpenSteps, isNextSteps, questionsOf } from '../shared/questions'
 import { osOf, shellCommand, systemName } from './platform'
@@ -26,8 +26,8 @@ export type PromptOpts = {
   offline?: string[] // connectors it has access to that aren't connected right now
   // Connectors each person connects for themselves that give this reply no tools: `mine`, the person it is for
   // hasn't connected their account (their DM); `others`, the conversation isn't one person's alone.
-  // `ask`: it may ask them to connect, in a card (pedir_conta). `follow`: it may carry on in its DM with whoever
-  // asked (seguir_na_dm), where their account is used.
+  // `ask`: it may ask them to connect, in a card (request_account). `follow`: it may carry on in its DM with whoever
+  // asked (continue_in_dm), where their account is used.
   ownAccounts?: { mine: string[]; others: string[]; ask?: boolean; follow?: boolean }
   macFolder?: string // a computer on this Mac (spec §23): where its commands start in this conversation
   web?: boolean
@@ -180,9 +180,9 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     offline?.length &&
       L('core.context.disconnectedConnectorsYou', { offline: offline.join(', '), offlineCount: offline.length, me }),
     ownAccounts?.mine.length &&
-      L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, pedirConta: PEDIR_CONTA }),
+      L('core.context.eachPersonsAccountsMineHere', { mine: ownAccounts.mine.join(', '), me, hasAsk: !!ownAccounts.ask, requestAccount: REQUEST_ACCOUNT }),
     ownAccounts?.others.length &&
-      L('core.context.eachPersonsAccountsOthers', { others: ownAccounts.others.join(', '), hasFollow: !!ownAccounts.follow, me, seguirNaDm: SEGUIR_NA_DM })
+      L('core.context.eachPersonsAccountsOthers', { others: ownAccounts.others.join(', '), hasFollow: !!ownAccounts.follow, me, continueInDm: CONTINUE_IN_DM })
   ].filter(Boolean)
   if (!parts.length) return ''
   return [LIVE_HEAD(), ...parts].join('\n\n')
@@ -257,7 +257,7 @@ function browserSection(me: string, logins: string[], profile?: 'person' | 'team
     profile === 'person'
       ? L('core.context.inThisConversationYourBrowser', { me })
       : profile === 'team'
-        ? L('core.context.hereYourBrowserIsTheTeams', { seguirNaDm: SEGUIR_NA_DM })
+        ? L('core.context.hereYourBrowserIsTheTeams', { continueInDm: CONTINUE_IN_DM })
         : '',
     logins.length
       ? L('core.context.cofreHasALoginGivenToYou', { logins: logins.join(', ') })
@@ -365,7 +365,7 @@ export const stamp = (at: number): string => `${clock(at).replace(/^(\S+ \d{2}\/
 // routine…) goes last, with the time, since it may come later.
 // `images`: the names of the images attached to each message (by id). `thread`: the message
 // that started the thread this reply is in (`messages` is then that thread, root first, and
-// `summary` the thread's own). `searchable`: the agent has buscar_threads and ler_thread.
+// `summary` the thread's own). `searchable`: the agent has search_threads and read_thread.
 type TranscriptOpts = {
   agent: Agent
   conversation: Conversation
@@ -531,8 +531,8 @@ export function transcriptBlocks(opts: TranscriptOpts): { blocks: string[]; bloc
   return { blocks, blockOf }
 }
 
-export const BUSCAR_THREADS: ToolDef = {
-  name: 'buscar_threads',
+export const SEARCH_THREADS: ToolDef = {
+  name: 'search_threads',
   get description() {
     return L('core.context.searchesTheOtherThreadsOf')
   },
@@ -540,16 +540,16 @@ export const BUSCAR_THREADS: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        busca: { type: 'string', description: L('core.context.keywordsEGCalendarRoutines') },
-        limite: { type: 'number', description: L('core.context.howManyToBring1To10Default') }
+        query: { type: 'string', description: L('core.context.keywordsEGCalendarRoutines') },
+        limit: { type: 'number', description: L('core.context.howManyToBring1To10Default') }
       },
-      required: ['busca']
+      required: ['query']
     }
   }
 }
 
-export const LER_THREAD: ToolDef = {
-  name: 'ler_thread',
+export const READ_THREAD: ToolDef = {
+  name: 'read_thread',
   get description() {
     return L('core.context.readsAnotherThreadOfTheConversations')
   },

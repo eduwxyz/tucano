@@ -404,7 +404,7 @@ describe('accounts in a reply', () => {
     expect(seen.tools[0]).toContain('time__whoami')
     const prompt = promptOf(seen.turns[0]!)
     expect(prompt).toMatch(/Contas/)
-    expect(prompt).toMatch(/pedir_conta/) // a card in the conversation, not a trip to another screen
+    expect(prompt).toMatch(/request_account/) // a card in the conversation, not a trip to another screen
     expect(prompt).toMatch(/senha/) // never ask for a password
     expect(server.calls).toEqual([])
   })
@@ -425,7 +425,7 @@ describe('accounts in a reply', () => {
   })
 
   describe('an approval on a personal account', () => {
-    const askDelete = (turn: Turn): Call | null => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'contas__delete_note', args: { id: 2, _motivo: 'duplicada' } } : null)
+    const askDelete = (turn: Turn): Call | null => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'contas__delete_note', args: { id: 2, _reason: 'duplicada' } } : null)
 
     it('is that person’s alone: no admin, no owner of the agent sees or decides it, and it runs on their account', async () => {
       const r = runner(askDelete)

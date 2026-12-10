@@ -1,4 +1,4 @@
-// What an agent hands over, as a person reads it: a result card (entregar_resultado) at the end of the
+// What an agent hands over, as a person reads it: a result card (deliver_result) at the end of the
 // work, and on an approval, what it checked and where it got that from (two more fields next to
 // _motivo). Both are the agent's words, kept short and plain, and only shown: nothing here runs.
 import { L } from '../shared/lang'
@@ -17,8 +17,8 @@ const SOURCES_MAX = 5
 const SOURCE_NAME_MAX = 60
 const LINK_MAX = 500
 
-export const ENTREGAR_RESULTADO: ToolDef = {
-  name: 'entregar_resultado',
+export const DELIVER_RESULT: ToolDef = {
+  name: 'deliver_result',
   get description() {
     return L('core.resultCard.showsWhatYouSettledInACard')
   },
@@ -26,42 +26,42 @@ export const ENTREGAR_RESULTADO: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        titulo: { type: 'string', maxLength: TITLE_MAX, description: L('core.resultCard.whatGotSettledShortAppointment') },
-        selo: { type: 'string', maxLength: BADGE_MAX, description: L('core.resultCard.optionalWhereItStandsNow') },
-        linhas: {
+        title: { type: 'string', maxLength: TITLE_MAX, description: L('core.resultCard.whatGotSettledShortAppointment') },
+        badge: { type: 'string', maxLength: BADGE_MAX, description: L('core.resultCard.optionalWhereItStandsNow') },
+        rows: {
           type: 'array',
           minItems: 1,
           maxItems: ROWS_MAX,
           items: {
             type: 'object',
             properties: {
-              rotulo: { type: 'string', maxLength: LABEL_MAX, description: L('core.resultCard.whenWithWhomWhereAmount') },
-              valor: { type: 'string', maxLength: VALUE_MAX, description: L('core.resultCard.thursdayDec32pm') }
+              label: { type: 'string', maxLength: LABEL_MAX, description: L('core.resultCard.whenWithWhomWhereAmount') },
+              value: { type: 'string', maxLength: VALUE_MAX, description: L('core.resultCard.thursdayDec32pm') }
             },
-            required: ['rotulo', 'valor']
+            required: ['label', 'value']
           }
         },
-        acoes: { type: 'array', maxItems: ACTIONS_MAX, items: { type: 'string', maxLength: ACTION_MAX }, description: L('core.resultCard.optionalUpTo3NextStepsThe') }
+        actions: { type: 'array', maxItems: ACTIONS_MAX, items: { type: 'string', maxLength: ACTION_MAX }, description: L('core.resultCard.optionalUpTo3NextStepsThe') }
       },
-      required: ['titulo', 'linhas']
+      required: ['title', 'rows']
     }
   }
 }
 
 const clip = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
 
-// What entregar_resultado sent, as kept: text cut short, empty lines left out, at most what the card holds.
+// What deliver_result sent, as kept: text cut short, empty lines left out, at most what the card holds.
 export function parseResult(args: Record<string, unknown>): ResultCard | { error: string } {
-  const title = clip(args['titulo'], TITLE_MAX)
+  const title = clip(args['title'], TITLE_MAX)
   if (!title) return { error: L('core.resultCard.cardNeedsATitleInTitulo') }
-  const raw = Array.isArray(args['linhas']) ? (args['linhas'] as unknown[]) : []
+  const raw = Array.isArray(args['rows']) ? (args['rows'] as unknown[]) : []
   const rows = raw
-    .flatMap((r) => (r && typeof r === 'object' ? [{ label: clip((r as Record<string, unknown>)['rotulo'], LABEL_MAX), value: clip((r as Record<string, unknown>)['valor'], VALUE_MAX) }] : []))
+    .flatMap((r) => (r && typeof r === 'object' ? [{ label: clip((r as Record<string, unknown>)['label'], LABEL_MAX), value: clip((r as Record<string, unknown>)['value'], VALUE_MAX) }] : []))
     .filter((r) => r.label && r.value)
     .slice(0, ROWS_MAX)
   if (!rows.length) return { error: L('core.resultCard.cardNeedsAtLeastOneLineWith') }
-  const badge = clip(args['selo'], BADGE_MAX)
-  const actions = (Array.isArray(args['acoes']) ? (args['acoes'] as unknown[]) : [])
+  const badge = clip(args['badge'], BADGE_MAX)
+  const actions = (Array.isArray(args['actions']) ? (args['actions'] as unknown[]) : [])
     .map((a) => clip(a, ACTION_MAX))
     .filter((a, i, all) => a && all.indexOf(a) === i)
     .slice(0, ACTIONS_MAX)
@@ -69,8 +69,8 @@ export function parseResult(args: Record<string, unknown>): ResultCard | { error
 }
 
 // The two fields an approval carries beyond _motivo, on every tool that may turn into one.
-export const CHECKED_PARAM = '_conferi'
-export const SOURCES_PARAM = '_fontes'
+export const CHECKED_PARAM = '_checked'
+export const SOURCES_PARAM = '_sources'
 
 export function approvalContextSchema(person: string): Record<string, unknown> {
   return {
@@ -86,10 +86,10 @@ export function approvalContextSchema(person: string): Record<string, unknown> {
       items: {
         type: 'object',
         properties: {
-          nome: { type: 'string', maxLength: SOURCE_NAME_MAX, description: L('core.resultCard.shortEnelEMailOfNov18The') },
+          name: { type: 'string', maxLength: SOURCE_NAME_MAX, description: L('core.resultCard.shortEnelEMailOfNov18The') },
           link: { type: 'string', description: L('core.resultCard.optionalThePagesAddressHttps') }
         },
-        required: ['nome']
+        required: ['name']
       }
     }
   }
@@ -120,7 +120,7 @@ export function approvalContext(args: Record<string, unknown>): { checked?: stri
       if (typeof s === 'string') return clip(s, SOURCE_NAME_MAX) ? [{ name: clip(s, SOURCE_NAME_MAX) }] : []
       if (!s || typeof s !== 'object') return []
       const o = s as Record<string, unknown>
-      const name = clip(o['nome'] ?? o['name'], SOURCE_NAME_MAX)
+      const name = clip(o['name'], SOURCE_NAME_MAX)
       const link = cleanLink(o['link'])
       return name ? [{ name, ...(link ? { link } : {}) }] : []
     })

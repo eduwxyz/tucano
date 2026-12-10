@@ -36,7 +36,7 @@ Nos dois jeitos dá pra abrir uma thread numa mensagem com **Responder na thread
 **Resumo** mostra o que a conversa já cobriu. As últimas 30 mensagens vão inteiras; passando de 50, o que sai da janela vira resumo. Dá pra **Resumir agora** e editar.
 
 ## Anexos e ditado
-- Até 10 imagens e 5 arquivos por mensagem (clipe, arrastar ou colar). De PDF, Word, planilha e texto, o agente recebe o que está escrito e relê com ler_anexo.
+- Até 10 imagens e 5 arquivos por mensagem (clipe, arrastar ou colar). De PDF, Word, planilha e texto, o agente recebe o que está escrito e relê com read_attachment.
 - Ditado: o microfone do campo, ou ⌥ Espaço no Mac e Ctrl+Espaço nos outros. O áudio vira texto no computador, sem internet. Ative em **Configurações › Geral** › **Ditado**.
 
 ## Quando dá errado

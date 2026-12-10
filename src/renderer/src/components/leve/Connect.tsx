@@ -1,4 +1,4 @@
-// A colleague asking the person to link their own account on a service that is each person's (pedir_conta), as
+// A colleague asking the person to link their own account on a service that is each person's (request_account), as
 // Leve shows it: a card in the conversation, and a page of its own that says what the colleagues get to do with
 // it and that it is only theirs. No one says yes to it: it settles by itself when the account links, and
 // "Agora não" puts it off. Only that person gets it.

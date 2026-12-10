@@ -1,7 +1,7 @@
 // Skills (spec §18): recipes an agent follows for a kind of task. Each agent
 // sees the names and when to use them in its prompt, and reads a body with
-// ler_skill when a task matches. Agents propose new skills and changes with
-// propor_skill; those wait for me, with a diff, and every change keeps the
+// read_skill when a task matches. Agents propose new skills and changes with
+// propose_skill; those wait for me, with a diff, and every change keeps the
 // version before it, so any can be undone.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
@@ -16,8 +16,8 @@ import { basename, dirname } from 'node:path'
 
 const MAX_PENDING = 5 // per agent, so an agent can't flood the review
 
-export const LER_SKILL: ToolDef = {
-  name: 'ler_skill',
+export const READ_SKILL: ToolDef = {
+  name: 'read_skill',
   get description() {
     return L('core.skills.readsTheFullRecipeOfOneOf')
   },
@@ -25,19 +25,19 @@ export const LER_SKILL: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: { type: 'string', description: L('core.skills.skillsNameAsInTheList') },
-        arquivo: {
+        name: { type: 'string', description: L('core.skills.skillsNameAsInTheList') },
+        file: {
           type: 'string',
           description: L('core.skills.oneOfTheSupportingFilesThe')
         }
       },
-      required: ['nome']
+      required: ['name']
     }
   }
 }
 
-export const PROPOR_SKILL: ToolDef = {
-  name: 'propor_skill',
+export const PROPOSE_SKILL: ToolDef = {
+  name: 'propose_skill',
   get description() {
     return L('core.skills.proposesANewSkillOrAChange')
   },
@@ -45,23 +45,23 @@ export const PROPOR_SKILL: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: {
+        name: {
           type: 'string',
           description: L('core.skills.shortWithHyphensEGCoreTests')
         },
-        quando_usar: { type: 'string', description: L('core.skills.inOneSentenceWhatKindOfTask') },
-        receita: {
+        when_to_use: { type: 'string', description: L('core.skills.inOneSentenceWhatKindOfTask') },
+        recipe: {
           type: 'string',
           description: L('core.skills.stepsInMarkdownExactCommands')
         },
-        motivo: { type: 'string', description: L('core.skills.whyInOneSentenceTheUserSees') }
+        reason: { type: 'string', description: L('core.skills.whyInOneSentenceTheUserSees') }
       },
-      required: ['nome', 'quando_usar', 'receita']
+      required: ['name', 'when_to_use', 'recipe']
     }
   }
 }
 
-// The files next to a linked skill's SKILL.md, for the agent to open with ler_skill.
+// The files next to a linked skill's SKILL.md, for the agent to open with read_skill.
 function filesNote(source: string): string {
   try {
     const dir = dirname(source)
@@ -74,7 +74,7 @@ function filesNote(source: string): string {
   }
 }
 
-export const SKILL_TOOL_NAMES = new Set([LER_SKILL.name, PROPOR_SKILL.name])
+export const SKILL_TOOL_NAMES = new Set([READ_SKILL.name, PROPOSE_SKILL.name])
 
 const exists = (name: string): string => L('core.skills.theresAlreadyASkillCalled', { name })
 
@@ -157,13 +157,13 @@ export class Skills {
     return this.store({ id: randomUUID(), name, description: fm.description || name, body: fm.body.trim(), agents: [...new Set(agents)], state: 'active', source, createdAt: at, updatedAt: at })
   }
 
-  // `ler_skill`: a linked one is read from its file now, and can open its other files.
+  // `read_skill`: a linked one is read from its file now, and can open its other files.
   read(agent: Agent, args: Record<string, unknown>): Outcome {
-    const name = skillName(String(args['nome'] ?? ''))
+    const name = skillName(String(args['name'] ?? ''))
     const k = this.forAgent(agent.id).find((s) => s.name === name)
     if (!k) return { reply: L('core.skills.youDontHaveASkillCalledName', { name }), error: true }
     if (!k.source) return { reply: `# ${k.name}\n${L('core.skills.whenToUse')}: ${k.description}\n\n${k.body}`, skill: k }
-    const file = typeof args['arquivo'] === 'string' && args['arquivo'].trim() ? args['arquivo'].trim() : undefined
+    const file = typeof args['file'] === 'string' && args['file'].trim() ? args['file'].trim() : undefined
     try {
       if (file) return { reply: `# ${k.name} · ${file}\n\n${readLinked(k.source, file)}`, skill: k }
       const body = readLinked(k.source)
@@ -180,12 +180,12 @@ export class Skills {
     }
   }
 
-  // `propor_skill`: a new skill, or a change to one of its own, waiting for me.
+  // `propose_skill`: a new skill, or a change to one of its own, waiting for me.
   propose(agent: Agent, args: Record<string, unknown>): Outcome {
     const text = (k: string): string => (typeof args[k] === 'string' ? (args[k] as string).trim() : '')
-    const name = skillName(text('nome'))
-    const description = text('quando_usar')
-    const body = text('receita')
+    const name = skillName(text('name'))
+    const description = text('when_to_use')
+    const body = text('recipe')
     if (!name || !description || !body) return { reply: L('core.skills.missingNomeQuandoUsarOrReceita'), error: true }
     if (body.length > MAX_SKILL_BODY_LENGTH) return { reply: tooLongSkill(), error: true }
     const all = this.deps.db.skills()
@@ -211,7 +211,7 @@ export class Skills {
       state: 'pending',
       replaces: current?.id,
       proposedBy: agent.id,
-      reason: text('motivo') || undefined,
+      reason: text('reason') || undefined,
       createdAt: waiting?.createdAt ?? at,
       updatedAt: at
     })

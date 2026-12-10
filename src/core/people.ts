@@ -54,7 +54,7 @@ export const routinePerson = (db: Db, r: Pick<Routine, 'scope' | 'owner'> | unde
 
 // Whom a reply is for: a DM's person; in a channel, whoever wrote last in what it reads (a
 // routine's person for a routine run; a channel routine, the Tucano's owner); in the thread of work
-// an agent handed down (`pedir`) where no person wrote, the person that work was asked for, so a
+// an agent handed down (`delegate`) where no person wrote, the person that work was asked for, so a
 // restricted person's ask stays within what they see all the way down; otherwise the owner.
 export function requesterOf(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>, history: Message[], threadId?: string): Person {
   const owner = db.owner()

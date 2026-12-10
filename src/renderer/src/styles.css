@@ -17806,7 +17806,7 @@ button.agent-card__now:hover {
   align-items: start;
 }
 
-/* The card pedir_chave leaves in the chat: paste into the Cofre, or give one already there. */
+/* The card request_key leaves in the chat: paste into the Cofre, or give one already there. */
 .key-request__form {
   display: grid;
   gap: 8px;

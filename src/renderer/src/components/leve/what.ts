@@ -1,7 +1,7 @@
 // What an approval asks, as Leve says it: the app's own words for its special actions (a key, a
 // command, a click), else the service's action in plain Portuguese ("Apagar a tarefa"), else the tool's words.
 import { lang } from '../../../../shared/lang'
-import { LIGAR_CONTA, type Approval } from '../../../../shared/types'
+import { CONNECT_ACCOUNT, type Approval } from '../../../../shared/types'
 import { approvalWhat } from '../Pages'
 import { innerActions, isRunner } from '../../../../shared/composio'
 import { toolActions, type ActionKind } from '../../../../shared/actions'
@@ -36,19 +36,19 @@ export function ownService(name: string, form: 'your' | 'the' | 'of' | 'my'): st
   return `${words[form]} ${name}`
 }
 
-// A colleague asking the person to connect their own account (pedir_conta): linked on its own card, never with a yes.
-export const asksAccount = (a: Pick<Approval, 'tool'>): boolean => a.tool === LIGAR_CONTA
+// A colleague asking the person to connect their own account (request_account): linked on its own card, never with a yes.
+export const asksAccount = (a: Pick<Approval, 'tool'>): boolean => a.tool === CONNECT_ACCOUNT
 function accountWords(a: Approval): string | undefined {
   if (!asksAccount(a)) return undefined
   return `${lang() === 'pt' ? 'Ligar' : 'Connect'} ${ownService(leveService(a.connectorName), 'the')}`
 }
 
-// A colleague asking for a service (pedir_acesso): which one, by the name the person knows, and for what.
+// A colleague asking for a service (request_access): which one, by the name the person knows, and for what.
 function accessWords(a: Approval): string | undefined {
-  if (a.tool !== 'pedir_acesso') return undefined
+  if (a.tool !== 'request_access') return undefined
   const name = leveService(a.connectorName)
   const pt = lang() === 'pt'
-  return a.args['nivel'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
+  return a.args['level'] === 'read_write' ? (pt ? `Usar o ${name}, pra ler e mudar` : `Use ${name}, to read and change`) : pt ? `Usar o ${name}, pra ler` : `Use ${name}, to read`
 }
 
 // What a Composio runner runs, by its first action's words: "Enviar o e-mail", not "Composio multi execute tool".
@@ -81,7 +81,7 @@ export function verbOf(a: Approval): string | undefined {
 // recipient, subject and text), not the runner's notes (session_id and the like).
 export function leveArgs(a: Approval): Record<string, unknown> {
   // A colleague asking for a service: the title already says which one and what for ("pra ler e mudar").
-  if (a.tool === 'pedir_acesso' || asksAccount(a)) return {}
+  if (a.tool === 'request_access' || asksAccount(a)) return {}
   if (!isRunner(a.tool)) return a.args
   const tools = a.args['tools']
   const first = Array.isArray(tools) ? (tools[0] as Record<string, unknown> | undefined) : undefined

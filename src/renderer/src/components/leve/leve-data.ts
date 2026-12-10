@@ -169,7 +169,7 @@ export function firstLine(text: string, max = 140): string {
 const ENDED_OK: readonly RunStatus[] = ['done']
 
 // The Tuca passes work on, and his replies about it aren't work. What he did himself is: a result he handed
-// over as a card, a reminder he set, something he went to do himself (fazer_eu_mesmo).
+// over as a card, a reminder he set, something he went to do himself (do_it_myself).
 const HIMSELF = new Set(['Foi fazer ele mesmo', 'Went to do it himself'])
 export const tucaDidIt = (run: Message['run']): boolean => !!run && !run.delegations?.length && (!!run.result || !!run.routineIds?.length || run.steps.some((s) => HIMSELF.has(s.label)))
 

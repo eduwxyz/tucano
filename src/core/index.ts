@@ -18,7 +18,7 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
@@ -1369,7 +1369,7 @@ const docsBrain = new DocsBrain({
   tucaId: () => db.agents().find((a) => a.kind === 'tuca')?.id,
   notify: (personId, title, text) => notifyAll(title, text, undefined, undefined, { to: [personId] }),
   routines,
-  // The same limit `agendar_rotina` keeps (Routines.schedule): the agent's own, counting the routines it has on.
+  // The same limit `schedule_routine` keeps (Routines.schedule): the agent's own, counting the routines it has on.
   routineRoom: (agentId) => {
     const agent = db.agent(agentId)
     return !!agent && routines.forAgent(agentId).length < routineCap(agent.maxRoutines)
@@ -2437,12 +2437,12 @@ const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
 // Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
 // Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
 const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
-// The card of pedir_conta a person connects their account from names its request: theirs, still waiting, and for
+// The card of request_account a person connects their account from names its request: theirs, still waiting, and for
 // that connector. Anything else is refused before an account is connected in its name.
 function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
   if (!approval) return
   const a = db.approval(approval)
-  if (!a || a.tool !== LIGAR_CONTA || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('core.index.thatRequestNoLongerExists'))
+  if (!a || a.tool !== CONNECT_ACCOUNT || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('core.index.thatRequestNoLongerExists'))
 }
 
 const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void => {
@@ -3496,7 +3496,7 @@ const api: Handlers = {
     if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
   },
   // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
-  // `approval`: the card of pedir_conta it was clicked on, which has to be the caller's own, still waiting, for
+  // `approval`: the card of request_account it was clicked on, which has to be the caller's own, still waiting, for
   // this connector. Named or not, every request of theirs waiting on that account is settled when it connects
   // (runner.accountConnected, told by the connector manager); the call here covers one that was connected already.
   connectMyAccount: async ({ id, approval }, ctx) => {
@@ -3598,7 +3598,7 @@ const api: Handlers = {
     }
     if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('core.index.pasteTheKeyInTheCardOrGive'))
     // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
-    if (a.tool === LIGAR_CONTA && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
+    if (a.tool === CONNECT_ACCOUNT && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
     bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
   },
 
@@ -3705,7 +3705,7 @@ const api: Handlers = {
     if (!l.owner) record(ctx, 'vault_login.updated', id, { name: l.origin })
     return l
   },
-  // The card of pedir_chave: anyone in the conversation pastes the key or the login (it goes to their own,
+  // The card of request_key: anyone in the conversation pastes the key or the login (it goes to their own,
   // or the team's when an admin says so), or gives one already in the Cofre (the team's: an admin). Then
   // the agent goes on, as after any approval.
   answerKeyRequest: async ({ answer }, ctx) => {

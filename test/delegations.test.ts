@@ -71,7 +71,7 @@ beforeEach(async () => {
 describe('work handed down the tree', () => {
   it('keeps what counts as finished out of the conversation: only whoever does it reads it', async () => {
     const { askMessage, askTask, parseAsk } = await import('../src/core/delegations')
-    const ask = parseAsk({ para: 'clara', pedido: 'responda o Gabriel', pronto: 'rascunho pronto pra revisar.' })
+    const ask = parseAsk({ to: 'clara', request: 'responda o Gabriel', done_when: 'rascunho pronto pra revisar.' })
     if ('error' in ask) throw new Error(ask.error)
     const said = askMessage(agent('clara'), ask)
     expect(said).toBe('@clara, um pedido:\n\nresponda o Gabriel')
@@ -379,7 +379,7 @@ describe('work handed down the tree', () => {
     await r.send('dt', 'delegue a mira: delegue a orion: delegue a nico: veja o boleto')
     await r.idle()
     const prompts = [...claude.turns, ...codex.turns].map((t) => t.prompt)
-    expect(prompts.find((p) => p.includes('## Chefe do seu setor'))).toContain('## Seu chefe\n@lino · Lino. Passe a ele com pedir só o que você não consegue fazer')
+    expect(prompts.find((p) => p.includes('## Chefe do seu setor'))).toContain('## Seu chefe\n@lino · Lino. Passe a ele com delegate só o que você não consegue fazer')
     expect(prompts.some((p) => p.includes('## Chefe do seu setor\n@mira · Mira. Trabalho grande que não é do seu setor vai direto a ele'))).toBe(true)
     expect(prompts.some((p) => p.includes('de Tito, do seu time, que passou isto a você: resolva, ou leve ao setor certo.'))).toBe(true)
     expect(prompts.some((p) => p.includes('um pedido do Financeiro, via Mira'))).toBe(true)
@@ -697,7 +697,7 @@ describe('work handed down the tree', () => {
     await r.send('dm', 'continue com clara: e mande também pro Beltrano', [], asked!.id)
     await r.idle()
     expect(under(db.message(d.rootId)!).some((m) => m.text.includes('Beltrano'))).toBe(false)
-    expect(by('orion', 'dm').at(-1)?.text).toContain('Responda com responder_pedido')
+    expect(by('orion', 'dm').at(-1)?.text).toContain('Responda com answer_delegation')
   })
 
   it('keeps a request asked in a DM in a DM when other people share the workspace, unless I name the channel', async () => {

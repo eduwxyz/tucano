@@ -1,4 +1,4 @@
-// Work handed down the tree (src/shared/org.ts). An agent with others below it gets `pedir`: the ask
+// Work handed down the tree (src/shared/org.ts). An agent with others below it gets `delegate`: the ask
 // becomes a thread in the channel of whoever does it, opened by a message in the asker's name. When
 // that thread comes to rest (a reply nobody takes further), what it ended with goes back to where
 // the ask came from, and the asker gets the turn again, once for everything that came back together.
@@ -18,8 +18,8 @@ const TEXT_MAX = 6_000
 const DONE_MAX = 600
 const DUE_MAX_HOURS = 24 * 14
 
-export const PEDIR: ToolDef = {
-  name: 'pedir',
+export const DELEGATE: ToolDef = {
+  name: 'delegate',
   get description() {
     return L('core.delegations.handsAPieceOfWorkAPartOf')
   },
@@ -27,26 +27,26 @@ export const PEDIR: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        para: { type: 'string', description: L('core.delegations.agentWhoDoesItTheHandleOr') },
-        pedido: { type: 'string', maxLength: TEXT_MAX, description: L('core.delegations.whatToDoWithEverythingThey') },
-        pronto: { type: 'string', maxLength: DONE_MAX, description: L('core.delegations.optionalOnlyWhenTheRequest') },
-        continuar: {
+        to: { type: 'string', description: L('core.delegations.agentWhoDoesItTheHandleOr') },
+        request: { type: 'string', maxLength: TEXT_MAX, description: L('core.delegations.whatToDoWithEverythingThey') },
+        done_when: { type: 'string', maxLength: DONE_MAX, description: L('core.delegations.optionalOnlyWhenTheRequest') },
+        continues: {
           type: 'string',
           description: L('core.delegations.optionalTheCodeOfARequest')
         },
-        prazo_horas: { type: 'number', description: L('core.delegations.inHowManyHoursYouWantItOptional') },
-        canal: {
+        due_hours: { type: 'number', description: L('core.delegations.inHowManyHoursYouWantItOptional') },
+        channel: {
           type: 'string',
           description: L('core.delegations.optionalWithNothingSaidIf')
         }
       },
-      required: ['para', 'pedido']
+      required: ['to', 'request']
     }
   }
 }
 
-export const RESPONDER_PEDIDO: ToolDef = {
-  name: 'responder_pedido',
+export const ANSWER_DELEGATION: ToolDef = {
+  name: 'answer_delegation',
   get description() {
     return L('core.delegations.answersTheQuestionAnAgent')
   },
@@ -55,28 +55,28 @@ export const RESPONDER_PEDIDO: ToolDef = {
       type: 'object' as const,
       properties: {
         id: { type: 'string', description: L('core.delegations.requestsCodeInBracketsIn') },
-        resposta: { type: 'string', maxLength: TEXT_MAX, description: L('core.delegations.answerWholeTheyDoNotRead') }
+        answer: { type: 'string', maxLength: TEXT_MAX, description: L('core.delegations.answerWholeTheyDoNotRead') }
       },
-      required: ['id', 'resposta']
+      required: ['id', 'answer']
     }
   }
 }
 
-export const CANCELAR_PEDIDO: ToolDef = {
-  name: 'cancelar_pedido',
+export const CANCEL_DELEGATION: ToolDef = {
+  name: 'cancel_delegation',
   get description() {
     return L('core.delegations.cancelsARequestOfYoursThat')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
-      properties: { id: { type: 'string', description: L('core.delegations.requestsCodeInBracketsIn') }, motivo: { type: 'string', description: L('core.delegations.whyInOneSentenceOptional') } },
+      properties: { id: { type: 'string', description: L('core.delegations.requestsCodeInBracketsIn') }, reason: { type: 'string', description: L('core.delegations.whyInOneSentenceOptional') } },
       required: ['id']
     }
   }
 }
 
-export const DELEGATION_TOOLS = [PEDIR, RESPONDER_PEDIDO, CANCELAR_PEDIDO]
+export const DELEGATION_TOOLS = [DELEGATE, ANSWER_DELEGATION, CANCEL_DELEGATION]
 export const DELEGATION_TOOL_NAMES = new Set(DELEGATION_TOOLS.map((t) => t.name))
 
 // The code an agent names a request by: short enough to copy, long enough to tell its own apart.
@@ -109,10 +109,10 @@ export function channelNamed<C extends Pick<Conversation, 'name'>>(channels: C[]
 
 // What was asked, read as the tool's arguments: the hours of a deadline within reason, text cut to size.
 export function parseAsk(args: Record<string, unknown>): { text: string; done?: string; dueAt?: number } | { error: string } {
-  const text = typeof args['pedido'] === 'string' ? args['pedido'].trim().slice(0, TEXT_MAX) : ''
+  const text = typeof args['request'] === 'string' ? args['request'].trim().slice(0, TEXT_MAX) : ''
   if (!text) return { error: L('core.delegations.sayWhatToDoInPedido') }
-  const done = typeof args['pronto'] === 'string' ? args['pronto'].trim().slice(0, DONE_MAX) : ''
-  const hours = typeof args['prazo_horas'] === 'number' && Number.isFinite(args['prazo_horas']) && args['prazo_horas'] > 0 ? Math.min(args['prazo_horas'], DUE_MAX_HOURS) : 0
+  const done = typeof args['done_when'] === 'string' ? args['done_when'].trim().slice(0, DONE_MAX) : ''
+  const hours = typeof args['due_hours'] === 'number' && Number.isFinite(args['due_hours']) && args['due_hours'] > 0 ? Math.min(args['due_hours'], DUE_MAX_HOURS) : 0
   return { text, ...(done ? { done } : {}), ...(hours ? { dueAt: Date.now() + Math.round(hours * 3_600_000) } : {}) }
 }
 
@@ -122,7 +122,7 @@ export function askMessage(to: Agent, ask: { text: string; done?: string; dueAt?
   return [`@${to.handle}, ${L('core.delegations.request')}:`, ask.text, ask.dueAt && `**${L('core.delegations.by')}:** ${clock(ask.dueAt)}`].filter(Boolean).join('\n\n')
 }
 
-// A private hand-off (seguir_na_dm): the agent goes on, in its DM with whoever asked, with what was asked where
+// A private hand-off (continue_in_dm): the agent goes on, in its DM with whoever asked, with what was asked where
 // other people read. Where that was, as a sentence says it; the message that opens its thread there, in the
 // agent's name; and what the agent is told beyond it.
 export const fromPlace = (c: (Pick<Conversation, 'kind' | 'name'> & Partial<Pick<Conversation, 'pair'>>) | undefined): string =>

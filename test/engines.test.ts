@@ -338,7 +338,7 @@ describe('Antigravity config', () => {
     expect(s.permissions.deny).toEqual(['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', 'read_url(*)'])
   })
 
-  it("allows reading only the turn's own brain folder so offloaded ver_imagem media can be opened", () => {
+  it("allows reading only the turn's own brain folder so offloaded view_image media can be opened", () => {
     const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, '/tmp/turn/home') as { permissions: { allow: string[]; deny: string[] } }
     expect(s.permissions.allow).toEqual(['mcp(tucano/*)', 'read_file(/tmp/turn/home/.gemini/antigravity/brain)'])
     expect(s.permissions.deny).not.toContain('read_file(*)')
@@ -412,12 +412,12 @@ describe('Antigravity config', () => {
     expect(antigravityPrompt({ system: 'curto', prompt: 'oi' })).toBe('oi')
   })
 
-  it('sends the agent to ver_imagem for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
+  it('sends the agent to view_image for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
     const img = join(mkdtempSync(join(tmpdir(), 'ag-img-')), 'a.png')
     writeFileSync(img, 'png')
     const withTools = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }], mcpUrl: 'http://127.0.0.1:1/mcp' })
     expect(withTools).toMatch(/^oi\n\n\(/)
-    expect(withTools).toContain('ver_imagem')
+    expect(withTools).toContain('view_image')
     expect(withTools).not.toMatch(/não conseguiu vê-la|couldn't see it/)
     const without = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }] })
     expect(without).toMatch(/não conseguiu vê-la|couldn't see it/)
@@ -753,7 +753,7 @@ describe('Grok config', () => {
     expect(args[args.indexOf('--leader-socket') + 1]).toBe('/tmp/leader.sock')
     expect(args).not.toContain('-p')
     const withGateway = grokArgs({ ...base, mcpUrl: 'http://127.0.0.1:1/mcp/x' }, 'p.txt', 's.sock')
-    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__lembrar/s)
+    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__remember/s)
     expect(args).toContain('--no-subagents')
     expect(args).toContain('--no-plan')
     expect(args).toContain('--no-wait-for-background')
@@ -930,7 +930,7 @@ printf '%s\\n' '{"type":"end","stopReason":"end_turn","usage":{"input_tokens":4,
 })
 
 // Recorded from cline 3.0.74 (--json) against a stand-in model and gateway: some text, a call to the
-// gateway's lembrar, then the reply, two model calls.
+// gateway's remember, then the reply, two model calls.
 describe('Cline stream', () => {
   it('streams the text of each model call as a paragraph, and ends with the whole of it', () => {
     const events = feed(clineParser(), fixture('cline-stream-recorded.jsonl'))
@@ -966,8 +966,8 @@ describe('Cline stream', () => {
       end('b', 'web_search'),
       start('c', 'fetch_web_content', { url: 'https://down.example' }),
       end('c', 'fetch_web_content', 'fetch failed'),
-      start('d', 'tucano__lembrar', { fact: 'x' }),
-      end('d', 'tucano__lembrar')
+      start('d', 'tucano__remember', { fact: 'x' }),
+      end('d', 'tucano__remember')
     ]).filter((e) => e.type === 'web')
     expect(web).toEqual([
       { type: 'web', action: 'fetch', detail: 'https://nodejs.org' },

@@ -130,7 +130,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, LIGAR_CONTA, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -1971,11 +1971,11 @@ function NothingWaiting({ why }: { why: string }): ReactNode {
 // What an approval was for, in a few words: "Rodar um comando", "Abrir pull request", "Send email".
 export function approvalWhat(a: Approval): string {
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
-  if (a.connectorId === COFRE) return typeof a.args['nome'] === 'string' ? L('ui.pages.keyNome', { nome: a.args['nome'] }) : L('ui.pages.siteLogin')
+  if (a.connectorId === COFRE) return typeof a.args['name'] === 'string' ? L('ui.pages.keyNome', { keyName: a.args['name'] }) : L('ui.pages.siteLogin')
   if (a.tool === ACCESS_REQUEST) return L('ui.pages.askForAccess')
-  if (a.tool === LIGAR_CONTA) return L('ui.pages.connectTheConnectornameAccount', { connectorName: a.connectorName })
+  if (a.tool === CONNECT_ACCOUNT) return L('ui.pages.connectTheConnectornameAccount', { connectorName: a.connectorName })
   if (a.connectorId === COMPUTADOR) return shellActions(String(a.args['command'] ?? '')).map(kindLabel).join(', ') || L('ui.pages.runACommand')
-  if (a.tool === 'abrir_pr') return L('ui.pages.openAPullRequest')
+  if (a.tool === 'open_pr') return L('ui.pages.openAPullRequest')
   if (a.connectorId === 'navegador') return L('ui.pages.clickInTheBrowser')
   if (a.connectorId === 'apps') return L('ui.pages.clickInApp2', { app: String(a.args['app'] ?? 'app'), app2: String(a.args['app'] ?? 'an app') })
   return cap(toolWords(a.tool))

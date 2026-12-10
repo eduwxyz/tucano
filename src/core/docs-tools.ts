@@ -11,44 +11,44 @@ import { approvalNeeded, type Requester } from '../shared/doc-access'
 import type { AgentDoc, AgentFolder, Docs } from './docs'
 import type { ToolDef } from './gateway'
 
-export const DOCS_LISTAR = 'docs_listar'
-export const DOCS_BUSCAR = 'docs_buscar'
-export const DOCS_LER = 'docs_ler'
-export const DOCS_GUARDAR = 'docs_guardar'
-export const DOCS_MOVER = 'docs_mover'
+export const DOCS_LIST = 'docs_list'
+export const DOCS_SEARCH = 'docs_search'
+export const DOCS_READ = 'docs_read'
+export const DOCS_SAVE = 'docs_save'
+export const DOCS_MOVE = 'docs_move'
 
 const str = (description: string, key: string, extra = {}) => ({ [key]: { type: 'string', description: L(description), ...extra } })
 
 export const DOCS_TOOLS: ToolDef[] = [
   {
-    name: DOCS_LISTAR,
+    name: DOCS_LIST,
     get description() {
       return L('core.docsTools.showsTheDocumentsFolders')
     },
     get inputSchema() {
-      return { type: 'object' as const, properties: str('core.docsTools.arg.folderAPathLikeFinanceiro', 'pasta') }
+      return { type: 'object' as const, properties: str('core.docsTools.arg.folderAPathLikeFinanceiro', 'folder') }
     }
   },
   {
-    name: DOCS_BUSCAR,
+    name: DOCS_SEARCH,
     get description() {
       return L('core.docsTools.searchesTheDocumentsInYour')
     },
     get inputSchema() {
-      return { type: 'object' as const, properties: { ...str('core.docsTools.arg.wordsThatWouldBeInTheDocument', 'busca'), ...str('core.docsTools.arg.onlyInThisFolderAndTheOnes', 'pasta') }, required: ['busca'] }
+      return { type: 'object' as const, properties: { ...str('core.docsTools.arg.wordsThatWouldBeInTheDocument', 'query'), ...str('core.docsTools.arg.onlyInThisFolderAndTheOnes', 'folder') }, required: ['query'] }
     }
   },
   {
-    name: DOCS_LER,
+    name: DOCS_READ,
     get description() {
       return L('core.docsTools.opensADocumentAndBringsIts')
     },
     get inputSchema() {
-      return { type: 'object' as const, properties: str('core.docsTools.arg.documentAPathLikeFinanceiro', 'documento'), required: ['documento'] }
+      return { type: 'object' as const, properties: str('core.docsTools.arg.documentAPathLikeFinanceiro', 'document'), required: ['document'] }
     }
   },
   {
-    name: DOCS_GUARDAR,
+    name: DOCS_SAVE,
     get description() {
       return L('core.docsTools.savesAFileInDocumentsInA')
     },
@@ -56,27 +56,27 @@ export const DOCS_TOOLS: ToolDef[] = [
       return {
         type: 'object' as const,
         properties: {
-          ...str('core.docsTools.arg.folderToSaveInAPathOrAnId', 'pasta'),
-          ...str('core.docsTools.arg.fileNameWithExtensionRequired', 'nome'),
-          ...str('core.docsTools.arg.pathToAFileInYourComputer', 'arquivo'),
-          ...str('core.docsTools.arg.idOfAFileAlreadyShownInThis', 'mostrado'),
-          ...str('core.docsTools.arg.contentToSaveAsATextMarkdown', 'texto'),
-          ...str('core.docsTools.arg.oneLineSayingWhatThisFile', 'resumo'),
-          ...str('core.docsTools.arg.whatChangedWhenItIsANewVersion', 'nota'),
-          ...str('core.docsTools.arg.idOrPathOfTheDocumentThis', 'substitui'),
-          rascunho: { type: 'boolean', description: L('core.docsTools.setTrueWhenThisIsNotFinal') }
+          ...str('core.docsTools.arg.folderToSaveInAPathOrAnId', 'folder'),
+          ...str('core.docsTools.arg.fileNameWithExtensionRequired', 'name'),
+          ...str('core.docsTools.arg.pathToAFileInYourComputer', 'file'),
+          ...str('core.docsTools.arg.idOfAFileAlreadyShownInThis', 'shown'),
+          ...str('core.docsTools.arg.contentToSaveAsATextMarkdown', 'text'),
+          ...str('core.docsTools.arg.oneLineSayingWhatThisFile', 'summary'),
+          ...str('core.docsTools.arg.whatChangedWhenItIsANewVersion', 'note'),
+          ...str('core.docsTools.arg.idOrPathOfTheDocumentThis', 'replaces'),
+          draft: { type: 'boolean', description: L('core.docsTools.setTrueWhenThisIsNotFinal') }
         },
-        required: ['resumo']
+        required: ['summary']
       }
     }
   },
   {
-    name: DOCS_MOVER,
+    name: DOCS_MOVE,
     get description() {
       return L('core.docsTools.movesADocumentToAnotherFolder')
     },
     get inputSchema() {
-      return { type: 'object' as const, properties: { ...str('core.docsTools.arg.documentAPathOrAnId', 'documento'), ...str('core.docsTools.arg.destinationFolderAPathOr', 'pasta'), ...str('core.docsTools.arg.newNameWithExtensionOptional', 'nome') }, required: ['documento', 'pasta'] }
+      return { type: 'object' as const, properties: { ...str('core.docsTools.arg.documentAPathOrAnId', 'document'), ...str('core.docsTools.arg.destinationFolderAPathOr', 'folder'), ...str('core.docsTools.arg.newNameWithExtensionOptional', 'name') }, required: ['document', 'folder'] }
     }
   }
 ]
@@ -132,40 +132,40 @@ const mark = (d: Pick<Doc, 'status' | 'filing'>): string =>
   (d.status === 'review' ? ` ${L('core.docsTools.waitingForApproval')}` : d.status === 'draft' ? ` ${L('core.docsTools.draft')}` : '') + (d.filing?.state === 'filed' ? ` ${L('core.docsTools.filedAutomatically')}` : '')
 const docLine = (docs: Docs, d: AgentDoc): string => `- ${d.path} (${kindWord(d.kind)}, v${d.version}) · ${d.summary ? `${one(d.summary).slice(0, 140)} · ` : ''}${L('core.docsTools.updatedByWhoOnDay', { who: who(docs, d.updatedBy), day: day(d.updatedAt) })}${mark(d)}`
 
-async function guardar(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResult> {
+async function save(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResult> {
   const label = L('core.docsTools.savedInDocuments')
   const fail = (text: string, detail = ''): DocsResult => ({ text, error: true, step: { label, detail } })
-  const arquivo = arg(a, 'arquivo')
-  const mostrado = arg(a, 'mostrado')
+  const file = arg(a, 'file')
+  const shown = arg(a, 'shown')
   // What is kept is read by everyone the folder is shared with: a value of the Cofre has no place in it.
-  const textoRaw = typeof a['texto'] === 'string' ? (c.mask ? c.mask(a['texto']) : a['texto']) : ''
-  const pasta = arg(a, 'pasta')
-  const substitui = arg(a, 'substitui')
-  const resumo = one(arg(a, 'resumo'))
-  const given = [arquivo, mostrado, textoRaw.length ? 'x' : ''].filter(Boolean).length
+  const textRaw = typeof a['text'] === 'string' ? (c.mask ? c.mask(a['text']) : a['text']) : ''
+  const folderRef = arg(a, 'folder')
+  const replaces = arg(a, 'replaces')
+  const summary = one(arg(a, 'summary'))
+  const given = [file, shown, textRaw.length ? 'x' : ''].filter(Boolean).length
   if (given !== 1) return fail(L('core.docsTools.giveExactlyOneSourceArquivo'))
-  if (!pasta && !substitui) return fail(L('core.docsTools.missingTheFolderSeeTheFolders'))
-  if (!resumo) return fail(L('core.docsTools.missingTheSummaryOneLine'))
-  // The folder (or, with substitui, the document) must be one this person may save in. Checked before any card is made, so a refused save leaves none behind.
-  // A path is walked through what the agent reads (a folder it saves in can sit under one it only reads), as docs_listar prints it.
+  if (!folderRef && !replaces) return fail(L('core.docsTools.missingTheFolderSeeTheFolders'))
+  if (!summary) return fail(L('core.docsTools.missingTheSummaryOneLine'))
+  // The folder (or, with replaces, the document) must be one this person may save in. Checked before any card is made, so a refused save leaves none behind.
+  // A path is walked through what the agent reads (a folder it saves in can sit under one it only reads), as docs_list prints it.
   const writable = new Set(c.docs.foldersFor(c.agent, c.requester, 'write').map((x) => x.id))
   const readable = new Set(c.docs.foldersFor(c.agent, c.requester, 'read').map((x) => x.id))
-  if (pasta && !c.docs.resolveFolder(pasta, writable, undefined, readable)) return fail(L('core.docsTools.iDidntFindThatFolderAmong2'))
-  if (substitui && !c.docs.resolveDoc(substitui, writable, undefined, readable)) return fail(L('core.docsTools.iDidntFindThatDocumentAmong'))
-  let name = arg(a, 'nome').replace(/[/\\]/g, '_')
-  const sourceName = arquivo ? basename(arquivo) : ''
+  if (folderRef && !c.docs.resolveFolder(folderRef, writable, undefined, readable)) return fail(L('core.docsTools.iDidntFindThatFolderAmong2'))
+  if (replaces && !c.docs.resolveDoc(replaces, writable, undefined, readable)) return fail(L('core.docsTools.iDidntFindThatDocumentAmong'))
+  let name = arg(a, 'name').replace(/[/\\]/g, '_')
+  const sourceName = file ? basename(file) : ''
   let artifact: Artifact | undefined
   let data: Buffer
   let note = ''
-  if (textoRaw.length) {
+  if (textRaw.length) {
     if (!name) return fail(L('core.docsTools.withTextoAlsoGiveTheFile'))
     if (!acceptsDoc(name)) return fail(wrongType(), name)
-    data = Buffer.from(textoRaw, 'utf8')
+    data = Buffer.from(textRaw, 'utf8')
     if (data.length > MAX_DOC_BYTES) return fail(L('core.docsTools.fileIsTooBigForDocuments'))
     artifact = c.fromText(name, data, name)
     if (!artifact) note = L('core.docsTools.iCouldntShowTheFileInThe')
-  } else if (mostrado) {
-    artifact = c.shown(mostrado)
+  } else if (shown) {
+    artifact = c.shown(shown)
     if (!artifact) return fail(L('core.docsTools.iDidntFindThatShownFileIn'))
     if (!name) name = artifact.name
     else if (!extname(name)) name += extname(artifact.name)
@@ -179,7 +179,7 @@ async function guardar(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResu
   } else {
     if (!acceptsDoc(name || sourceName)) return fail(wrongType(), name || sourceName)
     if (!c.fromComputer) return fail(L('core.docsTools.youDontHaveAComputerHere'))
-    const got = await c.fromComputer(arquivo, name || sourceName)
+    const got = await c.fromComputer(file, name || sourceName)
     if ('error' in got) return fail(got.error)
     artifact = got.artifact
     if (!name) name = sourceName
@@ -194,7 +194,7 @@ async function guardar(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResu
   }
   const origin: DocOrigin = { conversationId: c.conversationId, messageId: c.messageId, agentId: c.agent.id, ...(c.askedBy ? { askedBy: c.askedBy } : {}), ...(c.routineId ? { routineId: c.routineId } : {}), ...(c.threadId ? { threadId: c.threadId } : {}), ...(artifact ? { artifactId: artifact.id } : {}) }
   try {
-    const d = await c.docs.saveFor(c.agent, c.requester, { folderId: pasta, name, data, summary: resumo, note: arg(a, 'nota'), draft: a['rascunho'] === true, ...(substitui ? { replaces: substitui } : {}), origin })
+    const d = await c.docs.saveFor(c.agent, c.requester, { folderId: folderRef, name, data, summary, note: arg(a, 'note'), draft: a['draft'] === true, ...(replaces ? { replaces } : {}), origin })
     const folder = where(d.path)
     const text =
       d.status === 'review'
@@ -212,12 +212,12 @@ async function guardar(c: DocsCtx, a: Record<string, unknown>): Promise<DocsResu
 export async function docsCall(c: DocsCtx, name: string, args: Record<string, unknown>): Promise<DocsResult> {
   const { docs, agent, requester } = c
   try {
-    if (name === DOCS_GUARDAR) return await guardar(c, args)
+    if (name === DOCS_SAVE) return await save(c, args)
 
-    if (name === DOCS_LISTAR) {
-      const pasta = arg(args, 'pasta')
+    if (name === DOCS_LIST) {
+      const folder = arg(args, 'folder')
       const label = L('core.docsTools.lookedAtTheDocumentsFolders')
-      if (!pasta) {
+      if (!folder) {
         const folders = docs.foldersFor(agent, requester, 'read')
         if (!folders.length) return { text: L('core.docsTools.youDontReachAnyDocuments'), step: { label, detail: '' } }
         const writable = new Set(docs.foldersFor(agent, requester, 'write').map((f) => f.id))
@@ -232,8 +232,8 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
         return { text: `${sorted.slice(0, MAX_FOLDERS).map(line).join('\n')}${rest > 0 ? `\n${L('core.docsTools.andRestMoreFoldersGiveThe', { rest })}` : ''}`, step: { label, detail: L('core.docsTools.folderscountFolders', { foldersCount: folders.length }) } }
       }
       const reach = docs.foldersFor(agent, requester, 'read')
-      const at = docs.resolveFolder(pasta, new Set(reach.map((f) => f.id)))
-      if (!at) return { text: notFolder(), error: true, step: { label, detail: pasta } }
+      const at = docs.resolveFolder(folder, new Set(reach.map((f) => f.id)))
+      if (!at) return { text: notFolder(), error: true, step: { label, detail: folder } }
       const inside = docs.listFor(agent, requester, at.id)
       const canSave = docs.foldersFor(agent, requester, 'write').some((f) => f.id === at.id)
       const at2 = reach.find((f) => f.id === at.id)
@@ -245,18 +245,18 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
       return { text: [...head, ...subs, ...files].join('\n'), step: { label, detail: at2?.path ?? at.name } }
     }
 
-    if (name === DOCS_BUSCAR) {
-      const busca = arg(args, 'busca')
+    if (name === DOCS_SEARCH) {
+      const query = arg(args, 'query')
       const label = L('core.docsTools.searchedDocuments')
-      if (!busca) return { text: L('core.docsTools.missingWhatToSearchFor'), error: true, step: { label, detail: '' } }
-      const hits = docs.searchFor(agent, requester, busca, arg(args, 'pasta') || undefined)
-      const step = { label, detail: `${busca} · ${hits.length === 1 ? L('core.docsTools.n1Document') : L('core.docsTools.hitscountDocuments', { hitsCount: hits.length })}` }
-      if (!hits.length) return { text: L('core.docsTools.noDocumentWithBuscaInYour', { busca }), step }
+      if (!query) return { text: L('core.docsTools.missingWhatToSearchFor'), error: true, step: { label, detail: '' } }
+      const hits = docs.searchFor(agent, requester, query, arg(args, 'folder') || undefined)
+      const step = { label, detail: `${query} · ${hits.length === 1 ? L('core.docsTools.n1Document') : L('core.docsTools.hitscountDocuments', { hitsCount: hits.length })}` }
+      if (!hits.length) return { text: L('core.docsTools.noDocumentWithBuscaInYour', { query }), step }
       return { text: hits.map((h) => `- ${h.doc.path}${h.doc.summary ? ` · ${one(h.doc.summary).slice(0, 140)}` : ''}${mark(h.doc)}\n  ${one(h.snippet)}`).join('\n'), step }
     }
 
-    if (name === DOCS_LER) {
-      const ref = arg(args, 'documento')
+    if (name === DOCS_READ) {
+      const ref = arg(args, 'document')
       const label = L('core.docsTools.readInDocuments')
       if (!ref) return { text: L('core.docsTools.missingTheDocument'), error: true, step: { label, detail: '' } }
       const { doc, text, note } = await docs.readFor(agent, requester, ref)
@@ -268,12 +268,12 @@ export async function docsCall(c: DocsCtx, name: string, args: Record<string, un
       return { text: `${head}\n\n${body}${cut ? `\n…\n${L('core.docsTools.textCutShowedMaxreadOfTextcount', { maxRead: MAX_READ, textCount: text.length })}` : ''}`, step: { label, detail: doc.path } }
     }
 
-    if (name === DOCS_MOVER) {
+    if (name === DOCS_MOVE) {
       const label = L('core.docsTools.movedInDocuments')
-      const ref = arg(args, 'documento')
-      const pasta = arg(args, 'pasta')
-      if (!ref || !pasta) return { text: L('core.docsTools.missingTheDocumentOrTheDestination'), error: true, step: { label, detail: '' } }
-      const d = docs.moveFor(agent, requester, ref, pasta, arg(args, 'nome') || undefined)
+      const ref = arg(args, 'document')
+      const folder = arg(args, 'folder')
+      if (!ref || !folder) return { text: L('core.docsTools.missingTheDocumentOrTheDestination'), error: true, step: { label, detail: '' } }
+      const d = docs.moveFor(agent, requester, ref, folder, arg(args, 'name') || undefined)
       return { text: L('core.docsTools.movedToWhereAsName', { where: where(d.path), name: d.name }), step: { label: L('core.docsTools.movedInDocuments'), detail: `${d.name} · ${where(d.path)}` } }
     }
   } catch (e) {

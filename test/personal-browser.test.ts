@@ -152,9 +152,9 @@ describe('with several people', () => {
   })
 
   it('a reply works in the profile of whoever it is for in their own DM, and in the team’s anywhere else', async () => {
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/ana' }, inDm('ana'))
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/bia' }, inDm('bia'))
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://site.example/time' }, inChannel('ana'))
+    await browser.call(lia(), 'browser_open', { url: 'https://banco.example/ana' }, inDm('ana'))
+    await browser.call(lia(), 'browser_open', { url: 'https://banco.example/bia' }, inDm('bia'))
+    await browser.call(lia(), 'browser_open', { url: 'https://site.example/time' }, inChannel('ana'))
     expect(lanesOf(fake.calls, 'open')).toEqual(['a1~ana', 'a1~bia', 'a1'])
     // Every call of each reply went to its own profile: nothing of Ana's page was asked of another one.
     expect(new Set(fake.calls.slice(0, fake.calls.findIndex((c) => c.lane !== 'a1~ana')).map((c) => c.lane))).toEqual(new Set(['a1~ana']))
@@ -170,9 +170,9 @@ describe('with several people', () => {
   })
 
   it('an approved click runs in the profile it was asked in', async () => {
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://studio.example/video' }, inDm('ana'))
-    const r = await browser.call(lia(), 'navegador_clicar', { alvo: 'Publicar' }, inDm('ana'))
-    expect(r.approval?.args).toEqual({ url: 'https://studio.example/video', alvo: 'Publicar' })
+    await browser.call(lia(), 'browser_open', { url: 'https://studio.example/video' }, inDm('ana'))
+    const r = await browser.call(lia(), 'browser_click', { target: 'Publicar' }, inDm('ana'))
+    expect(r.approval?.args).toEqual({ url: 'https://studio.example/video', target: 'Publicar' })
     fake.calls.length = 0
     expect(await browser.approved(lia(), r.approval!.args, { profile: 'ana' })).toMatchObject({ ok: true })
     expect(fake.calls.filter((c) => c.op === 'click')).toEqual([{ lane: 'a1~ana', op: 'click', args: { ref: 4 } }])
@@ -189,8 +189,8 @@ describe('with several people', () => {
     const fills = (): Call[] => fake.calls.filter((c) => c.op === 'fill')
 
     // In the channel Ana asked, but the profile is the team's: her login isn't one of its sites.
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://conta.luz.com.br/entrar' }, inChannel('ana'))
-    const refused = await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, inChannel('ana'))
+    await browser.call(lia(), 'browser_open', { url: 'https://conta.luz.com.br/entrar' }, inChannel('ana'))
+    const refused = await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, inChannel('ana'))
     expect(refused.result.isError).toBe(true)
     expect(text(refused.result)).toContain('Não há login no Cofre pra https://conta.luz.com.br')
     expect(text(refused.result)).toContain('só pra: https://time.example.')
@@ -199,12 +199,12 @@ describe('with several people', () => {
     expect(text(refused.result)).not.toContain('assumir o navegador')
     expect(fills()).toEqual([])
     // Nor in someone else's profile.
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://conta.luz.com.br/entrar' }, inDm('bia'))
-    expect((await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, inDm('bia'))).result.isError).toBe(true)
+    await browser.call(lia(), 'browser_open', { url: 'https://conta.luz.com.br/entrar' }, inDm('bia'))
+    expect((await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, inDm('bia'))).result.isError).toBe(true)
     expect(fills()).toEqual([])
     // In her own DM it goes in, into her profile.
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://conta.luz.com.br/entrar' }, inDm('ana'))
-    const ok = await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, inDm('ana'))
+    await browser.call(lia(), 'browser_open', { url: 'https://conta.luz.com.br/entrar' }, inDm('ana'))
+    const ok = await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, inDm('ana'))
     expect(ok.result.isError).toBeFalsy()
     expect(fills()).toEqual([
       { lane: 'a1~ana', op: 'fill', args: { ref: 1, text: 'ana@exemplo.com', origin: 'https://conta.luz.com.br', password: false } },
@@ -213,8 +213,8 @@ describe('with several people', () => {
     expect(JSON.stringify(ok.result)).not.toContain(PASSWORD)
     // The team's login works in the team's profile.
     fake.calls.length = 0
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://time.example/entrar' }, inChannel('ana'))
-    expect((await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, inChannel('ana'))).result.isError).toBeFalsy()
+    await browser.call(lia(), 'browser_open', { url: 'https://time.example/entrar' }, inChannel('ana'))
+    expect((await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, inChannel('ana'))).result.isError).toBeFalsy()
     expect(fills().map((c) => c.lane)).toEqual(['a1', 'a1'])
     // What the prompt lists goes by the same rule (the runner passes whose profile it is).
     expect(browser.loginSites('a1', 'ana')).toEqual(expect.arrayContaining(['https://conta.luz.com.br', 'https://time.example']))
@@ -227,15 +227,15 @@ describe('with several people', () => {
     writeFileSync(join(partialFolder(folder), 'guid-1'), 'extrato da Ana')
     land(folder, join(partialFolder(folder), 'guid-1'), 'extrato-ana.pdf', 'https://banco.example/extrato.pdf')
 
-    expect(text((await browser.call(lia(), 'navegador_baixados', {}, inDm('ana'))).result)).toContain('extrato-ana.pdf')
+    expect(text((await browser.call(lia(), 'browser_downloads', {}, inDm('ana'))).result)).toContain('extrato-ana.pdf')
     for (const other of [inDm('bia'), inChannel('ana'), inChannel('bia')]) {
-      const listed = await browser.call(lia(), 'navegador_baixados', {}, other)
+      const listed = await browser.call(lia(), 'browser_downloads', {}, other)
       expect(text(listed.result)).toBe('Nada baixado ainda.')
-      const attached = await browser.call(lia(), 'navegador_anexar', { arquivo: 'extrato-ana.pdf' }, other)
+      const attached = await browser.call(lia(), 'browser_attach', { file: 'extrato-ana.pdf' }, other)
       expect(attached.result.isError).toBe(true)
       expect(attached.artifact).toBeUndefined()
     }
-    const mine = await browser.call(lia(), 'navegador_anexar', { arquivo: 'extrato-ana.pdf' }, inDm('ana'))
+    const mine = await browser.call(lia(), 'browser_attach', { file: 'extrato-ana.pdf' }, inDm('ana'))
     expect(mine.artifact).toMatchObject({ agentId: 'a1', conversationId: 'dm-ana', name: 'extrato-ana.pdf' })
     expect(db.artifacts()).toHaveLength(1)
   })
@@ -246,7 +246,7 @@ describe('with several people', () => {
 
     it('a person’s own goes to them alone: for an admin and the owner it isn’t there at all', async () => {
       const people = new People(db)
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/ana' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://banco.example/ana' }, inDm('ana'))
       expect(browser.frame('a1~ana', Buffer.from('tela').toString('base64'))).toBe(true)
       await tick(150)
       const frames = events.filter((e) => e.type === 'browser_frame')
@@ -267,7 +267,7 @@ describe('with several people', () => {
 
     it('the team’s goes on as before: whoever sees the conversation it works for', async () => {
       const people = new People(db)
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://site.example/time' }, inChannel('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://site.example/time' }, inChannel('ana'))
       for (const who of ['ana', 'bia', owner]) {
         const views = got(people, who, 'browser') as { view: BrowserView }[]
         expect(views.at(-1)!.view, who).toMatchObject({ lane: 'a1', url: 'https://site.example/time' })
@@ -275,14 +275,14 @@ describe('with several people', () => {
     })
 
     it('taking one over is said in its person’s name, and handing it back names whose it was', async () => {
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/entrar' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://banco.example/entrar' }, inDm('ana'))
       browser.setShown('a1~ana', true)
       expect(browser.view('a1~ana')!.log.at(-1)!.label).toBe('Ana assumiu')
-      const waits = await browser.call(lia(), 'navegador_clicar', { alvo: 'Entrar' }, inDm('ana'))
+      const waits = await browser.call(lia(), 'browser_click', { target: 'Entrar' }, inDm('ana'))
       expect(text(waits.result)).toContain('Ana está usando o seu navegador')
       // The team's profile is free meanwhile.
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://site.example' }, inChannel('bia'))
-      expect((await browser.call(lia(), 'navegador_clicar', { alvo: 'Entrar' }, inChannel('bia'))).result.isError).toBeFalsy()
+      await browser.call(lia(), 'browser_open', { url: 'https://site.example' }, inChannel('bia'))
+      expect((await browser.call(lia(), 'browser_click', { target: 'Entrar' }, inChannel('bia'))).result.isError).toBeFalsy()
       browser.setShown('a1~ana', false)
       browser.setShown('a1', true)
       browser.setShown('a1', false)
@@ -296,21 +296,21 @@ describe('with several people', () => {
 
     it('a password filled in from the Cofre signs that profile in, and no other', async () => {
       await vault.saveLogin({ id: 'ana', admin: false, team: true }, { site: 'https://www.conta.luz.com.br', username: 'ana@exemplo.com', password: PASSWORD, mine: true, agents: ['a1'] })
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://www.conta.luz.com.br/entrar' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://www.conta.luz.com.br/entrar' }, inDm('ana'))
       // The username alone signs nothing in.
-      await browser.call(lia(), 'navegador_login', { usuario: '#1' }, inDm('ana'))
+      await browser.call(lia(), 'browser_login', { username: '#1' }, inDm('ana'))
       expect(sites()).toEqual([])
-      await browser.call(lia(), 'navegador_login', { senha: '#2' }, inDm('ana'))
+      await browser.call(lia(), 'browser_login', { password: '#2' }, inDm('ana'))
       expect(sites()).toEqual(['a1/ana/conta.luz.com.br'])
       expect(told()).toEqual(['ana'])
       expect(JSON.stringify(db.browserSites())).not.toContain(PASSWORD)
     })
 
     it('handing a profile back signs it in where it was left, whoever’s it is', async () => {
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://mail.example/caixa' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://mail.example/caixa' }, inDm('ana'))
       browser.setShown('a1~ana', true)
       browser.setShown('a1~ana', false)
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://painel.example/' }, inChannel('bia'))
+      await browser.call(lia(), 'browser_open', { url: 'https://painel.example/' }, inChannel('bia'))
       browser.setShown('a1', true)
       browser.setShown('a1', false)
       await tick()
@@ -326,7 +326,7 @@ describe('with several people', () => {
     it('says when the profile was last on a site it is signed in to', async () => {
       db.addBrowserSite('a1', 'ana', 'mail.example', 1000)
       db.addBrowserSite('a1', '', 'mail.example', 1000)
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://mail.example/caixa' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://mail.example/caixa' }, inDm('ana'))
       const [mine] = db.browserSites().filter((r) => r.personId === 'ana')
       expect(mine).toMatchObject({ site: 'mail.example', since: 1000 })
       expect(mine!.used).toBeGreaterThan(1000)
@@ -336,7 +336,7 @@ describe('with several people', () => {
 
     it('signing out of one site forgets it in that profile alone, and the page it had open there goes', async () => {
       for (const who of ['ana', 'bia']) {
-        await browser.call(lia(), 'navegador_abrir', { url: 'https://mail.example/caixa' }, inDm(who))
+        await browser.call(lia(), 'browser_open', { url: 'https://mail.example/caixa' }, inDm(who))
         db.addBrowserSite('a1', who, 'mail.example')
         db.addBrowserSite('a1', who, 'banco.example')
       }
@@ -356,7 +356,7 @@ describe('with several people', () => {
       db.addBrowserSite('a1', 'ana', 'mail.example')
       db.addBrowserSite('a1', 'bia', 'mail.example')
       db.addBrowserSite('a1', '', 'painel.example')
-      await browser.call(lia(), 'navegador_abrir', { url: 'https://mail.example/' }, inDm('ana'))
+      await browser.call(lia(), 'browser_open', { url: 'https://mail.example/' }, inDm('ana'))
       events.length = 0
       fake.calls.length = 0
       await browser.action(lia(), 'clear', { profile: 'ana' })
@@ -428,8 +428,8 @@ describe('alone, nothing changes', () => {
     await vault.saveLogin({ id: db.ownerId(), admin: true, team: false }, { site: 'https://conta.luz.com.br', username: 'edu@exemplo.com', password: PASSWORD, agents: ['a1'] })
     // Whatever profile is named, there is only one; and the Cofre's logins go by who the work is for, as always.
     const ctx = { conversationId: 'c1', messageId: 'm1', personId: db.ownerId() }
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://conta.luz.com.br/entrar' }, ctx)
-    expect((await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, ctx)).result.isError).toBeFalsy()
+    await browser.call(lia(), 'browser_open', { url: 'https://conta.luz.com.br/entrar' }, ctx)
+    expect((await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, ctx)).result.isError).toBeFalsy()
     await browser.action(lia(), 'show', { profile: db.ownerId() })
     expect(new Set(fake.calls.map((c) => c.lane))).toEqual(new Set(['a1']))
     expect(browser.view('a1')).toMatchObject({ agentId: 'a1', lane: 'a1' })
@@ -451,7 +451,7 @@ describe('alone, nothing changes', () => {
     const events: CoreEvent[] = []
     const browser = new Browser({ host: fake.host, db, dataDir, emit: (e) => events.push(e), me: () => 'Edu' })
     const owner = db.ownerId()
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/extrato' }, { conversationId: 'geral', messageId: 'm1', personId: owner })
+    await browser.call(lia(), 'browser_open', { url: 'https://banco.example/extrato' }, { conversationId: 'geral', messageId: 'm1', personId: owner })
     browser.setShown('a1', true)
     browser.setShown('a1', false)
     await tick()
@@ -471,11 +471,11 @@ describe('alone, nothing changes', () => {
     expect(people.snapshotFor(ana, base).browsers).toEqual([])
     expect(people.snapshotFor(db.owner(), base).browsers.map((v) => v.lane)).toEqual(['a1'])
     events.length = 0
-    await browser.call(lia(), 'navegador_abrir', { url: 'https://banco.example/cartoes' }, { conversationId: 'geral', messageId: 'm2', personId: owner, profile: owner })
+    await browser.call(lia(), 'browser_open', { url: 'https://banco.example/cartoes' }, { conversationId: 'geral', messageId: 'm2', personId: owner, profile: owner })
     expect(events.filter((e) => e.type === 'browser').every((e) => people.eventFor(e, ana) === undefined)).toBe(true)
     // In a channel the agent starts on the team's profile, which is empty.
     fake.calls.length = 0
-    await browser.call(lia(), 'navegador_ler', {}, { conversationId: 'geral', messageId: 'm3', personId: 'ana' })
+    await browser.call(lia(), 'browser_read', {}, { conversationId: 'geral', messageId: 'm3', personId: 'ana' })
     expect(new Set(fake.calls.map((c) => c.lane))).toEqual(new Set(['a1~team']))
     expect(fake.pages.get('a1~team')!.url).toBe('')
   })
@@ -498,7 +498,7 @@ describe('what the agent is told about its profile', () => {
     const p = prompt('team')
     expect(p).toContain('Aqui o seu navegador é o perfil do time: só os logins do time funcionam')
     expect(p).toContain('nunca peça pra entrar aqui')
-    expect(p).toContain('seguir_na_dm')
+    expect(p).toContain('continue_in_dm')
     expect(p).toContain('Só um admin pode assumir o navegador do time')
     expect(p).not.toContain('perfil de Ana')
   })

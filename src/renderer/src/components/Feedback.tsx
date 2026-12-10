@@ -25,7 +25,7 @@ const SYSTEMS = { mac: 'macOS', windows: 'Windows', linux: 'Linux' } as const
 // The picture first (the window as the person sees it), then the dialog over it. In a browser there's
 // no picture to take: the dialog opens without the option. The picture waits two frames, so a menu or
 // a popover the click just closed is off the screen and out of it.
-// draft: what the Tuca wrote (propor_feedback), from his message `from`: the window opens with it, to review.
+// draft: what the Tuca wrote (propose_feedback), from his message `from`: the window opens with it, to review.
 export async function openFeedback(draft?: FeedbackDraft, from?: string): Promise<void> {
   if (typeof requestAnimationFrame === 'function') await new Promise<void>((y) => requestAnimationFrame(() => requestAnimationFrame(() => y())))
   const shot = windowless() || !window.tucano?.capture ? null : await window.tucano.capture().catch(() => null)

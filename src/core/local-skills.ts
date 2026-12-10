@@ -1,7 +1,7 @@
 // The skills already on this Mac: the user's Claude Code skills (~/.claude/skills),
 // the skills of the Claude Code plugins they turned on, and their Codex skills
 // (~/.codex/skills). The app reads them, never runs them: the user links one to
-// agents, and an agent reads it with ler_skill, straight from the file, so an
+// agents, and an agent reads it with read_skill, straight from the file, so an
 // edit in Claude Code counts from the next read.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'

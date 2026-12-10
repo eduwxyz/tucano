@@ -15,8 +15,8 @@ const MAX_SNIPPET = 700 // characters of each result's text
 const MAX_PAGE = 40_000 // characters of a page handed to the model
 const MAX_BODY = 512 * 1024
 
-export const BUSCAR_NA_WEB: ToolDef = {
-  name: 'buscar_na_web',
+export const SEARCH_WEB: ToolDef = {
+  name: 'search_web',
   get description() {
     return L('core.webTools.searchesTheWebAndReturns')
   },
@@ -24,16 +24,16 @@ export const BUSCAR_NA_WEB: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        busca: { type: 'string', description: L('core.webTools.whatToSearchForAsYouWould') },
-        quantos: { type: 'number', description: L('core.webTools.howManyResults1ToMaxresults', { maxResults: MAX_RESULTS }) }
+        query: { type: 'string', description: L('core.webTools.whatToSearchForAsYouWould') },
+        count: { type: 'number', description: L('core.webTools.howManyResults1ToMaxresults', { maxResults: MAX_RESULTS }) }
       },
-      required: ['busca']
+      required: ['query']
     }
   }
 }
 
-export const LER_PAGINA: ToolDef = {
-  name: 'ler_pagina',
+export const READ_WEB_PAGE: ToolDef = {
+  name: 'read_web_page',
   get description() {
     return L('core.webTools.readsAWebPageOrAPdfOnThe')
   },
@@ -42,7 +42,7 @@ export const LER_PAGINA: ToolDef = {
       type: 'object' as const,
       properties: {
         url: { type: 'string', description: L('core.webTools.pagesAddress') },
-        de: { type: 'number', description: L('core.webTools.whichCharacterToStartFrom') }
+        from: { type: 'number', description: L('core.webTools.whichCharacterToStartFrom') }
       },
       required: ['url']
     }

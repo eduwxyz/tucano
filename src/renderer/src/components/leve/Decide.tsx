@@ -177,7 +177,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           <header className="lv-decide__who">
             <Face agentId={approval.agentId} size={52} />
             <div className="grow">
-              <h1 className="lv-decide__h1">{typeof approval.args['nome'] === 'string' ? L('ui.leve.decide.nameNeedsAKey', { name }) : L('ui.leve.decide.nameNeedsALogin', { name })}</h1>
+              <h1 className="lv-decide__h1">{typeof approval.args['name'] === 'string' ? L('ui.leve.decide.nameNeedsAKey', { name }) : L('ui.leve.decide.nameNeedsALogin', { name })}</h1>
               <p className="lv-decide__lead">{L('ui.leve.decide.pasteItHereItIsKeptInTucano')}</p>
             </div>
           </header>

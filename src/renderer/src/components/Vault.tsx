@@ -4,7 +4,7 @@
 // as its site and username. In a team there are two drawers: the team's (an admin's to make and give
 // out) and each person's own (theirs alone, used only in work they asked for). Sessões lists the sites
 // each agent's browser is signed in to, to sign out of: with several people, those of my own profiles
-// and, for an admin, the team's. And the card an agent's pedir_chave leaves in the chat, where anyone
+// and, for an admin, the team's. And the card an agent's request_key leaves in the chat, where anyone
 // in it pastes what's missing.
 import { L, locale } from '../../../shared/lang'
 import { keyNameError, loginOrigin, parseEnv, type EnvLine, type KeyRequestAnswer, type VaultKey, type VaultLogin, type VaultUse } from '../../../shared/vault'
@@ -734,7 +734,7 @@ export function AgentVaultLogins({ agentId, name }: { agentId: string; name: str
   )
 }
 
-// The card pedir_chave leaves in the chat: anyone in the conversation pastes the key (or the site's login)
+// The card request_key leaves in the chat: anyone in the conversation pastes the key (or the site's login)
 // there, into the Cofre, without it passing through the agent or the chat; or gives one already saved
 // (the team's: an admin). Pasted, it's the person's own unless an admin keeps it for the team.
 export function KeyRequestCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
@@ -745,7 +745,7 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
   const mayRefuse = useStore((s) => canDecide(s, approval))
   const requester = useStore((s) => (approval.requestedBy ? personName(s, approval.requestedBy) : ''))
   const decidedBy = useStore((s) => (approval.decidedBy ? personName(s, approval.decidedBy) : ''))
-  const nome = typeof approval.args['nome'] === 'string' ? approval.args['nome'] : undefined
+  const keyName = typeof approval.args['name'] === 'string' ? approval.args['name'] : undefined
   const site = typeof approval.args['site'] === 'string' ? approval.args['site'] : ''
   const [saved, setSaved] = useState<{ id: string; owner?: string; label: string }[]>([])
   const [value, setValue] = useState('')
@@ -757,9 +757,9 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
   const pending = approval.state === 'pending'
   useEffect(() => {
     if (!pending) return
-    if (nome) void vaultKeys().then((ks) => setSaved(ks.filter((k) => k.name === nome && !k.agents.includes(approval.agentId)).map((k) => ({ id: k.id, ...(k.owner ? { owner: k.owner } : {}), label: k.hint }))), () => {})
+    if (keyName) void vaultKeys().then((ks) => setSaved(ks.filter((k) => k.name === keyName && !k.agents.includes(approval.agentId)).map((k) => ({ id: k.id, ...(k.owner ? { owner: k.owner } : {}), label: k.hint }))), () => {})
     else void vaultLogins().then((ls) => setSaved(ls.filter((l) => l.origin === site && !l.agents.includes(approval.agentId)).map((l) => ({ id: l.id, ...(l.owner ? { owner: l.owner } : {}), label: l.username }))), () => {})
-  }, [pending, nome, site, approval.agentId])
+  }, [pending, keyName, site, approval.agentId])
   const send = (answer: Omit<KeyRequestAnswer, 'id'>): void => {
     setBusy(true)
     setError('')
@@ -768,18 +768,18 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
       .finally(() => setBusy(false))
   }
   const who = agent?.name ?? L('ui.vault.agent2')
-  const ready = nome ? !!value.trim() : !!username.trim() && !!password
+  const ready = keyName ? !!value.trim() : !!username.trim() && !!password
   const ownWords = !team ? '' : admin && forTeam ? L('ui.vault.savedWithTheTeamsItems') : approval.requestedBy && approval.requestedBy !== you ? L('ui.vault.savedWithYourItemsWhoCan', { who, requester }) : L('ui.vault.savedWithYourItemsWhoCan2', { who })
   return (
     <div className={`approval approval--${approval.state} key-request ${compact ? 'approval--compact' : ''}`}>
       <div className="approval__head">
         <span className="approval__badge">
-          <Icon name={nome ? 'key' : 'lock'} size={13} />
+          <Icon name={keyName ? 'key' : 'lock'} size={13} />
           {pending ? L('ui.vault.waitingForAKey') : approval.state === 'approved' ? L('ui.vault.inTheVault') : approval.state === 'refused' ? L('ui.vault.refused') : L('ui.vault.expired')}
         </span>
       </div>
       <div className="approval__title">
-        {who} {L('ui.vault.asksFor')} {nome ? <>{L('ui.vault.key')} <code>{nome}</code></> : <>{L('ui.vault.loginFor')} <strong>{host(site)}</strong></>}
+        {who} {L('ui.vault.asksFor')} {keyName ? <>{L('ui.vault.key')} <code>{keyName}</code></> : <>{L('ui.vault.loginFor')} <strong>{host(site)}</strong></>}
       </div>
       {approval.why && <p className="approval__why">{approval.why}</p>}
       {pending ? (
@@ -804,11 +804,11 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
             className="key-request__form"
             onSubmit={(e) => {
               e.preventDefault()
-              if (!busy && ready) send(nome ? { value, ...(forTeam ? { team: true } : {}) } : { username, password, ...(forTeam ? { team: true } : {}) })
+              if (!busy && ready) send(keyName ? { value, ...(forTeam ? { team: true } : {}) } : { username, password, ...(forTeam ? { team: true } : {}) })
             }}
           >
-            {nome ? (
-              <input type="password" aria-label={L('ui.vault.valueOfNome', { nome })} spellCheck={false} autoComplete="new-password" placeholder={L('ui.vault.pasteTheKeyOrOp')} value={value} onChange={(e) => setValue(e.target.value)} />
+            {keyName ? (
+              <input type="password" aria-label={L('ui.vault.valueOfNome', { keyName })} spellCheck={false} autoComplete="new-password" placeholder={L('ui.vault.pasteTheKeyOrOp')} value={value} onChange={(e) => setValue(e.target.value)} />
             ) : (
               <>
                 <input aria-label={L('ui.vault.usernameOrEmail')} spellCheck={false} autoComplete="off" placeholder={L('ui.vault.usernameOrEmail')} value={username} onChange={(e) => setUsername(e.target.value)} />

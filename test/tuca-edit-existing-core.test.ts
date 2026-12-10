@@ -87,19 +87,19 @@ describe('A. he reads what exists, whole', () => {
   it('lists the routines with their ids and the request uncut', async () => {
     const lia = await agent('lia')
     resumo = await routine(lia.id, 'Resumo dos tickets', LONG)
-    const m = await reply(call('ler_rotinas', { agente: 'lia' }))
+    const m = await reply(call('read_routines', { agent: 'lia' }))
     expect(m.text).toContain(`"id": "${resumo.id}"`)
     expect(m.text).toContain(JSON.stringify(LONG))
-    expect(m.text).toContain('"ligada": true')
+    expect(m.text).toContain('"enabled": true')
     expect(m.run?.steps.some((s) => s.label === 'Leu as rotinas')).toBe(true)
   })
 
   it("reads an agent's instructions whole, with what it has", async () => {
-    const m = await reply(call('ler_agente', { agente: '@lia' }))
+    const m = await reply(call('read_agent', { agent: '@lia' }))
     const lia = await agent('lia')
     expect(m.text).toContain(JSON.stringify(lia.instructions))
     expect(m.text).toContain('"handle": "@lia"')
-    expect(m.text).toContain('"arquivado": false')
+    expect(m.text).toContain('"archived": false')
   })
 })
 
@@ -108,7 +108,7 @@ describe('B. a routine changed in place: 9h → 11h → 10h is still one routine
   it('changes the same routine each time, never a second one', async () => {
     const lia = await agent('lia')
     for (const hora of ['11:00', '10:00']) {
-      const m = await reply(call('propor_rotina', { substitui: resumo.id, hora }))
+      const m = await reply(call('propose_routine', { replaces: resumo.id, time: hora }))
       cards.push(m)
       expect(await card(m)).toMatchObject({ kind: 'routine', replaces: resumo.id, state: 'applied', auto: true, appliedId: resumo.id })
       const mine = await routinesOf(lia.id)
@@ -117,9 +117,9 @@ describe('B. a routine changed in place: 9h → 11h → 10h is still one routine
     }
   })
 
-  it('refuses a new routine with the same name, pointing to substitui', async () => {
-    const m = await reply(call('propor_rotina', { agente: 'lia', nome: 'Resumo dos tickets', pedido: 'Outro.', dias: [1], hora: '12:00' }))
-    expect(m.text).toContain(`substitui: "${resumo.id}"`)
+  it('refuses a new routine with the same name, pointing to replaces', async () => {
+    const m = await reply(call('propose_routine', { agent: 'lia', name: 'Resumo dos tickets', request: 'Outro.', days: [1], time: '12:00' }))
+    expect(m.text).toContain(`replaces: "${resumo.id}"`)
     expect(proposalsOf(m.run).length).toBe(0)
     expect((await routinesOf(resumo.agentId)).length).toBe(1)
   })
@@ -139,7 +139,7 @@ describe('B. a routine changed in place: 9h → 11h → 10h is still one routine
 describe('C. a routine made off', () => {
   it('is made, off, and goes with Desfazer', async () => {
     const theo = await agent('theo')
-    const m = await reply(call('propor_rotina', { agente: 'theo', nome: 'Plantão', pedido: 'Veja os alertas.', dias: [6], hora: '08:00', desligada: true }))
+    const m = await reply(call('propose_routine', { agent: 'theo', name: 'Plantão', request: 'Veja os alertas.', days: [6], time: '08:00', off: true }))
     const made = (await routinesOf(theo.id)).find((r) => r.name === 'Plantão')!
     expect(made).toMatchObject({ enabled: false })
     expect(made.nextAt).toBeUndefined()
@@ -153,7 +153,7 @@ describe('D. routines deleted or turned on and off at once', () => {
   it('turns several off on one card, and Desfazer turns them back on', async () => {
     const nina = await agent('nina')
     ids = [(await routine(nina.id, 'Posts', 'Escreva os posts.')).id, (await routine(nina.id, 'Revisão', 'Revise os posts.')).id, (await routine(nina.id, 'Métricas', 'Veja as métricas.', { enabled: false })).id]
-    const m = await reply(call('propor_rotinas', { acao: 'desligar', rotinas: ids }))
+    const m = await reply(call('propose_routine_action', { action: 'disable', routines: ids }))
     // Only the ones on were on the card.
     expect(await card(m)).toMatchObject({ kind: 'routines', action: 'disable', ids: ids.slice(0, 2), state: 'applied' })
     expect((await routinesOf(nina.id)).every((r) => !r.enabled)).toBe(true)
@@ -165,7 +165,7 @@ describe('D. routines deleted or turned on and off at once', () => {
   it('deletes several at once, and Desfazer brings them back as they were, with their ids', async () => {
     const nina = await agent('nina')
     const before = await routinesOf(nina.id)
-    const m = await reply(call('propor_rotinas', { acao: 'apagar', rotinas: ids }))
+    const m = await reply(call('propose_routine_action', { action: 'delete', routines: ids }))
     expect(await card(m)).toMatchObject({ kind: 'routines', action: 'delete', state: 'applied' })
     expect(await routinesOf(nina.id)).toEqual([])
     await ana.call('undoProposal', { messageId: m.id })
@@ -178,7 +178,7 @@ describe('D. routines deleted or turned on and off at once', () => {
 describe('E. agents archived at once', () => {
   it('archives several on one card, turning their routines off', async () => {
     const [theo, nina] = [await agent('theo'), await agent('nina')]
-    const m = await reply(call('propor_arquivar', { agentes: ['theo', '@nina'] }))
+    const m = await reply(call('propose_archive', { agents: ['theo', '@nina'] }))
     expect(await card(m)).toMatchObject({ kind: 'archive', agentIds: [theo.id, nina.id], state: 'applied' })
     expect([(await agent('theo')).archived, (await agent('nina')).archived]).toEqual([true, true])
     expect((await routinesOf(nina.id)).every((r) => !r.enabled)).toBe(true)
@@ -197,7 +197,7 @@ describe('F. a new @handle', () => {
     const ask = await routine(theo.id, 'Pedir à Lia', 'Pergunte a @lia como estão os tickets.')
     const channels = (await snap()).conversations.filter((c) => c.kind === 'channel' && c.members.includes(nina.id)).map((c) => c.id)
     await ana.call('saveAgent', { agent: { ...nina, instructions: 'Você escreve posts. Dúvida de suporte: @lia.' }, channelIds: channels })
-    m = await reply(call('propor_ajuste', { agente: 'lia', handle: '@Lia Suporte' }))
+    m = await reply(call('propose_agent_change', { agent: 'lia', handle: '@Lia Suporte' }))
     expect(await card(m)).toMatchObject({ kind: 'agent', agentId: lia.id, changes: { handle: 'lia-suporte' }, state: 'applied' })
     const s = await snap()
     expect(s.agents.find((a) => a.id === lia.id)?.handle).toBe('lia-suporte')
@@ -206,7 +206,7 @@ describe('F. a new @handle', () => {
   })
 
   it("can't take another agent's", async () => {
-    const r = await reply(call('propor_ajuste', { agente: 'theo', handle: 'lia-suporte' }))
+    const r = await reply(call('propose_agent_change', { agent: 'theo', handle: 'lia-suporte' }))
     expect(r.text).toContain('Já existe um agente com o @lia-suporte')
     expect((await agent('theo')).handle).toBe('theo')
   })
@@ -225,16 +225,16 @@ describe('F. a new @handle', () => {
   })
 })
 
-describe('G. skills on and off through propor_ajuste, end to end', () => {
+describe('G. skills on and off through propose_agent_change, end to end', () => {
   it('takes an agent off a skill and Desfazer puts it back', async () => {
     const [lia, theo] = [await agent('lia'), await agent('theo')]
     const k = await ana.call<{ id: string }>('saveSkill', { skill: { name: 'triagem', description: 'Quando chegar um ticket', body: 'Separe por prioridade.', agents: [lia.id, theo.id] } })
-    const m = await reply(call('propor_ajuste', { agente: 'lia', skills: [{ skill: 'triagem', on: false }] }))
+    const m = await reply(call('propose_agent_change', { agent: 'lia', skills: [{ skill: 'triagem', on: false }] }))
     expect(await card(m)).toMatchObject({ kind: 'agent', skills: [{ skillId: k.id, on: false }], state: 'applied' })
     const skills = async (): Promise<string[]> => ((await ana.call<{ skills: { id: string; agents: string[] }[] }>('snapshot')).skills.find((x) => x.id === k.id)?.agents ?? []).sort()
     expect(await skills()).toEqual([theo.id])
-    // ler_agente shows it.
-    expect((await reply(call('ler_agente', { agente: 'lia' }))).text).not.toContain('"triagem"')
+    // read_agent shows it.
+    expect((await reply(call('read_agent', { agent: 'lia' }))).text).not.toContain('"triagem"')
     await ana.call('undoProposal', { messageId: m.id })
     expect(await skills()).toEqual([lia.id, theo.id].sort())
   })
@@ -250,7 +250,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
 
   it('1. one agent takes the @ another one leaves earlier in the same reply, and Desfazer tudo gives both back', async () => {
     const [l, t] = [await lia(), await agent('theo')]
-    const m = await reply([call('propor_ajuste', { agente: 'lia', handle: 'lia-velha' }), call('propor_ajuste', { agente: 'theo', handle: 'lia' })].join('\n'))
+    const m = await reply([call('propose_agent_change', { agent: 'lia', handle: 'lia-velha' }), call('propose_agent_change', { agent: 'theo', handle: 'lia' })].join('\n'))
     expect(proposalsOf(m.run).map((p) => p.state)).toEqual(['applied', 'applied'])
     let s = await snap()
     expect([s.agents.find((a) => a.id === l.id)?.handle, s.agents.find((a) => a.id === t.id)?.handle]).toEqual(['lia-velha', 'lia'])
@@ -261,7 +261,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
   })
 
   it('1. two agents trading their @s is refused on the proposal, saying how', async () => {
-    const m = await reply([call('propor_ajuste', { agente: 'lia', handle: 'theo' }), call('propor_ajuste', { agente: 'theo', handle: 'lia' })].join('\n'))
+    const m = await reply([call('propose_agent_change', { agent: 'lia', handle: 'theo' }), call('propose_agent_change', { agent: 'theo', handle: 'lia' })].join('\n'))
     expect(proposalsOf(m.run)).toEqual([])
     expect(m.text).toContain('@ provisório')
     expect([(await lia()).handle, (await agent('theo')).handle]).toEqual(['lia', 'theo'])
@@ -270,7 +270,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
   for (const order of ['rename first', 'instructions first'] as const) {
     it(`2. a rename and new instructions for another agent that call the old @ (${order}): they call the new one, and each card undoes`, async () => {
       const before = await ninaSays()
-      const lines = [call('propor_ajuste', { agente: 'lia', handle: 'lia-suporte' }), call('propor_ajuste', { agente: 'nina', instrucoes: 'Você escreve posts. Dúvida: fale com @lia.' })]
+      const lines = [call('propose_agent_change', { agent: 'lia', handle: 'lia-suporte' }), call('propose_agent_change', { agent: 'nina', instructions: 'Você escreve posts. Dúvida: fale com @lia.' })]
       const m = await reply((order === 'rename first' ? lines : [...lines].reverse()).join('\n'))
       expect(proposalsOf(m.run).map((p) => p.state)).toEqual(['applied', 'applied'])
       expect(await ninaSays()).toBe('Você escreve posts. Dúvida: fale com @lia-suporte.')
@@ -286,7 +286,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
 
   it('2. Desfazer tudo on a rename and new instructions gives everything back', async () => {
     const before = await ninaSays()
-    const m = await reply([call('propor_ajuste', { agente: 'lia', handle: 'lia-suporte' }), call('propor_ajuste', { agente: 'nina', instrucoes: 'Fale com @lia.' })].join('\n'))
+    const m = await reply([call('propose_agent_change', { agent: 'lia', handle: 'lia-suporte' }), call('propose_agent_change', { agent: 'nina', instructions: 'Fale com @lia.' })].join('\n'))
     const out = await ana.call<{ failed: unknown[] }>('undoProposals', { messageId: m.id })
     expect(out.failed).toEqual([])
     expect([(await lia()).handle, await ninaSays()]).toEqual(['lia', before])
@@ -294,7 +294,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
 
   it('3. a rename and a change to a routine that calls the old @: both go in, and Desfazer tudo gives it back', async () => {
     const ask = (await snap()).routines.find((r) => r.name === 'Pedir à Lia')!
-    const m = await reply([call('propor_ajuste', { agente: 'lia', handle: 'lia-suporte' }), call('propor_rotina', { substitui: ask.id, hora: '11:00', pedido: 'Pergunte a @lia de novo.' })].join('\n'))
+    const m = await reply([call('propose_agent_change', { agent: 'lia', handle: 'lia-suporte' }), call('propose_routine', { replaces: ask.id, time: '11:00', request: 'Pergunte a @lia de novo.' })].join('\n'))
     expect(proposalsOf(m.run).map((p) => [p.state, p.error])).toEqual([['applied', undefined], ['applied', undefined]])
     expect((await snap()).routines.find((r) => r.id === ask.id)).toMatchObject({ prompt: 'Pergunte a @lia-suporte de novo.', schedule: { time: '11:00' } })
     const out = await ana.call<{ failed: unknown[] }>('undoProposals', { messageId: m.id })
@@ -305,7 +305,7 @@ describe('H. several changes in one reply that touch the same @handle', () => {
 
   it('4. a rename leaves when a routine runs next as it was', async () => {
     const ask = (await snap()).routines.find((r) => r.name === 'Pedir à Lia')!
-    const m = await reply(call('propor_ajuste', { agente: 'lia', handle: 'lia-suporte' }))
+    const m = await reply(call('propose_agent_change', { agent: 'lia', handle: 'lia-suporte' }))
     expect((await snap()).routines.find((r) => r.id === ask.id)).toMatchObject({ prompt: 'Pergunte a @lia-suporte como estão os tickets.', nextAt: ask.nextAt })
     await ana.call('undoProposal', { messageId: m.id })
     expect((await snap()).routines.find((r) => r.id === ask.id)).toMatchObject({ prompt: ask.prompt, nextAt: ask.nextAt })
@@ -316,9 +316,9 @@ describe('I. Desfazer and archived agents', () => {
   it('5. a routine changed in place, or turned off, comes back off when its agent was archived since', async () => {
     const nina = await agent('nina')
     const r = await routine(nina.id, 'Item cinco', 'Faça o item cinco.')
-    const changed = await reply(call('propor_rotina', { substitui: r.id, hora: '13:00' }))
+    const changed = await reply(call('propose_routine', { replaces: r.id, time: '13:00' }))
     const other = await routine(nina.id, 'Item seis', 'Faça o item seis.')
-    const off = await reply(call('propor_rotinas', { acao: 'desligar', rotinas: [other.id] }))
+    const off = await reply(call('propose_routine_action', { action: 'disable', routines: [other.id] }))
     await ana.call('archiveAgent', { id: nina.id, archived: true })
     await ana.call('undoProposal', { messageId: changed.id })
     await ana.call('undoProposal', { messageId: off.id })
@@ -331,7 +331,7 @@ describe('I. Desfazer and archived agents', () => {
   it('6. Desfazer on an archive turns back on only routines no one changed since, refusing otherwise', async () => {
     const nina = await agent('nina')
     for (const x of await routinesOf(nina.id)) if (!x.enabled) await ana.call('saveRoutine', { routine: { ...x, enabled: true } })
-    const m = await reply(call('propor_arquivar', { agentes: ['nina'] }))
+    const m = await reply(call('propose_archive', { agents: ['nina'] }))
     expect(await card(m)).toMatchObject({ state: 'applied' })
     const posts = (await routinesOf(nina.id)).find((x) => x.name === 'Posts')!
     // Someone brings Nina back by hand, changes a routine, and archives her again.
@@ -352,7 +352,7 @@ describe('J. a routine by a name the agent got meanwhile', () => {
   it('7. a card for a new routine is refused when one by that name was made by hand before it was applied', async () => {
     await ana.call('updateSettings', { patch: { tucaApplyNow: false } })
     const theo = await agent('theo')
-    const m = await reply(call('propor_rotina', { agente: 'theo', nome: 'Relatório', pedido: 'Faça o relatório.', dias: [5], hora: '17:00' }), false)
+    const m = await reply(call('propose_routine', { agent: 'theo', name: 'Relatório', request: 'Faça o relatório.', days: [5], time: '17:00' }), false)
     expect((await card(m)).state).toBeUndefined()
     await routine(theo.id, 'relatório', 'Feito à mão.')
     expect(await err(ana.call('applyProposal', { messageId: m.id, index: 0 }))).toContain('Theo já tem a rotina “relatório”')

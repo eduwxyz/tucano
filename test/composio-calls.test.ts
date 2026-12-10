@@ -288,7 +288,7 @@ describe('a Composio call through the runner', () => {
     expect(calls).toHaveLength(1)
     expect(db.approvals()).toHaveLength(0)
     calls = []
-    const args = { ...batch('GMAIL_FETCH_EMAILS', 'GMAIL_SEND_EMAIL'), _motivo: 'responder o cliente' }
+    const args = { ...batch('GMAIL_FETCH_EMAILS', 'GMAIL_SEND_EMAIL'), _reason: 'responder o cliente' }
     const r = runner(once(args))
     await r.send('d1', 'responde')
     await r.idle()
