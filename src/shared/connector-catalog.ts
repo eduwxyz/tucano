@@ -165,6 +165,8 @@ export const CATALOG: CatalogEntry[] = [
   e('netlify', 'Netlify', 'https://netlify-mcp.netlify.app/mcp', 'dev', 'Sites, deploys e logs', 'Sites, deploys and logs'),
   e('railway', 'Railway', 'https://mcp.railway.com', 'dev', 'Serviços, deploys e logs', 'Services, deploys and logs'),
   e('jam', 'Jam', 'https://mcp.jam.dev/mcp', 'dev', 'Relatos de bug com vídeo e logs', 'Bug reports with video and logs'),
+  // A public database of known vulnerabilities, by package and by CVE: no account, no key.
+  e('cve-now', 'cve.now', 'https://mcp.cve.now/mcp', 'dev', 'Falhas de segurança conhecidas, por pacote e por CVE', 'Known security vulnerabilities, by package and by CVE', 'none'),
   e('github', 'GitHub', 'https://api.githubcopilot.com/mcp/', 'dev', 'Repositórios, issues e pull requests', 'Repositories, issues and pull requests', 'token', {
     fields: [
       tokenField(
