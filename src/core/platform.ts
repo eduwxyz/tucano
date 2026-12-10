@@ -137,9 +137,9 @@ export const pathDirs = (): string[] => (process.env['PATH'] ?? process.env['Pat
 // the folder to PATH (Claude Code's native installer on Windows says so and moves
 // on). Each one that exists and isn't on the PATH yet is appended to it.
 export function withInstallDirs(path: string, os: Os = osOf(), home = homedir(), env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string {
-  // Windows: npm's global folder, and Cursor's installer (%LOCALAPPDATA%\cursor-agent).
+  // Windows: npm's global folder, Cursor's installer (%LOCALAPPDATA%\cursor-agent), and Antigravity's (~/.gemini/bin or %LOCALAPPDATA%\agy\bin).
   // Grok's installer puts `grok` in ~/.grok/bin and may not add it to PATH.
-  const dirs = [join(home, '.local', 'bin'), join(home, '.grok', 'bin'), ...(os === 'windows' ? [env['APPDATA'] && join(env['APPDATA'], 'npm'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'cursor-agent'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'agy', 'bin')] : [])].filter((d): d is string => !!d)
+  const dirs = [join(home, '.local', 'bin'), join(home, '.grok', 'bin'), ...(os === 'windows' ? [env['APPDATA'] && join(env['APPDATA'], 'npm'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'cursor-agent'), env['LOCALAPPDATA'] && join(env['LOCALAPPDATA'], 'agy', 'bin'), join(home, '.gemini', 'bin')] : [])].filter((d): d is string => !!d)
   const have = path.split(delimiter).filter(Boolean)
   const same = (a: string, b: string): boolean => (os === 'windows' ? a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase() : a.replace(/\/+$/, '') === b.replace(/\/+$/, ''))
   const missing = dirs.filter((d) => exists(d) && !have.some((h) => same(h, d)))
@@ -163,7 +163,8 @@ export function findOnPath(cmd: string): string | undefined {
 
 // What an npm shim runs. npm (and pnpm, yarn) write a .cmd that ends in
 // `"%_prog%" "%dp0%\node_modules\…\cli.js" %*`: node with the package's script,
-// or the package's own .exe. Run that directly, and cmd.exe never sees the arguments.
+// or the package's own .exe. Pi's installer writes `"%node%" "%~dp0pi-launcher.js" %*`,
+// with no backslash. Run that directly, and cmd.exe never sees the arguments.
 function shimTarget(shim: string): { file: string; args: string[] } | undefined {
   let text: string
   try {
@@ -171,15 +172,19 @@ function shimTarget(shim: string): { file: string; args: string[] } | undefined 
   } catch {
     return undefined
   }
-  const target = [...text.matchAll(/"%~?dp0%?\\([^"%]+)"\s+%\*/g)].at(-1)?.[1]
+  const target = [...text.matchAll(/"%~?dp0%?\\?([^"%]+)"\s+%\*/g)].at(-1)?.[1]
   if (!target) return undefined
   const dir = dirname(shim)
   const file = join(dir, target)
   if (!existsSync(file)) return undefined
   if (/\.(exe|com)$/i.test(file)) return { file, args: [] }
-  // The interpreter the shim would use: its own node.exe, else the one its shebang named (node, bun…) on PATH.
+  // The interpreter the shim would use: its own node.exe; else the one it sets when that file is there (Pi's
+  // installer, `IF EXIST "%LOCALAPPDATA%\pi-node\current\node.exe" SET "node=…"`, when it installed Node itself);
+  // else the one its shebang named (node, bun…) on PATH.
   const named = /SET "_prog=([\w.-]+)"/i.exec(text)?.[1] ?? 'node'
-  const prog = existsSync(join(dir, 'node.exe')) ? join(dir, 'node.exe') : findOnPath(named.replace(/\.exe$/i, ''))
+  const expand = (p: string): string => p.replace(/%(\w+)%/g, (all, name: string) => process.env[name] ?? all)
+  const ifThere = [...text.matchAll(/IF EXIST "([^"%]*(?:%\w+%[^"%]*)*)" SET "node=\1"/gi)].map((m) => expand(m[1]!)).find((p) => existsSync(p))
+  const prog = existsSync(join(dir, 'node.exe')) ? join(dir, 'node.exe') : (ifThere ?? findOnPath(named.replace(/\.exe$/i, '')))
   return prog ? { file: prog, args: [file] } : undefined
 }
 

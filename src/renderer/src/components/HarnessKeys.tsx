@@ -10,12 +10,12 @@ import { message } from './Invite'
 import { Card, Field } from './Pages'
 import { ago, Icon } from './ui'
 
-export const levelLabel = (l: HarnessLevel): string => ({ read: L('Ler', 'Read'), talk: L('Conversar', 'Talk'), configure: L('Configurar', 'Configure') })[l]
+export const levelLabel = (l: HarnessLevel): string => ({ read: L('ui.harnessKeys.read'), talk: L('ui.harnessKeys.talk'), configure: L('ui.harnessKeys.configure') })[l]
 const levelHint = (l: HarnessLevel): string =>
   ({
-    read: L('Entende o Tucano e vê o time, as conversas e o que rodou.', 'Understands Tucano and sees the team, the conversations and what ran.'),
-    talk: L('Também manda mensagens aos agentes e espera a resposta.', 'Also sends messages to the agents and waits for the answer.'),
-    configure: L('Também cria e muda agentes, canais, rotinas, skills, conectores e memórias.', 'Also creates and changes agents, channels, routines, skills, connectors and memories.')
+    read: L('ui.harnessKeys.understandsTucanoAndSees'),
+    talk: L('ui.harnessKeys.alsoSendsMessagesToTheAgents'),
+    configure: L('ui.harnessKeys.alsoCreatesAndChangesAgents')
   })[l]
 
 function Copy({ text, label }: { text: string; label: string }): ReactNode {
@@ -23,11 +23,11 @@ function Copy({ text, label }: { text: string; label: string }): ReactNode {
   const copy = (): void =>
     void navigator.clipboard.writeText(text).then(
       () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
-      () => toast(L('Não consegui copiar. Selecione o texto e copie.', "Couldn't copy. Select the text and copy it."))
+      () => toast(L('ui.harnessKeys.couldntCopySelectTheText'))
     )
   return (
     <button className="btn btn--sm" onClick={copy} aria-label={label}>
-      <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')}
+      <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? L('ui.harnessKeys.copied') : L('ui.harnessKeys.copy')}
     </button>
   )
 }
@@ -48,25 +48,22 @@ export function HarnessesPane(): ReactNode {
     <>
       <Card
         title="Harnesses"
-        lead={L(
-          'Conecte o seu harness (Claude Code, Codex, Cursor, OpenCode…) a este Tucano. De lá, ele entende o time, conversa com os agentes e configura agentes, canais, rotinas e skills, como você faria aqui.',
-          'Connect your harness (Claude Code, Codex, Cursor, OpenCode…) to this Tucano to view the team, talk to agents and configure agents, channels, routines and skills.'
-        )}
+        lead={L('ui.harnessKeys.connectYourHarnessClaude')}
       >
         {info?.error && <p className="field__error">{info.error}</p>}
         {url && (
           <div className="field">
-            <span className="field__label">{L('Endereço do MCP', 'MCP address')}</span>
+            <span className="field__label">{L('ui.harnessKeys.mcpAddress')}</span>
             <div className="row">
-              <input className="grow mono" readOnly value={url} onFocus={(e) => e.target.select()} aria-label={L('Endereço do MCP', 'MCP address')} />
-              <Copy text={url} label={L('Copiar o endereço', 'Copy the address')} />
+              <input className="grow mono" readOnly value={url} onFocus={(e) => e.target.select()} aria-label={L('ui.harnessKeys.mcpAddress')} />
+              <Copy text={url} label={L('ui.harnessKeys.copyTheAddress')} />
             </div>
             <span className="hint">
               {info?.local
-                ? L('Só programas neste computador chegam a este endereço, e só com o Tucano aberto. O claude.ai e o ChatGPT não chegam.', 'Only programs on this computer can reach this address, and only while Tucano is open. claude.ai and ChatGPT cannot.')
+                ? L('ui.harnessKeys.onlyProgramsOnThisComputer')
                 : url.startsWith('https://')
-                  ? L('Qualquer harness com uma chave chega aqui, de qualquer lugar.', 'Any harness with a key can reach it from anywhere.')
-                  : L('Harnesses na mesma rede chegam aqui. O claude.ai e o ChatGPT precisam de um endereço https público.', 'Harnesses on the same network can reach it. claude.ai and ChatGPT need a public HTTPS address.')}
+                  ? L('ui.harnessKeys.anyHarnessWithAKeyCanReach')
+                  : L('ui.harnessKeys.harnessesOnTheSameNetwork')}
             </span>
           </div>
         )}
@@ -89,13 +86,13 @@ function OneClick({ onDone }: { onDone: () => void }): ReactNode {
       const r = await connectHarness(h, replace)
       if (r.exists && !replace) {
         const ok = await confirmDialog({
-          title: L(`Trocar a conexão do ${CONNECTABLE_LABEL[h]}?`, `Replace ${CONNECTABLE_LABEL[h]}’s connection?`),
-          body: L(`Já existe uma entrada “${r.name}” em ${r.where}. Ela passa a usar uma chave nova, e a antiga para de funcionar.`, `There’s already an entry “${r.name}” in ${r.where}. It moves to a new key, and the old one stops working.`),
-          confirm: L('Trocar', 'Replace')
+          title: L('ui.harnessKeys.replaceConnectablelabelSConnection', { connectableLabel: CONNECTABLE_LABEL[h] }),
+          body: L('ui.harnessKeys.theresAlreadyAnEntryName', { name: r.name, where: r.where }),
+          confirm: L('ui.harnessKeys.replace')
         })
         if (ok) return void (await go(h, true))
-      } else if (r.done) setNote({ ok: true, text: L(`Pronto: o ${CONNECTABLE_LABEL[h]} já enxerga o Tucano (em ${r.where}). Se ele estiver aberto, reinicie a sessão.`, `Done: ${CONNECTABLE_LABEL[h]} now sees Tucano (in ${r.where}). If it’s open, restart the session.`) })
-      else setNote({ ok: false, text: r.error ?? L('Não deu pra escrever a configuração. Gere uma chave abaixo e cole à mão.', 'Couldn’t write the configuration. Make a key below and paste it by hand.') })
+      } else if (r.done) setNote({ ok: true, text: L('ui.harnessKeys.doneConnectablelabelNowSees', { connectableLabel: CONNECTABLE_LABEL[h], where: r.where }) })
+      else setNote({ ok: false, text: r.error ?? L('ui.harnessKeys.couldntWriteTheConfiguration') })
     } catch (e) {
       setNote({ ok: false, text: message(e) })
     } finally {
@@ -105,15 +102,15 @@ function OneClick({ onDone }: { onDone: () => void }): ReactNode {
   }
   return (
     <div className="field">
-      <span className="field__label">{L('Conectar em um clique', 'Connect')}</span>
+      <span className="field__label">{L('ui.harnessKeys.connect')}</span>
       <div className="row row--wrap">
         {CONNECTABLE.map((h) => (
           <button key={h} className="btn btn--sm" disabled={!!busy} onClick={() => void go(h)}>
-            {busy === h ? L('Conectando…', 'Connecting…') : CONNECTABLE_LABEL[h]}
+            {busy === h ? L('ui.harnessKeys.connecting') : CONNECTABLE_LABEL[h]}
           </button>
         ))}
       </div>
-      {note ? <span className={note.ok ? 'hint' : 'field__error'}>{note.text}</span> : <span className="hint">{L('Escreve o endereço e uma chave nova (nível Configurar) na configuração do harness.', 'Writes the address and a new key (Configure level) into the harness’s configuration.')}</span>}
+      {note ? <span className={note.ok ? 'hint' : 'field__error'}>{note.text}</span> : <span className="hint">{L('ui.harnessKeys.writesTheAddressAndANewKey')}</span>}
     </div>
   )
 }
@@ -132,14 +129,14 @@ function NewKey({ url, onMade }: { url: string | undefined; onMade: () => void }
   const snippets = made && url ? harnessSnippets(url, made.key) : []
   const shown = snippets[tab]
   return (
-    <Card title={L('Gerar uma chave', 'Create a key')} lead={L('Uma chave por harness. Ele age como você, com o que você pode fazer aqui, até o nível escolhido.', 'One key per harness. It acts as you, with what you can do here, up to the level you pick.')}>
+    <Card title={L('ui.harnessKeys.createAKey')} lead={L('ui.harnessKeys.oneKeyPerHarnessItActsAs')}>
       {!made && (
         <>
-          <Field label={L('Nome', 'Name')} hint={L('O harness e onde ele roda: “Claude Code no notebook”.', 'The harness and where it runs: “Claude Code on the laptop”.')} error={error || null}>
-            <input value={name} maxLength={MAX_HARNESS_NAME} placeholder={L('Claude Code no notebook', 'Claude Code on the laptop')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && make()} />
+          <Field label={L('ui.harnessKeys.name')} hint={L('ui.harnessKeys.harnessAndWhereItRunsClaude')} error={error || null}>
+            <input value={name} maxLength={MAX_HARNESS_NAME} placeholder={L('ui.harnessKeys.claudeCodeOnTheLaptop')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && make()} />
           </Field>
-          <Field label={L('O que ele pode', 'What it can do')} hint={levelHint(level)} group>
-            <div className="segmented" role="radiogroup" aria-label={L('O que ele pode', 'What it can do')}>
+          <Field label={L('ui.harnessKeys.whatItCanDo')} hint={levelHint(level)} group>
+            <div className="segmented" role="radiogroup" aria-label={L('ui.harnessKeys.whatItCanDo')}>
               {[...HARNESS_LEVELS].reverse().map((l) => (
                 <button key={l} type="button" role="radio" aria-checked={level === l} className={level === l ? 'is-active' : ''} onClick={() => setLevel(l)}>
                   {levelLabel(l)}
@@ -149,7 +146,7 @@ function NewKey({ url, onMade }: { url: string | undefined; onMade: () => void }
           </Field>
           <div className="row">
             <button className="btn btn--primary btn--sm" disabled={!name.trim()} onClick={make}>
-              {L('Gerar chave', 'Create key')}
+              {L('ui.harnessKeys.createKey')}
             </button>
           </div>
         </>
@@ -157,12 +154,12 @@ function NewKey({ url, onMade }: { url: string | undefined; onMade: () => void }
       {made && (
         <>
           <div className="field">
-            <span className="field__label">{L(`Chave de “${made.name}”`, `Key for “${made.name}”`)}</span>
+            <span className="field__label">{L('ui.harnessKeys.keyForName', { name: made.name })}</span>
             <div className="row">
-              <input className="grow mono" readOnly value={made.key} onFocus={(e) => e.target.select()} aria-label={L('Chave', 'Key')} />
-              <Copy text={made.key} label={L('Copiar a chave', 'Copy the key')} />
+              <input className="grow mono" readOnly value={made.key} onFocus={(e) => e.target.select()} aria-label={L('ui.harnessKeys.key')} />
+              <Copy text={made.key} label={L('ui.harnessKeys.copyTheKey')} />
             </div>
-            <span className="hint">{L('Ela aparece só agora: cole já no harness (ou guarde num lugar seguro).', 'This key is shown only once. Paste it into the harness or store it safely.')}</span>
+            <span className="hint">{L('ui.harnessKeys.thisKeyIsShownOnlyOncePaste')}</span>
           </div>
           {shown && (
             <div className="field">
@@ -173,16 +170,16 @@ function NewKey({ url, onMade }: { url: string | undefined; onMade: () => void }
                   </button>
                 ))}
               </div>
-              <span className="field__label">{shown.where === 'terminal' ? L('Rode no terminal', 'Run in the terminal') : L(`Em ${shown.where}`, `In ${shown.where}`)}</span>
+              <span className="field__label">{shown.where === 'terminal' ? L('ui.harnessKeys.runInTheTerminal') : L('ui.harnessKeys.inWhere', { where: shown.where })}</span>
               <pre className="mono small harness-snippet">{shown.text}</pre>
               <div className="row">
-                <Copy text={shown.text} label={L('Copiar a configuração', 'Copy the configuration')} />
+                <Copy text={shown.text} label={L('ui.harnessKeys.copyTheConfiguration')} />
               </div>
             </div>
           )}
           <div className="row">
             <button className="btn btn--ghost btn--sm" onClick={() => (setMade(null), setTab(0))}>
-              {L('Pronto', 'Done')}
+              {L('ui.harnessKeys.done')}
             </button>
           </div>
         </>
@@ -194,13 +191,13 @@ function NewKey({ url, onMade }: { url: string | undefined; onMade: () => void }
 function KeyList({ keys, onChange }: { keys: HarnessKey[]; onChange: () => void }): ReactNode {
   const remove = (k: HarnessKey): void =>
     void confirmDialog({
-      title: L(`Tirar a chave “${k.name}”?`, `Remove the key “${k.name}”?`),
-      body: L('O harness que usa essa chave perde o acesso agora.', 'The harness using this key loses access immediately.'),
-      confirm: L('Tirar', 'Remove'),
+      title: L('ui.harnessKeys.removeTheKeyName', { name: k.name }),
+      body: L('ui.harnessKeys.harnessUsingThisKeyLoses'),
+      confirm: L('ui.harnessKeys.remove'),
       danger: true
     }).then((ok) => ok && void removeHarnessKey(k.id).then(onChange, (e: unknown) => toast(message(e))))
   return (
-    <Card title={L('Suas chaves', 'Your keys')}>
+    <Card title={L('ui.harnessKeys.yourKeys')}>
       <div className="table">
         {keys.map((k) => (
           <div key={k.id} className="table__row">
@@ -208,10 +205,10 @@ function KeyList({ keys, onChange }: { keys: HarnessKey[]; onChange: () => void 
               <span>
                 <strong>{k.name}</strong> <span className="tag">{levelLabel(k.level)}</span>
               </span>
-              <span className="muted small">{[L(`criada ${ago(k.createdAt)}`, `created ${ago(k.createdAt)}`), k.seenAt ? L(`usada ${ago(k.seenAt)}`, `used ${ago(k.seenAt)}`) : L('nunca usada', 'never used')].join(' · ')}</span>
+              <span className="muted small">{[L('ui.harnessKeys.createdAgo', { ago: ago(k.createdAt) }), k.seenAt ? L('ui.harnessKeys.usedAgo', { ago: ago(k.seenAt) }) : L('ui.harnessKeys.neverUsed')].join(' · ')}</span>
             </div>
             <button className="btn btn--ghost btn--sm" onClick={() => remove(k)}>
-              {L('Tirar', 'Remove')}
+              {L('ui.harnessKeys.remove')}
             </button>
           </div>
         ))}

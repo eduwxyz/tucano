@@ -37,7 +37,7 @@ export function SettingsSubject({ section, children }: { section: SettingsSectio
 export function SettingsGroups({ groups, current, onPick }: { groups: readonly SettingsPageId[]; current: string | null; onPick: (group: SettingsPageId) => void }): ReactNode {
   return (
     <div className="settings-groups">
-      <div className="settings-groups__bar" role="tablist" aria-label={L('Grupos de configurações', 'Settings groups')}>
+      <div className="settings-groups__bar" role="tablist" aria-label={L('ui.settingsLayout.settingsGroups')}>
         {groups.map((group) => (
           <button key={group} type="button" role="tab" aria-selected={current === group} className={current === group ? 'is-active' : ''} onClick={() => onPick(group)}>
             {settingsGroupLabel(group)}
@@ -109,7 +109,7 @@ export function SettingsJumps({ sections }: { sections: readonly SettingsSection
 
   if (available.length < 2) return null
   return (
-    <nav className="settings-jumps" aria-label={L('Ir para', 'Go to')} ref={root}>
+    <nav className="settings-jumps" aria-label={L('ui.settingsLayout.goTo')} ref={root}>
       {available.map((section) => (
         <a key={section.id} href={`#settings-${section.id}`} onClick={(event) => go(event, section.id)}>
           <SettingsTile section={section} size="sm" />
@@ -125,7 +125,9 @@ export function SettingsJumps({ sections }: { sections: readonly SettingsSection
 export function glideTo(scroller: HTMLElement, id: string, animated: boolean, frame: { current: number | null }, began?: () => void, ended?: () => void): void {
   const target = scroller.querySelector<HTMLElement>(`[data-settings-section="${id}"]`)
   if (!target) return
-  const bar = (scroller.querySelector<HTMLElement>('.settings-sticky') ?? scroller.querySelector<HTMLElement>('.settings-groups'))?.getBoundingClientRect().height ?? 0
+  // How far down the header ends once it's parked: its height plus where it parks (below a drag strip).
+  const sticky = scroller.querySelector<HTMLElement>('.settings-sticky') ?? scroller.querySelector<HTMLElement>('.settings-groups')
+  const bar = sticky ? sticky.getBoundingClientRect().height + (parseFloat(window.getComputedStyle?.(sticky).top ?? '') || 0) : 0
   const destination = (): number => Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight,
     scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - bar - 16))
   target.focus({ preventScroll: true })
@@ -155,9 +157,9 @@ export function glideTo(scroller: HTMLElement, id: string, animated: boolean, fr
 // subject it is in. Picking one opens that group at that subject.
 export function SettingsResults({ hits, query, onPick }: { hits: readonly SettingsHit[]; query: string; onPick: (section: SettingsSection) => void }): ReactNode {
   if (hits.length === 0)
-    return <p className="settings-results__none">{L(`Nada com “${query.trim()}”. Tente outra palavra, como “limite”, “modelo” ou “som”.`, `No results for “${query.trim()}”. Try “limit”, “model” or “sound”.`)}</p>
+    return <p className="settings-results__none">{L('ui.settingsLayout.noResultsForQueryTryLimit', { query: query.trim() })}</p>
   return (
-    <div className="settings-results" role="list" aria-label={L('Resultados da busca', 'Search results')}>
+    <div className="settings-results" role="list" aria-label={L('ui.settingsLayout.searchResults')}>
       {hits.map((hit, i) => (
         <button key={`${hit.section.id}-${i}`} type="button" role="listitem" className="settings-results__row" onClick={() => onPick(hit.section)}>
           <SettingsTile section={hit.section} />

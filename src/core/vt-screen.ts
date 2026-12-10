@@ -234,10 +234,12 @@ export class Screen {
 // (OSC 8) wins; else the last https address in the text (a wrapped one is whole in lines()).
 export function signInHints(screen: Screen): { url?: string; code?: string } {
   const lines = screen.lines()
-  let url = screen.links[screen.links.length - 1]
+  // A terms or privacy page a CLI shows before its sign-in (Antigravity's) is not where to sign in.
+  const signIn = (u: string): boolean => !/\/(?:terms|tos|privacy|policies)(?:[/?#]|$)/i.test(u)
+  let url = screen.links.filter(signIn).at(-1)
   if (!url) {
-    const all = lines.join('\n').match(/https:\/\/[^\s"'<>]+/g)
-    url = all?.[all.length - 1]?.replace(/[).,;:]+$/, '')
+    const all = (lines.join('\n').match(/https:\/\/[^\s"'<>]+/g) ?? []).map((u) => u.replace(/[).,;:]+$/, '')).filter(signIn)
+    url = all.at(-1)
   }
   // A device code: groups of capitals and digits with a dash (ABCD-EFGH, 1A2B-3C4D5).
   const code = lines

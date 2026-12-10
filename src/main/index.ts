@@ -1,26 +1,31 @@
 import { randomBytes } from 'node:crypto'
-import { verifyLocalUrl } from '../core/local-paths'
+import { openSigned, verifyLocalUrl } from '../core/local-paths'
+import { localResponse, localType } from './local-file'
 import { readInstall } from '../core/feedback'
 import { downloadsFolder } from '../core/downloads'
-import { app, BrowserWindow, clipboard, session, type MediaAccessPermissionRequest, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, session, type MediaAccessPermissionRequest, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, MessageChannelMain, nativeImage, type NativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { basename, dirname, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
-import { isAppPage, isOutsideLink } from '../shared/links'
+import { isHolidaySeason } from '../shared/holiday'
+import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
 import { Servers } from './servers'
 import { thisDevice } from './redeem'
 import { placeOf, serverNote, type DesktopPlaces } from '../shared/servers'
+import { artifactImagePath, fileNameFor, freeName, imageBytesOf, mimeOfImage } from './image-bytes'
 import { bundleOf, moveFromAgentDesk, type Moved } from './migrate'
 import { Updates } from './updates'
 import { Workspaces } from './workspaces'
 import { backgroundOptions } from './background-qa'
 import { homePhone } from './home-phone'
+import { readOmarchy, watchOmarchy, type OmarchyTheme } from './omarchy'
+import type { OmarchyPalette, OmarchyState } from '../shared/omarchy'
 import { suggestWorkspaceCopyName, workspaceParts, type Workspace, type WorkspaceList, type WorkspaceSummary } from '../shared/workspaces'
 import { autostartEntry, autostartFile, electronPasswordStore, onPath } from '../core/platform'
 import { proxyFromPac } from '../core/network'
@@ -76,7 +81,7 @@ let registry: Workspaces
 // `wikiFolder`: the wiki's folder, as that core says (an Obsidian vault, say): the one folder outside the app's own it may open.
 type Runtime = { child: UtilityProcess; browsers: Browsers; ready: Promise<void>; summary: WorkspaceSummary; busy: boolean; wikiFolder: string }
 const cores = new Map<string, Runtime>()
-const workspaceList = (): WorkspaceList => ({ selected: registry.selected().id, workspaces: registry.list().map((w) => cores.get(w.id)?.summary ?? { id: w.id, name: w.name, isDefault: w.isDefault, paused: false, unread: 0, approvals: 0, status: 'starting' }) })
+const workspaceList = (): WorkspaceList => ({ selected: registry.selected().id, workspaces: registry.list().map((w) => ({ ...(cores.get(w.id)?.summary ?? { id: w.id, name: w.name, isDefault: w.isDefault, paused: false, unread: 0, approvals: 0, status: 'starting' as const }), picture: w.picture })) })
 const publishWorkspaces = (): void => { mainWindow?.webContents.send('workspaces', workspaceList()); tellPlaces() }
 // A server's page in this window lists this computer's workspaces and the servers in its own menu
 // (src/preload/server.ts): told when their names or which is on screen change, it asks again.
@@ -99,7 +104,7 @@ function startCore(workspace: Workspace): Runtime {
   }
   const child = utilityProcess.fork(join(import.meta.dirname, 'core.js'), [], {
     serviceName: `tucano-core-${workspace.id}`,
-    env: { ...process.env, TUCANO_DATA: workspace.dataDir, TUCANO_INSTALL_DIR: dataDir(), TUCANO_WORKSPACE_ID: workspace.id, ...(workspace.isDefault ? {} : { TUCANO_WORKSPACE_LABEL: workspace.name }), TUCANO_DEFAULT_WORKSPACE: workspace.isDefault ? '1' : '0', TUCANO_THEME: registry.theme() ?? (workspace.isDefault ? '' : 'system'), TUCANO_WEBHOOK_PORT: String(workspace.webhookPort), TUCANO_GIT_PORT: String(workspace.gitPort), TUCANO_MCP_PORT: String(workspace.webhookPort + 100), TUCANO_PACKAGED: app.isPackaged ? '1' : '0', TUCANO_VERSION: app.getVersion(), TUCANO_WHISPER: whisperDir(), TUCANO_LOCAL_KEY: localKey, TUCANO_LOCALE: systemLocale ?? '', ...(systemProxy ? { TUCANO_SYSTEM_PROXY: systemProxy } : {}) }
+    env: { ...process.env, TUCANO_DATA: workspace.dataDir, TUCANO_INSTALL_DIR: dataDir(), TUCANO_WORKSPACE_ID: workspace.id, ...(workspace.isDefault ? {} : { TUCANO_WORKSPACE_LABEL: workspace.name }), TUCANO_DEFAULT_WORKSPACE: workspace.isDefault ? '1' : '0', TUCANO_THEME: registry.theme() ?? (workspace.isDefault ? '' : 'system'), TUCANO_WEBHOOK_PORT: String(workspace.webhookPort), TUCANO_GIT_PORT: String(workspace.gitPort), TUCANO_MCP_PORT: String(workspace.webhookPort + 100), TUCANO_PACKAGED: app.isPackaged ? '1' : '0', TUCANO_RUNTIME: process.execPath, TUCANO_VERSION: app.getVersion(), TUCANO_WHISPER: whisperDir(), TUCANO_LOCAL_KEY: localKey, TUCANO_LOCALE: systemLocale ?? '', ...(systemProxy ? { TUCANO_SYSTEM_PROXY: systemProxy } : {}) }
   })
   let resolve!: () => void
   let reject!: (e: Error) => void
@@ -109,7 +114,7 @@ function startCore(workspace: Workspace): Runtime {
   const runtime: Runtime = { child, ready, busy: false, wikiFolder: '', summary: { id: workspace.id, name: workspace.name, isDefault: workspace.isDefault, paused: false, unread: 0, approvals: 0, status: 'starting' }, browsers: new Browsers((agentId, shown) => child.postMessage({ type: 'browser-shown', agentId, shown }), workspace.isDefault ? '' : `${workspace.id}-`, (agentId) => downloadsFolder(workspace.dataDir, agentId)) }
   cores.set(workspace.id, runtime)
   const timer = setTimeout(() => {
-    reject(new Error(L('O workspace demorou demais para iniciar.', 'The workspace took too long to start.')))
+    reject(new Error(L('main.index.workspaceTookTooLongToStart')))
     runtime.summary.status = 'failed'
     publishWorkspaces()
     child.kill()
@@ -189,8 +194,11 @@ type CoreRequest =
   | { type: 'open_local'; path: string; how: 'open' | 'reveal' }
   | { type: 'save_artifact'; path: string }
   | { type: 'wiki_dir'; path: string }
+  | { type: 'doc-file-result'; id: string; data: { path: string } | null }
   | { type: 'notify'; title: string; body: string; conversationId?: string; threadId?: string; kind?: 'approval' | 'question' | 'done'; page?: 'skills'; sound?: boolean }
   | { type: 'login_item'; open: boolean }
+  | { type: 'dock'; hide: boolean }
+  | { type: 'holiday'; on: boolean }
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
   | { type: 'screenshot'; id: string; url: string; width: number; height: number; fullPage: boolean }
@@ -270,25 +278,85 @@ function openAtLogin(open: boolean): void {
 // On Linux and Windows, closing the window keeps the app running (routines, triggers,
 // Telegram), as the Dock does on a Mac; the tray icon brings it back or quits it. A desktop
 // without a tray (plain GNOME) reopens it from the app menu: a second launch shows it.
+// A Mac gets the icon in the menu bar too: with a Tucano on a server, it's the shortest way
+// to put that server's channels on screen without going through the Dock.
 let tray: Tray | null = null
 let quitting = false
 let toldStillOpen = false
-function setTray(): void {
-  if (process.platform === 'darwin') return
+function trayIcon(): NativeImage {
+  const icon = nativeImage.createFromPath(resource('tray.png'))
+  // The menu bar is 18 pt tall: drawn at twice that, so it stays sharp on a Retina screen.
+  if (process.platform === 'darwin') return nativeImage.createFromBuffer(icon.resize({ width: 36, height: 36 }).toPNG(), { scaleFactor: 2 })
   // Windows draws tray icons at 16 px (scaled up on a high-DPI screen); Linux panels at 22.
   const size = process.platform === 'win32' ? 16 : 22
-  tray ??= new Tray(nativeImage.createFromPath(resource('tray.png')).resize({ width: size, height: size }))
+  return icon.resize({ width: size, height: size })
+}
+function setTray(): void {
+  tray ??= new Tray(trayIcon())
   tray.setToolTip(NAME)
   tray.removeAllListeners('click')
-  tray.on('click', () => showWindow())
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: L(`Abrir o ${NAME}`, `Open ${NAME}`), click: () => showWindow() },
-      ...(servers.list().length ? [{ type: 'separator' as const }, ...servers.windowsMenu()] : []),
-      { type: 'separator' },
-      { label: L(`Encerrar o ${NAME}`, `Quit ${NAME}`), click: () => app.quit() }
-    ])
-  )
+  tray.removeAllListeners('right-click')
+  tray.on('click', toggleWindow)
+  // A Mac's menu bar icon would open its menu on any click: there, a click shows or hides the
+  // window, and the menu waits for a right-click (or a Control-click), made then, so it's current.
+  if (process.platform !== 'darwin') return tray.setContextMenu(trayMenu())
+  tray.on('right-click', () => tray?.popUpContextMenu(trayMenu()))
+}
+function trayMenu(): Menu {
+  return Menu.buildFromTemplate([
+    { label: L('main.index.openName', { name: NAME }), click: () => showWindow() },
+    ...(servers.list().length ? [{ type: 'separator' as const }, ...servers.windowsMenu()] : []),
+    ...(process.platform === 'darwin'
+      ? [{ type: 'separator' as const }, { label: L('main.index.showInDock'), type: 'checkbox' as const, checked: !menuBarOnly, click: (item: Electron.MenuItem) => askMenuBarOnly(!item.checked) }]
+      : []),
+    { type: 'separator' },
+    { label: L('main.index.quitName', { name: NAME }), click: () => app.quit() }
+  ])
+}
+// A click in a Mac's menu bar doesn't take the focus from the app in front: the window in front
+// goes away, as a second click on a menu bar icon closes what the first opened. Anywhere else,
+// and on Linux and Windows, it comes back.
+function toggleWindow(): void {
+  const win = mainWindow
+  if (process.platform === 'darwin' && win && !win.isDestroyed() && win.isVisible() && win.isFocused()) return win.hide()
+  showWindow()
+}
+
+// Settings › General › Menu bar: on a Mac, Tucano can live in the menu bar only, out of the Dock
+// (and out of ⌘Tab); the toucan up there brings the window back.
+let menuBarOnly = false
+function setDock(hide: boolean): void {
+  if (process.platform !== 'darwin' || !app.dock) return
+  menuBarOnly = hide
+  if (hide) app.dock.hide()
+  else void app.dock.show()
+}
+// Christmas (shared/holiday.ts): the Dock's toucan wears the hat while the season lasts and the
+// default workspace's switch is on. Checked again every hour, so it comes off on January 7th.
+let holidayWanted = false
+let holidayIcon = false
+let holidayTimer: ReturnType<typeof setInterval> | undefined
+function setHolidayIcon(on: boolean): void {
+  if (process.platform !== 'darwin' || !app.dock) return
+  holidayWanted = on
+  const apply = (): void => {
+    const wear = holidayWanted && isHolidaySeason(new Date())
+    if (wear === holidayIcon) return
+    const image = nativeImage.createFromPath(resource(wear ? 'icon-natal.png' : 'icon.png'))
+    if (image.isEmpty()) return
+    app.dock?.setIcon(image)
+    holidayIcon = wear
+  }
+  apply()
+  holidayTimer ??= setInterval(apply, 60 * 60 * 1000)
+}
+// The tray's Show in Dock: the setting is the default workspace's, so its core keeps it and says
+// so back (a 'dock' message), the way the switch in Settings does.
+function askMenuBarOnly(on: boolean): void {
+  const home = registry.list().find((w) => w.isDefault)
+  const core = home && cores.get(home.id)
+  if (core) core.child.postMessage({ type: 'menu-bar-only', on })
+  else setDock(on)
 }
 // Linux shows a notification with the icon it's given (a Mac uses the app's own).
 const noteIcon = (): { icon?: string } => (process.platform === 'linux' ? { icon: resource('icon.png') } : {})
@@ -297,11 +365,11 @@ function stillOpen(): void {
   toldStillOpen = true
   new Notification({
     ...noteIcon(),
-    title: L(`O ${NAME} continua aberto`, `${NAME} is still open`),
+    title: L('main.index.nameIsStillOpen', { name: NAME }),
     body:
       process.platform === 'win32'
-        ? L('As rotinas seguem rodando. Pra voltar, use o ícone do tucano na bandeja, perto do relógio (talvez dentro da setinha ^), ou abra o Tucano de novo.', 'Routines keep running. To get back, use the toucan icon in the tray by the clock (maybe inside the little ^ arrow), or open Tucano again.')
-        : L('As rotinas seguem rodando. Pra voltar, use o ícone do tucano perto do relógio ou abra o Tucano de novo.', 'Routines keep running. To get back, use the toucan icon by the clock or open Tucano again.'),
+        ? L('main.index.routinesKeepRunningToGet')
+        : L('main.index.routinesKeepRunningToGet2'),
     silent: true
   }).show()
 }
@@ -313,7 +381,7 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
     // and stale workspace snapshots must never overwrite the app preference.
     if (msg.initial && (!workspace.isDefault || registry.theme() !== undefined)) return
     registry.setTheme(msg.theme)
-    if (nativeTheme.themeSource !== msg.theme) nativeTheme.themeSource = msg.theme
+    applyTheme()
     for (const core of cores.values()) if (core.summary.status !== 'failed') core.child.postMessage({ type: 'workspace-theme', theme: msg.theme })
   } else if (msg.type === 'secret') {
     try {
@@ -321,18 +389,15 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       // secret that way, and says what to do.
       if (process.platform === 'linux' && (!safeStorage.isEncryptionAvailable() || ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())))
         throw new Error(
-          L(
-            'Este Linux não tem um chaveiro aberto (GNOME Keyring ou KWallet), e o Tucano não guarda senhas sem cifrar. Abra ou ative o KWallet, ou instale o gnome-keyring, entre de novo na sua sessão e tente outra vez.',
-            "This Linux has no keyring open (GNOME Keyring or KWallet), and Tucano doesn't keep passwords unencrypted. Open or enable KWallet, or install gnome-keyring, log in again and try once more."
-          )
+          L('main.index.thisLinuxHasNoKeyringOpen')
         )
       if (!safeStorage.isEncryptionAvailable())
         throw new Error(
           process.platform === 'darwin'
-            ? L('O Tucano não conseguiu usar as Chaves do macOS. Reinicie o Tucano e, se o Mac pedir, clique em Permitir.', "Tucano couldn't use the macOS Keychain. Restart Tucano and, if the Mac asks, click Allow.")
+            ? L('main.index.tucanoCouldntUseTheMacos')
             : process.platform === 'win32'
-              ? L('O Tucano não conseguiu usar a proteção de dados do Windows. Reinicie o Tucano e entre de novo na sua conta do Windows se continuar.', "Tucano couldn't use Windows data protection. Restart Tucano, and sign in to Windows again if it keeps happening.")
-              : L('O Tucano não conseguiu usar o chaveiro do sistema. Reinicie o Tucano e tente de novo.', "Tucano couldn't use the system's keyring. Restart Tucano and try again.")
+              ? L('main.index.tucanoCouldntUseWindowsData')
+              : L('main.index.tucanoCouldntUseTheSystems')
         )
       let data: string
       if (msg.op === 'encrypt') data = safeStorage.encryptString(msg.data).toString('base64')
@@ -342,7 +407,7 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
         } catch (e) {
           // Saved under another key (the system's changed, or the data came from another computer).
           console.error('[main] decrypt', e)
-          throw new Error(L('Não consegui abrir as credenciais salvas: a chave do sistema mudou ou não foi liberada. Elas continuam guardadas.', "I couldn't open the saved credentials: the system's key changed or wasn't released. They're still saved."))
+          throw new Error(L('main.index.iCouldntOpenTheSavedCredentials'))
         }
       }
       child.postMessage({ type: 'secret-result', id: msg.id, data })
@@ -365,6 +430,8 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
       .catch((e) => console.error('[main] save artifact', e))
   } else if (msg.type === 'wiki_dir') {
     runtime.wikiFolder = normalize(msg.path)
+  } else if (msg.type === 'doc-file-result') {
+    docWaits.get(msg.id)?.(msg.data)
   } else if (msg.type === 'open_path') {
     // Only folders the app keeps (an agent's computer, the backups), never an arbitrary path.
     const path = normalize(msg.path)
@@ -380,6 +447,10 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
     const n = new Notification({ title: msg.title, body: msg.body, silent: true, ...noteIcon() })
     n.on('click', () => { void switchWorkspace(workspace.id).then(() => showWindow(msg.conversationId, msg.page, msg.threadId)).catch(console.error) })
     n.show()
+  } else if (msg.type === 'dock') {
+    if (workspace.isDefault) setDock(msg.hide)
+  } else if (msg.type === 'holiday') {
+    if (workspace.isDefault) setHolidayIcon(msg.on)
   } else if (msg.type === 'busy') {
     runtime.busy = msg.busy
     syncBusy()
@@ -415,7 +486,7 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 // Loads the page in a hidden window with its own throwaway session (no cookies
 // from anything else) and captures it.
 async function screenshot(o: { url: string; width: number; height: number; fullPage: boolean }): Promise<Buffer> {
-  if (!/^https?:\/\//.test(o.url)) throw new Error(L('Só dá pra capturar endereços http e https.', 'Only http and https addresses can be captured.'))
+  if (!/^https?:\/\//.test(o.url)) throw new Error(L('main.index.onlyHttpAndHttpsAddresses'))
   const win = new BrowserWindow({
     show: false,
     ...(launch.qa ? { focusable: false, skipTaskbar: true } : {}),
@@ -426,7 +497,7 @@ async function screenshot(o: { url: string; width: number; height: number; fullP
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   try {
-    await Promise.race([win.loadURL(o.url), wait(30_000).then(() => Promise.reject(new Error(L('A página não carregou em 30 s. Confira o endereço ou tente de novo.', "The page didn't load in 30 s. Check the address or try again."))))])
+    await Promise.race([win.loadURL(o.url), wait(30_000).then(() => Promise.reject(new Error(L('main.index.pageDidntLoadIn30SCheckThe'))))])
     await wait(1200) // fonts, charts and client-side rendering
     if (o.fullPage) {
       const h = Number(await win.webContents.executeJavaScript('Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)'))
@@ -441,17 +512,42 @@ async function screenshot(o: { url: string; width: number; height: number; fullP
   }
 }
 
-function serveArtifact(req: Request): Promise<Response> | Response {
-  const u = new URL(req.url)
-  if (u.host === 'local') {
-    // A file the core checked and signed for the window: see resolveLocal.
-    const path = verifyLocalUrl(localKey, u)
-    if (!path) return new Response('not found', { status: 404 })
-    return net.fetch(pathToFileURL(path).toString(), { headers: req.headers }).then((r) => {
+// tucano://doc/<id>/<name>[?v=<n>]: a document of Documentos. Only the core knows where it is (the folders' names make its
+// path), so it is asked; it answers null for one that is missing or that the window's person (the owner) may not see.
+const docWaits = new Map<string, (found: { path: string } | null) => void>()
+function serveDoc(u: URL): Promise<Response> {
+  const notFound = (): Response => new Response('not found', { status: 404 })
+  const id = u.pathname.slice(1).split('/')[0] ?? ''
+  const runtime = cores.get(registry.selected().id)
+  if (!/^[0-9a-f-]{36}$/.test(id) || !runtime) return Promise.resolve(notFound())
+  const v = Number(u.searchParams.get('v')) || undefined
+  const reqId = randomBytes(8).toString('hex')
+  return new Promise<{ path: string } | null>((resolveFile) => {
+    const timer = setTimeout(() => (docWaits.delete(reqId), resolveFile(null)), 10_000)
+    docWaits.set(reqId, (found) => (clearTimeout(timer), docWaits.delete(reqId), resolveFile(found)))
+    runtime.child.postMessage({ type: 'doc-file', id: reqId, doc: id, ...(v ? { v } : {}) })
+  }).then((found) => {
+    const file = found ? normalize(found.path) : ''
+    if (!file.startsWith(resolve(join(registry.selected().dataDir, 'documents')) + sep)) return notFound()
+    return net.fetch(pathToFileURL(file).toString()).then((r) => {
       const headers = new Headers(r.headers)
-      headers.set('Content-Security-Policy', 'sandbox')
+      headers.set('Content-Security-Policy', 'sandbox allow-scripts allow-popups') // a web page someone kept runs in a sandbox, as an agent's does
       return new Response(r.body, { status: r.status, headers })
     })
+  })
+}
+
+function serveArtifact(req: Request): Promise<Response> | Response {
+  const u = new URL(req.url)
+  if (u.host === 'doc') return serveDoc(u)
+  if (u.host === 'local') {
+    // A file the core checked and signed for the window: see resolveLocal.
+    const signed = verifyLocalUrl(localKey, u)
+    // Read from one descriptor, checked to be the very file that was signed: an agent can't put a
+    // link in its place after the core looked at it.
+    const opened = signed && openSigned(signed)
+    if (!signed || !opened) return new Response('not found', { status: 404 })
+    return localResponse(req, opened, localType(signed.path))
   }
   const [id = '', name = ''] = u.pathname.slice(1).split('/')
   const dir = join(registry.selected().dataDir, 'artifacts', id)
@@ -481,7 +577,7 @@ ipcMain.on('core:connect', async (event) => {
 let switching = false
 async function switchWorkspace(id: string): Promise<void> {
   if (id === registry.selected().id) return // already on screen: nothing to reload
-  if (switching) throw new Error(L('Aguarde a troca de workspace.', 'Wait for the workspace switch.'))
+  if (switching) throw new Error(L('main.index.waitForTheWorkspaceSwitch'))
   switching = true
   try {
     const workspace = registry.get(id)
@@ -517,6 +613,14 @@ ipcMain.handle('home-phone:state', (event) => (fromApp(event) ? phone?.state() :
 ipcMain.handle('home-phone:set', (event, on: unknown) => (fromApp(event) && typeof on === 'boolean' ? phone?.set(on) : undefined))
 ipcMain.handle('home-phone:code', (event) => (fromApp(event) ? phone?.code() : undefined))
 ipcMain.handle('workspaces:list', (event) => { trustedWorkspaceRequest(event); return workspaceList() })
+// A workspace's own picture, kept in its registry entry so a backup carries it. The registry's
+// setter validates the image and the address again, whatever the page sends.
+ipcMain.handle('workspaces:setPicture', (event, id: unknown, picture: unknown) => {
+  trustedWorkspaceRequest(event)
+  if (typeof id !== 'string' || typeof picture !== 'string') throw new Error('Invalid workspace picture request')
+  registry.setPicture(id, picture)
+  publishWorkspaces()
+})
 ipcMain.handle('workspaces:pause', async (event, paused: unknown, id?: unknown) => {
   trustedWorkspaceRequest(event)
   if (switching) throw new Error('Wait for the workspace operation')
@@ -532,7 +636,7 @@ ipcMain.handle('workspaces:pause', async (event, paused: unknown, id?: unknown) 
       await requestWorkspace(runtime, { type: 'workspace-pause', paused }, 'workspace-paused')
     }))
     const failed = targets.filter((_w, index) => results[index]!.status === 'rejected')
-    if (failed.length) throw new Error(L(`Não foi possível atualizar a pausa de: ${failed.map((w) => w.name).join(', ')}.`, `Could not update pause state for: ${failed.map((w) => w.name).join(', ')}.`))
+    if (failed.length) throw new Error(L('main.index.couldNotUpdatePauseState', { failed: failed.map((w) => w.name).join(', ') }))
   } finally { switching = false }
 })
 ipcMain.handle('workspaces:switch', async (event, id: unknown) => {
@@ -543,7 +647,7 @@ ipcMain.handle('workspaces:switch', async (event, id: unknown) => {
 ipcMain.handle('workspaces:create', async (event, name?: unknown) => {
   trustedWorkspaceRequest(event)
   if (switching) throw new Error('Wait for the workspace switch')
-  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 120)) throw new Error(L('Dê um nome ao workspace, com até 120 caracteres.', 'Give the workspace a name, up to 120 characters.'))
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 120)) throw new Error(L('main.index.giveTheWorkspaceANameUpTo'))
   const workspace = registry.create(typeof name === 'string' ? name.trim() : undefined)
   startCore(workspace)
   await switchWorkspace(workspace.id)
@@ -553,8 +657,9 @@ ipcMain.handle('workspaces:duplicate', async (event, id: unknown, requestedName?
   trustedWorkspaceRequest(event)
   if (switching) throw new Error('Wait for the workspace operation')
   if (typeof id !== 'string') throw new Error('Invalid workspace')
-  if (requestedName !== undefined && (typeof requestedName !== 'string' || !requestedName.trim() || requestedName.trim().length > 120)) throw new Error(L('Dê um nome ao workspace, com até 120 caracteres.', 'Give the workspace a name, up to 120 characters.'))
+  if (requestedName !== undefined && (typeof requestedName !== 'string' || !requestedName.trim() || requestedName.trim().length > 120)) throw new Error(L('main.index.giveTheWorkspaceANameUpTo'))
   const source = registry.get(id)
+  const carried = parts === undefined ? undefined : workspaceParts(parts)
   switching = true
   let target: Workspace | undefined
   try {
@@ -562,8 +667,11 @@ ipcMain.handle('workspaces:duplicate', async (event, id: unknown, requestedName?
     await runtime.ready
     const name = typeof requestedName === 'string' ? requestedName.trim() : suggestWorkspaceCopyName(source.name, registry.list().map((w) => w.name))
     target = registry.create(name)
-    await requestWorkspace(runtime, { type: 'duplicate-workspace', targetDir: target.dataDir, name: target.name, ...(parts !== undefined ? { parts: workspaceParts(parts) } : {}) }, 'workspace-duplicated')
+    await requestWorkspace(runtime, { type: 'duplicate-workspace', targetDir: target.dataDir, name: target.name, ...(carried ? { parts: carried } : {}) }, 'workspace-duplicated')
     await startCore(target).ready
+    // The picture goes with General settings, not on its own: an unchecked General leaves the copy
+    // with the neutral tile, the same way it leaves the source's name and language behind.
+    registry.copyPicture(source.id, target.id, carried)
     publishWorkspaces()
     return target.id
   } catch (error) {
@@ -578,21 +686,21 @@ ipcMain.handle('workspaces:delete', async (event, id: unknown) => {
   if (switching) throw new Error('Wait for the workspace switch')
   if (id !== undefined && typeof id !== 'string') throw new Error('Invalid workspace')
   const workspace = id === undefined ? registry.selected() : registry.get(id as string)
-  if (workspace.isDefault) throw new Error(L('O workspace padrão não pode ser excluído.', 'The default workspace cannot be deleted.'))
+  if (workspace.isDefault) throw new Error(L('main.index.defaultWorkspaceCannotBe'))
   // Workspaces made with this one's wiki brought along use its folder: the wiki stays, moved to them.
   const inside = (p: string): boolean => p === workspace.dataDir || p.startsWith(workspace.dataDir + sep)
   const sharers = registry.list().filter((w) => w.id !== workspace.id && inside(cores.get(w.id)?.wikiFolder ?? ''))
   if (sharers.some((w) => cores.get(w.id)?.summary.status !== 'ready'))
-    throw new Error(L(`A wiki deste workspace também é a de ${sharers.map((w) => `“${w.name}”`).join(', ')}, que não está pronto agora. Tente de novo daqui a pouco.`, `This workspace's wiki is also ${sharers.map((w) => `“${w.name}”`).join(', ')}'s, which isn't ready right now. Try again in a moment.`))
+    throw new Error(L('main.index.thisWorkspacesWikiIsAlso', { sharers: sharers.map((w) => `“${w.name}”`).join(', ') }))
   switching = true
   try {
     const answer = await dialog.showMessageBox(mainWindow!, {
       type: 'warning',
-      title: L('Excluir workspace', 'Delete workspace'),
-      message: L(`Excluir “${workspace.name}” e todos os seus dados?`, `Delete “${workspace.name}” and all its data?`),
-      detail: L('Conversas, agentes, memórias, credenciais, rotinas e backups deste workspace serão apagados. Não dá para desfazer. Pastas de projetos e outros workspaces ficam intactos.', 'Conversations, agents, memories, credentials, routines and backups in this workspace will be deleted. This cannot be undone. Project folders and other workspaces are kept.') +
-        (sharers.length ? L(` A wiki fica: ela também é a de “${sharers[0]!.name}” e passa para a pasta dele.`, ` The wiki stays: it's also “${sharers[0]!.name}”'s, and moves to its folder.`) : ''),
-      buttons: [L('Cancelar', 'Cancel'), L('Excluir todos os dados', 'Delete all data')], defaultId: 0, cancelId: 0, noLink: true
+      title: L('main.index.deleteWorkspace'),
+      message: L('main.index.deleteNameAndAllItsData', { name: workspace.name }),
+      detail: L('main.index.conversationsAgentsMemories') +
+        (sharers.length ? L('main.index.wikiStaysItsAlsoNameSAnd', { name: sharers[0]!.name }) : ''),
+      buttons: [L('main.index.cancel'), L('main.index.deleteAllData')], defaultId: 0, cancelId: 0, noLink: true
     })
     if (answer.response !== 1) return
     const runtime = startCore(workspace)
@@ -679,6 +787,40 @@ ipcMain.handle('window:capture', async (e) => {
   }
 })
 ipcMain.handle('update:state', (e) => (fromApp(e) ? updates.get() : null))
+
+// Omarchy: the window may follow the desktop's colours (src/main/omarchy.ts). It's this
+// computer's choice, kept in workspaces.json beside light/dark, so every workspace shows it
+// and a server's page, which is someone else's computer, never does.
+let omarchy: OmarchyTheme | null = null
+// The colours the window takes: none while not following, or with a theme that has none.
+const followedOmarchy = (): OmarchyPalette | null => (registry.omarchy() ? (omarchy?.palette ?? null) : null)
+const omarchyState = (): OmarchyState | null => (omarchy ? { ...omarchy, on: registry.omarchy() } : null)
+// What the window shows before the page draws, so a dark desktop doesn't flash cream.
+function windowBackground(): string {
+  return followedOmarchy()?.background ?? (nativeTheme.shouldUseDarkColors ? '#121110' : '#f3f0ea')
+}
+// Electron's light/dark (scrollbars, menus, the page's prefers-color-scheme): the Omarchy
+// theme's own side while following it, the person's choice otherwise.
+function applyTheme(): void {
+  const source = followedOmarchy()?.mode ?? registry.theme() ?? 'system'
+  if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(windowBackground())
+}
+function publishOmarchy(): void {
+  applyTheme()
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('omarchy', omarchyState())
+}
+ipcMain.handle('omarchy:state', (e) => (fromApp(e) ? omarchyState() : null))
+// Asked once by the preload, before the page draws, so it starts in the theme's colours.
+ipcMain.on('omarchy:initial', (e) => {
+  e.returnValue = fromApp(e) ? omarchyState() : null
+})
+ipcMain.handle('omarchy:set', (e, on: unknown) => {
+  if (!fromApp(e) || typeof on !== 'boolean' || !omarchy) return null
+  registry.setOmarchy(on)
+  publishOmarchy()
+  return omarchyState()
+})
 ipcMain.on('update:check', (e) => fromApp(e) && updates.check())
 ipcMain.on('update:install', (e) => {
   if (!fromApp(e)) return
@@ -686,11 +828,11 @@ ipcMain.on('update:install', (e) => {
   if (awakeBlocker !== null && mainWindow && !mainWindow.isDestroyed()) {
     const answer = dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
-      buttons: [L('Reiniciar agora', 'Restart now'), L('Depois', 'Later')],
+      buttons: [L('main.index.restartNow'), L('main.index.later')],
       defaultId: 1,
       cancelId: 1,
-      message: L('Um agente ainda está trabalhando', 'An agent is still working'),
-      detail: L('Reiniciar agora interrompe o que ele está fazendo. Se esperar, a atualização entra quando você fechar o Tucano.', 'Restarting now stops what it is doing. If you wait, the update goes in when you quit Tucano.')
+      message: L('main.index.agentIsStillWorking'),
+      detail: L('main.index.restartingNowStopsWhatIt')
     })
     if (answer !== 0) return
   }
@@ -710,14 +852,14 @@ ipcMain.on('server:update-install', (e) => {
   if (!fromServer(e) || state.status !== 'ready' || !mainWindow || mainWindow.isDestroyed()) return
   const answer = dialog.showMessageBoxSync(mainWindow, {
     type: 'question',
-    buttons: [L('Reiniciar agora', 'Restart now'), L('Depois', 'Later')],
+    buttons: [L('main.index.restartNow'), L('main.index.later')],
     defaultId: 0,
     cancelId: 1,
-    message: L(`Reiniciar pra instalar o Tucano ${state.next ?? ''}?`.replace(' ?', '?'), `Restart to install Tucano ${state.next ?? ''}?`.replace(' ?', '?')),
+    message: L('main.index.restartToInstallTucano', { next: state.next ?? '' }).replace(' ?', '?'),
     detail:
       awakeBlocker !== null
-        ? L('Um agente deste computador ainda está trabalhando: reiniciar agora interrompe o que ele está fazendo. Se esperar, a atualização entra quando você fechar o Tucano.', 'An agent on this computer is still working: restarting now stops what it is doing. If you wait, the update goes in when you quit Tucano.')
-        : L('O app fecha e abre de novo na versão nova. O servidor continua rodando.', 'The app closes and opens again on the new version. The server keeps running.')
+        ? L('main.index.agentOnThisComputerIsStill')
+        : L('main.index.appClosesAndOpensAgainOn')
   })
   if (answer === 0) updates.install()
 })
@@ -729,13 +871,129 @@ ipcMain.handle('pick-folder', async (event, o?: { start?: string; hidden?: boole
   const win = BrowserWindow.fromWebContents(event.sender)
   const start = typeof o?.start === 'string' ? resolve(homedir(), o.start) : undefined
   const opts = {
-    title: L('Escolher pasta', 'Choose a folder'),
-    buttonLabel: L('Escolher', 'Choose'),
+    title: L('main.index.chooseAFolder'),
+    buttonLabel: L('main.index.choose'),
     properties: (o?.hidden ? ['openDirectory', 'showHiddenFiles'] : ['openDirectory']) as ('openDirectory' | 'showHiddenFiles')[],
     ...(start && existsSync(start) ? { defaultPath: start } : {})
   }
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   return r.canceled ? null : (r.filePaths[0] ?? null)
+})
+
+// "Paste image": the picture sitting on the system clipboard, handed to the page so a connector can
+// wear it. The page shrinks it to the same 96 px icon a picked file becomes; an empty clipboard, or one
+// holding text, comes back as null.
+ipcMain.handle('image:fromClipboard', async (event) => {
+  if (!fromApp(event)) return null
+  const items = await clipboard.read().catch(() => [])
+  for (const item of items) {
+    const mime = item.types.find((t) => t.startsWith('image/'))
+    if (!mime) continue
+    // getType hands back a Blob for every MIME type but a bookmark, which an image is never.
+    const blob = await item.getType(mime)
+    if (!(blob instanceof Blob) || !blob.size) continue
+    return { mime, data: Buffer.from(await blob.arrayBuffer()).toString('base64') }
+  }
+  return null
+})
+
+// A picture right-clicked in a conversation: saved where the person says, or taken to the clipboard.
+// The page names it by the URL it was shown from; the bytes are read here (src/main/image-bytes.ts),
+// so a page never gets to ask for a file of its choosing.
+// A picture a reply links to on this computer, signed for the window by the core (src/core/local-paths).
+const localImagePath = (url: string): string | null => {
+  try {
+    return verifyLocalUrl(localKey, new URL(url))?.path ?? null
+  } catch {
+    return null
+  }
+}
+const imageBytes = (url: unknown): Promise<Buffer | null> =>
+  typeof url === 'string' && url.length <= 8192
+    ? imageBytesOf(url, (u) => artifactImagePath(registry.selected().dataDir, u) ?? localImagePath(u))
+    : Promise.resolve(null)
+
+ipcMain.handle('image:save', async (event, arg: unknown) => {
+  if (!fromApp(event)) return null
+  const { url, title, dir, dialog: wantsDialog } = (arg ?? {}) as { url?: unknown; title?: unknown; dir?: unknown; dialog?: unknown }
+  const bytes = await imageBytes(url)
+  if (!bytes) return { result: 'failed' as const }
+  const name = fileNameFor(typeof title === 'string' ? title : '', String(url))
+  const folder = typeof dir === 'string' ? dir : ''
+  const win = BrowserWindow.fromWebContents(event.sender)
+  // One click, no dialog: into the folder the last picture went to. A folder that has gone is said
+  // out loud (a drive unplugged, a share down) so the page can open the dialog instead of saving
+  // into nowhere, and a name already there gets a number rather than replacing it.
+  if (folder && wantsDialog !== true) {
+    if (!isFolder(folder)) return { result: 'missing_folder' as const, folder }
+    try {
+      const target = join(folder, freeName(name, (candidate) => existsSync(join(folder, candidate))))
+      writeFileSync(target, bytes)
+      return { result: 'saved' as const, path: target, folder }
+    } catch {
+      return { result: 'failed' as const }
+    }
+  }
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  const opts = {
+    title: L('main.index.saveImage'),
+    // The dialog opens where the last picture went, so choosing another folder is one step from there.
+    defaultPath: folder ? join(folder, name) : join(app.getPath('downloads'), name),
+    buttonLabel: L('main.index.save'),
+    filters: [{ name: L('main.index.image'), extensions: [ext] }]
+  }
+  const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+  if (r.canceled || !r.filePath) return { result: 'cancelled' as const }
+  try {
+    writeFileSync(r.filePath, bytes)
+    // Where it landed is where the next one goes in one click — a folder made in the dialog too.
+    return { result: 'saved' as const, path: r.filePath, folder: dirname(r.filePath) }
+  } catch {
+    return { result: 'failed' as const }
+  }
+})
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+// "Send to prompt": the picture goes back into the field as an attachment, so the page needs its bytes.
+ipcMain.handle('image:read', async (event, arg: unknown) => {
+  if (!fromApp(event)) return null
+  const { url } = (arg ?? {}) as { url?: unknown }
+  const bytes = await imageBytes(url)
+  const mime = bytes ? mimeOfImage(bytes) : null
+  if (!bytes || !mime) return null
+  return { mime, data: bytes.toString('base64') }
+})
+
+// Where a picture goes in one click before the person has saved one themselves: the folder the system
+// keeps downloads in. The page names it in the menu, so a first save needs no dialog either.
+ipcMain.handle('image:folder', (event) => {
+  if (!fromApp(event)) return null
+  try {
+    return { folder: app.getPath('downloads') }
+  } catch {
+    return null
+  }
+})
+
+ipcMain.handle('image:clipboard', async (event, arg: unknown) => {
+  if (!fromApp(event)) return false
+  const { url } = (arg ?? {}) as { url?: unknown }
+  const bytes = await imageBytes(url)
+  const mime = bytes ? mimeOfImage(bytes) : null
+  if (!bytes || !mime) return false
+  try {
+    await clipboard.write([new ClipboardItem({ [mime]: new Blob([new Uint8Array(bytes)], { type: mime }) })])
+    return true
+  } catch {
+    return false
+  }
 })
 
 function createWindow(): BrowserWindow {
@@ -752,7 +1010,7 @@ function createWindow(): BrowserWindow {
     autoHideMenuBar: process.platform !== 'darwin',
     ...(process.platform === 'linux' ? { icon: resource('icon.png') } : {}),
     trafficLightPosition: { x: 16, y: 18 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121110' : '#f3f0ea',
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
@@ -798,6 +1056,13 @@ function createWindow(): BrowserWindow {
   }
   win.webContents.on('will-navigate', guard)
   win.webContents.on('will-redirect', guard)
+
+  // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+, and no window ever
+  // sees a click) or the trackpad's own gesture: back and forward, the app's own steps, which the
+  // page takes from here (nav-keys.ts). Up and down are other gestures and none of ours.
+  win.on('swipe', (_event, direction) => {
+    if (direction === 'left' || direction === 'right') win.webContents.send('swipe', direction)
+  })
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -925,7 +1190,7 @@ ipcMain.on('server:lend', (e) => {
 // under Notifications only after its first one), and the person sees whether they come.
 ipcMain.handle('notify:test', (e) => {
   if (launch.qa || !fromApp(e) || !Notification.isSupported()) return 'unsupported'
-  new Notification({ title: NAME, body: L('As notificações estão chegando.', 'Notifications are coming through.'), silent: true, ...noteIcon() }).show()
+  new Notification({ title: NAME, body: L('main.index.notificationsAreComingThrough'), silent: true, ...noteIcon() }).show()
   return 'shown'
 })
 // A tucano://connect link: on a Mac the system hands it over by open-url; on Windows and Linux it
@@ -954,11 +1219,11 @@ function setMenu(): void {
   const macOnly: Electron.MenuItemConstructorOptions[] =
     process.platform === 'darwin'
       ? [
-          { role: 'services', label: L('Serviços', 'Services') },
+          { role: 'services', label: L('main.index.services') },
           { type: 'separator' },
-          { role: 'hide', label: L(`Ocultar o ${NAME}`, `Hide ${NAME}`) },
-          { role: 'hideOthers', label: L('Ocultar os outros', 'Hide Others') },
-          { role: 'unhide', label: L('Mostrar tudo', 'Show All') },
+          { role: 'hide', label: L('main.index.hideName', { name: NAME }) },
+          { role: 'hideOthers', label: L('main.index.hideOthers') },
+          { role: 'unhide', label: L('main.index.showAll') },
           { type: 'separator' }
         ]
       : []
@@ -966,12 +1231,12 @@ function setMenu(): void {
     Menu.buildFromTemplate([
       {
         label: NAME,
-        submenu: [{ role: 'about', label: L(`Sobre o ${NAME}`, `About ${NAME}`) }, { type: 'separator' }, ...macOnly, { role: 'quit', label: L(`Encerrar o ${NAME}`, `Quit ${NAME}`) }]
+        submenu: [{ role: 'about', label: L('main.index.aboutName', { name: NAME }) }, { type: 'separator' }, ...macOnly, { role: 'quit', label: L('main.index.quitName', { name: NAME }) }]
       },
-      { role: 'editMenu', label: L('Editar', 'Edit') },
-      { role: 'viewMenu', label: L('Visualizar', 'View') },
-      { label: L('Servidores', 'Servers'), submenu: servers.menu(() => clipboard.readText()) },
-      { role: 'windowMenu', label: L('Janela', 'Window') }
+      { role: 'editMenu', label: L('main.index.edit') },
+      { role: 'viewMenu', label: L('main.index.view') },
+      { label: L('main.index.servers'), submenu: servers.menu(() => clipboard.readText()) },
+      { role: 'windowMenu', label: L('main.index.window') }
     ])
   )
   if (tray) setTray() // its menu, in the new language
@@ -982,29 +1247,36 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
   void app.whenReady().then(async () => {
     await dialog.showMessageBox({
       type: 'warning',
-      message: moved === 'old-app-open' ? L('Feche o app antigo primeiro', 'Close the old app first') : L('O Tucano precisa da sua chave antiga', 'Tucano needs your old key'),
+      message: moved === 'old-app-open' ? L('main.index.closeTheOldAppFirst') : L('main.index.tucanoNeedsYourOldKey'),
       detail:
         moved === 'old-app-open'
-          ? L('A versão anterior do Tucano ainda está aberta. Encerre ela (⌘Q) e abra o Tucano de novo: seus agentes, conversas e memórias vêm junto.', 'The previous version of Tucano is still open. Quit it (⌘Q) and open Tucano again: your agents, conversations and memories come along.')
-          : L('Pra trazer seus logins salvos, o macOS pede acesso à chave "agent-desk Safe Storage". Abra o Tucano de novo e clique em Permitir. Nada foi mexido.', 'To bring your saved logins along, macOS asks for access to the "agent-desk Safe Storage" key. Open Tucano again and click Allow. Nothing was changed.')
+          ? L('main.index.previousVersionOfTucanoIs')
+          : L('main.index.toBringYourSavedLoginsAlong')
     })
     app.exit(0)
   })
 } else if (primary) app.whenReady().then(() => {
-  // Dictation: audio, for the app's own page. A service open in the side panel or anything else asks in vain.
+  // Only the app's own page, in its main frame, is given anything (dictation: audio only). A service open in
+  // the side panel, a frame, or anything else asks in vain; the system opens only links that may leave the app.
   session.defaultSession.setPermissionRequestHandler((contents, permission, done, details) => {
-    if (permission !== 'media') return done(true)
-    const media = details as MediaAccessPermissionRequest
-    const own = !!BrowserWindow.fromWebContents(contents) && (media.requestingUrl ?? '').startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file://')
-    done(own && !!media.mediaTypes?.length && media.mediaTypes.every((t) => t === 'audio'))
+    const d = details as MediaAccessPermissionRequest & { externalURL?: string }
+    done(appMayHave({ permission, requestingUrl: d.requestingUrl, isMainFrame: d.isMainFrame, fromWindow: !!BrowserWindow.fromWebContents(contents), mediaTypes: d.mediaTypes, externalURL: d.externalURL }, APP_PAGE))
   })
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
+    appMayCheck({ permission, requestingUrl: details.requestingUrl, isMainFrame: details.isMainFrame, fromWindow: !!contents && !!BrowserWindow.fromWebContents(contents) }, APP_PAGE)
+  )
   setMenu()
   protocol.handle('tucano', serveArtifact)
   // This computer's install (core/feedback.ts), for every workspace: made once. Nothing here yet is a new
   // install; a folder with a Tucano in it is one from before the file existed.
   readInstall(dataDir(), app.getVersion(), !existsSync(join(dataDir(), 'tucano.db')))
   registry = new Workspaces(dataDir(), launch.ports)
-  nativeTheme.themeSource = registry.theme() ?? 'system'
+  omarchy = readOmarchy()
+  applyTheme()
+  watchOmarchy((theme) => {
+    omarchy = theme
+    publishOmarchy()
+  })
   systemProxyRead = readSystemProxy()
   void systemProxyRead.then(startWorkspaces)
   phone = homePhone({
@@ -1025,7 +1297,13 @@ if (moved === 'old-app-open' || moved === 'keychain-denied') {
   // The Mac wakes for a few seconds at a time while asleep (maintenance, "DarkWake"):
   // routines wait for a real wake, so a run doesn't start and freeze mid-way.
   powerMonitor.on('suspend', () => { for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: false }) })
-  powerMonitor.on('resume', () => { for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: true }) })
+  powerMonitor.on('resume', () => {
+    for (const r of cores.values()) r.child.postMessage({ type: 'power', awake: true })
+    servers.wake() // a server's page that didn't load while it slept: tried again now
+  })
+  powerMonitor.on('unlock-screen', () => servers.wake())
+  app.on('browser-window-focus', () => servers.wake())
+  app.on('child-process-gone', (_e, d) => d.type === 'GPU' && servers.repaint()) // a wake can take the GPU process down
   createWindow()
   if (!launch.qa) setTray()
   if (!launch.qa) updates.start()
@@ -1048,7 +1326,10 @@ app.on('before-quit', () => {
   quitting = true
   void phone?.quit()
   servers.quit()
-  for (const r of cores.values()) r.browsers.quit()
+  for (const r of cores.values()) {
+    r.browsers.quit()
+    r.child.postMessage({ type: 'flush-traces' }) // the last spans leave while the app is closing
+  }
 })
 
 app.on('will-quit', () => {

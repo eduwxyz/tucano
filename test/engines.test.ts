@@ -34,7 +34,7 @@ describe('Claude Code stream', () => {
       type: 'done',
       text: 'oi, tudo certo.',
       context: 10 + 6617 + 84, // the last model call's input and output
-      usage: { inputTokens: 10 + 6617, cacheReadTokens: 6617, outputTokens: 84, apiCostUsd: 0.0010917 }
+      usage: { inputTokens: 10 + 6617, cacheReadTokens: 6617, outputTokens: 84, apiCostUsd: 0.0010917, responseModel: 'claude-haiku-4-5-20251001' }
     })
     expect(events.some((e) => e.type === 'error')).toBe(false)
   })
@@ -154,6 +154,15 @@ describe('Claude Code stream', () => {
       { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from('fake-png').toString('base64') } },
       { type: 'text', text: 'b' }
     ])
+  })
+
+  it('says which model answered, as the API named it', () => {
+    const start = JSON.stringify({ type: 'stream_event', event: { type: 'message_start', message: { model: 'claude-sonnet-4-5-20250929', usage: { input_tokens: 5 } } } })
+    const result = JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', usage: { input_tokens: 5, output_tokens: 1 } })
+
+    const done = feed(claudeParser(), [start, result]).find((e) => e.type === 'done')
+
+    expect(done).toMatchObject({ usage: { responseModel: 'claude-sonnet-4-5-20250929' } })
   })
 
   it('reports how much of the running total came from the cache', () => {
@@ -323,10 +332,22 @@ describe('Antigravity config', () => {
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
-    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { permissions: { allow: string[]; deny: string[] } }
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { agentMode: string; toolPermission: string; allowNonWorkspaceAccess: boolean; permissions: { allow: string[]; deny: string[] } }
+    expect(s.agentMode).toBe('')
+    expect(s.toolPermission).toBe('request-review') // never strict (ends the turn on the first denied tool) and never auto
+    expect(s.allowNonWorkspaceAccess).toBe(false)
     expect(s.permissions.allow).toEqual(['mcp(tucano/*)'])
     expect(s.permissions.deny).toEqual(['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', 'read_url(*)'])
-    expect(s).not.toHaveProperty('toolPermission') // strict ends the turn with no reply at the first denied tool
+  })
+
+  it("allows reading only the turn's own brain folder so offloaded view_image media can be opened", () => {
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, '/tmp/turn/home') as { permissions: { allow: string[]; deny: string[] } }
+    expect(s.permissions.allow).toEqual(['mcp(tucano/*)', 'read_file(/tmp/turn/home/.gemini/antigravity/brain)'])
+    expect(s.permissions.deny).not.toContain('read_file(*)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/config)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/Library)')
+    expect(s.permissions.deny).toContain('write_file(*)')
   })
 
   it('lets it read pages only when the agent has the web', () => {
@@ -346,7 +367,7 @@ describe('Antigravity config', () => {
     const dirs = antigravityTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'mac', real)
     expect(dirs.root.startsWith(appDir)).toBe(true)
     expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
-    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }))
+    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, dirs.home))
     expect(readFileSync(join(dirs.workspace, 'GEMINI.md'), 'utf8')).toBe('You are Iris.')
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
@@ -354,6 +375,20 @@ describe('Antigravity config', () => {
     expect(existsSync(join(linux.home, 'Library'))).toBe(false)
     expect(JSON.parse(readFileSync(join(linux.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: {} })
     expect(linux.root).not.toBe(dirs.root)
+  })
+
+  it("on a server with no keychain, links the person's login file into the turn's home", () => {
+    const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
+    const appDir = mkdtempSync(join(tmpdir(), 'ag-app-'))
+    // Not signed in: nothing to link.
+    const none = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(existsSync(join(none.home, ANTIGRAVITY_TOKEN))).toBe(false)
+    mkdirSync(join(real, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(join(real, ANTIGRAVITY_TOKEN), '{"token":"mine"}')
+    const dirs = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(readlinkSync(join(dirs.home, ANTIGRAVITY_TOKEN))).toBe(join(real, ANTIGRAVITY_TOKEN))
+    expect(readFileSync(join(dirs.home, ANTIGRAVITY_TOKEN), 'utf8')).toBe('{"token":"mine"}')
+    expect(existsSync(join(real, '.gemini', 'antigravity-cli', 'settings.json'))).toBe(false)
   })
 
   it("runs another account's turn on its login file, with no keychain (or agy would take the person's own login)", () => {
@@ -379,12 +414,12 @@ describe('Antigravity config', () => {
     expect(antigravityPrompt({ system: 'curto', prompt: 'oi' })).toBe('oi')
   })
 
-  it('sends the agent to ver_imagem for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
+  it('sends the agent to view_image for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
     const img = join(mkdtempSync(join(tmpdir(), 'ag-img-')), 'a.png')
     writeFileSync(img, 'png')
     const withTools = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }], mcpUrl: 'http://127.0.0.1:1/mcp' })
     expect(withTools).toMatch(/^oi\n\n\(/)
-    expect(withTools).toContain('ver_imagem')
+    expect(withTools).toContain('view_image')
     expect(withTools).not.toMatch(/não conseguiu vê-la|couldn't see it/)
     const without = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }] })
     expect(without).toMatch(/não conseguiu vê-la|couldn't see it/)
@@ -976,7 +1011,7 @@ describe('Grok config', () => {
     expect(args[args.indexOf('--leader-socket') + 1]).toBe('/tmp/leader.sock')
     expect(args).not.toContain('-p')
     const withGateway = grokArgs({ ...base, mcpUrl: 'http://127.0.0.1:1/mcp/x' }, 'p.txt', 's.sock')
-    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__lembrar/s)
+    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__remember/s)
     expect(args).toContain('--no-subagents')
     expect(args).toContain('--no-plan')
     expect(args).toContain('--no-wait-for-background')
@@ -1153,7 +1188,7 @@ printf '%s\\n' '{"type":"end","stopReason":"end_turn","usage":{"input_tokens":4,
 })
 
 // Recorded from cline 3.0.74 (--json) against a stand-in model and gateway: some text, a call to the
-// gateway's lembrar, then the reply, two model calls.
+// gateway's remember, then the reply, two model calls.
 describe('Cline stream', () => {
   it('streams the text of each model call as a paragraph, and ends with the whole of it', () => {
     const events = feed(clineParser(), fixture('cline-stream-recorded.jsonl'))
@@ -1189,8 +1224,8 @@ describe('Cline stream', () => {
       end('b', 'web_search'),
       start('c', 'fetch_web_content', { url: 'https://down.example' }),
       end('c', 'fetch_web_content', 'fetch failed'),
-      start('d', 'tucano__lembrar', { fact: 'x' }),
-      end('d', 'tucano__lembrar')
+      start('d', 'tucano__remember', { fact: 'x' }),
+      end('d', 'tucano__remember')
     ]).filter((e) => e.type === 'web')
     expect(web).toEqual([
       { type: 'web', action: 'fetch', detail: 'https://nodejs.org' },

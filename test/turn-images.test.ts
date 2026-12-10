@@ -12,7 +12,7 @@ import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 
 // An image I attach is shown to the agent in the turn I sent it. After the agent answered
-// it, later turns name it only ([imagem anexada: …]) and the agent looks again with ver_imagem
+// it, later turns name it only ([imagem anexada: …]) and the agent looks again with view_image
 // if it needs to: the old image going in as an image every turn made the model comment on it
 // again ("you're sending me an image") and paid its tokens on each reply.
 
@@ -158,7 +158,7 @@ describe('an attached image, only in its turn', () => {
   })
 })
 
-describe('ver_imagem', () => {
+describe('view_image', () => {
   it('shows an image attached earlier, by name, when the agent asks for it', async () => {
     gateway = new Gateway()
     await gateway.start()
@@ -166,7 +166,7 @@ describe('ver_imagem', () => {
     const r = runner({
       gateway,
       before: async (t) => {
-        if (t.prompt.includes('mostra de novo') && t.mcpUrl) seen = await callTool(t.mcpUrl, 'ver_imagem', { nome: 'print.png' })
+        if (t.prompt.includes('mostra de novo') && t.mcpUrl) seen = await callTool(t.mcpUrl, 'view_image', { nome: 'print.png' })
       }
     })
     await r.send('d1', 'olha', [{ name: 'print.png', mime: 'image/png', data: png(10) }])
@@ -192,7 +192,7 @@ describe('ver_imagem', () => {
     await r.idle()
     await r.send('d1', 'olha', [{ name: 'print.png', mime: 'image/png', data: png(10) }])
     await r.idle()
-    expect(lists[0]).not.toContain('ver_imagem')
-    expect(lists[1]).toContain('ver_imagem')
+    expect(lists[0]).not.toContain('view_image')
+    expect(lists[1]).toContain('view_image')
   })
 })

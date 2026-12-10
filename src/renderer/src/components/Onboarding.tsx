@@ -3,7 +3,7 @@
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ENGINES,
   MODELS,
@@ -23,7 +23,9 @@ import {
   sendMessage,
   slug,
   ensureTuca,
+  removeTucaLeave,
   settleDraft,
+  isTeam,
   messagesIn,
   proposalsOf,
   useStore,
@@ -36,13 +38,18 @@ import {
   type View
 } from '../store'
 import { ModelPicker, usableEngines } from './Harness'
-import { ColorPicker, LookPicker, Toggle } from './Pages'
+import { ColorPicker, LookPicker, lookSummary, Toggle } from './Pages'
 import { Composer, MessageList } from './Conversation'
 import { draftAgent, EFFORT, UseDraft } from './Tuca'
 import { describeRoutine } from './Routines'
 import { AutonomyPick } from './AutonomyPick'
 import { autonomyChosen, FIRST_AUTONOMY, storedAutonomy } from '../../../shared/onboarding'
-import { AgentAvatar, Icon, type IconName } from './ui'
+import { AgentAvatar, ago, Icon, type IconName } from './ui'
+import { ConnectorTile } from './ConnectorStore'
+import { lastSaid, tucaConversations, tucaTitle } from '../tuca-conversations'
+import { leaveRows, type LeaveRow } from '../tuca-leaves'
+import { latestAsk, newestDraft, subjectOf, tucaStage, type Subject, type TucaStage, type Want } from '../tuca-screen'
+import { TeamSide } from './TucaTeam'
 
 type Computer = 'none' | 'linux' | 'mac'
 
@@ -61,82 +68,70 @@ interface Template {
 const TEMPLATES = (): Template[] => [
   {
     id: 'pesquisa',
-    title: L('Pesquisa', 'Research'),
-    pitch: L('Pesquisa na web e responde com fontes.', 'Searches the web and answers with sources.'),
+    title: L('ui.onboarding.research'),
+    pitch: L('ui.onboarding.searchesTheWebAndAnswers'),
     icon: 'globe',
     name: 'Iris',
-    role: L('Pesquisa', 'Research'),
+    role: L('ui.onboarding.research'),
     color: 'sky',
-    instructions: L(
-      'Pesquisa na web antes de responder e cita as fontes com links. Resume em tópicos curtos, separa o que é fato do que é opinião e diz quando não achou nada confiável.',
-      'Searches the web before answering and cites sources with links. Sums up in short bullet points, separates fact from opinion and says when it found nothing reliable.'
-    ),
+    instructions: L('ui.onboarding.searchesTheWebBeforeAnswering'),
     tasks: [
-      L('Quais foram as 3 notícias mais importantes de IA nesta semana? Resume cada uma em duas linhas, com o link.', 'What were the 3 most important AI stories this week? Sum up each in two lines, with the link.'),
-      L('Compara Notion, Obsidian e Logseq pra notas pessoais, numa tabela com preço, offline e sincronização.', 'Compare Notion, Obsidian and Logseq for personal notes, in a table with price, offline and sync.')
+      L('ui.onboarding.whatWereThe3MostImportant'),
+      L('ui.onboarding.compareNotionObsidianAnd')
     ]
   },
   {
     id: 'dev',
-    title: L('Engenharia', 'Engineering'),
-    pitch: L('Ajuda com código, arquitetura e bugs.', 'Helps with code, architecture and bugs.'),
+    title: L('ui.onboarding.engineering'),
+    pitch: L('ui.onboarding.helpsWithCodeArchitecture'),
     icon: 'terminal',
     name: 'Leo',
-    role: L('Engenharia', 'Engineering'),
+    role: L('ui.onboarding.engineering'),
     color: 'violet',
-    instructions: L(
-      'Ajuda com código, arquitetura e bugs. Explica o raciocínio em poucas linhas e mostra código quando ajuda. Antes de propor algo grande, descreve o plano e pergunta.',
-      'Helps with code, architecture and bugs. Explains its reasoning in a few lines and shows code when it helps. Before proposing something big, it describes the plan and asks.'
-    ),
+    instructions: L('ui.onboarding.helpsWithCodeArchitecture2'),
     tasks: [
-      L('Me explica a diferença entre processo e thread, com um exemplo curto em código.', 'Explain the difference between a process and a thread, with a short code example.'),
-      L('Quais são as boas práticas pra organizar um projeto Node com TypeScript? Me dá uma estrutura de pastas.', 'What are good practices for organizing a Node project with TypeScript? Give me a folder structure.')
+      L('ui.onboarding.explainTheDifferenceBetween'),
+      L('ui.onboarding.whatAreGoodPracticesForOrganizing')
     ]
   },
   {
     id: 'conteudo',
-    title: L('Conteúdo', 'Content'),
-    pitch: L('Escreve posts e textos no seu tom.', 'Writes posts and copy in your voice.'),
+    title: L('ui.onboarding.content'),
+    pitch: L('ui.onboarding.writesPostsAndCopyInYour'),
     icon: 'edit',
     name: 'Nina',
-    role: L('Conteúdo', 'Content'),
+    role: L('ui.onboarding.content'),
     color: 'rose',
-    instructions: L(
-      'Escreve posts, e-mails e textos no meu tom: leve, curto, sem jargão. Entrega o rascunho pronto pra usar e pergunta se ajusta alguma coisa.',
-      'Writes posts, emails and copy in my voice: light, short, no jargon. Delivers a ready-to-use draft and asks if anything needs adjusting.'
-    ),
+    instructions: L('ui.onboarding.writesPostsEmailsAndCopy'),
     tasks: [
-      L('Escreve 3 ideias de post pro LinkedIn sobre o que eu faço, cada uma com um gancho na primeira linha.', 'Write 3 LinkedIn post ideas about what I do, each with a hook in the first line.'),
-      L('Escreve um e-mail educado recusando uma reunião e propondo resolver por mensagem.', 'Write a polite email declining a meeting and suggesting we sort it out over messages.')
+      L('ui.onboarding.write3LinkedinPostIdeasAbout'),
+      L('ui.onboarding.writeAPoliteEmailDeclining')
     ]
   },
   {
     id: 'assistente',
-    title: L('Assistente', 'Assistant'),
-    pitch: L('Organiza tarefas, agenda e o dia a dia.', 'Organizes tasks, schedule and the day to day.'),
+    title: L('ui.onboarding.assistant'),
+    pitch: L('ui.onboarding.organizesTasksScheduleAnd'),
     icon: 'clock',
     name: 'Bia',
-    role: L('Assistente', 'Assistant'),
+    role: L('ui.onboarding.assistant'),
     color: 'amber',
-    instructions: L(
-      'Ajuda a organizar o dia: tarefas, prioridades, lembretes e planos. Faz perguntas curtas quando falta informação e responde em listas fáceis de seguir.',
-      'Helps organize the day: tasks, priorities, reminders and plans. Asks short questions when information is missing and answers in easy-to-follow lists.'
-    ),
+    instructions: L('ui.onboarding.helpsOrganizeTheDayTasks'),
     tasks: [
-      L('Me ajuda a planejar a semana: antes, me pergunta o que eu tenho pra fazer.', 'Help me plan the week: first, ask me what I have to do.'),
-      L('Monta uma lista de compras pra 5 jantares saudáveis e rápidos.', 'Put together a shopping list for 5 quick, healthy dinners.')
+      L('ui.onboarding.helpMePlanTheWeekFirstAsk'),
+      L('ui.onboarding.putTogetherAShoppingList')
     ]
   },
   {
     id: 'zero',
-    title: L('Do zero', 'From scratch'),
-    pitch: L('Você escreve o que ele faz.', 'You write what it does.'),
+    title: L('ui.onboarding.fromScratch'),
+    pitch: L('ui.onboarding.youWriteWhatItDoes'),
     icon: 'plus',
     name: '',
     role: '',
     color: 'teal',
     instructions: '',
-    tasks: [L('Oi! Se apresenta e me diz como pode me ajudar.', 'Hi! Introduce yourself and tell me how you can help.')]
+    tasks: [L('ui.onboarding.hiIntroduceYourselfAndTell')]
   }
 ]
 
@@ -163,7 +158,9 @@ export interface ManualIntro {
   onCreate: (agent: Agent, task: string) => Promise<void>
 }
 
-export function Onboarding({ build = false, from, manual }: { build?: boolean; from?: View; manual?: ManualIntro } = {}): ReactNode {
+// `making`: opened to make an agent (the + by Agentes), so the proposal is beside the chat from the start.
+// `byHand`: opened on the templates form instead of the Tuca's conversation (one link away from it).
+export function Onboarding({ build = false, from, manual, making = false, byHand = false }: { build?: boolean; from?: View; manual?: ManualIntro; making?: boolean; byHand?: boolean } = {}): ReactNode {
   const settings = useStore((s) => s.settings)
   const handles = useStore((s) => s.agents.map((a) => a.handle))
   const connectors = useStore((s) => s.connectors)
@@ -179,16 +176,34 @@ export function Onboarding({ build = false, from, manual }: { build?: boolean; f
   const [error, setError] = useState('') // why the agent wasn't created (a person's name, a taken @)
   const [grants, setGrants] = useState<Record<string, GrantLevel>>({})
   // The agent comes from the Tuca's card, or from the form for who prefers it (always, from the introduction).
-  const [hand, setManual] = useState(!!manual)
+  const [hand, setManual] = useState(!!manual || byHand)
+  // Whether the form was reached from the Tuca's conversation ("Prefiro montar eu mesmo"): its "Voltar"
+  // goes back there; opened on the form, it closes the screen.
+  const [handFromTuca, setHandFromTuca] = useState(false)
   const [fromTuca, setFromTuca] = useState<{ messageId: string; task?: string } | null>(null)
   // The person's conversation with the Tuca, where they left it: every way in (the sidebar, the + by
   // Agentes, a mission, the command menu) opens the same one, messages, cards and what was being
   // typed, and his session goes on. "Nova conversa" starts another on purpose.
   const [tucaConv, setTucaConv] = useState<{ id?: string; error?: string }>({})
 
-  // The builder with the Tuca (not the form): named steps on top, from where his conversation is.
+  // The Tuca's screen (not the form). Beside his conversation sits what it is about: the team he passes
+  // requests to, or the proposal of an agent while he builds one, and only then the named steps on top.
   const withTuca = build && !hand
   const tucaAt = useStore((s) => (tucaConv.id ? tucaStage(newestDraft(messagesIn(s, tucaConv.id))) : 'talk'))
+  // What the person asked this screen for: to make an agent (until they go back to the team), and which
+  // made agent's card they already closed.
+  const [want, setWant] = useState<Want>(making ? { build: {} } : {})
+  // "To make an agent" holds until something asked after that is passed on: here is what was asked last.
+  const lastAsk = (): string => (tucaConv.id ? (latestAsk(messagesIn(getState(), tucaConv.id))?.id ?? '') : '')
+  useEffect(() => {
+    if (tucaConv.id && want.build && want.build.asked === undefined) setWant({ build: { asked: lastAsk() } })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tucaConv.id])
+  const subject = useStore((s): Subject => {
+    const tuca = s.agents.find((a) => a.kind === 'tuca')
+    return tucaConv.id && tuca ? subjectOf(s, tuca.id, tucaConv.id, messagesIn(s, tucaConv.id), want) : 'build'
+  })
+  const newest = useStore((s) => (tucaConv.id ? newestDraft(messagesIn(s, tucaConv.id))?.id : undefined))
 
   const models = readyModels(settings.engines)
   const ready = usableEngines(settings)
@@ -242,10 +257,10 @@ export function Onboarding({ build = false, from, manual }: { build?: boolean; f
     next()
   }
 
-  const handle = unique(slug(agent.name).length >= 2 ? slug(agent.name) : L('agente', 'agent'), handles)
+  const handle = unique(slug(agent.name).length >= 2 ? slug(agent.name) : L('ui.onboarding.agent'), handles)
   const tasks = [
-    ...(computer !== 'none' ? [L('Cria uma página com um relógio ao vivo e me mostra ela rodando.', 'Make a page with a live clock and show it to me running.')] : []),
-    ...(agent.browser ? [L('Abre o g1.globo.com no seu navegador e me diz qual é a manchete principal agora.', 'Open apnews.com in your browser and tell me what the top headline is right now.')] : []),
+    ...(computer !== 'none' ? [L('ui.onboarding.makeAPageWithALiveClockAnd')] : []),
+    ...(agent.browser ? [L('ui.onboarding.openApnewsComInYourBrowser')] : []),
     ...(fromTuca?.task ? [fromTuca.task] : []),
     ...(fromTuca ? [] : template.tasks)
   ]
@@ -278,17 +293,17 @@ export function Onboarding({ build = false, from, manual }: { build?: boolean; f
         {withTuca ? (
           <>
             <span />
-            <TucaSteps stage={step === 'agent' ? tucaAt : 'proposal'} detail={step === 'powers' ? L('acesso', 'access') : step === 'first' ? L('primeira tarefa', 'first task') : undefined} />
+            {step !== 'agent' || subject === 'build' ? <TucaSteps stage={step === 'agent' ? tucaAt : 'proposal'} detail={step === 'powers' ? L('ui.onboarding.access') : step === 'first' ? L('ui.onboarding.firstTask') : undefined} /> : <span />}
           </>
         ) : (
-          <div className="onb__dots" aria-label={L(`Passo ${at + 1} de ${steps.length}`, `Step ${at + 1} of ${steps.length}`)}>
+          <div className="onb__dots" aria-label={L('ui.onboarding.stepAtOfStepscount', { at: at + 1, stepsCount: steps.length })}>
             {steps.map((s, i) => (
               <span key={s} className={i === at ? 'is-now' : i < at ? 'is-done' : ''} />
             ))}
           </div>
         )}
         <button className="btn btn--ghost btn--sm" onClick={close}>
-          {manual ? L('Voltar', 'Back') : L('Fechar', 'Close')}
+          {manual ? L('ui.onboarding.back') : L('ui.onboarding.close')}
         </button>
       </header>
 
@@ -296,9 +311,19 @@ export function Onboarding({ build = false, from, manual }: { build?: boolean; f
         <div className={`onb__stage ${withTuca && step === 'agent' ? 'onb__stage--tuca' : ''}`} key={step} data-dir={dir}>
           {step === 'agent' &&
             (hand ? (
-              <MakeAgent agent={agent} handle={handle} template={template} pick={pick} patch={patch} computer={computer} onBack={() => (manual ? manual.onBack() : setManual(false))} onNext={next} />
+              <MakeAgent
+                agent={agent}
+                handle={handle}
+                template={template}
+                pick={pick}
+                patch={patch}
+                computer={computer}
+                onBack={() => (manual ? manual.onBack() : byHand && !handFromTuca ? leave() : setManual(false))}
+                onTuca={build && !manual ? () => (setManual(false), setWant({ build: { asked: lastAsk() } })) : undefined}
+                onNext={next}
+              />
             ) : (
-              <MeetTuca conv={tucaConv} setConv={(id) => setTucaConv({ id })} onUse={useDraft} onManual={() => setManual(true)} />
+              <MeetTuca conv={tucaConv} setConv={(id) => setTucaConv({ id })} onUse={useDraft} onManual={() => (setHandFromTuca(true), setManual(true))} subject={subject} onBuild={() => setWant({ build: { asked: lastAsk() } })} onTeam={() => setWant({ closed: newest })} />
             ))}
           {step === 'powers' && <Powers agent={agent} handle={handle} patch={patch} computer={computer} setComputer={setComputer} grants={grants} setGrants={setGrants} onBack={back} onNext={next} />}
           {step === 'first' && <FirstTask agent={agent} handle={handle} computer={computer} manual={!!manual} tasks={tasks} task={task} setTask={setTask} busy={busy} error={error} onBack={back} onFinish={() => void finish()} />}
@@ -308,12 +333,13 @@ export function Onboarding({ build = false, from, manual }: { build?: boolean; f
   )
 }
 
-function Nav({ onBack, onNext, next = L('Continuar', 'Continue'), disabled }: { onBack?: () => void; onNext: () => void; next?: ReactNode; disabled?: boolean }): ReactNode {
+// `pinned`: a bar held at the bottom of the column, so it's in sight however long the form is.
+function Nav({ onBack, onNext, next = L('ui.onboarding.continue'), disabled, pinned }: { onBack?: () => void; onNext: () => void; next?: ReactNode; disabled?: boolean; pinned?: boolean }): ReactNode {
   return (
-    <div className="onb__nav">
+    <div className={`onb__nav ${pinned ? 'onb__nav--pinned' : ''}`}>
       {onBack ? (
         <button className="btn btn--ghost" onClick={onBack}>
-          <Icon name="back" size={14} /> {L('Voltar', 'Back')}
+          <Icon name="back" size={14} /> {L('ui.onboarding.back')}
         </button>
       ) : (
         <span />
@@ -327,22 +353,13 @@ function Nav({ onBack, onNext, next = L('Continuar', 'Continue'), disabled }: { 
 
 // ---------- 4. the agent ----------
 
-// Where the Tuca's conversation is, by its newest new-agent card: still talking (none yet, or the
-// newest was discarded), a proposal waiting, or the agent made from it.
-type TucaStage = 'talk' | 'proposal' | 'done'
-const newestDraft = (messages: Message[]): Message | undefined => messages.findLast((m) => !!m.run?.agentDraft)
-function tucaStage(m: Message | undefined): TucaStage {
-  const state = m?.run?.agentDraft?.state
-  return !m || state === 'dismissed' || state === 'undone' ? 'talk' : state === 'created' ? 'done' : 'proposal'
-}
-
 // The top of the builder screen with the Tuca: where you are, by name. `detail`: which part of the
 // proposal is being set (its access, its first task) once it left the chat.
 function TucaSteps({ stage, detail }: { stage: TucaStage; detail?: string }): ReactNode {
-  const steps = [L('Conversa', 'Conversation'), L('Proposta', 'Proposal'), L('Pronto', 'Done')]
+  const steps = [L('ui.onboarding.conversation'), L('ui.onboarding.proposal'), L('ui.onboarding.done')]
   const now = stage === 'talk' ? 0 : stage === 'proposal' ? 1 : 2
   return (
-    <ol className="onb-steps" aria-label={L(`Passo ${now + 1} de 3: ${steps[now]}`, `Step ${now + 1} of 3: ${steps[now]}`)}>
+    <ol className="onb-steps" aria-label={L('ui.onboarding.stepNowOf3Steps', { now: now + 1, steps: steps[now] })}>
       {steps.map((s, i) => (
         <li key={s} className={i < now ? 'is-done' : i === now ? 'is-now' : ''} aria-current={i === now ? 'step' : undefined}>
           <span className="onb-steps__n">{i < now || stage === 'done' ? <Icon name="check" size={11} /> : i + 1}</span>
@@ -354,13 +371,20 @@ function TucaSteps({ stage, detail }: { stage: TucaStage; detail?: string }): Re
   )
 }
 
-// Ways to start: two to make an agent, two for what else he does (explain, look into what broke).
+// Ways to start. With a team: two requests he passes on, one for a new agent, one for what else he does
+// (look into what broke). With no one yet: two to make an agent, two of what else he does.
 // A click sends it, so the conversation starts at once; he asks for the rest.
+const REQUESTS = (): { label: string; say: string }[] => [
+  { label: L('ui.onboarding.noticeToMyCustomers'), say: L('ui.onboarding.iNeedAShortNoticeToMyCustomers') },
+  { label: L('ui.onboarding.lookIntoASubjectForMe'), say: L('ui.onboarding.iWantSomeoneToLookIntoASubject') },
+  { label: L('ui.onboarding.newAgentOnTheTeam'), say: L('ui.onboarding.iWantANewAgentOnTheTeam') },
+  { label: L('ui.onboarding.whyDidARoutineFail'), say: L('ui.onboarding.whyDidARoutineFail') }
+]
 const SUGGESTIONS = (): { label: string; say: string }[] => [
-  { label: L('Triar os tickets de suporte toda manhã', 'Triage the support tickets every morning'), say: L('Quero alguém pra triar os tickets de suporte toda manhã.', 'I want someone to triage the support tickets every morning.') },
-  { label: L('Resumir meu dia às 18h', 'Sum up my day at 6 pm'), say: L('Quero alguém pra resumir o meu dia todo dia às 18h.', 'I want someone to sum up my day every day at 6 pm.') },
-  { label: L('Por que uma rotina falhou?', 'Why did a routine fail?'), say: L('Por que uma rotina falhou?', 'Why did a routine fail?') },
-  { label: L('Como funcionam as aprovações?', 'How do approvals work?'), say: L('Como funcionam as aprovações?', 'How do approvals work?') }
+  { label: L('ui.onboarding.triageTheSupportTicketsEvery'), say: L('ui.onboarding.iWantSomeoneToTriageTheSupport') },
+  { label: L('ui.onboarding.sumUpMyDayAt6Pm'), say: L('ui.onboarding.iWantSomeoneToSumUpMyDay') },
+  { label: L('ui.onboarding.whyDidARoutineFail'), say: L('ui.onboarding.whyDidARoutineFail') },
+  { label: L('ui.onboarding.howDoApprovalsWork'), say: L('ui.onboarding.howDoApprovalsWork') }
 ]
 
 const modelName = (id: string): string => {
@@ -394,24 +418,108 @@ function ModelChip({ value, onPick, note, applying }: { value: string; onPick: (
     <span className="onb-tc__model" ref={box}>
       <button className={`onb-tc__chip ${open ? 'is-open' : ''}`} title={note} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
         {applying && <span className="onb-tc__dot" aria-hidden />}
-        {value ? modelName(value) : L('Escolher o modelo', 'Pick the model')}
+        {value ? modelName(value) : L('ui.onboarding.pickTheModel')}
         <Icon name="caret" size={12} />
       </button>
       {open && (
-        <div className="onb-tc__pop" role="dialog" aria-label={L('Modelo do Tuca', 'Tuca’s model')}>
-          <b>{L('Modelo do Tuca', 'Tuca’s model')}</b>
+        <div className="onb-tc__pop" role="dialog" aria-label={L('ui.onboarding.tucasModel')}>
+          <b>{L('ui.onboarding.tucasModel')}</b>
           <ModelPicker value={value} onChange={onPick} />
-          <span className="hint">{applying ? L('Chamando o Tuca com esse modelo…', 'Calling Tuca with this model…') : note}</span>
+          <span className="hint">{applying ? L('ui.onboarding.callingTucaWithThisModel') : note}</span>
         </div>
       )}
     </span>
   )
 }
 
-// A new agent, made with the Tuca: he asks, and the card beside the chat fills in with what he proposes.
-// He starts on his own model; changing it keeps the conversation (he goes on from it on the new one).
-// "Nova conversa" starts over: asked first when cards there weren't applied yet.
-function MeetTuca({ conv: session, setConv, onUse, onManual }: { conv: { id?: string; error?: string }; setConv: (id: string) => void; onUse: (d: AgentDraft, messageId: string) => void; onManual: () => void }): ReactNode {
+// The person's other conversations with the Tuca, to go back to one: each is kept, one per request.
+function TucaConversations({ current, onPick }: { current?: string; onPick: (id: string) => void }): ReactNode {
+  // As text: the rows are made new at every look, and a string is the same while nothing in them changed.
+  const rows = useStore((s) => JSON.stringify(tucaConversations(s).map((c) => ({ id: c.id, title: tucaTitle(s, c), at: lastSaid(s, c) }))))
+  const list = JSON.parse(rows) as { id: string; title: string; at: number }[]
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent): void => void (!box.current?.contains(e.target as Element | null) && setOpen(false))
+    const key = (e: KeyboardEvent): void => void (e.key === 'Escape' && setOpen(false))
+    document.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key)
+    }
+  }, [open])
+  if (list.length < 2) return null
+  return (
+    <span className="onb-tc__convs" ref={box}>
+      <button className="btn btn--ghost btn--sm" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        {L('ui.onboarding.conversationsListcount', { listCount: list.length })} <Icon name="caret" size={12} />
+      </button>
+      {open && (
+        <div className="onb-tc__convs-pop" role="menu" aria-label={L('ui.onboarding.yourConversationsWithTuca')}>
+          {list.map((c) => (
+            <button key={c.id} role="menuitemradio" aria-checked={c.id === current} className={`onb-tc__conv ${c.id === current ? 'is-on' : ''}`} onClick={() => (setOpen(false), onPick(c.id))}>
+              <span className="onb-tc__conv-title">{c.title}</span>
+              <span className="onb-tc__conv-when">{ago(c.at)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  )
+}
+
+// What the person let the Tuca do himself, with a way to take each back: he asks again the next time.
+// In sight only while there is something to take back.
+function TucaLeavesMenu(): ReactNode {
+  const rows = useStore((s) => JSON.stringify(leaveRows(s)))
+  const list = JSON.parse(rows) as LeaveRow[]
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent): void => void (!box.current?.contains(e.target as Element | null) && setOpen(false))
+    const key = (e: KeyboardEvent): void => void (e.key === 'Escape' && setOpen(false))
+    document.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key)
+    }
+  }, [open])
+  if (!list.length) return null
+  return (
+    <span className="onb-tc__convs" ref={box}>
+      <button className="btn btn--ghost btn--sm" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} title={L('ui.onboarding.whatYouLetTucaDoHimselfYou')}>
+        {L('ui.onboarding.allowedListcount', { listCount: list.length })} <Icon name="caret" size={12} />
+      </button>
+      {open && (
+        <div className="onb-tc__convs-pop" role="dialog" aria-label={L('ui.onboarding.whatTucaMayDoHimself')}>
+          <p className="onb-tc__leaves-note">{L('ui.onboarding.whatYouLetTucaDoHimselfWhen')}</p>
+          {list.map((l) => (
+            <div key={l.id} className="onb-tc__leave">
+              <span className="onb-tc__leave-text">
+                <span className="onb-tc__leave-kind">{l.kind}</span>
+                <span className="onb-tc__leave-sub">
+                  {L('ui.onboarding.usingUses', { uses: l.uses })} · {l.where}
+                </span>
+              </span>
+              <button className="link" onClick={() => void removeTucaLeave(l.id)}>
+                {L('ui.onboarding.takeBack')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </span>
+  )
+}
+
+// With the Tuca: he takes a request and passes it on, or asks and proposes an agent, and the card beside
+// the chat fills in with what he proposes. He starts on his own model; changing it keeps the conversation
+// (he goes on from it on the new one). "Nova conversa" starts another: this one stays in "Conversas".
+function MeetTuca({ conv: session, setConv, onUse, onManual, subject, onBuild, onTeam }: { conv: { id?: string; error?: string }; setConv: (id: string) => void; onUse: (d: AgentDraft, messageId: string) => void; onManual: () => void; subject: Subject; onBuild: () => void; onTeam: () => void }): ReactNode {
   const conv = session.id
   const tuca = useStore((s) => s.agents.find((a) => a.kind === 'tuca'))
   // What he proposes inside the app is made when his reply ends (not in the introduction, nor when turned off).
@@ -426,17 +534,16 @@ function MeetTuca({ conv: session, setConv, onUse, onManual }: { conv: { id?: st
   useEffect(() => () => clearTimeout(typed.current), [])
   const error = session.error ?? ''
   const messages = useStore((s) => (conv ? messagesIn(s, conv) : []))
-  // Cards not applied or discarded yet: starting over drops them, so it asks first.
-  const unsettled = messages.reduce((n, m) => n + (m.run?.agentDraft && !m.run.agentDraft.state ? 1 : 0) + proposalsOf(m.run).filter((p) => !p.state).length, 0)
   const said = messages.some((m) => m.author.kind === 'person')
-  const [confirmNew, setConfirmNew] = useState(false)
   const [starting, setStarting] = useState(false)
+  const hasTeam = useStore((s) => s.agents.some(isTeam))
+  const building = subject === 'build'
 
+  // Another conversation: this one is kept as it is, cards and all, and stays in "Conversas".
   async function startOver(): Promise<void> {
     setStarting(true)
     try {
       setConv((await ensureTuca(undefined, true)).conversationId)
-      setConfirmNew(false)
     } catch (e) {
       setModelError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -475,8 +582,8 @@ function MeetTuca({ conv: session, setConv, onUse, onManual }: { conv: { id?: st
   }
 
   const note = conv
-    ? L('Trocar o modelo mantém a conversa: ele continua de onde parou.', 'Changing the model keeps the conversation: he goes on from where you left off.')
-    : L('Escolha com qual modelo o Tuca conversa com você e monta os agentes.', 'Pick the model Tuca uses to talk with you and build the agents.')
+    ? L('ui.onboarding.changingTheModelKeepsThe')
+    : L('ui.onboarding.pickTheModelTucaUsesToTalk')
   const chip = <ModelChip value={model} onPick={pick} note={note} applying={applying} />
 
   return (
@@ -486,66 +593,58 @@ function MeetTuca({ conv: session, setConv, onUse, onManual }: { conv: { id?: st
           <AgentAvatar agent={tuca ?? { name: 'Tuca', color: 'amber', kind: 'tuca' }} size={36} />
           <div className="grow">
             <h1 className="onb-tc__title">Tuca</h1>
-            <p className="onb-tc__lede">{L('Explica o Tucano, investiga o que não funciona e cria agentes.', 'Explains Tucano, looks into what isn’t working and builds agents.')}</p>
+            <p className="onb-tc__lede">{L('ui.onboarding.takesYourRequestsPassesThem')}</p>
           </div>
-          {conv && tuca && !confirmNew && (
+          {conv && tuca && <TucaLeavesMenu />}
+          {conv && tuca && <TucaConversations current={conv} onPick={setConv} />}
+          {conv && tuca && (
             <button
               className="btn btn--ghost btn--sm"
               disabled={!said || starting}
-              onClick={() => (unsettled ? setConfirmNew(true) : void startOver())}
-              title={L('Começa outra conversa com o Tuca, do zero. Esta fica aqui quando você sai e volta.', 'Starts a new conversation with Tuca, replacing this one. Leaving this page keeps the current conversation.')}
+              onClick={() => void startOver()}
+              title={L('ui.onboarding.startsAnotherConversation')}
             >
-              <Icon name="plus" size={13} /> {L('Nova conversa', 'New conversation')}
+              <Icon name="plus" size={13} /> {L('ui.onboarding.newConversation')}
             </button>
           )}
         </header>
-        {confirmNew && (
-          <div className="onb-tc__confirm" role="alert">
-            <span className="small">
-              {unsettled
-                ? L(`${unsettled === 1 ? 'Tem 1 proposta que você não aplicou' : `Tem ${unsettled} propostas que você não aplicou`}. Começar uma conversa nova apaga esta, com ${unsettled === 1 ? 'ela' : 'elas'}.`, `There ${unsettled === 1 ? 'is 1 proposal you haven’t applied' : `are ${unsettled} proposals you haven’t applied`}. Starting a new conversation deletes this one, with ${unsettled === 1 ? 'it' : 'them'}.`)
-                : L('Começar uma conversa nova apaga esta.', 'Starting a new conversation deletes this one.')}
-            </span>
-            <button className="btn btn--sm btn--danger" disabled={starting} onClick={() => void startOver()}>
-              {L('Começar do zero', 'Start over')}
-            </button>
-            <button className="btn btn--ghost btn--sm" disabled={starting} onClick={() => setConfirmNew(false)}>
-              {L('Manter esta', 'Keep this one')}
-            </button>
-          </div>
-        )}
         <div className={`onb-tc__chat ${said ? '' : 'is-fresh'}`}>
           {conv && tuca ? (
             <UseDraft.Provider value={onUse}>
               <MessageList messages={messages} conversationId={conv} />
               {!said && (
-                <div className="onb-tc__ideas" aria-label={L('Sugestões pra começar', 'Ideas to start with')}>
-                  {SUGGESTIONS().map((s) => (
+                <div className="onb-tc__ideas" aria-label={L('ui.onboarding.ideasToStartWith')}>
+                  {(building ? SUGGESTIONS() : REQUESTS()).map((s) => (
                     <button key={s.label} className="onb-tc__idea" onClick={() => sendMessage(conv, s.say)}>
                       {s.label}
                     </button>
                   ))}
                 </div>
               )}
-              <Composer conversationId={conv} members={[tuca]} tools={chip} placeholder={said ? L('Responda ou escreva outra coisa…', 'Reply or write something else…') : L('Ex.: quero alguém pra triar os tickets de suporte toda manhã', 'E.g. I want someone to triage the support tickets every morning')} />
+              <Composer conversationId={conv} members={[tuca]} tools={chip} placeholder={said ? L('ui.onboarding.replyOrWriteSomethingElse') : building ? L('ui.onboarding.eGIWantSomeoneToTriageThe') : L('ui.onboarding.eGINeedAShortNoticeToMyCustomers')} />
             </UseDraft.Provider>
           ) : (
             <div className="onb-tc__wait">
-              <p className="muted">{error || L('Chamando o Tuca…', 'Calling Tuca…')}</p>
+              <p className="muted">{error || L('ui.onboarding.callingTuca')}</p>
               {chip}
             </div>
           )}
         </div>
         <div className="onb-tc__foot">
-          <span>{applyNow ? L('O que ele cria entra na hora, e dá pra desfazer.', 'What Tuca creates takes effect immediately and can be undone.') : L('Nada é criado sem você.', 'Nothing is created without you.')}</span>
+          <span>
+            {!building && L('ui.onboarding.tucaPassesItToWhoeverOnThe')}
+            {applyNow ? L('ui.onboarding.whatTucaCreatesTakesEffect') : L('ui.onboarding.nothingIsCreatedWithoutYou')}
+          </span>
           {modelError && <span className="hint hint--warn">{modelError}</span>}
-          <button className="onb-tc__manual" onClick={onManual}>
-            {L('Prefiro montar eu mesmo', 'I’d rather build it myself')}
-          </button>
+          {building && (
+            <button className="onb-tc__manual" onClick={onManual}>
+              {L('ui.onboarding.idRatherBuildItMyself')}
+            </button>
+          )}
         </div>
       </section>
       <aside className="onb-tc__aside">
-        <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} />
+        {building || !conv || !tuca ? <ProposalSide message={newestDraft(messages)} model={model} onUse={onUse} onTeam={hasTeam ? onTeam : undefined} /> : <TeamSide key={conv} conversationId={conv} tucaId={tuca.id} onBuild={onBuild} />}
       </aside>
     </div>
   )
@@ -554,7 +653,7 @@ function MeetTuca({ conv: session, setConv, onUse, onManual }: { conv: { id?: st
 // Beside the chat: the proposal filling in. Before the Tuca proposes, its rows wait ("—") and the
 // model is his own (a proposal that names none gets his). With a proposal, "Criar agente" makes it as
 // proposed (and tries its first task); "Editar antes" sets its access and first task first.
-function ProposalSide({ message, model, onUse }: { message?: Message; model: string; onUse: (d: AgentDraft, messageId: string) => void }): ReactNode {
+function ProposalSide({ message, model, onUse, onTeam }: { message?: Message; model: string; onUse: (d: AgentDraft, messageId: string) => void; onTeam?: () => void }): ReactNode {
   const stage = tucaStage(message)
   const d = stage === 'talk' ? undefined : message?.run?.agentDraft
   const connectors = useStore((s) => s.connectors)
@@ -565,7 +664,7 @@ function ProposalSide({ message, model, onUse }: { message?: Message; model: str
   useEffect(() => (setError(''), setMore(false)), [message?.id])
   // Its schedule, when he proposed a routine for it in the same reply.
   const routines = d && message ? proposalsOf(message.run).flatMap((p) => (p.kind === 'routine' && (p.needs?.some((n) => n.toLowerCase() === d.name.toLowerCase()) || (!!d.agentId && p.routine.agentId === d.agentId)) ? [p.routine] : [])) : []
-  const access = d ? Object.entries(d.grants).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('conector', 'connector')} (${level === 'read_write' ? L('leitura e escrita', 'read and write') : L('leitura', 'read')})`) : []
+  const access = d ? Object.entries(d.grants).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('ui.onboarding.connector')} (${level === 'read_write' ? L('ui.onboarding.readAndWrite') : L('ui.onboarding.read')})`) : []
   const does = d?.instructions.split('\n').find((l) => l.trim())?.trim() ?? ''
 
   async function create(): Promise<void> {
@@ -598,24 +697,24 @@ function ProposalSide({ message, model, onUse }: { message?: Message; model: str
   }
 
   const rows: { label: string; value: ReactNode; quiet?: boolean; title?: string }[] = [
-    { label: L('Nome', 'Name'), value: d ? (d.role ? `${d.name} · ${d.role}` : d.name) : '—' },
+    { label: L('ui.onboarding.name'), value: d ? (d.role ? `${d.name} · ${d.role}` : d.name) : '—' },
     {
-      label: L('O que faz', 'What it does'),
+      label: L('ui.onboarding.whatItDoes'),
       value: d ? (
-        <span className={`onb-tc__does ${more ? 'is-open' : ''}`} onClick={() => setMore(!more)} title={more ? undefined : L('Ver tudo', 'Show all')}>
+        <span className={`onb-tc__does ${more ? 'is-open' : ''}`} onClick={() => setMore(!more)} title={more ? undefined : L('ui.onboarding.showAll')}>
           {more ? d.instructions : does}
         </span>
       ) : (
         '—'
       )
     },
-    { label: L('Quando', 'When'), value: d ? (routines.length ? routines.map((r) => describeRoutine(r)).join('; ') : L('Quando você pedir', 'When you ask')) : '—' },
-    { label: L('Acesso', 'Access'), value: d ? [d.web ? L('Web', 'Web') : L('Sem web', 'No web'), access.length ? access.join(', ') : L('sem conectores', 'no connectors')].join(' · ') : '—' },
+    { label: L('ui.onboarding.when'), value: d ? (routines.length ? routines.map((r) => describeRoutine(r)).join('; ') : L('ui.onboarding.whenYouAsk')) : '—' },
+    { label: L('ui.onboarding.access2'), value: d ? [d.web ? L('ui.onboarding.web') : L('ui.onboarding.noWeb'), access.length ? access.join(', ') : L('ui.onboarding.noConnectors')].join(' · ') : '—' },
     {
-      label: L('Modelo', 'Model'),
+      label: L('ui.onboarding.model'),
       value: d ? `${modelName(d.modelId)} · ${EFFORT()[d.effort]}` : model ? modelName(model) : '—',
       quiet: !d,
-      title: d ? undefined : L('Se ele não escolher outro, o agente usa o modelo do Tuca.', 'Unless Tuca chooses another model, the agent uses Tuca’s model.')
+      title: d ? undefined : L('ui.onboarding.unlessTucaChoosesAnother')
     }
   ]
 
@@ -624,9 +723,9 @@ function ProposalSide({ message, model, onUse }: { message?: Message; model: str
       <div className="onb-tc__card-head" key={d ? `${message?.id}-${stage}` : 'empty'}>
         {d ? <AgentAvatar agent={created ?? { name: d.name, color: d.color }} size={36} /> : <span className="onb-tc__ghost" aria-hidden />}
         <div className="grow">
-          <strong>{created?.name ?? d?.name ?? L('Proposta', 'Proposal')}</strong>
+          <strong>{created?.name ?? d?.name ?? L('ui.onboarding.proposal')}</strong>
           <span className="muted small">
-            {stage === 'done' ? L('Entrou no time', 'Joined the team') : d ? L('Proposta do Tuca, pronta pra criar', 'Tuca’s proposal, ready to create') : L('Vai se montando enquanto vocês conversam', 'Updates as you talk to Tuca')}
+            {stage === 'done' ? L('ui.onboarding.joinedTheTeam') : d ? L('ui.onboarding.tucasProposalReadyToCreate') : L('ui.onboarding.updatesAsYouTalkToTuca')}
           </span>
         </div>
       </div>
@@ -646,21 +745,21 @@ function ProposalSide({ message, model, onUse }: { message?: Message; model: str
               {/* Made by itself as he proposed it: its first test waits for this click, as "Criar agente" would send it. */}
               {d?.auto && d.task ? (
                 <button className="btn btn--primary onb-tc__go" onClick={() => void askAgent(created.id, d.task!).then((id) => navigate({ kind: 'conversation', id }))}>
-                  {L(`Testar ${created.name}`, `Try ${created.name}`)}
+                  {L('ui.onboarding.tryName', { name: created.name })}
                 </button>
               ) : (
                 <button className="btn btn--primary onb-tc__go" onClick={() => void openDm(created.id)}>
-                  {L(`Abrir conversa com ${created.name}`, `Open conversation with ${created.name}`)}
+                  {L('ui.onboarding.openConversationWithName', { name: created.name })}
                 </button>
               )}
               {d?.auto && d.task && <p className="hint">“{d.task}”</p>}
               <div className="onb-tc__more">
                 <button className="link" onClick={() => navigate({ kind: 'agent', id: created.id })}>
-                  {L('Ver perfil', 'See profile')}
+                  {L('ui.onboarding.seeProfile')}
                 </button>
                 {d?.undo && Date.now() < d.undo.until && message && (
                   <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void undo()}>
-                    {L('Desfazer', 'Undo')}
+                    {L('ui.onboarding.undo')}
                   </button>
                 )}
               </div>
@@ -670,22 +769,27 @@ function ProposalSide({ message, model, onUse }: { message?: Message; model: str
       ) : (
         <div className="onb-tc__actions">
           <button className="btn btn--primary onb-tc__go" disabled={!d || busy} onClick={() => void create()}>
-            {busy ? L('Criando…', 'Creating…') : L('Criar agente', 'Create agent')}
+            {busy ? L('ui.onboarding.creating') : L('ui.onboarding.createAgent')}
           </button>
           {d && message && (
             <>
-              {d.task && <p className="hint">{L(`Ao criar, ele já faz um teste: “${d.task}”`, `Once created, it tries a first task: “${d.task}”`)}</p>}
+              {d.task && <p className="hint">{L('ui.onboarding.onceCreatedItTriesAFirst', { task: d.task })}</p>}
               <div className="onb-tc__more">
-                <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => onUse(d, message.id)} title={L('Escolher o que ele pode usar e a primeira tarefa antes de criar', 'Pick what it can use and its first task before creating it')}>
-                  {L('Editar antes', 'Edit first')}
+                <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => onUse(d, message.id)} title={L('ui.onboarding.pickWhatItCanUseAndItsFirst')}>
+                  {L('ui.onboarding.editFirst')}
                 </button>
                 <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => settleDraft(message.id)}>
-                  {L('Descartar', 'Discard')}
+                  {L('ui.onboarding.discard')}
                 </button>
               </div>
             </>
           )}
         </div>
+      )}
+      {onTeam && stage !== 'proposal' && (
+        <button className="link onb-tc__back" onClick={onTeam}>
+          {L('ui.onboarding.seeTheTeam')}
+        </button>
       )}
     </div>
   )
@@ -699,15 +803,25 @@ function MakeAgent(p: {
   patch: (a: Partial<Agent>) => void
   computer: Computer
   onBack: () => void
+  onTuca?: () => void // the Tuca's conversation, to describe the agent to him instead
   onNext: () => void
 }): ReactNode {
   const { agent, patch } = p
+  // Color and face fold into one line until opened: the form fits the window without scrolling.
+  const [looks, setLooks] = useState(false)
+  const lookId = useId()
+  const [color, face] = lookSummary(agent)
   return (
     <div className="onb__split">
       <section className="onb__main">
-        <span className="onb__kicker">{L('Novo agente', 'New agent')}</span>
-        <h1>{L('Quem vai trabalhar com você?', 'Who’s going to work with you?')}</h1>
-        <p className="onb__lead">{L('Comece por um dos exemplos e ajuste o que quiser. Depois você monta o resto do time.', 'Start from one of the examples and adjust anything. You build the rest of the team later.')}</p>
+        <span className="onb__kicker">{L('ui.onboarding.newAgent')}</span>
+        <h1>{L('ui.onboarding.whosGoingToWorkWithYou')}</h1>
+        <p className="onb__lead">{L('ui.onboarding.startFromOneOfTheExamples')}</p>
+        {p.onTuca && (
+          <button type="button" className="link onb__to-tuca" onClick={p.onTuca}>
+            <Icon name="bubble" size={14} /> {L('ui.onboarding.idRatherDescribeItToTuca')}
+          </button>
+        )}
         <div className="onb-templates">
           {TEMPLATES().map((t) => (
             <button key={t.id} className={`onb-template ${p.template.id === t.id ? 'is-active' : ''}`} onClick={() => p.pick(t)}>
@@ -721,32 +835,42 @@ function MakeAgent(p: {
         </div>
         <div className="onb__row">
           <label className="onb__field">
-            <span>{L('Nome', 'Name')}</span>
-            <input value={agent.name} placeholder={L('Ex.: Iris', 'E.g. Iris')} onChange={(e) => patch({ name: e.target.value })} />
+            <span>{L('ui.onboarding.name')}</span>
+            <input value={agent.name} placeholder={L('ui.onboarding.eGIris')} onChange={(e) => patch({ name: e.target.value })} />
           </label>
           <label className="onb__field">
-            <span>{L('Papel', 'Role')}</span>
-            <input value={agent.role} placeholder={L('Ex.: Pesquisa', 'E.g. Research')} onChange={(e) => patch({ role: e.target.value })} />
+            <span>{L('ui.onboarding.role')}</span>
+            <input value={agent.role} placeholder={L('ui.onboarding.eGResearch')} onChange={(e) => patch({ role: e.target.value })} />
           </label>
         </div>
-        <div className="onb__field">
-          <span>{L('Cor', 'Color')}</span>
-          <ColorPicker agent={agent} patch={patch} />
+        <div className={`onb-look ${looks ? 'is-open' : ''}`}>
+          <button type="button" className="onb-look__head" aria-expanded={looks} aria-controls={lookId} onClick={() => setLooks(!looks)}>
+            <AgentAvatar agent={{ ...agent, name: agent.name.trim() || '?' }} size={28} still />
+            <strong>{L('ui.onboarding.look')}</strong>
+            <span className="onb-look__sum">
+              · {color.toLocaleLowerCase()} · {face}
+            </span>
+            <Icon name="chevron" size={14} />
+          </button>
+          {looks && (
+            <div className="onb-look__body" id={lookId}>
+              <span className="field__label">{L('ui.onboarding.color')}</span>
+              <ColorPicker agent={agent} patch={patch} />
+              <span className="field__label">{L('ui.onboarding.face')}</span>
+              <LookPicker agent={agent} patch={patch} tile />
+            </div>
+          )}
         </div>
-        <div className="onb__field">
-          <span>{L('Aparência', 'Look')}</span>
-          <LookPicker agent={agent} patch={patch} />
-        </div>
-        <div className="onb__field">
-          <span>{L('Modelo', 'Model')}</span>
+        <div className="onb__field onb__field--model">
+          <span>{L('ui.onboarding.model')}</span>
           <ModelPicker value={agent.modelId} onChange={(modelId) => patch({ modelId })} />
         </div>
         <label className="onb__field">
-          <span>{L(`O que ${agent.name.trim() || 'o agente'} faz`, `What ${agent.name.trim() || 'the agent'} does`)}</span>
-          <textarea rows={4} value={agent.instructions} placeholder={L('Escreva como explicaria pra um colega novo: o que fazer, o que evitar, quando perguntar.', 'Write it as you’d explain it to a new colleague: what to do, what to avoid, when to ask.')} onChange={(e) => patch({ instructions: e.target.value })} />
+          <span>{L('ui.onboarding.whatTheAgentDoes', { name: agent.name.trim(), hasName: !!agent.name.trim() })}</span>
+          <textarea rows={3} value={agent.instructions} placeholder={L('ui.onboarding.writeItAsYoudExplainItTo')} onChange={(e) => patch({ instructions: e.target.value })} />
           {instructionLengthNote(agent.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(agent.instructions.length)}</p>}
         </label>
-        <Nav onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId))} />
+        <Nav pinned onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId))} />
       </section>
       <aside className="onb__aside">
         <AgentCard agent={agent} handle={p.handle} computer={p.computer} />
@@ -757,7 +881,7 @@ function MakeAgent(p: {
 
 function AgentCard({ agent, handle, computer }: { agent: Agent; handle: string; computer: Computer }): ReactNode {
   const model = modelInfo(agent.modelId)
-  const name = agent.name.trim() || L('Seu agente', 'Your agent')
+  const name = agent.name.trim() || L('ui.onboarding.yourAgent')
   const first = agent.instructions.trim().split(/(?<=\.)\s/)[0]
   return (
     <div className="onb-card">
@@ -774,13 +898,13 @@ function AgentCard({ agent, handle, computer }: { agent: Agent; handle: string; 
       )}
       <div className="onb-card__powers">
         <Power on={agent.web !== false} icon="globe" label="Web" />
-        <Power on={computer !== 'none'} icon={computer === 'mac' ? 'laptop' : 'terminal'} label={computer === 'mac' ? L('Seu computador', 'Your computer') : L('Computador', 'Computer')} />
-        <Power on={!!agent.browser} icon="pointer" label={L('Navegador', 'Browser')} />
+        <Power on={computer !== 'none'} icon={computer === 'mac' ? 'laptop' : 'terminal'} label={computer === 'mac' ? L('ui.onboarding.yourComputer') : L('ui.onboarding.computer')} />
+        <Power on={!!agent.browser} icon="pointer" label={L('ui.onboarding.browser')} />
       </div>
       <div className="onb-card__bubble">
         <AgentAvatar agent={{ ...agent, name }} size={22} />
         <p>
-          {L(`Oi! Eu sou ${agent.name.trim() ? `${agent.name.trim()}` : 'o seu agente'}.`, `Hi! I’m ${agent.name.trim() ? `${agent.name.trim()}` : 'your agent'}.`)}{first ? ` ${first}` : L(' Me diz o que eu faço e eu começo.', ' Tell me what I do and I’ll get started.')}
+          {L('ui.onboarding.hiImYourAgent', { hasName: !!agent.name.trim(), name: agent.name.trim() })}{first ? ` ${first}` : L('ui.onboarding.tellMeWhatIDoAndIllGetStarted')}
         </p>
       </div>
     </div>
@@ -809,7 +933,7 @@ function Powers(p: {
   onNext: () => void
 }): ReactNode {
   const { agent, patch, computer } = p
-  const name = agent.name.trim() || L('Ele', 'It')
+  const name = agent.name.trim() || L('ui.onboarding.it')
   const connectors = useStore((s) => s.connectors)
   const isolated = useStore((s) => s.isolatedComputers)
   const settingsLevel = useStore((s) => s.settings.autonomy)
@@ -817,17 +941,17 @@ function Powers(p: {
   return (
     <div className="onb__split">
       <section className="onb__main">
-        <span className="onb__kicker">{L(`Novo agente · O que ${name} pode usar`, `New agent · What ${name} can use`)}</span>
-        <h1>{L('Dê ferramentas, não chaves.', 'Give tools, not keys.')}</h1>
-        <p className="onb__lead">{L('Ligue só o que a função pede. Tudo isso muda depois na página do agente, e cada ação aparece na conversa.', 'Turn on only what the role needs. All of this can change later on the agent’s page, and every action shows up in the conversation.')}</p>
+        <span className="onb__kicker">{L('ui.onboarding.newAgentWhatNameCanUse', { name })}</span>
+        <h1>{L('ui.onboarding.giveToolsNotKeys')}</h1>
+        <p className="onb__lead">{L('ui.onboarding.turnOnOnlyWhatTheRoleNeeds')}</p>
         <div className="onb-powers">
           <div className="onb-power-row">
             <span className="onb-power-row__icon">
               <Icon name="globe" size={18} />
             </span>
             <div>
-              <strong>{L('Pesquisa na web', 'Web search')}</strong>
-              <p>{L('Busca e lê páginas pra responder com fontes atuais.', 'Searches and reads pages to answer with current sources.')}</p>
+              <strong>{L('ui.onboarding.webSearch')}</strong>
+              <p>{L('ui.onboarding.searchesAndReadsPagesToAnswer')}</p>
             </div>
             <Toggle on={agent.web !== false} onChange={(v) => patch({ web: v })} />
           </div>
@@ -836,8 +960,8 @@ function Powers(p: {
               <Icon name="pointer" size={18} />
             </span>
             <div>
-              <strong>{L('Navegador próprio', 'Its own browser')}</strong>
-              <p>{L('Um Chrome só dele: abre sites, clica e preenche. Você assiste ao vivo e assume quando precisar entrar numa conta.', 'A Chrome of its own: opens sites, clicks and fills in. You watch live and take over when it needs to sign in to an account.')}</p>
+              <strong>{L('ui.onboarding.itsOwnBrowser')}</strong>
+              <p>{L('ui.onboarding.chromeOfItsOwnOpensSites')}</p>
             </div>
             <Toggle on={!!agent.browser} onChange={(v) => patch({ browser: v })} />
           </div>
@@ -846,14 +970,14 @@ function Powers(p: {
               <Icon name="terminal" size={18} />
             </span>
             <div>
-              <strong>{L('Computador', 'Computer')}</strong>
-              <p>{L('Onde ele roda comandos, cria arquivos e sobe sites e apps pra você ver.', 'Where it runs commands, creates files and starts sites and apps for you to see.')}</p>
+              <strong>{L('ui.onboarding.computer')}</strong>
+              <p>{L('ui.onboarding.whereItRunsCommandsCreates')}</p>
               <div className="segmented segmented--wide">
                 {(
                   [
-                    ['none', L('Nenhum', 'None')],
-                    ['linux', L('Linux isolado', 'Isolated Linux')],
-                    ['mac', L('Este computador', 'This computer')]
+                    ['none', L('ui.onboarding.none')],
+                    ['linux', L('ui.onboarding.isolatedLinux')],
+                    ['mac', L('ui.onboarding.thisComputer')]
                   ] as const
                 )
                   .filter(([k]) => k !== 'linux' || isolated)
@@ -863,11 +987,11 @@ function Powers(p: {
                   </button>
                 ))}
               </div>
-              {computer === 'none' && <p className="hint">{L('Só conversa, web e navegador. Dá pra ligar depois.', 'Just chat, web and browser. You can turn it on later.')}</p>}
-              {computer === 'linux' && <p className="hint">{L('Um computador só dele, separado do seu. Instala e roda o que precisar sem pedir. Precisa do Docker rodando.', 'A computer of its own, apart from yours. It installs and runs what it needs without asking. Needs Docker running.')}</p>}
+              {computer === 'none' && <p className="hint">{L('ui.onboarding.justChatWebAndBrowserYou')}</p>}
+              {computer === 'linux' && <p className="hint">{L('ui.onboarding.computerOfItsOwnApartFrom')}</p>}
               {computer === 'mac' && (
                 <p className="hint hint--warn">
-                  <Icon name="lock" size={13} /> {L(`${agent.name.trim() || 'O agente'} roda comandos no seu computador como se fosse você, com tudo o que você tem instalado. Escolha só se confia nesse papel.`, `${agent.name.trim() || 'The agent'} runs commands on your computer as if it were you, with everything you have installed. Only choose this if you trust that role.`)}
+                  <Icon name="lock" size={13} /> {L('ui.onboarding.agentRunsCommandsOnYourComputer', { name: agent.name.trim(), hasName: !!agent.name.trim() })}
                 </p>
               )}
             </div>
@@ -879,19 +1003,19 @@ function Powers(p: {
               const level = p.grants[c.id] ?? 'read' // reading is safe to start with
               return (
                 <div key={c.id} className="onb-power-row">
-                  <span className="onb-power-row__icon">
-                    <Icon name={c.kind === 'stdio' ? 'terminal' : 'plug'} size={18} />
+                  <span className="onb-power-row__icon onb-power-row__icon--tile">
+                    <ConnectorTile c={c} size={22} />
                   </span>
                   <div>
                     <strong>{c.name}</strong>
-                    <p>{c.tools.length ? L(`${c.tools.length} ferramentas`, `${c.tools.length} tools`) : L('conectando…', 'connecting…')}</p>
+                    <p>{c.tools.length ? L('ui.onboarding.toolscountTools', { toolsCount: c.tools.length }) : L('ui.onboarding.connecting')}</p>
                   </div>
                   <div className="segmented">
                     {(
                       [
-                        ['none', L('Sem acesso', 'No access')],
-                        ['read', L('Ler', 'Read')],
-                        ['read_write', L('Ler e escrever', 'Read and write')]
+                        ['none', L('ui.onboarding.noAccess')],
+                        ['read', L('ui.onboarding.read2')],
+                        ['read_write', L('ui.onboarding.readAndWrite2')]
                       ] as const
                     ).map(([v, label]) => (
                       <button key={v} className={level === v ? 'is-active' : ''} onClick={() => p.setGrants({ ...p.grants, [c.id]: v })}>
@@ -904,7 +1028,7 @@ function Powers(p: {
             })}
           </div>
         )}
-        <AutonomyPick compact name={agent.name.trim() || L('o agente', 'the agent')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
+        <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
         <Nav onBack={p.onBack} onNext={p.onNext} />
       </section>
       <aside className="onb__aside">
@@ -933,12 +1057,12 @@ function FirstTask(p: {
   return (
     <div className="onb__split">
       <section className="onb__main">
-        <span className="onb__kicker">{L('Novo agente · Mão na massa', 'New agent · Hands on')}</span>
-        <h1>{L(`O que ${name} faz primeiro?`, `What does ${name} do first?`)}</h1>
+        <span className="onb__kicker">{L('ui.onboarding.newAgentHandsOn')}</span>
+        <h1>{L('ui.onboarding.whatDoesNameDoFirst', { name })}</h1>
         <p className="onb__lead">
           {p.manual
-            ? L(`Vou chamar ${name} pro canal #geral e deixar este pedido escrito lá. Você confere e aperta enviar.`, `I’ll bring ${name} into #general and leave this request written there. You check it and press send.`)
-            : L(`Vou abrir uma conversa com ${name} e mandar o pedido. Você acompanha cada passo enquanto ${name} trabalha.`, `I’ll open a conversation with ${name} and send the request. You follow every step while ${name} works.`)}
+            ? L('ui.onboarding.illBringNameIntoGeneralAnd', { name })
+            : L('ui.onboarding.illOpenAConversationWith', { name })}
         </p>
         <div className="onb-tasks">
           {p.tasks.map((t) => (
@@ -962,7 +1086,7 @@ function FirstTask(p: {
           disabled={!p.task.trim() || p.busy}
           next={
             <>
-              {p.manual ? L(`Chamar ${name} pro time`, `Bring ${name} to the team`) : <><Icon name="send" size={14} /> {L(`Criar ${name} e enviar`, `Create ${name} and send`)}</>}
+              {p.manual ? L('ui.onboarding.bringNameToTheTeam', { name }) : <><Icon name="send" size={14} /> {L('ui.onboarding.createNameAndSend', { name })}</>}
             </>
           }
         />

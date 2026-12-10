@@ -9,17 +9,21 @@ import type { ReactNode } from 'react'
 // behind later tool calls; this says what is waiting and takes the person to it in one click.
 // It doesn't answer: there is one answering surface (the card), which keeps a single record of
 // what was picked.
-export function AskStrip({ asked, who, onOpen }: { asked: Message; who: string | undefined; onOpen: () => void }): ReactNode {
+// From a channel it can also point at a question left in one of its threads (`inThread`), with how
+// many more wait in other threads (`more`): there the question is otherwise only a mark on the thread's
+// link, pages up behind the work.
+export function AskStrip({ asked, who, onOpen, inThread = false, more = 0 }: { asked: Message; who: string | undefined; onOpen: () => void; inThread?: boolean; more?: number }): ReactNode {
   const questions = questionsOf(asked.run)
   // Each decision in its own words: the run's `question` is the copy written for the agent, options and all.
   const text = questions.map((q) => q.question).join(' · ') || asked.text
   return (
-    <button className="ask-strip" onClick={onOpen} title={L('Ir para a pergunta', 'Go to the question')}>
+    <button className="ask-strip" onClick={onOpen} title={L('ui.askStrip.goToTheQuestion')}>
       <Icon name="ask" size={14} />
-      <span className="ask-strip__who">{who ?? L('Um agente', 'An agent')}</span>
+      <span className="ask-strip__who">{who ?? L('ui.askStrip.agent')}</span>
       <span className="ask-strip__text">{text}</span>
-      {questions.length > 1 && <span className="ask-strip__count">{L(`${questions.length} decisões`, `${questions.length} choices`)}</span>}
-      <span className="ask-strip__go">{L('Responder', 'Answer')}</span>
+      {questions.length > 1 && <span className="ask-strip__count">{L('ui.askStrip.questionscountChoices', { questionsCount: questions.length })}</span>}
+      {inThread && <span className="ask-strip__count">{more ? L('ui.askStrip.moreInOtherThreads', { more }) : L('ui.askStrip.inAThread')}</span>}
+      <span className="ask-strip__go">{L('ui.askStrip.answer')}</span>
     </button>
   )
 }

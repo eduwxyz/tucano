@@ -2,7 +2,7 @@
 // Electron's Chromium: the numbered elements, where to click one, the text.
 import { L } from './lang'
 
-// A saved password typed by navegador_login is kept in our isolated world (the page can't read it
+// A saved password typed by browser_login is kept in our isolated world (the page can't read it
 // there) only so it never comes back out: a field holding it is shown as dots, even after the page's
 // "show password" turned it to text or swapped the field for a new one, and the page's text masks it.
 const SECRETS = `const secrets = window.__adSecrets || []
@@ -145,11 +145,11 @@ export const FILL = (ref: number, origin: string, password: boolean, focus: bool
 // Why FILL said no, for the agent: never the text it was going to type.
 export const fillRefused = (why: string): string =>
   ({
-    origin: L('A página mudou de endereço: o login salvo não foi digitado.', 'The page changed address: the saved login was not typed.'),
-    gone: L('Esse campo não está mais na página. Leia a página de novo.', 'That field is no longer on the page. Read the page again.'),
-    password: L('Esse não é um campo de senha: a senha salva só entra num campo de senha.', 'That is not a password field: the saved password only goes into a password field.'),
-    field: L('Esse não é um campo de usuário ou email.', 'That is not a username or email field.')
-  })[why] ?? L('O login salvo não foi digitado.', 'The saved login was not typed.')
+    origin: L('shared.page.pageChangedAddressTheSaved'),
+    gone: L('shared.page.thatFieldIsNoLongerOnThe'),
+    password: L('shared.page.thatIsNotAPasswordFieldThe'),
+    field: L('shared.page.thatIsNotAUsernameOrEmail')
+  })[why] ?? L('shared.page.savedLoginWasNotTyped')
 
 // The text a person reads on the page, shadow roots included, line by block.
 export const TEXT = `(() => { ${SECRETS}

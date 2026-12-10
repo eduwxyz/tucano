@@ -233,12 +233,12 @@ describe('routines', () => {
     const lia = db.agent('a1')!
     const theo = db.agent('a2')!
     const dm = db.conversation('d1')!
-    const ask = { nome: 'x', pedido: 'y', horario: '9:00' }
+    const ask = { name: 'x', request: 'y', time: '9:00' }
     const mine = routines.schedule(lia, dm, ask)
     expect(mine.routine?.schedule).toEqual({ days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' })
-    expect(routines.schedule(theo, dm, { ...ask, substitui: mine.routine!.id }).error).toBe(true)
+    expect(routines.schedule(theo, dm, { ...ask, replaces: mine.routine!.id }).error).toBe(true)
     expect(routines.cancel(theo, mine.routine!.id).error).toBe(true)
-    expect(routines.schedule(lia, dm, { ...ask, dias: ['sex', 'sábado'], substitui: mine.routine!.id }).routine?.schedule.days).toEqual([5, 6])
+    expect(routines.schedule(lia, dm, { ...ask, days: ['sex', 'sábado'], replaces: mine.routine!.id }).routine?.schedule.days).toEqual([5, 6])
     for (let i = 1; i < MAX_AGENT_ROUTINES; i++) routines.schedule(lia, dm, ask)
     expect(routines.schedule(lia, dm, ask)).toMatchObject({ error: true, reply: expect.stringContaining('Cancele') as string })
     expect(routines.cancel(lia, mine.routine!.id).reply).toContain('apagada')
@@ -247,14 +247,14 @@ describe('routines', () => {
 
   it("follows the agent's own limit, kept as a whole number of at least 1", () => {
     const dm = db.conversation('d1')!
-    const ask = { nome: 'x', pedido: 'y', horario: '9:00' }
+    const ask = { name: 'x', request: 'y', time: '9:00' }
     db.saveAgent({ ...db.agent('a1')!, maxRoutines: 2 })
     const lia = db.agent('a1')!
     expect(lia.maxRoutines).toBe(2) // survives a save and a load
     const first = routines.schedule(lia, dm, ask)
     routines.schedule(lia, dm, ask)
     expect(routines.schedule(lia, dm, ask)).toMatchObject({ error: true, reply: expect.stringContaining('2 rotinas') as string })
-    expect(routines.schedule(lia, dm, { ...ask, horario: '10:00', substitui: first.routine!.id }).error).toBeFalsy() // replacing at the cap
+    expect(routines.schedule(lia, dm, { ...ask, time: '10:00', replaces: first.routine!.id }).error).toBeFalsy() // replacing at the cap
     expect(db.routines()).toHaveLength(2)
 
     // Above the old fixed 10, with no upper bound.

@@ -77,45 +77,39 @@ export const hasOpenSteps = (run: Run | undefined): boolean => run?.status === '
 
 const trimmed = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const tooLong = (question: string): string =>
-  L(
-    `Pergunta longa demais (${question.length} caracteres, o máximo é ${MAX_QUESTION_LENGTH}): coloque o contexto e a proposta no texto da sua resposta e deixe aqui só a decisão.`,
-    `Question too long (${question.length} characters, at most ${MAX_QUESTION_LENGTH}): put the context and the proposal in your reply's text and leave only the decision here.`
-  )
+  L('shared.questions.questionTooLongQuestioncount', { questionCount: question.length, maxQuestionLength: MAX_QUESTION_LENGTH })
 
 export function parseQuestions(args: Record<string, unknown>): { questions: Decision[] } | { error: string } {
   if (args['questions'] === undefined && typeof args['question'] === 'string') {
     const question = trimmed(args['question'])
-    if (!question) return { error: L('Faltou a pergunta.', 'Missing the question.') }
+    if (!question) return { error: L('shared.questions.missingTheQuestion') }
     return question.length > MAX_QUESTION_LENGTH ? { error: tooLong(question) } : { questions: [{ question, kind: 'text' }] }
   }
   const list = args['questions']
-  if (!Array.isArray(list) || list.length === 0) return { error: L('Faltou a pergunta: mande ao menos uma decisão em questions.', 'Missing the question: send at least one decision in questions.') }
-  if (list.length > MAX_QUESTIONS) return { error: L(`No máximo ${MAX_QUESTIONS} decisões por pergunta: divida em mais de uma.`, `At most ${MAX_QUESTIONS} decisions per question: split them up.`) }
+  if (!Array.isArray(list) || list.length === 0) return { error: L('shared.questions.missingTheQuestionSendAt') }
+  if (list.length > MAX_QUESTIONS) return { error: L('shared.questions.atMostMaxquestionsDecisions', { maxQuestions: MAX_QUESTIONS }) }
   const questions: Decision[] = []
   for (const item of list as Record<string, unknown>[]) {
     const question = trimmed(item?.['question'])
-    if (!question) return { error: L('Toda decisão precisa de uma pergunta.', 'Every decision needs a question.') }
+    if (!question) return { error: L('shared.questions.everyDecisionNeedsAQuestion') }
     if (question.length > MAX_QUESTION_LENGTH) return { error: tooLong(question) }
     const kind = item['kind'] as DecisionKind
-    if (!KINDS.includes(kind)) return { error: L(`"${question}": kind tem que ser single, multiple ou text.`, `"${question}": kind must be single, multiple or text.`) }
+    if (!KINDS.includes(kind)) return { error: L('shared.questions.questionKindMustBeSingle', { question }) }
     if (kind === 'text') {
       questions.push({ question, kind })
       continue
     }
     // Past the limit, the first ones are kept: "Something else" covers the rest.
     const raw = (Array.isArray(item['options']) ? (item['options'] as Record<string, unknown>[]) : []).slice(0, MAX_OPTIONS)
-    if (raw.length < MIN_OPTIONS) return { error: L(`"${question}": de ${MIN_OPTIONS} a ${MAX_OPTIONS} opções.`, `"${question}": ${MIN_OPTIONS} to ${MAX_OPTIONS} options.`) }
+    if (raw.length < MIN_OPTIONS) return { error: L('shared.questions.questionMinoptionsToMaxoptions', { question, minOptions: MIN_OPTIONS, maxOptions: MAX_OPTIONS }) }
     const options: DecisionOption[] = []
     for (const o of raw) {
       const label = trimmed(o?.['label'])
-      if (!label) return { error: L(`"${question}": toda opção precisa de um label.`, `"${question}": every option needs a label.`) }
+      if (!label) return { error: L('shared.questions.questionEveryOptionNeeds', { question }) }
       const description = trimmed(o['description'])
       if (label.length > MAX_LABEL_LENGTH || description.length > MAX_DESCRIPTION_LENGTH)
         return {
-          error: L(
-            `"${question}": label de até ${MAX_LABEL_LENGTH} caracteres e description de até ${MAX_DESCRIPTION_LENGTH}; o detalhe vai no texto da sua resposta.`,
-            `"${question}": label up to ${MAX_LABEL_LENGTH} characters and description up to ${MAX_DESCRIPTION_LENGTH}; the detail goes in your reply's text.`
-          )
+          error: L('shared.questions.questionLabelUpToMaxlabellength', { question, maxLabelLength: MAX_LABEL_LENGTH, maxDescriptionLength: MAX_DESCRIPTION_LENGTH })
         }
       // One recommended option per decision: the first one marked.
       const recommended = (o['recommended'] === true || o['recomendada'] === true) && !options.some((x) => x.recommended)
@@ -132,29 +126,26 @@ export function parseNextSteps(args: Record<string, unknown>): { decision: Decis
   const question = trimmed(args['question'])
   if (question.length > MAX_QUESTION_LENGTH) return { error: tooLong(question) }
   const list = args['steps']
-  if (!Array.isArray(list) || list.length === 0) return { error: L('Faltaram os próximos passos: mande de 1 a ' + MAX_STEPS + ' em steps.', 'Missing the next steps: send 1 to ' + MAX_STEPS + ' of them in steps.') }
-  if (list.length > MAX_STEPS) return { error: L(`No máximo ${MAX_STEPS} próximos passos: os que não couberem vão no texto da sua resposta.`, `At most ${MAX_STEPS} next steps: the ones that don't fit go in your reply's text.`) }
+  if (!Array.isArray(list) || list.length === 0) return { error: L('shared.questions.missingTheNextStepsSend1', { maxSteps: MAX_STEPS }) }
+  if (list.length > MAX_STEPS) return { error: L('shared.questions.atMostMaxstepsNextStepsThe', { maxSteps: MAX_STEPS }) }
   const options: DecisionOption[] = []
   const seen = new Set<string>()
   for (const item of list as Record<string, unknown>[]) {
     const label = trimmed(typeof item === 'string' ? item : item?.['label'])
     const description = trimmed(typeof item === 'string' ? '' : item?.['description'])
-    if (!label) return { error: L('Todo próximo passo precisa de um label.', 'Every next step needs a label.') }
+    if (!label) return { error: L('shared.questions.everyNextStepNeedsALabel') }
     if (label.length > MAX_LABEL_LENGTH || description.length > MAX_DESCRIPTION_LENGTH)
       return {
-        error: L(
-          `Label de até ${MAX_LABEL_LENGTH} caracteres e description de até ${MAX_DESCRIPTION_LENGTH}; o detalhe vai no texto da sua resposta.`,
-          `Label up to ${MAX_LABEL_LENGTH} characters and description up to ${MAX_DESCRIPTION_LENGTH}; the detail goes in your reply's text.`
-        )
+        error: L('shared.questions.labelUpToMaxlabellengthCharacters', { maxLabelLength: MAX_LABEL_LENGTH, maxDescriptionLength: MAX_DESCRIPTION_LENGTH })
       }
     const key = label.toLowerCase()
-    if (seen.has(key)) return { error: L(`"${label}" está duas vezes na lista: junte os dois num só passo.`, `"${label}" is in the list twice: put both in one step.`) }
+    if (seen.has(key)) return { error: L('shared.questions.labelIsInTheListTwicePut', { label }) }
     seen.add(key)
     options.push(description ? { label, description } : { label })
   }
   return {
     decision: {
-      question: question || L('Por onde eu sigo?', 'What comes next?'),
+      question: question || L('shared.questions.whatComesNext'),
       kind: 'multiple',
       options,
       nextSteps: true
@@ -179,11 +170,11 @@ export function firstUnanswered(questions: Decision[], answers: (Answer | null)[
 }
 
 export function answerLabel(question: Decision, answer: Answer): string {
-  if (answer.skipped) return L('(pulou)', '(skipped)')
+  if (answer.skipped) return L('shared.questions.skipped')
   if (question.kind === 'text') return answer.text ?? ''
   const chosen = [...(answer.chosen ?? [])].sort((a, b) => a - b).map((i) => question.options?.[i]?.label).filter(Boolean)
   // A step written by hand is one more step, not the "Something else" of a menu.
-  if (answer.other) chosen.push(`${isNextSteps(question) ? L('Outro passo', 'Another step') : L('Outra coisa', 'Something else')}: ${answer.other}`)
+  if (answer.other) chosen.push(`${isNextSteps(question) ? L('shared.questions.anotherStep') : L('shared.questions.somethingElse')}: ${answer.other}`)
   return chosen.join(', ')
 }
 

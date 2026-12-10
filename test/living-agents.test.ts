@@ -220,7 +220,7 @@ describe('a failure that passes', () => {
     db.saveAgent(agent('clara', { reportsTo: 'orion' }))
     db.createConversation({ id: 'dm', kind: 'dm', name: 'orion', members: ['orion'] })
   })
-  const asking = (n: number): Line => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'clara', pedido: 'responda o Fulano' }), '') : 'Pronto: a Clara respondeu o Fulano.')
+  const asking = (n: number): Line => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'clara', request: 'responda o Fulano' }), '') : 'Pronto: a Clara respondeu o Fulano.')
 
   it('waits and tries again by itself, with the request still open and no one told, then goes on', async () => {
     let down = true
@@ -295,7 +295,7 @@ describe('where a request lands', () => {
   })
 
   it('stays right here, under my message, when the one asked is in this conversation', async () => {
-    const r = team({ bento: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'nico', pedido: 'veja o build' }), '') : 'Pronto: o Nico viu o build.'), nico: () => 'O build passou.' })
+    const r = team({ bento: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'nico', request: 'veja o build' }), '') : 'Pronto: o Nico viu o build.'), nico: () => 'O build passou.' })
     await r.send('eng', '@bento veja o build')
     await r.idle()
     const mine = db.messages().find((m) => m.author.kind === 'person')!
@@ -307,7 +307,7 @@ describe('where a request lands', () => {
   })
 
   it('goes to their DM with me when they are not in it, wherever they are in the tree', async () => {
-    const r = team({ dev: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'nico', pedido: 'veja o build' }), '') : 'Pronto.'), nico: () => 'O build passou.' })
+    const r = team({ dev: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'nico', request: 'veja o build' }), '') : 'Pronto.'), nico: () => 'O build passou.' })
     await r.send('c', '@dev peça pro nico ver o build')
     await r.idle()
     const dm = db.conversations().find((c) => c.kind === 'dm' && c.name === 'nico')!
@@ -328,8 +328,8 @@ describe('where a request lands', () => {
       orion: (n) =>
         n === 1
           ? async (t) => {
-              await callTool(t.mcpUrl!, 'pedir', { para: 'clara', pedido: 'escreva o texto da landing' })
-              await callTool(t.mcpUrl!, 'pedir', { para: 'bia', pedido: 'monte a página com o texto' })
+              await callTool(t.mcpUrl!, 'delegate', { to: 'clara', request: 'escreva o texto da landing' })
+              await callTool(t.mcpUrl!, 'delegate', { to: 'bia', request: 'monte a página com o texto' })
               return ''
             }
           : 'Pronto: texto e página.',

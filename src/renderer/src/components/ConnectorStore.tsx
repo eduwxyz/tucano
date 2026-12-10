@@ -2,13 +2,16 @@
 // in through the browser (or needs no sign-in); a service that asks a few things first (its address,
 // a token) asks them in a window; anything else goes in by hand, with "Adicionar personalizado".
 // Google's and Slack's sign in with an app the person makes once, which the first Connect walks them through.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { catalogInput, CATEGORIES, entryOf, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
+import { catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
-import { addConnector, authorizeConnector, openExternal, ownApp, setOwnApp, useStore, type Connector } from '../store'
+import { iconFromFile, imageFromClipboard } from '../connector-icon'
+import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { confirmDialog } from './Dialogs'
+import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
-import { Icon } from './ui'
+import { Icon, time } from './ui'
 
 // A light brand color takes a dark mark, so every tile reads in both themes.
 const light = (hex: string): boolean => {
@@ -17,12 +20,12 @@ const light = (hex: string): boolean => {
 }
 
 // Brands without a mark in Simple Icons, or with only a wordmark: their initial, on their color.
-const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B' }
+const OWN_COLOR: Record<string, string> = { jam: 'FF2D55', monday: '6161FF', granola: '3F6212', canva: '00C4CC', context7: '0F172A', exa: '1F40ED', keenable: '005CFF', logbrew: 'F9BC13', aave: 'B6509E', coinbase: '0052FF', zapier: 'FF4F00', composio: '1A1A1A', 'azure-devops': '0078D4', cloudwatch: 'E7157B', outlook: '0078D4', 'microsoft-365': 'D83B01' }
 
 export function CatalogLogo({ entry, size = 36 }: { entry: CatalogEntry; size?: number }): ReactNode {
   const logo = LOGOS[entry.id]
   const hex = logo?.hex ?? OWN_COLOR[entry.id] ?? '64748B'
-  const ink = light(hex) ? '#111' : '#fff'
+  const ink = light(hex) ? 'var(--on-light)' : 'var(--on-solid)'
   return (
     <span className="catalog__logo" style={{ width: size, height: size, background: `#${hex}`, color: ink }} aria-hidden>
       {logo ? (
@@ -33,6 +36,90 @@ export function CatalogLogo({ entry, size = 36 }: { entry: CatalogEntry; size?: 
         <b style={{ fontSize: size * 0.44 }}>{entry.name[0]}</b>
       )}
     </span>
+  )
+}
+
+// The tile a connector wears: the picture set on it, else the store's mark when it is a service the
+// store knows, else the icon of its kind — a terminal for a server that runs here, a globe for one on
+// the network. That last one is what a server added by hand wore before it could have a picture.
+export function ConnectorTile({ c, size = 36 }: { c: Pick<Connector, 'kind' | 'url' | 'command' | 'args' | 'icon'>; size?: number }): ReactNode {
+  if (c.icon) {
+    return (
+      <span className="catalog__logo catalog__logo--pic" style={{ width: size, height: size }} aria-hidden>
+        <img src={c.icon} alt="" width={size} height={size} />
+      </span>
+    )
+  }
+  const entry = entryOf(c)
+  if (entry) return <CatalogLogo entry={entry} size={size} />
+  return (
+    <span className="catalog__logo catalog__logo--own" style={{ width: size, height: size }} aria-hidden>
+      <Icon name={c.kind === 'stdio' ? 'terminal' : 'globe'} size={Math.round(size * 0.5)} />
+    </span>
+  )
+}
+
+// The picture a connector wears, changed where the connector is: pick an image from this computer, see
+// it on the tile, or take it away and go back to the store's mark. The image is shrunk to 128 px and
+// kept in the database, so a backup carries it.
+export function ConnectorIconPicker({ c }: { c: Connector }): ReactNode {
+  const [busy, setBusy] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const save = async (value: Promise<string> | string): Promise<void> => {
+    setBusy(true)
+    try {
+      await setConnectorIcon(c.id, await value)
+    } catch (e) {
+      toast(e instanceof Error && e.message ? e.message : L('ui.connectorStore.iCouldntUseThatImage'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  // A picture copied anywhere else and pasted here: the same shrink-and-keep path as a picked file,
+  // so the clipboard is only another way in, never another kind of icon.
+  const paste = async (file: File | null): Promise<void> => {
+    if (!file) return toast(L('ui.connectorStore.thereIsNoImageOnTheClipboard'))
+    await save(iconFromFile(file))
+  }
+  return (
+    <div
+      className="row connector-modal__icon"
+      onPaste={(e) => {
+        const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'))
+        const file = item?.getAsFile()
+        if (file) {
+          e.preventDefault()
+          void paste(file)
+        }
+      }}
+    >
+      <ConnectorTile c={c} size={30} />
+      <input
+        ref={file}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        hidden
+        onChange={(e) => {
+          const picked = e.target.files?.[0]
+          e.target.value = '' // the same file again still counts as a choice
+          if (picked) void save(iconFromFile(picked))
+        }}
+      />
+      <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => file.current?.click()}>
+        {L('ui.connectorStore.chooseImage')}
+      </button>
+      <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void imageFromClipboard().then(paste)}>
+        {L('ui.connectorStore.pasteImage')}
+      </button>
+      {c.icon && (
+        <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void save('')}>
+          {L('ui.connectorStore.useTheDefault')}
+        </button>
+      )}
+      <span className="muted small grow">
+        {L('ui.connectorStore.pngJpegWebpGifOrSvgPicked')}
+      </span>
+    </div>
   )
 }
 
@@ -64,10 +151,24 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
   const only = counts.length > 1 && counts.some((cat) => cat.id === picked) ? picked : null
   const shown = only ? found.filter((c) => c.category === only) : found
   const mineShown = only ? [] : mine
+  // With people, what's added reads in two: the team's accounts, and the ones each person connects for themselves.
+  const split = useStore(sharesConnectors)
+  const everyone = useStore((s) => s.people.length)
+  const added = split
+    ? [
+        { id: 'team', title: L('ui.connectorStore.teams'), note: L('ui.connectorStore.adminConnectsItTheAgents'), list: mineShown.filter((c) => !isPersonal(c)) },
+        { id: 'person', title: L('ui.connectorStore.eachPersons'), note: L('ui.connectorStore.eachPersonConnectsTheirOwn'), list: mineShown.filter(isPersonal) }
+      ]
+    : [{ id: 'all', title: L('ui.connectorStore.connected'), note: '', list: mineShown }]
+
+  // With people here, mail, calendar and documents come in as each person's (the core decides): adding one
+  // signs no one in, and each person connects their own after.
+  const several = useStore((s) => s.people.length > 1)
+  const personal = (c: CatalogEntry): boolean => several && c.scope === 'person'
 
   const connect = (c: CatalogEntry): void => {
     if (c.app && !apps[c.app.provider]) return setAppSetup({ provider: c.app.provider, then: c })
-    if (c.fields?.length || c.warning) return setSetup(c) // asks something, or says something, first
+    if (c.fields?.length || c.warning || c.note) return setSetup(c) // asks something, or says something, first
     setBusy(c.id)
     setError(null)
     addConnector(catalogInput(c))
@@ -80,12 +181,12 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
       <div className="catalog__top">
         <label className="catalog__search">
           <Icon name="search" size={14} />
-          <input value={query} placeholder={L('Buscar conectores', 'Search connectors')} aria-label={L('Buscar conectores', 'Search connectors')} onChange={(e) => setQuery(e.target.value)} />
+          <input value={query} placeholder={L('ui.connectorStore.searchConnectors')} aria-label={L('ui.connectorStore.searchConnectors')} onChange={(e) => setQuery(e.target.value)} />
         </label>
         {counts.length > 1 && (
-          <div className="catalog__cats" role="group" aria-label={L('Categorias', 'Categories')}>
+          <div className="catalog__cats" role="group" aria-label={L('ui.connectorStore.categories')}>
             <button className={`chip ${only === null ? 'is-on' : ''}`} aria-pressed={only === null} onClick={() => setOnly(null)}>
-              {L('Todos', 'All')}
+              {L('ui.connectorStore.all')}
             </button>
             {counts.map((cat) => (
               <button key={cat.id} className={`chip ${only === cat.id ? 'is-on' : ''}`} aria-pressed={only === cat.id} onClick={() => setOnly(only === cat.id ? null : cat.id)}>
@@ -95,25 +196,20 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
           </div>
         )}
       </div>
-      {mineShown.length > 0 && (
-        <div className="catalog__group">
+      {added.map((group) => group.list.length > 0 && (
+        <div key={group.id} className="catalog__group">
           <h3>
-            {L('Conectados', 'Connected')} <span className="muted">{mineShown.length}</span>
+            {group.title} <span className="muted">{group.list.length}</span>
           </h3>
+          {group.note && <p className="muted small catalog__note">{group.note}</p>}
           <div className="catalog__grid">
-            {mineShown.map((c) => {
-              const entry = entryOf(c)
+            {group.list.map((c) => {
+              if (isPersonal(c)) return <PersonalCard key={c.id} c={c} everyone={everyone} onManage={onManage} />
               const using = users.filter((a) => (a.grants[c.id] ?? 'none') !== 'none').length
               const fresh = c.tools.filter((t) => t.isNew).length
               return (
                 <div key={c.id} className="catalog__card is-mine" role="button" tabIndex={0} onClick={() => onManage(c.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}>
-                  {entry ? (
-                    <CatalogLogo entry={entry} />
-                  ) : (
-                    <span className="catalog__logo catalog__logo--own" aria-hidden>
-                      <Icon name={c.kind === 'stdio' ? 'terminal' : 'globe'} size={18} />
-                    </span>
-                  )}
+                  <ConnectorTile c={c} />
                   <span className="catalog__text">
                     <strong>{c.name}</strong>
                     <span className="small catalog__state">
@@ -122,10 +218,10 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
                       <span className="muted catalog__more">
                         {'· '}
                         {fresh > 0
-                          ? L(`${fresh} ferramenta${fresh === 1 ? '' : 's'} nova${fresh === 1 ? '' : 's'}`, `${fresh} new tool${fresh === 1 ? '' : 's'}`)
+                          ? L('ui.connectorStore.freshNewTools', { fresh })
                           : using
-                            ? L(`${using} agente${using === 1 ? '' : 's'}`, `${using} agent${using === 1 ? '' : 's'}`)
-                            : L('nenhum agente ainda', 'no agent yet')}
+                            ? L('ui.connectorStore.usingAgents', { using })
+                            : L('ui.connectorStore.noAgentYet')}
                       </span>
                     </span>
                   </span>
@@ -137,7 +233,7 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
                         authorizeConnector(c.id)
                       }}
                     >
-                      {L('Autorizar', 'Authorize')}
+                      {L('ui.connectorStore.authorize')}
                     </button>
                   ) : (
                     <span className="icon-btn" aria-hidden>
@@ -148,10 +244,15 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
               )
             })}
           </div>
+          {group.id === 'person' && (
+            <p className="muted small catalog__foot">
+              {L('ui.connectorStore.youSeeHowManyPeopleConnected')}
+            </p>
+          )}
         </div>
-      )}
+      ))}
       {shown.length === 0 && mineShown.length === 0 && (
-        <p className="muted small">{L(`Nada com “${query}” aqui. Se o serviço tem um servidor MCP, use Adicionar personalizado.`, `Nothing with “${query}” here. If the service has an MCP server, use Add custom.`)}</p>
+        <p className="muted small">{L('ui.connectorStore.nothingWithQueryHereIfThe', { query })}</p>
       )}
       {CATEGORIES().map((cat) => {
         const entries = shown.filter((c) => c.category === cat.id)
@@ -162,11 +263,11 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
               {cat.name} <span className="muted">{entries.length}</span>
               {cat.id === 'google' && google && (
                 <button className="btn btn--ghost btn--sm catalog__google-app" onClick={() => setAppSetup({ provider: 'google' })}>
-                  {L('Seu app do Google', 'Your Google app')}
+                  {L('ui.connectorStore.yourGoogleApp')}
                 </button>
               )}
             </h3>
-            {cat.id === 'google' && !google && <p className="muted small catalog__note">{L('O Google pede um app seu, criado uma vez no Google Cloud: o primeiro Conectar mostra como, em 6 passos. Depois, os cinco entram com um clique.', 'Google asks for an app of your own, made once in Google Cloud: the first Connect shows how, in 6 steps. After that, all five sign in with one click.')}</p>}
+            {cat.id === 'google' && !google && <p className="muted small catalog__note">{L('ui.connectorStore.googleAsksForAnAppOfYour')}</p>}
             <div className="catalog__grid">
               {entries.map((c) => (
                 <div key={c.id} className="catalog__card">
@@ -177,10 +278,10 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
                   </span>
                   <button className="btn btn--sm" disabled={busy !== null} onClick={() => connect(c)}>
                     {busy === c.id ? (
-                      L('Conectando…', 'Connecting…')
+                      personal(c) ? L('ui.connectorStore.adding') : L('ui.connectorStore.connecting')
                     ) : (
                       <>
-                        <Icon name="plus" size={13} /> {L('Conectar', 'Connect')}
+                        <Icon name="plus" size={13} /> {personal(c) ? L('ui.connectorStore.add') : L('ui.connectorStore.connect')}
                       </>
                     )}
                   </button>
@@ -190,11 +291,17 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
           </div>
         )
       })}
-      {setup && <ConnectorSetup entry={setup} onClose={() => setSetup(null)} onAdded={(id) => (setSetup(null), onManage(id))} />}
+      {several && shown.some((c) => c.scope === 'person') && (
+        <p className="muted small catalog__foot">
+          {L('ui.connectorStore.mailCalendarAndDocuments')}
+        </p>
+      )}
+      {setup && <ConnectorSetup entry={setup} personal={personal(setup)} onClose={() => setSetup(null)} onAdded={(id) => (setSetup(null), onManage(id))} />}
       {appSetup && (
         <OwnAppSetup
           provider={appSetup.provider}
           connecting={!!appSetup.then}
+          adding={!!appSetup.then && personal(appSetup.then)}
           onClose={() => setAppSetup(null)}
           onSaved={() => {
             setApps((now) => ({ ...now, [appSetup.provider]: true }))
@@ -213,6 +320,288 @@ export function ConnectorGrid({ status, onManage, query: initial = '' }: { statu
   )
 }
 
+// ---------- a connector that is each person's ----------
+
+const errorOf = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
+
+// How the reader's own account on it reads. The connector's own status says nothing there (it has no team
+// account), so it is never shown. A server that runs here only starts when the account is used: at rest it
+// is still connected.
+export const myAccountState = (c: Pick<Connector, 'mine' | 'kind'>): { label: string; tone: string } => {
+  if (!c.mine) return { label: L('ui.connectorStore.notConnected'), tone: '' }
+  if (myAccountOn(c)) return { label: L('ui.connectorStore.connected2'), tone: 'tag--ok' }
+  if (c.mine.status === 'connecting') return { label: L('ui.connectorStore.connecting2'), tone: '' }
+  if (c.mine.status === 'needs_auth') return { label: L('ui.connectorStore.needsAuthorizationAgain'), tone: 'tag--warn' }
+  if (c.mine.status === 'error') return { label: L('ui.connectorStore.didntConnect'), tone: 'tag--danger' }
+  return { label: L('ui.connectorStore.disconnected'), tone: 'tag--warn' }
+}
+
+// "9 de 12 pessoas conectaram": who connected is the admins' to know (Connector.people), never the accounts.
+export const connectedCount = (c: Pick<Connector, 'people'>, everyone: number): string => {
+  const n = c.people?.length ?? 0
+  return L('ui.connectorStore.nOfEveryonePeopleConnected', { n, everyone })
+}
+
+export const usesToken = (c: Pick<Connector, 'kind' | 'auth'>): boolean => c.kind === 'remote' && c.auth === 'token'
+
+// What a person does with their own account: connect it (through the browser, or with a token) and take it
+// off. `approval`: the card an agent asked for it with, which the core settles when the account connects.
+export function useMyAccount(id: string, approval?: string): { busy: boolean; error: string; connect: () => Promise<boolean>; saveToken: (token: string) => Promise<boolean>; disconnect: () => Promise<boolean> } {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = (work: () => Promise<void>): Promise<boolean> => {
+    setBusy(true)
+    setError('')
+    return work()
+      .then(
+        () => true,
+        (e: unknown) => (setError(errorOf(e)), false)
+      )
+      .finally(() => setBusy(false))
+  }
+  return { busy, error, connect: () => run(() => connectMyAccount(id, approval)), saveToken: (token) => run(() => setMyConnectorToken(id, token, approval)), disconnect: () => run(() => disconnectMyAccount(id)) }
+}
+
+// My own account on a connector that is each person's: how it is, and Conectar or Desconectar. One that
+// takes a token asks for mine right here. Anyone's to use, admin or not: the core takes the caller as whose it is.
+export function MyAccount({ c }: { c: Connector }): ReactNode {
+  const { busy, error, connect, saveToken, disconnect } = useMyAccount(c.id)
+  const [token, setToken] = useState('')
+  const state = myAccountState(c)
+  const on = myAccountOn(c)
+  const byToken = usesToken(c)
+  const github = entryOf(c)?.id === 'github' // signs in by code; a token behind a link
+  const [pasting, setPasting] = useState(false)
+  const remove = (): void =>
+    void confirmDialog({
+      title: L('ui.connectorStore.disconnectYourNameAccount', { name: c.name }),
+      body: L('ui.connectorStore.savedAccessIsDeletedAndThe'),
+      confirm: L('ui.connectorStore.disconnect')
+    }).then((ok) => ok && disconnect())
+  return (
+    <div className="my-account">
+      <div className="row my-account__line">
+        <span className={`tag ${state.tone}`}>{L('ui.connectorStore.mineLabel', { label: state.label })}</span>
+        <span className="grow" />
+        {!on && !byToken && c.mine?.status !== 'connecting' && (
+          <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void connect()}>
+            {busy ? L('ui.connectorStore.connecting') : c.mine ? L('ui.connectorStore.reconnect') : L('ui.connectorStore.connectMine')}
+          </button>
+        )}
+        {c.mine && (
+          <button className="btn btn--ghost btn--sm" disabled={busy} onClick={remove}>
+            {L('ui.connectorStore.disconnect')}
+          </button>
+        )}
+      </div>
+      {byToken && !on && github && <GitHubSignIn label={L('ui.connectorStore.signInWithMyGithub')} finish={(attempt) => setMyConnectorGitHub(c.id, attempt)} />}
+      {byToken && !on && github && !pasting && (
+        <button type="button" className="link small" onClick={() => setPasting(true)}>
+          {L('ui.connectorStore.idRatherUseAToken')}
+        </button>
+      )}
+      {byToken && !on && (!github || pasting) && (
+        <form
+          className="row my-account__token"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!busy && token.trim()) void saveToken(token).then((ok) => ok && setToken(''))
+          }}
+        >
+          <input className="grow" type="password" autoComplete="new-password" spellCheck={false} aria-label={L('ui.connectorStore.yourNameToken', { name: c.name })} value={token} placeholder={L('ui.connectorStore.pasteYourToken')} onChange={(e) => setToken(e.target.value)} />
+          <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !token.trim()}>
+            {busy ? L('ui.connectorStore.connecting') : L('ui.connectorStore.connectMine')}
+          </button>
+        </form>
+      )}
+      {c.mine?.error && !on && <p className="note note--error">{c.mine.error}</p>}
+      {error && <p className="note note--error">{error}</p>}
+    </div>
+  )
+}
+
+// One that is each person's, among what's added (the admins' grid): how many people connected theirs, and the
+// reader's own: connected, or the way to connect it. A token is pasted on its page, which the card opens.
+function PersonalCard({ c, everyone, onManage }: { c: Connector; everyone: number; onManage: (id: string) => void }): ReactNode {
+  const { busy, error, connect } = useMyAccount(c.id)
+  const state = myAccountState(c)
+  const fresh = c.tools.filter((t) => t.isNew).length
+  return (
+    <div className="catalog__card catalog__card--person is-mine" role="button" tabIndex={0} onClick={() => onManage(c.id)} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onManage(c.id))}>
+      <ConnectorTile c={c} />
+      <span className="catalog__text">
+        <strong>{c.name}</strong>
+        <span className="small catalog__state">
+          <span className="muted catalog__more">
+            {error ? <span className="catalog__error">{error}</span> : `${connectedCount(c, everyone)}${fresh > 0 ? ` · ${L('ui.connectorStore.freshNewTools', { fresh })}` : ''}`}
+          </span>
+        </span>
+      </span>
+      {c.mine ? (
+        <span className="small catalog__state catalog__mine">
+          <span className={`catalog__dot ${state.tone}`} />
+          {L('ui.connectorStore.mineLabel', { label: state.label })}
+        </span>
+      ) : (
+        <button
+          className="btn btn--primary btn--sm"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (usesToken(c)) onManage(c.id)
+            else void connect()
+          }}
+        >
+          {busy ? L('ui.connectorStore.connecting') : L('ui.connectorStore.connectMine')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Connectors as someone who isn't an admin sees them, with people: "Minhas", the accounts that are theirs to
+// connect and to take off, then the team's, to read. Nothing here asks the core for what is the admins'.
+export function MemberConnectors({ status }: { status: Status }): ReactNode {
+  const connectors = useStore((s) => s.connectors)
+  const mine = connectors.filter(isPersonal)
+  const team = connectors.filter((c) => !isPersonal(c))
+  const on = mine.filter(myAccountOn).length
+  return (
+    <section className="catalog">
+      {mine.length > 0 && (
+        <div className="catalog__group">
+          <h3>
+            {L('ui.connectorStore.mine')} <span className="muted">{L('ui.connectorStore.onOfMinecount', { on, mineCount: mine.length })}</span>
+          </h3>
+          <p className="muted small catalog__note">{L('ui.connectorStore.onlyYouSeeThemAnAgentOnly')}</p>
+          <div className="table">
+            {mine.map((c) => (
+              <div key={c.id} className="table__row my-account-row">
+                <ConnectorTile c={c} size={20} />
+                <strong>{c.name}</strong>
+                <MyAccount c={c} />
+              </div>
+            ))}
+          </div>
+          <p className="muted small catalog__foot">
+            {L('ui.connectorStore.inAChannelTheAgentsDontUse')}
+          </p>
+        </div>
+      )}
+      <div className="catalog__group">
+        <h3>
+          {L('ui.connectorStore.teams')} <span className="muted">{team.length}</span>
+        </h3>
+        <p className="muted small catalog__note">{L('ui.connectorStore.agentsUseThemInAnyWorkAnd')}</p>
+        {team.length === 0 ? (
+          <p className="muted small">{L('ui.connectorStore.noTeamConnectorsYet')}</p>
+        ) : (
+          <div className="table">
+            {team.map((c) => (
+              <div key={c.id} className="table__row">
+                <ConnectorTile c={c} size={20} />
+                <span className="grow">
+                  <strong>{c.name}</strong> <span className="muted small">· {L('ui.connectorStore.toolscountTools', { toolsCount: c.tools.filter((t) => t.enabled).length })}</span>
+                </span>
+                <span className={`tag ${status[c.status].tone}`}>{status[c.status].label}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// The card request_account leaves in the chat (an approval whose tool is CONNECT_ACCOUNT): the agent needs the
+// person's own account on a connector that is each person's. No one says yes to it: it is settled when their
+// account connects, here or in Conectores, and "Agora não" puts it off. Only that person gets it.
+export const isConnectRequest = (a: Pick<Approval, 'tool'>): boolean => a.tool === CONNECT_ACCOUNT
+
+export function ConnectAccountCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
+  const agent = useStore((s) => agentById(s, approval.agentId))
+  const c = useStore((s) => s.connectors.find((x) => x.id === approval.connectorId))
+  const mine = useStore((s) => !approval.account || approval.account === s.you)
+  const whose = useStore((s) => (approval.account ? personName(s, approval.account) : ''))
+  const { busy, error, connect, saveToken } = useMyAccount(approval.connectorId, approval.id)
+  const [token, setToken] = useState('')
+  const [started, setStarted] = useState(false) // the sign-in is open in the browser: the card settles when it ends
+  const pending = approval.state === 'pending'
+  const who = agent?.name ?? L('ui.connectorStore.agent')
+  const byToken = !!c && usesToken(c)
+  const refuse = (): void => void decideApproval(approval.id, 'refused')
+  const badge = pending
+    ? mine ? L('ui.connectorStore.waitingForYou') : L('ui.connectorStore.waitingForWhose', { whose })
+    : approval.state === 'approved' ? L('ui.connectorStore.accountConnected') : approval.state === 'refused' ? L('ui.connectorStore.notNow') : L('ui.connectorStore.expired')
+  const later = (
+    <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={refuse}>
+      {L('ui.connectorStore.notNow')}
+    </button>
+  )
+  return (
+    <div className={`approval approval--${approval.state} connect-account ${compact ? 'approval--compact' : ''}`} data-approval={approval.id}>
+      <div className="approval__head">
+        <span className="approval__badge">
+          <Icon name="plug" size={13} />
+          {badge}
+        </span>
+        {agent && <span className="approval__who">{agent.name}</span>}
+      </div>
+      <div className="approval__title connect-account__title">
+        {c && <ConnectorTile c={c} size={22} />}
+        <span>
+          {approval.connectorName} · {mine ? L('ui.connectorStore.yourAccount') : L('ui.connectorStore.whoseSAccount', { whose })}
+        </span>
+      </div>
+      {approval.why && <p className="approval__why">{approval.why}</p>}
+      {!pending ? (
+        <div className="approval__decided">
+          {approval.state === 'expired'
+            ? L('ui.connectorStore.expiredWithoutTheAccount')
+            : approval.state === 'approved'
+              ? mine ? L('ui.connectorStore.youConnectedYourAccountWho', { who }) : L('ui.connectorStore.whoseConnectedTheAccount', { whose })
+              : mine ? L('ui.connectorStore.youLeftItForLaterWhoGoes', { who }) : L('ui.connectorStore.whoseLeftItForLater', { whose })}
+          {approval.decidedAt ? ` · ${time(approval.decidedAt)}` : ''}
+        </div>
+      ) : !mine ? (
+        <div className="approval__decided">{L('ui.connectorStore.onlyWhoseConnectsTheirOwn', { whose })}</div>
+      ) : (
+        <>
+          {byToken ? (
+            <form
+              className="key-request__form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!busy && token.trim()) void saveToken(token)
+              }}
+            >
+              <input type="password" autoComplete="new-password" spellCheck={false} aria-label={L('ui.connectorStore.yourConnectornameToken', { connectorName: approval.connectorName })} value={token} placeholder={L('ui.connectorStore.pasteYourToken')} onChange={(e) => setToken(e.target.value)} />
+              <div className="row approval__buttons">
+                <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !token.trim()}>
+                  {busy ? L('ui.connectorStore.connecting') : L('ui.connectorStore.connectMyAccount')}
+                </button>
+                {later}
+              </div>
+            </form>
+          ) : (
+            <div className="row approval__buttons">
+              <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void connect().then((ok) => setStarted(ok))}>
+                {busy ? L('ui.connectorStore.connecting') : L('ui.connectorStore.connectMyAccount')}
+              </button>
+              {later}
+            </div>
+          )}
+          {started && <p className="muted small">{L('ui.connectorStore.finishSigningInInTheBrowser')}</p>}
+          <p className="approval__bound">
+            {L('ui.connectorStore.accountIsYoursOnlyYouConnect', { who })}
+          </p>
+          {error && <p className="note note--error">{error}</p>}
+        </>
+      )}
+    </div>
+  )
+}
+
 // A service that puts its own servers between the agents and the person's accounts says so, in full,
 // before connecting and on its page.
 export function ThirdPartyWarning({ text }: { text: string }): ReactNode {
@@ -220,7 +609,7 @@ export function ThirdPartyWarning({ text }: { text: string }): ReactNode {
     <div className="warn-box warn-box--third-party" role="note">
       <Icon name="globe" size={16} />
       <span>
-        <strong>{L('Seus dados passam por terceiros', 'Your data goes through a third party')}</strong>
+        <strong>{L('ui.connectorStore.yourDataGoesThroughAThird')}</strong>
         {text}
       </span>
     </div>
@@ -230,10 +619,15 @@ export function ThirdPartyWarning({ text }: { text: string }): ReactNode {
 // What a service asks before connecting: the address of your own instance, a token, an account. The
 // values go into the connector as the custom form would put them; the secrets, into the system vault.
 // A service with a warning opens here too, even with nothing to ask, so it's read before connecting.
-function ConnectorSetup({ entry, onClose, onAdded }: { entry: CatalogEntry; onClose: () => void; onAdded: (id: string) => void }): ReactNode {
+// `personal`: it will be each person's, so this only adds it; whoever adds connects their own account after, like everyone.
+function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: CatalogEntry; personal?: boolean; onClose: () => void; onAdded: (id: string) => void }): ReactNode {
   const [values, setValues] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const added = useRef<string | undefined>(undefined) // the connector a GitHub sign-in made
+  // GitHub signs in by code with Tucano's app; its token is the other way, behind a link.
+  const github = entry.id === 'github' && !personal
+  const [byToken, setByToken] = useState(!github)
   const runs = entry.local && [entry.local.command, ...entry.local.args.filter((a) => !a.includes('{'))].join(' ')
   const submit = (): void => {
     setError(null)
@@ -255,7 +649,7 @@ function ConnectorSetup({ entry, onClose, onAdded }: { entry: CatalogEntry; onCl
         className="connector-setup__body"
         onSubmit={(e) => {
           e.preventDefault()
-          submit()
+          if (byToken) submit()
         }}
       >
         <div className="row connector-setup__head">
@@ -263,12 +657,34 @@ function ConnectorSetup({ entry, onClose, onAdded }: { entry: CatalogEntry; onCl
           <span className="muted small">{entry.about()}</span>
         </div>
         {entry.warning && <ThirdPartyWarning text={entry.warning()} />}
-        {runs && (
-          <p className="warn-box small">
-            <Icon name="terminal" size={14} /> {L(`Roda o servidor oficial neste computador, com o seu usuário: ${runs}.`, `Runs the official server on this computer, as your user: ${runs}.`)}
+        {entry.note && <p className="note small">{entry.note()}</p>}
+        {personal && (
+          <p className="note small">
+            {L('ui.connectorStore.hereItIsEachPersonsAdding')}
           </p>
         )}
-        {(entry.fields ?? []).map((f) => (
+        {runs && (
+          <p className="warn-box small">
+            <Icon name="terminal" size={14} />{' '}
+            {isBuiltin(entry.local?.command)
+              ? L('ui.connectorStore.comesInsideTucanoNothing', { by: entry.by, hasBy: entry.by != null, ms365Version: MS365_VERSION })
+              : L('ui.connectorStore.runsTheOfficialServerOnThis', { runs })}
+          </p>
+        )}
+        {/* GitHub signs in by code with Tucano's app; a token stays the other way. */}
+        {github && (
+          <>
+            <p className="small">{L('ui.connectorStore.signInWithYourGithubAccount')}</p>
+            <GitHubSignIn finish={(attempt) => addGitHubConnector(attempt).then((made) => ((added.current = made.id), made))} onDone={() => added.current && onAdded(added.current)} />
+            {!byToken && (
+              <button type="button" className="link small gh-sign-in__or" onClick={() => setByToken(true)}>
+                {L('ui.connectorStore.idRatherUseAToken')}
+              </button>
+            )}
+            {byToken && <p className="hint gh-sign-in__or">{L('ui.connectorStore.orWithAToken')}</p>}
+          </>
+        )}
+        {byToken && (entry.fields ?? []).map((f) => (
           <label key={f.id} className="field">
             <span className="field__label">{f.label()}</span>
             <input
@@ -285,18 +701,20 @@ function ConnectorSetup({ entry, onClose, onAdded }: { entry: CatalogEntry; onCl
         {error && <p className="note note--error">{error}</p>}
         <div className="row connector__actions">
           <span className="small muted grow">
-            {entry.fields?.some((f) => f.secret) && (
+            {byToken && entry.fields?.some((f) => f.secret) && (
               <>
-                <Icon name="shield" size={12} /> {L('Os segredos ficam cifrados no cofre do sistema.', 'Secrets are encrypted in the system vault.')}
+                <Icon name="shield" size={12} /> {L('ui.connectorStore.secretsAreEncryptedInThe')}
               </>
             )}
           </span>
           <button type="button" className="btn btn--ghost" onClick={onClose}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.connectorStore.cancel')}
           </button>
-          <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? L('Conectando…', 'Connecting…') : entry.warning ? L('Entendi, conectar', 'I understand, connect') : L('Conectar', 'Connect')}
-          </button>
+          {byToken && <button type="submit" className="btn btn--primary" disabled={busy}>
+            {personal
+              ? busy ? L('ui.connectorStore.adding') : entry.warning ? L('ui.connectorStore.iUnderstandAdd') : L('ui.connectorStore.add')
+              : busy ? L('ui.connectorStore.connecting') : entry.warning ? L('ui.connectorStore.iUnderstandConnect') : L('ui.connectorStore.connect')}
+          </button>}
         </div>
       </form>
     </Modal>
@@ -306,7 +724,9 @@ function ConnectorSetup({ entry, onClose, onAdded }: { entry: CatalogEntry; onCl
 // The person's own app, step by step: Google and Slack sign in only apps registered with them, and
 // Tucano's own isn't (Google's verification, Slack's directory). Made once, it serves all of that
 // provider's connectors. Also opened from a connector's page, to change it.
-export function OwnAppSetup({ provider, connecting = false, onClose, onSaved }: { provider: AppProvider; connecting?: boolean; onClose: () => void; onSaved?: () => void }): ReactNode {
+// `adding`: the connector it was opened for will be each person's, so saving adds it and signs no one in. The app
+// itself stays one for everyone here, set by an admin: each person signs in to their own account through it.
+export function OwnAppSetup({ provider, connecting = false, adding = false, onClose, onSaved }: { provider: AppProvider; connecting?: boolean; adding?: boolean; onClose: () => void; onSaved?: () => void }): ReactNode {
   const [current, setCurrent] = useState<{ clientId?: string; redirectUrl: string } | null>(null)
   const [clientId, setClientId] = useState('')
   const [secret, setSecret] = useState('')
@@ -347,7 +767,7 @@ export function OwnAppSetup({ provider, connecting = false, onClose, onSaved }: 
       </label>
       <label className="field">
         <span className="field__label">{guide.secretLabel}</span>
-        <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('A mesma, ou uma nova', 'The same, or a new one') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
+        <input type="password" spellCheck={false} disabled={busy} value={secret} placeholder={current?.clientId ? L('ui.connectorStore.sameOrANewOne') : guide.secretPlaceholder} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && (e.preventDefault(), save())} />
       </label>
       {guide.notes.map((n, i) => (
         <p key={i} className="muted small">
@@ -357,10 +777,10 @@ export function OwnAppSetup({ provider, connecting = false, onClose, onSaved }: 
       {error && <p className="catalog__error small">{error}</p>}
       <div className="modal__foot">
         <button className="btn btn--ghost" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.connectorStore.cancel')}
         </button>
         <button className="btn btn--primary" disabled={busy || !clientId.trim() || !secret.trim()} onClick={save}>
-          {busy ? L('Salvando…', 'Saving…') : connecting ? L('Salvar e conectar', 'Save and connect') : L('Salvar', 'Save')}
+          {busy ? L('ui.connectorStore.saving') : adding ? L('ui.connectorStore.saveAndAdd') : connecting ? L('ui.connectorStore.saveAndConnect') : L('ui.connectorStore.save')}
         </button>
       </div>
     </Modal>

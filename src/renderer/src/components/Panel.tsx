@@ -1,27 +1,30 @@
 // What agents make on their computers, in the chat: artifact cards and
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
-import { useEffect, useState, type ReactNode } from 'react'
-import Markdown from 'react-markdown'
-import { safeUrl } from '../links'
-import remarkGfm from 'remark-gfm'
-import { agentById, amAdmin, amOwner, canSaveArtifact, getState, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, reachable, windowless, computerOf, openExternal, openPanel, widenPanel, revealArtifact, stopService, useFrame, useStore, workingAgents, type Artifact } from '../store'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
+import { galleryLayout } from '../gallery'
+import { openImageMenu } from '../image-menu'
 import { call } from '../rpc'
 import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
+import { bytes, FileViewer, parseCsv } from './FileViewer'
+import { SaveToDocs } from './docs/SaveToDocs'
+import { VideoAttachmentCard } from './VideoPreview'
+import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
 const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
-  image: L('Imagem', 'Image'),
-  video: L('Vídeo', 'Video'),
-  markdown: L('Documento', 'Document'),
-  html: L('Página', 'Page'),
+  image: L('ui.panel.image'),
+  video: L('ui.panel.video'),
+  markdown: L('ui.panel.document'),
+  html: L('ui.panel.page'),
   pdf: 'PDF',
-  csv: L('Planilha', 'Spreadsheet'),
-  text: L('Texto', 'Text'),
-  file: L('Arquivo', 'File')
+  csv: L('ui.panel.spreadsheet'),
+  text: L('ui.panel.text'),
+  file: L('ui.panel.file')
 })
 
-export const bytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
+export { bytes, parseCsv }
 
 // The window's size, with the conversation's other images a key away.
 function showImages(a: Artifact): void {
@@ -29,10 +32,30 @@ function showImages(a: Artifact): void {
   openLightbox(images.map((x) => ({ url: artifactUrl(x), title: x.title, artifact: { id: x.id, name: x.name } })), Math.max(0, images.findIndex((x) => x.id === a.id)))
 }
 
-export function ArtifactCard({ id }: { id: string }): ReactNode {
+// `plain` (Leve): what kind of file it is and where it was kept, without the file name and size.
+export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolean }): ReactNode {
   const a = useStore((s) => s.artifacts.find((x) => x.id === id))
   const open = useStore((s) => s.panel?.kind === 'artifact' && s.panel.id === id)
   const canSave = useStore(canSaveArtifact)
+  const kept = useSavedArtifacts()[id]
+  const { tree } = useDocs()
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [stacked, setStacked] = useState(false)
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const check = (): void => {
+      // More than 3 rows worth of text: drop the actions below, aligned under the subline.
+      const view = el.ownerDocument.defaultView
+      const line = parseFloat(view?.getComputedStyle?.(el)?.lineHeight ?? '')
+      const row = Number.isFinite(line) && line > 0 ? line : 20
+      setStacked(el.offsetHeight > row * 3)
+    }
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [a?.title, a?.name, a?.kind, a?.size])
   if (!a) return null
   const save = canSave && (
     <button className="artifact-card__open" title={a.name} onClick={() => saveArtifact(a)}>
@@ -42,7 +65,15 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
   if (a.kind === 'image')
     return (
       <div className="artifact-image">
-        <button className="artifact-image__show" onClick={() => showImages(a)} title={a.title}>
+        <button
+          className="artifact-image__show"
+          onClick={() => showImages(a)}
+          title={a.title}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
+          }}
+        >
           <img src={artifactUrl(a)} alt={a.title} />
         </button>
         <span className="artifact-image__caption">
@@ -54,26 +85,88 @@ export function ArtifactCard({ id }: { id: string }): ReactNode {
   // On a server, a file no browser shows (a .docx, a .zip) is only good downloaded: the panel would be empty.
   const onlySave = windowless() && a.kind === 'file'
   const show = (): void => (onlySave ? saveArtifact(a) : openPanel({ kind: 'artifact', id }))
-  return (
-    <div className={`artifact-card ${open ? 'is-open' : ''}`}>
-      <button className="artifact-card__main" onClick={show}>
-        <span className="artifact-card__icon">
-          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : 'edit'} size={16} />
-        </span>
-        <span className="artifact-card__text">
-          <strong>{a.title}</strong>
-          <span className="muted small">
-            {KIND_LABEL()[a.kind]} · {a.name} · {bytes(a.size)}
-          </span>
-        </span>
-      </button>
+  const actions = (
+    <>
       {!onlySave && (
         <button className="artifact-card__open" onClick={show}>
-          {L('Abrir', 'Open')}
+          {L('ui.panel.open')}
         </button>
       )}
       {save}
+    </>
+  )
+  if (a.kind === 'video')
+    return <VideoAttachmentCard src={artifactUrl(a)} title={a.title} name={a.name} sizeLabel={bytes(a.size)} actions={actions} />
+  return (
+    <div className={`artifact-card ${plain ? 'artifact-card--plain' : ''} ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
+      <button className="artifact-card__main" onClick={show}>
+        <span className="artifact-card__icon">
+          <Icon name={a.kind === 'html' ? 'globe' : plain ? 'doc' : 'edit'} size={16} />
+        </span>
+        <span className="artifact-card__text" ref={textRef}>
+          <strong>{a.title}</strong>
+          <span className="muted small">
+            {plain ? KIND_LABEL()[a.kind] : `${KIND_LABEL()[a.kind]} · ${a.name} · ${bytes(a.size)}`}
+          </span>
+          {kept && (
+            // On its own line: at the end of the line above it was the first thing a narrow chat cut off.
+            <span className="small artifact-card__kept">
+              <Icon name="check" size={12} /> {L('ui.panel.keptIn')} {(tree && pathText(tree, kept.folderId)) || 'Documentos'}
+            </span>
+          )}
+        </span>
+      </button>
+      <div className="artifact-card__actions">{actions}</div>
     </div>
+  )
+}
+
+// What one reply made, in the chat: its pictures as an album — one large and the rest beside it,
+// the golden section — and whatever isn't a picture still a card under them. One picture is not an
+// album: it stays exactly the picture it always was.
+export function ArtifactGallery({ ids }: { ids: string[] }): ReactNode {
+  const all = useStore((s) => s.artifacts)
+  const picked = ids.map((id) => all.find((x) => x.id === id)).filter((a): a is Artifact => !!a)
+  const images = picked.filter((a) => a.kind === 'image')
+  const cells = galleryLayout(images.length)
+  return (
+    <>
+      {cells.length === 0 ? (
+        images.map((a) => <ArtifactCard key={a.id} id={a.id} />)
+      ) : (
+        <div className="artifacts-gallery" role="group" aria-label={L('ui.panel.imagesInThisReply')}>
+          {cells.map((c) => {
+            const a = images[c.index]!
+            return (
+              <button
+                key={a.id}
+                className={`artifact-image gallery__cell${c.hero ? ' gallery__cell--hero' : ''}`}
+                style={{ gridRow: `span ${c.rowSpan}` }}
+                onClick={() => showImages(a)}
+                title={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
+                aria-label={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
+                }}
+              >
+                <img src={artifactUrl(a)} alt={a.title} />
+                {c.more ? (
+                  <span className="gallery__more" aria-hidden="true">
+                    +{c.more}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {picked
+        .filter((a) => a.kind !== 'image')
+        .map((a) => (
+          <ArtifactCard key={a.id} id={a.id} />
+        ))}
+    </>
   )
 }
 
@@ -90,17 +183,17 @@ export function ServiceCard({ agentId, name }: { agentId: string; name: string }
       <span className="artifact-card__text">
         <strong>{svc.name}</strong>
         <span className="muted small">
-          {svc.running ? L('no ar', 'live') : L('parado', 'stopped')} · {L('porta', 'port')} {svc.port} · <code>{svc.command}</code>
+          {svc.running ? L('ui.panel.live') : L('ui.panel.stopped')} · {L('ui.panel.port')} {svc.port} · <code>{svc.command}</code>
         </span>
       </span>
       {svc.running && svc.url && (
         <>
           <button className="btn btn--sm btn--primary" onClick={() => openPanel({ kind: 'service', agentId, name })}>
-            {L('Abrir', 'Open')}
+            {L('ui.panel.open')}
           </button>
           {admin && (
             <button className="btn btn--sm btn--ghost" onClick={() => stopService(agentId, name)}>
-              {L('Parar', 'Stop')}
+              {L('ui.panel.stop')}
             </button>
           )}
         </>
@@ -137,20 +230,72 @@ const LOG_ICON: Record<string, IconName> = {
 const logIcon = (label: string): IconName => LOG_ICON[label] ?? (/assumiu|devolveu|took over|handed/i.test(label) ? 'hand' : 'spark')
 const clock = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
-// Live while the agent is answering with it, or while I drive it.
-function useLive(agentId: string): boolean {
-  const working = useStore((s) => workingAgents(s).has(agentId))
-  const view = useStore((s) => browserOf(s, agentId))
+// The agent's browser as a conversation has it: with several people an agent has a profile per person and one
+// for the team, and this is the one that conversation uses (the store's browserOf). `conversationId`: the
+// conversation a card belongs to; left out, the one on screen (the side panel).
+type Where = { agentId: string; conversationId?: string | undefined }
+const useBrowser = ({ agentId, conversationId }: Where): ReturnType<typeof browserOf> => useStore((s) => browserOf(s, agentId, conversationId ?? conversationOnScreen(s)))
+// Whose profile that is, for what I do on it: mine, or the team's.
+const useWhose = ({ agentId, conversationId }: Where): 'mine' | 'team' => useStore((s) => browserWhose(s, browserOf(s, agentId, conversationId ?? conversationOnScreen(s))))
+// …and for what the screen says of it. Alone there is one profile, and nothing to say.
+const useProfile = ({ agentId, conversationId }: Where): ReturnType<typeof browserProfile> => useStore((s) => browserProfile(s, agentId, conversationId ?? conversationOnScreen(s)))
+// Taking over: my own profile is mine alone; the team's is the admins' (the core refuses anyone else).
+const useMayTake = (where: Where): boolean => {
+  const profile = useProfile(where)
+  const admin = useStore(amAdmin)
+  return profile !== 'team' || admin
+}
+
+// Live while the agent is answering with it, or while someone drives it.
+function useLive(where: Where): boolean {
+  const working = useStore((s) => workingAgents(s).has(where.agentId))
+  const view = useBrowser(where)
   return working || !!view?.doing || !!view?.shown
 }
 
-function LiveBadge({ agentId }: { agentId: string }): ReactNode {
-  return useLive(agentId) ? (
+function LiveBadge(where: Where): ReactNode {
+  return useLive(where) ? (
     <span className="live-badge">
       <i />
-      {L('ao vivo', 'live')}
+      {L('ui.panel.live2')}
     </span>
   ) : null
+}
+
+// Whose profile of the agent's browser this is, beside its title: mine, in the tone of what is each person's own,
+// or the team's. Alone, nothing. Leve says it in its own words: "Seu", or "Da empresa".
+function ProfileTag(where: Where): ReactNode {
+  const profile = useProfile(where)
+  const leve = useStore(isLeve)
+  if (!profile) return null
+  return profile === 'mine' ? (
+    <span
+      className="tag tag--agent browser-profile"
+      title={leve ? L('ui.panel.itIsOnlyThisConversations') : L('ui.panel.onlyYouSeeAndUseThisProfile')}
+    >
+      {leve ? L('ui.panel.yours') : L('ui.panel.yourProfile')}
+    </span>
+  ) : (
+    <span
+      className="tag browser-profile"
+      title={leve ? L('ui.panel.itIsTheOneGroupsUseItSigns') : L('ui.panel.profileChannelsUseItSigns')}
+    >
+      {leve ? L('ui.panel.companys') : L('ui.panel.teamsProfile')}
+    </span>
+  )
+}
+
+// Who is in control of the team's profile while it is taken over, for whoever may not take it: an admin
+// (in Leve, whoever looks after the Tucano).
+const adminInControl = (leve: boolean): string => (leve ? L('ui.panel.whoeverLooksAfterTucanoIs') : L('ui.panel.adminIsInControl'))
+
+// Where the button would be, for whoever may not take the team's profile over.
+function AdminsTakeOver(where: Where): ReactNode {
+  const view = useBrowser(where)
+  const may = useMayTake(where)
+  const leve = useStore(isLeve)
+  if (may || !view?.url) return null
+  return <p className="browser-admins muted small">{leve ? L('ui.panel.onlyWhoLooksAfterTucanoTakes') : L('ui.panel.onlyAnAdminTakesOverTheTeams')}</p>
 }
 
 // The address as a browser shows it: the site in bold, the rest muted.
@@ -168,7 +313,7 @@ function UrlBar({ url }: { url: string }): ReactNode {
     <span className="url-bar" title={url}>
       <Icon name={secure ? 'lock' : 'globe'} size={11} />
       <span className="url-bar__text">
-        <strong>{host || L('Nenhuma página', 'No page')}</strong>
+        <strong>{host || L('ui.panel.noPage')}</strong>
         {rest && <span>{rest}</span>}
       </span>
     </span>
@@ -176,22 +321,27 @@ function UrlBar({ url }: { url: string }): ReactNode {
 }
 
 // The screen: what Chrome streams, with the agent's cursor where it last clicked or typed.
-function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => void }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId) // apart from the view: it changes many times a second
+function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: () => void }): ReactNode {
+  const where = { agentId, conversationId }
+  const view = useBrowser(where)
+  const frame = useFrame(view?.lane ?? agentId) // apart from the view: it changes many times a second
   const agent = useStore((s) => agentById(s, agentId))
-  const live = useLive(agentId)
+  const live = useLive(where)
+  const whose = useWhose(where)
+  // While someone is in control: it is me, unless this is the team's profile and I am no admin (then an admin is).
+  const me = useMayTake(where)
+  const leve = useStore(isLeve)
   if (!view || !frame)
     return (
       <div className="screen screen--empty">
         <Icon name="globe" size={22} />
-        <span>{view?.doing ? `${view.doing.label}…` : L('Nenhuma página aberta ainda', 'No page open yet')}</span>
+        <span>{view?.doing ? `${view.doing.label}…` : L('ui.panel.noPageOpenYet')}</span>
       </div>
     )
   const c = view.cursor
   // Taken over on a server: the picture is the browser. Clicks land where I click,
   // keys and pastes go to the page, the wheel scrolls it.
-  if (view.shown && windowless() && !onOpen) return <DrivenScreen agentId={agentId} frame={frame} title={view.title} />
+  if (view.shown && me && windowless() && !onOpen) return <DrivenScreen agentId={agentId} whose={whose} frame={frame} title={view.title} />
   return (
     <div className={`screen ${onOpen ? 'screen--button' : ''}`} onClick={onOpen} role={onOpen ? 'button' : undefined}>
       <img className="screen__frame" src={frame} alt={view.title} draggable={false} />
@@ -215,7 +365,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
       {view.shown && (
         <span className="screen__status screen__status--you">
           <Icon name="hand" size={13} />
-          {L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.')}
+          {me ? L('ui.panel.youreInControlCloseTheChrome') : `${adminInControl(leve)}.`}
         </span>
       )}
     </div>
@@ -224,7 +374,7 @@ function BrowserScreen({ agentId, onOpen }: { agentId: string; onOpen?: () => vo
 
 const PAGE_KEYS = new Set(['Enter', 'Escape', 'Tab', 'Backspace', 'Delete', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'])
 
-function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: string; title: string }): ReactNode {
+function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose: 'mine' | 'team'; frame: string; title: string }): ReactNode {
   return (
     <div
       className="screen screen--driven"
@@ -232,33 +382,33 @@ function DrivenScreen({ agentId, frame, title }: { agentId: string; frame: strin
       onClick={(e) => {
         const r = (e.currentTarget.querySelector('img') ?? e.currentTarget).getBoundingClientRect()
         e.currentTarget.focus()
-        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+        browserInput(agentId, { kind: 'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, whose)
       }}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey) return // paste and the app's own shortcuts
-        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key })
-        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key })
+        if (e.key.length === 1) browserInput(agentId, { kind: 'text', text: e.key }, whose)
+        else if (PAGE_KEYS.has(e.key)) browserInput(agentId, { kind: 'key', key: e.key === ' ' ? 'space' : e.key }, whose)
         else return
         e.preventDefault()
       }}
       onPaste={(e) => {
         const text = e.clipboardData.getData('text')
-        if (text) browserInput(agentId, { kind: 'text', text })
+        if (text) browserInput(agentId, { kind: 'text', text }, whose)
         e.preventDefault()
       }}
-      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY })}
+      onWheel={(e) => browserInput(agentId, { kind: 'scroll', dy: e.deltaY }, whose)}
     >
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">
         <Icon name="hand" size={13} />
-        {L('Você está no controle: clique e digite na tela. Clique em Devolver ao terminar.', 'You’re in control: click and type on the screen. Click Hand back when you’re done.')}
+        {L('ui.panel.youreInControlClickAndType')}
       </span>
     </div>
   )
 }
 
-function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+function BrowserLog({ agentId, conversationId, max }: Where & { max?: number }): ReactNode {
+  const view = useBrowser({ agentId, conversationId })
   if (!view) return null
   const log = [...view.log].reverse().slice(0, max)
   return (
@@ -272,7 +422,7 @@ function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactN
             {view.doing.label}
             {view.doing.detail && <span className="muted"> {view.doing.detail}</span>}
           </span>
-          <time>{L('agora', 'now')}</time>
+          <time>{L('ui.panel.now')}</time>
         </li>
       )}
       {log.map((l, i) => (
@@ -287,38 +437,47 @@ function BrowserLog({ agentId, max }: { agentId: string; max?: number }): ReactN
           <time>{clock(l.at)}</time>
         </li>
       ))}
-      {!view.doing && log.length === 0 && <li className="muted">{L('Nada ainda.', 'Nothing yet.')}</li>}
+      {!view.doing && log.length === 0 && <li className="muted">{L('ui.panel.nothingYet')}</li>}
     </ol>
   )
 }
 
-function TakeOver({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  if (!view?.url) return null
+function TakeOver(where: Where): ReactNode {
+  const { agentId } = where
+  const view = useBrowser(where)
+  const whose = useWhose(where)
+  const may = useMayTake(where)
+  const leve = useStore(isLeve)
+  if (!view?.url || !may) return null
   return (
     <button
       className={`btn btn--sm ${view.shown ? 'btn--primary' : 'btn--ghost'}`}
-      title={view.shown ? L('Devolve o navegador ao agente', 'Hands the browser back to the agent') : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
+      title={view.shown ? (leve ? L('ui.panel.handsTheBrowserBackToThe') : L('ui.panel.handsTheBrowserBackToThe2')) : windowless() ? L('ui.panel.youUseTheBrowserRightHere') : L('ui.panel.opensTheBrowserInAWindow')}
       onClick={(e) => {
         e.stopPropagation()
-        browserAction(agentId, view.shown ? 'hide' : 'show')
+        browserAction(agentId, view.shown ? 'hide' : 'show', whose)
       }}
     >
       <Icon name="hand" size={13} />
-      {view.shown ? L('Devolver', 'Hand back') : L('Assumir', 'Take over')}
+      {view.shown ? L('ui.panel.handBack') : L('ui.panel.takeOver')}
     </button>
   )
 }
 
 // In the chat, on the agent's latest message that used it: the browser live,
 // with what it did. Older messages get a small card.
-export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
-  const frame = useFrame(agentId)
-  const name = useStore((s) => agentById(s, agentId)?.name ?? L('agente', 'agent'))
+// `conversationId`: the conversation the card is in, whose profile it shows (left out: the one on screen).
+export function BrowserCard({ agentId, big, conversationId }: { agentId: string; big?: boolean; conversationId?: string }): ReactNode {
+  const where = { agentId, conversationId }
+  const view = useBrowser(where)
+  const frame = useFrame(view?.lane ?? agentId)
+  const leve = useStore(isLeve) // Leve says the same in its own words: a colleague, the company's, whoever looks after the Tucano
+  const name = useStore((s) => agentById(s, agentId)?.name ?? (leve ? L('ui.panel.colleague') : L('ui.panel.agent')))
   const open = useStore((s) => s.panel?.kind === 'browser' && s.panel.agentId === agentId)
+  const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
-  const status = view?.shown ? L('você está no controle', 'you’re in control') : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('em espera', 'idle')
+  const inControl = me ? L('ui.panel.youreInControl') : adminInControl(leve)
+  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('ui.panel.idle')
 
   if (big)
     return (
@@ -326,23 +485,25 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
         <header className="browser-live__head">
           <Icon name="globe" size={14} />
           <span className="browser-live__title">
-            <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
+            <strong>{L('ui.panel.nameSBrowser', { name })}</strong>
             <span className="muted"> · {status}</span>
           </span>
-          <LiveBadge agentId={agentId} />
+          <ProfileTag {...where} />
+          <LiveBadge {...where} />
           <span className="grow" />
-          <TakeOver agentId={agentId} />
-          <button className="icon-btn" title={L('Abrir ao lado', 'Open on the side')} onClick={show}>
+          <TakeOver {...where} />
+          <button className="icon-btn" title={L('ui.panel.openOnTheSide')} onClick={show}>
             <Icon name="expand" size={14} />
           </button>
         </header>
         <div className="browser-live__body">
           <div className="browser-live__screen">
             <UrlBar url={view?.url ?? ''} />
-            <BrowserScreen agentId={agentId} onOpen={show} />
+            <BrowserScreen {...where} onOpen={show} />
           </div>
-          <BrowserLog agentId={agentId} max={7} />
+          <BrowserLog {...where} max={7} />
         </div>
+        <AdminsTakeOver {...where} />
       </div>
     )
 
@@ -356,16 +517,20 @@ export function BrowserCard({ agentId, big }: { agentId: string; big?: boolean }
         </span>
       )}
       <span className="artifact-card__text">
-        <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
-        <span className="muted small">{view?.shown ? L('Você está no controle', 'You’re in control') : view?.title || view?.url || L('Nenhuma página aberta', 'No page open')}</span>
+        <strong>{L('ui.panel.nameSBrowser', { name })}</strong>
+        <span className="muted small">{view?.shown ? inControl : view?.title || view?.url || L('ui.panel.noPageOpen')}</span>
       </span>
-      <span className="artifact-card__open">{L('Ver', 'See')}</span>
+      <ProfileTag {...where} />
+      <span className="artifact-card__open">{L('ui.panel.see')}</span>
     </button>
   )
 }
 
 function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
-  const view = useStore((s) => browserOf(s, agentId))
+  const where = { agentId }
+  const view = useBrowser(where)
+  const profile = useProfile(where)
+  const name = useStore((s) => agentById(s, agentId)?.name ?? L('ui.panel.agent2'))
   return (
     <div className="browser-view">
       <div className="browser-window">
@@ -380,9 +545,28 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
         <BrowserScreen agentId={agentId} />
       </div>
       <section className="browser-activity">
-        <h4>{L('O que fez', 'What it did')}</h4>
+        <h4>{L('ui.panel.whatItDid')}</h4>
         <BrowserLog agentId={agentId} />
       </section>
+      {profile && (
+        // With several people: whose profile this is, where the other one is used, and where to sign out.
+        <footer className="browser-view__foot muted small">
+          <AdminsTakeOver {...where} />
+          {profile === 'mine' ? (
+            <p>
+              {L('ui.panel.eachPersonHasTheirOwnProfile', { name })}
+              <button type="button" className="link" onClick={() => navigate({ kind: 'vault', tab: 'sessions' })}>
+                {L('ui.panel.vaultSessions')}
+              </button>
+              .
+            </p>
+          ) : (
+            <p>
+              {L('ui.panel.thisIsTheTeamsProfileThe', { name })}
+            </p>
+          )}
+        </footer>
+      )}
     </div>
   )
 }
@@ -390,10 +574,38 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
 // The panel over the whole page, for reading or working in it at full size, and back beside the conversation.
 export function WidenButton(): ReactNode {
   const wide = useStore((s) => s.panelWide)
-  const label = wide ? L('Voltar pro lado da conversa', 'Back beside the conversation') : L('Expandir', 'Expand')
+  const label = wide ? L('ui.panel.backBesideTheConversation') : L('ui.panel.expand')
   return (
     <button className={`icon-btn ${wide ? 'is-active' : ''}`} title={label} aria-label={label} aria-pressed={wide} onClick={() => widenPanel(!wide)}>
       <Icon name={wide ? 'shrink' : 'expand'} size={14} />
+    </button>
+  )
+}
+
+// A text file's whole contents on the clipboard. The glyph turns into a check with "Copiado" for a
+// moment, like every other copy in the app, so the click is never silent; a file it can't read says so.
+export function CopyArtifact({ id }: { id: string }): ReactNode {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current) }, [])
+  const copy = (): void => {
+    void call('artifactText', { id })
+      .then((t) => {
+        if (t == null) throw new Error('unreadable')
+        return navigator.clipboard.writeText(t)
+      })
+      .then(() => {
+        setCopied(true)
+        if (timer.current) window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setCopied(false), 1600)
+      })
+      .catch(() => toast(L('ui.panel.couldNotCopyTheFile')))
+  }
+  const label = copied ? L('ui.panel.copied') : L('ui.panel.copy')
+  return (
+    <button type="button" className={copied ? 'btn btn--sm btn--ghost is-copied' : 'icon-btn'} title={label} aria-label={label} onClick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
+      {copied && ` ${label}`}
     </button>
   )
 }
@@ -404,14 +616,17 @@ export function SidePanel(): ReactNode {
   const service = useStore((s) =>
     s.panel?.kind === 'service' ? computerOf(s, s.panel.agentId)?.services.find((x) => x.name === (s.panel as { name: string }).name) : undefined
   )
-  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId) : undefined))
+  const browser = useStore((s) => (s.panel?.kind === 'browser' ? browserOf(s, s.panel.agentId, conversationOnScreen(s)) : undefined))
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)
+  const [rawMd, setRawMd] = useState(false)
   const wide = useStore((s) => s.panelWide)
+  const under = useStore((s) => !!s.panelUnder)
+  useEffect(() => setRawMd(false), [artifact?.id])
   if (!panel || panel.kind === 'thread') return null // a thread is drawn by its conversation
 
-  const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L(`Navegador de ${browserName ?? 'agente'}`, `${browserName ?? 'Agent'}'s browser`) : '')
+  const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L('ui.panel.agentsBrowser', { browserName, hasBrowserName: browserName != null }) : '')
   return (
     <aside className={`side-panel side-panel--${panel.kind} ${wide ? 'is-wide' : ''}`}>
       {!wide && <PanelResize />}
@@ -419,102 +634,81 @@ export function SidePanel(): ReactNode {
         <Icon name={panel.kind === 'service' || panel.kind === 'browser' ? 'globe' : 'edit'} size={14} />
         <strong className="side-panel__title">{title}</strong>
         {service?.url && <code className="side-panel__url">{reachable(service.url)}</code>}
+        {panel.kind === 'browser' && <ProfileTag agentId={panel.agentId} />}
         {panel.kind === 'browser' && <LiveBadge agentId={panel.agentId} />}
         <span className="grow" />
+        {artifact && <SaveToDocs artifact={artifact} />}
         {panel.kind === 'browser' && <TakeOver agentId={panel.agentId} />}
         {artifact && canSave && (
           <button className="btn btn--sm btn--ghost" title={artifact.name} onClick={() => saveArtifact(artifact)}>
             <Icon name="down" size={14} /> {saveLabel()}
           </button>
         )}
+        {artifact && (artifact.kind === 'markdown' || artifact.kind === 'text' || artifact.kind === 'csv') && <CopyArtifact id={artifact.id} />}
         {service?.url && (
           <>
-            <button className="icon-btn" title={L('Recarregar', 'Reload')} onClick={() => setReload((n) => n + 1)}>
+            <button className="icon-btn" title={L('ui.panel.reload')} onClick={() => setReload((n) => n + 1)}>
               <Icon name="clock" size={14} />
             </button>
             <button className="btn btn--sm btn--ghost" onClick={() => openExternal(reachable(service.url!))}>
-              {L('Abrir no navegador', 'Open in the browser')}
+              {L('ui.panel.openInTheBrowser')}
             </button>
           </>
         )}
+        {artifact?.kind === 'markdown' && (
+          <button
+            className={`icon-btn ${rawMd ? 'is-active' : ''}`}
+            title={rawMd ? L('ui.panel.viewPreview') : L('ui.panel.viewMarkdownSource')}
+            aria-label={rawMd ? L('ui.panel.viewPreview') : L('ui.panel.viewMarkdownSource')}
+            aria-pressed={rawMd}
+            onClick={() => setRawMd((v) => !v)}
+          >
+            <Icon name="code" size={14} />
+          </button>
+        )}
         <WidenButton />
-        <button className="icon-btn" title={L('Fechar', 'Close')} onClick={() => openPanel(null)}>
+        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={closePanel}>
           <Icon name="x" size={14} />
         </button>
       </header>
       <div className="side-panel__body">
-        {artifact && <ArtifactView artifact={artifact} />}
+        {artifact && <ArtifactView artifact={artifact} rawMd={rawMd} />}
         {panel.kind === 'service' &&
           (service?.running && service.url ? (
             // Same origin is the service's own (127.0.0.1:port), not the app's.
             <iframe key={reload} src={reachable(service.url)} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" title={service.name} />
           ) : (
-            <p className="empty">{L('Esse serviço parou. Peça pro agente subir de novo na conversa.', 'This service stopped. Ask the agent in the conversation to start it again.')}</p>
+            <p className="empty">{L('ui.panel.thisServiceStoppedAskThe')}</p>
           ))}
-        {panel.kind === 'artifact' && !artifact && <p className="empty">{L('Esse arquivo não existe mais. Peça pro agente gerar de novo.', 'This file no longer exists. Ask the agent to make it again.')}</p>}
+        {panel.kind === 'artifact' && !artifact && <p className="empty">{L('ui.panel.thisFileNoLongerExistsAsk')}</p>}
         {panel.kind === 'browser' && <BrowserPanel agentId={panel.agentId} />}
       </div>
     </aside>
   )
 }
 
-function ArtifactView({ artifact }: { artifact: Artifact }): ReactNode {
-  const url = artifactUrl(artifact)
-  const [text, setText] = useState<string | null>(null)
-  const textual = artifact.kind === 'markdown' || artifact.kind === 'csv' || artifact.kind === 'text'
-  useEffect(() => {
-    setText(null)
-    if (textual)
-      void call('artifactText', { id: artifact.id }).then(
-        (t) => setText(t ?? L('(o arquivo não abriu: pode ter sido movido ou apagado. Peça pro agente gerar de novo.)', '(the file didn’t open: it may have been moved or deleted. Ask the agent to make it again.)')),
-        () => setText(L('(o arquivo não abriu: pode ter sido movido ou apagado. Peça pro agente gerar de novo.)', '(the file didn’t open: it may have been moved or deleted. Ask the agent to make it again.)'))
-      )
-  }, [artifact.id, textual])
-
-  switch (artifact.kind) {
-    case 'image':
-      return (
-        <div className="side-panel__image">
-          <img src={url} alt={artifact.title} />
-        </div>
-      )
-    case 'video':
-      return (
-        <div className="side-panel__image">
-          <video src={url} controls preload="metadata" />
-        </div>
-      )
-    case 'html':
-      return <iframe src={url} sandbox="allow-scripts allow-popups" title={artifact.title} />
-    case 'pdf':
-      return <iframe src={url} title={artifact.title} />
-    case 'markdown':
-      return <div className="side-panel__doc md">{text !== null && <Markdown urlTransform={safeUrl} remarkPlugins={[remarkGfm]}>{text}</Markdown>}</div>
-    case 'csv':
-      return <div className="side-panel__doc">{text !== null && <CsvTable text={text} tab={artifact.name.endsWith('.tsv')} />}</div>
-    case 'text':
-      return <pre className="side-panel__text">{text}</pre>
-    default:
-      return (
-        <div className="side-panel__empty">
-          <div className="empty">
-            <Icon name="clip" size={22} />
-            <p>{L('Sem visualização pra esse tipo de arquivo', 'No preview for this kind of file')}</p>
-            <p className="muted">
-              {artifact.name} · {bytes(artifact.size)}
-            </p>
-            {/* On a server the file isn't on this computer: it comes down instead of showing in a folder. */}
-            {windowless() ? (
-              <button className="btn btn--sm btn--primary side-panel__reveal" onClick={() => saveArtifact(artifact)}>
-                <Icon name="down" size={14} /> {L('Baixar', 'Download')}
-              </button>
-            ) : (
-              <RevealArtifact artifactId={artifact.id} />
-            )}
-          </div>
-        </div>
-      )
-  }
+function ArtifactView({ artifact, rawMd }: { artifact: Artifact; rawMd: boolean }): ReactNode {
+  return (
+    <FileViewer
+      url={artifactUrl(artifact)}
+      kind={artifact.kind}
+      name={artifact.name}
+      title={artifact.title}
+      size={artifact.size}
+      raw={rawMd}
+      loadText={() => call('artifactText', { id: artifact.id })}
+      fallback={
+        // On a server the file isn't on this computer: it comes down instead of showing in a folder.
+        windowless() ? (
+          <button className="btn btn--sm btn--primary side-panel__reveal" onClick={() => saveArtifact(artifact)}>
+            <Icon name="down" size={14} /> {L('ui.panel.download')}
+          </button>
+        ) : (
+          <RevealArtifact artifactId={artifact.id} />
+        )
+      }
+    />
+  )
 }
 
 // Only the owner at the computer's own window: a member or a web page would open a Finder on a screen it can't see.
@@ -524,60 +718,13 @@ function RevealArtifact({ artifactId }: { artifactId: string }): ReactNode {
   if (!local) return null
   const label =
     platform === 'mac'
-      ? L('Mostrar no Finder', 'Show in Finder')
+      ? L('ui.panel.showInFinder')
       : platform === 'windows'
-        ? L('Mostrar no Explorador', 'Show in Explorer')
-        : L('Mostrar na pasta', 'Show in folder')
+        ? L('ui.panel.showInExplorer')
+        : L('ui.panel.showInFolder')
   return (
     <button className="btn btn--sm side-panel__reveal" onClick={() => revealArtifact(artifactId)}>
       <Icon name="folder" size={14} /> {label}
     </button>
-  )
-}
-
-// Enough CSV for a preview: quoted fields, escaped quotes, first 500 rows.
-export function parseCsv(text: string, sep = ','): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let quoted = false
-  for (let i = 0; i < text.length && rows.length < 500; i++) {
-    const c = text[i]!
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') (field += '"'), i++
-      else if (c === '"') quoted = false
-      else field += c
-    } else if (c === '"') quoted = true
-    else if (c === sep) row.push(field), (field = '')
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(field), rows.push(row), (row = []), (field = '')
-    } else field += c
-  }
-  if (field || row.length) row.push(field), rows.push(row)
-  return rows
-}
-
-function CsvTable({ text, tab }: { text: string; tab: boolean }): ReactNode {
-  const [head = [], ...rows] = parseCsv(text, tab ? '\t' : ',')
-  return (
-    <table className="csv">
-      <thead>
-        <tr>
-          {head.map((h, i) => (
-            <th key={i}>{h}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i}>
-            {r.map((c, j) => (
-              <td key={j}>{c}</td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
   )
 }

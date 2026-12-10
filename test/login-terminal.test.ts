@@ -44,6 +44,14 @@ describe('Screen', () => {
 })
 
 describe('signInHints', () => {
+  it("skips a terms page shown before the sign-in (Antigravity's)", () => {
+    const s = new Screen(64, 10)
+    s.write('Terms of Service & Data Use\r\n - Terms of Service: https://antigravity.google/terms\r\n > Previous   [Done]')
+    expect(signInHints(s).url).toBeUndefined()
+    s.write('\r\nOpen: https://accounts.google.com/o/oauth2/auth?x=1')
+    expect(signInHints(s).url).toBe('https://accounts.google.com/o/oauth2/auth?x=1')
+  })
+
   it('finds the page across wrapped lines, and a device code', () => {
     const s = new Screen(30, 10)
     s.write('1. Open https://auth.example.com/device?x=1234567890\r\n2. Enter this code\r\n   6D5A-HIJNZ\r\n')
@@ -136,6 +144,35 @@ describe('LoginTerminal', () => {
     pty.end(1)
     await new Promise((r) => setTimeout(r, 10))
     expect(t.current()).toMatchObject({ state: 'failed', error: expect.stringContaining('device code expired') })
+  })
+
+  it('adding a provider to a harness that already lists models waits for a new one', async () => {
+    let models = ['opencode/big-pickle-free']
+    const pty = fakePty()
+    const t = new LoginTerminal({ spawn: () => pty, bin: () => 'opencode', env: () => ({}), signedIn: async () => true, models: () => models, pollMs: 5 })
+    t.start('opencode')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(t.current()?.state).toBe('running') // the free models were there before: not done yet
+    expect(pty.killed).toBe(false)
+    models = [...models, 'opencode-go/glm-5.3-flash']
+    await new Promise((r) => setTimeout(r, 30))
+    expect(t.current()?.state).toBe('done')
+  })
+
+  it('adding a provider: the CLI ending well is done even with no new model (a key signed in again)', async () => {
+    const pty = fakePty()
+    const t = new LoginTerminal({ spawn: () => pty, bin: () => 'opencode', env: () => ({}), signedIn: async () => true, models: () => ['opencode-go/glm-5.3-flash'], pollMs: 1_000 })
+    t.start('opencode')
+    pty.end(0)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(t.current()?.state).toBe('done')
+    const other = fakePty()
+    const u = new LoginTerminal({ spawn: () => other, bin: () => 'opencode', env: () => ({}), signedIn: async () => true, models: () => ['opencode-go/glm-5.3-flash'], pollMs: 1_000 })
+    u.start('opencode')
+    other.print('Cancelled\r\n')
+    other.end(1)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(u.current()).toMatchObject({ state: 'failed', error: expect.stringContaining('Cancelled') })
   })
 
   it('a stop cancels; with no terminal on this system there is nothing to start', () => {

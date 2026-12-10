@@ -83,9 +83,9 @@ export function copilotParser(usage: () => Usage | undefined = () => undefined, 
     },
     end(code, stderr) {
       const detail = lastLines(stderr)
-      if (exitCode === undefined) return [{ type: 'error', message: L(`O Copilot saiu sem resposta (código ${code ?? '?'}).`, `Copilot exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      if (exitCode === undefined) return [{ type: 'error', message: L('core.engines.copilot.copilotExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
       const failed = exitCode !== 0 ? exitCode : code !== null && code !== 0 ? code : 0
-      if (failed !== 0) return [{ type: 'error', message: detail || L(`O Copilot terminou com erro (código ${failed}).`, `Copilot ended with an error (code ${failed}).`) }]
+      if (failed !== 0) return [{ type: 'error', message: detail || L('core.engines.copilot.copilotEndedWithAnErrorCode', { failed }) }]
       return [{ type: 'done', text, usage: usage() ?? { inputTokens: charsToTokens(sent) * 2, cacheReadTokens: 0, outputTokens: charsToTokens(text.length) } }]
     }
   }
@@ -210,7 +210,7 @@ export function copilotEngine(bin: () => string | undefined, appDir: string, she
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O GitHub Copilot CLI não está instalado. Veja em Configurações.', "GitHub Copilot CLI isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.copilot.githubCopilotCliIsntInstalled') }
         return
       }
       if (!swept) sweepCopilotTurns(appDir)

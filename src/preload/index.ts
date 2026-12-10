@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('tucano', {
     duplicate: (id: string, name?: string, parts?: object) => ipcRenderer.invoke('workspaces:duplicate', id, name, parts),
     setPaused: (paused: boolean, id?: string) => ipcRenderer.invoke('workspaces:pause', paused, id),
     switch: (id: string) => ipcRenderer.invoke('workspaces:switch', id),
+    setPicture: (id: string, picture: string) => ipcRenderer.invoke('workspaces:setPicture', id, picture),
     subscribe: (cb: (list: unknown) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, list: unknown): void => cb(list)
       ipcRenderer.on('workspaces', listener)
@@ -23,6 +24,23 @@ contextBridge.exposeInMainWorld('tucano', {
   },
   connect: (): void => ipcRenderer.send('core:connect'),
   pickFolder: (o?: { start?: string; hidden?: boolean }): Promise<string | null> => ipcRenderer.invoke('pick-folder', o) as Promise<string | null>,
+  // A picture: the one on the clipboard, so a connector's icon can be pasted in instead of picked, or one
+  // right-clicked in a conversation, saved where the person says or put in the clipboard.
+  image: {
+    paste: (): Promise<{ mime: string; data: string } | null> => ipcRenderer.invoke('image:fromClipboard') as Promise<{ mime: string; data: string } | null>,
+    save: (
+      url: string,
+      title: string,
+      opts?: { dir?: string; dialog?: boolean }
+    ): Promise<{ result: 'saved'; path: string; folder: string } | { result: 'missing_folder'; folder: string } | { result: 'cancelled' | 'failed' }> =>
+      ipcRenderer.invoke('image:save', { url, title, ...(opts ?? {}) }) as Promise<
+        { result: 'saved'; path: string; folder: string } | { result: 'missing_folder'; folder: string } | { result: 'cancelled' | 'failed' }
+      >,
+    copy: (url: string): Promise<boolean> => ipcRenderer.invoke('image:clipboard', { url }) as Promise<boolean>,
+    read: (url: string): Promise<{ mime: string; data: string } | null> => ipcRenderer.invoke('image:read', { url }) as Promise<{ mime: string; data: string } | null>,
+    // Where a picture goes in one click before the person has saved one themselves.
+    folder: (): Promise<{ folder: string } | null> => ipcRenderer.invoke('image:folder') as Promise<{ folder: string } | null>
+  },
   // A picked file's path, so the core reads a big .zip in parts instead of through the page.
   pathOf: (file: File): string => webUtils.getPathForFile(file),
   // A click on a notification opens its conversation, and the thread it's about.
@@ -37,6 +55,15 @@ contextBridge.exposeInMainWorld('tucano', {
   onCoreDown: (cb: () => void): void => {
     ipcRenderer.on('core:down', () => cb())
   },
+  // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+), the trackpad's own
+  // gesture — never reaches the page as a click: main hears it and sends the direction (nav-keys.ts).
+  onSwipe: (cb: (direction: 'left' | 'right') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, direction: unknown): void => {
+      if (direction === 'left' || direction === 'right') cb(direction)
+    }
+    ipcRenderer.on('swipe', listener)
+    return () => ipcRenderer.removeListener('swipe', listener)
+  },
   // Settings › General › Notifications: one now, to see that they come.
   testNotify: (): Promise<unknown> => ipcRenderer.invoke('notify:test'),
   // The conversation on screen: the Mac doesn't notify about the one you're reading.
@@ -47,6 +74,20 @@ contextBridge.exposeInMainWorld('tucano', {
   updateState: (): Promise<unknown> => ipcRenderer.invoke('update:state'),
   onUpdate: (cb: (state: unknown) => void): void => {
     ipcRenderer.on('update', (_e, state: unknown) => cb(state))
+  },
+  // Linux with Omarchy: the desktop's theme, and whether the window follows it (src/main/omarchy.ts).
+  omarchy: {
+    // Before the page's first frame: the window opens in the theme's colours, not Tucano's for a moment.
+    initial: ((): unknown => {
+      try { return ipcRenderer.sendSync('omarchy:initial') } catch { return null }
+    })(),
+    state: (): Promise<unknown> => ipcRenderer.invoke('omarchy:state'),
+    set: (on: boolean): Promise<unknown> => ipcRenderer.invoke('omarchy:set', on),
+    onChanged: (cb: (state: unknown) => void): (() => void) => {
+      const listener = (_e: unknown, state: unknown): void => cb(state)
+      ipcRenderer.on('omarchy', listener)
+      return () => ipcRenderer.removeListener('omarchy', listener)
+    }
   },
   checkUpdates: (): void => ipcRenderer.send('update:check'),
   installUpdate: (): void => ipcRenderer.send('update:install'),

@@ -151,7 +151,7 @@ describe('a conversation that answers in it', () => {
     const found: string[] = []
     const r = runner({
       onTurn: async (t) => {
-        if (t.mcpUrl) found.push(JSON.stringify(await callTool(t.mcpUrl, 'buscar_threads', { busca: 'plano' })))
+        if (t.mcpUrl) found.push(JSON.stringify(await callTool(t.mcpUrl, 'search_threads', { query: 'plano' })))
       }
     })
     await r.send('p1', '@lia e o plano?')
@@ -172,7 +172,7 @@ describe('a conversation that answers in it', () => {
     await r.send('p1', '@lia tudo certo?')
     await r.idle()
     expect(agentTurns()[0]!.prompt).toContain('CANAL: bom dia')
-    expect(agentTurns()[0]!.prompt).not.toContain('buscar_threads')
+    expect(agentTurns()[0]!.prompt).not.toContain('search_threads')
   })
 })
 
@@ -230,11 +230,11 @@ describe("what the agent sees", () => {
       await r.idle()
       const prompt = agentTurns()[0]!.prompt
       expect(prompt).not.toContain('NOTÍCIAS')
-      expect(prompt).toContain('procure com buscar_threads')
+      expect(prompt).toContain('procure com search_threads')
     }
   })
 
-  it("buscar_threads finds threads of the conversations the agent is in and ler_thread reads them; not where it isn't, nor its own", async () => {
+  it("search_threads finds threads of the conversations the agent is in and read_thread reads them; not where it isn't, nor its own", async () => {
     const other = put('c1', { kind: 'person', id: db.ownerId() }, 'THREAD B: o plano do post')
     put('c1', { kind: 'agent', id: 'a2' }, 'RESPOSTA COMPLETA DA B, com o plano inteiro', other.id)
     put('d1', { kind: 'person', id: db.ownerId() }, 'DM: o plano da viagem')
@@ -245,8 +245,8 @@ describe("what the agent sees", () => {
     const r = runner({
       onTurn: async (t) => {
         if (!t.mcpUrl) return
-        results.push(JSON.stringify(await callTool(t.mcpUrl, 'buscar_threads', { busca: 'plano' })))
-        for (const id of [other.id, theirs.id, root.id]) results.push(JSON.stringify(await callTool(t.mcpUrl, 'ler_thread', { id })))
+        results.push(JSON.stringify(await callTool(t.mcpUrl, 'search_threads', { query: 'plano' })))
+        for (const id of [other.id, theirs.id, root.id]) results.push(JSON.stringify(await callTool(t.mcpUrl, 'read_thread', { id })))
       }
     })
     await r.send('c1', '@lia e o plano?', [], root.id)

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Agent, BrowserElement, BrowserReply, Settings } from '../src/shared/types'
+import type { Agent, BrowserElement, BrowserReply, Settings, Step } from '../src/shared/types'
 import { Browser, type BrowserHost } from '../src/core/browser'
 import { DesktopApps, type Cli, type Envelope } from '../src/core/apps'
 import { Db } from '../src/core/db'
@@ -56,6 +56,7 @@ let gateway: Gateway
 let settings: Settings
 let results: unknown[]
 const textOf = (r: unknown): string => ((r as { content: { type: string; text: string }[] }).content.find((c) => c.type === 'text')?.text ?? '')
+const allSteps = (): Step[] => db.messages().filter((m) => m.author.kind === 'agent').flatMap((m) => m.run?.steps ?? [])
 const stepLabels = (): string[] => db.messages().filter((m) => m.author.kind === 'agent').flatMap((m) => m.run?.steps.map((s) => s.label) ?? [])
 
 // A "model" that does the calls given, once per reply that isn't the one after a decision.
@@ -82,8 +83,8 @@ afterEach(async () => {
 
 describe('a risky click in the browser', () => {
   const publish: [string, Record<string, unknown>][] = [
-    ['navegador_abrir', { url: 'https://studio.youtube.com/video/1' }],
-    ['navegador_clicar', { alvo: 'Publicar' }]
+    ['browser_open', { url: 'https://studio.youtube.com/video/1' }],
+    ['browser_click', { target: 'Publicar' }]
   ]
   const run = async (agent: Agent): Promise<{ clicks: number }> => {
     db.saveAgent(agent)
@@ -98,7 +99,7 @@ describe('a risky click in the browser', () => {
 
   it('asks on normal, as it always did', async () => {
     const { clicks } = await run(lia({ browser: true }))
-    expect(db.approvals()[0]).toMatchObject({ connectorId: 'navegador', tool: 'navegador_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'navegador', tool: 'browser_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -106,13 +107,14 @@ describe('a risky click in the browser', () => {
     const { clicks } = await run(lia({ browser: true, autonomy: 'free', outsideGuard: false }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
-    expect(stepLabels()).toContain('Clicou (sem pedir: autonomia)')
+    expect(stepLabels()).toContain('Clicou')
+    expect(allSteps().find((s) => s.label === 'Clicou')).toMatchObject({ unasked: 'autonomy' })
     expect(textOf(results[1])).not.toMatch(/aprovação/)
   })
 
   it('with no guardrails and the guard on, still asks: a page is someone else\'s text', async () => {
     const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'navegador_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -132,8 +134,8 @@ describe('a risky click in the browser', () => {
 
 describe('a risky action in an app', () => {
   const remove: [string, Record<string, unknown>][] = [
-    ['app_ver', { app: 'Notas' }],
-    ['app_clicar', { app: 'Notas', alvo: 'Apagar' }]
+    ['app_read', { app: 'Notas' }],
+    ['app_click', { app: 'Notas', target: 'Apagar' }]
   ]
   const run = async (agent: Agent): Promise<{ clicks: number }> => {
     db.saveAgent(agent)
@@ -149,7 +151,7 @@ describe('a risky action in an app', () => {
 
   it('asks on normal, as it always did', async () => {
     const { clicks } = await run(lia({ apps: notesRw }))
-    expect(db.approvals()[0]).toMatchObject({ connectorId: 'apps', tool: 'app_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'apps', tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -157,12 +159,13 @@ describe('a risky action in an app', () => {
     const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free', outsideGuard: false }))
     expect(db.approvals()).toEqual([])
     expect(clicks).toBe(1)
-    expect(stepLabels()).toContain('Fez (sem pedir: autonomia)')
+    expect(stepLabels()).toContain('Fez')
+    expect(allSteps().find((s) => s.label === 'Fez')).toMatchObject({ unasked: 'autonomy' })
   })
 
   it('with no guardrails and the guard on, still asks: what an app shows is someone else\'s text', async () => {
     const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'app_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 

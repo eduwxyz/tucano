@@ -1,0 +1,17 @@
+Tucano {{ .Chart.AppVersion }} is up ({{ .Release.Namespace }}).
+
+Sign a browser in:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tucano.fullname" . }} 7337:{{ .Values.service.port }}
+  kubectl -n {{ .Release.Namespace }} exec {{ include "tucano.fullname" . }}-0 -- node out/main/server.js link
+{{- if .Values.gateway.enabled }}
+
+HTTPRoute: {{ .Values.gateway.path }}{{ with .Values.gateway.hostnames }} on {{ . | join ", " }}{{ end }}
+Keep config.TUCANO_URL at that address and config.TUCANO_TRUST_PROXY at "1", so links
+print the right address and wrong tokens are counted per visitor.
+{{- end }}
+
+Check the release:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Everything (database, memory, agents' files, harness logs, key) lives in the data volume
+({{ include "tucano.dataVolumeName" . }}-{{ include "tucano.fullname" . }}-0); keep it with the release.

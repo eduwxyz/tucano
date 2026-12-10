@@ -73,14 +73,14 @@ describe('1. a memory learned in a DM', () => {
         if (t.system === memorySystem()) memoryPrompts.push(t.prompt)
         else if (t.system !== routerSystem() && t.system !== handoffSystem()) {
           systems.push(`${t.system}\n${t.prompt}`) // memories come in the live context, at the top of the prompt
-          if (t.mcpUrl && /SEGREDO/.test(t.prompt)) await callTool(t.mcpUrl, 'lembrar', { texto: 'Ana está em tratamento SEGREDO-MÉDICO', sobre: 'usuario' })
+          if (t.mcpUrl && /SEGREDO/.test(t.prompt)) await callTool(t.mcpUrl, 'remember', { text: 'Ana está em tratamento SEGREDO-MÉDICO', about: 'user' })
         }
         yield* base.run(t)
       }
     }
     const memory = new Memories({ db, engines: enginesWith(claude), settings: async () => settings(), emit: () => {}, workDir: dir() })
     const runner = new Runner({ db, engines: enginesWith(claude), settings: async () => settings(), emit: () => {}, workDir: dir(), gateway, memory })
-    // Ana, in her DM: the agent keeps it (lembrar), and the extraction learns another from her words.
+    // Ana, in her DM: the agent keeps it (remember), and the extraction learns another from her words.
     await runner.send('ana-dm', 'SEGREDO: estou em tratamento', [], undefined, ana.id)
     await runner.idle()
     for (let i = 0; i < 36; i++) say(db, 'ana-dm', { kind: 'person', id: ana.id }, i === 0 ? 'prefiro SEGREDO-DM nos fins de semana' : `conversa ${i}`)
@@ -121,7 +121,7 @@ describe('1. a memory learned in a DM', () => {
     db.saveAgent(lia)
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    memory.remember(lia, db.conversation('ch')!, { texto: 'Ana prefere reuniões curtas', sobre: 'usuario' }, ana.id)
+    memory.remember(lia, db.conversation('ch')!, { text: 'Ana prefere reuniões curtas', about: 'user' }, ana.id)
     memory.add(`person:${ana.id}`, 'Ana cuida do financeiro')
     expect(memory.forPrompt(lia, [ana.id, bruno.id], db.conversation('ch')).aboutMe.map((m) => m.text).sort()).toEqual(['Ana cuida do financeiro', 'Ana prefere reuniões curtas'])
   })
@@ -133,7 +133,7 @@ describe('1. a memory learned in a DM', () => {
     db.createConversation({ id: 'dm', kind: 'dm', name: 'a1', members: ['a1'] })
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    memory.remember(lia, db.conversation('dm')!, { texto: 'Prefere café sem açúcar', sobre: 'usuario' })
+    memory.remember(lia, db.conversation('dm')!, { text: 'Prefere café sem açúcar', about: 'user' })
     expect(memory.forPrompt(lia, undefined, db.conversation('ch')).aboutMe.map((m) => m.text)).toEqual(['Prefere café sem açúcar'])
   })
 
@@ -349,7 +349,9 @@ describe('10. routed replies in a busy channel', () => {
     db.saveAgent(agent('a1', 'leo'))
     db.saveAgent(agent('a2', 'nico'))
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1', 'a2'] })
-    const { runner, prompts } = rig(db, { routerMs: 250, agentMs: 100 })
+    // Leo's first reply has to be in before the second one is written: 130 ms to spare (it was 50, and
+    // a busy macOS runner in CI missed it on 2026-11-25).
+    const { runner, prompts } = rig(db, { routerMs: 250, agentMs: 20 })
     await runner.send('ch', 'leo: pergunta A sobre deploy')
     await sleep(150)
     await runner.send('ch', 'leo: pergunta B sobre testes')
@@ -385,35 +387,39 @@ describe('10. routed replies in a busy channel', () => {
     expect(lines(prompts[1]!.prompt).at(-1)).toMatch(/e o relatório de vendas\?$/)
   })
 
-  it('four people at once: every routed reply ends at its message, with no one\'s later words in it', async () => {
+  it("four people at once, each calling an agent with @: every reply is in its message's thread, with no one else's words in it", async () => {
     const { db, people, ana, bruno, carla } = team()
     const davi = people.join(people.createInvite(ana, { role: 'member' }).code, 'Davi')
     if (!('person' in davi)) throw new Error('no davi')
     for (const [id, h] of [['a1', 'leo'], ['a2', 'nico'], ['a3', 'bia'], ['a4', 'tom']] as const) db.saveAgent(agent(id, h))
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1', 'a2', 'a3', 'a4'] })
-    const { runner, prompts } = rig(db, { routerMs: 120, agentMs: 60 })
+    const { runner, prompts, routerCalls } = rig(db, { routerMs: 120, agentMs: 60 })
+    // With more than one person the router never runs: each one calls with @ (team mode, decisions 21 and 22).
     const said: [string, string][] = [
-      [ana.id, 'leo: ANA-1 o deploy quebrou'],
-      [bruno.id, 'nico: BRUNO-1 qual a meta?'],
-      [carla.id, 'leo: CARLA-1 e o rollback?'],
-      [davi.person.id, 'tom: DAVI-1 manda o post'],
-      [ana.id, 'nico: ANA-2 e a receita?'],
-      [bruno.id, 'bia: BRUNO-2 revisa o texto']
+      [ana.id, '@leo ANA-1 o deploy quebrou'],
+      [bruno.id, '@nico BRUNO-1 qual a meta?'],
+      [carla.id, '@leo CARLA-1 e o rollback?'],
+      [davi.person.id, '@tom DAVI-1 manda o post'],
+      [ana.id, '@nico ANA-2 e a receita?'],
+      [bruno.id, '@bia BRUNO-2 revisa o texto']
     ]
     for (const [who, text] of said) {
       await runner.send('ch', text, [], undefined, who)
       await sleep(40)
     }
     await runner.idle()
-    expect(prompts.length).toBeGreaterThanOrEqual(5)
+    expect(routerCalls()).toBe(0)
+    expect(prompts).toHaveLength(said.length)
+    const tags = said.map(([, t]) => t.split(' ')[1]!)
     for (const p of prompts) {
-      const shown = lines(p.prompt)
-      const target = /a esta mensagem de [^:]+: “([^”]*)”/.exec(p.prompt)?.[1]
-      expect(target, p.prompt).toBeTruthy()
-      expect(shown.at(-1)).toContain(target!)
-      // Nothing a person said after it.
-      const at = said.findIndex(([, t]) => t === target)
-      for (const [, later] of said.slice(at + 1)) expect(p.prompt, `${p.agent} answering ${target}`).not.toContain(later.split(' ')[1]!)
+      const mine = tags.filter((t) => p.prompt.includes(t))
+      // Its own message, and what was said before it in the group; never a later one.
+      const own = tags.findLast((t) => mine.includes(t))!
+      for (const later of tags.slice(tags.indexOf(own) + 1)) expect(p.prompt, `${p.agent} answering ${own}`).not.toContain(later)
+    }
+    for (const m of db.recentMessages('ch', 100).filter((x) => x.author.kind === 'agent')) {
+      const root = db.message(m.threadId!)
+      expect(root?.author.kind, m.text).toBe('person')
     }
   })
 

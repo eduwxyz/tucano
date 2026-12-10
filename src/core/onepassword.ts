@@ -24,20 +24,14 @@ const opRead: Read = (ref) =>
 // Why a reference wasn't read, and what to do.
 export function opMessage(err: { code?: string | number; killed?: boolean; message?: string }, stderr: string, ref: string): string {
   if (err.code === 'ENOENT')
-    return L(
-      'Esse conector usa um segredo do 1Password, e o 1Password CLI (op) não foi encontrado. Instale (developer.1password.com/docs/cli) e ligue “Integrar com o 1Password CLI” nas configurações do app do 1Password.',
-      'This connector uses a 1Password secret, and the 1Password CLI (op) wasn’t found. Install it (developer.1password.com/docs/cli) and turn on “Integrate with 1Password CLI” in the 1Password app’s settings.'
-    )
-  if (err.killed) return L('O 1Password não foi desbloqueado a tempo. Conecte de novo e desbloqueie quando ele pedir.', '1Password wasn’t unlocked in time. Connect again and unlock it when it asks.')
+    return L('core.onepassword.thisConnectorUsesA1password')
+  if (err.killed) return L('core.onepassword.n1passwordWasntUnlockedIn')
   const why = stderr.replace(/^\[ERROR\]\s*\S+\s+\S+\s*/m, '').trim()
   if (/not (currently )?signed in|no accounts configured|sign in|authoriz/i.test(why))
-    return L(
-      'O 1Password CLI não está conectado à sua conta. Ligue “Integrar com o 1Password CLI” nas configurações do app do 1Password, ou rode op signin.',
-      'The 1Password CLI isn’t signed in to your account. Turn on “Integrate with 1Password CLI” in the 1Password app’s settings, or run op signin.'
-    )
+    return L('core.onepassword.n1passwordCliIsntSignedIn')
   if (/isn't an item|not found|no item|could not find|isn't a vault|doesn't have a field/i.test(why))
-    return L(`O 1Password não achou ${ref}. Confira o cofre, o item e o campo da referência.`, `1Password didn’t find ${ref}. Check the reference’s vault, item and field.`)
-  return L(`O 1Password não leu ${ref}: ${why || err.message}`, `1Password didn’t read ${ref}: ${why || err.message}`)
+    return L('core.onepassword.n1passwordDidntFindRefCheck', { ref })
+  return L('core.onepassword.n1passwordDidntReadRefWhy', { ref, why: why || err.message })
 }
 
 export const resolveOp = async (v: string, read: Read = opRead): Promise<string> => (isOpRef(v) ? read(v.trim()) : v)

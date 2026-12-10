@@ -1,4 +1,4 @@
-// The feedback the Tuca writes (propor_feedback): a card under his reply that opens the "Enviar
+// The feedback the Tuca writes (propose_feedback): a card under his reply that opens the "Enviar
 // feedback" window with it, to review and send from there. He never sends it; once it went, the card says so.
 import { parseHTML } from 'linkedom'
 import { act, type ReactNode } from 'react'

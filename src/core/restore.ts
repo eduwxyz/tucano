@@ -27,12 +27,13 @@ const incomingDir = (dataDir: string): string => join(restoreDir(dataDir), 'inco
 
 // Every file under a folder, with its path inside it ('/' between parts); a repository's .git and
 // Obsidian's trash stay out.
-function walk(dir: string): { rel: string; path: string; size: number }[] {
+// `all`: Documentos' own folders (.trash, .versions, .private) come along: they hold files that matter.
+function walk(dir: string, all = false): { rel: string; path: string; size: number }[] {
   const out: { rel: string; path: string; size: number }[] = []
   if (!existsSync(dir)) return out
   const go = (d: string): void => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
-      if (e.name === '.git' || e.name === '.trash' || e.name === '.DS_Store') continue
+      if (e.name === '.DS_Store' || (!all && (e.name === '.git' || e.name === '.trash'))) continue
       const p = join(d, e.name)
       if (e.isDirectory()) go(p)
       else if (e.isFile()) out.push({ rel: relative(dir, p).split(sep).join('/'), path: p, size: statSync(p).size })
@@ -82,11 +83,12 @@ function snapshot(file: string, to: string): void {
 }
 
 // The backup: Settings › Geral › Exportar tudo. `out` is the .zip to write.
-export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; out: string; app: string }): BackupSummary {
+export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; docsDir?: string; docsIndex?: string; out: string; app: string }): BackupSummary {
   const staging = join(p.dataDir, 'backups')
   mkdirSync(staging, { recursive: true, mode: 0o700 })
   const dbCopy = join(staging, `.export-${randomUUID()}.db`)
   const wikiCopy = join(staging, `.export-${randomUUID()}-wiki.db`)
+  const docsCopy = join(staging, `.export-${randomUUID()}-docs.db`)
   const zip = new ZipWriter(p.out)
   try {
     p.db.backupTo(dbCopy)
@@ -95,7 +97,7 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
     let entries = 1
     const pages = walk(p.wikiDir)
     for (const f of pages) {
-      if (entries >= MAX_ENTRIES || zip.size + f.size > BUDGET) throw new Error(L('A wiki é grande demais pra um backup só (mais de 950 MB).', 'The wiki is too big for one backup (over 950 MB).'))
+      if (entries >= MAX_ENTRIES || zip.size + f.size > BUDGET) throw new Error(L('core.restore.wikiIsTooBigForOneBackup'))
       zip.addFile(`wiki/${f.rel}`, f.path)
       entries++
     }
@@ -103,6 +105,23 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
       snapshot(p.wikiIndex, wikiCopy)
       zip.addFile('wiki.db', wikiCopy)
       entries++
+    }
+    // Documentos: its index and its folder (versions and trash too), as many files as fit; a bigger one is left out like an agent's file.
+    let docsLeft = 0
+    if (p.docsIndex && existsSync(p.docsIndex)) {
+      snapshot(p.docsIndex, docsCopy)
+      zip.addFile('docs.db', docsCopy)
+      entries++
+    }
+    if (p.docsDir) {
+      for (const f of walk(p.docsDir, true)) {
+        if (entries >= MAX_ENTRIES || zip.size + f.size + 1024 > BUDGET) {
+          docsLeft++
+          continue
+        }
+        zip.addFile(`documents/${f.rel}`, f.path)
+        entries++
+      }
     }
     // The agents' files, newest first, as many as fit in one upload (a big one that doesn't fit is skipped, smaller ones still go).
     const files = walk(join(p.dataDir, 'artifacts')).sort((a, b) => statSync(b.path).mtimeMs - statSync(a.path).mtimeMs)
@@ -117,7 +136,7 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
       entries++
       kept++
     }
-    const summary: BackupSummary = { version: 1, madeAt: Date.now(), app: p.app, ...c, wikiPages: pages.filter((f) => f.rel.endsWith('.md')).length, files: kept, filesLeftOut: left }
+    const summary: BackupSummary = { version: 1, madeAt: Date.now(), app: p.app, ...c, wikiPages: pages.filter((f) => f.rel.endsWith('.md')).length, files: kept, filesLeftOut: left + docsLeft }
     zip.add(MANIFEST, Buffer.from(JSON.stringify(summary, null, 2)))
     zip.close()
     return summary
@@ -128,6 +147,7 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
   } finally {
     rmSync(dbCopy, { force: true })
     rmSync(wikiCopy, { force: true })
+    rmSync(docsCopy, { force: true })
   }
 }
 
@@ -161,7 +181,7 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       try {
         const m = zip.read(MANIFEST, 1024 * 1024)
         if (!m || !zip.entries.has('tucano.db'))
-          throw new Error(L('Esse arquivo não é um backup do Tucano. No app do computador, use Configurações › Geral › Exportar tudo.', "That file isn't a Tucano backup. In the desktop app, use Settings › General › Export everything."))
+          throw new Error(L('core.restore.thatFileIsntATucanoBackup'))
         manifest = JSON.parse(m.toString('utf8')) as Partial<BackupSummary>
         extractZip(zip, incoming, { file: 700 * 1024 * 1024, total: 1536 * 1024 * 1024 })
       } finally {
@@ -175,14 +195,11 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       ok = (check.prepare('PRAGMA quick_check').get() as Record<string, string> | undefined)?.['quick_check'] === 'ok'
     } catch {}
     check.close()
-    if (!ok) throw new Error(L('O banco desse backup está corrompido.', "That backup's database is corrupted."))
+    if (!ok) throw new Error(L('core.restore.thatBackupsDatabaseIsCorrupted'))
     const c = counts(db)
     if (c.schema > p.schemaMax)
       throw new Error(
-        L(
-          `Esse backup é de uma versão mais nova do Tucano${manifest.app ? ` (${manifest.app})` : ''} que este servidor${p.app ? ` (${p.app})` : ''}. Atualize o servidor e tente de novo.`,
-          `That backup is from a newer Tucano${manifest.app ? ` (${manifest.app})` : ''} than this server${p.app ? ` (${p.app})` : ''}. Update the server and try again.`
-        )
+        L('core.restore.thatBackupIsFromANewerTucano', { hasApp: !!manifest.app, app: manifest.app, hasApp2: !!p.app, app2: p.app })
       )
     const pages = walk(join(incoming, 'wiki'))
     return {
@@ -206,7 +223,7 @@ export const staged = (dataDir: string): boolean => existsSync(join(incomingDir(
 
 // Step 1 confirmed: the swap waits for the next start.
 export function markRestoreReady(dataDir: string): void {
-  if (!staged(dataDir)) throw new Error(L('Envie o backup de novo.', 'Send the backup again.'))
+  if (!staged(dataDir)) throw new Error(L('core.restore.sendTheBackupAgain'))
   writeFileSync(join(restoreDir(dataDir), 'ready.json'), JSON.stringify({ at: Date.now() }), { mode: 0o600 })
 }
 
@@ -215,7 +232,7 @@ export function cancelRestore(dataDir: string): void {
   rmSync(join(restoreDir(dataDir), 'ready.json'), { force: true })
 }
 
-const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts']
+const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts', 'docs.db', 'docs.db-wal', 'docs.db-shm', 'documents']
 
 // Step 2, at the server's start, before the core: what was here goes to restore/before-<time>
 // (the newest one kept, to undo by hand), and the backup takes its place. Only file moves.

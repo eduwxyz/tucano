@@ -35,7 +35,7 @@ function scripted(id: EngineId): Engine {
     id,
     async *run(turn) {
       if (turn.mcpUrl) {
-        await callTool(turn.mcpUrl, 'ler_skill', { nome: 'databricks-query' })
+        await callTool(turn.mcpUrl, 'read_skill', { name: 'databricks-query' })
         await callTool(turn.mcpUrl, 'bash', { command: `DATABRICKS_TOKEN=${TOKEN} databricks sql execute --warehouse-id w1 --statement "${SQL}"` })
         await callTool(turn.mcpUrl, 'bash', { command: `databricks fs ls dbfs:/missing --token ${TOKEN}` })
         await callTool(turn.mcpUrl, 'read_file', { path: 'out/report.csv' })

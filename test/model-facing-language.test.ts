@@ -15,11 +15,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLang } from '../src/shared/lang'
 import { SCREEN_ALIASES, SCREENS } from '../src/shared/screens'
-import { GUIDE, LER_GUIA, guideHead, guideIndex, readGuide } from '../src/core/guide'
+import { GUIDE, READ_GUIDE, guideHead, guideIndex, readGuide } from '../src/core/guide'
 import { GUIDE_EN } from '../src/core/guide-i18n'
-import { PROPOR_AGENTE, PROPOR_TIME, helperSection, tucaInstructions } from '../src/core/tuca'
-import { PROPOR_AJUSTE, PROPOR_CANAL, PROPOR_ROTINA, VER_ESTADO } from '../src/core/tuca-help'
-import { LER_SKILL, PROPOR_SKILL } from '../src/core/skills'
+import { PROPOSE_AGENT, PROPOSE_TEAM, helperSection, tucaInstructions } from '../src/core/tuca'
+import { PROPOSE_AGENT_CHANGE, PROPOSE_CHANNEL, PROPOSE_ROUTINE, WORKSPACE_STATE } from '../src/core/tuca-help'
+import { READ_SKILL, PROPOSE_SKILL } from '../src/core/skills'
 import type { ToolDef } from '../src/core/gateway'
 import { parsePage, Wiki } from '../src/core/wiki'
 
@@ -47,7 +47,7 @@ const prose = (t: ToolDef): string => {
   return [t.description, ...described].join('\n')
 }
 
-const TOOLS: ToolDef[] = [VER_ESTADO, PROPOR_AJUSTE, PROPOR_ROTINA, PROPOR_CANAL, PROPOR_AGENTE, PROPOR_TIME, LER_GUIA, LER_SKILL, PROPOR_SKILL]
+const TOOLS: ToolDef[] = [WORKSPACE_STATE, PROPOSE_AGENT_CHANGE, PROPOSE_ROUTINE, PROPOSE_CHANNEL, PROPOSE_AGENT, PROPOSE_TEAM, READ_GUIDE, READ_SKILL, PROPOSE_SKILL]
 
 afterEach(() => setLang('pt'))
 
@@ -95,9 +95,9 @@ describe('an English workspace, and what a model reads in it', () => {
   it("writes the prose of the app's tools in the language the workspace is in", () => {
     setLang('en')
     for (const t of TOOLS) leak(`tool "${t.name}"`, prose(t))
-    // ver_estado's areas are a closed list the model has to type: English now, Portuguese accepted.
-    leak('ver_estado areas', JSON.stringify(VER_ESTADO.inputSchema))
-    expect(JSON.stringify(VER_ESTADO.inputSchema)).toContain('"harnesses"')
+    // workspace_state's areas are a closed list the model has to type: English now, Portuguese accepted.
+    leak('workspace_state areas', JSON.stringify(WORKSPACE_STATE.inputSchema))
+    expect(JSON.stringify(WORKSPACE_STATE.inputSchema)).toContain('"harnesses"')
   })
 
   it("writes the Tuca's own instructions in the language the workspace is in", () => {

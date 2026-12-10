@@ -167,7 +167,7 @@ function findAgent(snap: Snapshot, ref: string): Agent {
   const a = agents.find((x) => x.id === ref) ?? agents.find((x) => x.handle === ref.replace(/^@/, '').toLowerCase()) ?? agents.find((x) => key(x.name) === k)
   return a ?? fail(`No agent "${ref}". Agents: ${names(agents)}.`)
 }
-const channels = (snap: Snapshot): Conversation[] => snap.conversations.filter((c) => c.kind === 'channel')
+const channels = (snap: Snapshot): Conversation[] => snap.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived) // a conversation between two people is no channel to list
 function findChannel(snap: Snapshot, ref: string): Conversation {
   const c = channels(snap).find((x) => x.id === ref) ?? channels(snap).find((x) => x.name === key(ref))
   return c ?? fail(`No channel "${ref}". Channels: ${names(channels(snap))}.`)
@@ -960,27 +960,25 @@ export class McpDoor {
 // What the person sees as "Claude Code criou 3 agentes e 2 rotinas e mudou 1 canal": what was made apart
 // from what was changed, each thing counted once, in the team's order.
 const KINDS = ['agent', 'channel', 'routine', 'skill', 'connector', 'memory'] as const
-const WORDS: Record<(typeof KINDS)[number], [string, string, string, string]> = {
-  agent: ['agente', 'agentes', 'agent', 'agents'],
-  channel: ['canal', 'canais', 'channel', 'channels'],
-  routine: ['rotina', 'rotinas', 'routine', 'routines'],
-  skill: ['skill', 'skills', 'skill', 'skills'],
-  connector: ['conector', 'conectores', 'connector', 'connectors'],
-  memory: ['memória', 'memórias', 'memory', 'memories']
+const WORDS: Record<(typeof KINDS)[number], string> = {
+  agent: 'core.mcp.count.agent',
+  channel: 'core.mcp.count.channel',
+  routine: 'core.mcp.count.routine',
+  skill: 'core.mcp.count.skill',
+  connector: 'core.mcp.count.connector',
+  memory: 'core.mcp.count.memory'
 }
 export function harnessSummary(name: string, made: Record<string, number>, changed: Record<string, number> = {}): string {
   const list = (counts: Record<string, number>): string | undefined => {
     const parts = KINDS.filter((k) => (counts[k] ?? 0) > 0).map((k) => {
-      const n = counts[k]!
-      const [one, many, oneEn, manyEn] = WORDS[k]
-      return `${n} ${L(n === 1 ? one : many, n === 1 ? oneEn : manyEn)}`
+      return L(WORDS[k], { n: counts[k]! })
     })
-    return parts.length ? (parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} ${L('e', 'and')} ${parts.at(-1)}`) : undefined
+    return parts.length ? (parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} ${L('core.mcp.and')} ${parts.at(-1)}`) : undefined
   }
   const a = list(made)
   const b = list(changed)
-  if (a && b) return L(`${name} criou ${a}, e mudou ${b}`, `${name} created ${a}, and changed ${b}`)
-  if (a) return L(`${name} criou ${a}`, `${name} created ${a}`)
-  if (b) return L(`${name} mudou ${b}`, `${name} changed ${b}`)
-  return L(`${name} mexeu no Tucano`, `${name} worked on the Tucano`)
+  if (a && b) return L('core.mcp.nameCreatedAAndChangedB', { name, a, b })
+  if (a) return L('core.mcp.nameCreatedA', { name, a })
+  if (b) return L('core.mcp.nameChangedB', { name, b })
+  return L('core.mcp.nameWorkedOnTheTucano', { name })
 }

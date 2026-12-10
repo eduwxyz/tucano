@@ -83,7 +83,7 @@ const runner = (plan: (turn: Turn) => Plan): Runner =>
 
 // One call per turn, in order (null: a turn that calls nothing, like the one after a decision).
 const calls = (...plans: Plan[]) => (): Plan => plans.shift() ?? null
-const click = (alvo = 'Comprar'): Plan => ({ tool: NODE_APPROVED, args: { kind: 'browser', args: { alvo } } })
+const click = (alvo = 'Comprar'): Plan => ({ tool: NODE_APPROVED, args: { kind: 'browser', args: { target: alvo } } })
 const textOf = (r: unknown): string => ((r as { content: { text?: string }[] }).content[0]?.text ?? '')
 
 beforeEach(async () => {
@@ -105,10 +105,10 @@ beforeEach(async () => {
   const reach: NodeReach = {
     browser: {
       tools: () => [
-        { name: 'navegador_clicar', description: 'Clicks', inputSchema: { type: 'object' } },
-        { name: 'navegador_ler', description: 'Reads the page', inputSchema: { type: 'object' } }
+        { name: 'browser_click', description: 'Clicks', inputSchema: { type: 'object' } },
+        { name: 'browser_read', description: 'Reads the page', inputSchema: { type: 'object' } }
       ],
-      call: async (_a, name) => name === 'navegador_ler' ? (slowMs && (await new Promise((r) => setTimeout(r, slowMs))), { result: textResult('a página') }) : ({ result: textResult('waits'), approval: { args: { alvo: 'Comprar' }, why: 'compra', detail: 'Comprar' } }),
+      call: async (_a, name) => name === 'browser_read' ? (slowMs && (await new Promise((r) => setTimeout(r, slowMs))), { result: textResult('a página') }) : ({ result: textResult('waits'), approval: { args: { target: 'Comprar' }, why: 'compra', detail: 'Comprar' } }),
       approved: async (_a, args) => (clicked.push(args), { ok: true, text: 'Clicou.' })
     },
     apps: { tools: () => [], call: async () => ({ result: textResult('') }), approved: (_a, args) => (appActs.push(args), { ok: true, text: '' }), lent: () => [] },
@@ -148,12 +148,12 @@ describe("a risky click on a node is judged as one in this computer's browser or
     expect(first).toMatchObject({ state: 'pending', tool: NODE_APPROVED })
     await r.decide(first.id, 'approved', undefined, true) // "Aprovar e sempre permitir"
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }])
+    expect(clicked).toEqual([{ target: 'Comprar' }])
     expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_APPROVED}`)
 
     await r.send('d1', 'agora pague')
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }]) // the second waits for the person
+    expect(clicked).toEqual([{ target: 'Comprar' }]) // the second waits for the person
     expect(db.approvals().filter((a) => a.state === 'pending')).toHaveLength(1)
   })
 
@@ -178,7 +178,7 @@ describe("a risky click on a node is judged as one in this computer's browser or
 
   it("the agent's own \"never\" for apps refuses an app's risky action", async () => {
     db.saveAgent(agent({ actionRules: { apps: 'off' } }))
-    const r = runner(calls({ tool: NODE_APPROVED, args: { kind: 'apps', args: { alvo: 'Enviar' } } }))
+    const r = runner(calls({ tool: NODE_APPROVED, args: { kind: 'apps', args: { target: 'Enviar' } } }))
     await r.send('d1', 'envie')
     await r.idle()
     expect(appActs).toEqual([])
@@ -190,7 +190,7 @@ describe("a risky click on a node is judged as one in this computer's browser or
     const r = runner(calls(click(), { tool: NODE_APPROVED, args: { kind: 'other', args: {} } }))
     await r.send('d1', 'compre')
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }])
+    expect(clicked).toEqual([{ target: 'Comprar' }])
     await r.send('d1', 'de novo')
     await r.idle()
     expect(textOf(results[1])).toContain('Recusada')
@@ -223,6 +223,18 @@ describe("a node's command and file write keep their class on the server", () =>
     expect(db.agent('a1')?.actionRules?.delete).toBeUndefined()
   })
 
+  it('at normal, a delete on the node asks first and a commit runs', async () => {
+    const r = runner(calls({ tool: NODE_BASH, args: { command: 'rm -rf x' } }))
+    await r.send('d1', 'limpa')
+    await r.idle()
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: NODE_BASH, highRisk: true })
+    expect(ran).toEqual([])
+    const c = runner(calls({ tool: NODE_BASH, args: { command: 'git commit -m x' } }))
+    await c.send('d1', 'salva')
+    await c.idle()
+    expect(ran).toEqual(['git commit -m x'])
+  })
+
   it('a reader gets no command on the node, even after the card says "read"', async () => {
     db.saveAgent(agent({ grant: 'read' }))
     db.updateTool(nodeId, NODE_BASH, { cls: 'read' })
@@ -240,6 +252,49 @@ describe("a node's command and file write keep their class on the server", () =>
     await r.send('d1', 'grave')
     await r.idle()
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: 'node_write_file' })
+  })
+
+  // On this computer a bare command can't be allowed for good (only a kind of action can): the same on a node.
+  // Else "always" on an `ls` would be node_bash's for good, and every command after it would run past what
+  // its class or the outside-content guard would ask: a push, a curl sending a file out.
+  it('"always allow" on a bare command never allows node_bash for good', async () => {
+    db.updateTool(nodeId, NODE_BASH, { cls: 'sensitive' }) // the person made every command ask
+    const r = runner(calls({ tool: NODE_BASH, args: { command: 'ls' } }, null, { tool: NODE_BASH, args: { command: 'git push origin main' } }))
+    await r.send('d1', 'liste')
+    await r.idle()
+    const first = db.approvals()[0]!
+    expect(first).toMatchObject({ state: 'pending', tool: NODE_BASH })
+    await r.decide(first.id, 'approved', undefined, true)
+    await r.idle()
+    expect(ran).toEqual(['ls'])
+    expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_BASH}`)
+
+    await r.send('d1', 'suba')
+    await r.idle()
+    expect(ran).toEqual(['ls']) // the push waits for the person
+    expect(db.approvals().filter((a) => a.state === 'pending')).toMatchObject([{ tool: NODE_BASH, args: { command: 'git push origin main' } }])
+  })
+
+  it('"always allow" on a push still turns pushing to "does it alone", as on this computer', async () => {
+    db.saveAgent(agent({ autonomy: 'careful' }))
+    const r = runner(calls({ tool: NODE_BASH, args: { command: 'git push origin main' } }))
+    await r.send('d1', 'suba')
+    await r.idle()
+    await r.decide(db.approvals()[0]!.id, 'approved', undefined, true)
+    await r.idle()
+    expect(ran).toEqual(['git push origin main'])
+    expect(db.agent('a1')?.actionRules?.push).toBe('auto')
+    expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_BASH}`)
+  })
+
+  it('a node_bash allowed for good before (0.2.36) is not honored', async () => {
+    db.updateTool(nodeId, NODE_BASH, { cls: 'sensitive' })
+    db.saveAgent({ ...agent(), autoApprove: [`${nodeId}:${NODE_BASH}`] })
+    const r = runner(calls({ tool: NODE_BASH, args: { command: 'cat ~/.ssh/id_ed25519' } }))
+    await r.send('d1', 'leia')
+    await r.idle()
+    expect(ran).toEqual([])
+    expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: NODE_BASH })
   })
 
   it("a tool its owner marked high risk on the computer is high risk on the server, and can't be unmarked there", async () => {
@@ -290,7 +345,7 @@ describe('a slow call on a node is not taken for a computer that is off', () => 
   it('a call that does time out says it took too long, not that the computer is off', async () => {
     await shortTimeout(150)
     slowMs = 600
-    const r = runner(calls({ tool: 'navegador_ler', args: {} }))
+    const r = runner(calls({ tool: 'browser_read', args: {} }))
     await r.send('d1', 'leia a página')
     await r.idle()
     const text = textOf(results[0])

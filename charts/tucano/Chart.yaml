@@ -1,0 +1,24 @@
+apiVersion: v2
+name: tucano
+description: Tucano on a server — the app's core on Node, one data volume per person (docs/server.md)
+type: application
+version: 0.1.0
+appVersion: "0.3.6"
+kubeVersion: ">=1.27.0-0"
+home: https://tucano.sh
+icon: https://raw.githubusercontent.com/eduwxyz/tucano/main/build/icon.png
+sources:
+  - https://github.com/eduwxyz/tucano
+keywords:
+  - ai
+  - agents
+  - server
+maintainers:
+  - name: nataliagranato
+  - name: eduwxyz
+annotations:
+  artifacthub.io/category: ai-machine-learning
+  artifacthub.io/links: |
+    - name: docs
+      url: https://github.com/eduwxyz/tucano/blob/main/docs/server.md
+dependencies: []

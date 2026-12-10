@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings } from '../src/shared/types'
+import { MAX_PROPOSALS, type Agent, type Connector, type EngineId, type Routine, type Settings, type Skill } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
@@ -35,55 +35,77 @@ const ctx = {
 describe("the Tuca's proposals for what exists", () => {
   it('keeps proposed instructions over the recommendation exactly as provided', () => {
     const instructions = ` ${'x'.repeat(32_000)} END\n`
-    const result = proposalFrom('propor_ajuste', { agente: 'lia', instrucoes: instructions }, ctx)
+    const result = proposalFrom('propose_agent_change', { agent: 'lia', instructions: instructions }, ctx)
     expect(result.proposal?.kind === 'agent' && result.proposal.changes.instructions).toBe(instructions)
   })
 
   it('proposes only what changes in an agent, checked like the screens check it', () => {
-    const r = proposalFrom('propor_ajuste', { agente: '@lia', modelo: 'haiku', esforco: 'low', instrucoes: 'Você tria tickets.', conectores: [{ conector: 'linear', nivel: 'escrita' }], limite: 200000, motivo: 'Mais barato' }, ctx)
+    const r = proposalFrom('propose_agent_change', { agent: '@lia', model: 'haiku', effort: 'low', instructions: 'Você tria tickets.', connectors: [{ connector: 'linear', level: 'write' }], limit: 200000, reason: 'Mais barato' }, ctx)
     expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: { modelId: 'haiku', grants: { 'c-lin': 'read_write' }, limit: 200000 }, before: { modelId: 'sonnet', grants: { 'c-lin': 'read' }, limit: 100000 }, reason: 'Mais barato' })
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', esforco: 'low' }, ctx).error).toContain('Nada mudaria')
-    expect(proposalFrom('propor_ajuste', { agente: 'nina', web: false }, ctx).error).toContain('"nina"')
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', modelo: 'gpt-5.5' }, ctx).error).toContain('não dá pra usar')
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', conectores: [{ conector: 'Jira' }] }, ctx).error).toContain('"Jira"')
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', effort: 'low' }, ctx).error).toContain('Nada mudaria')
+    expect(proposalFrom('propose_agent_change', { agent: 'nina', web: false }, ctx).error).toContain('"nina"')
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', model: 'gpt-5.5' }, ctx).error).toContain('não dá pra usar')
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', connectors: [{ connector: 'Jira' }] }, ctx).error).toContain('"Jira"')
     // An empty list takes every connector away.
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', conectores: [] }, ctx).proposal).toMatchObject({ changes: { grants: {} } })
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', connectors: [] }, ctx).proposal).toMatchObject({ changes: { grants: {} } })
   })
 
   it('proposes a routine in the DM or a channel the agent is in', () => {
-    const dm = proposalFrom('propor_rotina', { agente: 'lia', nome: 'Resumo', pedido: 'Resuma os tickets do dia.', dias: [1, 2, 3, 4, 5, 5, 9], hora: '09:00' }, ctx)
+    const dm = proposalFrom('propose_routine', { agent: 'lia', name: 'Resumo', request: 'Resuma os tickets do dia.', days: [1, 2, 3, 4, 5, 5, 9], time: '09:00' }, ctx)
     expect(dm.proposal).toEqual({ kind: 'routine', routine: { name: 'Resumo', agentId: 'a1', conversationId: 'dm1', prompt: 'Resuma os tickets do dia.', schedule: { days: [1, 2, 3, 4, 5], time: '09:00' }, enabled: true } })
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', dias: [1], hora: '9h', onde: '#engenharia' }, ctx).error).toContain('HH:MM')
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', dias: [1], hora: '09:30', onde: '#engenharia', uma_vez: true }, ctx).proposal).toMatchObject({ routine: { conversationId: 'eng', schedule: { once: true } } })
-    expect(proposalFrom('propor_rotina', { agente: 'theo', nome: 'R', pedido: 'p', dias: [1], hora: '09:30', onde: 'engenharia' }, ctx).error).toContain('não está em #engenharia')
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', days: [1], time: '9h', where: '#engenharia' }, ctx).error).toContain('HH:MM')
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', days: [1], time: '09:30', where: '#engenharia', once: true }, ctx).proposal).toMatchObject({ routine: { conversationId: 'eng', schedule: { once: true } } })
+    expect(proposalFrom('propose_routine', { agent: 'theo', name: 'R', request: 'p', days: [1], time: '09:30', where: 'engenharia' }, ctx).error).toContain('não está em #engenharia')
     // Theo has no DM yet: it opens when the routine is applied.
-    expect(proposalFrom('propor_rotina', { agente: 'theo', nome: 'R', pedido: 'p', dias: [0], hora: '18:00' }, ctx).proposal).toMatchObject({ routine: { conversationId: '' } })
+    expect(proposalFrom('propose_routine', { agent: 'theo', name: 'R', request: 'p', days: [0], time: '18:00' }, ctx).proposal).toMatchObject({ routine: { conversationId: '' } })
   })
 
   it('proposes a channel with agents that exist and a name that is free', () => {
-    expect(proposalFrom('propor_canal', { nome: 'Suporte VIP', agentes: ['lia', '@theo', 'lia'], tema: 'Clientes grandes' }, ctx).proposal).toEqual({ kind: 'channel', name: 'suporte-vip', members: ['a1', 'a2'], topic: 'Clientes grandes' })
-    expect(proposalFrom('propor_canal', { nome: 'Engenharia', agentes: ['lia'] }, ctx).error).toContain('Já existe')
-    expect(proposalFrom('propor_canal', { nome: 'novo', agentes: [] }, ctx).error).toContain('quais agentes')
+    expect(proposalFrom('propose_channel', { name: 'Suporte VIP', agents: ['lia', '@theo', 'lia'], topic: 'Clientes grandes' }, ctx).proposal).toEqual({ kind: 'channel', name: 'suporte-vip', members: ['a1', 'a2'], topic: 'Clientes grandes' })
+    expect(proposalFrom('propose_channel', { name: 'Engenharia', agents: ['lia'] }, ctx).error).toContain('Já existe')
+    expect(proposalFrom('propose_channel', { name: 'novo', agents: [] }, ctx).error).toContain('quais agentes')
+  })
+
+  it('proposes a color change, and only when it differs', () => {
+    const r = proposalFrom('propose_agent_change', { agent: 'lia', color: 'rose' }, ctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: { color: 'rose' }, before: { color: 'sky' } })
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', color: 'sky' }, ctx).error).toContain('Nada mudaria')
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', color: 'dourado' }, ctx).error).toContain('Nada mudaria')
+  })
+
+  it('proposes skills the agent starts or stops following, by name', () => {
+    const skill = (id: string, name: string, agents: string[] = []): Skill => ({ id, name, description: 'quando usar', body: 'receita', agents, state: 'active', createdAt: 0, updatedAt: 0 })
+    const sctx = { ...ctx, skills: [skill('s1', 'testes-do-core', ['a2'])] }
+    const r = proposalFrom('propose_agent_change', { agent: 'lia', skills: [{ skill: 'testes-do-core', on: true }] }, sctx)
+    expect(r.proposal).toEqual({ kind: 'agent', agentId: 'a1', changes: {}, before: {}, skills: [{ skillId: 's1', on: true }] })
+    // A name the library doesn't have is refused, not silently ignored.
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', skills: [{ skill: 'nao-existe', on: true }] }, sctx).error).toContain('nao-existe')
+    // The only one who follows a skill can't be taken off it: an empty list is everyone.
+    const alone = { ...ctx, skills: [skill('s3', 'so-dela', ['a1'])] }
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', skills: [{ skill: 'so-dela', on: false }] }, alone).error).toContain('arquive a skill')
+    // Following a skill that everyone already follows changes nothing.
+    const everyone = { ...ctx, skills: [skill('s2', 'geral')] }
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', skills: [{ skill: 'geral', on: true }] }, everyone).error).toContain('Nada mudaria')
   })
 })
 
 describe('a team, proposed at once', () => {
-  const each = (nome: string, extra: Record<string, unknown> = {}) => ({ nome, funcao: 'Pesquisa', instrucoes: `Você é ${nome}.`, ...extra })
+  const each = (nome: string, extra: Record<string, unknown> = {}) => ({ name: nome, role: 'Pesquisa', instructions: `Você é ${nome}.`, ...extra })
   const tctx = { usable: (id: string) => id === 'sonnet', fallbackModel: 'sonnet', connectors: [linear], channels: ['geral'] }
 
-  it('makes each agent like propor_agente, and the channel they share', () => {
-    const r = teamFrom({ agentes: [each('Rafa', { conectores: [{ conector: 'Linear' }] }), each('Bia', { modelo: 'opus' })], canal: { nome: 'Lançamento', tema: 'O lançamento do app' }, motivo: 'Dividir o trabalho' }, tctx)
+  it('makes each agent like propose_agent, and the channel they share', () => {
+    const r = teamFrom({ agents: [each('Rafa', { connectors: [{ connector: 'Linear' }] }), each('Bia', { model: 'opus' })], channel: { name: 'Lançamento', topic: 'O lançamento do app' }, reason: 'Dividir o trabalho' }, tctx)
     expect(r.proposal).toMatchObject({ kind: 'team', channel: { name: 'lancamento', topic: 'O lançamento do app' }, reason: 'Dividir o trabalho' })
     const team = r.proposal as Extract<typeof r.proposal, { kind: 'team' }>
     expect(team.agents.map((a) => [a.name, a.modelId, a.grants])).toEqual([['Rafa', 'sonnet', { 'c-lin': 'read' }], ['Bia', 'sonnet', {}]])
   })
 
   it('says what to fix', () => {
-    expect(teamFrom({ agentes: [each('Rafa')] }, tctx).error).toContain('de 2 a 8')
-    expect(teamFrom({ agentes: [each('Rafa'), each('rafa')] }, tctx).error).toContain('Dois agentes')
-    expect(teamFrom({ agentes: [each('Rafa'), { nome: 'Bia' }] }, tctx).error).toContain('Agente 2')
-    expect(teamFrom({ agentes: [each('Rafa'), each('Bia')], canal: { nome: 'Geral' } }, tctx).error).toContain('#geral')
-    expect(teamFrom({ agentes: [each('Rafa'), each('Bia')] }, tctx).proposal).not.toHaveProperty('channel') // a team without a channel
+    expect(teamFrom({ agents: [each('Rafa')] }, tctx).error).toContain('de 2 a 8')
+    expect(teamFrom({ agents: [each('Rafa'), each('rafa')] }, tctx).error).toContain('Dois agentes')
+    expect(teamFrom({ agents: [each('Rafa'), { name: 'Bia' }] }, tctx).error).toContain('Agente 2')
+    expect(teamFrom({ agents: [each('Rafa'), each('Bia')], channel: { name: 'Geral' } }, tctx).error).toContain('#geral')
+    expect(teamFrom({ agents: [each('Rafa'), each('Bia')] }, tctx).proposal).not.toHaveProperty('channel') // a team without a channel
   })
 })
 
@@ -147,7 +169,9 @@ describe('the guide and the screen links', () => {
 
 it('brings a Tuca made before up to date, unless his instructions were rewritten', () => {
   const old = { ...tucaAgent('sonnet', [], 1000), role: 'Monta agentes', instructions: 'Você é o Tuca, quem monta os agentes deste time. A pessoa te conta…' }
-  expect(tucaUpToDate(old)).toMatchObject({ role: 'Te ajuda com o Tucano', instructions: tucaInstructions() })
+  expect(tucaUpToDate(old)).toMatchObject({ role: 'Recebe seus pedidos e cuida do time', instructions: tucaInstructions() })
+  // The role he had while he only helped with the app is old too.
+  expect(tucaUpToDate({ ...tucaAgent('sonnet', []), role: 'Te ajuda com o Tucano' })?.role).toBe('Recebe seus pedidos e cuida do time')
   expect(tucaUpToDate({ ...old, role: 'Meu ajudante', instructions: 'Outra coisa.' })).toBeUndefined()
   expect(tucaUpToDate(tucaAgent('sonnet', [], 1000))).toBeUndefined() // already current
 })
@@ -206,8 +230,8 @@ describe('the Tuca helping, in a conversation', () => {
 
   it('has the guide, the screens and the team with handles in his prompt, and reads the guide and the workspace', async () => {
     calls = [
-      { tool: 'ler_guia', args: { pagina: GUIDE[0]?.slug ?? 'nada' } },
-      { tool: 'ver_estado', args: { area: 'conectores' } }
+      { tool: 'read_guide', args: { page: GUIDE[0]?.slug ?? 'nada' } },
+      { tool: 'workspace_state', args: { area: 'conectores' } }
     ]
     await runner.send('d1', 'por que a Lia não responde?')
     await runner.idle()
@@ -222,7 +246,7 @@ describe('the Tuca helping, in a conversation', () => {
   })
 
   it('proposes a change as a card, and nothing changes', async () => {
-    calls = [{ tool: 'propor_ajuste', args: { agente: 'lia', modelo: 'haiku', motivo: 'Mais barato pra triagem' } }]
+    calls = [{ tool: 'propose_agent_change', args: { agent: 'lia', model: 'haiku', reason: 'Mais barato pra triagem' } }]
     await runner.send('d1', 'a Lia está cara')
     await runner.idle()
     const reply = db.messages().find((m) => m.author.kind === 'agent' && m.text === 'pronto')!
@@ -234,10 +258,10 @@ describe('the Tuca helping, in a conversation', () => {
     const sent: unknown[] = []
     const engines: Record<EngineId, Engine> = { claude: scripted, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     runner = new Runner({ db, engines, settings: async () => settings, emit: (e) => sent.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, feedbackOn: () => true })
-    calls = [{ tool: 'propor_feedback', args: { tipo: 'bug', texto: '  A rotina das 9h não roda depois que o Mac acorda.  ' } }]
+    calls = [{ tool: 'propose_feedback', args: { kind: 'bug', text: '  A rotina das 9h não roda depois que o Mac acorda.  ' } }]
     await runner.send('d1', 'a rotina das 9h nunca roda quando eu abro o Mac, isso é bug?')
     await runner.idle()
-    expect(turns[0]!.system).toContain('propor_feedback')
+    expect(turns[0]!.system).toContain('propose_feedback')
     expect((results[0] as { isError?: boolean }).isError).toBeFalsy()
     const reply = db.messages().find((m) => m.author.kind === 'agent' && m.text === 'pronto')!
     expect(reply.run?.feedbackDraft).toEqual({ kind: 'bug', message: 'A rotina das 9h não roda depois que o Mac acorda.' })
@@ -245,22 +269,22 @@ describe('the Tuca helping, in a conversation', () => {
   })
 
   it("has no feedback tool where sending feedback is off, and says what's missing in an empty one", async () => {
-    calls = [{ tool: 'propor_feedback', args: { tipo: 'idea', texto: 'Um modo escuro mais escuro.' } }]
+    calls = [{ tool: 'propose_feedback', args: { kind: 'idea', text: 'Um modo escuro mais escuro.' } }]
     await runner.send('d1', 'queria um modo escuro mais escuro')
     await runner.idle()
     expect((results[0] as { isError?: boolean }).isError).toBe(true)
     expect(db.messages().find((m) => m.author.kind === 'agent' && m.text === 'pronto')?.run?.feedbackDraft).toBeUndefined()
     const { feedbackFrom } = await import('../src/core/tuca-help')
-    expect(feedbackFrom({ tipo: 'idea', texto: '   ' }).error).toBeTruthy()
-    expect(feedbackFrom({ tipo: 'whatever', texto: 'x' }).draft).toEqual({ kind: 'bug', message: 'x' })
+    expect(feedbackFrom({ kind: 'idea', text: '   ' }).error).toBeTruthy()
+    expect(feedbackFrom({ kind: 'whatever', text: 'x' }).draft).toEqual({ kind: 'bug', message: 'x' })
   })
 
   it('lets any agent propose, but only the Tuca reads the guide and the workspace', async () => {
     db.createConversation({ id: 'd2', kind: 'dm', name: 'a1', members: ['a1'] })
     calls = [
-      { tool: 'ver_estado', args: {} },
-      { tool: 'ler_guia', args: { pagina: 'rotinas' } },
-      { tool: 'propor_canal', args: { nome: 'suporte', agentes: ['lia'] } }
+      { tool: 'workspace_state', args: {} },
+      { tool: 'read_guide', args: { page: 'rotinas' } },
+      { tool: 'propose_channel', args: { name: 'suporte', agents: ['lia'] } }
     ]
     await runner.send('d2', 'cria um canal de suporte comigo')
     await runner.idle()
@@ -273,12 +297,12 @@ describe('the Tuca helping, in a conversation', () => {
   it('puts several proposals in one reply, each its own card, and none of them happens yet', async () => {
     db.saveAgent(theo)
     calls = [
-      { tool: 'propor_ajuste', args: { agente: 'lia', modelo: 'haiku' } },
-      { tool: 'propor_ajuste', args: { agente: 'theo', esforco: 'high' } },
-      { tool: 'propor_rotina', args: { agente: 'lia', nome: 'Resumo', pedido: 'Resuma.', dias: [1], hora: '09:00' } },
-      { tool: 'propor_canal', args: { nome: 'suporte', agentes: ['lia', 'theo'] } },
+      { tool: 'propose_agent_change', args: { agent: 'lia', model: 'haiku' } },
+      { tool: 'propose_agent_change', args: { agent: 'theo', effort: 'high' } },
+      { tool: 'propose_routine', args: { agent: 'lia', name: 'Resumo', request: 'Resuma.', days: [1], time: '09:00' } },
+      { tool: 'propose_channel', args: { name: 'suporte', agents: ['lia', 'theo'] } },
       // The same agent again: replaces the first card about Lia, in place.
-      { tool: 'propor_ajuste', args: { agente: 'lia', modelo: 'haiku', web: false } }
+      { tool: 'propose_agent_change', args: { agent: 'lia', model: 'haiku', web: false } }
     ]
     await runner.send('d1', 'migra todo mundo')
     await runner.idle()
@@ -297,12 +321,12 @@ describe('the Tuca helping, in a conversation', () => {
 
   it('lets a routine and a channel name an agent proposed earlier in the same reply', async () => {
     calls = [
-      { tool: 'propor_rotina', args: { agente: 'Bia', nome: 'Cedo', pedido: 'Bom dia.', dias: [1], hora: '08:00' } }, // no Bia yet
-      { tool: 'propor_agente', args: { nome: 'Bia', funcao: 'Agenda', instrucoes: 'Você organiza a agenda.' } },
-      { tool: 'propor_rotina', args: { agente: 'Bia', nome: 'Cedo', pedido: 'Bom dia.', dias: [1], hora: '08:00' } },
-      { tool: 'propor_rotina', args: { agente: 'bia', nome: 'Canal', pedido: 'x', dias: [1], hora: '08:00', onde: 'engenharia' } },
-      { tool: 'propor_canal', args: { nome: 'agenda', agentes: ['lia', 'Bia'] } },
-      { tool: 'propor_ajuste', args: { agente: 'Bia', web: false } }
+      { tool: 'propose_routine', args: { agent: 'Bia', name: 'Cedo', request: 'Bom dia.', days: [1], time: '08:00' } }, // no Bia yet
+      { tool: 'propose_agent', args: { name: 'Bia', role: 'Agenda', instructions: 'Você organiza a agenda.' } },
+      { tool: 'propose_routine', args: { agent: 'Bia', name: 'Cedo', request: 'Bom dia.', days: [1], time: '08:00' } },
+      { tool: 'propose_routine', args: { agent: 'bia', name: 'Canal', request: 'x', days: [1], time: '08:00', where: 'engenharia' } },
+      { tool: 'propose_channel', args: { name: 'agenda', agents: ['lia', 'Bia'] } },
+      { tool: 'propose_agent_change', args: { agent: 'Bia', web: false } }
     ]
     await runner.send('d1', 'quero a Bia com uma rotina e um canal')
     await runner.idle()
@@ -317,7 +341,7 @@ describe('the Tuca helping, in a conversation', () => {
   })
 
   it('stops at the most cards one reply holds', async () => {
-    calls = Array.from({ length: MAX_PROPOSALS + 1 }, (_, i) => ({ tool: 'propor_canal', args: { nome: `c${i}`, agentes: ['lia'] } }))
+    calls = Array.from({ length: MAX_PROPOSALS + 1 }, (_, i) => ({ tool: 'propose_channel', args: { name: `c${i}`, agents: ['lia'] } }))
     await runner.send('d1', 'muitos canais')
     await runner.idle()
     const reply = db.messages().find((m) => m.author.kind === 'agent' && m.text === 'pronto')!
@@ -357,9 +381,63 @@ describe("the Tuca's prompt, for several changes", () => {
         ['- After proposing, one short sentence is enough: what you did, or what is left for them to confirm.', '- After proposing, one short sentence is enough.']
       ]
     }
-    // Last of all came the feedback rule (propor_feedback): every version before lacks it.
-    const unfed = (): string => tucaInstructions().replace(/\n- (?:Se for um bug do Tucano|If it's a bug in Tucano)[^\n]*/, '')
-    const clicked = (lang: 'pt' | 'en'): string => CLICK[lang].reduce((t, [now, then]) => (expect(t).toContain(now), t.replace(now, then)), (setLang(lang), unfed()))
+    // Last of all he came to take the person's requests and pass them on to the team: before it he only
+    // helped with the app, and his instructions opened straight on "Faça, não ensine".
+    const HELPER: Record<'pt' | 'en', { opening: string; from: string; saw: [string, string] }> = {
+      pt: {
+        opening: 'Você é o Tuca, quem ajuda a pessoa com o Tucano: faz por ela o que dá (monta agentes e times, ajusta os agentes que existem, cria rotinas e canais), descobre por que algo não está funcionando e explica o resto.',
+        from: 'Faça, não ensine:',
+        saw: ['- Com ver_estado você vê configurações', '- Você vê configurações']
+      },
+      en: {
+        opening: "You are Tuca, the one who helps the person with Tucano: you do for them what you can (build agents and teams, change the agents there are, make routines and channels), find out why something isn't working and explain the rest.",
+        from: "Do it, don't teach it:",
+        saw: ['- With ver_estado you see settings', '- You see settings']
+      }
+    }
+    // Last of all the tools and their arguments moved to English: before, he was taught pedir, substitui,
+    // instrucoes and the Portuguese tool names. Every version before has them.
+    const RENAMED: [string, string][] = [
+      ['do_it_myself', 'fazer_eu_mesmo'],
+      ['propose_agent_change', 'propor_ajuste'],
+      ['propose_routine_action', 'propor_rotinas'],
+      ['propose_agent', 'propor_agente'],
+      ['propose_team', 'propor_time'],
+      ['read_guide', 'ler_guia'],
+      ['workspace_state', 'ver_estado'],
+      ['propose_feedback', 'propor_feedback'],
+      ['propose_routine', 'propor_rotina'],
+      ['propose_channel', 'propor_canal'],
+      ['read_routines', 'ler_rotinas'],
+      ['read_agent', 'ler_agente'],
+      ['propose_archive', 'propor_arquivar'],
+      ['(instead_of)', '(no_lugar_de)']
+    ]
+    const RENAMED_WORDS: Record<'pt' | 'en', [string, string][]> = {
+      pt: [['com delegate,', 'com pedir,'], ['com replaces e', 'com substitui e'], ['em instructions o', 'em instrucoes o']],
+      en: [['with delegate,', 'with pedir,'], ['with replaces and', 'with substitui and'], ['in instructions, with', 'in instrucoes, with']]
+    }
+    const renamed = (lang: 'pt' | 'en'): string => {
+      setLang(lang)
+      return [...RENAMED, ...RENAMED_WORDS[lang]].reduce((t, [now, then]) => (expect(t).toContain(now), t.replaceAll(now, then)), tucaInstructions())
+    }
+    // Before that he came to read what exists before changing it (ler_rotinas, ler_agente, substitui):
+    // every version before lacks those two lines.
+    const unread = (lang: 'pt' | 'en'): string => {
+      const now = renamed(lang)
+      for (const line of [/\n- (?:Antes de mexer no que existe|Before touching what exists)[^\n]*/, /\n- (?:Mudar as instruções de um agente|Changing an agent's instructions)[^\n]*/]) expect(now).toMatch(line)
+      return now.replace(/\n- (?:Antes de mexer no que existe|Before touching what exists)[^\n]*/, '').replace(/\n- (?:Mudar as instruções de um agente|Changing an agent's instructions)[^\n]*/, '')
+    }
+    const helper = (lang: 'pt' | 'en'): string => {
+      const now = unread(lang)
+      const h = HELPER[lang]
+      expect(now).toContain(h.from)
+      expect(now).toContain(h.saw[0])
+      return `${h.opening}\n\n${now.slice(now.indexOf(h.from))}`.replace(h.saw[0], h.saw[1])
+    }
+    // Before that came the feedback rule (propose_feedback): every version before lacks it.
+    const unfed = (lang: 'pt' | 'en'): string => helper(lang).replace(/\n- (?:Se for um bug do Tucano|If it's a bug in Tucano)[^\n]*/, '')
+    const clicked = (lang: 'pt' | 'en'): string => CLICK[lang].reduce((t, [now, then]) => (expect(t).toContain(now), t.replace(now, then)), unfed(lang))
     // Before that, the rule on several new agents in one reply: every version before lacks it.
     const lastRule = (lang: 'pt' | 'en'): string => clicked(lang).replace(/\n- (?:Mais de um agente novo|More than one new agent)[^\n]*/, '')
     const before = (lang: 'pt' | 'en'): string => {
@@ -372,8 +450,14 @@ describe("the Tuca's prompt, for several changes", () => {
       const old = { ...tucaAgent('sonnet', [], 1000), instructions: before(lang) }
       setLang(lang)
       expect(clicked(lang)).not.toBe(tucaInstructions())
-      expect(unfed()).not.toBe(tucaInstructions())
-      expect(tucaUpToDate({ ...old, instructions: unfed() })?.instructions).toBe(tucaInstructions())
+      expect(unfed(lang)).not.toBe(tucaInstructions())
+      expect(helper(lang)).not.toBe(tucaInstructions())
+      expect(unread(lang)).not.toBe(tucaInstructions())
+      expect(renamed(lang)).not.toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: renamed(lang) })?.instructions).toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: unread(lang) })?.instructions).toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: helper(lang) })?.instructions).toBe(tucaInstructions())
+      expect(tucaUpToDate({ ...old, instructions: unfed(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: clicked(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate({ ...old, instructions: lastRule(lang) })?.instructions).toBe(tucaInstructions())
       expect(tucaUpToDate(old)?.instructions).toBe(tucaInstructions())

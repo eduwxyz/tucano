@@ -1,0 +1,474 @@
+/* Leve with a team: home (see leve-team.css for the tokens and the shared pieces).
+   The day to day: Início's team pieces, deciding what someone else asked for, waiting on someone else's ok,
+   and answering a colleague's question. Every class here starts with lvt-h-. */
+
+/* ---------- whose request it is ---------- */
+.lvt-h-from {
+  color: var(--lvt-blue);
+  font-weight: 600;
+}
+.lvt-h-quiet {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- Início: a file waiting for my yes ---------- */
+.lvt-h-filetile {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 30%;
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Início: waiting on someone else ---------- */
+.lvt-h-wait {
+  box-shadow: var(--lv-ring);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lvt-h-wait__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-wait__text strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lv-ink);
+  overflow-wrap: anywhere;
+}
+.lvt-h-wait .lv-btn--small {
+  background: var(--lv-soft-bg);
+  color: var(--lv-warm-ink) !important;
+  font-weight: 400 !important;
+}
+
+/* ---------- Início: what was done, and for whom ---------- */
+.lvt-h-today__head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-h-today__head .lv-h3 {
+  flex: 1;
+}
+.lvt-h-filter {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 16px;
+  background: var(--lv-chip);
+}
+.lvt-h-filter button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lvt-h-filter button[aria-pressed='true'] {
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.lvt-h-done--for {
+  min-height: 58px;
+}
+.lvt-h-done--for .lv-done__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lvt-h-done__for {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+
+/* ---------- Início, the side: the way to the whole team, who asked today, who I answer for ---------- */
+.lvt-h-more {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: inset 0 1px 0 var(--lv-line);
+  color: var(--lv-link);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.lvt-h-more:hover {
+  background: var(--lv-fill-2);
+}
+.lvt-h-more span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--lv-ink-3);
+}
+.lvt-h-asked-today__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 16px;
+}
+.lvt-h-asked-today__row + .lvt-h-asked-today__row {
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lvt-h-asked-today__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lvt-h-asked-today__n {
+  font-size: 14px;
+  color: var(--lv-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.lvt-h-asked-today__none {
+  margin: 0;
+  padding: 16px;
+  font-size: 14px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-cover {
+  border-radius: 18px;
+  background: var(--lvt-calm-bg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lvt-h-cover__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-h-cover__head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lvt-calm-ink);
+}
+.lvt-h-cover p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lvt-calm-ink);
+  opacity: 0.86;
+}
+.lvt-h-cover__see {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lv-card) 70%, transparent);
+  color: var(--lvt-calm-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ---------- deciding: the words of whoever asked, and why it waits for me ---------- */
+.lvt-h-asked {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.lvt-h-asked__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lvt-h-asked__who {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-asked__who strong {
+  font-weight: 600;
+  color: var(--lvt-blue);
+}
+.lvt-h-asked__words {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 4px 16px 16px 16px;
+  background: var(--lv-fill);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lv-why.lvt-h-why {
+  background: var(--lvt-why-bg);
+  color: var(--lvt-why-ink);
+}
+
+/* ---------- waiting on someone: the steps so far ---------- */
+.lvt-h-steps {
+  list-style: none;
+  margin: 0;
+  padding: 18px 20px;
+  box-shadow: var(--lv-ring);
+  display: flex;
+  flex-direction: column;
+}
+.lvt-h-step {
+  display: flex;
+  gap: 14px;
+}
+.lvt-h-step__rail {
+  width: 28px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lvt-h-step__dot {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--lv-good);
+  color: var(--lv-card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lvt-h-step__line {
+  flex: 1;
+  width: 2px;
+  min-height: 18px;
+  background: color-mix(in srgb, var(--lv-good) 35%, transparent);
+}
+.lvt-h-step.is-last-done .lvt-h-step__line {
+  background: var(--lv-dot);
+}
+.lvt-h-step.is-now .lvt-h-step__dot {
+  background: var(--lv-card);
+  border: 2px solid var(--lvt-blue);
+}
+.lvt-h-step.is-now .lvt-h-step__dot span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lvt-blue);
+}
+.lvt-h-step__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0 18px;
+}
+.lvt-h-step.is-now .lvt-h-step__body {
+  padding-bottom: 0;
+}
+.lvt-h-step__body > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lvt-h-step__body strong {
+  font-weight: 600;
+}
+.lvt-h-step.is-now .lvt-h-step__body strong {
+  color: var(--lvt-blue);
+}
+.lvt-h-step__what {
+  color: var(--lv-ink-2);
+}
+.lvt-h-step__note {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--lv-ink-2);
+}
+.lvt-h-step__at {
+  flex: none;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lvt-h-after {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-done-mark.lvt-h-mark--no {
+  background: var(--lv-fill);
+  color: var(--lv-ink-2);
+}
+
+/* ---------- a colleague's question ---------- */
+.lvt-h-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-question {
+  padding: 22px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lvt-h-question__one {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lvt-h-question__one + .lvt-h-question__one {
+  padding-top: 16px;
+  box-shadow: inset 0 1px 0 var(--lv-line);
+}
+.lvt-h-question__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.lvt-h-question__hint {
+  margin: -8px 0 0;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-question__field,
+.lvt-h-question__other input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-chip);
+  color: var(--lv-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  outline: 0;
+}
+.lvt-h-question__field {
+  min-height: 88px;
+  resize: vertical;
+}
+.lvt-h-question__other input {
+  height: 44px;
+  padding: 0 12px;
+}
+.lvt-h-question__field:focus-visible,
+.lvt-h-question__other input:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--lv-go);
+}
+.lvt-h-question__other {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lv-warm-3);
+}
+.lvt-h-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lvt-h-option {
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--lv-chip);
+  color: var(--lv-ink);
+  font: inherit;
+  text-align: left;
+  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: pointer;
+}
+.lvt-h-option strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lvt-h-option span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.lvt-h-option.is-on {
+  border-color: var(--lv-go);
+  background: color-mix(in srgb, var(--lv-go) 7%, transparent);
+}
+.lvt-h-question__send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.lvt-h-question__error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--lvt-bad);
+}
+.lvt-h-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lvt-calm.lvt-h-note {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 15px;
+}
+.lvt-h-note strong {
+  font-weight: 600;
+}
+.lvt-h-notes__away {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--lv-ink-2);
+}
+.lvt-h-notes__away .lv-link {
+  font: inherit;
+  font-weight: 500;
+}
+
+@media (max-width: 560px) {
+  .lvt-h-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lvt-h-wait {
+    flex-wrap: wrap;
+  }
+}

@@ -1,5 +1,5 @@
 // A piece of work: what a message sets off, from the first reply to the last. The agents work on it by
-// themselves, passing the turn with @, handing parts on with pedir, called in when it's theirs, until a
+// themselves, passing the turn with @, handing parts on with delegate, called in when it's theirs, until a
 // reply passes the turn to no one and has nothing left out: that reply is the answer. There is no count of
 // replies to stop at. What stops it is the work no longer moving: replies in a row that changed nothing,
 // the same reply or the same request coming around again, hours with nothing new, and a last backstop.
@@ -83,7 +83,7 @@ const LOOKS = /^(Leu|Read|Viu|Looked|Buscou|Searched|Pesquisou|Consultou|Abriu n
 // What a reply got done that changed something: a tool that did something and came back well, a file made.
 export function progressOf(run: Run | undefined): string[] {
   const steps = (run?.steps ?? []).filter((s) => s.status === 'done' && !WORKLESS_LABELS.includes(s.label) && !LOOKS.test(s.label))
-  const made = run?.artifactIds?.length ? [L(`Entregou ${run.artifactIds.length === 1 ? 'um arquivo' : `${run.artifactIds.length} arquivos`}`, `Delivered ${run.artifactIds.length === 1 ? 'a file' : `${run.artifactIds.length} files`}`)] : []
+  const made = run?.artifactIds?.length ? [L('core.jobs.deliveredArtifactidscountFiles', { artifactIdsCount: run.artifactIds.length })] : []
   return [...steps.map((s) => (s.detail ? `${s.label}: ${s.detail.replace(/\s+/g, ' ').slice(0, 120)}` : s.label)), ...made]
 }
 
@@ -112,7 +112,7 @@ export function jobTurn(job: Job, turn: { agentId: string; agentName: string; te
   if (moved) {
     job.idle = 0
     job.lastProgressAt = now
-    const line = did.length ? did.slice(-2).join('; ') : handed && !delivered ? L(`passou ${turn.handedOn === 1 ? 'uma parte' : `${turn.handedOn} partes`} adiante`, `handed ${turn.handedOn === 1 ? 'a part' : `${turn.handedOn} parts`} on`) : L(`escreveu: ${text.replace(/\s+/g, ' ').slice(0, 100)}…`, `wrote: ${text.replace(/\s+/g, ' ').slice(0, 100)}…`)
+    const line = did.length ? did.slice(-2).join('; ') : handed && !delivered ? L('core.jobs.handedHandedonPartsOn', { handedOn: turn.handedOn }) : L('core.jobs.wroteText', { text: text.replace(/\s+/g, ' ').slice(0, 100) })
     job.done = [...job.done, `${turn.agentName}: ${line}`].slice(-DONE_KEPT)
   } else job.idle++
   const same = before !== undefined && !!text && (sameReply(before, text) || overlap(before, text) >= 0.9)
@@ -152,12 +152,12 @@ export function resumeJob(job: Job, now = Date.now()): void {
 // The note left where the job stopped: why, what got done, and how to go on.
 export function stopNote(job: Job, lastWord?: { name: string; text: string }): string {
   const why = {
-    idle: L(`foram ${IDLE_STOP} respostas seguidas sem nada novo: nenhuma ação mudou algo, nenhuma entrega nova`, `${IDLE_STOP} replies in a row brought nothing new: no action changed anything, nothing new was delivered`),
-    circle: L(`parecia que o trabalho estava andando em círculos${job.circleBy ? ` (${job.circleBy} voltou ao mesmo ponto)` : ''}`, `the work seemed to be going around in circles${job.circleBy ? ` (${job.circleBy} came back to the same point)` : ''}`),
-    quiet: L(`faz ${Math.round(QUIET_STOP_MS / 3_600_000)} horas que nada avança`, `nothing has moved for ${Math.round(QUIET_STOP_MS / 3_600_000)} hours`),
-    cap: L(`chegou a ${JOB_MAX_REPLIES} respostas neste trabalho`, `this work reached ${JOB_MAX_REPLIES} replies`)
+    idle: L('core.jobs.idlestopRepliesInARowBrought', { idleStop: IDLE_STOP }),
+    circle: L('core.jobs.workSeemedToBeGoingAround', { hasCircleBy: !!job.circleBy, circleBy: job.circleBy }),
+    quiet: L('core.jobs.nothingHasMovedForRoundHours', { round: Math.round(QUIET_STOP_MS / 3_600_000) }),
+    cap: L('core.jobs.thisWorkReachedJobmaxreplies', { jobMaxReplies: JOB_MAX_REPLIES })
   }[job.why ?? 'idle']
-  const done = job.done.length ? `\n\n${L('**Feito até aqui**', '**Done so far**')}\n${job.done.map((d) => `- ${d}`).join('\n')}` : `\n\n${L('Nada ficou pronto ainda.', 'Nothing is done yet.')}`
-  const left = lastWord?.text.trim() ? `\n\n${L(`**Onde parou**: ${lastWord.name} disse por último`, `**Where it stopped**: ${lastWord.name} said last`)}: “${lastWord.text.replace(/\s+/g, ' ').trim().slice(0, 280)}${lastWord.text.trim().length > 280 ? '…' : ''}”` : ''
-  return `${L(`**Parei este trabalho**: ${why}.`, `**I stopped this work**: ${why}.`)}${done}${left}\n\n${L('Pra seguir, clique em Continuar, ou escreva aqui o que mudar.', 'To go on, click Continue, or write here what to change.')}`
+  const done = job.done.length ? `\n\n${L('core.jobs.doneSoFar')}\n${job.done.map((d) => `- ${d}`).join('\n')}` : `\n\n${L('core.jobs.nothingIsDoneYet')}`
+  const left = lastWord?.text.trim() ? `\n\n${L('core.jobs.whereItStoppedNameSaidLast', { name: lastWord.name })}: “${lastWord.text.replace(/\s+/g, ' ').trim().slice(0, 280)}${lastWord.text.trim().length > 280 ? '…' : ''}”` : ''
+  return `${L('core.jobs.iStoppedThisWorkWhy', { why })}${done}${left}\n\n${L('core.jobs.toGoOnClickContinueOrWrite')}`
 }
