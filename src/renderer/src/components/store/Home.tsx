@@ -15,9 +15,16 @@ const kindOf = (tab: StoreTab): StoreItem['kind'] => (tab === 'teams' ? 'team' :
 const open = (item: StoreItem): void => navigate({ kind: 'store', item: item.id })
 
 // `back`: where Leve came from (its sidebar has no Loja of its own).
-export function StoreHome({ tab, back }: { tab: StoreTab; back?: { to: View; label: string } }): ReactNode {
+// The two kinds behind a filter only when both have items: with one kind, it shows alone, and an address
+// that asks for the empty kind gets the one there is.
+export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: View; label: string } }): ReactNode {
+  const kinds = TABS.filter((t) => storeItems(kindOf(t)).length > 0)
+  const tab = kinds.includes(asked) ? asked : (kinds[0] ?? asked)
+  const filter = kinds.length > 1
   const items = storeItems(kindOf(tab))
   const featured = featuredOf(items)
+  // An item alone is its large cover: the same one again as a card under it would only repeat it.
+  const cards = items.length > 1 ? items : []
   const label = (t: StoreTab): string => (t === 'agents' ? L('Agentes', 'Agents') : L('Times', 'Teams'))
   // Arrows walk the two, as in any tab list.
   const keys = (e: KeyboardEvent<HTMLElement>): void => {
@@ -41,14 +48,16 @@ export function StoreHome({ tab, back }: { tab: StoreTab; back?: { to: View; lab
       </header>
 
       <div className="lj-filter">
-        <div className="lj-seg" role="tablist" aria-label={L('O que mostrar', 'What to show')} onKeyDown={keys}>
-          {TABS.map((t) => (
-            <button key={t} type="button" role="tab" id={`lj-tab-${t}`} aria-selected={t === tab} aria-controls="lj-shelf" tabIndex={t === tab ? 0 : -1} className={`lj-seg__b ${t === tab ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'store', tab: t })}>
-              {label(t)}
-              <small>{storeItems(kindOf(t)).length}</small>
-            </button>
-          ))}
-        </div>
+        {filter && (
+          <div className="lj-seg" role="tablist" aria-label={L('O que mostrar', 'What to show')} onKeyDown={keys}>
+            {TABS.map((t) => (
+              <button key={t} type="button" role="tab" id={`lj-tab-${t}`} aria-selected={t === tab} aria-controls="lj-shelf" tabIndex={t === tab ? 0 : -1} className={`lj-seg__b ${t === tab ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'store', tab: t })}>
+                {label(t)}
+                <small>{storeItems(kindOf(t)).length}</small>
+              </button>
+            ))}
+          </div>
+        )}
         <span className="lj-hint">
           {tab === 'agents'
             ? L('Cada um chega sabendo fazer um trabalho. Bom pra começar pequeno.', 'Each one arrives knowing how to do one job. Good for starting small.')
@@ -56,16 +65,16 @@ export function StoreHome({ tab, back }: { tab: StoreTab; back?: { to: View; lab
         </span>
       </div>
 
-      <div className="lj-shelf" role="tabpanel" id="lj-shelf" aria-labelledby={`lj-tab-${tab}`}>
+      <div className="lj-shelf" id="lj-shelf" {...(filter ? { role: 'tabpanel', 'aria-labelledby': `lj-tab-${tab}` } : {})}>
         {featured && <Featured item={featured} />}
-        {items.length > 0 ? (
+        {cards.length > 0 ? (
           <div className={tab === 'teams' ? 'lj-grid' : 'lj-grid lj-grid--solo'}>
-            {items.map((item) => (
+            {cards.map((item) => (
               <Card key={item.id} item={item} />
             ))}
           </div>
         ) : (
-          <p className="lj-quiet">{L('Nada por aqui ainda.', 'Nothing here yet.')}</p>
+          !featured && <p className="lj-quiet">{L('Nada por aqui ainda.', 'Nothing here yet.')}</p>
         )}
       </div>
 

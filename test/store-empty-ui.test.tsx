@@ -1,7 +1,7 @@
-// While the catalog the app ships is empty (src/shared/store.ts), nothing leads into the Loja: no row in
-// the sidebar, nothing in Settings › Appearance's list, no ⌘K entry, no link on Leve's "Alguém novo", and
-// its address goes back home. This file reads the real catalog, with no test catalog put in its place;
-// store-ui.test.tsx shows every one of these again once there is an item.
+// While the catalog is empty, nothing leads into the Loja: no row in the sidebar, nothing in Settings ›
+// Appearance's list, no ⌘K entry, no link on Leve's "Alguém novo", and its address goes back home. The
+// catalog here is an empty one put in place of the real one; store-ui.test.tsx shows every one of these
+// again with items, and the last test here with the catalog the app ships.
 import { parseHTML } from 'linkedom'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
@@ -26,6 +26,20 @@ Object.assign(globalThis, {
 })
 Object.assign(window, { tucano: {} })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+// Empty unless a test fills it (the last one puts the app's own catalog back).
+const catalog = vi.hoisted(() => ({ items: [] as readonly import('../src/shared/store').StoreItem[], real: [] as readonly import('../src/shared/store').StoreItem[] }))
+vi.mock('../src/shared/store', async (original) => {
+  const real = await original<typeof import('../src/shared/store')>()
+  catalog.real = real.STORE
+  return {
+    ...real,
+    get STORE() {
+      return catalog.items
+    },
+    storeItem: (id: string) => catalog.items.find((i) => i.id === id),
+    storeItems: (kind: 'agent' | 'team') => catalog.items.filter((i) => i.kind === kind)
+  }
+})
 
 let fake: State
 const navigate = vi.fn()
@@ -69,10 +83,11 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.clearAllMocks()
+  catalog.items = []
 })
 
 describe('an empty Loja', () => {
-  it('is what the app ships now', () => {
+  it('is empty here', () => {
     expect(STORE).toEqual([])
   })
 
@@ -124,3 +139,23 @@ describe('an empty Loja', () => {
     expect(kept.get('tucano.store-seen')).toBeUndefined()
   })
 })
+
+// The catalog the app ships has an item now: every way in is back.
+describe('the Loja with what the app ships', () => {
+  it('has its row, its place in the settings list, its ⌘K entry and Leve’s link', async () => {
+    catalog.items = catalog.real
+    expect(STORE.length).toBeGreaterThan(0)
+    await draw(<Sidebar />)
+    expect(texts('.sidebar .top-row .nav-item__label')).toContain('Loja')
+    await draw(<SidebarParts />)
+    expect(texts('.sidebar-parts__item').some((t) => t.includes('Loja'))).toBe(true)
+    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [] })
+    expect(texts('.search__hit .grow')).toContain('Loja')
+    await draw(<NewColleague />, { settings: { viewMode: 'leve' } as Settings, conversations: [{ id: 'tuca-dm', kind: 'dm', name: 'tuca', members: ['tuca'] }] })
+    expect(document.body.textContent).toContain('veja a Loja')
+    await draw(<StorePage />, { view: { kind: 'store' } })
+    expect(document.querySelector('.lj-home')).toBeTruthy()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
