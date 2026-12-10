@@ -66,10 +66,10 @@ jobs:
       - if: startsWith(matrix.shard, '1/') # once per system
         run: npm run build
 
-  # The same steps on macOS, on main only (see the top of this file).
+  # The same steps on macOS, on main only (see the top of this file). No `name` with the
+  # matrix in it: a skipped job never expands its matrix, so the PR would show it raw.
   test-macos:
     if: github.event_name != 'pull_request'
-    name: ${{ matrix.os }} (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
