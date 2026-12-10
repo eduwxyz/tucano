@@ -267,7 +267,7 @@ describe('the leave, in his conversations', () => {
     events = []
     called = []
     slow = 0
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
     // One whose web and computer were turned off: what he has without asking is only reading, so the card
     // is what these go through (a Tuca as he is born: 'what he has from birth' below).
     tuca = { ...tucaAgent('sonnet', []), web: false, computer: false }
@@ -309,7 +309,7 @@ describe('the leave, in his conversations', () => {
         yield* fake.run(t)
       }
     }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear, composio], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
     return () => gateway.stop()
   })

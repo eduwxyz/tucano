@@ -35,6 +35,8 @@ export function loginCommand(engine: EngineId): { args: string[]; env: Record<st
       return { args: ['login', '--device-auth'], env: {} }
     case 'cursor':
       return { args: ['login'], env: { NO_OPEN_BROWSER: '1' } }
+    case 'copilot':
+      return { args: ['login'], env: {} }
     case 'cline':
       return { args: ['auth'], env: {}, hint: L('core.loginTerminal.pickTheProviderWithTheArrows2') }
     case 'opencode':

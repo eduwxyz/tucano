@@ -68,7 +68,7 @@ const { typeFirstMessage } = await import('../src/renderer/src/components/IntroH
 const { composerDraft } = await import('../src/renderer/src/components/Conversation')
 
 const off = (): EngineStatus => ({ installed: false, loggedIn: false })
-const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), ...p })
+const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), copilot: off(), ...p })
 
 let root: Root
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
