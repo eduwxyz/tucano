@@ -177,7 +177,7 @@ function ContactRow({ n, a, holder, onMode, onRemove }: { n: WhatsAppNumber; a: 
           <Icon name="x" size={14} />
         </button>
       </div>
-      {all && a.level === 'reply' && a.send === 'auto' && (
+      {all && a.level === 'reply' && a.send === 'auto' && n.kind !== 'cloud' && (
         <p className="hint hint--warn wa-chat__warn">
           <Icon name="shield" size={13} />
           {L('ui.whatsAppParts.itAppliesToAnyoneTheFirst')}

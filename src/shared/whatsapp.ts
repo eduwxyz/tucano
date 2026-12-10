@@ -286,7 +286,8 @@ export function judgeSend(q: SendQuestion): SendVerdict {
   if (firstContact && !q.chat.contactedToday && q.newToday >= q.settings.newChatsLimit) return { ok: false, why: 'new_chats_limit' }
   if (q.chat.pausedUntil !== undefined && q.chat.pausedUntil > q.now) return { ok: true, ask: true, firstContact }
   // The conversation's rule decides, a first contact included: "sends on its own" means on its own.
-  return { ok: true, ask: q.access.send !== 'auto', firstContact }
+  // On the official API a first contact is a template sent in the business's name: a person still looks at it.
+  return { ok: true, ask: q.access.send !== 'auto' || (!!q.cloud && firstContact), firstContact }
 }
 
 // ---------- small helpers ----------

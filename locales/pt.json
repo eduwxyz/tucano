@@ -9329,6 +9329,7 @@
   "ui.whatsAppParts.banRiskBody": "Ligar pelo QR code não é o jeito oficial da Meta. O WhatsApp pode suspender o número, às vezes para sempre, e com ele vão as conversas. O risco sobe quando o agente escreve para quem nunca falou com o número, manda muitas mensagens seguidas ou alguém denuncia. Use um número que você aceita perder.",
   "ui.whatsAppParts.banRiskTitle": "O WhatsApp pode banir este número",
   "ui.whatsAppParts.bringEarlierMessages": "Trazer mensagens anteriores",
+  "ui.whatsAppParts.cloudFirstMessageAsks": "A primeira mensagem para alguém novo é um modelo aprovado pela Meta e sempre pede a sua aprovação.",
   "ui.whatsAppParts.connected": "Conectado",
   "ui.whatsAppParts.connecting": "Conectando…",
   "ui.whatsAppParts.createAnAgentFirstThenCome": "Crie um agente primeiro. Depois volte aqui para liberar este número.",

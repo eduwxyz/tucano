@@ -267,7 +267,7 @@ function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a:
           {note.text}
         </p>
       )}
-      {all && a.level === 'reply' && a.send === 'auto' && (
+      {all && a.level === 'reply' && a.send === 'auto' && n.kind !== 'cloud' && (
         <p className="hint hint--warn wa-chat__warn">
           <Icon name="shield" size={13} />
           {L('ui.whatsAppParts.itAppliesToAnyoneTheFirst')}
@@ -466,6 +466,12 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
         />
       </div>
       <ul className="wa-notes">
+        {n.kind === 'cloud' && (
+          <li>
+            <Icon name="lock" size={14} />
+            <span>{L('ui.whatsAppParts.cloudFirstMessageAsks')}</span>
+          </li>
+        )}
         <li>
           <Icon name="clock" size={14} />
           <span>{n.kind === 'cloud' ? L('ui.whatsAppParts.freeTextOnlyUpTo24HAfter') : L('ui.whatsAppParts.fewSecondsBetweenMessages')}</span>

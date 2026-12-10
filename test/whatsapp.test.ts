@@ -76,6 +76,8 @@ describe('judgeSend', () => {
     // "Sends on its own" means on its own, a first contact included; "asks me first" still asks.
     expect(judgeSend(first)).toEqual({ ok: true, ask: false, firstContact: true })
     expect(judgeSend({ ...first, access: { ...reply, send: 'ask' } })).toEqual({ ok: true, ask: true, firstContact: true })
+    // On the official API, the template that opens a conversation still asks.
+    expect(judgeSend({ ...first, cloud: { template: true } })).toEqual({ ok: true, ask: true, firstContact: true })
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit })).toEqual({ ok: false, why: 'new_chats_limit' })
     // A conversation already started today does not count as a new one again.
     expect(judgeSend({ ...first, newToday: defaultSettings().newChatsLimit, chat: { contactedToday: true } }).ok).toBe(true)
