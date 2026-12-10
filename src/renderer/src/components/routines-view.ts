@@ -1,7 +1,7 @@
 // The routines page's pure logic: the list split ("precisa de você", "próximas", "desligadas"),
 // the marks on a run, and the short words for a schedule and a time. Every run stays in the hour
 // grid. Kept apart from Routines.tsx so it can be tested without React.
-import { L, lang } from '../../../shared/lang'
+import { L, lang, locale } from '../../../shared/lang'
 import { dateAt, nextRun, timesOf, validDate, type HookOutside, type Message, type Routine, type RunStatus, type Schedule } from '../../../shared/types'
 
 // One routine at one time: a run that happened (with how it went), or one still to come.
@@ -86,16 +86,17 @@ export { firstLine } from '../../../shared/titles'
 
 // ---------- words ----------
 
-const DAY_LONG = (): string[] => (lang() === 'en' ? ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
-const DAY_SHORT = (): string[] => (lang() === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'])
-const and = (list: string[]): string => (list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')}${L(' e ', ' and ')}${list.at(-1)}`)
+// Sunday first, seven separated by commas in each catalog.
+const DAY_LONG = (): string[] => L('ui.routinesView.dayEveryNames').split(',')
+const DAY_SHORT = (): string[] => L('ui.routinesView.dayShortNames').split(',')
+const and = (list: string[]): string => (list.length < 2 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')}${L('ui.routinesView.and')}${list.at(-1)}`)
 
 // "seg a sex", "todo dia", "segunda", "seg, qua e sex"
 function daysWords(days: number[]): string {
   const d = [...new Set(days)].sort()
-  if (d.length === 7) return L('todo dia', 'every day')
-  if (d.join() === '1,2,3,4,5') return L('seg a sex', 'Mon–Fri')
-  if (d.join() === '0,6') return L('fim de semana', 'weekends')
+  if (d.length === 7) return L('ui.routinesView.everyDay')
+  if (d.join() === '1,2,3,4,5') return L('ui.routinesView.monFri')
+  if (d.join() === '0,6') return L('ui.routinesView.weekends')
   if (d.length === 1) return DAY_LONG()[d[0]!]!
   return and(d.map((x) => DAY_SHORT()[x]!))
 }
@@ -103,7 +104,7 @@ function daysWords(days: number[]): string {
 // "9h", "9h30" in Portuguese; "9:00", "9:30" in English.
 const hourWord = (t: string): string => {
   const [h, m] = t.split(':')
-  return L(`${Number(h)}h${m === '00' ? '' : m}`, `${Number(h)}:${m}`)
+  return L('ui.routinesView.hM2', { h: Number(h), m })
 }
 const minutesOf = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 
@@ -113,10 +114,10 @@ function timesWords(times: string[]): string {
   const step = (m[1] ?? 0) - (m[0] ?? 0)
   const even = m.length > 2 && step > 0 && m.every((x, i) => i === 0 || x - m[i - 1]! === step)
   const span = `${hourWord(times[0]!)}–${hourWord(times.at(-1)!)}`
-  if (even && step === 60) return L(`de hora em hora, ${span}`, `every hour, ${span}`)
-  if (even && step % 60 === 0) return L(`de ${step / 60} em ${step / 60} horas, ${span}`, `every ${step / 60} hours, ${span}`)
-  if (even) return L(`de ${step} em ${step} min, ${span}`, `every ${step} min, ${span}`)
-  if (times.length > 4) return L(`${times.length} vezes, ${span}`, `${times.length} times, ${span}`)
+  if (even && step === 60) return L('ui.routinesView.everyHourSpan', { span })
+  if (even && step % 60 === 0) return L('ui.routinesView.everyStepHoursSpan', { step: step / 60, span })
+  if (even) return L('ui.routinesView.everyStepMinSpan', { step, span })
+  if (times.length > 4) return L('ui.routinesView.timescountTimesSpan', { timesCount: times.length, span })
   return and(times)
 }
 
@@ -126,13 +127,13 @@ const ordinal = (n: number): string => `${n}${n % 10 === 1 && n !== 11 ? 'st' : 
 // "seg a sex, de hora em hora, 9h–17h", "todo dia 5, 09:00", "uma vez, 17 nov, 09:00".
 export function scheduleWords(s: Schedule): string {
   if (s.date !== undefined && validDate(s.date)) {
-    const day = new Date(dateAt(s.date, '12:00')).toLocaleDateString(lang() === 'en' ? 'en-US' : 'pt-BR', { day: 'numeric', month: 'short' }).replace(/\./g, '').replace(' de ', ' ')
-    return L(`uma vez, ${day}, ${s.time}`, `once, ${day}, ${s.time}`)
+    const day = new Date(dateAt(s.date, '12:00')).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace(/\./g, '').replace(' de ', ' ')
+    return L('ui.routinesView.onceDayTime', { day, time: s.time })
   }
-  if (s.once) return s.days.length === 7 || s.days.length === 0 ? L(`uma vez, ${s.time}`, `once, ${s.time}`) : L(`uma vez, ${[...s.days].sort().map((d) => DAY_LONG()[d]).join(' ou ')}, ${s.time}`, `once, ${[...s.days].sort().map((d) => DAY_SHORT()[d]).join(' or ')}, ${s.time}`)
+  if (s.once) return s.days.length === 7 || s.days.length === 0 ? L('ui.routinesView.onceTime', { time: s.time }) : L('ui.routinesView.onceSort2Time', { sort: [...s.days].sort().map((d) => DAY_LONG()[d]).join(' ou '), time: s.time, sort2: [...s.days].sort().map((d) => DAY_SHORT()[d]).join(' or ') })
   const times = timesOf(s)
   const at = times.length > 1 ? timesWords(times) : s.time
-  if (s.monthDay !== undefined) return L(`todo dia ${s.monthDay}, ${at}`, `monthly on the ${ordinal(s.monthDay)}, ${at}`)
+  if (s.monthDay !== undefined) return L('ui.routinesView.monthlyOnTheOrdinalAt', { monthDay: s.monthDay, at, ordinal: ordinal(s.monthDay) })
   return s.days.length === 7 && times.length > 1 ? at : `${daysWords(s.days)}, ${at}`
 }
 
@@ -140,13 +141,13 @@ export function scheduleWords(s: Schedule): string {
 export function calledWords(o: Pick<HookOutside, 'check' | 'service'>): string {
   switch (o.check ?? o.service) {
     case 'github':
-      return L('quando o GitHub chamar', 'when GitHub calls')
+      return L('ui.routinesView.whenGithubCalls')
     case 'stripe':
-      return L('quando o Stripe chamar', 'when Stripe calls')
+      return L('ui.routinesView.whenStripeCalls')
     case 'bearer':
-      return L('quando o Zapier, o n8n ou um script chamar', 'when Zapier, n8n or a script calls')
+      return L('ui.routinesView.whenZapierN8nOrAScriptCalls')
     default:
-      return L('quando um serviço chamar', 'when a service calls')
+      return L('ui.routinesView.whenAServiceCalls')
   }
 }
 
@@ -154,9 +155,9 @@ export function calledWords(o: Pick<HookOutside, 'check' | 'service'>): string {
 export function routineWords(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string, server = false): string {
   const t = r.trigger
   if (!t) return scheduleWords(r.schedule)
-  if (t.kind === 'webhook') return t.outside ? calledWords(t.outside) : server ? L('quando chamada no servidor', 'when called on the server') : L('quando chamada neste computador', 'when called on this computer')
-  if (connectorName && /mail|outlook/i.test(connectorName)) return L('quando chega um e-mail', 'when an email arrives')
-  return L(`quando aparece algo novo em ${connectorName ?? 'um conector'}`, `when something new shows up in ${connectorName ?? 'a connector'}`)
+  if (t.kind === 'webhook') return t.outside ? calledWords(t.outside) : server ? L('ui.routinesView.whenCalledOnTheServer') : L('ui.routinesView.whenCalledOnThisComputer')
+  if (connectorName && /mail|outlook/i.test(connectorName)) return L('ui.routinesView.whenAnEmailArrives')
+  return L('ui.routinesView.whenSomethingNewShowsUpIn', { connectorName, hasConnectorName: connectorName != null })
 }
 
 const clock = (at: number): string => {
@@ -169,8 +170,8 @@ const weekday = (at: number): string => DAY_SHORT()[new Date(at).getDay()]!
 // When it runs next, at the right of a row: "hoje, 14:00", "amanhã, 08:30", "qui, 15:00", "seg 23, 09:00".
 export function nextWords(at: number, now: number): string {
   const n = daysApart(at, now)
-  if (n === 0) return L(`hoje, ${clock(at)}`, `today, ${clock(at)}`)
-  if (n === 1) return L(`amanhã, ${clock(at)}`, `tomorrow, ${clock(at)}`)
+  if (n === 0) return L('ui.routinesView.todayClock', { clock: clock(at) })
+  if (n === 1) return L('ui.routinesView.tomorrowClock', { clock: clock(at) })
   if (n > 1 && n < 7) return `${weekday(at)}, ${clock(at)}`
   return `${weekday(at)} ${new Date(at).getDate()}, ${clock(at)}`
 }
@@ -178,13 +179,13 @@ export function nextWords(at: number, now: number): string {
 // When it failed: "falhou às 11:00", "falhou ontem às 11:00", "falhou qua às 11:00".
 export function failedWords(at: number, now: number): string {
   const n = daysApart(at, now)
-  if (n === 0) return L(`falhou às ${clock(at)}`, `failed at ${clock(at)}`)
-  if (n === -1) return L(`falhou ontem às ${clock(at)}`, `failed yesterday at ${clock(at)}`)
-  return L(`falhou ${weekday(at)} às ${clock(at)}`, `failed ${weekday(at)} at ${clock(at)}`)
+  if (n === 0) return L('ui.routinesView.failedAtClock', { clock: clock(at) })
+  if (n === -1) return L('ui.routinesView.failedYesterdayAtClock', { clock: clock(at) })
+  return L('ui.routinesView.failedWeekdayAtClock', { weekday: weekday(at), clock: clock(at) })
 }
 
 // What waits on me, in a few words.
-export const waitWords = (status: RunStatus | undefined): string => (status === 'waiting_input' ? L('esperando sua resposta', 'waiting for your answer') : L('esperando você aprovar', 'waiting for your approval'))
+export const waitWords = (status: RunStatus | undefined): string => (status === 'waiting_input' ? L('ui.routinesView.waitingForYourAnswer') : L('ui.routinesView.waitingForYourApproval'))
 
 // ---------- the request, whole ----------
 

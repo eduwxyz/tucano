@@ -25,12 +25,12 @@ export function hubTab(view: View | null | undefined): HubTab | undefined {
 }
 export const hubOf = (tab: HubTab | undefined): HubId | undefined => (tab ? (Object.keys(TABS) as HubId[]).find((h) => TABS[h].includes(tab)) : undefined)
 
-export const hubTitle = (hub: HubId): string => (hub === 'knowledge' ? L('Conhecimento', 'Knowledge') : L('Operação', 'Operations'))
+export const hubTitle = (hub: HubId): string => (hub === 'knowledge' ? L('ui.hubs.knowledge') : L('ui.hubs.operations'))
 const hubLede = (hub: HubId): string =>
-  hub === 'knowledge' ? L('O que o time sabe e consulta antes de trabalhar.', 'What the team knows and checks before working.') : L('O que roda sozinho e como o time está indo.', 'What runs on its own and how the team is doing.')
+  hub === 'knowledge' ? L('ui.hubs.whatTheTeamKnowsAndChecks') : L('ui.hubs.whatRunsOnItsOwnAndHowThe')
 
 const tabLabel = (tab: HubTab): string =>
-  ({ memory: L('Memória', 'Memory'), wiki: 'Wiki', skills: 'Skills', documents: L('Documentos', 'Documents'), routines: L('Rotinas', 'Routines'), report: L('Boletim', 'Report'), usage: L('Uso e limites', 'Usage and limits') })[tab]
+  ({ memory: L('ui.hubs.memory'), wiki: 'Wiki', skills: 'Skills', documents: L('ui.hubs.documents'), routines: L('ui.hubs.routines'), report: L('ui.hubs.report'), usage: L('ui.hubs.usageAndLimits') })[tab]
 
 export interface Tab {
   tab: HubTab
@@ -121,7 +121,7 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
                   {t.badge}
                 </span>
               ) : t.fresh ? (
-                <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
+                <span className="nav-item__new">{L('ui.hubs.new')}</span>
               ) : null}
             </button>
           ))}

@@ -92,7 +92,7 @@ export class ModelDownload {
     let last = 0
     try {
       const res = await this.fetcher(MODEL_URL(m.file), { signal: abort.signal, redirect: 'follow' })
-      if (!res.ok || !res.body) throw new Error(L(`O download respondeu ${res.status}.`, `The download answered ${res.status}.`))
+      if (!res.ok || !res.body) throw new Error(L('core.transcribe.downloadAnsweredStatus', { status: res.status }))
       const hash = createHash('sha256')
       const out = createWriteStream(part)
       const reader = res.body.getReader()
@@ -109,7 +109,7 @@ export class ModelDownload {
       } finally {
         await new Promise<void>((r) => out.end(r))
       }
-      if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('O arquivo baixado não é o esperado. Tente de novo.', "The downloaded file isn't the expected one. Try again."))
+      if (this.progress.received !== m.bytes || hash.digest('hex') !== m.sha256) throw new Error(L('core.transcribe.downloadedFileIsntTheExpected'))
       renameSync(part, join(this.dir, m.file))
       this.downloaded()
     } catch (e) {
@@ -159,8 +159,8 @@ export class Transcriber {
   private running = new Map<string, { proc: ChildProcess; cancelled: boolean }>()
 
   async transcribe(id: string, base64: string, status: VoiceStatus, language: string | undefined): Promise<string> {
-    if (!status.bin || !status.model) throw new Error(L('O ditado ainda não está ativado. Veja em Configurações › Geral.', "Dictation isn't turned on yet. See Settings › General."))
-    if (base64.length > MAX_AUDIO_BASE64) throw new Error(L('Esse áudio é longo demais.', 'That recording is too long.'))
+    if (!status.bin || !status.model) throw new Error(L('core.transcribe.dictationIsntTurnedOnYet'))
+    if (base64.length > MAX_AUDIO_BASE64) throw new Error(L('core.transcribe.thatRecordingIsTooLong'))
     const dir = mkdtempSync(join(tmpdir(), 'tucano-voz-'))
     try {
       const file = join(dir, 'audio.wav')
@@ -189,7 +189,7 @@ export class Transcriber {
       proc.stdout.on('data', (d: Buffer) => (out += d.toString()))
       proc.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-500)))
       proc.on('error', (e) => done(e))
-      proc.on('close', (code) => done(code === 0 && !entry.cancelled ? undefined : new Error(entry.cancelled ? L('Cancelado.', 'Cancelled.') : L(`O whisper-cli falhou: ${err.trim().split('\n').at(-1) ?? code}`, `whisper-cli failed: ${err.trim().split('\n').at(-1) ?? code}`))))
+      proc.on('close', (code) => done(code === 0 && !entry.cancelled ? undefined : new Error(entry.cancelled ? L('core.transcribe.cancelled') : L('core.transcribe.whisperCliFailedAt', { at: err.trim().split('\n').at(-1) ?? code }))))
       const done = (e?: Error): void => {
         clearTimeout(timer)
         this.running.delete(id)

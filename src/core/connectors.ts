@@ -61,10 +61,7 @@ function validateTimeoutSeconds(value: number | null | undefined): number | unde
   if (value === undefined || value === null) return undefined
   if (typeof value !== 'number' || !Number.isInteger(value) || value < CONNECTOR_TIMEOUT_MIN_S || value > CONNECTOR_TIMEOUT_MAX_S)
     throw new Error(
-      L(
-        `O tempo limite precisa ser um número inteiro entre ${CONNECTOR_TIMEOUT_MIN_S} e ${CONNECTOR_TIMEOUT_MAX_S} segundos.`,
-        `Timeout must be a whole number between ${CONNECTOR_TIMEOUT_MIN_S} and ${CONNECTOR_TIMEOUT_MAX_S} seconds.`
-      )
+      L('core.connectors.timeoutMustBeAWholeNumber', { connectorTimeoutMinS: CONNECTOR_TIMEOUT_MIN_S, connectorTimeoutMaxS: CONNECTOR_TIMEOUT_MAX_S })
     )
   return value
 }
@@ -72,9 +69,9 @@ function validateTimeoutSeconds(value: number | null | undefined): number | unde
 // The authorization page sent the browser back without a code: why, and what to do.
 export function notAuthorized(url: URL): string {
   const error = url.searchParams.get('error')
-  if (error === 'access_denied') return L('Você recusou o acesso na página do serviço. Tente de novo e clique em Permitir.', 'You declined access on the service’s page. Try again and click Allow.')
-  const why = url.searchParams.get('error_description') ?? error ?? L('o endereço não tem o código', 'the address has no code')
-  return L(`Autorização não concluída: ${why}. Tente de novo pelo app.`, `Authorization not completed: ${why}. Try again from the app.`)
+  if (error === 'access_denied') return L('core.connectors.youDeclinedAccessOnTheServices')
+  const why = url.searchParams.get('error_description') ?? error ?? L('core.connectors.addressHasNoCode')
+  return L('core.connectors.authorizationNotCompleted', { why })
 }
 
 // Why a server didn't open, in words that say what to do; the SDK's own text otherwise. The network's
@@ -93,8 +90,8 @@ export function connectProblem(e: unknown, url?: string): Friendly {
   const detail = causeText(e) || raw
   const f = friendly(raw, { host })
   if (f.detail === raw) return { text: f.text, detail } // a case it knows: no Node.js, a refused login…
-  if (/ENOENT/.test(raw)) return { text: L('O comando do conector não foi encontrado. Se ele usa npx, instale o Node.js (nodejs.org).', "The connector's command wasn't found. If it uses npx, install Node.js (nodejs.org)."), detail }
-  if (/connection closed/i.test(raw)) return { text: L('O servidor fechou logo ao abrir. Confira o comando e os argumentos do conector.', 'The server closed right after opening. Check the connector’s command and arguments.'), detail }
+  if (/ENOENT/.test(raw)) return { text: L('core.connectors.connectorsCommandWasntFound'), detail }
+  if (/connection closed/i.test(raw)) return { text: L('core.connectors.serverClosedRightAfterOpening'), detail }
   return detail === raw ? { text: raw } : { text: raw, detail }
 }
 
@@ -112,7 +109,7 @@ export function contentText(r: Pick<CallToolResult, 'content' | 'structuredConte
 
 // Why a tool returned an error: what it said, or that it said nothing (an empty failure would show a bare ✗).
 export function errorReason(r: Pick<CallToolResult, 'content' | 'structuredContent'>): string {
-  return contentText(r).trim() || L('O servidor devolveu um erro sem mensagem.', 'The server returned an error with no message.')
+  return contentText(r).trim() || L('core.connectors.serverReturnedAnErrorWith')
 }
 
 // Google's MCP servers are in Developer Preview: until the person's Cloud project is enrolled, every tool
@@ -128,10 +125,7 @@ export function googlePreviewHint(url: string | undefined, text: string): string
     return undefined
   }
   if (!/(^|\.)googleapis\.com$/i.test(host) || !/Developer Preview Program/i.test(text)) return undefined
-  return L(
-    `[Isto é um passo de configuração do Google, que só a pessoa pode fazer: os servidores MCP do Google estão em Developer Preview, e o projeto dela no Google Cloud precisa estar inscrito no Google Workspace Developer Preview Program, em ${GOOGLE_PREVIEW_URL} (o formulário pede o número do projeto). A aprovação costuma levar alguns dias, e até lá as ferramentas do Google falham. Nem você nem o Tuca conseguem resolver isso: explique o passo e não tente de novo. Enquanto isso, a Composio, na loja de conectores, conecta o Google sem esse passo, mas os dados passam pelos servidores dela.]`,
-    `[This is a Google setup step only the person can do: Google's MCP servers are in Developer Preview, and their Google Cloud project must be enrolled in the Google Workspace Developer Preview Program, at ${GOOGLE_PREVIEW_URL} (the form asks for the project number). Approval usually takes a few days, and until then Google's tools fail. Neither you nor the Tuca can fix this: explain the step and don't retry. Meanwhile, Composio, in the connector store, connects Google without this step, but the data goes through its servers.]`
-  )
+  return L('core.connectors.thisIsAGoogleSetupStepOnly', { googlePreviewUrl: GOOGLE_PREVIEW_URL })
 }
 
 // Google's other answers that a sign-in won't fix, or that only a new sign-in will, in words the agent can
@@ -154,10 +148,7 @@ export function googleHint(url: string | undefined, text: string): string | unde
       /https:\/\/console\.(?:developers|cloud)\.google\.com\/[^\s"'\\)]+/.exec(text)?.[0] ??
       `https://console.cloud.google.com/apis/library/${api ?? ''}${project ? `?project=${project}` : ''}`
     const which = api ? ` (${api})` : ''
-    return L(
-      `[Isto é um passo de configuração do Google, que só a pessoa pode fazer: uma API${which} não está ativada no projeto dela no Google Cloud${project ? ` (${project})` : ''}. Ela precisa ativá-la em ${link}, no mesmo projeto do cliente OAuth (cada serviço tem duas: a dele e a MCP), esperar uns minutos e tentar de novo. Não é falta de login: autorizar de novo não resolve.]`,
-      `[This is a Google setup step only the person can do: an API${which} isn't turned on in their Google Cloud project${project ? ` (${project})` : ''}. They need to turn it on at ${link}, in the same project as the OAuth client (each service has two: its own and the MCP one), wait a few minutes and try again. It isn't the sign-in: authorizing again won't fix it.]`
-    )
+    return L('core.connectors.thisIsAGoogleSetupStepOnly2', { which, hasProject: !!project, project, link })
   }
   if (/insufficient.{0,30}scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(text)) return GOOGLE_SCOPE_HINT()
   if (/invalid authentication credentials|missing required authentication credential|invalid_token/i.test(text)) return GOOGLE_SIGN_IN_HINT()
@@ -165,15 +156,9 @@ export function googleHint(url: string | undefined, text: string): string | unde
 }
 
 const GOOGLE_SCOPE_HINT = (): string =>
-  L(
-    '[O login do Google deste conector não tem todas as permissões: alguma caixa ficou desmarcada na tela de permissões do Google. Só a pessoa resolve: em Conectores, clicar em Autorizar no conector e marcar todas as caixas. Não tente de novo antes disso.]',
-    "[This connector's Google sign-in lacks some permissions: a box was left unticked on Google's permission screen. Only the person can fix it: in Connectors, click Authorize on the connector and tick every box. Don't retry before that.]"
-  )
+  L('core.connectors.thisConnectorsGoogleSign')
 const GOOGLE_SIGN_IN_HINT = (): string =>
-  L(
-    '[O Google recusou o login deste conector. Só a pessoa resolve: em Conectores, clicar em Autorizar no conector. Se o Google barrar o login, confira no Google Cloud (Google Auth Platform): o e-mail dela em Público-alvo › Usuários de teste, enquanto o app estiver em teste, e o cliente do tipo App para computador com “Usar este cliente para um agente com IA” marcado. Não tente de novo antes disso.]',
-    "[Google refused this connector's sign-in. Only the person can fix it: in Connectors, click Authorize on the connector. If Google blocks the sign-in, check in Google Cloud (Google Auth Platform): their email under Audience › Test users, while the app is in testing, and a Desktop app client with “Use this client for an AI-powered agent” ticked. Don't retry before that.]"
-  )
+  L('core.connectors.googleRefusedThisConnectors')
 
 // A call the server turned away for the sign-in: none or one it refused to renew ('missing'), a token refused
 // even right after renewing ('refused'), or one without the permissions the tool needs ('scope').
@@ -188,21 +173,12 @@ export function signInRefusal(e: unknown): SignInRefusal | undefined {
 // What the person reads on the connector (and in the step) when a call was turned away for the sign-in.
 export function signInMessage(name: string, why: SignInRefusal, google: boolean): string {
   if (why === 'scope')
-    return L(
-      `Falta permissão no login do ${name}: alguma caixa ficou desmarcada na tela de permissões. Em Conectores, clique em Autorizar no ${name} e marque todas.`,
-      `The ${name} sign-in is missing a permission: a box was left unticked on the permission screen. In Connectors, click Authorize on ${name} and tick them all.`
-    )
+    return L('core.connectors.nameSignInIsMissingAPermission', { name })
   if (why === 'missing')
-    return L(`Falta autorizar o ${name}: em Conectores, clique em Autorizar no ${name}.`, `${name} needs authorization: in Connectors, click Authorize on ${name}.`)
-  const base = L(
-    `O servidor recusou o login do ${name}, mesmo renovado. Em Conectores, clique em Autorizar no ${name} pra entrar de novo.`,
-    `The server refused the ${name} sign-in, even renewed. In Connectors, click Authorize on ${name} to sign in again.`
-  )
+    return L('core.connectors.nameNeedsAuthorizationIn', { name })
+  const base = L('core.connectors.serverRefusedTheNameSign', { name })
   return google
-    ? `${base} ${L(
-        'Se o Google barrar o login, confira no Google Cloud se o seu e-mail está em Usuários de teste e se o cliente tem “Usar este cliente para um agente com IA” marcado.',
-        'If Google blocks the sign-in, check in Google Cloud that your email is under Test users and that the client has “Use this client for an AI-powered agent” ticked.'
-      )}`
+    ? `${base} ${L('core.connectors.ifGoogleBlocksTheSignInCheck')}`
     : base
 }
 
@@ -212,17 +188,17 @@ export function callError(e: unknown, timeoutMs = CALL_TIMEOUT_MS): string {
   if (e instanceof McpError) {
     if (e.code === ErrorCode.RequestTimeout) {
       const s = Math.round(timeoutMs / 1000)
-      return L(`O servidor não respondeu em ${s} s e a chamada foi cancelada.`, `The server didn't answer in ${s} s, so the call was cancelled.`)
+      return L('core.connectors.serverDidntAnswerInSSSoThe', { s })
     }
     const message = e.message.replace(/^(MCP error -?\d+:\s*)+/, '') // a server's own McpError arrives wrapped twice
     const data = e.data === undefined || e.data === null ? '' : typeof e.data === 'string' ? e.data : JSON.stringify(e.data)
-    return `${message} (${L('código', 'code')} ${e.code})${data ? `: ${data}` : ''}`
+    return `${message} (${L('core.connectors.code')} ${e.code})${data ? `: ${data}` : ''}`
   }
   // The network's reason, said plainly, with what Node said after it for whoever reads further.
   const net = netProblem(e)
   if (net && e instanceof Error && e.cause !== undefined) return `${netText(net)} (${net.detail})`
   const message = (e instanceof Error ? e.message : String(e)).trim()
-  return message || L('A chamada falhou sem mensagem.', 'The call failed with no message.')
+  return message || L('core.connectors.callFailedWithNoMessage')
 }
 
 export interface ConnectorDeps {
@@ -286,14 +262,8 @@ const oauthError = (a: Answer): string | undefined => {
 // The saved sign-in couldn't be opened (the system's key): nothing was deleted, and it isn't the server's doing.
 const unreadableMessage = (auth: Connector['auth']): string =>
   auth === 'oauth'
-    ? L(
-        'Não consegui abrir o login salvo deste conector: o sistema não liberou a chave do Tucano. Nada foi apagado. Reinicie o Tucano e, se o sistema pedir acesso às chaves, permita; se não resolver, autorize de novo.',
-        "I couldn't open this connector's saved sign-in: the system didn't release Tucano's key. Nothing was deleted. Restart Tucano and, if the system asks for access to the keys, allow it; if that doesn't help, authorize again."
-      )
-    : L(
-        'Não consegui abrir as credenciais salvas deste conector: o sistema não liberou a chave do Tucano. Nada foi apagado. Reinicie o Tucano e, se o sistema pedir acesso às chaves, permita; se não resolver, salve a credencial de novo.',
-        "I couldn't open this connector's saved credentials: the system didn't release Tucano's key. Nothing was deleted. Restart Tucano and, if the system asks for access to the keys, allow it; if that doesn't help, save the credential again."
-      )
+    ? L('core.connectors.iCouldntOpenThisConnectors')
+    : L('core.connectors.iCouldntOpenThisConnectors2')
 
 // The call never ran, so it can go again on a new connection: the server forgot this session (it expired
 // while idle), or the client had no connection to send it on. Not "Connection closed": the SDK gives that to
@@ -378,15 +348,9 @@ export const sameLoopbackRedirect = (a: string, b: string): boolean => {
 export function microsoftHint(name: string, tool: string, r: CallToolResult): string | undefined {
   const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join(' ')
   if (tool === 'login' && /device_code_required/.test(text))
-    return L(
-      `Isto não é um erro: é o login do ${name}. Passe à pessoa o link e o código abaixo, como estão (ela abre o link, digita o código e entra na conta da Microsoft) e espere ela dizer que entrou. Depois, chame verify-login e siga com o que ela pediu.`,
-      `This is not an error: it is ${name}'s sign-in. Give the person the link and the code below, as they are (they open the link, type the code and sign in to their Microsoft account) and wait for them to say they did. Then call verify-login and go on with what they asked.`
-    )
+    return L('core.connectors.thisIsNotAnErrorItIsName', { name })
   if (r.isError && /login first|no accounts found|no valid token|not (logged|signed) in/i.test(text))
-    return L(
-      `Ninguém entrou na conta da Microsoft neste conector (${name}) ainda. Quem começa o login é você: chame a ferramenta login dele agora. Ela devolve um link e um código, que você passa à pessoa.`,
-      `No one has signed in to a Microsoft account on this connector (${name}) yet. Starting the sign-in is yours: call its login tool now. It returns a link and a code, which you give the person.`
-    )
+    return L('core.connectors.noOneHasSignedInToAMicrosoft', { name })
   return undefined
 }
 
@@ -402,7 +366,7 @@ export class ConnectorManager {
         continue
       }
       const value = await this.deps.vaultValue?.(name)
-      if (value === undefined) throw new Error(L(`A variável ${k} aponta pra ${VAULT_REF}${name}, que não está entre as chaves do time no Cofre.`, `The ${k} variable points to ${VAULT_REF}${name}, which isn't among the team's keys in the Vault.`))
+      if (value === undefined) throw new Error(L('core.connectors.kVariablePointsToVaultref', { k, vaultRef: VAULT_REF, name }))
       out[k] = value
     }
     return out
@@ -483,12 +447,9 @@ export class ConnectorManager {
   // command run here gets the same variables whoever asks. The server that comes inside Tucano keeps each
   // person's sign-in apart (core/builtin-servers.ts), so it can.
   private notPersonal(c: { kind: Connector['kind']; url?: string; command?: string }): string | undefined {
-    if (nodeOf(c.url)) return L('Um computador emprestado é de quem emprestou: não dá pra cada pessoa ligar o seu nele.', "A lent computer belongs to whoever lent it: it can't have an account per person.")
+    if (nodeOf(c.url)) return L('core.connectors.lentComputerBelongsToWhoever')
     if (c.kind === 'stdio' && !isBuiltin(c.command))
-      return L(
-        'Um conector que roda um comando usa as mesmas variáveis pra todo mundo, então por enquanto ele só pode ser do time.',
-        'A connector that runs a command uses the same variables for everyone, so for now it can only be the team’s.'
-      )
+      return L('core.connectors.connectorThatRunsACommand')
     return undefined
   }
 
@@ -496,25 +457,25 @@ export class ConnectorManager {
   // `scope` 'person': each person connects an account of their own to it, and there is no team account.
   async add(input: ConnectorInput, interactive = false, scope: ConnectorScope = 'team'): Promise<string> {
     const name = input.name.trim()
-    if (!name) throw new Error(L('Dê um nome ao conector.', 'Give the connector a name.'))
+    if (!name) throw new Error(L('core.connectors.giveTheConnectorAName'))
     const refused = scope === 'person' ? this.notPersonal({ kind: input.kind, url: input.url, command: input.command?.trim() }) : undefined
     if (refused) throw new Error(refused)
     const timeoutSeconds = validateTimeoutSeconds(input.timeoutSeconds)
     const id = randomUUID()
     if (input.kind === 'remote') {
       const url = new URL(input.url ?? '') // throws on an invalid URL
-      if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('Use uma URL https.', 'Use an https URL.'))
+      if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error(L('core.connectors.useAnHttpsUrl'))
       const urlStr = url.toString()
       if (timeoutSeconds !== undefined && !isCustomConnector({ kind: 'remote', url: urlStr }))
-        throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
+        throw new Error(L('core.connectors.onlyCustomConnectorsHave'))
       this.deps.db.saveConnector({ id, name, kind: 'remote', url: urlStr, auth: input.auth ?? 'none', scope, timeoutSeconds })
       if (input.auth === 'token' && input.token) await this.deps.secrets.set(key(id, 'token'), input.token.trim())
     } else {
       const command = input.command?.trim()
-      if (!command) throw new Error(L('Informe o comando.', 'Enter the command.'))
+      if (!command) throw new Error(L('core.connectors.enterTheCommand'))
       const args = input.args ?? []
       if (timeoutSeconds !== undefined && !isCustomConnector({ kind: 'stdio', command, args }))
-        throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
+        throw new Error(L('core.connectors.onlyCustomConnectorsHave'))
       const env = input.env ?? {}
       this.deps.db.saveConnector({ id, name, kind: 'stdio', command, args, envKeys: Object.keys(env), auth: 'none', scope, timeoutSeconds })
       if (Object.keys(env).length) await this.deps.secrets.setJson(key(id, 'env'), env)
@@ -536,8 +497,8 @@ export class ConnectorManager {
     const clientId = input.clientId.trim()
     const clientSecret = input.clientSecret.trim()
     const shape = CLIENT_ID[provider]
-    if (!shape.re.test(clientId)) throw new Error(L(`Esse não parece um ID do cliente do ${PROVIDER[provider]}: ${shape.pt}.`, `That doesn't look like a ${PROVIDER[provider]} client ID: ${shape.en}.`))
-    if (!clientSecret) throw new Error(L('Cole a chave secreta do cliente.', 'Paste the client secret.'))
+    if (!shape.re.test(clientId)) throw new Error(L('core.connectors.thatDoesntLookLikeAProvider', { provider: PROVIDER[provider], pt: shape.pt, en: shape.en }))
+    if (!clientSecret) throw new Error(L('core.connectors.pasteTheClientSecret'))
     const before = await this.deps.secrets.getJson<OwnApp>(appKey(provider))
     await this.deps.secrets.setJson(appKey(provider), { clientId, clientSecret })
     if (before && before.clientId === clientId) return
@@ -566,12 +527,12 @@ export class ConnectorManager {
   // the computer carry it, and there is no folder of loose pictures to keep in step.
   async setIcon(id: string, icon: string): Promise<void> {
     const c = this.deps.db.connector(id)
-    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    if (!c) throw new Error(L('core.connectors.thatConnectorNoLongerExists'))
     const value = icon.trim()
     if (value && !ICON_DATA_URL.test(value))
-      throw new Error(L('Isso não é uma imagem (PNG, JPEG, WebP, GIF ou SVG).', 'That is not an image (PNG, JPEG, WebP, GIF or SVG).'))
+      throw new Error(L('core.connectors.thatIsNotAnImagePngJpegWebp'))
     if (value.length > ICON_MAX_CHARS)
-      throw new Error(L('A imagem é grande demais para um ícone. Escolha uma menor.', 'That image is too big for an icon. Pick a smaller one.'))
+      throw new Error(L('core.connectors.thatImageIsTooBigForAnIcon'))
     this.deps.db.setConnectorIcon(id, value || null)
     this.emitConnector(id)
   }
@@ -579,8 +540,8 @@ export class ConnectorManager {
   // Custom per-call timeout in seconds (custom connectors only); null returns to CALL_TIMEOUT_MS (120 s).
   async setTimeout(id: string, timeoutSeconds: number | null): Promise<void> {
     const c = this.deps.db.connector(id)
-    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
-    if (!isCustomConnector(c)) throw new Error(L('Só conectores personalizados têm tempo limite próprio.', 'Only custom connectors have a custom timeout.'))
+    if (!c) throw new Error(L('core.connectors.thatConnectorNoLongerExists'))
+    if (!isCustomConnector(c)) throw new Error(L('core.connectors.onlyCustomConnectorsHave'))
     const value = validateTimeoutSeconds(timeoutSeconds)
     this.deps.db.setConnectorTimeout(id, value ?? null)
     this.emitConnector(id)
@@ -590,10 +551,10 @@ export class ConnectorManager {
   // `personId`: that person's own token, on a connector that is each person's.
   async setToken(id: string, token: string, personId?: string): Promise<void> {
     const c = this.deps.db.connector(id)
-    if (!c || c.kind !== 'remote' || c.auth !== 'token') throw new Error(L('Esse conector não usa token.', "This connector doesn't use a token."))
+    if (!c || c.kind !== 'remote' || c.auth !== 'token') throw new Error(L('core.connectors.thisConnectorDoesntUseAToken'))
     this.rightAccount(c, personId)
     const value = token.trim()
-    if (!value) throw new Error(L('Cole o token.', 'Paste the token.'))
+    if (!value) throw new Error(L('core.connectors.pasteTheToken'))
     const slot = slotOf(id, personId)
     await this.deps.secrets.set(key(slot, 'token'), value)
     if (personId) this.deps.db.addConnectorAccount(id, personId)
@@ -634,17 +595,17 @@ export class ConnectorManager {
   // The account asked for has to be the kind the connector has: the team's one, or a person's own.
   private rightAccount(c: Pick<Connector, 'name' | 'scope'>, personId: string | undefined): void {
     if (c.scope === 'person' && !personId)
-      throw new Error(L(`${c.name} é de cada pessoa: cada um liga a própria conta, e não existe uma conta do time nele.`, `${c.name} is each person's: everyone connects their own account, and there is no team account on it.`))
+      throw new Error(L('core.connectors.nameIsEachPersonsEveryone', { name: c.name }))
     if (c.scope !== 'person' && personId)
-      throw new Error(L(`${c.name} é uma conta só, do time: ninguém liga a própria nele.`, `${c.name} is one account, the team's: no one connects their own to it.`))
+      throw new Error(L('core.connectors.nameIsOneAccountTheTeams', { name: c.name }))
   }
 
   // Whose its account is. Nothing saved is deleted either way: made the team's, the accounts people connected
   // stop being used and stay (their rows, their credentials); made each person's, the team's credentials do.
   async setScope(id: string, scope: ConnectorScope): Promise<void> {
     const c = this.deps.db.connector(id)
-    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
-    if (scope !== 'team' && scope !== 'person') throw new Error(L('Escolha: do time ou de cada pessoa.', "Pick: the team's or each person's."))
+    if (!c) throw new Error(L('core.connectors.thatConnectorNoLongerExists'))
+    if (scope !== 'team' && scope !== 'person') throw new Error(L('core.connectors.pickTheTeamsOrEachPersons'))
     const refused = scope === 'person' ? this.notPersonal(c) : undefined
     if (refused) throw new Error(refused)
     if (c.scope === scope) return
@@ -672,10 +633,10 @@ export class ConnectorManager {
   // own (the built-in server signs in through the agent, in their DM) just that it is theirs from now on.
   async connectAccount(id: string, personId: string): Promise<string | undefined> {
     const c = this.deps.db.connector(id)
-    if (!c) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    if (!c) throw new Error(L('core.connectors.thatConnectorNoLongerExists'))
     this.rightAccount(c, personId)
     if (c.auth === 'oauth') return this.authorize(id, personId)
-    if (c.auth === 'token' && !(await this.deps.secrets.get(key(slotOf(id, personId), 'token')).catch(() => 'saved'))) throw new Error(L('Cole o seu token.', 'Paste your token.'))
+    if (c.auth === 'token' && !(await this.deps.secrets.get(key(slotOf(id, personId), 'token')).catch(() => 'saved'))) throw new Error(L('core.connectors.pasteYourToken'))
     this.deps.db.addConnectorAccount(id, personId)
     await this.connect(id, false, personId)
     this.emitConnector(id)
@@ -819,7 +780,7 @@ export class ConnectorManager {
     const own = c.kind === 'remote' && c.auth === 'oauth' ? this.appOf(c.url) : undefined
     if (own && !(await this.deps.secrets.getJson<OwnApp>(appKey(own.provider)))) {
       const name = PROVIDER[own.provider]
-      this.setStatus(slot, 'error', L(`Falta o seu app do ${name}: em Conectores, clique em Conectar no ${own.provider === 'google' ? 'conector do Google' : 'Slack'} e siga os passos.`, `Your ${name} app is missing: in Connectors, click Connect on ${own.provider === 'google' ? 'a Google connector' : 'Slack'} and follow the steps.`))
+      this.setStatus(slot, 'error', L('core.connectors.yourNameAppIsMissingInConnectors', { name, provider: own.provider }))
       return
     }
     try {
@@ -844,13 +805,13 @@ export class ConnectorManager {
         const first = own || (this.deps.signsInFirst ?? signsInFirst)(c.url)
         if (first && provider && fetchFn && (await this.needsSignIn(slot, interactive))) {
           if (!interactive) {
-            this.setStatus(slot, 'needs_auth', this.freshSignIn.get(slot) ?? L('Precisa autorizar.', 'Needs authorization.'))
+            this.setStatus(slot, 'needs_auth', this.freshSignIn.get(slot) ?? L('core.connectors.needsAuthorization'))
             return
           }
           if ((await auth(provider, { serverUrl: new URL(c.url!), fetchFn })) === 'AUTHORIZED') {
             this.freshSignIn.delete(slot)
           } else {
-            this.setStatus(slot, 'needs_auth', L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.'))
+            this.setStatus(slot, 'needs_auth', L('core.connectors.finishTheAuthorizationIn'))
             return
           }
         }
@@ -881,17 +842,17 @@ export class ConnectorManager {
       } else if (refused && renewal.failed && !interactive) {
         // The sign-in is still good: the server that renews it didn't answer. It tries again by itself.
         await client.close().catch(() => {})
-        this.setStatus(slot, 'error', L('Não consegui renovar o login agora: o servidor de autorização não respondeu. Tento de novo sozinho.', "I couldn't renew the sign-in just now: the authorization server didn't answer. I'll try again by myself."))
+        this.setStatus(slot, 'error', L('core.connectors.iCouldntRenewTheSignInJust'))
         this.live.get(slot)!.passing = true
         this.reconnectLater(slot)
       } else if (refused && c.auth === 'token') {
         // With a token there is no browser to go to: the server refused it, or there is none yet.
         await client.close().catch(() => {})
-        this.setStatus(slot, 'error', L('O servidor recusou o token. Salve um token válido neste conector.', 'The server refused the token. Save a valid token on this connector.'))
+        this.setStatus(slot, 'error', L('core.connectors.serverRefusedTheTokenSave'))
       } else if (refused && c.auth !== 'oauth') {
         // Added with no sign-in at all, and the server asks for one.
         await client.close().catch(() => {})
-        this.setStatus(slot, 'error', L('O servidor pede autorização. Adicione de novo com OAuth ou token.', 'The server asks for authorization. Add it again with OAuth or a token.'))
+        this.setStatus(slot, 'error', L('core.connectors.serverAsksForAuthorization'))
       } else if (c.auth === 'oauth' && !interactive && (signInRefusal(e) === 'refused' || signInRefusal(e) === 'scope')) {
         // Turned away right after renewing, or short of a permission: renewing again gets the same answer, so
         // Authorize goes to the browser for a new sign-in.
@@ -900,21 +861,18 @@ export class ConnectorManager {
         this.freshSignIn.set(slot, message)
         this.setStatus(slot, 'needs_auth', message)
       } else if (refused) {
-        this.setStatus(slot, 'needs_auth', interactive ? L('Conclua a autorização no navegador.', 'Finish the authorization in the browser.') : L('Precisa autorizar.', 'Needs authorization.'))
+        this.setStatus(slot, 'needs_auth', interactive ? L('core.connectors.finishTheAuthorizationIn') : L('core.connectors.needsAuthorization'))
       } else if (e instanceof Error && /dynamic client registration/i.test(e.message)) {
         // GitHub's MCP server, for one: its OAuth only serves apps registered ahead of time, so a token is the way in.
         await client.close().catch(() => {})
         this.setStatus(
           slot,
           'error',
-          L(
-            'Esse servidor não deixa apps se registrarem pelo navegador. Adicione de novo com autenticação por token (no GitHub: um token de acesso pessoal, em github.com/settings/personal-access-tokens).',
-            "This server doesn't let apps register through the browser. Add it again with token authentication (on GitHub: a personal access token, from github.com/settings/personal-access-tokens)."
-          )
+          L('core.connectors.thisServerDoesntLetAppsRegister')
         )
       } else if (e instanceof Error && /timed out/i.test(e.message)) {
         await client.close().catch(() => {})
-        this.setStatus(slot, 'error', L(`O servidor não respondeu em ${CONNECT_TIMEOUT_MS / 1000} s. Confira o endereço e a sua rede.`, `The server didn't answer in ${CONNECT_TIMEOUT_MS / 1000} s. Check the address and your network.`))
+        this.setStatus(slot, 'error', L('core.connectors.serverDidntAnswerInConnecttimeoutms', { connectTimeoutMs: CONNECT_TIMEOUT_MS / 1000 }))
         this.live.get(slot)!.passing = true
         this.reconnectLater(slot)
       } else {
@@ -1066,14 +1024,14 @@ export class ConnectorManager {
     const timeout = Math.max(baseTimeout, opts.timeoutMs ?? 0)
     if (known) this.rightAccount(known, opts.person)
     if (known && opts.person && !this.deps.db.hasConnectorAccount(id, opts.person))
-      throw new Error(L(`Essa pessoa ainda não ligou a própria conta no ${known.name}.`, `That person hasn't connected their own account to ${known.name} yet.`))
+      throw new Error(L('core.connectors.thatPersonHasntConnected', { name: known.name }))
     const slot = slotOf(id, opts.person)
     let l = this.live.get(slot)
     if (!l?.client) {
       await this.connectSlot(slot)
       l = this.live.get(slot)
     }
-    if (!l?.client) throw new Error(L(`O conector ${this.deps.db.connector(id)?.name ?? id} não está conectado`, `The connector ${this.deps.db.connector(id)?.name ?? id} isn't connected`) + (l?.error ? `: ${l.error}.` : '.'))
+    if (!l?.client) throw new Error(L('core.connectors.connectorNameIsntConnected', { name: this.deps.db.connector(id)?.name ?? id }) + (l?.error ? `: ${l.error}.` : '.'))
     l.calls = (l.calls ?? 0) + 1
     try {
       const r = (await l.client.callTool({ name, arguments: args }, undefined, { timeout })) as CallToolResult
@@ -1092,11 +1050,11 @@ export class ConnectorManager {
           }
         } else {
           const why = this.live.get(slot)?.error
-          throw new Error(L('A sessão com o servidor expirou e não deu pra conectar de novo', 'The session with the server expired and it could not connect again') + (why ? `: ${why}` : '.'), { cause: e })
+          throw new Error(L('core.connectors.sessionWithTheServerExpired') + (why ? `: ${why}` : '.'), { cause: e })
         }
       }
       const c = this.deps.db.connector(id)
-      if (c?.kind === 'stdio' && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(slot, 'error', L(`Falhou ${l.failures} vezes seguidas.`, `Failed ${l.failures} times in a row.`))
+      if (c?.kind === 'stdio' && ++l.failures >= MAX_STDIO_FAILURES) this.setStatus(slot, 'error', L('core.connectors.failedFailuresTimesInARow', { failures: l.failures }))
       const refusal = c?.auth === 'oauth' ? signInRefusal(failure) : undefined
       if (c && refusal) throw new Error(await this.turnedAway(slot, c, refusal), { cause: failure })
       const why = callError(failure, timeout)
@@ -1113,10 +1071,7 @@ export class ConnectorManager {
   private async turnedAway(slot: string, c: Omit<Connector, 'status' | 'error'>, why: SignInRefusal): Promise<string> {
     const google = this.appOf(c.url)?.provider === 'google'
     if (why === 'missing' && !this.freshSignIn.has(slot) && (await this.renewable(slot)))
-      return L(
-        `Não consegui renovar o login do ${c.name} agora: o servidor de autorização não respondeu. Tente de novo daqui a pouco.`,
-        `I couldn't renew the ${c.name} sign-in just now: the authorization server didn't answer. Try again in a moment.`
-      )
+      return L('core.connectors.iCouldntRenewTheNameSign', { name: c.name })
     const message = signInMessage(c.name, why, google)
     if (why !== 'missing') this.freshSignIn.set(slot, message)
     clearTimeout(this.live.get(slot)?.retry)
@@ -1251,7 +1206,7 @@ export class ConnectorManager {
     try {
       url = new URL(pasted.trim())
     } catch {
-      throw new Error(L('Isso não parece um endereço. Copie o endereço inteiro da barra do navegador.', "That doesn't look like an address. Copy the whole address from the browser's bar."))
+      throw new Error(L('core.connectors.thatDoesntLookLikeAnAddress'))
     }
     const code = url.searchParams.get('code')
     if (!code) throw new Error(notAuthorized(url))
@@ -1267,7 +1222,7 @@ export class ConnectorManager {
     if (!pending) return this.doneStates.has(state)
     const person = personOf(pending.slot)
     if (by && (person ? person !== by.person : !by.admin))
-      throw new Error(L('Essa autorização foi começada por outra pessoa: só ela termina.', 'That authorization was started by someone else: only they finish it.'))
+      throw new Error(L('core.connectors.thatAuthorizationWasStarted'))
     this.oauthStates.delete(state)
     this.doneStates.add(state)
     await pending.transport.finishAuth(code)

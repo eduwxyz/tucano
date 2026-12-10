@@ -20,7 +20,7 @@ import { ensureRoots, scanDocs } from './docs-scan'
 import { ftsQuery } from './wiki'
 
 const isAdmin = (p: Pick<Person, 'role'>): boolean => p.role === 'owner' || p.role === 'admin'
-const onlyAdmin = (): UserError => new UserError(L('Só o dono ou um admin faz isso.', 'Only the owner or an admin can do that.'))
+const onlyAdmin = (): UserError => new UserError(L('core.docs.onlyTheOwnerOrAnAdminCan'))
 
 // A folder as agents see it: with its path ("Financeiro/Relatórios").
 export type AgentFolder = DocFolder & { path: string }
@@ -70,7 +70,7 @@ export class Docs extends DocsFiling {
   // An error's text for a person: no disk paths in it, and a raw file-system error in plain words.
   cleanError(e: unknown): string {
     const msg = e instanceof Error ? e.message : String(e)
-    if (/\b(ENOENT|EACCES|EPERM|EEXIST|ENOTDIR|EISDIR|EBUSY)\b/.test(msg)) return L('Não consegui mexer neste arquivo agora. Tente de novo.', "I couldn't work with this file right now. Try again.")
+    if (/\b(ENOENT|EACCES|EPERM|EEXIST|ENOTDIR|EISDIR|EBUSY)\b/.test(msg)) return L('core.docs.iCouldntWorkWithThisFile')
     let out = msg
     for (const p of [this.root, dirname(this.root)]) if (p && p !== '/') out = out.split(p).join('')
     return out
@@ -86,7 +86,7 @@ export class Docs extends DocsFiling {
       made = ensureRoots(this)
     } catch {}
     if (!this.personalRoot(this.index.folders(), person.id)) {
-      this.createFolder({ parentId: null, name: L('Só meus', 'Only mine'), rule: L('Seus arquivos pessoais. Só você vê.', 'Your personal files. Only you can see them.'), access: null, privateTo: person.id, by: actorOfPerson(person.id) })
+      this.createFolder({ parentId: null, name: L('core.docs.onlyMine'), rule: L('core.docs.yourPersonalFilesOnlyYou'), access: null, privateTo: person.id, by: actorOfPerson(person.id) })
       made = true
     }
     if (made) {
@@ -114,7 +114,7 @@ export class Docs extends DocsFiling {
     // Changing who sees a folder is an owner's or an admin's, and never for a personal folder (or one in it).
     const sharing = (under: string | null): void => {
       if (!isAdmin(person)) throw onlyAdmin()
-      if (under && this.privateOf(folders, under)) throw new UserError(L('Uma pasta pessoal não se compartilha.', 'A personal folder cannot be shared.'))
+      if (under && this.privateOf(folders, under)) throw new UserError(L('core.docs.personalFolderCannotBeShared'))
     }
     if (!p.id) {
       if (p.parentId === null) {
@@ -160,11 +160,11 @@ export class Docs extends DocsFiling {
     this.need()
     const folders = this.index.folders()
     const f = this.folderFor(person, id, 'edit')
-    if (f.privateTo && !f.parentId) throw new UserError(L('Sua pasta pessoal fica.', 'Your personal folder stays.'))
-    if (!isAdmin(person) && f.createdBy !== actorOfPerson(person.id)) throw new UserError(L('Só um admin, ou quem criou a pasta, pode apagá-la.', 'Only an admin, or whoever made the folder, can delete it.'))
+    if (f.privateTo && !f.parentId) throw new UserError(L('core.docs.yourPersonalFolderStays'))
+    if (!isAdmin(person) && f.createdBy !== actorOfPerson(person.id)) throw new UserError(L('core.docs.onlyAnAdminOrWhoeverMade'))
     const docs = this.index.docs().filter((d) => d.folderId === id)
-    if (folders.some((x) => x.parentId === id) || docs.some((d) => !d.trashedAt)) throw new UserError(L('Só dá pra apagar uma pasta vazia. Tire os arquivos e as pastas de dentro primeiro.', 'Only an empty folder can be deleted. Move its files and folders out first.'))
-    if (!f.parentId && docs.length) throw new UserError(L('Essa pasta ainda tem arquivos na lixeira.', 'This folder still has files in the trash.'))
+    if (folders.some((x) => x.parentId === id) || docs.some((d) => !d.trashedAt)) throw new UserError(L('core.docs.onlyAnEmptyFolderCanBeDeleted'))
+    if (!f.parentId && docs.length) throw new UserError(L('core.docs.thisFolderStillHasFilesIn'))
     this.dropFolder(id)
     this.deps.emit()
   }
@@ -181,7 +181,7 @@ export class Docs extends DocsFiling {
   async saveFromArtifact(person: Person, artifactId: string, folderId: string): Promise<Doc> {
     this.need()
     const a = this.deps.artifact(artifactId)
-    if (!a || !this.deps.canSeeArtifact(person, a)) throw new UserError(L('Esse arquivo não está mais disponível.', 'That file is no longer available.'))
+    if (!a || !this.deps.canSeeArtifact(person, a)) throw new UserError(L('core.docs.thatFileIsNoLongerAvailable'))
     this.folderFor(person, folderId, 'edit')
     const folders = this.index.folders()
     const kept = this.index.docs().find((d) => !d.trashedAt && d.origin.artifactId === a.id && personMay(person, folders, d.folderId, 'view'))
@@ -193,7 +193,7 @@ export class Docs extends DocsFiling {
       data = readFileSync(path)
     } catch (e) {
       if (e instanceof UserError) throw e
-      throw new UserError(L('Não achei o arquivo. Ele pode ter sido apagado.', "I can't find the file. It may have been deleted."))
+      throw new UserError(L('core.docs.iCantFindTheFileItMayHave'))
     }
     const doc = await this.create({ folderId, name: a.name, data, origin: { artifactId: a.id, conversationId: a.conversationId, messageId: a.messageId, agentId: a.agentId, askedBy: person.id }, by: actorOfPerson(person.id), action: 'saved-from-chat' })
     this.deps.emit()
@@ -229,7 +229,7 @@ export class Docs extends DocsFiling {
     const whose = effectiveAccess(folders, toFolderId).privateTo
     if (!whose || effectiveAccess(folders, d.folderId).privateTo === whose) return
     if (this.deps.people().some((p) => p.id !== whose && personMay(p, folders, d.folderId, 'view')))
-      throw new UserError(L('Outras pessoas veem este documento, então ele não vai para uma pasta pessoal. Antes, o dono ou um admin deixa a pasta dele só para você.', 'Other people see this document, so it does not go to a personal folder. First the owner or an admin makes its folder yours alone.'))
+      throw new UserError(L('core.docs.otherPeopleSeeThisDocument'))
   }
   // For the team's log (src/core/index.ts), read before a change: a document as the index has it, a
   // folder's own access, and a folder's path in words. Nothing here is given to a person as it is.
@@ -276,7 +276,7 @@ export class Docs extends DocsFiling {
   purge(person: Person, docId: string): { name: string; folder: string } | null {
     this.need()
     const d = this.docFor(person, docId, 'edit')
-    if (!d.trashedAt) throw new UserError(L('Mande o arquivo para a lixeira antes de apagar de vez.', 'Send the file to the trash before deleting it for good.'))
+    if (!d.trashedAt) throw new UserError(L('core.docs.sendTheFileToTheTrashBefore'))
     const folders = this.index.folders()
     const personal = this.privateOf(folders, d.folderId)
     if (!personal && !isAdmin(person)) throw onlyAdmin()
@@ -314,9 +314,9 @@ export class Docs extends DocsFiling {
     const d = this.docFor(person, docId)
     if (d.trashedAt) throw trashed()
     if (!seenByAll(this.deps.people(), this.index.folders(), d.folderId))
-      throw new UserError(L('Só vai para a wiki um documento que o time todo vê. Este está numa pasta que nem todos veem.', "Only a document the whole team sees goes to the wiki. This one is in a folder not everyone sees."))
+      throw new UserError(L('core.docs.onlyADocumentTheWholeTeam'))
     if (d.status === 'review' || d.status === 'draft')
-      throw new UserError(L('Este documento ainda espera aprovação. Ele vai para a wiki depois de aprovado.', 'This document is still waiting for approval. It goes to the wiki once approved.'))
+      throw new UserError(L('core.docs.thisDocumentIsStillWaiting'))
     return { name: d.name, data: this.bytes(d) }
   }
   // It went: said in the document's history, with who sent it.
@@ -331,8 +331,8 @@ export class Docs extends DocsFiling {
     this.need()
     const d = this.docFor(person, docId, 'edit')
     if (d.trashedAt) throw trashed()
-    if (n === d.version) throw new UserError(L('Essa já é a versão de agora.', 'That is already the current version.'))
-    const next = await this.revise(d, { data: this.bytes(d, n), by: actorOfPerson(person.id), action: 'reverted', note: L(`Voltou à versão ${n}`, `Back to version ${n}`), detail: String(n) })
+    if (n === d.version) throw new UserError(L('core.docs.thatIsAlreadyTheCurrentVersion'))
+    const next = await this.revise(d, { data: this.bytes(d, n), by: actorOfPerson(person.id), action: 'reverted', note: L('core.docs.backToVersionN', { n }), detail: String(n) })
     this.deps.emit()
     return next
   }
@@ -483,9 +483,9 @@ export class Docs extends DocsFiling {
     // A newer version that is a draft or waits for approval does not count: the official one is read, whenever there is one.
     if (typeof d.officialVersion === 'number' && d.officialVersion < d.version && d.status !== 'official') {
       version = d.officialVersion
-      note = L(`Esta é a versão oficial (${d.officialVersion}). A versão ${d.version} é um rascunho ou está esperando aprovação; ela ainda não vale.`, `This is the official version (${d.officialVersion}). Version ${d.version} is a draft or is waiting for approval; it doesn't count yet.`)
-    } else if (d.status === 'review') note = L('Este documento está esperando aprovação e ainda não é oficial.', 'This document is waiting for approval and is not official yet.')
-    else if (d.status === 'draft') note = L('Este documento é um rascunho.', 'This document is a draft.')
+      note = L('core.docs.thisIsTheOfficialVersion', { officialVersion: d.officialVersion, version: d.version })
+    } else if (d.status === 'review') note = L('core.docs.thisDocumentIsWaitingFor')
+    else if (d.status === 'draft') note = L('core.docs.thisDocumentIsADraft')
     let text: string
     try {
       const bytes = (() => {
@@ -494,7 +494,7 @@ export class Docs extends DocsFiling {
         } catch {
           // The official version's file is gone: the newest, with the note changed to say so.
           version = undefined
-          note = L('Este documento está esperando aprovação e ainda não é oficial.', 'This document is waiting for approval and is not official yet.')
+          note = L('core.docs.thisDocumentIsWaitingFor')
           return this.bytes(d)
         }
       })()
@@ -519,7 +519,7 @@ export class Docs extends DocsFiling {
       doc = await this.revise(d, { data: p.data, by, note: p.note, routineId: p.origin.routineId ?? null, ...(p.draft ? { draft: true } : {}), ...(docKind(p.name) && docKind(p.name) !== d.kind ? { name: p.name } : {}), ...(p.summary ? { summary: p.summary } : {}) })
     } else {
       const f = this.resolveFolder(p.folderId, ids, folders, readable)
-      if (!f) throw new UserError(L('Não posso guardar nessa pasta: ela não existe ou o acesso não deixa.', "I can't save in that folder: it doesn't exist or access doesn't allow it."))
+      if (!f) throw new UserError(L('core.docs.iCantSaveInThatFolderItDoesnt'))
       const askedBy = p.origin.askedBy ?? single?.id
       doc = await this.create({ folderId: f.id, name: p.name, data: p.data, summary: p.summary, note: p.note, origin: { ...p.origin, agentId: agent.id, ...(askedBy ? { askedBy } : {}) }, by, ...(p.draft ? { draft: true } : {}) })
     }

@@ -136,7 +136,7 @@ class Tab {
     })
     const gone = (): void => {
       this.closed = true
-      for (const p of this.pending.values()) p.reject(new Error(L('o Chrome fechou', 'Chrome closed')))
+      for (const p of this.pending.values()) p.reject(new Error(L('core.chrome.chromeClosed')))
       this.pending.clear()
     }
     output.on('close', gone)
@@ -155,7 +155,7 @@ class Tab {
   send(method: string, params: Record<string, unknown> = {}, session = ''): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const id = ++this.n
-      if (this.closed) return reject(new Error(L('o Chrome fechou', 'Chrome closed')))
+      if (this.closed) return reject(new Error(L('core.chrome.chromeClosed')))
       this.pending.set(id, { resolve, reject })
       this.input.write(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }) + '\0')
       // 30 s for the work of the day; the handshake gets the open deadline instead, because a cold
@@ -164,7 +164,7 @@ class Tab {
       // very next command on the same machine came back in milliseconds.
       const deadline = commandDeadline(this.starting)
       setTimeout(
-        () => this.pending.get(id) && (this.pending.delete(id), reject(new Error(L(`o Chrome não respondeu (${method}) em ${deadline / 1000} s`, `Chrome didn't answer (${method}) within ${deadline / 1000} s`)))),
+        () => this.pending.get(id) && (this.pending.delete(id), reject(new Error(L('core.chrome.chromeDidntAnswerMethodWithin', { method, deadline: deadline / 1000 })))),
         deadline
       ).unref()
     })
@@ -179,7 +179,7 @@ class Tab {
     if (typeof m['id'] === 'number') {
       const p = this.pending.get(m['id'])
       this.pending.delete(m['id'])
-      if (m['error']) p?.reject(new Error(String((m['error'] as { message?: string }).message ?? L('erro do Chrome', 'Chrome error'))))
+      if (m['error']) p?.reject(new Error(String((m['error'] as { message?: string }).message ?? L('core.chrome.chromeError'))))
       else p?.resolve((m['result'] as Record<string, unknown>) ?? {})
       return
     }
@@ -242,7 +242,7 @@ class Tab {
       }
       try {
         const r = (await this.cmd('Runtime.evaluate', { expression: code, contextId: this.world, returnByValue: true, awaitPromise: true })) as { result: { value?: unknown }; exceptionDetails?: { text?: string } }
-        if (r.exceptionDetails) throw new Error(r.exceptionDetails.text ?? L('erro na página', 'error on the page'))
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.text ?? L('core.chrome.errorOnThePage'))
         return r.result.value as T
       } catch (e) {
         if (attempt === 0 && /context|Cannot find/i.test(String(e))) {
@@ -252,7 +252,7 @@ class Tab {
         throw e
       }
     }
-    throw new Error(L('a página não respondeu', "the page didn't answer"))
+    throw new Error(L('core.chrome.pageDidntAnswer'))
   }
 
   close(): void {
@@ -375,12 +375,12 @@ export class ChromeBrowsers {
     tab.offscreen = offscreen
     let timer: ReturnType<typeof setTimeout> | undefined
     const failed = new Promise<never>((_, reject) => {
-      proc.once('exit', () => reject(new Error(L('o Chrome fechou logo ao abrir', 'Chrome closed right after opening'))))
+      proc.once('exit', () => reject(new Error(L('core.chrome.chromeClosedRightAfterOpening'))))
       // The first open on a computer can be slow, with nothing of Chrome in memory yet. As long as any other answer gets (see send).
       // 90 s, not 30: a cold Chrome with a brand-new profile took 22 s on GitHub's Windows runner and
       // more than 30 s on its Ubuntu one, while the very next open on the same machine took 6 s.
       // Nothing is waited on here that a person sees: the first answer returns the moment Chrome speaks.
-      timer = setTimeout(() => reject(new Error(L('o Chrome não abriu em 90 s', "Chrome didn't open in 90 s"))), OPEN_TIMEOUT_MS)
+      timer = setTimeout(() => reject(new Error(L('core.chrome.chromeDidntOpenIn90S'))), OPEN_TIMEOUT_MS)
     })
     try {
       await Promise.race([tab.connect(), failed])
@@ -525,7 +525,7 @@ export class ChromeBrowsers {
     const url = t.url
     const quits = this.quits
     const open = (headed: boolean): Promise<Tab> => {
-      if (this.quits !== quits) throw new Error(L('o app fechou', 'the app quit'))
+      if (this.quits !== quits) throw new Error(L('core.chrome.appQuit'))
       return this.launch(agentId, headed, url, headed)
     }
     const p = this.shutDown(t)
@@ -603,7 +603,7 @@ export class ChromeBrowsers {
     }
     if (op === 'input') {
       const t = this.tabs.get(agentId)
-      if (!t?.remote) throw new Error(L('Assuma o navegador antes de usar.', 'Take the browser over before using it.'))
+      if (!t?.remote) throw new Error(L('core.chrome.takeTheBrowserOverBefore'))
       await this.input(t, args as BrowserInput)
       return { url: t.url, title: '', shown: true }
     }
@@ -649,9 +649,9 @@ export class ChromeBrowsers {
     switch (op) {
       case 'open': {
         const url = String(args['url'] ?? '')
-        if (!/^https?:\/\//.test(url)) throw new Error(L('Só endereços http e https.', 'Only http and https addresses.'))
+        if (!/^https?:\/\//.test(url)) throw new Error(L('core.chrome.onlyHttpAndHttpsAddresses'))
         const r = (await tab.cmd('Page.navigate', { url })) as { errorText?: string }
-        if (r.errorText && !/ERR_ABORTED/.test(r.errorText)) throw new Error(L(`não abriu: ${r.errorText}`, `didn't open: ${r.errorText}`))
+        if (r.errorText && !/ERR_ABORTED/.test(r.errorText)) throw new Error(L('core.chrome.didntOpenErrortext', { errorText: r.errorText }))
         await this.settle(tab)
         return here(true)
       }
@@ -659,7 +659,7 @@ export class ChromeBrowsers {
         return { ...(await tab.run<BrowserReply>(SNAPSHOT)), shown: tab.inView }
       case 'click': {
         const at = typeof args['ref'] === 'number' ? await tab.run<{ x: number; y: number } | null>(POINT(args['ref'], false)) : { x: Number(args['x']), y: Number(args['y']) }
-        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('Esse elemento não está mais na página. Leia a página de novo.', 'That element is no longer on the page. Read the page again.'))
+        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('core.chrome.thatElementIsNoLongerOnThe'))
         await wait(80)
         await this.click(tab, at.x, at.y)
         await this.settle(tab)
@@ -669,10 +669,10 @@ export class ChromeBrowsers {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
         const at = await tab.run<{ x: number; y: number; select: boolean } | null>(POINT(ref, false))
-        if (!at) throw new Error(L('Esse campo não está mais na página. Leia a página de novo.', 'That field is no longer on the page. Read the page again.'))
+        if (!at) throw new Error(L('core.chrome.thatFieldIsNoLongerOnThe'))
         if (at.select) {
           const r = await tab.run<true | string[]>(PICK(ref, text))
-          if (r !== true) throw new Error(L(`Essa lista não tem "${text}". As opções são: ${r.join(', ')}.`, `That list doesn't have "${text}". The options are: ${r.join(', ')}.`))
+          if (r !== true) throw new Error(L('core.chrome.thatListDoesntHaveTextThe', { text, r: r.join(', ') }))
         } else {
           await wait(80)
           await this.click(tab, at.x, at.y)
@@ -706,7 +706,7 @@ export class ChromeBrowsers {
       }
       case 'key': {
         const key = String(args['key'] ?? '').toLowerCase().replace(/[^a-z]/g, '')
-        if (!KEYS[key]) throw new Error(L(`Tecla desconhecida. Use uma destas: ${Object.keys(KEYS).join(', ')}.`, `Unknown key. Use one of these: ${Object.keys(KEYS).join(', ')}.`))
+        if (!KEYS[key]) throw new Error(L('core.chrome.unknownKeyUseOneOfTheseKeys', { keys: Object.keys(KEYS).join(', ') }))
         await this.key(tab, key)
         await this.settle(tab)
         return here(true)
@@ -727,7 +727,7 @@ export class ChromeBrowsers {
       case 'frame':
         return here(true)
     }
-    throw new Error(L(`operação desconhecida: ${op}`, `unknown operation: ${op}`))
+    throw new Error(L('core.chrome.unknownOperationOp', { op }))
   }
 
   // Signs this profile out of one site: its cookies (the site's, its parts' and its domain's) and what it
@@ -776,13 +776,13 @@ export class ChromeBrowsers {
   // to take it (Tucano as a server): a throwaway headless Chrome of its own, no
   // cookies from anything else, sized as asked, the whole page when asked.
   async shot(o: { url: string; width: number; height: number; fullPage: boolean }): Promise<Buffer> {
-    if (!/^https?:\/\//.test(o.url)) throw new Error(L('só http e https', 'only http and https'))
+    if (!/^https?:\/\//.test(o.url)) throw new Error(L('core.chrome.onlyHttpAndHttps'))
     const id = `.shot-${process.pid}-${Date.now()}`
     const tab = await this.launch(id, false)
     try {
       const size = (height: number): Promise<unknown> => tab.cmd('Emulation.setDeviceMetricsOverride', { width: o.width, height, deviceScaleFactor: 1, mobile: false })
       await size(o.height)
-      await Promise.race([tab.cmd('Page.navigate', { url: o.url }), wait(30_000).then(() => Promise.reject(new Error(L('a página não carregou em 30 s', "the page didn't load in 30 s"))))])
+      await Promise.race([tab.cmd('Page.navigate', { url: o.url }), wait(30_000).then(() => Promise.reject(new Error(L('core.chrome.pageDidntLoadIn30S'))))])
       await this.settle(tab)
       await wait(800) // fonts, charts and client-side rendering
       if (o.fullPage) {
@@ -793,7 +793,7 @@ export class ChromeBrowsers {
         }
       }
       const r = (await tab.cmd('Page.captureScreenshot', { format: 'png' })) as { data?: string }
-      if (!r.data) throw new Error(L('o Chrome não devolveu a imagem', "Chrome returned no image"))
+      if (!r.data) throw new Error(L('core.chrome.chromeReturnedNoImage'))
       return Buffer.from(r.data, 'base64')
     } finally {
       tab.close()

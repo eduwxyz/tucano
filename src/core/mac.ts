@@ -33,28 +33,16 @@ const windowsShell = (): string =>
   !isWin
     ? ''
     : shellCommand('').kind === 'bash'
-      ? L(' Roda no Git Bash: sintaxe bash, caminhos como /c/Users ou C:/Users.', ' It runs in Git Bash: bash syntax, paths like /c/Users or C:/Users.')
-      : L(' Roda no cmd.exe: sintaxe do cmd, não bash.', ' It runs in cmd.exe: cmd syntax, not bash.')
+      ? L('core.mac.itRunsInGitBashBashSyntax')
+      : L('core.mac.itRunsInCmdExeCmdSyntaxNot')
 
 const macDescriptions = (): Record<string, string> => ({
-  bash: L(
-    `Roda um comando no computador do usuário (${systemName()}, como o próprio usuário, com o que ele tem instalado: ${installed()}), por padrão na sua pasta de trabalho.${windowsShell()} Pra servidores que ficam rodando, use start_service.`,
-    `Runs a command on the user's computer (${systemName()}, as the user, with what they have installed: ${installed()}), by default in your working folder.${windowsShell()} For servers that keep running, use start_service.`
-  ),
-  read_file: L('Lê um arquivo de texto deste computador.', 'Reads a text file from this computer.'),
-  write_file: L('Cria ou sobrescreve um arquivo neste computador, criando as pastas que faltarem.', 'Creates or overwrites a file on this computer, creating any missing folders.'),
-  start_service: L(
-    'Deixa um processo rodando em segundo plano neste computador (servidor web, API, dashboard) e confere se ele abriu a porta (qualquer porta acima de 1024 que esteja livre). O log fica na pasta de trabalho, em .logs/<nome>.log. Iniciar de novo com o mesmo nome reinicia.',
-    'Leaves a process running in the background on this computer (web server, API, dashboard) and checks that it opened the port (any free port above 1024). The log goes to the working folder, in .logs/<name>.log. Starting again with the same name restarts it.'
-  ),
-  screenshot: L(
-    'Tira um print de uma página web e mostra no chat; você também recebe a imagem. Serve http://localhost:<porta> (este computador) ou qualquer URL da internet.',
-    'Takes a screenshot of a web page and shows it in the chat; you get the image too. Works with http://localhost:<port> (this computer) or any URL on the internet.'
-  ),
-  show_file: L(
-    'Mostra um arquivo deste computador no chat: imagem, vídeo, Markdown, HTML, PDF, CSV ou texto (até 50 MB). O arquivo é guardado como está agora. Se for imagem, você também a recebe pra conferir.',
-    'Shows a file from this computer in the chat: image, video, Markdown, HTML, PDF, CSV or text (up to 50 MB). The file is kept as it is now. If it is an image, you get it too, to check.'
-  )
+  bash: L('core.mac.runsACommandOnTheUsersComputer', { systemName: systemName(), installed: installed(), windowsShell: windowsShell() }),
+  read_file: L('core.mac.readsATextFileFromThisComputer'),
+  write_file: L('core.mac.createsOrOverwritesAFile'),
+  start_service: L('core.mac.leavesAProcessRunningInThe'),
+  screenshot: L('core.mac.takesAScreenshotOfAWebPage'),
+  show_file: L('core.mac.showsAFileFromThisComputer')
 })
 
 // The same tools, described for this computer (a function: computer.ts and this file import each other).
@@ -67,9 +55,9 @@ export const macTools = (): ToolDef[] => {
       Object.entries(props).map(([k, v]) => [
         k,
         k === 'path'
-          ? { ...v, description: L('Caminho absoluto, com ~, ou relativo à pasta de trabalho.', 'Absolute path, with ~, or relative to the working folder.') }
+          ? { ...v, description: L('core.mac.absolutePathWithOrRelative') }
           : k === 'command' && t.name === 'start_service'
-            ? { ...v, description: L('Comando, rodado na pasta de trabalho.', 'Command, run in the working folder.') }
+            ? { ...v, description: L('core.mac.commandRunInTheWorkingFolder') }
             : v
       ])
     )
@@ -267,12 +255,12 @@ export class MacComputer {
     const command = typeof args['command'] === 'string' ? args['command'].trim() : ''
     const port = Number(args['port'])
     if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(name)) return { result: textResult(badName(), true) }
-    if (!command) return { result: textResult(L('Faltou o comando.', 'Missing the command.'), true) }
-    if (!Number.isInteger(port) || port < 1024 || port > 65_535 || RESERVED_PORTS.includes(port)) return { result: textResult(L(`Porta ${port} não serve: use uma acima de 1024 (e fora de ${RESERVED_PORTS.join(', ')}).`, `Port ${port} won't do: use one above 1024 (and not ${RESERVED_PORTS.join(', ')}).`), true) }
+    if (!command) return { result: textResult(L('core.mac.missingTheCommand'), true) }
+    if (!Number.isInteger(port) || port < 1024 || port > 65_535 || RESERVED_PORTS.includes(port)) return { result: textResult(L('core.mac.portPortWontDoUseOneAbove', { port, reservedPorts: RESERVED_PORTS.join(', ') }), true) }
     const taken = this.deps.db.services(agent.id).find((s) => s.port === port && s.name !== name)
     if (taken) return { result: textResult(portTaken(port, taken.name), true) }
     if (this.deps.db.services(agent.id).some((s) => s.name === name)) await this.stopService(agent.id, name)
-    if (await portOpen(port)) return { result: textResult(L(`A porta ${port} já está em uso neste computador por outro programa. Use outra.`, `Port ${port} is already in use on this computer by another program. Use another.`), true) }
+    if (await portOpen(port)) return { result: textResult(L('core.mac.portPortIsAlreadyInUseOn', { port }), true) }
 
     const logs = join(this.folder(agent.id), '.logs')
     mkdirSync(logs, { recursive: true })
@@ -283,7 +271,7 @@ export class MacComputer {
     const child = spawn(sh.file, sh.args, { cwd, env: sh.env, detached: !isWin, windowsHide: true, windowsVerbatimArguments: sh.verbatim, stdio: ['ignore', fd, fd] })
     closeSync(fd)
     child.unref()
-    if (!child.pid) return { result: textResult(L('Não consegui iniciar o processo.', "I couldn't start the process."), true) }
+    if (!child.pid) return { result: textResult(L('core.mac.iCouldntStartTheProcess'), true) }
     writeFileSync(this.pidFile(agent.id, name), String(child.pid))
     this.deps.db.saveService(agent.id, { name, command, port, startedAt: Date.now(), conversationId })
 
@@ -299,25 +287,25 @@ export class MacComputer {
     } catch {
       /* no log */
     }
-    const withLog = (msg: string): string => `${msg}${tail ? `\n\n${L(`Últimas linhas do log (${log})`, `Last lines of the log (${log})`)}:\n${clipOutput(tail, 4000)}` : ''}`
+    const withLog = (msg: string): string => `${msg}${tail ? `\n\n${L('core.mac.lastLinesOfTheLogLog', { log })}:\n${clipOutput(tail, 4000)}` : ''}`
     if (!alive(child.pid)) {
       unlinkSync(this.pidFile(agent.id, name))
       this.deps.db.removeServices(agent.id, name)
       return { result: textResult(withLog(diedAtStart()), true) }
     }
     if (!open) return { result: textResult(withLog(notOpenYet(port))), service: name }
-    return { result: textResult(withLog(L(`"${name}" está no ar em http://localhost:${port}. O usuário vê um botão pra abrir no chat.`, `"${name}" is up at http://localhost:${port}. The user sees a button to open it in the chat.`))), service: name }
+    return { result: textResult(withLog(L('core.mac.nameIsUpAtHttpLocalhostPort', { name, port }))), service: name }
   }
 
   private read(path: string): CallToolResult {
     try {
-      if (statSync(path).isDirectory()) return textResult(L(`${path} é uma pasta.`, `${path} is a folder.`), true)
+      if (statSync(path).isDirectory()) return textResult(L('core.mac.pathIsAFolder', { path }), true)
       const buf = readFileSync(path)
       if (buf.subarray(0, 8000).includes(0)) return textResult(isBinary(path), true)
       const text = buf.toString('utf8')
       return textResult(fileText(text, MAX_FILE))
     } catch (e) {
-      return textResult(L(`Não consegui ler ${path}: ${e instanceof Error ? e.message : String(e)}`, `I couldn't read ${path}: ${e instanceof Error ? e.message : String(e)}`), true)
+      return textResult(L('core.mac.iCouldntReadPathMessage', { path, message: e instanceof Error ? e.message : String(e) }), true)
     }
   }
 
@@ -325,9 +313,9 @@ export class MacComputer {
     try {
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, content)
-      return textResult(L(`Escrevi ${path} (${Buffer.byteLength(content)} bytes).`, `Wrote ${path} (${Buffer.byteLength(content)} bytes).`))
+      return textResult(L('core.mac.wrotePathBytelengthBytes', { path, byteLength: Buffer.byteLength(content) }))
     } catch (e) {
-      return textResult(L(`Não consegui escrever ${path}: ${e instanceof Error ? e.message : String(e)}`, `I couldn't write ${path}: ${e instanceof Error ? e.message : String(e)}`), true)
+      return textResult(L('core.mac.iCouldntWritePathMessage', { path, message: e instanceof Error ? e.message : String(e) }), true)
     }
   }
 
@@ -336,10 +324,10 @@ export class MacComputer {
     if (file.path) {
       try {
         const st = statSync(file.path)
-        if (!st.isFile()) return { error: L(`${file.path} não é um arquivo.`, `${file.path} isn't a file.`) }
+        if (!st.isFile()) return { error: L('core.mac.pathIsntAFile', { path: file.path }) }
         if (st.size > MAX_SHOW_BYTES) return { error: tooBig() }
       } catch {
-        return { error: L(`Não achei ${file.path}.`, `I couldn't find ${file.path}.`) }
+        return { error: L('core.mac.iCouldntFindPath', { path: file.path }) }
       }
     }
     const id = randomUUID()
@@ -367,22 +355,22 @@ export class MacComputer {
     try {
       u = new URL(url)
     } catch {
-      return { result: textResult(L(`URL inválida: ${url}`, `Invalid URL: ${url}`), true) }
+      return { result: textResult(L('core.mac.invalidUrlUrl', { url }), true) }
     }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { result: textResult(L('Só URLs http e https.', 'Only http and https URLs.'), true) }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { result: textResult(L('core.mac.onlyHttpAndHttpsUrls'), true) }
     let png: Buffer
     try {
       png = await this.deps.shoot({ url: u.toString(), width: Math.min(2560, Math.max(320, Number(args['width']) || 1280)), height: 800, fullPage: args['full_page'] === true })
     } catch (e) {
-      return { result: textResult(L(`Não consegui abrir ${url}: ${e instanceof Error ? e.message : String(e)}`, `I couldn't open ${url}: ${e instanceof Error ? e.message : String(e)}`), true) }
+      return { result: textResult(L('core.mac.iCouldntOpenUrlMessage', { url, message: e instanceof Error ? e.message : String(e) }), true) }
     }
     const file = `print-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
     const saved = join(this.folder(agent.id), '.prints', file)
     mkdirSync(dirname(saved), { recursive: true })
     writeFileSync(saved, png)
-    const kept = this.keep(agent.id, ctx, { name: file, title: L(`Print de ${url}`, `Screenshot of ${url}`), source: url, data: png })
+    const kept = this.keep(agent.id, ctx, { name: file, title: L('core.mac.screenshotOfUrl', { url }), source: url, data: png })
     if ('error' in kept) return { result: textResult(kept.error, true) }
-    return { result: { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }, { type: 'text', text: L(`Print de ${url}, mostrado no chat e salvo em ${saved}.`, `Screenshot of ${url}, shown in the chat and saved at ${saved}.`) }] }, artifact: kept }
+    return { result: { content: [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }, { type: 'text', text: L('core.mac.screenshotOfUrlShownInThe', { url, saved }) }] }, artifact: kept }
   }
 
   async call(agent: Agent, name: string, args: Record<string, unknown>, ctx: { conversationId: string; messageId: string; signal?: AbortSignal; env?: Record<string, string> }): Promise<ToolOutcome> {
@@ -391,7 +379,7 @@ export class MacComputer {
     switch (name) {
       case 'bash': {
         const command = String(args['command'] ?? '').trim()
-        if (!command) return { result: textResult(L('Faltou o comando.', 'Missing the command.'), true) }
+        if (!command) return { result: textResult(L('core.mac.missingTheCommand'), true) }
         const t = Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120))
         const r = await run(command, { cwd, env: { ...(await this.env()), ...ctx.env }, timeoutSeconds: t, signal: ctx.signal })
         return { result: textResult(formatExec(r, t), r.code !== 0) }
@@ -421,7 +409,7 @@ export class MacComputer {
         const svc = String(args['name'] ?? '')
         if (!this.deps.db.services(agent.id).some((s) => s.name === svc)) return { result: textResult(noService(svc), true) }
         await this.stopService(agent.id, svc)
-        return { result: textResult(L(`Parei "${svc}".`, `Stopped "${svc}".`)) }
+        return { result: textResult(L('core.mac.stoppedSvc', { svc })) }
       }
       case 'screenshot':
         return this.screenshot(agent, args, ctx)
@@ -435,7 +423,7 @@ export class MacComputer {
         return { result: { content: image ? [image, said] : [said] }, artifact: kept }
       }
       default:
-        return { result: textResult(L(`Ferramenta desconhecida: ${name}`, `Unknown tool: ${name}`), true) }
+        return { result: textResult(L('core.mac.unknownToolName', { name }), true) }
     }
   }
 }

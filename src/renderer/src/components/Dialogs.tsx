@@ -71,14 +71,14 @@ function ConfirmBody({ ask }: { ask: Ask }): ReactNode {
       ))}
       {ask.typeToConfirm && (
         <label className="field">
-          <span className="small">{L(`Digite ${ask.typeToConfirm} pra confirmar`, `Type ${ask.typeToConfirm} to confirm`)}</span>
+          <span className="small">{L('ui.dialogs.typeTypetoconfirmToConfirm', { typeToConfirm: ask.typeToConfirm })}</span>
           <input autoFocus value={typed} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !blocked && answer(true)} />
         </label>
       )}
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" autoFocus={ask.danger && !ask.typeToConfirm} onClick={() => answer(false)}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.dialogs.cancel')}
         </button>
         <button className={`btn btn--sm ${ask.danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!ask.danger} disabled={blocked} onClick={() => answer(true)}>
           {ask.confirm}
@@ -133,48 +133,48 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
   }
   const enter = (e: KeyEvent): void => void (e.key === 'Enter' && save())
   const choices = [
-    { on: false, label: L('Na conversa, como um chat', 'In the conversation, like a chat'), about: L('As respostas vêm logo abaixo da mensagem.', 'Answers come right below the message.') },
-    { on: true, label: L('Em threads, uma por mensagem', 'In threads, one per message'), about: L('Cada mensagem abre uma thread na lateral, com as respostas dela.', 'Each message opens a thread on the side, with its answers.') }
+    { on: false, label: L('ui.dialogs.inTheConversationLikeAChat'), about: L('ui.dialogs.answersComeRightBelowThe') },
+    { on: true, label: L('ui.dialogs.inThreadsOnePerMessage'), about: L('ui.dialogs.eachMessageOpensAThreadOn') }
   ]
-  const title = !conv ? L('Novo canal', 'New channel') : channel ? L(`Configurações de #${conv.name}`, `#${conv.name} settings`) : L(`Conversa com ${dmName ?? 'o agente'}`, `Conversation with ${dmName ?? 'the agent'}`)
+  const title = !conv ? L('ui.dialogs.newChannel') : channel ? L('ui.dialogs.nameSettings', { name: conv.name }) : L('ui.dialogs.conversationWithTheAgent', { dmName, hasDmName: dmName != null })
   return (
     <Modal title={title} onClose={onClose}>
       {channel && (
         <label className="field">
-          <span className="field__label">{L('Nome', 'Name')}</span>
+          <span className="field__label">{L('ui.dialogs.name')}</span>
           <span className={`row row--center modal__input ${invalid ? 'is-invalid' : ''} ${shaking ? 'is-shaking' : ''}`} onAnimationEnd={() => setShaking(false)}>
             <span className="muted">#</span>
             <input autoFocus className="grow" value={name} readOnly={!editable} onChange={(e) => (setName(e.target.value), setInvalid(false))} onKeyDown={enter} />
           </span>
           <span className="hint">
             {conv
-              ? L('Minúsculas e hífens: “Lançamento do App” vira lancamento-do-app.', 'Lowercase and hyphens: “App Launch” becomes app-launch.')
-              : L('Minúsculas e hífens: “Squad Pagamentos” vira squad-pagamentos. Depois você escolhe os agentes.', 'Lowercase and hyphens: “Payments Squad” becomes payments-squad. You pick the agents next.')}
+              ? L('ui.dialogs.lowercaseAndHyphensAppLaunch')
+              : L('ui.dialogs.lowercaseAndHyphensPayments')}
           </span>
         </label>
       )}
       {channel && conv && (
         <label className="field">
-          <span className="field__label">{L('Tema', 'Topic')}</span>
+          <span className="field__label">{L('ui.dialogs.topic')}</span>
           <span className="row row--center modal__input">
             <input className="grow" value={topic} readOnly={!editable} onChange={(e) => setTopicText(e.target.value)} onKeyDown={enter} />
           </span>
           <span className="hint">
             {editable
-              ? L('Uma linha no topo do canal dizendo pra que ele serve. Vazio, some.', "One-line channel description. Leave empty to hide it.")
-              : L('O nome, o tema e os agentes, quem muda é quem criou o canal ou um admin.', 'The name, topic and agents are changed by whoever created the channel or an admin.')}
+              ? L('ui.dialogs.oneLineChannelDescription')
+              : L('ui.dialogs.nameTopicAndAgentsAreChanged')}
           </span>
         </label>
       )}
       {editable && calledOnly && (
         <div className="field">
-          <span className="field__label">{L('Onde os agentes respondem', 'Where the agents answer')}</span>
-          <span className="hint">{L('Com mais de uma pessoa no Tucano, um agente só age quando alguém marca ele com @, e responde numa thread daquela mensagem.', 'With more than one person in the Tucano, an agent acts only when someone @s it, and answers in a thread of that message.')}</span>
+          <span className="field__label">{L('ui.dialogs.whereTheAgentsAnswer')}</span>
+          <span className="hint">{L('ui.dialogs.withMoreThanOnePersonInThe')}</span>
         </div>
       )}
       {editable && !calledOnly && <div className="field">
         <span className="field__label" id="answers-where">
-          {L('Onde os agentes respondem', 'Where the agents answer')}
+          {L('ui.dialogs.whereTheAgentsAnswer')}
         </span>
         <div className="choices" role="radiogroup" aria-labelledby="answers-where">
           {choices.map((c) => (
@@ -184,16 +184,16 @@ function SettingsDialog({ conv, onClose }: { conv?: Conversation; onClose: () =>
             </button>
           ))}
         </div>
-        <span className="hint">{L('Dá pra abrir uma thread numa mensagem quando quiser, nos dois jeitos.', 'You can open a thread on a message whenever you want, either way.')}</span>
+        <span className="hint">{L('ui.dialogs.youCanOpenAThreadOnAMessage')}</span>
       </div>}
       {error && <p className="field__error">{error}</p>}
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.dialogs.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={channel && !name.trim()} onClick={save}>
-          {conv ? L('Salvar', 'Save') : L('Criar canal', 'Create channel')}
+          {conv ? L('ui.dialogs.save') : L('ui.dialogs.createChannel')}
         </button>
       </footer>
     </Modal>
@@ -229,19 +229,19 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
       if (rest.length) navigate(completoStart(getState()))
     }, fail)
   return (
-    <Modal title={L(`Quem lê #${conv.name}`, `Who reads #${conv.name}`)} onClose={onClose}>
+    <Modal title={L('ui.dialogs.whoReadsName', { name: conv.name })} onClose={onClose}>
       <p className="muted small modal__lead">
         {conv.people
-          ? L('Só as pessoas marcadas leem este canal. O dono e os admins também não, se não estiverem nele. Os pedidos de aprovação dos agentes daqui vão pra quem decide por eles, mesmo de fora.', "Only the people picked read this channel. Not the owner or the admins either, unless they are in it. The agents' approval requests here go to whoever decides for them, even from outside.")
-          : L('Todo o time lê este canal. Marque pessoas pra fechar: só elas passam a ler.', 'The whole team reads this channel. Pick people to close it: only they read it from then on.')}
+          ? L('ui.dialogs.onlyThePeoplePickedReadThis')
+          : L('ui.dialogs.wholeTeamReadsThisChannel')}
       </p>
       <div className="member-list">
         {mayEdit && (
           <button className={`member ${everyone ? 'is-on' : ''}`} disabled={locked} onClick={() => setEveryone(!everyone)}>
             <Icon name="users" size={18} />
             <span className="member__text grow">
-              <strong>{L('Todo o time', 'The whole team')}</strong>
-              {locked && <span className="muted small">{L('Um canal fechado que já teve outras pessoas não abre de novo. Crie um novo.', "A closed channel that had other people in it doesn't open again. Make a new one.")}</span>}
+              <strong>{L('ui.dialogs.wholeTeam')}</strong>
+              {locked && <span className="muted small">{L('ui.dialogs.closedChannelThatHadOther')}</span>}
             </span>
             <span className="member__check">{everyone && <Icon name="check" size={13} />}</span>
           </button>
@@ -252,8 +252,8 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
             <button key={p.id} className={`member ${on ? 'is-on' : ''}`} disabled={!mayEdit || everyone} onClick={() => toggle(p.id)}>
               <MeAvatar initials={initials(p.name)} picture={p.picture} size={28} />
               <span className="member__text grow">
-                <strong>{p.id === you ? L('Você', 'You') : p.name}</strong>
-                <span className="muted small">{[roleLabel(p.role), conv.people && p.id === keptBy ? L('cuida do canal', 'looks after the channel') : ''].filter(Boolean).join(' · ')}</span>
+                <strong>{p.id === you ? L('ui.dialogs.you') : p.name}</strong>
+                <span className="muted small">{[roleLabel(p.role), conv.people && p.id === keptBy ? L('ui.dialogs.looksAfterTheChannel') : ''].filter(Boolean).join(' · ')}</span>
               </span>
               <span className="member__check">{on && <Icon name="check" size={13} />}</span>
             </button>
@@ -264,7 +264,7 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
         <div className="field">
           {keeper && rest.length > 0 && (
             <label className="field">
-              <span className="muted small">{L('Pra sair, escolha quem fica cuidando do canal:', 'To leave, pick who looks after the channel:')}</span>
+              <span className="muted small">{L('ui.dialogs.toLeavePickWhoLooksAfter')}</span>
               <select value={next} onChange={(e) => setNext(e.target.value)}>
                 {rest.map((p) => (
                   <option key={p} value={p}>
@@ -274,23 +274,23 @@ function ChannelPeopleDialog({ conv, onClose }: { conv: Conversation; onClose: (
               </select>
             </label>
           )}
-          {rest.length === 0 && <span className="muted small">{L('Só você está aqui: sair guarda o canal, sem apagar nada. Só você traz de volta.', "Only you are here: leaving sets the channel aside, deleting nothing. Only you bring it back.")}</span>}
+          {rest.length === 0 && <span className="muted small">{L('ui.dialogs.onlyYouAreHereLeavingSets')}</span>}
         </div>
       )}
       {error && <p className="field__error">{error}</p>}
       <footer className="modal__foot">
         {conv.people && inIt.includes(you) && (
           <button className="btn btn--ghost btn--sm" style={{ color: 'var(--danger)' }} onClick={leave}>
-            {rest.length ? L('Sair do canal', 'Leave the channel') : L('Guardar o canal', 'Set the channel aside')}
+            {rest.length ? L('ui.dialogs.leaveTheChannel') : L('ui.dialogs.setTheChannelAside')}
           </button>
         )}
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {mayEdit ? L('Cancelar', 'Cancel') : L('Fechar', 'Close')}
+          {mayEdit ? L('ui.dialogs.cancel') : L('ui.dialogs.close')}
         </button>
         {mayEdit && (
           <button className="btn btn--primary btn--sm" onClick={save}>
-            {L('Salvar', 'Save')}
+            {L('ui.dialogs.save')}
           </button>
         )}
       </footer>
@@ -307,8 +307,8 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
   // Archived agents can't be shown, so they don't show up in the count either (they stay picked: saving keeps them in the channel).
   const inRoom = picked.filter((a) => agents.some((x) => x.id === a))
   return (
-    <Modal title={L(`Agentes em #${name}`, `Agents in #${name}`)} onClose={onClose}>
-      <p className="muted small modal__lead">{L('Quem está no canal lê a conversa e pode responder. Pra chamar alguém específico, use @.', 'Whoever is in the channel reads the conversation and can reply. To call on someone specific, use @.')}</p>
+    <Modal title={L('ui.dialogs.agentsInName', { name })} onClose={onClose}>
+      <p className="muted small modal__lead">{L('ui.dialogs.whoeverIsInTheChannelReads')}</p>
       <div className="member-list">
         {agents.map((a) => {
           const on = picked.includes(a.id)
@@ -330,13 +330,13 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
       {error && <p className="field__error">{error}</p>}
       <footer className="modal__foot">
         <span className="muted small">
-          {inRoom.length} {inRoom.length === 1 ? L('agente', 'agent') : L('agentes', 'agents')}
+          {inRoom.length} {inRoom.length === 1 ? L('ui.dialogs.agent') : L('ui.dialogs.agents')}
         </span>
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.dialogs.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={!changed} onClick={() => setChannelMembers(id, picked).then(onClose, (e: unknown) => setError(message(e)))}>
-          {L('Salvar', 'Save')}
+          {L('ui.dialogs.save')}
         </button>
       </footer>
     </Modal>
@@ -346,7 +346,7 @@ function MembersDialog({ id, name, members, onClose }: { id: string; name: strin
 // Signing a connector in on a server: the authorization page opens here, and its
 // last stop (the server's loopback, which this browser can't reach) is pasted back.
 function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: () => void }): ReactNode {
-  const name = useStore((s) => s.connectors.find((c) => c.id === id)?.name ?? L('o conector', 'the connector'))
+  const name = useStore((s) => s.connectors.find((c) => c.id === id)?.name ?? L('ui.dialogs.connector'))
   // Connected some other way (the callback reached the server after all): nothing left to paste.
   // On a connector that is each person's, it is my own account that connects: the connector itself has none.
   const connected = useStore((s) => {
@@ -373,33 +373,30 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
     setBusy(true)
     setError(null)
     finishConnectorAuth(pasted).then(
-      (ok) => (ok ? onClose() : (setError(L('Esse pedido de autorização expirou. Feche e clique em Conectar de novo.', 'This authorization request expired. Close this and click Connect again.')), setBusy(false))),
+      (ok) => (ok ? onClose() : (setError(L('ui.dialogs.thisAuthorizationRequest')), setBusy(false))),
       (e: unknown) => (setError(message(e)), setBusy(false))
     )
   }
   return (
-    <Modal title={L(`Conectar ${name}`, `Connect ${name}`)} onClose={onClose}>
+    <Modal title={L('ui.dialogs.connectName', { name })} onClose={onClose}>
       <p className="small modal__lead">
-        {L('1. Abra a página de autorização e permita o acesso.', '1. Open the authorization page and allow access.')}
+        {L('ui.dialogs.n1OpenTheAuthorizationPage')}
       </p>
       <p>
         <a className="btn btn--primary btn--sm" href={url} target="_blank" rel="noopener noreferrer">
-          {L('Abrir a página de autorização', 'Open the authorization page')}
+          {L('ui.dialogs.openTheAuthorizationPage')}
         </a>
       </p>
       {automatic ? (
-        <p className="small muted">{L('2. Depois de permitir, volte pra cá: o Tucano conecta sozinho e esta janela fecha.', "2. Once you allow it, come back here. Tucano connects and closes this window.")}</p>
+        <p className="small muted">{L('ui.dialogs.n2OnceYouAllowItComeBackHere')}</p>
       ) : (
         <label className="field">
-          <span className="field__label">{L('2. Cole aqui o endereço em que ela terminou', '2. Paste the address it ended on')}</span>
+          <span className="field__label">{L('ui.dialogs.n2PasteTheAddressItEndedOn')}</span>
           <span className="row row--center modal__input">
             <input autoFocus className="grow" placeholder="http://127.0.0.1:…/oauth/callback?code=…" value={pasted} onChange={(e) => setPasted(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && finish()} />
           </span>
           <span className="hint">
-            {L(
-              'Depois de permitir, o navegador vai pra um endereço que começa com http://127.0.0.1 e mostra que a página não abre. É normal: o Tucano está no servidor. Copie o endereço inteiro da barra e cole aqui.',
-              "After you allow it, a 127.0.0.1 page may not load, because Tucano runs on a server. Copy the full address and paste it here."
-            )}
+            {L('ui.dialogs.afterYouAllowItA127001Page')}
           </span>
         </label>
       )}
@@ -407,11 +404,11 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.dialogs.cancel')}
         </button>
         {!automatic && (
           <button className="btn btn--primary btn--sm" disabled={!pasted.trim() || busy} onClick={finish}>
-            {L('Concluir', 'Finish')}
+            {L('ui.dialogs.finish')}
           </button>
         )}
       </footer>
@@ -422,12 +419,9 @@ function OAuthDialog({ id, url, onClose }: { id: string; url: string; onClose: (
 // Deleting an archived agent for good, asked with its name typed in: the agents page and the archived list both ask this.
 export function confirmDeleteAgent(agent: Pick<Agent, 'id' | 'name'>): Promise<boolean> {
   return confirmDialog({
-    title: L(`Excluir ${agent.name} para sempre?`, `Delete ${agent.name} for good?`),
-    body: L(
-      `As mensagens que ${agent.name} escreveu continuam nas conversas, com o nome riscado, e os recibos continuam em Uso e limites. Vão embora as instruções, as permissões, as memórias dele, as rotinas, o computador, os logins do navegador e os arquivos da pasta dele.\n\nNão dá pra desfazer.`,
-      `Messages written by ${agent.name} remain in conversations with the name struck out; receipts remain in Usage and limits. Its instructions, permissions, memories, routines, computer, browser logins and folder are deleted.\n\nThis cannot be undone.`
-    ),
-    confirm: L(`Excluir ${agent.name}`, `Delete ${agent.name}`),
+    title: L('ui.dialogs.deleteNameForGood', { name: agent.name }),
+    body: L('ui.dialogs.messagesWrittenByNameRemain', { name: agent.name }),
+    confirm: L('ui.dialogs.deleteName', { name: agent.name }),
     danger: true,
     typeToConfirm: agent.name
   }).then((ok) => {
@@ -441,10 +435,10 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
   const agents = useStore((s) => s.agents.filter((a) => a.archived && !a.deleted))
   const admin = useStore(amAdmin)
   return (
-    <Modal title={L('Agentes arquivados', 'Archived agents')} onClose={onClose}>
-      <p className="muted small modal__lead">{L('Não respondem, não rodam rotinas e não são escolhidos pra responder nos canais. O histórico e os recibos continuam. Reativado, o agente volta aos canais em que estava; as rotinas dele você liga de novo em Rotinas.', 'They don’t reply, don’t run routines and aren’t picked to answer in channels. History and receipts stay. Once reactivated, an agent returns to the channels it was in; you turn its routines back on in Routines.')}</p>
+    <Modal title={L('ui.dialogs.archivedAgents')} onClose={onClose}>
+      <p className="muted small modal__lead">{L('ui.dialogs.theyDontReplyDontRunRoutines')}</p>
       {agents.length === 0 ? (
-        <p className="muted small">{L('Nenhum agente arquivado.', 'No archived agents.')}</p>
+        <p className="muted small">{L('ui.dialogs.noArchivedAgents')}</p>
       ) : (
         <div className="member-list">
           {agents.map((a) => (
@@ -464,13 +458,13 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
                   navigate({ kind: 'agent', id: a.id })
                 }}
               >
-                {L('Ver', 'See')}
+                {L('ui.dialogs.see')}
               </button>
               <button className="btn btn--sm" onClick={() => void archiveAgent(a.id, false)}>
-                {L('Reativar', 'Reactivate')}
+                {L('ui.dialogs.reactivate')}
               </button>
               {admin && a.kind !== 'tuca' && (
-                <button className="btn btn--sm btn--ghost member__delete" title={L('Excluir para sempre', 'Delete for good')} aria-label={L(`Excluir ${a.name} para sempre`, `Delete ${a.name} for good`)} onClick={() => void confirmDeleteAgent(a)}>
+                <button className="btn btn--sm btn--ghost member__delete" title={L('ui.dialogs.deleteForGood')} aria-label={L('ui.dialogs.deleteNameForGood2', { name: a.name })} onClick={() => void confirmDeleteAgent(a)}>
                   <Icon name="trash" size={14} />
                 </button>
               )}
@@ -494,39 +488,39 @@ const fold = (s: string): string =>
 
 // The report and the usage are the admins' screens, as in the sidebar.
 const PAGES = (admin = true): { label: string; view: View; icon: IconName }[] => [
-  { label: L('Aprovações', 'Approvals'), view: { kind: 'approvals' }, icon: 'shield' },
-  { label: L('Quadro', 'Board'), view: { kind: 'board' }, icon: 'board' },
-  { label: L('Memória', 'Memory'), view: { kind: 'memory' }, icon: 'book' },
+  { label: L('ui.dialogs.approvals'), view: { kind: 'approvals' }, icon: 'shield' },
+  { label: L('ui.dialogs.board'), view: { kind: 'board' }, icon: 'board' },
+  { label: L('ui.dialogs.memory'), view: { kind: 'memory' }, icon: 'book' },
   { label: 'Wiki', view: { kind: 'wiki' }, icon: 'layers' },
-  { label: L('Rotinas', 'Routines'), view: { kind: 'routines' }, icon: 'clock' },
+  { label: L('ui.dialogs.routines'), view: { kind: 'routines' }, icon: 'clock' },
   { label: 'Skills', view: { kind: 'skills' }, icon: 'layers' },
-  { label: L('Documentos', 'Documents'), view: { kind: 'documents' }, icon: 'folder' },
-  { label: L('Time', 'Team'), view: { kind: 'org' }, icon: 'users' },
+  { label: L('ui.dialogs.documents'), view: { kind: 'documents' }, icon: 'folder' },
+  { label: L('ui.dialogs.team'), view: { kind: 'org' }, icon: 'users' },
   ...(admin
     ? ([
-        { label: L('Boletim', 'Report'), view: { kind: 'report' }, icon: 'report' },
-        { label: L('Uso e limites', 'Usage and limits'), view: { kind: 'usage' }, icon: 'chart' }
+        { label: L('ui.dialogs.report'), view: { kind: 'report' }, icon: 'report' },
+        { label: L('ui.dialogs.usageAndLimits'), view: { kind: 'usage' }, icon: 'chart' }
       ] as const)
     : []),
-  { label: L('Conectores', 'Connectors'), view: { kind: 'connectors' }, icon: 'plug' },
-  { label: L('Cofre', 'Vault'), view: { kind: 'vault' }, icon: 'key' },
-  { label: L('Configurações', 'Settings'), view: { kind: 'settings' }, icon: 'gear' }
+  { label: L('ui.dialogs.connectors'), view: { kind: 'connectors' }, icon: 'plug' },
+  { label: L('ui.dialogs.vault'), view: { kind: 'vault' }, icon: 'key' },
+  { label: L('ui.dialogs.settings'), view: { kind: 'settings' }, icon: 'gear' }
 ]
 
 function hits(s: State): Hit[] {
   const agents = s.agents.filter(isTeam)
   return [
-    ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('canal', 'channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
-    ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('conversa', 'conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
-    ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L(`${a.name}: configurar`, `${a.name}: settings`), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
-    ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('tela', 'page'), icon: p.icon, go: () => navigate(p.view) })),
-    { key: 'new-channel', label: L('Novo canal', 'New channel'), detail: shortcut(getState().platform, 'N'), icon: 'plus', go: () => openDialog({ kind: 'new-channel' }) },
+    ...s.conversations.filter((c) => c.kind === 'channel' && !c.pair && !c.archived).map((c): Hit => ({ key: c.id, label: `#${c.name}`, detail: c.topic ?? L('ui.dialogs.channel'), icon: 'hash', go: () => navigate({ kind: 'conversation', id: c.id }) })),
+    ...agents.map((a): Hit => ({ key: `dm-${a.id}`, label: a.name, detail: `${L('ui.dialogs.conversation')}${a.role ? ` · ${a.role}` : ''}`, agent: a.id, go: () => void openDm(a.id) })),
+    ...agents.map((a): Hit => ({ key: `agent-${a.id}`, label: L('ui.dialogs.nameSettings2', { name: a.name }), detail: `@${a.handle}`, icon: 'edit', go: () => navigate({ kind: 'agent', id: a.id }) })),
+    ...PAGES(amAdmin(s)).map((p): Hit => ({ key: p.label, label: p.label, detail: L('ui.dialogs.page'), icon: p.icon, go: () => navigate(p.view) })),
+    { key: 'new-channel', label: L('ui.dialogs.newChannel'), detail: shortcut(getState().platform, 'N'), icon: 'plus', go: () => openDialog({ kind: 'new-channel' }) },
     // Making agents is the admins'.
     ...(amAdmin(s)
       ? [
-          { key: 'tuca-ask', label: L('Tuca: pedir algo', 'Tuca: ask for something'), detail: L('conversa', 'conversation'), icon: 'ask' as const, go: openTuca },
-          { key: 'tuca', label: L('Tuca: montar um agente', 'Tuca: build an agent'), detail: L('conversa', 'conversation'), icon: 'plus' as const, go: makeWithTuca },
-          { key: 'new-agent', label: L('Novo agente (formulário)', 'New agent (form)'), detail: L('ação', 'action'), icon: 'plus' as const, go: () => navigate({ kind: 'new-agent' }) }
+          { key: 'tuca-ask', label: L('ui.dialogs.tucaAskForSomething'), detail: L('ui.dialogs.conversation'), icon: 'ask' as const, go: openTuca },
+          { key: 'tuca', label: L('ui.dialogs.tucaBuildAnAgent'), detail: L('ui.dialogs.conversation'), icon: 'plus' as const, go: makeWithTuca },
+          { key: 'new-agent', label: L('ui.dialogs.newAgentForm'), detail: L('ui.dialogs.action'), icon: 'plus' as const, go: () => navigate({ kind: 'new-agent' }) }
         ]
       : [])
   ]
@@ -548,11 +542,11 @@ export function useFoundHits(q: string): Hit[] {
         setFound({
           words,
           hits: [
-            ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('página da wiki', 'wiki page'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
+            ...(pages ?? []).slice(0, FOUND_EACH).map((p): Hit => ({ key: `wiki-${p.title}`, label: p.title, detail: L('ui.dialogs.wikiPage'), icon: 'layers', go: () => navigate({ kind: 'wiki', title: p.title }) })),
             ...(docs ?? [])
               .filter((h) => !h.doc.trashedAt)
               .slice(0, FOUND_EACH)
-              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('documento', 'document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
+              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('ui.dialogs.document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
           ]
         })
       })
@@ -581,13 +575,13 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
   }
   return (
     <div className="modal modal--top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="search" role="dialog" aria-label={L('Ir pra', 'Go to')}>
+      <div className="search" role="dialog" aria-label={L('ui.dialogs.goTo')}>
         <div className="search__input">
           <Icon name="spark" size={16} />
           <input
             autoFocus
             value={q}
-            placeholder={L('Ir pra um canal, agente, tela, página da wiki ou documento…', 'Go to a channel, agent, page, wiki page or document…')}
+            placeholder={L('ui.dialogs.goToAChannelAgentPageWiki')}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)
@@ -604,7 +598,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           <kbd>esc</kbd>
         </div>
         <div className="search__list">
-          {list.length === 0 && <p className="muted small search__none">{L('Nada com', 'Nothing matching')} “{q}”.</p>}
+          {list.length === 0 && <p className="muted small search__none">{L('ui.dialogs.nothingMatching')} “{q}”.</p>}
           {list.map((h, i) => {
             const agent = h.agent ? agentById(state, h.agent) : undefined
             return (

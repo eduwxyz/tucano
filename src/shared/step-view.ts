@@ -196,13 +196,13 @@ export function stepsSummary(views: StepView[]): string {
     else others.set(r.label, (others.get(r.label) ?? 0) + 1)
   }
   const parts: string[] = []
-  for (const [c, n] of writes) parts.push(L(`${plural(n, 'ação', 'ações')} no ${c}`, `${plural(n, 'action', 'actions')} in ${c}`))
-  if (approvals) parts.push(L(plural(approvals, 'aprovação', 'aprovações'), plural(approvals, 'approval', 'approvals')))
+  for (const [c, n] of writes) parts.push(L('shared.stepView.nActionsInC', { n, c }))
+  if (approvals) parts.push(L('shared.stepView.nApprovals', { approvals }))
   if (commands) {
     const one = programs.size === 1 ? [...programs][0] : ''
-    parts.push(L(plural(commands, 'comando', 'comandos'), plural(commands, 'command', 'commands')) + (one ? ` ${one}` : ''))
+    parts.push(L('shared.stepView.nCommands', { commands }) + (one ? ` ${one}` : ''))
   }
-  for (const [c, n] of reads) parts.push(L(`${plural(n, 'consulta', 'consultas')} no ${c}`, `${plural(n, 'lookup', 'lookups')} in ${c}`))
+  for (const [c, n] of reads) parts.push(L('shared.stepView.nLookupsInC', { n, c }))
   for (const [label, n] of others) parts.push(n > 1 ? `${lower(label)} (${n}×)` : lower(label))
   if (parts.length > 3) return `${parts.slice(0, 3).join(' · ')} · …`
   return parts.join(' · ')

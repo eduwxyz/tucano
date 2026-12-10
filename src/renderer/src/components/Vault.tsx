@@ -43,18 +43,18 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: V
   const newLogin = (): void => setEditingLogin(team && !admin ? 'new-mine' : 'new')
   const remove = (k: VaultKey): void =>
     void confirmDialog({
-      title: L(`Apagar ${k.name}?`, `Delete ${k.name}?`),
-      body: L('Os agentes deixam de poder usar essa chave, e o valor sai do chaveiro do sistema. Um conector que aponta pra ela para de conectar. Não dá pra desfazer.', 'Agents can no longer use this key, and its value is removed from the system keychain. A connector using it will stop connecting. This cannot be undone.'),
-      confirm: L(`Apagar ${k.name}`, `Delete ${k.name}`),
+      title: L('ui.vault.deleteName', { name: k.name }),
+      body: L('ui.vault.agentsCanNoLongerUseThis'),
+      confirm: L('ui.vault.deleteName2', { name: k.name }),
       danger: true
     }).then((ok) => {
       if (ok) void removeVaultKey(k.id).then(load, (e: unknown) => setError(errorOf(e)))
     })
   const removeLogin = (l: VaultLogin): void =>
     void confirmDialog({
-      title: L(`Apagar o login de ${host(l.origin)}?`, `Delete the login for ${host(l.origin)}?`),
-      body: L('Os agentes deixam de entrar sozinhos nesse site, e a senha sai do chaveiro do sistema. O que já está logado no navegador deles continua até sair.', 'Agents will no longer sign in to this site automatically, and the password is removed from the system keychain. Existing browser sessions remain signed in until signed out.'),
-      confirm: L('Apagar', 'Delete'),
+      title: L('ui.vault.deleteTheLoginForHost', { host: host(l.origin) }),
+      body: L('ui.vault.agentsWillNoLongerSignIn'),
+      confirm: L('ui.vault.delete'),
       danger: true
     }).then((ok) => {
       if (ok) void removeVaultLogin(l.id).then(load, (e: unknown) => setError(errorOf(e)))
@@ -85,15 +85,15 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: V
       <>
         <section className="vault-drawer">
           <header className="vault-drawer__head">
-            <h3>{L('Do time', 'The team’s')}</h3>
-            <span className="muted small">{admin ? L('Você cria e libera; os agentes usam em qualquer trabalho.', 'You make and give them out; the agents use them in any work.') : L('Só um admin cria e libera esses.', 'Only an admin makes and gives these out.')}</span>
+            <h3>{L('ui.vault.teams')}</h3>
+            <span className="muted small">{admin ? L('ui.vault.youMakeAndGiveThemOutThe') : L('ui.vault.onlyAnAdminMakesAndGives')}</span>
           </header>
           {list(teamItems, admin) ?? <p className="muted small">{words.none}</p>}
         </section>
         <section className="vault-drawer">
           <header className="vault-drawer__head">
-            <h3>{L('Minhas', 'Mine')}</h3>
-            <span className="muted small">{L('Só você vê. Um agente só usa num trabalho que você pediu.', 'Only you see them. An agent uses one only in work you asked for.')}</span>
+            <h3>{L('ui.vault.mine')}</h3>
+            <span className="muted small">{L('ui.vault.onlyYouSeeThemAnAgentUses')}</span>
             <button className="link link--quiet" onClick={onNewMine}>
               {words.newMine}
             </button>
@@ -111,38 +111,35 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: V
   )
   return (
     <Page
-      title={loginsOnly ? L('Logins guardados', 'Saved logins') : L('Cofre', 'Vault')}
+      title={loginsOnly ? L('ui.vault.savedLogins') : L('ui.vault.vault')}
       subtitle={
         loginsOnly
-          ? L('Pra o time entrar nos sites sem ver a sua senha: o app digita no site certo, e ninguém do time vê a senha.', 'So the team signs in to sites without seeing your password: the app types it on the right site, and no one on the team sees it.')
-          : L(
-              'Chaves e logins que os agentes usam sem nunca ver, e os sites em que o navegador de cada agente está com uma conta aberta. Uma chave vai pelo nome, só no comando que pede (no que ele imprime, aparece como [cofre:NOME]); um login é digitado pelo app no site exato.',
-              'Keys and logins the agents use without ever seeing them, and the sites where each agent’s browser has an account open. A key goes by name, only in the command that asks for it (in what it prints, it shows as [cofre:NAME]); a login is typed by the app on the exact site.'
-            )
+          ? L('ui.vault.soTheTeamSignsInToSitesWithout')
+          : L('ui.vault.keysAndLoginsTheAgentsUse')
       }
       actions={
         tab === 'keys' ? (
           <>
             <button className="btn btn--sm btn--ghost" onClick={() => setImporting(true)}>
-              {L('Importar .env', 'Import .env')}
+              {L('ui.vault.importEnv')}
             </button>
             <button className="btn btn--sm btn--primary" onClick={newKey}>
-              <Icon name="plus" size={14} /> {L('Nova chave', 'New key')}
+              <Icon name="plus" size={14} /> {L('ui.vault.newKey')}
             </button>
           </>
         ) : tab === 'logins' ? (
           <button className="btn btn--sm btn--primary" onClick={newLogin}>
-            <Icon name="plus" size={14} /> {L('Novo login', 'New login')}
+            <Icon name="plus" size={14} /> {L('ui.vault.newLogin')}
           </button>
         ) : undefined
       }
     >
       {!loginsOnly && (
         <div className="tabs" role="tablist">
-          {tabButton('keys', L('Chaves', 'Keys'))}
-          {tabButton('logins', L('Logins', 'Logins'))}
-          {tabButton('sessions', L('Sessões', 'Sessions'))}
-          {tabButton('log', L('Registro', 'Log'))}
+          {tabButton('keys', L('ui.vault.keys'))}
+          {tabButton('logins', L('ui.vault.logins'))}
+          {tabButton('sessions', L('ui.vault.sessions'))}
+          {tabButton('log', L('ui.vault.log'))}
         </div>
       )}
       {error && <p className="note note--error">{error}</p>}
@@ -152,10 +149,10 @@ export function VaultPage({ tab: asked = 'keys', loginsOnly = false }: { tab?: V
         <Sessions />
       ) : tab === 'logins' ? (
         logins === null ? null : (
-          drawers(logins, loginList, <EmptyLogins onNew={newLogin} />, { none: L('Nenhum login do time ainda.', 'No team logins yet.'), noneMine: L('Nenhum login seu.', 'You have no logins yet.'), newMine: L('Novo login meu…', 'New personal login…') }, () => setEditingLogin('new-mine'))
+          drawers(logins, loginList, <EmptyLogins onNew={newLogin} />, { none: L('ui.vault.noTeamLoginsYet'), noneMine: L('ui.vault.youHaveNoLoginsYet'), newMine: L('ui.vault.newPersonalLogin') }, () => setEditingLogin('new-mine'))
         )
       ) : keys === null ? null : (
-        drawers(keys, keyList, <Empty onNew={newKey} />, { none: L('Nenhuma chave do time ainda.', 'No team keys yet.'), noneMine: L('Nenhuma chave sua.', 'You have no keys yet.'), newMine: L('Nova chave minha…', 'New personal key…') }, () => setEditing('new-mine'))
+        drawers(keys, keyList, <Empty onNew={newKey} />, { none: L('ui.vault.noTeamKeysYet'), noneMine: L('ui.vault.youHaveNoKeysYet'), newMine: L('ui.vault.newPersonalKey') }, () => setEditing('new-mine'))
       )}
       {editing && <KeyEditor k={typeof editing === 'string' ? undefined : editing} mine={editing === 'new-mine'} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), load())} />}
       {editingLogin && <LoginEditor l={typeof editingLogin === 'string' ? undefined : editingLogin} mine={editingLogin === 'new-mine'} onClose={() => setEditingLogin(null)} onSaved={() => (setEditingLogin(null), load())} />}
@@ -170,9 +167,9 @@ function EmptyLogins({ onNew }: { onNew: () => void }): ReactNode {
   return (
     <div className="empty-card">
       <Icon name="lock" size={22} />
-      <p>{L('Nenhum login ainda. Salve aqui o usuário e a senha de um site e libere pro agente com navegador: o app digita no site exato, e ele nunca vê a senha.', 'No logins yet. Save a site’s username and password here and give it to an agent with a browser: the app types it on the exact site, and it never sees the password.')}</p>
+      <p>{L('ui.vault.noLoginsYetSaveASitesUsername')}</p>
       <button className="btn btn--sm btn--primary" onClick={onNew}>
-        {L('Novo login', 'New login')}
+        {L('ui.vault.newLogin')}
       </button>
     </div>
   )
@@ -189,16 +186,16 @@ function LoginRow({ l, canChange, onEdit, onRemove }: { l: VaultLogin; canChange
         {l.note && <span className="muted small vault-key__note">{l.note}</span>}
       </span>
       <span className="vault-key__agents" title={agents.map((a) => a.name).join(', ')}>
-        {agents.length ? agents.slice(0, 5).map((a) => <AgentAvatar key={a.id} agent={a} size={20} />) : <span className="muted small">{L('nenhum agente', 'no agent')}</span>}
+        {agents.length ? agents.slice(0, 5).map((a) => <AgentAvatar key={a.id} agent={a} size={20} />) : <span className="muted small">{L('ui.vault.noAgent')}</span>}
         {agents.length > 5 && <span className="muted small">+{agents.length - 5}</span>}
       </span>
-      <span className="muted small vault-key__used">{l.usedAt ? L(`usado ${when(l.usedAt)}`, `used ${when(l.usedAt)}`) : L('nunca usado', 'never used')}</span>
+      <span className="muted small vault-key__used">{l.usedAt ? L('ui.vault.usedWhen', { when: when(l.usedAt) }) : L('ui.vault.neverUsed')}</span>
       {canChange && (
         <>
           <button className="btn btn--sm btn--ghost" onClick={onEdit}>
-            {L('Editar', 'Edit')}
+            {L('ui.vault.edit')}
           </button>
-          <button className="icon-btn icon-btn--sm" title={L('Apagar', 'Delete')} aria-label={L(`Apagar o login de ${host(l.origin)}`, `Delete the login for ${host(l.origin)}`)} onClick={onRemove}>
+          <button className="icon-btn icon-btn--sm" title={L('ui.vault.delete')} aria-label={L('ui.vault.deleteTheLoginForHost2', { host: host(l.origin) })} onClick={onRemove}>
             <Icon name="trash" size={14} />
           </button>
         </>
@@ -216,7 +213,7 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
   const [note, setNote] = useState(l?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const siteError = site.trim() && !loginOrigin(site) ? L('Use o endereço do site, com https: conta.exemplo.com.br.', 'Enter the site address with HTTPS, for example https://account.example.com.') : undefined
+  const siteError = site.trim() && !loginOrigin(site) ? L('ui.vault.enterTheSiteAddressWithHttps') : undefined
   const save = (): void => {
     setBusy(true)
     setError('')
@@ -226,7 +223,7 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
   }
   const toggle = (id: string): void => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
   return (
-    <Modal title={l ? L(`Editar o login de ${host(l.origin)}`, `Edit the login for ${host(l.origin)}`) : mine ? L('Novo login seu', 'New personal login') : L('Novo login', 'New login')} onClose={onClose}>
+    <Modal title={l ? L('ui.vault.editTheLoginForHost', { host: host(l.origin) }) : mine ? L('ui.vault.newPersonalLogin2') : L('ui.vault.newLogin')} onClose={onClose}>
       <form
         className="vault-editor"
         onSubmit={(e) => {
@@ -234,37 +231,37 @@ export function LoginEditor({ l, mine, agentId, onClose, onSaved }: { l?: VaultL
           if (!busy) save()
         }}
       >
-        <Field label={L('Site', 'Site')} error={siteError} hint={L('O app só digita no endereço exato deste site.', 'The app only types it at this site’s exact address.')}>
+        <Field label={L('ui.vault.site')} error={siteError} hint={L('ui.vault.appOnlyTypesItAtThisSites')}>
           <input autoFocus={!l} spellCheck={false} autoComplete="off" value={site} placeholder="conta.exemplo.com.br" onChange={(e) => setSite(e.target.value)} />
         </Field>
-        <Field label={L('Usuário ou email', 'Username or email')} hint={l ? L(`Salvo: ${l.username}. Deixe vazio pra manter.`, `Saved: ${l.username}. Leave empty to keep it.`) : undefined}>
+        <Field label={L('ui.vault.usernameOrEmail')} hint={l ? L('ui.vault.savedUsernameLeaveEmptyTo', { username: l.username }) : undefined}>
           <input spellCheck={false} autoComplete="off" value={username} placeholder={l?.username} onChange={(e) => setUsername(e.target.value)} />
         </Field>
-        <Field label={L('Senha', 'Password')} hint={l ? L('Deixe vazio pra manter; digite outra pra trocar.', 'Leave empty to keep it; type another to replace it.') : L('Fica cifrada no chaveiro do sistema. Um op://Cofre/Item/senha vem do 1Password na hora.', 'The password stays encrypted in the system keychain. An op://Vault/Item/password reference is read from 1Password when used.')}>
-          <input type="password" spellCheck={false} autoComplete="new-password" value={password} placeholder={L('Senha ou op://…', 'Password or op://…')} onChange={(e) => setPassword(e.target.value)} />
+        <Field label={L('ui.vault.password')} hint={l ? L('ui.vault.leaveEmptyToKeepItTypeAnother') : L('ui.vault.passwordStaysEncryptedIn')}>
+          <input type="password" spellCheck={false} autoComplete="new-password" value={password} placeholder={L('ui.vault.passwordOrOp')} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <Field label={L('Agentes que podem usar', 'Agents that may use it')} group hint={L('Cada agente tem um login por site: liberar este tira o outro.', 'Each agent can have one login per site. Assigning this login replaces its existing login for that site.')}>
+        <Field label={L('ui.vault.agentsThatMayUseIt')} group hint={L('ui.vault.eachAgentCanHaveOneLogin')}>
           <div className="vault-editor__agents">
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
                 <AgentAvatar agent={a} size={16} /> {a.name}
-                {!a.browser && <span className="muted small"> · {L('sem navegador', 'no browser')}</span>}
+                {!a.browser && <span className="muted small"> · {L('ui.vault.noBrowser')}</span>}
               </label>
             ))}
           </div>
         </Field>
-        <Field label={L('Nota (opcional)', 'Note (optional)')}>
-          <input value={note} maxLength={300} placeholder={L('Ex.: conta da empresa', 'E.g. the company’s account')} onChange={(e) => setNote(e.target.value)} />
+        <Field label={L('ui.vault.noteOptional')}>
+          <input value={note} maxLength={300} placeholder={L('ui.vault.eGTheCompanysAccount')} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {error && <p className="note note--error">{error}</p>}
         <footer className="modal__foot">
           <span className="grow" />
           <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.vault.cancel')}
           </button>
           <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !site.trim() || !!siteError || (!l && (!username.trim() || !password))}>
-            {l ? L('Salvar', 'Save') : L('Guardar no Cofre', 'Keep in the Vault')}
+            {l ? L('ui.vault.save') : L('ui.vault.keepInTheVault')}
           </button>
         </footer>
       </form>
@@ -276,9 +273,9 @@ function Empty({ onNew }: { onNew: () => void }): ReactNode {
   return (
     <div className="empty-card">
       <Icon name="key" size={22} />
-      <p>{L('Nenhuma chave ainda. Salve aqui a chave de uma API (Stripe, OpenAI, um banco) e libere pro agente que vai usar: ele usa pelo nome, num comando, e nunca vê o valor.', 'No keys yet. Save an API key here (Stripe, OpenAI, a database) and give it to the agent that will use it: it uses it by name, in a command, and never sees the value.')}</p>
+      <p>{L('ui.vault.noKeysYetSaveAnApiKeyHere')}</p>
       <button className="btn btn--sm btn--primary" onClick={onNew}>
-        {L('Nova chave', 'New key')}
+        {L('ui.vault.newKey')}
       </button>
     </div>
   )
@@ -292,20 +289,20 @@ function KeyRow({ k, canChange, onEdit, onRemove }: { k: VaultKey; canChange: bo
       <span className="grow vault-key__main">
         <code className="vault-key__name">{k.name}</code>
         <span className="muted small vault-key__hint">{k.hint}</span>
-        {k.approve && <span className="tag tag--warn">{L('pede aprovação', 'asks approval')}</span>}
+        {k.approve && <span className="tag tag--warn">{L('ui.vault.asksApproval')}</span>}
         {k.note && <span className="muted small vault-key__note">{k.note}</span>}
       </span>
       <span className="vault-key__agents" title={agents.map((a) => a.name).join(', ')}>
-        {agents.length ? agents.slice(0, 5).map((a) => <AgentAvatar key={a.id} agent={a} size={20} />) : <span className="muted small">{L('nenhum agente', 'no agent')}</span>}
+        {agents.length ? agents.slice(0, 5).map((a) => <AgentAvatar key={a.id} agent={a} size={20} />) : <span className="muted small">{L('ui.vault.noAgent')}</span>}
         {agents.length > 5 && <span className="muted small">+{agents.length - 5}</span>}
       </span>
-      <span className="muted small vault-key__used">{k.usedAt ? L(`usada ${when(k.usedAt)}`, `used ${when(k.usedAt)}`) : L('nunca usada', 'never used')}</span>
+      <span className="muted small vault-key__used">{k.usedAt ? L('ui.vault.usedWhen2', { when: when(k.usedAt) }) : L('ui.vault.neverUsed2')}</span>
       {canChange && (
         <>
           <button className="btn btn--sm btn--ghost" onClick={onEdit}>
-            {L('Editar', 'Edit')}
+            {L('ui.vault.edit')}
           </button>
-          <button className="icon-btn icon-btn--sm" title={L('Apagar', 'Delete')} aria-label={L(`Apagar ${k.name}`, `Delete ${k.name}`)} onClick={onRemove}>
+          <button className="icon-btn icon-btn--sm" title={L('ui.vault.delete')} aria-label={L('ui.vault.deleteName2', { name: k.name })} onClick={onRemove}>
             <Icon name="trash" size={14} />
           </button>
         </>
@@ -333,7 +330,7 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
   }
   const toggle = (id: string): void => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
   return (
-    <Modal title={k ? L(`Editar ${k.name}`, `Edit ${k.name}`) : mine ? L('Nova chave sua', 'New personal key') : L('Nova chave', 'New key')} onClose={onClose}>
+    <Modal title={k ? L('ui.vault.editName', { name: k.name }) : mine ? L('ui.vault.newPersonalKey2') : L('ui.vault.newKey')} onClose={onClose}>
       <form
         className="vault-editor"
         onSubmit={(e) => {
@@ -341,41 +338,41 @@ function KeyEditor({ k, mine, onClose, onSaved }: { k?: VaultKey; mine: boolean;
           if (!busy) save()
         }}
       >
-        <Field label={L('Nome', 'Name')} error={nameError} hint={L('Como o agente chama a chave, igual a uma variável de ambiente: STRIPE_KEY, OPENAI_API_KEY.', 'What the agent calls the key, like an environment variable: STRIPE_KEY, OPENAI_API_KEY.')}>
+        <Field label={L('ui.vault.name')} error={nameError} hint={L('ui.vault.whatTheAgentCallsTheKeyLike')}>
           <input autoFocus={!k} spellCheck={false} autoComplete="off" value={name} placeholder="STRIPE_KEY" onChange={(e) => setName(e.target.value.toUpperCase().replace(/[\s-]+/g, '_'))} />
         </Field>
-        <Field label={L('Valor', 'Value')} hint={k ? L(`Salvo: ${k.hint}. Deixe vazio pra manter; cole outro pra trocar.`, `Saved: ${k.hint}. Leave empty to keep it; paste another to replace it.`) : L('Fica cifrado no chaveiro do sistema e nunca mais aparece. Um op://Cofre/Item/campo vem do 1Password na hora do uso.', 'It stays encrypted in the system keychain and never shows again. An op://Vault/Item/field comes from 1Password at the moment of use.')}>
-          <input type="password" autoFocus={!!k} spellCheck={false} autoComplete="new-password" value={value} placeholder={k ? k.hint : L('Cole a chave', 'Paste the key')} onChange={(e) => setValue(e.target.value)} />
+        <Field label={L('ui.vault.value')} hint={k ? L('ui.vault.savedHintLeaveEmptyToKeep', { hint: k.hint }) : L('ui.vault.itStaysEncryptedInTheSystem')}>
+          <input type="password" autoFocus={!!k} spellCheck={false} autoComplete="new-password" value={value} placeholder={k ? k.hint : L('ui.vault.pasteTheKey')} onChange={(e) => setValue(e.target.value)} />
         </Field>
-        <Field label={L('Agentes que podem usar', 'Agents that may use it')} group hint={chosen.length ? undefined : L('Nenhum ainda: a chave fica guardada até você liberar.', 'No agents selected. The key remains unassigned until you choose an agent.')}>
+        <Field label={L('ui.vault.agentsThatMayUseIt')} group hint={chosen.length ? undefined : L('ui.vault.noAgentsSelectedTheKeyRemains')}>
           <div className="vault-editor__agents">
             {agents.map((a) => (
               <label key={a.id} className={`chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
                 <input type="checkbox" checked={chosen.includes(a.id)} onChange={() => toggle(a.id)} />
                 <AgentAvatar agent={a} size={16} /> {a.name}
-                {!a.computer && <span className="muted small"> · {L('sem computador', 'no computer')}</span>}
+                {!a.computer && <span className="muted small"> · {L('ui.vault.noComputer')}</span>}
               </label>
             ))}
           </div>
         </Field>
         <label className="lrow">
           <span className="lrow__label">
-            <span className="lrow__name">{L('Pedir aprovação a cada uso', 'Ask for approval each use')}</span>
-            <span className="lrow__sub">{L('O comando espera alguém aprovar, com o comando inteiro à vista. Pra chaves que mexem em dinheiro ou em produção.', 'The command waits for approval, and the full command is shown to the approver. Use this for keys that affect money or production.')}</span>
+            <span className="lrow__name">{L('ui.vault.askForApprovalEachUse')}</span>
+            <span className="lrow__sub">{L('ui.vault.commandWaitsForApprovalAnd')}</span>
           </span>
-          <Toggle on={approve} onChange={setApprove} label={L('Pedir aprovação a cada uso', 'Ask for approval each use')} />
+          <Toggle on={approve} onChange={setApprove} label={L('ui.vault.askForApprovalEachUse')} />
         </label>
-        <Field label={L('Nota (opcional)', 'Note (optional)')}>
-          <input value={note} maxLength={300} placeholder={L('Ex.: conta de produção da loja', 'E.g. the store’s production account')} onChange={(e) => setNote(e.target.value)} />
+        <Field label={L('ui.vault.noteOptional')}>
+          <input value={note} maxLength={300} placeholder={L('ui.vault.eGTheStoresProductionAccount')} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {error && <p className="note note--error">{error}</p>}
         <footer className="modal__foot">
           <span className="grow" />
           <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.vault.cancel')}
           </button>
           <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !name.trim() || !!nameError || (!k && !value)}>
-            {k ? L('Salvar', 'Save') : L('Guardar no Cofre', 'Keep in the Vault')}
+            {k ? L('ui.vault.save') : L('ui.vault.keepInTheVault')}
           </button>
         </footer>
       </form>
@@ -408,8 +405,8 @@ function ImportEnv({ have, mine, onClose, onSaved }: { have: VaultKey[]; mine: b
       .finally(() => setBusy(false))
   }
   return (
-    <Modal title={L('Importar .env', 'Import .env')} onClose={onClose}>
-      <p className="small modal__lead">{L('Cole o conteúdo do arquivo. Cada NOME=valor vira uma chave, sem nenhum agente liberado: você escolhe depois.', 'Paste the file contents. Each NAME=value becomes a key without an assigned agent; you choose agents afterwards.')}</p>
+    <Modal title={L('ui.vault.importEnv')} onClose={onClose}>
+      <p className="small modal__lead">{L('ui.vault.pasteTheFileContentsEach')}</p>
       <textarea className="vault-import__text" rows={6} spellCheck={false} autoFocus value={text} placeholder={'STRIPE_KEY=sk_live_…\nDATABASE_URL=postgres://…'} onChange={(e) => setText(e.target.value)} />
       {lines.length > 0 && (
         <div className="table vault-import__lines">
@@ -418,15 +415,15 @@ function ImportEnv({ have, mine, onClose, onSaved }: { have: VaultKey[]; mine: b
               <code className="grow">{l.name}</code>
               {l.error ? (
                 <span className="tag tag--danger" title={l.error}>
-                  {L('não entra', 'skipped')}
+                  {L('ui.vault.skipped')}
                 </span>
               ) : exists(l.name) ? (
                 <label className="row small">
                   <input type="checkbox" checked={replace.includes(l.name)} onChange={(e) => setReplace((r) => (e.target.checked ? [...r, l.name] : r.filter((x) => x !== l.name)))} />
-                  {L('já existe: trocar o valor', 'already saved: replace the value')}
+                  {L('ui.vault.alreadySavedReplaceTheValue')}
                 </label>
               ) : (
-                <span className="tag tag--ok">{L('nova', 'new')}</span>
+                <span className="tag tag--ok">{L('ui.vault.new')}</span>
               )}
             </div>
           ))}
@@ -436,10 +433,10 @@ function ImportEnv({ have, mine, onClose, onSaved }: { have: VaultKey[]; mine: b
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.vault.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={busy || !saving.length} onClick={save}>
-          {saving.length === 1 ? L('Guardar 1 chave', 'Keep 1 key') : L(`Guardar ${saving.length} chaves`, `Keep ${saving.length} keys`)}
+          {saving.length === 1 ? L('ui.vault.keep1Key') : L('ui.vault.keepSavingcountKeys', { savingCount: saving.length })}
         </button>
       </footer>
     </Modal>
@@ -479,31 +476,22 @@ function Sessions(): ReactNode {
     void confirmDialog(
       whose === 'team'
         ? {
-            title: L('Sair de todas as sessões do time?', 'Sign out of all the team’s sessions?'),
-            body: L(
-              'Apaga o perfil do time no navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Nos canais os agentes vão precisar entrar de novo nos sites. O perfil de cada pessoa não muda, e as senhas guardadas em Logins continuam.',
-              'This clears the team’s profile in each agent’s browser: its logins, cookies, history and downloaded files. In channels the agents will need to sign in to the sites again. Each person’s own profile doesn’t change, and the passwords saved in Logins stay.'
-            ),
-            confirm: L('Sair de todas', 'Sign out of all'),
+            title: L('ui.vault.signOutOfAllTheTeamsSessions'),
+            body: L('ui.vault.thisClearsTheTeamsProfile'),
+            confirm: L('ui.vault.signOutOfAll'),
             danger: true
           }
         : whose === 'mine'
           ? {
-              title: L('Sair de todas as suas sessões?', 'Sign out of all your sessions?'),
-              body: L(
-                'Apaga o seu perfil no navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Você vai precisar entrar de novo nos sites. O perfil do time e o das outras pessoas não mudam, e as senhas guardadas em Logins continuam.',
-                'This clears your profile in each agent’s browser: its logins, cookies, history and downloaded files. You will need to sign in to the sites again. The team’s profile and other people’s don’t change, and the passwords saved in Logins stay.'
-              ),
-              confirm: L('Sair de todas', 'Sign out of all'),
+              title: L('ui.vault.signOutOfAllYourSessions'),
+              body: L('ui.vault.thisClearsYourProfileInEach'),
+              confirm: L('ui.vault.signOutOfAll'),
               danger: true
             }
           : {
-              title: L('Sair de todas as sessões?', 'Sign out of all sessions?'),
-              body: L(
-                'Apaga o navegador de cada agente: os logins, os cookies, o histórico e os arquivos baixados de cada um. Eles vão precisar entrar de novo nos sites. As senhas guardadas em Logins continuam.',
-                'This clears each agent’s browser: its logins, cookies, history and downloaded files. They will need to sign in to the sites again. The passwords saved in Logins stay.'
-              ),
-              confirm: L('Sair de todas', 'Sign out of all'),
+              title: L('ui.vault.signOutOfAllSessions'),
+              body: L('ui.vault.thisClearsEachAgentsBrowser'),
+              confirm: L('ui.vault.signOutOfAll'),
               danger: true
             }
     ).then((ok) => {
@@ -516,18 +504,15 @@ function Sessions(): ReactNode {
   const list = (items: BrowserSession[], whose: Whose): ReactNode =>
     items.length === 0 ? (
       <p className="muted small vault-sessions__none">
-        {L(
-          'Nenhum site aberto por enquanto. Aparece aqui quando você entra num site pelo navegador de um agente, com Assumir ou com um login guardado.',
-          'No site open yet. It shows here once you sign in to a site through an agent’s browser, with Take over or with a saved login.'
-        )}
+        {L('ui.vault.noSiteOpenYetItShowsHere')}
       </p>
     ) : (
       <div className="table vault-sessions">
         <div className="table__row vault-sessions__head" aria-hidden="true">
-          <span className="vault-sessions__site">{L('Site', 'Site')}</span>
-          <span className="vault-sessions__agent">{L('Agente', 'Agent')}</span>
+          <span className="vault-sessions__site">{L('ui.vault.site')}</span>
+          <span className="vault-sessions__agent">{L('ui.vault.agent')}</span>
           <span className="vault-sessions__when">{sinceLabel(whose)}</span>
-          <span className="vault-sessions__when">{L('Último uso', 'Last used')}</span>
+          <span className="vault-sessions__when">{L('ui.vault.lastUsed')}</span>
           <span className="vault-sessions__out" />
         </div>
         {items.map((x) => (
@@ -537,7 +522,7 @@ function Sessions(): ReactNode {
     )
   const all = (whose: Whose): ReactNode => (
     <button type="button" className="link link--quiet" disabled={busy} onClick={() => signOutAll(whose)}>
-      {L('Sair de todas', 'Sign out of all')}
+      {L('ui.vault.signOutOfAll')}
     </button>
   )
   const count = data.teamCount
@@ -546,64 +531,58 @@ function Sessions(): ReactNode {
       {error && <p className="note note--error">{error}</p>}
       {several ? (
         <>
-          <section className="vault-drawer" aria-label={L('Minhas sessões', 'My sessions')}>
+          <section className="vault-drawer" aria-label={L('ui.vault.mySessions')}>
             <header className="vault-drawer__head">
               <h3>
-                {L('Minhas', 'Mine')} <span className="muted vault-sessions__count">{data.mine.length}</span>
+                {L('ui.vault.mine')} <span className="muted vault-sessions__count">{data.mine.length}</span>
               </h3>
-              <span className="muted small">{L('Sites em que você entrou pelo navegador de um agente. Só os seus pedidos usam.', 'Sites you signed in to through an agent’s browser. Only your own requests use them.')}</span>
+              <span className="muted small">{L('ui.vault.sitesYouSignedInToThrough')}</span>
               {all('mine')}
             </header>
             {list(data.mine, 'mine')}
           </section>
-          <section className="vault-drawer" aria-label={L('Sessões do time', 'The team’s sessions')}>
+          <section className="vault-drawer" aria-label={L('ui.vault.teamsSessions')}>
             <header className="vault-drawer__head">
               <h3>
-                {L('Do time', 'The team’s')} <span className="muted vault-sessions__count">{data.team ? data.team.length : (count?.sites ?? 0)}</span>
+                {L('ui.vault.teams')} <span className="muted vault-sessions__count">{data.team ? data.team.length : (count?.sites ?? 0)}</span>
               </h3>
-              <span className="muted small">{L('O perfil do time de cada agente, usado nos canais. Só um admin entra, vê a lista e fecha.', 'Each agent’s team profile, used in channels. Only an admin signs in, sees the list and signs out.')}</span>
+              <span className="muted small">{L('ui.vault.eachAgentsTeamProfileUsed')}</span>
               {data.team && all('team')}
             </header>
             {data.team ? list(data.team, 'team') : <p className="muted small vault-sessions__none">{teamCountLine(count?.sites ?? 0, count?.agents ?? 0)}</p>}
           </section>
         </>
       ) : (
-        <section className="vault-drawer" aria-label={L('Sessões', 'Sessions')}>
+        <section className="vault-drawer" aria-label={L('ui.vault.sessions')}>
           <header className="vault-drawer__head">
             <h3>
-              {L('Sessões', 'Sessions')} <span className="muted vault-sessions__count">{data.mine.length}</span>
+              {L('ui.vault.sessions')} <span className="muted vault-sessions__count">{data.mine.length}</span>
             </h3>
-            <span className="muted small">{L('Sites em que o navegador de um agente está com uma conta aberta.', 'Sites where an agent’s browser has an account open.')}</span>
+            <span className="muted small">{L('ui.vault.sitesWhereAnAgentsBrowser')}</span>
             {all('only')}
           </header>
           {list(data.mine, 'only')}
         </section>
       )}
       <p className="hint vault-sessions__foot">
-        {L(
-          'Sair fecha a conta naquele site. A senha, se foi guardada, continua em Logins. A lista começou nesta versão: o que foi aberto antes não aparece, e “Sair de todas” fecha também isso.',
-          'Sign out closes the account on that site. The password, if it was saved, stays in Logins. The list started with this version: what was opened before doesn’t show, and “Sign out of all” closes that too.'
-        )}
+        {L('ui.vault.signOutClosesTheAccountOn')}
       </p>
     </>
   )
 }
 
 // When that profile got in: mine says "Você entrou"; the team's was opened by whoever of the admins did.
-const sinceLabel = (whose: Whose): string => (whose === 'team' ? L('Aberta', 'Opened') : L('Você entrou', 'You signed in'))
+const sinceLabel = (whose: Whose): string => (whose === 'team' ? L('ui.vault.opened') : L('ui.vault.youSignedIn'))
 
 // What anyone who isn't an admin reads of the team's sessions: how many, never which.
 const teamCountLine = (sites: number, agents: number): string =>
   sites === 0
-    ? L('Nenhuma sessão com a conta do time por enquanto.', 'No sessions on the team’s account yet.')
-    : L(
-        `${sites === 1 ? '1 sessão' : `${sites} sessões`} com a conta do time, em ${agents === 1 ? '1 agente' : `${agents} agentes`}.`,
-        `${sites === 1 ? '1 session' : `${sites} sessions`} on the team’s account, across ${agents === 1 ? '1 agent' : `${agents} agents`}.`
-      )
+    ? L('ui.vault.noSessionsOnTheTeamsAccount')
+    : L('ui.vault.sitesSessionsOnTheTeamsAccount', { sites, agents })
 
 function SessionRow({ session, since, busy, onSignOut }: { session: BrowserSession; since: string; busy: boolean; onSignOut: () => void }): ReactNode {
   const agent = useStore((s) => agentById(s, session.agentId))
-  const name = agent?.name ?? L('agente removido', 'removed agent')
+  const name = agent?.name ?? L('ui.vault.removedAgent')
   return (
     <div className="table__row">
       <span className="vault-sessions__site">{session.site}</span>
@@ -620,12 +599,12 @@ function SessionRow({ session, since, busy, onSignOut }: { session: BrowserSessi
         {ago(session.since)}
       </span>
       <span className="vault-sessions__when small" title={when(session.used)}>
-        <span className="vault-sessions__label">{L('Último uso', 'Last used')}: </span>
+        <span className="vault-sessions__label">{L('ui.vault.lastUsed')}: </span>
         {ago(session.used)}
       </span>
       <span className="vault-sessions__out">
-        <button type="button" className="btn btn--sm" disabled={busy} aria-label={L(`Sair de ${session.site} no navegador de ${name}`, `Sign out of ${session.site} in ${name}’s browser`)} onClick={onSignOut}>
-          {L('Sair', 'Sign out')}
+        <button type="button" className="btn btn--sm" disabled={busy} aria-label={L('ui.vault.signOutOfSiteInNameSBrowser', { site: session.site, name })} onClick={onSignOut}>
+          {L('ui.vault.signOut')}
         </button>
       </span>
     </div>
@@ -637,8 +616,8 @@ function UsesLog(): ReactNode {
   const s = useStore((st) => ({ agents: st.agents, people: st.people }))
   useEffect(() => void vaultUses().then(setUses, () => setUses([])), [])
   if (!uses) return null
-  if (!uses.length) return <p className="muted">{L('Nada do Cofre foi usado ainda. Cada uso aparece aqui: qual chave ou login, qual agente, pra quem e onde.', 'No Vault items have been used yet. Each use shows the key or login, agent, who it was used for and where.')}</p>
-  const via = { bash: L('comando', 'command'), service: L('serviço', 'service'), connector: L('conector', 'connector'), login: L('login no navegador', 'browser sign-in') }
+  if (!uses.length) return <p className="muted">{L('ui.vault.noVaultItemsHaveBeenUsed')}</p>
+  const via = { bash: L('ui.vault.command'), service: L('ui.vault.service'), connector: L('ui.vault.connector'), login: L('ui.vault.browserSignIn') }
   return (
     <div className="table vault-log">
       {uses.map((u) => {
@@ -649,12 +628,12 @@ function UsesLog(): ReactNode {
             <span className="muted small vault-log__at">{when(u.at)}</span>
             {u.via === 'login' ? <span>{host(u.name)}</span> : <code>{u.name}</code>}
             <span className="grow small">
-              {agent ? agent.name : L('agente removido', 'removed agent')} · {via[u.via]}
-              {person ? L(` · pra ${person.name}`, ` · for ${person.name}`) : ''}
+              {agent ? agent.name : L('ui.vault.removedAgent')} · {via[u.via]}
+              {person ? L('ui.vault.forName', { name: person.name }) : ''}
             </span>
             {u.conversationId && (
               <button className="link link--quiet small" onClick={() => navigate({ kind: 'conversation', id: u.conversationId!, ...(u.messageId ? { message: u.messageId } : {}) })}>
-                {L('Ver na conversa', 'See in the conversation')}
+                {L('ui.vault.seeInTheConversation')}
               </button>
             )}
           </div>
@@ -685,9 +664,9 @@ export function AgentVaultKeys({ agentId, name }: { agentId: string; name: strin
     <div className="vault-agent">
       {keys.length === 0 ? (
         <p className="muted small">
-          {L('Nenhuma chave no Cofre ainda.', 'No keys in the Vault yet.')}{' '}
+          {L('ui.vault.noKeysInTheVaultYet')}{' '}
           <button type="button" className="link" onClick={() => navigate({ kind: 'vault' })}>
-            {L('Abrir o Cofre', 'Open the Vault')}
+            {L('ui.vault.openTheVault')}
           </button>
         </p>
       ) : (
@@ -695,18 +674,18 @@ export function AgentVaultKeys({ agentId, name }: { agentId: string; name: strin
           {keys.map((k) => {
             const on = k.agents.includes(agentId)
             return (
-              <label key={k.id} className={`chip ${on ? 'is-on' : ''}`} title={k.owner ? L('Sua chave: só em trabalho que você pedir', 'Your key: only in work you ask for') : undefined}>
+              <label key={k.id} className={`chip ${on ? 'is-on' : ''}`} title={k.owner ? L('ui.vault.yourKeyOnlyInWorkYouAskFor') : undefined}>
                 <input type="checkbox" checked={on} disabled={!mayChange(k)} onChange={(e) => flip(k, e.target.checked)} />
                 <code>{k.name}</code>
-                {k.owner && <span className="muted small"> · {L('sua', 'yours')}</span>}
-                {k.approve && <span className="muted small"> · {L('pede aprovação', 'asks approval')}</span>}
+                {k.owner && <span className="muted small"> · {L('ui.vault.yours')}</span>}
+                {k.approve && <span className="muted small"> · {L('ui.vault.asksApproval')}</span>}
               </label>
             )
           })}
         </div>
       )}
       {error && <p className="note note--error">{error}</p>}
-      <p className="hint">{L(`${name} usa pelo nome, num comando do computador dele, e nunca vê o valor.`, `${name} uses them by name, in a command on its computer, and never sees the value.`)}</p>
+      <p className="hint">{L('ui.vault.nameUsesThemByNameInACommand', { name })}</p>
     </div>
   )
 }
@@ -735,21 +714,21 @@ export function AgentVaultLogins({ agentId, name }: { agentId: string; name: str
           {logins.map((l) => {
             const on = l.agents.includes(agentId)
             return (
-              <label key={l.id} className={`chip ${on ? 'is-on' : ''}`} title={l.owner ? L('Seu login: só em trabalho que você pedir', 'Your login: only in work you ask for') : undefined}>
+              <label key={l.id} className={`chip ${on ? 'is-on' : ''}`} title={l.owner ? L('ui.vault.yourLoginOnlyInWorkYouAsk') : undefined}>
                 <input type="checkbox" checked={on} disabled={!mayChange(l)} onChange={(e) => flip(l, e.target.checked)} />
                 {host(l.origin)}
                 <span className="muted small"> · {l.username}</span>
-                {l.owner && <span className="muted small"> · {L('seu', 'yours')}</span>}
+                {l.owner && <span className="muted small"> · {L('ui.vault.yours2')}</span>}
               </label>
             )
           })}
         </div>
       )}
       <button type="button" className="link link--quiet" onClick={() => setAdding(true)}>
-        {L('Salvar um login…', 'Save a login…')}
+        {L('ui.vault.saveALogin')}
       </button>
       {error && <p className="note note--error">{error}</p>}
-      <p className="hint">{L(`${name} entra sozinho nesses sites: o app digita no endereço exato, e ele nunca vê a senha.`, `${name} signs in to these sites on its own: the app types it at the exact address, and it never sees the password.`)}</p>
+      <p className="hint">{L('ui.vault.nameSignsInToTheseSitesOn', { name })}</p>
       {adding && <LoginEditor mine={team && !admin} agentId={agentId} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), load())} />}
     </div>
   )
@@ -788,19 +767,19 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
       .catch((e: unknown) => setError(errorOf(e)))
       .finally(() => setBusy(false))
   }
-  const who = agent?.name ?? L('O agente', 'The agent')
+  const who = agent?.name ?? L('ui.vault.agent2')
   const ready = nome ? !!value.trim() : !!username.trim() && !!password
-  const ownWords = !team ? '' : admin && forTeam ? L('Fica entre as do time.', 'Saved with the team’s items.') : approval.requestedBy && approval.requestedBy !== you ? L(`Fica entre as suas: ${who} só usa no que você pedir, e este pedido é de ${requester}.`, `Saved with your items. ${who} can use it only for work you request. This request is from ${requester}.`) : L(`Fica entre as suas: ${who} usa no que você pedir.`, `Saved with your items. ${who} can use it for work you request.`)
+  const ownWords = !team ? '' : admin && forTeam ? L('ui.vault.savedWithTheTeamsItems') : approval.requestedBy && approval.requestedBy !== you ? L('ui.vault.savedWithYourItemsWhoCan', { who, requester }) : L('ui.vault.savedWithYourItemsWhoCan2', { who })
   return (
     <div className={`approval approval--${approval.state} key-request ${compact ? 'approval--compact' : ''}`}>
       <div className="approval__head">
         <span className="approval__badge">
           <Icon name={nome ? 'key' : 'lock'} size={13} />
-          {pending ? L('Esperando uma chave', 'Waiting for a key') : approval.state === 'approved' ? L('No Cofre', 'In the Vault') : approval.state === 'refused' ? L('Recusado', 'Refused') : L('Expirado', 'Expired')}
+          {pending ? L('ui.vault.waitingForAKey') : approval.state === 'approved' ? L('ui.vault.inTheVault') : approval.state === 'refused' ? L('ui.vault.refused') : L('ui.vault.expired')}
         </span>
       </div>
       <div className="approval__title">
-        {who} {L('pede', 'asks for')} {nome ? <>{L('a chave', 'the key')} <code>{nome}</code></> : <>{L('o login de', 'the login for')} <strong>{host(site)}</strong></>}
+        {who} {L('ui.vault.asksFor')} {nome ? <>{L('ui.vault.key')} <code>{nome}</code></> : <>{L('ui.vault.loginFor')} <strong>{host(site)}</strong></>}
       </div>
       {approval.why && <p className="approval__why">{approval.why}</p>}
       {pending ? (
@@ -809,15 +788,15 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
             (k.owner ? k.owner === you : admin) ? (
               <div key={k.id} className="row key-request__saved">
                 <span className="grow small">
-                  {k.owner ? L('Você já tem uma no Cofre', 'You already have one in the Vault') : L('Já tem uma do time no Cofre', 'A team item is already in the Vault')} <span className="muted">({k.label})</span>
+                  {k.owner ? L('ui.vault.youAlreadyHaveOneInTheVault') : L('ui.vault.teamItemIsAlreadyInTheVault')} <span className="muted">({k.label})</span>
                 </span>
                 <button className="btn btn--sm" disabled={busy} onClick={() => send({ existing: k.id })}>
-                  {L(`Liberar pra ${who}`, `Give it to ${who}`)}
+                  {L('ui.vault.giveItToWho', { who })}
                 </button>
               </div>
             ) : (
               <p key={k.id} className="muted small">
-                {L('Já tem uma do time no Cofre: só um admin libera.', 'A team item is already in the Vault. Only an admin can assign it.')}
+                {L('ui.vault.teamItemIsAlreadyInTheVault2')}
               </p>
             )
           )}
@@ -829,37 +808,37 @@ export function KeyRequestCard({ approval, compact }: { approval: Approval; comp
             }}
           >
             {nome ? (
-              <input type="password" aria-label={L(`Valor de ${nome}`, `Value of ${nome}`)} spellCheck={false} autoComplete="new-password" placeholder={L('Cole a chave (ou op://…)', 'Paste the key (or op://…)')} value={value} onChange={(e) => setValue(e.target.value)} />
+              <input type="password" aria-label={L('ui.vault.valueOfNome', { nome })} spellCheck={false} autoComplete="new-password" placeholder={L('ui.vault.pasteTheKeyOrOp')} value={value} onChange={(e) => setValue(e.target.value)} />
             ) : (
               <>
-                <input aria-label={L('Usuário ou email', 'Username or email')} spellCheck={false} autoComplete="off" placeholder={L('Usuário ou email', 'Username or email')} value={username} onChange={(e) => setUsername(e.target.value)} />
-                <input type="password" aria-label={L('Senha', 'Password')} autoComplete="new-password" placeholder={L('Senha (ou op://…)', 'Password (or op://…)')} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <input aria-label={L('ui.vault.usernameOrEmail')} spellCheck={false} autoComplete="off" placeholder={L('ui.vault.usernameOrEmail')} value={username} onChange={(e) => setUsername(e.target.value)} />
+                <input type="password" aria-label={L('ui.vault.password')} autoComplete="new-password" placeholder={L('ui.vault.passwordOrOp2')} value={password} onChange={(e) => setPassword(e.target.value)} />
               </>
             )}
             {team && admin && (
               <label className="row small">
-                <input type="checkbox" checked={forTeam} onChange={(e) => setForTeam(e.target.checked)} /> {L('Salvar no time', 'Keep it for the team')}
+                <input type="checkbox" checked={forTeam} onChange={(e) => setForTeam(e.target.checked)} /> {L('ui.vault.keepItForTheTeam')}
               </label>
             )}
             <div className="row approval__buttons">
               <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !ready}>
-                {L('Guardar no Cofre e liberar', 'Save in the Vault and assign')}
+                {L('ui.vault.saveInTheVaultAndAssign')}
               </button>
               {mayRefuse && (
                 <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => decideApproval(approval.id, 'refused')}>
-                  {L('Recusar', 'Refuse')}
+                  {L('ui.vault.refuse')}
                 </button>
               )}
             </div>
           </form>
           <p className="approval__bound">
-            {L(`Vai direto pro Cofre, cifrado: não aparece na conversa, e ${who} nunca vê.`, `Saved directly in the Vault, encrypted. It does not appear in the conversation, and ${who} never sees it.`)} {ownWords}
+            {L('ui.vault.savedDirectlyInTheVaultEncrypted', { who })} {ownWords}
           </p>
           {error && <p className="note note--error">{error}</p>}
         </>
       ) : (
         <div className="approval__decided">
-          {approval.state === 'expired' ? L('Expirou sem resposta', 'Expired without an answer') : approval.state === 'approved' ? L(`Guardado por ${decidedBy}`, `Kept by ${decidedBy}`) : L(`Recusado por ${decidedBy}`, `Refused by ${decidedBy}`)}
+          {approval.state === 'expired' ? L('ui.vault.expiredWithoutAnAnswer') : approval.state === 'approved' ? L('ui.vault.keptByDecidedby', { decidedBy }) : L('ui.vault.refusedByDecidedby', { decidedBy })}
           {approval.outcome ? ` · ${approval.outcome}` : ''}
         </div>
       )}

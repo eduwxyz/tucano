@@ -118,15 +118,9 @@ export const CODEX_DISABLED_FEATURES = [
 // does decide: each tool's result.
 const sandboxNote = (computer: boolean): string =>
   [
-    L(
-      'O sandbox do próprio Codex aqui é vazio de propósito e não limita as suas ferramentas. Nunca diga que a sessão é só leitura: o que cada ferramenta pode fazer, e o que pede aprovação, vem do resultado dela; se algo for recusado ou pedir aprovação, diga exatamente o quê e por quê, com as palavras do resultado.',
-      "Codex's own sandbox here is empty on purpose and doesn't limit your tools. Never say the session is read-only: what each tool can do, and what asks for approval, comes from its result; if something is refused or asks for approval, say exactly what and why, in the result's words."
-    ),
+    L('core.engines.codex.codexsOwnSandboxHereIsEmpty'),
     computer &&
-      L(
-        'Ele não é o seu computador, e o apply_patch e o shell dele não chegam lá. Os seus arquivos estão no seu computador: crie e mude com write_file e edit_file, que funcionam; comandos (git, instalar, rede) rodam com bash.',
-        "It isn't your computer, and its apply_patch and shell don't reach it. Your files are on your computer: create and change them with write_file and edit_file, which do work; commands (git, installs, network) run with bash."
-      )
+      L('core.engines.codex.itIsntYourComputerAndIts')
   ]
     .filter(Boolean)
     .join(' ')
@@ -207,7 +201,7 @@ export function codexParser(): Parser {
       } else if (type === 'turn.failed' || type === 'error') {
         finished = true
         const err = ev['error'] as Record<string, unknown> | undefined
-        const message = (typeof err?.['message'] === 'string' && err['message']) || (typeof ev['message'] === 'string' && ev['message']) || L('O Codex terminou com erro.', 'Codex ended with an error.')
+        const message = (typeof err?.['message'] === 'string' && err['message']) || (typeof ev['message'] === 'string' && ev['message']) || L('core.engines.codex.codexEndedWithAnError')
         out.push({ type: 'error', message })
       }
       return out
@@ -215,7 +209,7 @@ export function codexParser(): Parser {
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Codex saiu sem resposta (código ${code ?? '?'}).`, `Codex exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.codex.codexExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -328,13 +322,13 @@ export function codexEngine(
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Codex não está instalado. Veja em Configurações.', "Codex isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.codex.codexIsntInstalledSeeSettings') }
         return
       }
       const l = await launch(turn)
       if (!usable(path, turn.account)) {
         if (turn.session?.resume) {
-          yield { type: 'error', message: L('O Codex não tem mais essa conversa; ela recomeça na próxima resposta.', "Codex no longer has this conversation; it starts over on the next reply.") }
+          yield { type: 'error', message: L('core.engines.codex.codexNoLongerHasThisConversation') }
           return
         }
         yield* exec(path, turn, l)

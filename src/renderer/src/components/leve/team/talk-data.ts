@@ -51,10 +51,10 @@ export function calledMe(s: Pick<S, 'messages' | 'people' | 'you'>, c: Conversat
 
 // "4 pessoas e 3 colegas", "toda a empresa e 2 colegas".
 export function groupCount(c: Pick<Conversation, 'people' | 'members'>): string {
-  const who = c.people ? (c.people.length === 1 ? L('1 pessoa', '1 person') : L(`${c.people.length} pessoas`, `${c.people.length} people`)) : L('toda a empresa', 'the whole company')
+  const who = c.people ? (c.people.length === 1 ? L('ui.leve.team.talkData.n1Person') : L('ui.leve.team.talkData.peoplecountPeople', { peopleCount: c.people.length })) : L('ui.leve.team.talkData.wholeCompany')
   const n = c.members.length
   if (!n) return who
-  return L(`${who} e ${n} ${n === 1 ? 'colega' : 'colegas'}`, `${who} and ${n} ${n === 1 ? 'colleague' : 'colleagues'}`)
+  return L('ui.leve.team.talkData.whoAndNColleagues', { who, n })
 }
 
 // The people whose faces a group shows: its own, or the first of everyone when it is the whole company's.

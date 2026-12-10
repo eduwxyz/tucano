@@ -21,8 +21,8 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
   const others = othersOf(state)
   const who = (m: ReturnType<typeof lastLine>): string => {
     if (!m) return ''
-    if (m.author.kind === 'agent') return state.agents.find((a) => a.id === (m.author as { id: string }).id)?.name ?? L('Um colega', 'A colleague')
-    if (m.author.kind === 'person') return m.author.id === state.you ? L('Você', 'You') : firstName(personName(state, m.author.id))
+    if (m.author.kind === 'agent') return state.agents.find((a) => a.id === (m.author as { id: string }).id)?.name ?? L('ui.leve.team.talks.colleague')
+    if (m.author.kind === 'person') return m.author.id === state.you ? L('ui.leve.team.talks.you') : firstName(personName(state, m.author.id))
     return ''
   }
   const said = (c: Conversation): ReactNode => {
@@ -32,14 +32,14 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
         <strong>{who(m)}:</strong> {firstLine(m.text, 120)}
       </span>
     ) : (
-      <span className="lvt-talk__last lvt-talk__last--none">{L('Nada dito ainda.', 'Nothing said yet.')}</span>
+      <span className="lvt-talk__last lvt-talk__last--none">{L('ui.leve.team.talks.nothingSaidYet')}</span>
     )
   }
   const side = (c: Conversation): ReactNode => (
     <span className="lvt-talk__side">
       <span className="lvt-talk__when">{lastLine(state, c) ? ago(lastAt(state, c), now) : ''}</span>
       {!!c.unread && (
-        <span className="lv-badge" aria-label={L(`${c.unread} ${c.unread === 1 ? 'mensagem nova' : 'mensagens novas'}`, `${c.unread} new ${c.unread === 1 ? 'message' : 'messages'}`)}>
+        <span className="lv-badge" aria-label={L('ui.leve.team.talks.unreadNewMessages', { unread: c.unread })}>
           {c.unread}
         </span>
       )}
@@ -50,9 +50,9 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
   if (saved)
     return (
       <div className="lv-page lvt-talks">
-        <PageHead title={L('Grupos guardados', 'Groups set aside')} lead={L('Só você abre estes de novo. Tudo o que foi dito continua aqui.', 'Only you open these again. Everything that was said is still here.')} right={<button className="lv-btn" onClick={() => navigate({ kind: 'conversas' })}>{L('Voltar pras conversas', 'Back to conversations')}</button>} />
+        <PageHead title={L('ui.leve.team.talks.groupsSetAside')} lead={L('ui.leve.team.talks.onlyYouOpenTheseAgainEverything')} right={<button className="lv-btn" onClick={() => navigate({ kind: 'conversas' })}>{L('ui.leve.team.talks.backToConversations')}</button>} />
         {kept.length ? (
-          <section className="lv-card lvt-talk-list" aria-label={L('Grupos guardados', 'Groups set aside')}>
+          <section className="lv-card lvt-talk-list" aria-label={L('ui.leve.team.talks.groupsSetAside')}>
             {kept.map((c) => (
               <div key={c.id} className="lvt-talk lvt-talk--static">
                 <GroupTile c={c} />
@@ -71,13 +71,13 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
                       .catch((e: unknown) => toast(errorText(e)))
                   }
                 >
-                  {L('Trazer de volta', 'Bring it back')}
+                  {L('ui.leve.team.talks.bringItBack')}
                 </button>
               </div>
             ))}
           </section>
         ) : (
-          <p className="lv-calm">{L('Nenhum grupo guardado.', 'No group set aside.')}</p>
+          <p className="lv-calm">{L('ui.leve.team.talks.noGroupSetAside')}</p>
         )}
       </div>
     )
@@ -85,24 +85,24 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
   return (
     <div className="lv-page lvt-talks">
       <PageHead
-        title={L('Conversas', 'Conversations')}
-        lead={L('Com uma pessoa da empresa ou em grupo. Em qualquer uma dá pra chamar um colega.', 'With someone from the company or in a group. In either one you can call a colleague in.')}
+        title={L('ui.leve.team.talks.conversations')}
+        lead={L('ui.leve.team.talks.withSomeoneFromTheCompany')}
         right={
           <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => setSheet('talk')}>
-            <Icon name="plus" size={15} /> {L('Nova conversa', 'New conversation')}
+            <Icon name="plus" size={15} /> {L('ui.leve.team.talks.newConversation')}
           </button>
         }
       />
 
       <section className="lv-sec">
         <div className="lvt-sec-head">
-          <h2 className="lv-h2">{L('Pessoas', 'People')}</h2>
+          <h2 className="lv-h2">{L('ui.leve.team.talks.people')}</h2>
           <span className="lvt-sec-note">
-            <Icon name="lock" size={13} /> {L('Só você e a outra pessoa leem', 'Only you and the other person read it')}
+            <Icon name="lock" size={13} /> {L('ui.leve.team.talks.onlyYouAndTheOtherPerson')}
           </span>
         </div>
         {pairs.length ? (
-          <div className="lv-card lvt-talk-list" role="list" aria-label={L('Conversas com uma pessoa', 'Conversations with a person')}>
+          <div className="lv-card lvt-talk-list" role="list" aria-label={L('ui.leve.team.talks.conversationsWithAPerson')}>
             {pairs.map((c) => {
               const other = pairOther(state, c)
               const person = state.people.find((p) => p.id === other)
@@ -111,7 +111,7 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
                   <PersonFace id={other ?? c.id} size={44} />
                   <span className="lvt-talk__text">
                     <span className="lvt-talk__top">
-                      <span className="lvt-talk__name">{other ? personName(state, other) : L('Alguém', 'Someone')}</span>
+                      <span className="lvt-talk__name">{other ? personName(state, other) : L('ui.leve.team.talks.someone')}</span>
                       {person && <span className="lvt-talk__topic">{personLine(person)}</span>}
                     </span>
                     {said(c)}
@@ -123,10 +123,10 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
           </div>
         ) : (
           <div className="lv-card lvt-none">
-            <span>{others.length ? L('Você ainda não conversou com ninguém da empresa por aqui.', "You haven't talked to anyone from the company here yet.") : L('Ainda não tem mais ninguém aqui. Chame alguém em Pessoas.', 'No one else is here yet. Invite someone in People.')}</span>
+            <span>{others.length ? L('ui.leve.team.talks.youHaventTalkedToAnyoneFrom') : L('ui.leve.team.talks.noOneElseIsHereYetInvite')}</span>
             {others.length > 0 && (
               <button className="lv-btn" onClick={() => setSheet('talk')}>
-                {L('Nova conversa', 'New conversation')}
+                {L('ui.leve.team.talks.newConversation')}
               </button>
             )}
           </div>
@@ -135,11 +135,11 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
 
       <section className="lv-sec">
         <div className="lvt-sec-head">
-          <h2 className="lv-h2">{L('Grupos', 'Groups')}</h2>
-          <span className="lvt-sec-note">{L('Quem participa lê tudo o que for dito ali', 'Whoever is in it reads everything said there')}</span>
+          <h2 className="lv-h2">{L('ui.leve.team.talks.groups')}</h2>
+          <span className="lvt-sec-note">{L('ui.leve.team.talks.whoeverIsInItReadsEverything')}</span>
         </div>
         {groups.length ? (
-          <div className="lv-card lvt-talk-list" role="list" aria-label={L('Seus grupos', 'Your groups')}>
+          <div className="lv-card lvt-talk-list" role="list" aria-label={L('ui.leve.team.talks.yourGroups')}>
             {groups.map((c) => {
               const called = calledMe(state, c)
               return (
@@ -166,7 +166,7 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
                           ))}
                       </span>
                       <span className="lvt-talk__count">{groupCount(c)}</span>
-                      {called && <span className="lvt-called">{L(`${firstName(personName(state, called))} chamou você`, `${firstName(personName(state, called))} called you`)}</span>}
+                      {called && <span className="lvt-called">{L('ui.leve.team.talks.firstnameCalledYou', { firstName: firstName(personName(state, called)) })}</span>}
                     </span>
                   </span>
                   {side(c)}
@@ -176,21 +176,21 @@ export function Talks({ saved = false }: { saved?: boolean }): ReactNode {
           </div>
         ) : (
           <div className="lv-card lvt-none">
-            <span>{L('Nenhum grupo ainda. Um grupo junta pessoas e colegas num assunto.', 'No group yet. A group brings people and colleagues together on a subject.')}</span>
+            <span>{L('ui.leve.team.talks.noGroupYetAGroupBringsPeople')}</span>
             <button className="lv-btn" onClick={() => setSheet('group')}>
-              {L('Criar um grupo', 'Make a group')}
+              {L('ui.leve.team.talks.makeAGroup')}
             </button>
           </div>
         )}
         <div className="lvt-talks__foot">
           {groups.length > 0 && (
             <button className="lv-btn lv-btn--quiet" onClick={() => setSheet('group')}>
-              <Icon name="plus" size={15} /> {L('Novo grupo', 'New group')}
+              <Icon name="plus" size={15} /> {L('ui.leve.team.talks.newGroup')}
             </button>
           )}
           {kept.length > 0 && (
             <button className="lv-btn lv-btn--quiet" onClick={() => navigate({ kind: 'conversas', saved: true })}>
-              <Icon name="archive" size={15} /> {L(`Grupos guardados · ${kept.length}`, `Groups set aside · ${kept.length}`)}
+              <Icon name="archive" size={15} /> {L('ui.leve.team.talks.groupsSetAsideKeptcount', { keptCount: kept.length })}
             </button>
           )}
         </div>
@@ -220,11 +220,11 @@ export function NewTalk({ onClose, onGroup }: { onClose: () => void; onGroup: ()
     .filter((p) => !q.trim() || fold(`${p.name} ${personLine(p)}`).includes(fold(q.trim())))
     .sort((a, b) => Number(have.has(b.id)) - Number(have.has(a.id)))
   return (
-    <Sheet title={L('Nova conversa', 'New conversation')} lead={L('Escolha uma pessoa da empresa. Só vocês leem o que for dito ali.', 'Pick someone from the company. Only the two of you read what is said there.')} onClose={onClose}>
+    <Sheet title={L('ui.leve.team.talks.newConversation')} lead={L('ui.leve.team.talks.pickSomeoneFromTheCompany')} onClose={onClose}>
       <label className="lvt-search">
         <Icon name="search" size={17} />
-        <span className="sr-only">{L('Procurar uma pessoa', 'Look for a person')}</span>
-        <input autoFocus value={q} placeholder={L('Procure pelo nome ou pela área', 'Search by name or area')} onChange={(e) => setQ(e.target.value)} />
+        <span className="sr-only">{L('ui.leve.team.talks.lookForAPerson')}</span>
+        <input autoFocus value={q} placeholder={L('ui.leve.team.talks.searchByNameOrArea')} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="lvt-people">
         {found.map((p) => (
@@ -243,19 +243,19 @@ export function NewTalk({ onClose, onGroup }: { onClose: () => void; onGroup: ()
               <strong>{p.name}</strong>
               <span>{personLine(p)}</span>
             </span>
-            {have.has(p.id) && <span className="lvt-person__note">{L('Vocês já conversam', 'You already talk')}</span>}
+            {have.has(p.id) && <span className="lvt-person__note">{L('ui.leve.team.talks.youAlreadyTalk')}</span>}
           </button>
         ))}
-        {found.length === 0 && <span className="lvt-people__none">{L('Ninguém com esse nome na empresa.', 'No one by that name in the company.')}</span>}
+        {found.length === 0 && <span className="lvt-people__none">{L('ui.leve.team.talks.noOneByThatNameInTheCompany')}</span>}
       </div>
       <div className="lvt-sheet__foot">
-        <span className="lvt-sheet__hint">{L('Pra falar com mais de uma pessoa, crie um grupo.', 'To talk to more than one person, make a group.')}</span>
+        <span className="lvt-sheet__hint">{L('ui.leve.team.talks.toTalkToMoreThanOnePerson')}</span>
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.team.talks.notNow')}
           </button>
           <button type="button" className="lv-btn lv-btn--tall" onClick={onGroup}>
-            {L('Criar um grupo', 'Make a group')}
+            {L('ui.leve.team.talks.makeAGroup')}
           </button>
         </div>
       </div>
@@ -290,20 +290,20 @@ export function NewGroup({ onClose, withPerson }: { onClose: () => void; withPer
       })
   }
   return (
-    <Sheet title={L('Novo grupo', 'New group')} onClose={onClose} wide form={make}>
+    <Sheet title={L('ui.leve.team.talks.newGroup')} onClose={onClose} wide form={make}>
       <label className="lv-field">
-        <span>{L('Nome', 'Name')}</span>
-        <input autoFocus value={name} maxLength={80} placeholder={L('Ex.: Feira de dezembro', 'E.g. December fair')} onChange={(e) => setName(e.target.value)} />
+        <span>{L('ui.leve.team.talks.name')}</span>
+        <input autoFocus value={name} maxLength={80} placeholder={L('ui.leve.team.talks.eGDecemberFair')} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="lv-field">
-        <span>{L('Assunto', 'Subject')}</span>
-        <input value={topic} maxLength={200} placeholder={L('Sobre o que é? Os colegas leem isso.', 'What is it about? The colleagues read this.')} onChange={(e) => setTopic(e.target.value)} />
+        <span>{L('ui.leve.team.talks.subject')}</span>
+        <input value={topic} maxLength={200} placeholder={L('ui.leve.team.talks.whatIsItAboutTheColleagues')} onChange={(e) => setTopic(e.target.value)} />
       </label>
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Quem participa', 'Who is in it')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.talks.whoIsInIt')}</span>
         <div className="lvt-picks">
           <Pick on={everyone} onChange={setEveryone}>
-            <Icon name="users" size={15} /> {L('Toda a empresa', 'The whole company')}
+            <Icon name="users" size={15} /> {L('ui.leve.team.talks.wholeCompany')}
           </Pick>
           {others.map((p) => (
             <Pick key={p.id} on={everyone || people.includes(p.id)} disabled={everyone} onChange={(on) => setPeople(flip(people, p.id, on))}>
@@ -314,7 +314,7 @@ export function NewGroup({ onClose, withPerson }: { onClose: () => void; withPer
       </div>
       {team.length > 0 && (
         <div className="lvt-group">
-          <span className="lvt-group__label">{L('Colegas', 'Colleagues')}</span>
+          <span className="lvt-group__label">{L('ui.leve.team.talks.colleagues')}</span>
           <div className="lvt-picks">
             {team.map((a) => (
               <Pick key={a.id} on={agents.includes(a.id)} onChange={(on) => setAgents(flip(agents, a.id, on))}>
@@ -326,16 +326,16 @@ export function NewGroup({ onClose, withPerson }: { onClose: () => void; withPer
       )}
       <p className="lvt-sheet__hint">
         {everyone
-          ? L('Toda a empresa lê o que for dito aqui, e quem chegar depois também.', 'The whole company reads what is said here, and whoever joins later too.')
-          : L('Só quem participa lê o que for dito aqui. Nem quem é dono do Tucano, se não estiver no grupo.', "Only whoever is in it reads what is said here. Not even the Tucano's owner, unless they are in the group.")}
+          ? L('ui.leve.team.talks.wholeCompanyReadsWhatIsSaid')
+          : L('ui.leve.team.talks.onlyWhoeverIsInItReadsWhat')}
       </p>
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.talks.notNow')}
         </button>
         <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={!name.trim() || busy}>
-          {L('Criar o grupo', 'Make the group')}
+          {L('ui.leve.team.talks.makeTheGroup')}
         </button>
       </div>
     </Sheet>

@@ -27,16 +27,16 @@ function ReviewChip({ doc }: { doc: Doc }): ReactNode {
   const may = useMayApprove(tree, doc.folderId)
   // Nothing until the tree is here: a guess would flash the wrong word.
   if (!tree) return null
-  return <Pill tone="warn">{may ? L('Espera você', 'Waits for you') : L('Esperando aprovação', 'Waiting for approval')}</Pill>
+  return <Pill tone="warn">{may ? L('ui.docs.docStatus.waitsForYou') : L('ui.docs.docStatus.waitingForApproval')}</Pill>
 }
 
 // One chip at most: waiting or draft come first, then "Vivo" (kept up to date by a routine that still runs), then "Oficial".
 export function StatusChip({ doc }: { doc: Doc }): ReactNode {
   const routine = useRoutineOf(doc.routineId)
   if (doc.status === 'review') return <ReviewChip doc={doc} />
-  if (doc.status === 'draft') return <Pill tone="neutral">{L('Rascunho', 'Draft')}</Pill>
-  if (doc.routineId && routine?.enabled) return <Pill tone="accent" icon="clock">{L('Vivo', 'Live')}</Pill>
-  if (doc.status === 'official') return <Pill tone="ok" icon="check">{L('Oficial', 'Official')}</Pill>
+  if (doc.status === 'draft') return <Pill tone="neutral">{L('ui.docs.docStatus.draft')}</Pill>
+  if (doc.routineId && routine?.enabled) return <Pill tone="accent" icon="clock">{L('ui.docs.docStatus.live')}</Pill>
+  if (doc.status === 'official') return <Pill tone="ok" icon="check">{L('ui.docs.docStatus.official')}</Pill>
   return null
 }
 
@@ -53,8 +53,8 @@ function AskChanges({ busy, onSend, onCancel }: { busy: boolean; onSend: (note: 
         rows={2}
         maxLength={1000}
         value={note}
-        placeholder={L('O que precisa mudar?', 'What needs to change?')}
-        aria-label={L('O que precisa mudar?', 'What needs to change?')}
+        placeholder={L('ui.docs.docStatus.whatNeedsToChange')}
+        aria-label={L('ui.docs.docStatus.whatNeedsToChange')}
         onChange={(e) => setNote(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onCancel()
@@ -63,10 +63,10 @@ function AskChanges({ busy, onSend, onCancel }: { busy: boolean; onSend: (note: 
       />
       <div className="dc-ask-changes__acts">
         <button className="btn btn--sm btn--ghost" onClick={onCancel}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.docs.docStatus.cancel')}
         </button>
         <button className="btn btn--sm btn--primary" disabled={!ready} onClick={() => onSend(note.trim())}>
-          {busy ? L('Enviando…', 'Sending…') : L('Enviar pedido', 'Send request')}
+          {busy ? L('ui.docs.docStatus.sending') : L('ui.docs.docStatus.sendRequest')}
         </button>
       </div>
     </div>
@@ -87,15 +87,15 @@ export function DecideRow({ doc, lead, extra, bare }: { doc: Doc; lead?: ReactNo
   const approve = (): void => {
     setBusy(true)
     call('docDecide', { id: doc.id, ok: true, version: doc.version }).then(
-      () => (toast(L('Aprovado. Agora é a versão oficial.', 'Approved. This is now the official version.')), setBusy(false)),
-      (e: unknown) => (toast(`${L('Não consegui aprovar.', "I couldn't approve it.")} ${message(e)}`.trim()), setBusy(false))
+      () => (toast(L('ui.docs.docStatus.approvedThisIsNowTheOfficial')), setBusy(false)),
+      (e: unknown) => (toast(`${L('ui.docs.docStatus.iCouldntApproveIt')} ${message(e)}`.trim()), setBusy(false))
     )
   }
   const askChanges = (note: string): void => {
     setBusy(true)
     call('docDecide', { id: doc.id, ok: false, note, version: doc.version }).then(
-      () => (toast(doc.origin.conversationId ? L('Pedido enviado ao agente.', 'Request sent to the agent.') : L('Ajuste anotado.', 'Change noted.')), (back.current = true, setAsking(false)), setBusy(false)),
-      (e: unknown) => (toast(`${L('Não consegui enviar o pedido.', "I couldn't send the request.")} ${message(e)}`.trim()), setBusy(false))
+      () => (toast(doc.origin.conversationId ? L('ui.docs.docStatus.requestSentToTheAgent') : L('ui.docs.docStatus.changeNoted')), (back.current = true, setAsking(false)), setBusy(false)),
+      (e: unknown) => (toast(`${L('ui.docs.docStatus.iCouldntSendTheRequest')} ${message(e)}`.trim()), setBusy(false))
     )
   }
   return (
@@ -106,12 +106,12 @@ export function DecideRow({ doc, lead, extra, bare }: { doc: Doc; lead?: ReactNo
           {extra}
           {!asking && (
             <button ref={askBtn} className="btn btn--sm btn--ghost" disabled={busy} onClick={() => setAsking(true)}>
-              {L('Pedir ajuste', 'Ask for changes')}
+              {L('ui.docs.docStatus.askForChanges')}
             </button>
           )}
           {!asking && (
             <button className="btn btn--sm btn--primary" disabled={busy} onClick={approve}>
-              <Icon name="check" size={13} /> {busy ? L('Aprovando…', 'Approving…') : L('Aprovar', 'Approve')}
+              <Icon name="check" size={13} /> {busy ? L('ui.docs.docStatus.approving') : L('ui.docs.docStatus.approve')}
             </button>
           )}
         </span>
@@ -131,8 +131,8 @@ export function DocStatusBanner({ doc, tree }: { doc: Doc; tree: DocsTree }): Re
   const official = (): void => {
     setBusy(true)
     call('docMakeOfficial', { id: doc.id }).then(
-      () => (toast(L('Agora é a versão oficial.', 'This is now the official version.')), setBusy(false)),
-      (e: unknown) => (toast(`${L('Não consegui marcar como oficial.', "I couldn't mark it as official.")} ${message(e)}`.trim()), setBusy(false))
+      () => (toast(L('ui.docs.docStatus.thisIsNowTheOfficialVersion')), setBusy(false)),
+      (e: unknown) => (toast(`${L('ui.docs.docStatus.iCouldntMarkItAsOfficial')} ${message(e)}`.trim()), setBusy(false))
     )
   }
   if (doc.status === 'review') {
@@ -142,7 +142,7 @@ export function DocStatusBanner({ doc, tree }: { doc: Doc; tree: DocsTree }): Re
           doc={doc}
           lead={
             <>
-              <b>{L('Falta o seu sim.', 'It needs your yes.')}</b> {L(`${who.name} guardou.`, `${who.name} saved it.`)}
+              <b>{L('ui.docs.docStatus.itNeedsYourYes')}</b> {L('ui.docs.docStatus.nameSavedIt', { name: who.name })}
             </>
           }
         />
@@ -151,7 +151,7 @@ export function DocStatusBanner({ doc, tree }: { doc: Doc; tree: DocsTree }): Re
       <div className="dc-decide dc-decide--quiet" role="status">
         <div className="dc-decide__row">
           <p>
-            <b>{L('Esperando aprovação.', 'Waiting for approval.')}</b>
+            <b>{L('ui.docs.docStatus.waitingForApproval2')}</b>
           </p>
         </div>
       </div>
@@ -162,12 +162,12 @@ export function DocStatusBanner({ doc, tree }: { doc: Doc; tree: DocsTree }): Re
       <div className="dc-decide dc-decide--quiet" role="status">
         <div className="dc-decide__row">
           <p>
-            <b>{L('Rascunho.', 'Draft.')}</b>
-            {doc.statusNote.trim() && ` ${L('Ajuste pedido:', 'Change asked:')} ${doc.statusNote.trim()}`}
+            <b>{L('ui.docs.docStatus.draft2')}</b>
+            {doc.statusNote.trim() && ` ${L('ui.docs.docStatus.changeAsked')} ${doc.statusNote.trim()}`}
           </p>
           {may && (
             <button className="btn btn--sm btn--ghost" disabled={busy} onClick={official}>
-              {L('Marcar como oficial', 'Mark as official')}
+              {L('ui.docs.docStatus.markAsOfficial')}
             </button>
           )}
         </div>

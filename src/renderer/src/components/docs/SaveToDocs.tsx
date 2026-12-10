@@ -21,27 +21,27 @@ export function SaveToDocs({ artifact }: { artifact: Artifact }): ReactNode {
     return (
       <>
         <span className="chip chip--ok dc-saved">
-          <Icon name="check" size={12} /> {L('Guardado', 'Kept')}
+          <Icon name="check" size={12} /> {L('ui.docs.saveToDocs.kept')}
         </span>
         <button className="btn btn--sm" onClick={() => navigate({ kind: 'documents', folder: saved.folderId, doc: saved.docId })}>
-          {L('Abrir em Documentos', 'Open in Documents')}
+          {L('ui.docs.saveToDocs.openInDocuments')}
         </button>
       </>
     )
   return (
     <>
       <button className="btn btn--sm btn--primary" onClick={() => setPicking(true)}>
-        <Icon name="folder" size={13} /> {L('Guardar em Documentos', 'Keep in Documents')}
+        <Icon name="folder" size={13} /> {L('ui.docs.saveToDocs.keepInDocuments')}
       </button>
       {picking && (
         <FolderPicker
-          title={L('Guardar em qual pasta?', 'Keep in which folder?')}
-          confirm={L('Guardar aqui', 'Keep here')}
+          title={L('ui.docs.saveToDocs.keepInWhichFolder')}
+          confirm={L('ui.docs.saveToDocs.keepHere')}
           suggest={tree ? suggestFolder(tree, { agents, you }, artifact.agentId) : null}
           onPick={async (folderId) => {
             const doc = await call('docSaveArtifact', { artifactId: artifact.id, folderId })
             const where = tree ? pathText(tree, folderId) : ''
-            toast(where ? L(`Guardado em ${where}.`, `Kept in ${where}.`) : L('Guardado em Documentos.', 'Kept in Documents.'), { label: L('Abrir', 'Open'), run: () => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id }) })
+            toast(where ? L('ui.docs.saveToDocs.keptInWhere', { where }) : L('ui.docs.saveToDocs.keptInDocuments'), { label: L('ui.docs.saveToDocs.open'), run: () => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id }) })
           }}
           onClose={() => setPicking(false)}
         />

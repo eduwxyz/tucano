@@ -66,7 +66,7 @@ const keyOf = (ch: string): string | undefined => (/^[a-z0-9]$/.test(ch) ? ch : 
 
 export async function typeKeys(cli: Cli, app: string, text: string): Promise<Envelope> {
   const missing = [...new Set([...text].filter((ch) => !keyOf(ch)))]
-  if (missing.length) return { ok: false, error: { message: L(`Não dá pra digitar ${missing.join(' ')} tecla por tecla. Escreva no campo sem digitar.`, `${missing.join(' ')} can't be typed key by key. Write in the field without typing.`) } }
+  if (missing.length) return { ok: false, error: { message: L('core.apps.missingCantBeTypedKeyByKey', { missing: missing.join(' ') }) } }
   for (const ch of text) {
     const r = await cli(['press', keyOf(ch)!, '--app', app], 10_000)
     if (!r.ok) return r
@@ -147,7 +147,7 @@ export function agentDesktop(bin: () => string | undefined = desktopBin): Cli {
           ok: false,
           error: {
             code: 'NOT_INSTALLED',
-            message: L('O agent-desktop não está instalado.', "agent-desktop isn't installed.")
+            message: L('core.apps.agentDesktopIsntInstalled')
           }
         })
       const s = spawnable(path, args)
@@ -168,7 +168,7 @@ export function agentDesktop(bin: () => string | undefined = desktopBin): Cli {
               ok: false,
               error: {
                 code: 'BAD_OUTPUT',
-                message: (String(stderr) || String(stdout)).trim().slice(0, 300) || L('sem resposta', 'no answer')
+                message: (String(stderr) || String(stdout)).trim().slice(0, 300) || L('core.apps.noAnswer')
               }
             })
           }
@@ -192,7 +192,7 @@ export async function run(cli: Cli, args: string[], opts: { tries?: number; paus
   return out
 }
 
-export const failure = (e: Envelope): string => [e.error?.message, e.error?.suggestion].filter(Boolean).join(' ') || L('falhou', 'failed')
+export const failure = (e: Envelope): string => [e.error?.message, e.error?.suggestion].filter(Boolean).join(' ') || L('core.apps.failed')
 
 // ---------- the numbered list the agent reads ----------
 
@@ -223,27 +223,27 @@ const inner = (n: Node): string => {
 }
 
 const ROLE = (): Record<string, string> => ({
-  button: L('botão', 'button'),
-  menuitem: L('item de menu', 'menu item'),
+  button: L('core.apps.button'),
+  menuitem: L('core.apps.menuItem'),
   menubaritem: 'menu',
-  textfield: L('campo', 'field'),
-  textarea: L('campo de texto', 'text area'),
-  checkbox: L('caixa', 'checkbox'),
-  radiobutton: L('opção', 'option'),
+  textfield: L('core.apps.field'),
+  textarea: L('core.apps.textArea'),
+  checkbox: L('core.apps.checkbox'),
+  radiobutton: L('core.apps.option'),
   link: 'link',
-  row: L('linha', 'row'),
-  cell: L('célula', 'cell'),
-  tab: L('aba', 'tab'),
-  popupbutton: L('menu', 'menu'),
-  combobox: L('lista', 'list'),
-  slider: L('controle', 'slider'),
-  statictext: L('texto', 'text'),
+  row: L('core.apps.row'),
+  cell: L('core.apps.cell'),
+  tab: L('core.apps.tab'),
+  popupbutton: L('core.apps.menu'),
+  combobox: L('core.apps.list'),
+  slider: L('core.apps.slider'),
+  statictext: L('core.apps.text'),
   // Windows' and Linux's names for the same things.
-  option: L('item', 'item'),
-  listitem: L('item', 'item'),
-  menubutton: L('botão de menu', 'menu button'),
-  document: L('documento', 'document'),
-  listbox: L('lista', 'list'),
+  option: L('core.apps.item'),
+  listitem: L('core.apps.item'),
+  menubutton: L('core.apps.menuButton'),
+  document: L('core.apps.document'),
+  listbox: L('core.apps.list'),
   menu: 'menu'
 })
 const clean = (s: unknown): string =>
@@ -281,7 +281,7 @@ export function itemize(tree: Node | undefined, max = MAX_LINES, from = 0, start
       }
       items.push(item)
       show(`${'  '.repeat(Math.min(depth, 4))}#${item.n} ${ROLE()[role] ?? role}${name ? ` "${name}"` : ''}${item.value ? ` = "${item.value.slice(0, 200)}"` : ''}`, true)
-    } else if (role === 'statictext' && (name || value)) show(`${'  '.repeat(Math.min(depth, 4))}${L('texto', 'text')} "${(name || value).slice(0, 200)}"`, false)
+    } else if (role === 'statictext' && (name || value)) show(`${'  '.repeat(Math.min(depth, 4))}${L('core.apps.text')} "${(name || value).slice(0, 200)}"`, false)
     for (const c of n.children ?? []) visit(c, depth + 1)
   }
   if (tree) visit(tree, 0)
@@ -296,7 +296,7 @@ export function pick(target: string, items: Item[]): Item | { error: string } {
     const hit = items.find((i) => i.n === Number(num[1]))
     return (
       hit ?? {
-        error: L(`Não existe o #${num[1]} na última lista. Leia o app de novo com app_ver.`, `There's no #${num[1]} in the last list. Read the app again with app_ver.`)
+        error: L('core.apps.theresNoNumInTheLastList', { num: num[1] })
       }
     )
   }
@@ -307,22 +307,13 @@ export function pick(target: string, items: Item[]): Item | { error: string } {
   if (part.length === 1) return part[0]!
   if (part.length > 1)
     return {
-      error: L(
-        `"${t}" bate com vários: ${part
+      error: L('core.apps.tMatchesSeveralPartUseThe', { t, part: part
           .slice(0, 6)
           .map((i) => `#${i.n} "${i.name}"`)
-          .join(', ')}. Use o número.`,
-        `"${t}" matches several: ${part
-          .slice(0, 6)
-          .map((i) => `#${i.n} "${i.name}"`)
-          .join(', ')}. Use the number.`
-      )
+          .join(', ') })
     }
   return {
-    error: L(
-      `Não achei "${t}" na última lista. Leia o app com app_ver (ou app_menu, pros menus) e use o número.`,
-      `Couldn't find "${t}" in the last list. Read the app with app_ver (or app_menu, for the menus) and use the number.`
-    )
+    error: L('core.apps.couldntFindTInTheLastList', { t })
   }
 }
 
@@ -368,44 +359,38 @@ export function appTools(agent: Pick<Agent, 'apps'>): ToolDef[] {
   const names = (agent.apps ?? []).map((a) => a.name)
   const app = {
     type: 'string',
-    description: L(`O app, pelo nome: ${names.join(', ')}.`, `The app, by name: ${names.join(', ')}.`)
+    description: L('core.apps.appByNameNames', { names: names.join(', ') })
   }
   const alvo = {
     type: 'string',
-    description: L('O número do elemento na última lista (#12) ou o texto dele.', "The element's number in the last list (#12) or its text.")
+    description: L('core.apps.elementsNumberInTheLastList')
   }
   const writes = (agent.apps ?? []).some((a) => a.level === 'read_write')
   return [
     {
       name: 'apps_listar',
-      description: L(
-        'Lista os apps do computador que você pode usar, se estão abertos, e se pode só ler ou também mexer.',
-        'Lists the computer apps you may use, whether they are open, and whether you may only read them or also change things.'
-      ),
+      description: L('core.apps.listsTheComputerAppsYouMay'),
       inputSchema: { type: 'object', properties: {} }
     },
     {
       name: 'app_abrir',
-      description: L('Abre um app (ou traz o que já está aberto) e espera a janela.', 'Opens an app (or picks the one already open) and waits for its window.'),
+      description: L('core.apps.opensAnAppOrPicksTheOneAlready'),
       inputSchema: { type: 'object', properties: { app }, required: ['app'] }
     },
     {
       name: 'app_ver',
-      description: L(
-        'Lê a janela do app: a lista numerada do que dá pra clicar ou preencher, e os textos. Numa janela grande, passe area com o número de um grupo pra ler só ele.',
-        "Reads the app's window: the numbered list of what can be clicked or filled in, and its texts. In a big window, pass area with a group's number to read only that."
-      ),
+      description: L('core.apps.readsTheAppsWindowTheNumbered'),
       inputSchema: {
         type: 'object',
         properties: {
           app,
           area: {
             type: 'string',
-            description: L('Opcional: o número de um grupo da última lista.', "Optional: a group's number from the last list.")
+            description: L('core.apps.optionalAGroupsNumberFrom')
           },
           pagina: {
             type: 'number',
-            description: L(`Opcional: numa janela grande, a página da lista (${MAX_LINES} linhas cada, a 1 é o começo). Os números não mudam de uma página pra outra.`, `Optional: in a big window, the page of the list (${MAX_LINES} lines each, 1 is the start). Numbers stay the same across pages.`)
+            description: L('core.apps.optionalInABigWindowThePage', { maxLines: MAX_LINES })
           }
         },
         required: ['app']
@@ -413,10 +398,7 @@ export function appTools(agent: Pick<Agent, 'apps'>): ToolDef[] {
     },
     {
       name: 'app_menu',
-      description: L(
-        'Lê a barra de menus do app (Arquivo, Editar…), numerada: muitos comandos, como "Nova Nota", estão lá.',
-        'Reads the app\'s menu bar (File, Edit…), numbered: many commands, like "New Note", live there.'
-      ),
+      description: L('core.apps.readsTheAppsMenuBarFileEdit'),
       inputSchema: { type: 'object', properties: { app }, required: ['app'] }
     },
     ...(writes ? changeTools(app, alvo) : [])
@@ -427,10 +409,7 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
   return [
     {
       name: 'app_clicar',
-      description: L(
-        'Clica num elemento do app. Botão que envia, paga, publica ou apaga vira um pedido de aprovação.',
-        'Clicks an element of the app. A button that sends, pays, publishes or deletes becomes an approval request.'
-      ),
+      description: L('core.apps.clicksAnElementOfTheAppA'),
       inputSchema: {
         type: 'object',
         properties: {
@@ -438,11 +417,11 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
           alvo,
           botao_direito: {
             type: 'boolean',
-            description: L('Clique direito: abre o menu do elemento (apagar, mover, duplicar um item de lista); a resposta é esse menu, numerado.', "Right click: opens the element's own menu (delete, move, duplicate a list item); the answer is that menu, numbered.")
+            description: L('core.apps.rightClickOpensTheElements')
           },
           motivo: {
             type: 'string',
-            description: L('Por que, em uma frase (aparece no pedido de aprovação).', 'Why, in one sentence (shows in the approval request).')
+            description: L('core.apps.whyInOneSentenceShowsInThe')
           }
         },
         required: ['app', 'alvo']
@@ -450,7 +429,7 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
     },
     {
       name: 'app_escrever',
-      description: L('Escreve num campo do app, trocando o que estava lá.', 'Writes into a field of the app, replacing what was there.'),
+      description: L('core.apps.writesIntoAFieldOfTheApp'),
       inputSchema: {
         type: 'object',
         properties: {
@@ -459,7 +438,7 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
           texto: { type: 'string' },
           teclando: {
             type: 'boolean',
-            description: L('Digita tecla por tecla, como uma pessoa: pra campos que ignoram o texto colado (a busca do Spotify, por exemplo).', 'Types key by key, like a person: for fields that ignore pasted text (Spotify’s search, for one).')
+            description: L('core.apps.typesKeyByKeyLikeAPerson')
           }
         },
         required: ['app', 'alvo', 'texto']
@@ -467,13 +446,10 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
     },
     {
       name: 'app_tecla',
-      description: L(
-        'Aperta uma tecla ou atalho no app (escape, tab, cmd+n…). Return e atalhos de enviar pedem aprovação.',
-        'Presses a key or shortcut in the app (escape, tab, cmd+n…). Return and send shortcuts ask for approval.'
-      ),
+      description: L('core.apps.pressesAKeyOrShortcutInThe'),
       inputSchema: {
         type: 'object',
-        properties: { app, tecla: { type: 'string' }, motivo: { type: 'string', description: L('Por que, em uma frase (aparece no pedido de aprovação).', 'Why, in one sentence (shows in the approval request).') } },
+        properties: { app, tecla: { type: 'string' }, motivo: { type: 'string', description: L('core.apps.whyInOneSentenceShowsInThe') } },
         required: ['app', 'tecla']
       }
     }
@@ -481,13 +457,13 @@ function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>
 }
 
 const DONE = (): Record<string, string> => ({
-  apps_listar: L('Viu os apps', 'Checked the apps'),
-  app_abrir: L('Abriu', 'Opened'),
-  app_ver: L('Leu', 'Read'),
-  app_menu: L('Leu os menus de', 'Read the menus of'),
-  app_clicar: L('Clicou em', 'Clicked'),
-  app_escrever: L('Escreveu em', 'Typed in'),
-  app_tecla: L('Apertou', 'Pressed')
+  apps_listar: L('core.apps.checkedTheApps'),
+  app_abrir: L('core.apps.opened'),
+  app_ver: L('core.apps.read'),
+  app_menu: L('core.apps.readTheMenusOf'),
+  app_clicar: L('core.apps.clicked'),
+  app_escrever: L('core.apps.typedIn'),
+  app_tecla: L('core.apps.pressed')
 })
 export function appStep(name: string, args: Record<string, unknown>): { label: string; detail: string } {
   const s = (k: string): string => String(args[k] ?? '').trim()
@@ -696,7 +672,7 @@ export class DesktopApps {
       if (hidden)
         return main?.id
           ? run(this.cli, ['snapshot', '--app', who, '-i', '--compact', '--window-id', main.id, ...extra, ...this.slow])
-          : { ok: false, error: { code: 'WINDOW_NOT_FOUND', message: L(`a janela do ${app} não está aberta, ou ele foi aberto sem acessibilidade (feche e abra com app_abrir).`, `${app}'s window isn't open, or it was started without accessibility (close it and open it with app_abrir).`) } }
+          : { ok: false, error: { code: 'WINDOW_NOT_FOUND', message: L('core.apps.appSWindowIsntOpenOrItWas', { app }) } }
     }
     let r = await run(this.cli, ['snapshot', '--app', who, '-i', '--compact', ...extra, ...this.slow])
     // Opened or closed since: look for it again.
@@ -716,7 +692,7 @@ export class DesktopApps {
     // Off a Mac an area that repeats in the window (a row of a table) has no ref of its own:
     // the area as it was in the last whole read, which already has it.
     const kept = !r.ok && r.error?.code === 'AMBIGUOUS_TARGET' && extra.includes('--root') && root && before?.tree && norm(before.app) === norm(app) ? nodeOf(before.tree, root) : undefined
-    if (!r.ok && !kept) return textResult(L(`Não consegui ler o ${app}: ${failure(r)}`, `Couldn't read ${app}: ${failure(r)}`), true)
+    if (!r.ok && !kept) return textResult(L('core.apps.couldntReadAppFailure', { app, failure: failure(r) }), true)
     const tree = kept ?? (r.data?.['tree'] as Node | undefined)
     // An area is numbered after the list it came from, and that list stays good: #127 still works after reading #130.
     const area = extra.includes('--root') && before && norm(before.app) === norm(app)
@@ -727,17 +703,17 @@ export class DesktopApps {
     // An area keeps the whole tree it came from, so a group inside it can be read the same way.
     const whole = extra.includes('--root') ? before?.tree : tree
     this.lists.set(agentId, { app, items, surface: extra.includes('menu') ? 'menu' : extra.includes('menubar') ? 'menubar' : 'window', ...(whole ? { tree: whole } : {}), ...(win ? { title: win } : {}) })
-    const head = `${app}${win && win !== app ? ` · ${win}` : ''}${kept ? L(' (da última leitura: esse grupo se repete na janela)', ' (from the last read: this group repeats in the window)') : ''}`
+    const head = `${app}${win && win !== app ? ` · ${win}` : ''}${kept ? L('core.apps.fromTheLastReadThisGroup') : ''}`
     const next = `${area ? `area=#${prior.find((i) => i.ref === root)?.n ?? ''} ` : ''}pagina=${Math.max(1, Math.floor(page)) + 1}`
-    const tail = more ? `\n${L(`+${more} elementos não listados: veja os próximos com app_ver ${next}, ou leia um grupo com app_ver area=#n.`, `+${more} elements not listed: see the next ones with app_ver ${next}, or read a group with app_ver area=#n.`)}` : ''
-    return textResult(`${head}\n${lines.join('\n') || L('(nada pra clicar nessa janela)', '(nothing to click in this window)')}${tail}`)
+    const tail = more ? `\n${L('core.apps.moreElementsNotListedSee', { more, next })}` : ''
+    return textResult(`${head}\n${lines.join('\n') || L('core.apps.nothingToClickInThisWindow')}${tail}`)
   }
 
   private item(agentId: string, app: string, target: string): Item | { error: string } {
     const last = this.lists.get(agentId)
     if (!last || norm(last.app) !== norm(app))
       return {
-        error: L(`Leia o ${app} antes com app_ver ou app_menu.`, `Read ${app} first with app_ver or app_menu.`)
+        error: L('core.apps.readAppFirstWithAppVerOr', { app })
       }
     return pick(target, last.items)
   }
@@ -747,27 +723,27 @@ export class DesktopApps {
     if (name === 'apps_listar') {
       const open = new Set((await this.running().catch(() => [])).map(norm))
       const list = (agent.apps ?? []).map(
-        (a) => `- ${a.name}: ${a.level === 'read_write' ? L('ler e mexer', 'read and change') : L('só ler', 'read only')}${open.has(norm(a.name)) ? L(' · aberto', ' · open') : ''}`
+        (a) => `- ${a.name}: ${a.level === 'read_write' ? L('core.apps.readAndChange') : L('core.apps.readOnly')}${open.has(norm(a.name)) ? L('core.apps.open') : ''}`
       )
       return {
-        result: textResult(list.join('\n') || L('Nenhum app liberado.', 'No apps given.'))
+        result: textResult(list.join('\n') || L('core.apps.noAppsGiven'))
       }
     }
     const grant = grantOf(agent, String(args['app'] ?? ''))
     if (!grant) {
       const names = (agent.apps ?? []).map((a) => a.name).join(', ')
       return {
-        result: textResult(L(`Esse app não está liberado pra você. Liberados: ${names || 'nenhum'}.`, `That app isn't given to you. Given: ${names || 'none'}.`), true)
+        result: textResult(L('core.apps.thatAppIsntGivenToYouGiven', { names, hasNames: !!names }), true)
       }
     }
     const app = grant.name
     if (isTucano({ name: app }))
       return {
-        result: textResult(L('O Tucano não pode ser usado como app por um agente.', "Tucano can't be used as an app by an agent."), true)
+        result: textResult(L('core.apps.tucanoCantBeUsedAsAnAppBy'), true)
       }
     if (WRITE.has(name) && grant.level !== 'read_write')
       return {
-        result: textResult(L(`Você só pode ler o ${app}.`, `You may only read ${app}.`), true)
+        result: textResult(L('core.apps.youMayOnlyReadApp', { app }), true)
       }
 
     switch (name) {
@@ -783,7 +759,7 @@ export class DesktopApps {
         const r: Envelope = opened ? { ok: true } : await run(this.cli, ['launch', by, ...extra, '--activate', '--timeout', '25000'], { tries: 2 })
         if (!r.ok && r.error?.code !== 'TIMEOUT')
           return {
-            result: textResult(L(`Não abriu o ${app}: ${failure(r)}`, `${app} didn't open: ${failure(r)}`), true)
+            result: textResult(L('core.apps.appDidntOpenFailure', { app, failure: failure(r) }), true)
           }
         // A slow app: the window may come after the launch gave up waiting.
         for (let i = 0; i < 10; i++) {
@@ -796,7 +772,7 @@ export class DesktopApps {
           await wait(1_500)
         }
         return {
-          result: textResult(L(`O ${app} abriu, mas a janela não apareceu. Tente app_ver daqui a pouco.`, `${app} opened, but its window didn't show. Try app_ver in a moment.`), true)
+          result: textResult(L('core.apps.appOpenedButItsWindowDidnt', { app }), true)
         }
       }
       case 'app_ver': {
@@ -819,9 +795,9 @@ export class DesktopApps {
         const texto = last?.creates && norm(last.app) === norm(app) ? last.text.slice(0, 200) : ''
         if ((riskyClick(it.name) || texto) && !this.permitted(id, app, { alvo: it.name })) {
           const why = typeof args['motivo'] === 'string' ? args['motivo'].trim() : ''
-          const what = texto ? L(`Confirmar "${texto}" no ${app}`, `Confirm "${texto}" in ${app}`) : L(`Clicar em "${label}" no ${app}`, `Click "${label}" in ${app}`)
+          const what = texto ? L('core.apps.confirmTextoInApp', { texto, app }) : L('core.apps.clickLabelInApp', { label, app })
           return {
-            result: textResult(L(`Esse clique ("${label}" no ${app}) precisa de aprovação.`, `This click ("${label}" in ${app}) needs approval.`)),
+            result: textResult(L('core.apps.thisClickLabelInAppNeeds', { label, app })),
             approval: {
               args: { app, alvo: it.name, ...(texto ? { texto } : {}), ...(this.lists.get(id)?.surface === 'menu' ? { onde: 'menu de contexto' } : this.lists.get(id)?.surface === 'menubar' ? { onde: 'barra de menus' } : {}) },
               why: why || what,
@@ -833,20 +809,20 @@ export class DesktopApps {
         // A right click opens the element's own menu: read that menu next.
         if (args['botao_direito'] === true) {
           if (this.platform === 'win32')
-            return { result: textResult(L(`No Windows, o clique direito mexeria no mouse de verdade. Use os botões e menus da janela (app_menu) ou selecione "${label}" com um clique e use o comando do menu.`, `On Windows, a right click would move the real mouse. Use the window's buttons and menus (app_menu), or select "${label}" with a click and use the menu's command.`), true) }
+            return { result: textResult(L('core.apps.onWindowsARightClickWould', { label }), true) }
           const r = await run(this.cli, ['right-click', it.ref])
           if (!r.ok && r.error?.disposition?.retry !== 'safe' && !/UNRESPONSIVE|uncertain/i.test(`${r.error?.code} ${JSON.stringify(r.error?.disposition ?? {})}`))
-            return { result: textResult(L(`O clique direito em "${label}" não foi: ${failure(r)}`, `The right click on "${label}" didn't go through: ${failure(r)}`), true) }
+            return { result: textResult(L('core.apps.rightClickOnLabelDidntGo', { label, failure: failure(r) }), true) }
           await wait(500)
           const menu = await this.read(id, app, ['--surface', 'menu'])
           return { result: menu.isError ? await this.read(id, app) : menu, detail: `${label} · ${app}` }
         }
         if (it.actions && !it.actions.includes('Click') && it.actions.includes('RightClick'))
-          return { result: textResult(L(`"${label}" só aceita clique direito: use app_clicar com botao_direito=true, ou clique na linha que o contém.`, `"${label}" only takes a right click: use app_clicar with botao_direito=true, or click the row that holds it.`), true) }
+          return { result: textResult(L('core.apps.labelOnlyTakesARightClick', { label }), true) }
         const r = await run(this.cli, ['click', it.ref])
         if (!r.ok)
           return {
-            result: textResult(L(`O clique em "${label}" não foi: ${failure(r)}`, `The click on "${label}" didn't go through: ${failure(r)}`), true)
+            result: textResult(L('core.apps.clickOnLabelDidntGoThrough', { label, failure: failure(r) }), true)
           }
         return {
           result: await this.read(id, app),
@@ -874,7 +850,7 @@ export class DesktopApps {
         if (r.ok) this.written.set(id, { app, text, creates: CREATES.test(norm(it.name)) })
         if (!r.ok)
           return {
-            result: textResult(L(`Não consegui escrever em "${it.name || `#${it.n}`}": ${failure(r)}`, `Couldn't write into "${it.name || `#${it.n}`}": ${failure(r)}`), true)
+            result: textResult(L('core.apps.couldntWriteIntoNFailure', { name: it.name, hasName: !!it.name, n: !it.name ? it.n : undefined, failure: failure(r) }), true)
           }
         return {
           result: await this.read(id, app),
@@ -885,16 +861,16 @@ export class DesktopApps {
         const combo = keyFor(String(args['tecla'] ?? '').trim(), this.platform)
         if (!combo)
           return {
-            result: textResult(L('Faltou a tecla.', 'Missing the key.'), true)
+            result: textResult(L('core.apps.missingTheKey'), true)
           }
         if (riskyKey(combo) && !this.permitted(id, app, { tecla: combo })) {
           // Return right after writing confirms what was written: the request says what.
           const last = this.written.get(id)
           const texto = last && norm(last.app) === norm(app) && /^(return|enter)$/.test(combo) ? last.text.slice(0, 200) : ''
-          const what = texto ? L(`Confirmar "${texto}" no ${app}`, `Confirm "${texto}" in ${app}`) : L(`Apertar ${combo} no ${app}`, `Press ${combo} in ${app}`)
+          const what = texto ? L('core.apps.confirmTextoInApp', { texto, app }) : L('core.apps.pressComboInApp', { combo, app })
           const why = typeof args['motivo'] === 'string' && args['motivo'].trim() ? args['motivo'].trim() : what
           return {
-            result: textResult(L(`${what} precisa de aprovação.`, `${what} needs approval.`)),
+            result: textResult(L('core.apps.whatNeedsApproval', { what })),
             approval: { args: { app, tecla: combo, ...(texto ? { texto } : {}) }, why, detail: what }
           }
         }
@@ -905,10 +881,10 @@ export class DesktopApps {
         if (this.wayland) {
           if (!(await this.windowsOf(who)).list.some((w) => w.is_focused))
             return {
-              result: textResult(L(`A tecla não foi: no Wayland eu não consigo trazer o ${app} pra frente. Peça pra pessoa clicar na janela dele e tente de novo, ou faça pelos cliques.`, `The key didn't go: on Wayland I can't bring ${app} to the front. Ask the person to click its window and try again, or do it with clicks.`), true)
+              result: textResult(L('core.apps.keyDidntGoOnWaylandICant', { app }), true)
             }
           const r = await run(this.cli, ['press', combo])
-          if (!r.ok) return { result: textResult(L(`A tecla não foi: ${failure(r)}`, `The key didn't go through: ${failure(r)}`), true) }
+          if (!r.ok) return { result: textResult(L('core.apps.keyDidntGoThroughFailure', { failure: failure(r) }), true) }
           return { result: await this.read(id, app), detail: `${combo} · ${app}` }
         }
         let r = await run(this.cli, ['press', combo, '--app', who, ...only])
@@ -919,7 +895,7 @@ export class DesktopApps {
         }
         if (!r.ok)
           return {
-            result: textResult(L(`A tecla não foi: ${failure(r)}`, `The key didn't go through: ${failure(r)}`), true)
+            result: textResult(L('core.apps.keyDidntGoThroughFailure', { failure: failure(r) }), true)
           }
         return {
           result: await this.read(id, app),
@@ -928,7 +904,7 @@ export class DesktopApps {
       }
     }
     return {
-      result: textResult(L(`Ferramenta desconhecida: ${name}`, `Unknown tool: ${name}`), true)
+      result: textResult(L('core.apps.unknownToolName', { name }), true)
     }
   }
 
@@ -937,7 +913,7 @@ export class DesktopApps {
   // it itself; that one action then goes through without asking. Half an hour, once.
   approved(agent: Agent, args: Record<string, unknown>): { ok: boolean; text: string } {
     const grant = grantOf(agent, String(args['app'] ?? ''))
-    if (!grant || grant.level !== 'read_write') return { ok: false, text: L('o app não está mais liberado pra esse agente.', 'the app is no longer given to this agent.') }
+    if (!grant || grant.level !== 'read_write') return { ok: false, text: L('core.apps.appIsNoLongerGivenToThis') }
     const list = (this.permits.get(agent.id) ?? []).filter((p) => p.until > Date.now())
     list.push({ key: permitKey(grant.name, args), until: Date.now() + PERMIT_MS })
     this.permits.set(agent.id, list)

@@ -30,19 +30,19 @@ export function loginCommand(engine: EngineId): { args: string[]; env: Record<st
     case 'codex':
       return { args: ['login', '--device-auth'], env: {} }
     case 'hermes':
-      return { args: ['setup'], env: {}, hint: L('Escolha o provedor com as setas e toque em Enter; a chave vai no prompt seguinte.', 'Pick the provider with the arrows and tap Enter; the key goes in the next prompt.') }
+      return { args: ['setup'], env: {}, hint: L('core.loginTerminal.pickTheProviderWithTheArrows') }
     case 'grok':
       return { args: ['login', '--device-auth'], env: {} }
     case 'cursor':
       return { args: ['login'], env: { NO_OPEN_BROWSER: '1' } }
     case 'cline':
-      return { args: ['auth'], env: {}, hint: L('Escolha o provedor com as setas e toque em Enter: Cline (a conta, no navegador) ou um provedor com a sua chave.', 'Pick the provider with the arrows and tap Enter: Cline (the account, in the browser) or a provider with your key.') }
+      return { args: ['auth'], env: {}, hint: L('core.loginTerminal.pickTheProviderWithTheArrows2') }
     case 'opencode':
-      return { args: ['auth', 'login'], env: {}, hint: L('Escolha o provedor com as setas e toque em Enter.', 'Pick the provider with the arrows and tap Enter.') }
+      return { args: ['auth', 'login'], env: {}, hint: L('core.loginTerminal.pickTheProviderWithTheArrows3') }
     case 'antigravity':
-      return { args: [], env: {}, hint: L('Se aparecerem os termos do Antigravity, vá até [Done] com → e toque em Enter. Depois abra o link, entre com sua conta Google e cole aqui o código que a página mostrar.', 'If Antigravity shows its terms, move to [Done] with → and tap Enter. Then open the link, sign in with your Google account and paste here the code the page shows.') }
+      return { args: [], env: {}, hint: L('core.loginTerminal.ifAntigravityShowsItsTerms') }
     case 'pi':
-      return { args: [], env: {}, hint: L('Escreva /login e toque em Enter (de novo, se aparecer a lista de comandos); depois escolha o provedor com as setas.', 'Type /login and tap Enter (again, if the list of commands shows up); then pick the provider with the arrows.') }
+      return { args: [], env: {}, hint: L('core.loginTerminal.typeLoginAndTapEnterAgain') }
     case 'endpoint':
       return { args: [], env: {} } // nothing to sign into: an address and a key, in Settings
   }
@@ -108,7 +108,7 @@ export class LoginTerminal {
       void landed().then((yes) => yes && this.finish(id, 'done'), () => {})
     }, this.deps.pollMs ?? 4_000)
     this.poll.unref?.()
-    this.late = setTimeout(() => this.finish(id, 'failed', L('O login passou de 15 minutos. Comece de novo.', 'The sign-in went past 15 minutes. Start again.')), this.deps.timeoutMs ?? 15 * 60_000)
+    this.late = setTimeout(() => this.finish(id, 'failed', L('core.loginTerminal.signInWentPast15MinutesStart')), this.deps.timeoutMs ?? 15 * 60_000)
     this.late.unref?.()
     void pty.exit.then(async (code) => {
       if (this.session?.id !== id || this.session.state !== 'running') return
@@ -116,7 +116,7 @@ export class LoginTerminal {
       // A provider signed in again (its new key) lists no new model: the CLI ending well says it.
       if (yes || (adding && code === 0)) return this.finish(id, 'done')
       const last = screen.lines().filter(Boolean).slice(-2).join(' ').trim()
-      this.finish(id, 'failed', last ? L(`O login não terminou: ${last}`, `The sign-in didn't finish: ${last}`) : L('O login não terminou.', "The sign-in didn't finish."))
+      this.finish(id, 'failed', last ? L('core.loginTerminal.signInDidntFinishLast', { last }) : L('core.loginTerminal.signInDidntFinish'))
     })
     return this.current()!
   }

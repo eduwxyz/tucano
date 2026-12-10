@@ -11,23 +11,23 @@ const REFRESH_EVERY = 3000
 
 export const toExecutions = (): void => document.getElementById('executions')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
 
-const periodLabel = (days: number): string => (days === 1 ? L('24 horas', '24 hours') : L(`${days} dias`, `${days} days`))
+const periodLabel = (days: number): string => (days === 1 ? L('ui.executions.n24Hours') : L('ui.executions.daysDays', { days }))
 
 const FILTERS = (): { id: ExecutionFilter | undefined; label: string }[] => [
-  { id: undefined, label: L('Todas', 'All') },
+  { id: undefined, label: L('ui.executions.all') },
   { id: 'ok', label: 'OK' },
-  { id: 'failed', label: L('Falhas', 'Failed') },
-  { id: 'stopped', label: L('Paradas', 'Stopped') }
+  { id: 'failed', label: L('ui.executions.failed') },
+  { id: 'stopped', label: L('ui.executions.stopped') }
 ]
 
 const statusOf = (s: RunStatus): { label: string; tone: 'ok' | 'danger' | 'warn' } => {
-  if (s === 'failed') return { label: L('Falhou', 'Failed'), tone: 'danger' }
-  if (s === 'stopped') return { label: L('Parada', 'Stopped'), tone: 'warn' }
-  if (s === 'limit_reached') return { label: L('No limite', 'At the limit'), tone: 'warn' }
-  if (s === 'paused') return { label: L('Pausada', 'Paused'), tone: 'warn' }
-  if (s === 'interrupted') return { label: L('Interrompida', 'Interrupted'), tone: 'warn' }
-  if (s === 'waiting_input') return { label: L('Perguntou', 'Asked'), tone: 'ok' }
-  if (s === 'waiting_approval') return { label: L('Pediu aprovação', 'Asked to approve'), tone: 'ok' }
+  if (s === 'failed') return { label: L('ui.executions.failed2'), tone: 'danger' }
+  if (s === 'stopped') return { label: L('ui.executions.stopped2'), tone: 'warn' }
+  if (s === 'limit_reached') return { label: L('ui.executions.atTheLimit'), tone: 'warn' }
+  if (s === 'paused') return { label: L('ui.executions.paused'), tone: 'warn' }
+  if (s === 'interrupted') return { label: L('ui.executions.interrupted'), tone: 'warn' }
+  if (s === 'waiting_input') return { label: L('ui.executions.asked'), tone: 'ok' }
+  if (s === 'waiting_approval') return { label: L('ui.executions.askedToApprove'), tone: 'ok' }
   return { label: 'OK', tone: 'ok' }
 }
 
@@ -83,11 +83,11 @@ function Steps({ row }: { row: ExecutionRow }): ReactNode {
   return (
     <div className="exec-steps">
       {failed ? (
-        <p className="read-empty">{L('Não deu pra abrir os passos.', "Couldn't open the steps.")}</p>
+        <p className="read-empty">{L('ui.executions.couldntOpenTheSteps')}</p>
       ) : !steps ? (
-        <p className="read-empty">{L('Abrindo…', 'Opening…')}</p>
+        <p className="read-empty">{L('ui.executions.opening')}</p>
       ) : steps.length === 0 ? (
-        <p className="read-empty">{L('Nenhuma ferramenta usada.', 'No tools used.')}</p>
+        <p className="read-empty">{L('ui.executions.noToolsUsed')}</p>
       ) : (
         steps.map((s) => (
           <div key={s.id} className={`exec-step ${s.status === 'error' ? 'is-error' : ''}`}>
@@ -101,7 +101,7 @@ function Steps({ row }: { row: ExecutionRow }): ReactNode {
         ))
       )}
       <button className="btn btn--ghost btn--sm" onClick={() => navigate({ kind: 'conversation', id: row.conversationId, message: row.id })}>
-        {L('Abrir na conversa', 'Open in conversation')}
+        {L('ui.executions.openInConversation')}
       </button>
     </div>
   )
@@ -116,7 +116,7 @@ function Row({ row, open, onToggle }: { row: ExecutionRow; open: boolean; onTogg
       <button className="usage-receipt" aria-expanded={open} onClick={onToggle}>
         <span>{agent && <AgentAvatar agent={agent} size={20} />}</span>
         <span className="truncate">
-          <strong>{agent?.name ?? L('Agente excluído', 'Deleted agent')}</strong> <span className="muted">{row.preview}</span>
+          <strong>{agent?.name ?? L('ui.executions.deletedAgent')}</strong> <span className="muted">{row.preview}</span>
         </span>
         <span className="muted truncate">{conv?.kind === 'channel' ? `#${conv.name}` : 'DM'}</span>
         <span className="muted truncate">{row.model ? (modelInfo(row.model)?.label ?? row.model) : '—'}</span>
@@ -191,43 +191,43 @@ export function Executions({ filter, refresh }: { filter?: { agentId?: string; d
   return (
     <section className="read-group" id="executions">
       <h2>
-        {L('Execuções', 'Executions')}
-        <span>{L('Abra uma linha pra ver onde foi o tempo.', 'Open a row to see where the time went.')}</span>
+        {L('ui.executions.executions')}
+        <span>{L('ui.executions.openARowToSeeWhereTheTime')}</span>
       </h2>
       <div className="exec-filters">
-        <Choice label={L('Período', 'Period')} options={EXECUTION_DAYS.map((d) => ({ id: d, label: periodLabel(d) }))} value={days} onChange={setDays} />
+        <Choice label={L('ui.executions.period')} options={EXECUTION_DAYS.map((d) => ({ id: d, label: periodLabel(d) }))} value={days} onChange={setDays} />
         <Choice label="Status" options={FILTERS()} value={status} onChange={setStatus} />
         <Select
           className="exec-agent"
-          aria-label={L('Agente', 'Agent')}
+          aria-label={L('ui.executions.agent')}
           value={agentId ?? ALL}
           onChange={(v) => setAgentId(!v || v === ALL ? undefined : v)}
-          options={[{ value: ALL, label: L('Todos os agentes', 'All agents') }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
+          options={[{ value: ALL, label: L('ui.executions.allAgents') }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
         />
       </div>
-      {failed && <p className="read-empty">{L('Não deu pra carregar as execuções.', "Couldn't load the executions.")}</p>}
+      {failed && <p className="read-empty">{L('ui.executions.couldntLoadTheExecutions')}</p>}
       {page && (
         <>
           <div className="exec-stats">
-            {stat(L('execuções', 'executions'), page.count.toLocaleString(locale()))}
+            {stat(L('ui.executions.executions2'), page.count.toLocaleString(locale()))}
             {stat('p50', durationOrDash(page.p50))}
             {stat('p95', durationOrDash(page.p95))}
-            {stat(L('taxa de erro', 'error rate'), page.errorRate === undefined ? '—' : share(page.errorRate))}
+            {stat(L('ui.executions.errorRate'), page.errorRate === undefined ? '—' : share(page.errorRate))}
           </div>
           {page.rows.length === 0 ? (
-            <p className="read-empty">{L('Nenhuma execução nesse período.', 'No executions in this period.')}</p>
+            <p className="read-empty">{L('ui.executions.noExecutionsInThisPeriod')}</p>
           ) : (
             <div className="usage-receipts">
               <div className="usage-receipt usage-receipt--head">
                 <span />
-                <span>{L('Resposta', 'Reply')}</span>
-                <span>{L('Onde', 'Where')}</span>
-                <span>{L('Modelo', 'Model')}</span>
-                <span className="num">{L('Tempo', 'Time')}</span>
-                <span className="num">{L('Ferram.', 'Tools')}</span>
+                <span>{L('ui.executions.reply')}</span>
+                <span>{L('ui.executions.where')}</span>
+                <span>{L('ui.executions.model')}</span>
+                <span className="num">{L('ui.executions.time')}</span>
+                <span className="num">{L('ui.executions.tools')}</span>
                 <span className="num">Tokens</span>
                 <span>Status</span>
-                <span className="num">{L('Quando', 'When')}</span>
+                <span className="num">{L('ui.executions.when')}</span>
               </div>
               {page.rows.map((r) => (
                 <Row key={r.id} row={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? undefined : r.id)} />
@@ -236,7 +236,7 @@ export function Executions({ filter, refresh }: { filter?: { agentId?: string; d
           )}
           {page.next && (
             <button className="btn btn--ghost btn--sm usage-more" onClick={more}>
-              {L('Mostrar mais', 'Show more')}
+              {L('ui.executions.showMore')}
             </button>
           )}
         </>

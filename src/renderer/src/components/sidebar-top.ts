@@ -18,10 +18,10 @@ export const TOP_ITEMS: readonly TopItem[] = ['tuca', 'approvals', 'board', 'kno
 export const topLabel = (item: TopItem, team: boolean): string =>
   ({
     tuca: 'Tuca',
-    approvals: team ? L('Pra você', 'For you') : L('Aprovações', 'Approvals'),
-    board: L('Quadro', 'Board'),
-    knowledge: L('Conhecimento', 'Knowledge'),
-    operations: L('Operação', 'Operations')
+    approvals: team ? L('ui.sidebarTop.forYou') : L('ui.sidebarTop.approvals'),
+    board: L('ui.sidebarTop.board'),
+    knowledge: L('ui.sidebarTop.knowledge'),
+    operations: L('ui.sidebarTop.operations')
   })[item]
 
 const isTop = (x: unknown): x is TopItem => (TOP_ITEMS as readonly unknown[]).includes(x)
@@ -49,7 +49,7 @@ export function setHidden(item: TopItem, hide: boolean, quiet = false): void {
   const all = s.settings.sidebarHidden ?? []
   if (all.includes(item) === hide) return
   updateSettings({ sidebarHidden: hide ? [...all, item] : all.filter((i) => i !== item) })
-  if (hide && !quiet) toast(L(`${topLabel(item, teamMode(s))} saiu da barra.`, `${topLabel(item, teamMode(s))} left the sidebar.`), { label: L('Desfazer', 'Undo'), run: () => setHidden(item, false) })
+  if (hide && !quiet) toast(L('ui.sidebarTop.toplabelLeftTheSidebar', { topLabel: topLabel(item, teamMode(s)) }), { label: L('ui.sidebarTop.undo'), run: () => setHidden(item, false) })
 }
 
 // The channels taken out, by id, as the list keeps them (`channel:<id>`).
@@ -69,7 +69,7 @@ export function setChannelHidden(id: string, hide: boolean, quiet = false): void
   const kept = all.filter((i) => i !== entry && (!i.startsWith(CHANNEL) || exists.has(i)))
   updateSettings({ sidebarHidden: hide ? [...kept, entry] : kept })
   const name = s.conversations.find((c) => c.id === id)?.name ?? ''
-  if (hide && !quiet) toast(L(`#${name} saiu da barra.`, `#${name} left the sidebar.`), { label: L('Desfazer', 'Undo'), run: () => setChannelHidden(id, false) })
+  if (hide && !quiet) toast(L('ui.sidebarTop.nameLeftTheSidebar', { name }), { label: L('ui.sidebarTop.undo'), run: () => setChannelHidden(id, false) })
 }
 
 // What waits on the person in an item that may come back by itself: Aprovações' approvals (Pra você's

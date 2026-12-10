@@ -145,11 +145,11 @@ export const FILL = (ref: number, origin: string, password: boolean, focus: bool
 // Why FILL said no, for the agent: never the text it was going to type.
 export const fillRefused = (why: string): string =>
   ({
-    origin: L('A página mudou de endereço: o login salvo não foi digitado.', 'The page changed address: the saved login was not typed.'),
-    gone: L('Esse campo não está mais na página. Leia a página de novo.', 'That field is no longer on the page. Read the page again.'),
-    password: L('Esse não é um campo de senha: a senha salva só entra num campo de senha.', 'That is not a password field: the saved password only goes into a password field.'),
-    field: L('Esse não é um campo de usuário ou email.', 'That is not a username or email field.')
-  })[why] ?? L('O login salvo não foi digitado.', 'The saved login was not typed.')
+    origin: L('shared.page.pageChangedAddressTheSaved'),
+    gone: L('shared.page.thatFieldIsNoLongerOnThe'),
+    password: L('shared.page.thatIsNotAPasswordFieldThe'),
+    field: L('shared.page.thatIsNotAUsernameOrEmail')
+  })[why] ?? L('shared.page.savedLoginWasNotTyped')
 
 // The text a person reads on the page, shadow roots included, line by block.
 export const TEXT = `(() => { ${SECRETS}

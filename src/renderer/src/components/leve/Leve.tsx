@@ -45,7 +45,7 @@ export function LeveApp(): ReactNode {
   return (
     // An approval to decide takes the whole window, as the prototype: nothing else to look at.
     <div className={`app lv ${navOpen ? 'is-nav-open' : ''} ${view && SOLO.includes(view.kind) ? 'is-solo' : ''}`}>
-      <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
+      <button className="mobile-nav" aria-label={L('ui.leve.leve.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
       <div className="nav-shade" onClick={() => setNav(false)} />
@@ -120,7 +120,7 @@ function LevePage({ view }: { view: View }): ReactNode {
       return view.tab === 'sessions' ? <SignedIn /> : <LeveLogins />
     case 'usage':
       return (
-        <Frame title={L('Uso', 'Usage')}>
+        <Frame title={L('ui.leve.leve.usage')}>
           <UsagePage />
         </Frame>
       )
@@ -135,7 +135,7 @@ function LevePage({ view }: { view: View }): ReactNode {
 function Frame({ title, children }: { title: string; children: ReactNode }): ReactNode {
   return (
     <div className="lv-frame">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.leve.settings')} />
       <h1 className="sr-only">{title}</h1>
       <div className="lv-frame__body">{children}</div>
     </div>
@@ -145,10 +145,10 @@ function Frame({ title, children }: { title: string; children: ReactNode }): Rea
 // ---------- the sidebar ----------
 
 const NAV = (): { kind: View['kind']; label: string; icon: IconName; to: View; also: View['kind'][] }[] => [
-  { kind: 'home', label: L('Início', 'Home'), icon: 'home', to: { kind: 'home' }, also: ['approvals', 'decide'] },
-  { kind: 'pedidos', label: L('Pedidos ao Tuca', 'Requests to Tuca'), icon: 'bubble', to: { kind: 'pedidos' }, also: [] },
-  { kind: 'feito', label: L('O que foi feito', 'What was done'), icon: 'lines', to: { kind: 'feito' }, also: ['routines', 'report'] },
-  { kind: 'arquivos', label: L('Meus arquivos', 'My files'), icon: 'doc', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }
+  { kind: 'home', label: L('ui.leve.leve.home'), icon: 'home', to: { kind: 'home' }, also: ['approvals', 'decide'] },
+  { kind: 'pedidos', label: L('ui.leve.leve.requestsToTuca'), icon: 'bubble', to: { kind: 'pedidos' }, also: [] },
+  { kind: 'feito', label: L('ui.leve.leve.whatWasDone'), icon: 'lines', to: { kind: 'feito' }, also: ['routines', 'report'] },
+  { kind: 'arquivos', label: L('ui.leve.leve.myFiles'), icon: 'doc', to: { kind: 'arquivos' }, also: ['documents', 'memory', 'wiki'] }
 ]
 
 // The few colleagues this person asks the most (the ones they last talked to, then the rest): with a team,
@@ -161,7 +161,7 @@ function mostAsked(s: Pick<State, 'agents' | 'conversations' | 'messages' | 'you
   return [...team].sort((a, b) => (when.get(b.id) ?? 0) - (when.get(a.id) ?? 0)).slice(0, max)
 }
 
-const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label: L('Conversas', 'Conversations'), icon: 'thread', to: { kind: 'conversas' }, also: [] })
+const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label: L('ui.leve.leve.conversations'), icon: 'thread', to: { kind: 'conversas' }, also: [] })
 
 function LeveSidebar(): ReactNode {
   const view = useStore((s) => s.view)
@@ -187,10 +187,10 @@ function LeveSidebar(): ReactNode {
   })
   const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && (whose === 'pedidos' || whose === 'conversas') && kinds.includes(whose)))
   const nav = team
-    ? NAV().flatMap((n) => (n.kind === 'pedidos' ? [n, TALKS()] : n.kind === 'arquivos' ? [{ ...n, label: L('Arquivos', 'Files') }] : [n]))
+    ? NAV().flatMap((n) => (n.kind === 'pedidos' ? [n, TALKS()] : n.kind === 'arquivos' ? [{ ...n, label: L('ui.leve.leve.files') }] : [n]))
     : NAV()
   return (
-    <nav className="lv-side" aria-label={L('Principal', 'Main')}>
+    <nav className="lv-side" aria-label={L('ui.leve.leve.main')}>
       <div className="sidebar__drag" />
       {/* One card for where I am and who I am: the workspace's mark with my face on it, its name, and
           me under it. It opens Completo's own menu (the other workspaces and the servers, pausing the
@@ -206,7 +206,7 @@ function LeveSidebar(): ReactNode {
                 {team && you ? <PersonFace id={you} name={me.name} size={26} /> : <span className="lv-me">{me.initials}</span>}
                 <span className="grow lv-side__who">
                   {me.name}
-                  <small>{team && myself ? personLine(myself) : L('Seu nome e os seus ajustes', 'Your name and your settings')}</small>
+                  <small>{team && myself ? personLine(myself) : L('ui.leve.leve.yourNameAndYourSettings')}</small>
                 </span>
               </button>
             )
@@ -222,7 +222,7 @@ function LeveSidebar(): ReactNode {
         </button>,
         ...(n.kind === 'pedidos' ? [<RecentRequests key="recent" on={view?.kind === 'conversation' ? view.id : undefined} />] : [])
       ])}
-      <div className="lv-side__head">{L('Seu time', 'Your team')}</div>
+      <div className="lv-side__head">{L('ui.leve.leve.yourTeam')}</div>
       {/* Only the team scrolls: with many colleagues the pages above and what is under the list
           (someone new, Pessoas, Ajustes) stay where they are. */}
       <div className="lv-side__team">
@@ -235,7 +235,7 @@ function LeveSidebar(): ReactNode {
           <span className="lv-add lv-add--all" aria-hidden>
             <Icon name="plus" size={13} />
           </span>
-          <span className="grow">{L('Todo o time', 'The whole team')}</span>
+          <span className="grow">{L('ui.leve.leve.wholeTeam')}</span>
           <span className="lv-nav__n">{all.length}</span>
         </button>
       ) : (
@@ -243,7 +243,7 @@ function LeveSidebar(): ReactNode {
           <span className="lv-add" aria-hidden>
             <Icon name="plus" size={13} />
           </span>
-          <span>{L('Alguém novo', 'Someone new')}</span>
+          <span>{L('ui.leve.leve.someoneNew')}</span>
         </button>
       )}
       <span className="grow" />
@@ -251,12 +251,12 @@ function LeveSidebar(): ReactNode {
       {team && (
         <button className={`lv-nav ${at(['pessoas']) ? 'is-on' : ''}`} aria-current={at(['pessoas']) ? 'page' : undefined} onClick={() => navigate({ kind: 'pessoas' })}>
           <Icon name="users" size={18} />
-          <span>{L('Pessoas', 'People')}</span>
+          <span>{L('ui.leve.leve.people')}</span>
         </button>
       )}
       <button className={`lv-nav ${at(['settings', 'vault', 'usage', 'connectors']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'settings' })}>
         <Icon name="sun" size={18} />
-        <span>{L('Ajustes', 'Settings')}</span>
+        <span>{L('ui.leve.leve.settings')}</span>
       </button>
     </nav>
   )
@@ -278,9 +278,9 @@ function RecentRequests({ on }: { on: string | undefined }): ReactNode {
   )
   const recent = JSON.parse(key) as [string, string, number][]
   return (
-    <div className="lv-side__asks" role="group" aria-label={L('Pedidos recentes', 'Recent requests')}>
+    <div className="lv-side__asks" role="group" aria-label={L('ui.leve.leve.recentRequests')}>
       <button className="lv-sub lv-sub--new" onClick={newRequest}>
-        {L('+ Novo pedido', '+ New request')}
+        {L('ui.leve.leve.newRequest')}
       </button>
       {recent.map(([id, title, at]) => (
         <button key={id} className={`lv-sub ${on === id ? 'is-on' : ''}`} aria-current={on === id ? 'page' : undefined} onClick={() => navigate({ kind: 'conversation', id })}>
@@ -290,7 +290,7 @@ function RecentRequests({ on }: { on: string | undefined }): ReactNode {
       ))}
       {recent.length > 0 && (
         <button className="lv-sub lv-sub--all" onClick={() => navigate({ kind: 'pedidos' })}>
-          {L('Ver todos', 'See all')}
+          {L('ui.leve.leve.seeAll')}
         </button>
       )}
     </div>

@@ -20,7 +20,7 @@ export function LeveReplyLink({ message, replies }: { message: Message; replies:
   const lastWho = useStore((s) => {
     if (!last) return ''
     if (last.author.kind === 'agent') return s.agents.find((a) => a.id === (last.author as { id: string }).id)?.name ?? ''
-    if (last.author.kind === 'person') return isMine(s, last.author) ? L('Você', 'You') : firstName(personName(s, last.author.id))
+    if (last.author.kind === 'person') return isMine(s, last.author) ? L('ui.leve.team.replyLink.you') : firstName(personName(s, last.author.id))
     return ''
   })
   const working = said.some((m) => m.run?.status === 'working')
@@ -29,13 +29,13 @@ export function LeveReplyLink({ message, replies }: { message: Message; replies:
   if (said.length === 0)
     return (
       <button className={`lvt-reply ${open ? 'is-on' : ''}`} onClick={() => openThread(message.id)}>
-        <Icon name="thread" size={13} /> {L('Responder', 'Reply')}
+        <Icon name="thread" size={13} /> {L('ui.leve.team.replyLink.reply')}
       </button>
     )
   const n = done.length
   return (
     <button className={`lvt-replies-link ${open ? 'is-on' : ''}`} onClick={() => openThread(message.id)}>
-      {fresh > 0 && <span className="lv-dot" aria-label={L('Tem resposta nova', 'There is a new reply')} />}
+      {fresh > 0 && <span className="lv-dot" aria-label={L('ui.leve.team.replyLink.thereIsANewReply')} />}
       {each && last && lastWho && (
         <span className="lvt-replies-link__last">
           <strong>{lastWho}:</strong> {firstLine(last.text, 90)}
@@ -43,12 +43,12 @@ export function LeveReplyLink({ message, replies }: { message: Message; replies:
       )}
       <span className="lvt-replies-link__count">
         {working
-          ? L('Respondendo…', 'Replying…')
+          ? L('ui.leve.team.replyLink.replying')
           : waits
-            ? L('Esperando uma resposta', 'Waiting for an answer')
+            ? L('ui.leve.team.replyLink.waitingForAnAnswer')
             : n === 0
-              ? L('Responder', 'Reply')
-              : `${L(`${n} ${n === 1 ? 'resposta' : 'respostas'}`, `${n} ${n === 1 ? 'reply' : 'replies'}`)}${last ? L(` · última às ${clock(last.run?.endedAt ?? last.at)}`, ` · last at ${clock(last.run?.endedAt ?? last.at)}`) : ''}`}
+              ? L('ui.leve.team.replyLink.reply')
+              : `${L('ui.leve.team.replyLink.nReplies', { n })}${last ? L('ui.leve.team.replyLink.lastAtClock', { clock: clock(last.run?.endedAt ?? last.at) }) : ''}`}
       </span>
     </button>
   )

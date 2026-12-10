@@ -21,25 +21,25 @@ export const isIconData = (value?: string): boolean => !!value && value.startsWi
 // The image a person picked, ready to be stored: a PNG for a bitmap, the SVG itself for an SVG.
 // A bitmap that does not fit at one ceiling is redrawn smaller, so a noisy picture can still be kept.
 export async function iconFromFile(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error(L('Escolha um arquivo de imagem.', 'Pick an image file.'))
-  if (file.size > MAX_FILE_BYTES) throw new Error(L('Essa imagem tem mais de 4 MB. Escolha uma menor.', 'That image is over 4 MB. Pick a smaller one.'))
+  if (!file.type.startsWith('image/')) throw new Error(L('ui.connectorIcon.pickAnImageFile'))
+  if (file.size > MAX_FILE_BYTES) throw new Error(L('ui.connectorIcon.thatImageIsOver4MbPickASmaller'))
   if (file.type === 'image/svg+xml') {
     const data = await svgIcon(file)
-    if (data.length > MAX_DATA_CHARS) throw new Error(L('A imagem ficou grande demais para um ícone. Escolha uma menor.', 'That image is too big for an icon. Pick a smaller one.'))
+    if (data.length > MAX_DATA_CHARS) throw new Error(L('ui.connectorIcon.thatImageIsTooBigForAnIcon'))
     return data
   }
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    throw new Error(L('Não consegui ler essa imagem. Tente um PNG ou um JPEG.', "I couldn't read that image. Try a PNG or a JPEG."))
+    throw new Error(L('ui.connectorIcon.iCouldntReadThatImageTry'))
   }
   try {
     for (const px of ICON_PX_STEPS) {
       const data = shrunkBitmap(bitmap, px)
       if (data.length <= MAX_DATA_CHARS) return data
     }
-    throw new Error(L('A imagem ficou grande demais para um ícone. Escolha uma menor.', 'That image is too big for an icon. Pick a smaller one.'))
+    throw new Error(L('ui.connectorIcon.thatImageIsTooBigForAnIcon'))
   } finally {
     bitmap.close()
   }
@@ -80,8 +80,8 @@ export async function imageFromClipboard(): Promise<File | null> {
 // them anyway, so what the database keeps is a picture and nothing else.)
 async function svgIcon(file: File): Promise<string> {
   const text = await file.text()
-  if (!/<svg[\s>]/i.test(text)) throw new Error(L('Esse arquivo não parece um SVG.', "That file doesn't look like an SVG."))
-  if (/<script|javascript:|<foreignObject|on\w+\s*=/i.test(text)) throw new Error(L('Esse SVG tem script ou HTML dentro, e um ícone não pode ter.', 'That SVG carries a script or HTML inside, and an icon cannot.'))
+  if (!/<svg[\s>]/i.test(text)) throw new Error(L('ui.connectorIcon.thatFileDoesntLookLikeAn'))
+  if (/<script|javascript:|<foreignObject|on\w+\s*=/i.test(text)) throw new Error(L('ui.connectorIcon.thatSvgCarriesAScriptOrHtml'))
   return `data:image/svg+xml;base64,${utf8Base64(text)}`
 }
 
@@ -95,7 +95,7 @@ function shrunkBitmap(bitmap: ImageBitmap, px: number): string {
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error(L('Não consegui preparar a imagem.', "I couldn't prepare the image."))
+  if (!ctx) throw new Error(L('ui.connectorIcon.iCouldntPrepareTheImage'))
   ctx.drawImage(bitmap, 0, 0, width, height)
   return canvas.toDataURL('image/png')
 }

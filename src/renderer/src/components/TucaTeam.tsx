@@ -20,7 +20,7 @@ export function TeamSide({ conversationId, tucaId, onBuild }: { conversationId: 
     navigate({ kind: 'conversation', id: r.asked.conversationId, message: r.asked.open })
     openThread(r.asked.open)
   }
-  const does = (a: Agent): string => a.role.trim() || L('Agente', 'Agent')
+  const does = (a: Agent): string => a.role.trim() || L('ui.tucaTeam.agent')
   return (
     <div className="onb-tc__card onb-tc__team">
       <div className="onb-tc__card-head">
@@ -28,14 +28,14 @@ export function TeamSide({ conversationId, tucaId, onBuild }: { conversationId: 
           <Icon name="users" size={17} />
         </span>
         <div className="grow">
-          <strong>{L('Seu time', 'Your team')}</strong>
+          <strong>{L('ui.tucaTeam.yourTeam')}</strong>
           <span className="muted small">{teamLine(rows)}</span>
         </div>
       </div>
       <ul className="onb-tc__mates">
         {rows.map((r) => (
           <li key={r.agent.id}>
-            <button className={`onb-tc__mate ${r.asked ? 'is-asked' : ''}`} onClick={() => open(r)} title={r.asked ? L(`Ver o trabalho de ${r.agent.name}`, `See ${r.agent.name}'s work`) : L(`Ver ${r.agent.name}`, `See ${r.agent.name}`)}>
+            <button className={`onb-tc__mate ${r.asked ? 'is-asked' : ''}`} onClick={() => open(r)} title={r.asked ? L('ui.tucaTeam.seeNameSWork', { name: r.agent.name }) : L('ui.tucaTeam.seeName', { name: r.agent.name })}>
               <AgentAvatar agent={r.agent} size={32} busy={r.asked?.tone === 'live'} />
               <span className="onb-tc__mate-text">
                 <span className="onb-tc__mate-top">
@@ -54,8 +54,8 @@ export function TeamSide({ conversationId, tucaId, onBuild }: { conversationId: 
         ))}
       </ul>
       <div className="onb-tc__actions">
-        <button className="btn onb-tc__go" onClick={onBuild} title={L('Monta um agente novo com o Tuca: a proposta aparece aqui ao lado', 'Builds a new agent with Tuca: the proposal shows up here beside the chat')}>
-          <Icon name="plus" size={13} /> {L('Novo agente', 'New agent')}
+        <button className="btn onb-tc__go" onClick={onBuild} title={L('ui.tucaTeam.buildsANewAgentWithTucaThe')}>
+          <Icon name="plus" size={13} /> {L('ui.tucaTeam.newAgent')}
         </button>
       </div>
     </div>

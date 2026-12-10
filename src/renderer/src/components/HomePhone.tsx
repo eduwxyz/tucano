@@ -46,7 +46,7 @@ export function HomePhoneCard(): ReactNode {
     api
       .code()
       .then((c) => {
-        if (!c) throw new Error(L('Não consegui abrir a conexão.', "I couldn't open the connection."))
+        if (!c) throw new Error(L('ui.homePhone.iCouldntOpenTheConnection'))
         setCode(c)
         setNow(Date.now())
       })
@@ -65,29 +65,26 @@ export function HomePhoneCard(): ReactNode {
   }
   const copy = (text: string): void =>
     void navigator.clipboard.writeText(text).then(
-      () => toast(L('Copiado', 'Copied')),
-      () => toast(L('Não consegui copiar.', "I couldn't copy."))
+      () => toast(L('ui.homePhone.copied')),
+      () => toast(L('ui.homePhone.iCouldntCopy'))
     )
   const left = code ? Math.max(0, Math.ceil((code.expiresAt - now) / 1000)) : 0
   const on = !!state?.on
   const firewall =
     navigator.platform.startsWith('Win')
-      ? L('Se o Windows perguntar se o Tucano pode usar a rede, permita nas redes privadas.', 'If Windows asks whether Tucano may use the network, allow it on private networks.')
+      ? L('ui.homePhone.ifWindowsAsksWhetherTucano')
       : navigator.platform.startsWith('Linux') || navigator.userAgent.includes('Linux')
-        ? L('Se o computador tiver firewall (ufw, firewalld), libere a porta mostrada abaixo na rede de casa.', 'If this computer has a firewall (ufw, firewalld), open the port shown below on the home network.')
-        : L('Se o Mac perguntar se o Tucano pode aceitar conexões, clique em Permitir.', 'If the Mac asks whether Tucano may accept connections, click Allow.')
+        ? L('ui.homePhone.ifThisComputerHasAFirewall')
+        : L('ui.homePhone.ifTheMacAsksWhetherTucano')
 
   return (
     <Card
-      title={L('Seu iPhone', 'Your iPhone')}
-      lead={L(
-        'Use o Tucano no iPhone com tudo daqui: suas conversas, aprovações e as perguntas dos agentes. Funciona no Wi-Fi de casa, com o computador ligado.',
-        'Use Tucano on your iPhone with everything here: your conversations, approvals and the questions agents ask you. It works on your home Wi-Fi, with this computer on.'
-      )}
+      title={L('ui.homePhone.yourIphone')}
+      lead={L('ui.homePhone.useTucanoOnYourIphoneWith')}
       action={
         !code ? (
           <button className="btn btn--primary btn--sm" disabled={busy} onClick={connect}>
-            <Icon name="plus" size={14} /> {on ? L('Conectar outro iPhone', 'Connect another iPhone') : L('Conectar meu iPhone', 'Connect my iPhone')}
+            <Icon name="plus" size={14} /> {on ? L('ui.homePhone.connectAnotherIphone') : L('ui.homePhone.connectMyIphone')}
           </button>
         ) : undefined
       }
@@ -95,9 +92,9 @@ export function HomePhoneCard(): ReactNode {
       {code &&
         (left === 0 ? (
           <div className="row">
-            <span className="small grow">{L('Esse código passou do prazo.', 'This code has expired.')}</span>
+            <span className="small grow">{L('ui.homePhone.thisCodeHasExpired')}</span>
             <button className="btn btn--sm btn--primary" onClick={connect}>
-              {L('Gerar outro', 'Make another')}
+              {L('ui.homePhone.makeAnother')}
             </button>
           </div>
         ) : (
@@ -105,38 +102,38 @@ export function HomePhoneCard(): ReactNode {
             <Qr text={code.link} />
             <div className="device-pair__text">
               <ol className="small steps-list">
-                <li>{L('Deixe o iPhone no mesmo Wi-Fi que este computador.', 'Put the iPhone on the same Wi-Fi as this computer.')}</li>
-                <li>{L('Abra o app do Tucano, toque no ícone de QR code e aponte pra cá.', 'Open the Tucano app, tap the QR code icon and point it here.')}</li>
-                <li>{L('Quando o iPhone pedir acesso à rede local, toque em Permitir.', 'When the iPhone asks for local network access, tap Allow.')}</li>
+                <li>{L('ui.homePhone.putTheIphoneOnTheSameWiFi')}</li>
+                <li>{L('ui.homePhone.openTheTucanoAppTapTheQr')}</li>
+                <li>{L('ui.homePhone.whenTheIphoneAsksForLocal')}</li>
               </ol>
               <p className="muted small">
-                {L('Vale uma vez, por mais', 'Good once, for')} {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. {firewall}
+                {L('ui.homePhone.goodOnceFor')} {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}. {firewall}
               </p>
               <div className="device-pair__actions">
                 <button className="btn btn--sm btn--ghost" onClick={() => copy(code.link)}>
-                  <Icon name="copy" size={13} /> {L('Copiar link', 'Copy link')}
+                  <Icon name="copy" size={13} /> {L('ui.homePhone.copyLink')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => setCode(null)}>
-                  {L('Cancelar', 'Cancel')}
+                  {L('ui.homePhone.cancel')}
                 </button>
               </div>
             </div>
           </div>
         ))}
-      {paired && <p className="small">{L('Pronto: o iPhone está conectado.', 'Done: the iPhone is connected.')}</p>}
+      {paired && <p className="small">{L('ui.homePhone.doneTheIphoneIsConnected')}</p>}
       {on && !code && (
         <div className="row">
           <span className="small grow muted">
             {state!.connected > 0
               ? state!.connected === 1
-                ? L('1 iPhone conectado agora', '1 iPhone connected now')
-                : L(`${state!.connected} iPhones conectados agora`, `${state!.connected} iPhones connected now`)
-              : L('Ligado. Nenhum iPhone conectado agora.', 'On. No iPhone connected right now.')}{' '}
+                ? L('ui.homePhone.n1IphoneConnectedNow')
+                : L('ui.homePhone.connectedIphonesConnectedNow', { connected: state!.connected })
+              : L('ui.homePhone.onNoIphoneConnectedRight')}{' '}
             · <span className="mono">{state!.address}</span>
             {state!.workspace ? ` · ${state!.workspace}` : ''}
           </span>
           <button className="btn btn--sm btn--ghost" disabled={busy} onClick={turnOff}>
-            {L('Desligar', 'Turn off')}
+            {L('ui.homePhone.turnOff')}
           </button>
         </div>
       )}
@@ -144,12 +141,12 @@ export function HomePhoneCard(): ReactNode {
         <MyDevices
           count={devices}
           refresh={state?.connected}
-          lead={L(`Pareados com este computador: ${devices} aparelho${devices > 1 ? 's' : ''}. Desconectar tira o acesso na hora.`, `Paired with this computer: ${devices} device${devices > 1 ? 's' : ''}. Disconnecting takes the access away at once.`)}
+          lead={L('ui.homePhone.pairedWithThisComputerDevices', { devices })}
         />
       )}
       {on && (
         <p className="muted small">
-          {L('Fora de casa, o iPhone não alcança este computador. Pra usar de qualquer lugar, rode o Tucano num servidor.', "Away from home, the iPhone can't reach this computer. To use it from anywhere, run Tucano on a server.")}
+          {L('ui.homePhone.awayFromHomeTheIphoneCant')}
         </p>
       )}
       {(error || state?.error) && (

@@ -45,10 +45,10 @@ export const isWaiting = (waiting: Waiting): boolean => waiting.asked.length > 0
 export function waitingTitle(waiting: Waiting, nameOf: (agentId: string) => string): string {
   const names = (ids: string[]): string => {
     const all = ids.map(nameOf)
-    return all.length > 1 ? `${all.slice(0, -1).join(', ')} ${L('e', 'and')} ${all.at(-1)}` : (all[0] ?? '')
+    return all.length > 1 ? `${all.slice(0, -1).join(', ')} ${L('ui.waiting.and')} ${all.at(-1)}` : (all[0] ?? '')
   }
   const parts: string[] = []
-  if (waiting.asked.length) parts.push(waiting.asked.length > 1 ? L(`${names(waiting.asked)} te perguntaram algo`, `${names(waiting.asked)} asked you something`) : L(`${names(waiting.asked)} te perguntou algo`, `${names(waiting.asked)} asked you something`))
-  if (waiting.approval.length) parts.push(waiting.approval.length > 1 ? L(`${names(waiting.approval)} pedem aprovação`, `${names(waiting.approval)} ask for approval`) : L(`${names(waiting.approval)} pede aprovação`, `${names(waiting.approval)} asks for approval`))
+  if (waiting.asked.length) parts.push(waiting.asked.length > 1 ? L('ui.waiting.namesAskedYouSomething', { names: names(waiting.asked) }) : L('ui.waiting.namesAskedYouSomething2', { names: names(waiting.asked) }))
+  if (waiting.approval.length) parts.push(waiting.approval.length > 1 ? L('ui.waiting.namesAskForApproval', { names: names(waiting.approval) }) : L('ui.waiting.namesAsksForApproval', { names: names(waiting.approval) }))
   return parts.join(' · ')
 }
