@@ -80,9 +80,9 @@ export function Lightbox(): ReactNode {
         <span className="grow" />
         {!item.video && (
           <>
-            <button className="icon-btn" title={L('Afastar (−)', 'Zoom out (−)')} aria-label={L('Afastar', 'Zoom out')} onClick={() => zoomBy(1 / 1.4)}>−</button>
+            <button className="icon-btn" title={L('ui.lightbox.zoomOut')} aria-label={L('ui.lightbox.zoomOut2')} onClick={() => zoomBy(1 / 1.4)}>−</button>
             <span className="small lightbox__zoom">{Math.round(view.scale * 100)}%</span>
-            <button className="icon-btn" title={L('Aproximar (+)', 'Zoom in (+)')} aria-label={L('Aproximar', 'Zoom in')} onClick={() => zoomBy(1.4)}>+</button>
+            <button className="icon-btn" title={L('ui.lightbox.zoomIn')} aria-label={L('ui.lightbox.zoomIn2')} onClick={() => zoomBy(1.4)}>+</button>
           </>
         )}
         {item.artifact && canSave && (
@@ -90,7 +90,7 @@ export function Lightbox(): ReactNode {
             <Icon name="down" size={14} /> {saveLabel()}
           </button>
         )}
-        <button className="icon-btn" title={L('Fechar (Esc)', 'Close (Esc)')} aria-label={L('Fechar', 'Close')} onClick={closeLightbox}>
+        <button className="icon-btn" title={L('ui.lightbox.closeEsc')} aria-label={L('ui.lightbox.close')} onClick={closeLightbox}>
           <Icon name="x" size={16} />
         </button>
       </header>
@@ -141,8 +141,8 @@ export function Lightbox(): ReactNode {
       </div>
       {many && (
         <>
-          <button className="lightbox__nav lightbox__nav--prev" aria-label={L('Anterior', 'Previous')} onClick={() => moveLightbox(-1)}>‹</button>
-          <button className="lightbox__nav lightbox__nav--next" aria-label={L('Próxima', 'Next')} onClick={() => moveLightbox(1)}>›</button>
+          <button className="lightbox__nav lightbox__nav--prev" aria-label={L('ui.lightbox.previous')} onClick={() => moveLightbox(-1)}>‹</button>
+          <button className="lightbox__nav lightbox__nav--next" aria-label={L('ui.lightbox.next')} onClick={() => moveLightbox(1)}>›</button>
         </>
       )}
     </div>

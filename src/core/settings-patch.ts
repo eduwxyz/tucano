@@ -1,6 +1,6 @@
 // What a settings change may carry: the settings there are, each of its kind and within a size.
 // Anything else is refused at once: what's saved goes in every snapshot, to everyone.
-import { L } from '../shared/lang'
+import { L, LANGS, PSEUDO } from '../shared/lang'
 import type { Settings } from '../shared/types'
 
 type Kind = 'string' | 'boolean' | 'number' | 'object' | 'array' | readonly string[]
@@ -28,7 +28,7 @@ const RULES: Partial<Record<keyof Settings, { kind: Kind; max: number; nullable?
   questionDeadlineHours: { kind: 'number', max: 30, nullable: true },
   theme: { kind: ['system', 'light', 'dark'], max: 20 },
   holidayDecor: { kind: 'boolean', max: 10, nullable: true },
-  language: { kind: ['pt', 'en'], max: 10 },
+  language: { kind: [...LANGS, PSEUDO], max: 10 },
   viewMode: { kind: ['leve', 'completo'], max: 20, nullable: true },
   openAtLogin: { kind: 'boolean', max: 10, nullable: true },
   menuBarOnly: { kind: 'boolean', max: 10, nullable: true },
@@ -75,10 +75,10 @@ export function settingsPatchError(patch: Record<string, unknown>): string | und
   for (const [key, v] of Object.entries(patch)) {
     const rule = Object.hasOwn(RULES, key) ? RULES[key as keyof Settings] : undefined
     // Plain, without the key: one called "quota" would read as a plan at its limit (see errors.ts).
-    if (!rule) return L('Essa configuração não existe.', "That setting doesn't exist.")
+    if (!rule) return L('core.settingsPatch.thatSettingDoesntExist')
     if (v === undefined || (v === null && rule.nullable)) continue
-    if (!fits(rule.kind, v)) return L(`Valor inválido pra ${key}.`, `Invalid value for ${key}.`)
-    if (JSON.stringify(v).length > rule.max) return L(`Valor grande demais pra ${key}.`, `Value too big for ${key}.`)
+    if (!fits(rule.kind, v)) return L('core.settingsPatch.invalidValueForKey', { key })
+    if (JSON.stringify(v).length > rule.max) return L('core.settingsPatch.valueTooBigForKey', { key })
   }
   return undefined
 }

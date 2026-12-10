@@ -18,7 +18,7 @@ import { confirmDialog } from './Dialogs'
 import { AgentAvatar, Icon, type IconName } from './ui'
 import { screenOf } from '../../../shared/screens'
 
-const DEFAULT_KINDS = (): string[] => [L('Pessoa', 'Person'), L('Projeto', 'Project'), L('Assunto', 'Topic'), L('Decisão', 'Decision')]
+const DEFAULT_KINDS = (): string[] => [L('ui.wiki.person'), L('ui.wiki.project'), L('ui.wiki.topic'), L('ui.wiki.decision')]
 const CODE = /```[\s\S]*?```|`[^`\n]*`/g
 
 type Graph = { nodes: { title: string; kind: string; links: number; missing?: boolean }[]; edges: [string, string][] }
@@ -69,7 +69,7 @@ function KindPill({ kind, small }: { kind: string; small?: boolean }): ReactNode
 function rel(t: number): string {
   const s = (Date.now() - t) / 1000
   const f = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' })
-  if (s < 50) return L('agora', 'just now')
+  if (s < 50) return L('ui.wiki.justNow')
   if (s < 3600) return f.format(-Math.round(s / 60), 'minute')
   if (s < 86400) return f.format(-Math.round(s / 3600), 'hour')
   if (s < 86400 * 7) return f.format(-Math.round(s / 86400), 'day')
@@ -84,13 +84,13 @@ export function wikiWho(state: Pick<State, 'you' | 'me' | 'people' | 'former' | 
     by === 'me'
       ? state.me.name
       : by === 'outside'
-        ? L('fora do Tucano', 'outside Tucano')
+        ? L('ui.wiki.outsideTucano')
         : by === 'auto'
-          ? L('o curador', 'the curator')
+          ? L('ui.wiki.curator')
           : by === 'review'
-            ? L('a revisão', 'the review')
+            ? L('ui.wiki.review')
             : by === 'import'
-              ? L('veio do Obsidian', 'came from Obsidian')
+              ? L('ui.wiki.cameFromObsidian')
               : (agentById(state as State, by)?.name ?? (by === state.you || state.people.some((p) => p.id === by) || state.former?.some((p) => p.id === by) ? personName(state, by) : by))
 }
 function useWho(): (by: string) => string {
@@ -128,18 +128,15 @@ export function WikiHeritage({ held, notice }: { held: { title: string; at: numb
     <div className="wk-heritage">
       {notice && (
         <p>
-          {L(
-            'Seu Tucano agora tem mais gente: os resumos dos canais foram refeitos sem o que veio das suas DMs, o histórico da wiki de antes continua só seu, e as páginas feitas das suas conversas privadas ficam só com você até você liberar.',
-            "Your Tucano has more people now: the channels' summaries were made again without what came from your DMs, the wiki's history from before stays yours alone, and the pages made from your private conversations stay with you until you release them."
-          )}
+          {L('ui.wiki.yourTucanoHasMorePeopleNow')}
           <button className="text-btn" onClick={() => void call('heritageSeen')}>
-            {L('Entendi', 'Got it')}
+            {L('ui.wiki.gotIt')}
           </button>
         </p>
       )}
       {held.length > 0 && (
         <>
-          <h5>{L('Páginas que vieram das suas conversas privadas', 'Pages that came from your private conversations')}</h5>
+          <h5>{L('ui.wiki.pagesThatCameFromYourPrivate')}</h5>
           <ul>
             {held.map((h) => (
               <li key={h.title}>
@@ -147,7 +144,7 @@ export function WikiHeritage({ held, notice }: { held: { title: string; at: numb
                   {h.title}
                 </button>
                 <button className="btn btn--ghost btn--sm" disabled={busy === h.title} onClick={() => release(h.title)}>
-                  {L('Liberar pro time', 'Release to the team')}
+                  {L('ui.wiki.releaseToTheTeam')}
                 </button>
               </li>
             ))}
@@ -215,14 +212,14 @@ function Peek({ title, rect }: { title: string; rect: DOMRect }): ReactNode {
           <b>{page.title}</b>
           {page.summary && <p>{page.summary}</p>}
           <small>
-            {L('atualizada', 'updated')} {rel(page.updatedAt)}
-            {page.backlinks.length > 0 && ` · ${page.backlinks.length === 1 ? L('1 página liga pra ela', '1 page links here') : L(`${page.backlinks.length} páginas ligam pra ela`, `${page.backlinks.length} pages link here`)}`}
+            {L('ui.wiki.updated')} {rel(page.updatedAt)}
+            {page.backlinks.length > 0 && ` · ${page.backlinks.length === 1 ? L('ui.wiki.n1PageLinksHere') : L('ui.wiki.backlinkscountPagesLinkHere', { backlinksCount: page.backlinks.length })}`}
           </small>
         </>
       ) : (
         <>
           <b>{title}</b>
-          <p>{L('Ainda não existe. Clique pra escrever.', "Doesn't exist yet. Click to write it.")}</p>
+          <p>{L('ui.wiki.doesntExistYetClickToWrite')}</p>
         </>
       )}
     </div>,
@@ -266,7 +263,7 @@ export function WikiLink({ href, children, missing }: { href?: string; children?
   const title = decodeURIComponent(href.slice(6))
   if (title.startsWith('fontes/'))
     return (
-      <button type="button" className="wiki-link wiki-link--source" title={L('Abrir a fonte', 'Open the source')} onClick={() => navigate({ kind: 'wiki', source: title })}>
+      <button type="button" className="wiki-link wiki-link--source" title={L('ui.wiki.openTheSource')} onClick={() => navigate({ kind: 'wiki', source: title })}>
         <Icon name="book" size={11} />
         {children}
       </button>
@@ -788,15 +785,15 @@ function WikiCanvas({ graph: whole, selected, pending, only, panel }: { graph: G
         </svg>
       )}
       <div className="wk-zoom" onPointerDown={(e) => e.stopPropagation()} style={{ right: panel && size.w > 980 ? PANEL + 40 : 16 }}>
-        <button title={L('Afastar', 'Zoom out')} onClick={() => zoom(1 / 1.3)}>
+        <button title={L('ui.wiki.zoomOut')} onClick={() => zoom(1 / 1.3)}>
           −
         </button>
-        <button title={L('Ver tudo', 'Show all')} onClick={() => fly(fit(), 500)}>
+        <button title={L('ui.wiki.showAll')} onClick={() => fly(fit(), 500)}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
             <path d="M1.5 4.5v-3h3M8.5 1.5h3v3M11.5 8.5v3h-3M4.5 11.5h-3v-3" />
           </svg>
         </button>
-        <button title={L('Aproximar', 'Zoom in')} onClick={() => zoom(1.3)}>
+        <button title={L('ui.wiki.zoomIn')} onClick={() => zoom(1.3)}>
           +
         </button>
       </div>
@@ -903,53 +900,53 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
     return list
   }, [data])
   // The curator's decisions, the review and the wiki's place are the admins'; anyone reads and writes pages.
-  const curating = admin ? (view.tab === 'pending' ? <WikiPending /> : view.tab === 'review' ? <WikiReviewPane /> : null) : view.tab === 'pending' || view.tab === 'review' ? <AdminOnly>{L('Só um admin decide o que o curador muda e revisa a wiki.', "Only an admin decides the curator's changes and reviews the wiki.")}</AdminOnly> : null
+  const curating = admin ? (view.tab === 'pending' ? <WikiPending /> : view.tab === 'review' ? <WikiReviewPane /> : null) : view.tab === 'pending' || view.tab === 'review' ? <AdminOnly>{L('ui.wiki.onlyAnAdminDecidesTheCurators')}</AdminOnly> : null
   const content = view.source ? <WikiSourceView key={view.source} id={view.source} /> : view.title ? <WikiPageView key={view.title} title={view.title} data={data} /> : view.tab === 'sources' ? <WikiSources errors={dropError} /> : curating
 
   return (
     <Sheet
       fill
-      title={L('Wiki', 'Wiki')}
+      title={L('ui.wiki.wiki')}
       lede={
         count > 0
-          ? [count === 1 ? L('1 página', '1 page') : L(`${count} páginas`, `${count} pages`), links === 1 ? L('1 ligação', '1 link') : L(`${links} ligações`, `${links} links`)].join(' · ')
-          : L('O que você e o seu time sabem, em páginas ligadas.', 'What you and your team know, as linked pages.')
+          ? [count === 1 ? L('ui.wiki.n1Page') : L('ui.wiki.countPages', { count }), links === 1 ? L('ui.wiki.n1Link') : L('ui.wiki.linksLinks', { links })].join(' · ')
+          : L('ui.wiki.whatYouAndYourTeamKnowAs')
       }
       actions={
         <>
           {kinds.length > 1 && (
-            <div className="wk-kinds" role="group" aria-label={L('Mostrar só um tipo', 'Show only one kind')}>
+            <div className="wk-kinds" role="group" aria-label={L('ui.wiki.showOnlyOneKind')}>
               {kinds.slice(0, 6).map(([k, n]) => (
-                <button key={k} className={only === k ? 'is-on' : only ? 'is-dim' : ''} style={{ ['--k' as string]: kindColor(k) }} title={only === k ? L('Mostrar todas', 'Show all') : `${k} · ${n}`} onClick={() => setOnly(only === k ? null : k)}>
+                <button key={k} className={only === k ? 'is-on' : only ? 'is-dim' : ''} style={{ ['--k' as string]: kindColor(k) }} title={only === k ? L('ui.wiki.showAll2') : `${k} · ${n}`} onClick={() => setOnly(only === k ? null : k)}>
                   <i />
                   {k}
                 </button>
               ))}
             </div>
           )}
-          <button className="wk-search-btn" title={L(`Buscar (${SEARCH_KEY})`, `Search (${SEARCH_KEY})`)} onClick={() => setSearching(true)}>
+          <button className="wk-search-btn" title={L('ui.wiki.searchSearchkey', { searchKey: SEARCH_KEY })} onClick={() => setSearching(true)}>
             <Icon name="search" size={14} />
             <kbd>{SEARCH_KEY}</kbd>
           </button>
           {admin && (
-            <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('Ajustes da wiki', 'Wiki settings')} onClick={() => setSettings(true)}>
+            <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('ui.wiki.wikiSettings')} onClick={() => setSettings(true)}>
               <Icon name="gear" size={15} />
             </button>
           )}
           {data?.git?.readOnly && (
-            <span className="wk-ro" title={L('A chave do Tucano só lê o repositório git: a wiki mostra o que está lá e não aceita escrita.', "The repository key is read-only. Wiki editing is disabled.")}>
-              <Icon name="lock" size={12} /> {L('Só leitura', 'Read-only')}
+            <span className="wk-ro" title={L('ui.wiki.repositoryKeyIsReadOnlyWiki')}>
+              <Icon name="lock" size={12} /> {L('ui.wiki.readOnly')}
             </span>
           )}
-          <button className="btn btn--primary btn--sm" disabled={!!data?.git?.readOnly} title={data?.git?.readOnly ? L('A wiki está só leitura', 'The wiki is read-only') : L('Nova página (N)', 'New page (N)')} onClick={() => navigate({ kind: 'wiki', edit: true, title: '' })}>
-            <Icon name="plus" size={14} /> {L('Nova página', 'New page')}
+          <button className="btn btn--primary btn--sm" disabled={!!data?.git?.readOnly} title={data?.git?.readOnly ? L('ui.wiki.wikiIsReadOnly') : L('ui.wiki.newPageN')} onClick={() => navigate({ kind: 'wiki', edit: true, title: '' })}>
+            <Icon name="plus" size={14} /> {L('ui.wiki.newPage')}
           </button>
         </>
       }
     >
       {admin && (pending.length > 0 || reading.length > 0 || (data?.findings ?? 0) > 0) && (
         <div className="cal-watch wk-watch">
-          {pending.length > 0 && <span className="cal-watch__label">{L('Esperando você', 'Waiting for you')}</span>}
+          {pending.length > 0 && <span className="cal-watch__label">{L('ui.wiki.waitingForYou')}</span>}
           {pending.slice(0, 3).map((c) => (
             <button key={c.id} className="cal-watch__chip wk-watch__chip wk-watch__chip--pending" onClick={() => navigate({ kind: 'wiki', tab: 'pending' })}>
               <i />
@@ -958,19 +955,19 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
           ))}
           {pending.length > 3 && (
             <button className="cal-watch__chip" onClick={() => navigate({ kind: 'wiki', tab: 'pending' })}>
-              {L(`+${pending.length - 3}`, `+${pending.length - 3}`)}
+              {L('ui.wiki.pendingcount', { pendingCount: pending.length - 3 })}
             </button>
           )}
           {reading.map((s) => (
             <button key={s.id} className="cal-watch__chip wk-watch__chip" onClick={() => navigate({ kind: 'wiki', source: s.file })}>
               <span className="wk-spin" />
-              <span>{L(`Lendo ${s.title}`, `Reading ${s.title}`)}</span>
+              <span>{L('ui.wiki.readingTitle', { title: s.title })}</span>
             </button>
           ))}
           {(data?.findings ?? 0) > 0 && (
             <button className="cal-watch__chip wk-watch__chip wk-watch__chip--care" onClick={() => navigate({ kind: 'wiki', tab: 'review' })}>
               <i />
-              {data!.findings === 1 ? L('1 coisa pra cuidar', '1 thing to look after') : L(`${data!.findings} coisas pra cuidar`, `${data!.findings} things to look after`)}
+              {data!.findings === 1 ? L('ui.wiki.n1ThingToLookAfter') : L('ui.wiki.findingsThingsToLookAfter', { findings: data!.findings })}
             </button>
           )}
         </div>
@@ -984,13 +981,13 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
             <div className="wk-panel__tools">
               <button
                 className="wk-panel__btn"
-                title={wide ? L('Voltar pro lado do mapa', 'Back beside the map') : L('Expandir', 'Expand')}
+                title={wide ? L('ui.wiki.backBesideTheMap') : L('ui.wiki.expand')}
                 aria-pressed={wide}
                 onClick={() => setWide(!wide)}
               >
                 <Icon name={wide ? 'shrink' : 'expand'} size={14} />
               </button>
-              <button className="wk-panel__btn" title={L('Fechar (Esc)', 'Close (Esc)')} onClick={close}>
+              <button className="wk-panel__btn" title={L('ui.wiki.closeEsc')} onClick={close}>
                 <Icon name="x" size={15} />
               </button>
             </div>
@@ -1001,8 +998,8 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
           <div className="wk-drop">
             <div>
               <Icon name="down" size={22} />
-              <b>{L('Solte pra trazer pra wiki', 'Drop to bring it into the wiki')}</b>
-              <small>{L('PDF, Word, planilha ou texto. O curador lê e escreve nas páginas.', 'PDF, Word, spreadsheet or text. The curator reads it and writes in the pages.')}</small>
+              <b>{L('ui.wiki.dropToBringItIntoTheWiki')}</b>
+              <small>{L('ui.wiki.pdfWordSpreadsheetOrText')}</small>
             </div>
           </div>
         )}
@@ -1010,20 +1007,20 @@ function WikiShell({ view }: { view: WikiViewState }): ReactNode {
 
       <footer className="cal-foot wk-foot">
         <button className="text-btn" onClick={() => navigate({ kind: 'wiki', tab: 'sources' })}>
-          <Icon name="book" size={13} /> {data?.sources === 1 ? L('1 fonte', '1 source') : L(`${data?.sources ?? 0} fontes`, `${data?.sources ?? 0} sources`)}
+          <Icon name="book" size={13} /> {data?.sources === 1 ? L('ui.wiki.n1Source') : L('ui.wiki.sourcesSources', { sources: data?.sources ?? 0 })}
         </button>
         {admin && (
           <>
             <button className="text-btn" onClick={() => navigate({ kind: 'wiki', tab: 'pending' })}>
-              <Icon name="hand" size={13} /> {L('Decisões do curador', "The curator's changes")}
+              <Icon name="hand" size={13} /> {L('ui.wiki.curatorsChanges')}
             </button>
             <button className="text-btn" onClick={() => navigate({ kind: 'wiki', tab: 'review' })}>
-              <Icon name="shield" size={13} /> {L('Revisar a wiki', 'Review the wiki')}
+              <Icon name="shield" size={13} /> {L('ui.wiki.reviewTheWiki')}
             </button>
           </>
         )}
         <span className="grow" />
-        <span>{L('Arraste um arquivo pra cá pra trazer pra wiki', 'Drag a file here to bring it in')}</span>
+        <span>{L('ui.wiki.dragAFileHereToBringItIn')}</span>
       </footer>
       {searching && <WikiSearch pages={data?.pages ?? []} onClose={() => setSearching(false)} />}
       {settings && <WikiSettingsDialog data={data} onClose={() => setSettings(false)} onImport={startImport} />}
@@ -1061,22 +1058,19 @@ function WikiEmpty({ onImport }: { onImport: () => void }): ReactNode {
           <circle key={i} cx={x} cy={y} r={i === 1 ? 11 : 7} style={{ fill: `var(--c-${c})`, ['--i' as string]: i }} />
         ))}
       </svg>
-      <h2>{L('Tudo o que você sabe, num lugar só', "Shared knowledge, linked together")}</h2>
+      <h2>{L('ui.wiki.sharedKnowledgeLinkedTogether')}</h2>
       <p>
-        {L(
-          'Pessoas, clientes, projetos, decisões. Cada página liga com as outras, e os agentes leem tudo antes de responder. Você escreve, ou deixa o curador escrever pelas conversas e pelos documentos que você traz.',
-          "Link people, projects, and decisions. Write pages yourself or let the curator use your conversations and documents. Agents consult them before replying."
-        )}
+        {L('ui.wiki.linkPeopleProjectsAndDecisions')}
       </p>
       <div className="wk-empty__actions">
         <button className="btn btn--primary" onClick={() => navigate({ kind: 'wiki', edit: true, title: '' })}>
-          <Icon name="edit" size={14} /> {L('Escrever a primeira página', 'Write the first page')}
+          <Icon name="edit" size={14} /> {L('ui.wiki.writeTheFirstPage')}
         </button>
         <button className="btn" onClick={onImport}>
-          <Icon name="folder" size={14} /> {L('Importar do Obsidian', 'Import from Obsidian')}
+          <Icon name="folder" size={14} /> {L('ui.wiki.importFromObsidian')}
         </button>
       </div>
-      <small className="muted">{L('Já tem um cofre no Obsidian? Ele entra como está, com pastas, links e anexos. O original fica onde está.', "Import an Obsidian vault with its folders, links, and attachments. The original stays unchanged.")}</small>
+      <small className="muted">{L('ui.wiki.importAnObsidianVaultWith')}</small>
     </div>
   )
 }
@@ -1089,38 +1083,38 @@ function ImportResult({ result, onClose }: { result: WikiImport | { error: strin
         {result === 'busy' ? (
           <div className="wk-import__busy">
             <span className="wk-spin" />
-            <b>{L('Trazendo as notas…', "Importing notes…")}</b>
-            <small className="muted">{L('Copiando as pastas e lendo os links.', 'Copying the folders and reading the links.')}</small>
+            <b>{L('ui.wiki.importingNotes')}</b>
+            <small className="muted">{L('ui.wiki.copyingTheFoldersAndReading')}</small>
           </div>
         ) : 'error' in result ? (
           <>
             <header>
-              <h2>{L('Não deu pra importar', "Couldn't import")}</h2>
+              <h2>{L('ui.wiki.couldntImport')}</h2>
             </header>
             <p className="field__error">{result.error}</p>
             <div className="wk-row">
               <button className="btn btn--sm" onClick={onClose}>
-                {L('Fechar', 'Close')}
+                {L('ui.wiki.close')}
               </button>
             </div>
           </>
         ) : (
           <>
             <header>
-              <h2>{L(`${result.from} chegou`, `${result.from} is in`)}</h2>
+              <h2>{L('ui.wiki.fromIsIn', { from: result.from })}</h2>
             </header>
             <div className="wk-import__stats">
               <span>
                 <b>{result.pages}</b>
-                {result.pages === 1 ? L('nota', 'note') : L('notas', 'notes')}
+                {result.pages === 1 ? L('ui.wiki.note') : L('ui.wiki.notes')}
               </span>
               <span>
                 <b>{result.links}</b>
-                {result.links === 1 ? L('ligação', 'link') : L('ligações', 'links')}
+                {result.links === 1 ? L('ui.wiki.link') : L('ui.wiki.links')}
               </span>
               <span>
                 <b>{result.attachments}</b>
-                {result.attachments === 1 ? L('anexo', 'attachment') : L('anexos', 'attachments')}
+                {result.attachments === 1 ? L('ui.wiki.attachment') : L('ui.wiki.attachments')}
               </span>
             </div>
             {result.kinds.length > 0 && (
@@ -1134,16 +1128,16 @@ function ImportResult({ result, onClose }: { result: WikiImport | { error: strin
               </div>
             )}
             <small className="muted">
-              {L('Os agentes já leem essas páginas e citam elas nas respostas. O cofre original não mudou.', "Agents can now read and cite these pages. The original vault is unchanged.")}
-              {result.missing > 0 && ' ' + L(`${result.missing} ${result.missing === 1 ? 'link aponta' : 'links apontam'} pra notas que ainda não existem: aparecem tracejados no mapa.`, `${result.missing} ${result.missing === 1 ? 'link points' : 'links point'} to notes that don't exist yet: they're dashed on the map.`)}
-              {result.skipped.length > 0 && ' ' + L(`${result.skipped.length} ${result.skipped.length === 1 ? 'arquivo já existia e ficou' : 'arquivos já existiam e ficaram'} como estava.`, `${result.skipped.length} ${result.skipped.length === 1 ? 'file was already here and was left' : 'files were already here and were left'} as they were.`)}
+              {L('ui.wiki.agentsCanNowReadAndCiteThese')}
+              {result.missing > 0 && ' ' + L('ui.wiki.missingLinksPointToNotes', { missing: result.missing })}
+              {result.skipped.length > 0 && ' ' + L('ui.wiki.skippedcountFilesWereAlready', { skippedCount: result.skipped.length })}
             </small>
             <div className="wk-row">
               <button className="btn btn--primary btn--sm" onClick={onClose}>
-                {L('Ver o mapa', "View map")}
+                {L('ui.wiki.viewMap')}
               </button>
               <button className="btn btn--ghost btn--sm" onClick={() => (onClose(), navigate({ kind: 'wiki', tab: 'review' }))}>
-                {L('Revisar o que chegou', "Review imported pages")}
+                {L('ui.wiki.reviewImportedPages')}
               </button>
             </div>
           </>
@@ -1180,7 +1174,7 @@ function WikiSearch({ pages, onClose }: { pages: WikiPageInfo[]; onClose: () => 
           <Icon name="search" size={16} />
           <input
             autoFocus
-            placeholder={L('Buscar uma pessoa, um projeto, uma decisão…', 'Search a person, a project, a decision…')}
+            placeholder={L('ui.wiki.searchAPersonAProjectADecision')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -1193,7 +1187,7 @@ function WikiSearch({ pages, onClose }: { pages: WikiPageInfo[]; onClose: () => 
           <kbd>esc</kbd>
         </div>
         <div className="wk-palette__list">
-          {!q.trim() && rows.length > 0 && <div className="wk-palette__label">{L('Mexidas há pouco', "Recently updated")}</div>}
+          {!q.trim() && rows.length > 0 && <div className="wk-palette__label">{L('ui.wiki.recentlyUpdated')}</div>}
           {rows.map((r, i) => (
             <button key={r.title} className={`wk-palette__row ${i === at ? 'is-on' : ''}`} style={{ ['--k' as string]: kindColor(r.kind) }} onMouseEnter={() => setAt(i)} onClick={() => open(r.title)}>
               <i />
@@ -1214,8 +1208,8 @@ function WikiSearch({ pages, onClose }: { pages: WikiPageInfo[]; onClose: () => 
             <button className={`wk-palette__row wk-palette__new ${at === rows.length ? 'is-on' : ''}`} onMouseEnter={() => setAt(rows.length)} onClick={() => open()}>
               <Icon name="plus" size={14} />
               <span>
-                <b>{L(`Escrever “${q.trim()}”`, `Write “${q.trim()}”`)}</b>
-                <small>{rows.length ? L('Uma página nova com esse título', 'A new page with that title') : L('Nada com esse nome ainda', 'Nothing by that name yet')}</small>
+                <b>{L('ui.wiki.writeQ', { q: q.trim() })}</b>
+                <small>{rows.length ? L('ui.wiki.newPageWithThatTitle') : L('ui.wiki.nothingByThatNameYet')}</small>
               </span>
             </button>
           )}
@@ -1244,55 +1238,55 @@ function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null
     <div className="modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="form-modal wk-settings">
         <header>
-          <h2>{L('Ajustes da wiki', 'Wiki settings')}</h2>
+          <h2>{L('ui.wiki.wikiSettings')}</h2>
           <button className="btn btn--ghost btn--sm wk-icon-btn" onClick={onClose}>
             <Icon name="x" size={15} />
           </button>
         </header>
 
         <section>
-          <h4>{L('O curador', "Curator")}</h4>
+          <h4>{L('ui.wiki.curator2')}</h4>
           <div className="wk-setting">
             <span>
-              <b>{L('Guardar das conversas', "Capture conversations")}</b>
-              <small>{L('Depois que uma conversa assenta, ele guarda as decisões, os fatos e os resultados nas páginas. Dá pra desligar por canal ou DM, no menu da conversa.', "Save decisions, facts, and results to wiki pages. Disable per channel or DM in its menu.")}</small>
+              <b>{L('ui.wiki.captureConversations')}</b>
+              <small>{L('ui.wiki.saveDecisionsFactsAndResults')}</small>
             </span>
             <Toggle on={capture} onChange={(v) => updateSettings({ wikiCapture: v })} />
           </div>
           <div className="wk-setting">
             <span>
-              <b>{L('Mudar uma página que já existe', "Existing page edits")}</b>
-              <small>{L('Páginas novas sempre entram direto. No automático, o que já estava esperando entra junto. Tudo fica no histórico, com Desfazer.', "New pages save immediately. Automatic also applies pending edits. Undo from History.")}</small>
+              <b>{L('ui.wiki.existingPageEdits')}</b>
+              <small>{L('ui.wiki.newPagesSaveImmediatelyAutomatic')}</small>
             </span>
             <div className="segmented">
               <button className={edits === 'approve' ? 'is-active' : ''} onClick={() => updateSettings({ wikiEdits: 'approve' })}>
-                {L('Pede aprovação', "Ask for approval")}
+                {L('ui.wiki.askForApproval')}
               </button>
               <button className={edits === 'auto' ? 'is-active' : ''} onClick={() => (updateSettings({ wikiEdits: 'auto' }), void call('wikiApplyWaiting').catch((e: Error) => setError(e.message)))}>
-                {L('Automático', 'Automatic')}
+                {L('ui.wiki.automatic')}
               </button>
             </div>
           </div>
           <div className="wk-setting">
             <span>
-              <b>{L('Revisar sozinha toda semana', "Weekly review")}</b>
-              <small>{L('Procura o que não bate, o que ficou velho e o que está repetido. O que achar espera você em Cuidados.', "Find conflicts, outdated facts, and duplicates in Care.")}</small>
+              <b>{L('ui.wiki.weeklyReview')}</b>
+              <small>{L('ui.wiki.findConflictsOutdatedFacts')}</small>
             </span>
             <Toggle on={s.wikiReview === 'weekly'} onChange={(v) => updateSettings({ wikiReview: v ? 'weekly' : 'off' })} />
           </div>
         </section>
 
         <section>
-          <h4>{L('A pasta', "Storage folder")}</h4>
+          <h4>{L('ui.wiki.storageFolder')}</h4>
           <code className="wk-folder" title={dir}>
             <Icon name="folder" size={14} />
             {dir.replace(/^\/Users\/[^/]+/, '~')}
           </code>
-          <small className="muted">{L('Markdown puro: abre no Obsidian, vai pro iCloud ou pro git. Pode ser o seu cofre do Obsidian.', "Markdown files, compatible with Obsidian, iCloud, and Git.")}</small>
+          <small className="muted">{L('ui.wiki.markdownFilesCompatibleWith')}</small>
           <div className="wk-row">
             {data && !data.server && (
               <button className="btn btn--sm" onClick={() => void call('openWikiFolder')}>
-                {L('Abrir pasta', 'Open folder')}
+                {L('ui.wiki.openFolder')}
               </button>
             )}
             {pick && !data?.git && (
@@ -1302,21 +1296,21 @@ function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null
                   void pick().then((p) => {
                     if (!p) return
                     void confirmDialog({
-                      title: L('Trocar a pasta da wiki?', "Change the wiki's folder?"),
-                      body: L(`A wiki passa a mostrar o que está em ${p}. As páginas da pasta atual continuam lá.`, `The wiki will show what's in ${p}. The pages in the current folder stay there.`),
-                      confirm: L('Usar essa pasta', 'Use this folder')
+                      title: L('ui.wiki.changeTheWikisFolder'),
+                      body: L('ui.wiki.wikiWillShowWhatsInPThePages', { p }),
+                      confirm: L('ui.wiki.useThisFolder')
                     }).then((ok) => {
                       if (ok) move(p)
                     })
                   })
                 }
               >
-                {L('Trocar pasta…', 'Change folder…')}
+                {L('ui.wiki.changeFolder')}
               </button>
             )}
             {s.wikiDir && !data?.git && (
               <button className="btn btn--ghost btn--sm" onClick={() => move(null)}>
-                {L('Voltar pra pasta do Tucano', "Use default folder")}
+                {L('ui.wiki.useDefaultFolder')}
               </button>
             )}
           </div>
@@ -1325,31 +1319,31 @@ function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null
         </section>
 
         <section>
-          <h4>{L('Trazer o que você já tem', "Import")}</h4>
+          <h4>{L('ui.wiki.import')}</h4>
           <div className="wk-setting">
             <span>
-              <b>{L('Importar um cofre do Obsidian', 'Import an Obsidian vault')}</b>
+              <b>{L('ui.wiki.importAnObsidianVault')}</b>
               <small>
                 {window.tucano.upload
-                  ? L('Compacte a pasta do cofre num .zip e envie: as notas entram como estão, com as pastas, os links e os anexos.', "Upload a zipped vault to copy its notes, folders, links, and attachments.")
-                  : L('As notas entram como estão, com as pastas, os links e os anexos. O cofre original não muda.', "Copy notes, folders, links, and attachments. The original vault stays unchanged.")}
+                  ? L('ui.wiki.uploadAZippedVaultToCopy')
+                  : L('ui.wiki.copyNotesFoldersLinksAnd')}
               </small>
             </span>
             <button className="btn btn--sm" onClick={onImport}>
-              {L('Importar…', 'Import…')}
+              {L('ui.wiki.import2')}
             </button>
           </div>
         </section>
 
         <section>
-          <h4>{L('As regras', "Page rules")}</h4>
+          <h4>{L('ui.wiki.pageRules')}</h4>
           <div className="wk-setting">
             <span>
-              <b>{L('Esquema da wiki', 'Wiki schema')}</b>
-              <small>{L('Os tipos de página e como escrever. Os agentes e o curador seguem esta página.', "Page types and writing rules for agents and the curator.")}</small>
+              <b>{L('ui.wiki.wikiSchema')}</b>
+              <small>{L('ui.wiki.pageTypesAndWritingRules')}</small>
             </span>
             <button className="btn btn--sm" onClick={() => (onClose(), navigate({ kind: 'wiki', edit: true }))}>
-              {L('Editar', 'Edit')}
+              {L('ui.wiki.edit')}
             </button>
           </div>
         </section>
@@ -1395,11 +1389,11 @@ function GitSync({ dir, onDir }: { dir: string; onDir: (d: string) => void }): R
     return (
       <div className="wk-setting wk-git">
         <span>
-          <b>{L('Sincronizar com git', "Sync with Git")}</b>
-          <small>{L('A wiki vira um clone do seu repositório (o cofre do Obsidian no GitHub, por exemplo): o que muda lá aparece aqui, e o que muda aqui vai pra lá.', "Use a repository as your wiki. Changes sync both ways.")}</small>
+          <b>{L('ui.wiki.syncWithGit')}</b>
+          <small>{L('ui.wiki.useARepositoryAsYourWiki')}</small>
         </span>
         <button className="btn btn--sm" onClick={() => setOpen(true)}>
-          {L('Configurar…', 'Set up…')}
+          {L('ui.wiki.setUp')}
         </button>
       </div>
     )
@@ -1412,61 +1406,61 @@ function GitSync({ dir, onDir }: { dir: string; onDir: (d: string) => void }): R
         <div className="wk-git__status">
           <i className={`wk-git__dot wk-git__dot--${st.state === 'error' ? 'bad' : st.state === 'syncing' ? 'busy' : 'ok'}`} />
           <span>
-            <b>{st.state === 'syncing' ? L('Sincronizando…', 'Syncing…') : st.state === 'error' ? L('A sincronização parou', 'Syncing stopped') : L('Sincronizada com git', "Synced with Git")}</b>
+            <b>{st.state === 'syncing' ? L('ui.wiki.syncing') : st.state === 'error' ? L('ui.wiki.syncingStopped') : L('ui.wiki.syncedWithGit')}</b>
             <small>
               {setup?.sshUrl ?? ''}
               {st.branch ? ` · ${st.branch}` : ''}
-              {ago ? ` · ${L(`última vez ${ago}`, `last ${ago}`)}` : ''}
+              {ago ? ` · ${L('ui.wiki.lastAgo', { ago })}` : ''}
             </small>
           </span>
           {st.readOnly && (
             <span className="wk-ro">
-              <Icon name="lock" size={12} /> {L('Só leitura', 'Read-only')}
+              <Icon name="lock" size={12} /> {L('ui.wiki.readOnly')}
             </span>
           )}
         </div>
         {st.error && (
           <p className="wk-git__error">
             {st.error.message}
-            {st.nextTry && st.nextTry > now ? ` ${L(`Tento de novo em ${Math.max(1, Math.round((st.nextTry - now) / 60_000))} min.`, `Trying again in ${Math.max(1, Math.round((st.nextTry - now) / 60_000))} min.`)}` : ''}
+            {st.nextTry && st.nextTry > now ? ` ${L('ui.wiki.tryingAgainInMaxMin', { max: Math.max(1, Math.round((st.nextTry - now) / 60_000)) })}` : ''}
           </p>
         )}
         {st.readOnly && (
           <p className="wk-git__note">
-            {L('A chave do Tucano só pode ler esse repositório: a wiki mostra o que está lá e não aceita escrita (nem sua, nem dos agentes, nem do curador). O que não chegou a ir ficou na pasta (uma página que o repositório também tem, como "(versão do Tucano)"). Pra escrever, marque "Allow write access" na chave de deploy e toque em Tentar escrever de novo.', "Tucano's key can only read this repository: the wiki shows what's there and takes no writes (yours, the agents' or the curator's). What didn't get sent stayed in the folder (a page the repository has too, as \"(Tucano’s version)\"). To write, tick \"Allow write access\" on the deploy key and click Try writing again.")}
+            {L('ui.wiki.tucanosKeyCanOnlyReadThis')}
           </p>
         )}
         {st.skipped.length > 0 && (
           <p className="wk-git__note">
-            {L('Ficaram fora do repositório (mais de 50 MB): ', 'Kept out of the repository (over 50 MB): ')}
+            {L('ui.wiki.keptOutOfTheRepositoryOver')}
             {st.skipped.map((f) => `${f.path} (${f.mb} MB)`).join(', ')}
           </p>
         )}
         <div className="wk-row">
           <button className={`btn btn--sm ${busy === 'sync' || st.state === 'syncing' ? 'is-busy' : ''}`} disabled={!!busy || st.state === 'syncing'} onClick={() => run('sync', call('wikiGitSync', {}), setSt)}>
-            {busy === 'sync' || st.state === 'syncing' ? <span className="wk-spin" /> : null} {L('Sincronizar agora', 'Sync now')}
+            {busy === 'sync' || st.state === 'syncing' ? <span className="wk-spin" /> : null} {L('ui.wiki.syncNow')}
           </button>
           {st.readOnly && (
             <button className="btn btn--sm" disabled={!!busy} onClick={() => run('sync', call('wikiGitSync', { write: true }), setSt)}>
-              {L('Tentar escrever de novo', 'Try writing again')}
+              {L('ui.wiki.tryWritingAgain')}
             </button>
           )}
           {setup?.deployKeyUrl && (
             <button className="btn btn--ghost btn--sm" onClick={() => openExternal(setup.deployKeyUrl!)}>
-              {L('Chaves do repositório', "Repository keys")}
+              {L('ui.wiki.repositoryKeys')}
             </button>
           )}
           <button
             className="btn btn--ghost btn--sm"
             onClick={() =>
               void confirmDialog({
-                title: L('Desconectar do git?', "Disconnect from Git?"),
-                body: L('A wiki para de sincronizar e o Tucano apaga a chave dele. A pasta continua como está, com as páginas. No repositório, apague também a chave de deploy.', "Stop syncing and delete Tucano’s key. Local pages stay. Also remove the deploy key from the repository."),
-                confirm: L('Desconectar', 'Disconnect')
+                title: L('ui.wiki.disconnectFromGit'),
+                body: L('ui.wiki.stopSyncingAndDeleteTucanos'),
+                confirm: L('ui.wiki.disconnect')
               }).then((ok) => ok && run('sync', call('wikiGitDisconnect'), (v) => (setSt(v), setOpen(false), setTest(null))))
             }
           >
-            {L('Desconectar', 'Disconnect')}
+            {L('ui.wiki.disconnect')}
           </button>
         </div>
         {error && <small className="field__error">{error}</small>}
@@ -1483,81 +1477,78 @@ function GitSync({ dir, onDir }: { dir: string; onDir: (d: string) => void }): R
     })
   return (
     <div className="wk-git wk-git--setup">
-      <b>{L('Sincronizar com git', "Sync with Git")}</b>
+      <b>{L('ui.wiki.syncWithGit')}</b>
       <label className="wk-git__step">
-        <span>{L('1. O endereço SSH do repositório', "1. The repository's SSH address")}</span>
+        <span>{L('ui.wiki.n1TheRepositorysSshAddress')}</span>
         <div className="wk-row">
           <input className="input" placeholder="git@github.com:voce/cofre.git" value={url || (setup ? setup.sshUrl : '')} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
           <button className={`btn btn--sm ${busy === 'setup' ? 'is-busy' : ''}`} disabled={!!busy || !url.trim()} onClick={() => run('setup', call('wikiGitSetup', { url }), () => (setUrl(''), setTest(null), void call('wikiGitStatus').then(setSt)))}>
-            {setup ? L('Trocar', 'Change') : L('Continuar', 'Continue')}
+            {setup ? L('ui.wiki.change') : L('ui.wiki.continue')}
           </button>
         </div>
-        <small className="muted">{L('No GitHub: o botão Code › SSH. Um endereço https também serve: o Tucano mostra o SSH dele.', 'On GitHub: the Code button › SSH. An https address works too: Tucano shows its SSH one.')}</small>
+        <small className="muted">{L('ui.wiki.onGithubTheCodeButtonSsh')}</small>
       </label>
       {setup && (
         <>
-          {setup.converted && <small className="wk-git__note">{L(`Esse endereço era https. O Tucano usa o SSH dele: ${setup.sshUrl}`, `That address was https. Tucano uses its SSH one: ${setup.sshUrl}`)}</small>}
+          {setup.converted && <small className="wk-git__note">{L('ui.wiki.thatAddressWasHttpsTucano', { sshUrl: setup.sshUrl })}</small>}
           <div className="wk-git__step">
-            <span>{L('2. A chave do Tucano pra esse repositório', "2. Tucano's key for this repository")}</span>
+            <span>{L('ui.wiki.n2TucanosKeyForThisRepository')}</span>
             <code className="wk-git__key">{setup.publicKey}</code>
             <div className="wk-row">
               <button className="btn btn--sm" onClick={() => void navigator.clipboard.writeText(setup.publicKey).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-                <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ? L('Copiada', 'Copied') : L('Copiar', 'Copy')}
+                <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ? L('ui.wiki.copied') : L('ui.wiki.copy')}
               </button>
               {setup.deployKeyUrl && (
                 <button className="btn btn--sm" onClick={() => openExternal(setup.deployKeyUrl!)}>
-                  <Icon name="globe" size={13} /> {L(`Adicionar no ${hostName(setup.provider)}`, `Add it on ${hostName(setup.provider)}`)}
+                  <Icon name="globe" size={13} /> {L('ui.wiki.addItOnHostname', { hostName: hostName(setup.provider) })}
                 </button>
               )}
             </div>
             <ol className="wk-git__steps">
-              <li>{setup.deployKeyUrl ? L(`Na página que abre (Deploy keys › Add deploy key), cole a chave em Key. No título, algo como Tucano.`, 'On the page that opens (Deploy keys › Add deploy key), paste the key into Key. For the title, something like Tucano.') : L(`Nas configurações do repositório em ${setup.host}, procure Deploy keys e adicione a chave.`, `In the repository's settings on ${setup.host}, find Deploy keys and add the key.`)}</li>
-              <li>{setup.provider === 'bitbucket' ? L('No Bitbucket, a chave de acesso só lê: a wiki fica só leitura.', 'On Bitbucket, an access key only reads: the wiki will be read-only.') : L('Marque "Allow write access" pra o Tucano ler e escrever. Sem marcar, a wiki fica só leitura.', 'Tick "Allow write access" for Tucano to read and write. Leave it off and the wiki is read-only.')}</li>
-              <li>{L('Salve a chave e volte aqui.', 'Save the key and come back here.')}</li>
+              <li>{setup.deployKeyUrl ? L('ui.wiki.onThePageThatOpensDeploy') : L('ui.wiki.inTheRepositorysSettings', { host: setup.host })}</li>
+              <li>{setup.provider === 'bitbucket' ? L('ui.wiki.onBitbucketAnAccessKeyOnly') : L('ui.wiki.tickAllowWriteAccessForTucano')}</li>
+              <li>{L('ui.wiki.saveTheKeyAndComeBackHere')}</li>
             </ol>
           </div>
           <div className="wk-git__step">
-            <span>{L('3. Testar', '3. Test')}</span>
+            <span>{L('ui.wiki.n3Test')}</span>
             <div className="wk-row">
               <button className={`btn btn--sm ${busy === 'test' ? 'is-busy' : ''}`} disabled={!!busy} onClick={() => run('test', call('wikiGitTest'), (t) => (setTest(t), void call('wikiGitStatus').then(setSt)))}>
-                {busy === 'test' ? <span className="wk-spin" /> : null} {busy === 'test' ? L('Testando…', 'Testing…') : L('Testar conexão', 'Test the connection')}
+                {busy === 'test' ? <span className="wk-spin" /> : null} {busy === 'test' ? L('ui.wiki.testing') : L('ui.wiki.testTheConnection')}
               </button>
             </div>
             {shownTest && (
               <p className="wk-git__ok">
                 <Icon name="check" size={13} />{' '}
                 {shownTest.empty
-                  ? L('Conectou. O repositório está vazio: as páginas daqui vão ser o começo dele.', "Connected. The repository is empty: the pages here will be its start.")
-                  : L(`Conectou. O repositório tem ${shownTest.pages} ${shownTest.pages === 1 ? 'página' : 'páginas'}, ${shownTest.pdfs} PDF${shownTest.pdfs === 1 ? '' : 's'} e ${shownTest.docx} docx, na branch ${shownTest.branch}.`, `Connected. The repository has ${shownTest.pages} ${shownTest.pages === 1 ? 'page' : 'pages'}, ${shownTest.pdfs} PDF${shownTest.pdfs === 1 ? '' : 's'} and ${shownTest.docx} docx, on the ${shownTest.branch} branch.`)}
+                  ? L('ui.wiki.connectedTheRepositoryIs')
+                  : L('ui.wiki.connectedTheRepositoryHas', { pages: shownTest.pages, pdfs: shownTest.pdfs, docx: shownTest.docx, branch: shownTest.branch })}
               </p>
             )}
           </div>
           {shownTest && (
             <div className="wk-git__step">
-              <span>{L('4. Conectar', '4. Connect')}</span>
+              <span>{L('ui.wiki.n4Connect')}</span>
               {shownTest.currentPages > 0 ? (
                 <>
                   <small className="muted">
-                    {L(
-                      `A wiki daqui já tem ${shownTest.currentPages} ${shownTest.currentPages === 1 ? 'página' : 'páginas'}. Nos dois jeitos, a pasta atual fica guardada como está, e a wiki passa a ser o clone do repositório.`,
-                      `The wiki here already has ${shownTest.currentPages} ${shownTest.currentPages === 1 ? 'page' : 'pages'}. Either way, the current folder stays as it is, and the wiki becomes the repository's clone.`
-                    )}
+                    {L('ui.wiki.wikiHereAlreadyHasCurrentpages', { currentPages: shownTest.currentPages })}
                   </small>
                   <div className="wk-git__choices">
                     <button className="wk-git__choice" disabled={!!busy} onClick={() => connect('repo')}>
-                      <b>{L('Usar o repositório', 'Use the repository')}</b>
-                      <small>{L('A wiki mostra só o que está no repositório. As páginas daqui ficam na pasta antiga, de backup.', "Show repository pages only. Keep local pages in the old folder as a backup.")}</small>
+                      <b>{L('ui.wiki.useTheRepository')}</b>
+                      <small>{L('ui.wiki.showRepositoryPagesOnlyKeep')}</small>
                     </button>
                     <button className="wk-git__choice" disabled={!!busy} onClick={() => connect('merge')}>
-                      <b>{L('Juntar com as daqui', "Merge local pages")}</b>
-                      <small>{L('As páginas daqui entram no repositório. Nada de lá é sobrescrito: uma página com o mesmo nome entra como "(versão do Tucano)".', "Add local pages without overwriting repository pages. Name conflicts use “(Tucano’s version)”.")}</small>
+                      <b>{L('ui.wiki.mergeLocalPages')}</b>
+                      <small>{L('ui.wiki.addLocalPagesWithoutOverwriting')}</small>
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="wk-row">
                   <button className={`btn btn--primary btn--sm ${busy === 'connect' ? 'is-busy' : ''}`} disabled={!!busy} onClick={() => connect('repo')}>
-                    {L('Conectar', 'Connect')}
+                    {L('ui.wiki.connect')}
                   </button>
                 </div>
               )}
@@ -1569,14 +1560,14 @@ function GitSync({ dir, onDir }: { dir: string; onDir: (d: string) => void }): R
       {st.state === 'off' && (
         <div className="wk-row">
           <button className="btn btn--ghost btn--sm" onClick={() => (setOpen(false), setError(''))}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.wiki.cancel')}
           </button>
         </div>
       )}
       {st.state === 'setup' && (
         <div className="wk-row">
           <button className="btn btn--ghost btn--sm" disabled={!!busy} onClick={() => run('sync', call('wikiGitDisconnect'), (v) => (setSt(v), setOpen(false), setTest(null)))}>
-            {L('Cancelar e apagar a chave', 'Cancel and delete the key')}
+            {L('ui.wiki.cancelAndDeleteTheKey')}
           </button>
         </div>
       )}
@@ -1611,7 +1602,7 @@ function OpView({ op }: { op: WikiChange['ops'][number] }): ReactNode {
   return (
     <div className={`wiki-op wiki-op--${op.op}`}>
       <div className="wiki-op__head">
-        <span className="wiki-op__verb">{op.op === 'create' ? L('Página nova', 'New page') : op.op === 'append' ? L('Acrescenta em', 'Adds to') : L('Troca em', "Replaces text in")}</span>
+        <span className="wiki-op__verb">{op.op === 'create' ? L('ui.wiki.newPage2') : op.op === 'append' ? L('ui.wiki.addsTo') : L('ui.wiki.replacesTextIn')}</span>
         <button className="wiki-link" onClick={() => navigate({ kind: 'wiki', title: op.page })}>
           {op.page}
         </button>
@@ -1620,18 +1611,18 @@ function OpView({ op }: { op: WikiChange['ops'][number] }): ReactNode {
       <div ref={box} className={`wiki-diff${folded ? ' is-folded' : ''}`} style={folded ? { maxHeight: DIFF_FOLD } : undefined}>
         {op.op === 'replace' && (
           <div className="wiki-diff__old">
-            <span className="wiki-diff__tag">{L('Sai', "Removed")}</span>
+            <span className="wiki-diff__tag">{L('ui.wiki.removed')}</span>
             <div className="md">{md(op.old)}</div>
           </div>
         )}
         <div className={`wiki-diff__new${added.trim() ? '' : ' wiki-diff__new--none'}`}>
-          {op.op !== 'create' && <span className="wiki-diff__tag">{L('Entra', "Added")}</span>}
-          {added.trim() ? <div className="md">{md(added)}</div> : <p className="muted">{L('Nada no lugar: o trecho só sai da página.', "This passage will be removed from the page without a replacement.")}</p>}
+          {op.op !== 'create' && <span className="wiki-diff__tag">{L('ui.wiki.added')}</span>}
+          {added.trim() ? <div className="md">{md(added)}</div> : <p className="muted">{L('ui.wiki.thisPassageWillBeRemoved')}</p>}
         </div>
       </div>
       {long && (
         <button className="text-btn wiki-diff__more" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? L('Ver menos', 'Show less') : L('Ver tudo', 'Show all')}
+          {open ? L('ui.wiki.showLess') : L('ui.wiki.showAll')}
         </button>
       )}
     </div>
@@ -1640,7 +1631,7 @@ function OpView({ op }: { op: WikiChange['ops'][number] }): ReactNode {
 const DIFF_FOLD = 360 // px a long change shows before "Ver tudo"; a bit longer than that shows whole
 
 const STATE_LABEL = (s: WikiChange['state']): string =>
-  s === 'pending' ? L('Esperando você', 'Waiting for you') : s === 'conflict' ? L('A página mudou depois', 'The page changed since') : s === 'applied' ? L('Entrou', "Applied") : s === 'undone' ? L('Desfeita', 'Undone') : L('Recusada', "Rejected")
+  s === 'pending' ? L('ui.wiki.waitingForYou') : s === 'conflict' ? L('ui.wiki.pageChangedSince') : s === 'applied' ? L('ui.wiki.applied') : s === 'undone' ? L('ui.wiki.undone') : L('ui.wiki.rejected')
 
 export function ChangeCard({ change, compact, bare }: { change: WikiChange; compact?: boolean; bare?: boolean }): ReactNode {
   const [error, setError] = useState('')
@@ -1658,7 +1649,7 @@ export function ChangeCard({ change, compact, bare }: { change: WikiChange; comp
               <>
                 {' · '}
                 <button className="text-btn" onClick={() => navigate({ kind: 'wiki', source: change.source!.file })}>
-                  {L('de onde veio', "source")}
+                  {L('ui.wiki.source')}
                 </button>
               </>
             )}
@@ -1671,26 +1662,26 @@ export function ChangeCard({ change, compact, bare }: { change: WikiChange; comp
         <div className="wiki-change__actions">
           {change.state === 'conflict' && (
             <>
-              <small className="muted">{L('A página mudou depois dessa sugestão. O curador refaz a mudança sobre a versão nova, sem perder o que mudou.', "This page has changed. Regenerate the suggestion against its latest version.")}</small>
+              <small className="muted">{L('ui.wiki.thisPageHasChangedRegenerate')}</small>
               <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiRedoChange', { id: change.id }))}>
-                {L('Refazer sobre a versão nova', "Regenerate change")}
+                {L('ui.wiki.regenerateChange')}
               </button>
             </>
           )}
           {change.state === 'pending' && (
             <button className="btn btn--primary btn--sm" onClick={() => act(call('wikiApplyChange', { id: change.id }))}>
-              <Icon name="check" size={13} /> {L('Aprovar', 'Approve')}
+              <Icon name="check" size={13} /> {L('ui.wiki.approve')}
             </button>
           )}
           <button className="btn btn--ghost btn--sm" onClick={() => act(call('wikiRefuseChange', { id: change.id }))}>
-            {L('Recusar', "Reject")}
+            {L('ui.wiki.reject')}
           </button>
         </div>
       )}
       {change.state === 'applied' && !compact && (
         <div className="wiki-change__actions">
           <button className="btn btn--ghost btn--sm" onClick={() => act(call('wikiUndoChange', { id: change.id }))}>
-            {L('Desfazer', 'Undo')}
+            {L('ui.wiki.undo')}
           </button>
         </div>
       )}
@@ -1725,10 +1716,10 @@ function WikiPending(): ReactNode {
   if (!list) return null
   return (
     <div className="wk-pane">
-      <PaneHead icon="hand" title={L('Esperando você', 'Waiting for you')} lede={L('O que o curador quer mudar em páginas que já existem. Aprove, recuse, ou mude o jeito nos ajustes.', "Review proposed edits to existing pages. Approve or reject them, or change approval rules in Wiki settings.")}>
+      <PaneHead icon="hand" title={L('ui.wiki.waitingForYou')} lede={L('ui.wiki.reviewProposedEditsToExisting')}>
         {list.length > 1 && (
-          <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => (setBusy(true), setError(''), void call('wikiApplyWaiting').then((r) => r.left && setError(L(`${r.left} não deu pra aprovar sozinha: a página mudou demais. Refaça cada uma abaixo.`, `${r.left} couldn't be approved on their own: the page changed too much. Redo each one below.`)), (e: Error) => setError(e.message)).finally(() => setBusy(false)))}>
-            <Icon name="check" size={13} /> {L(`Aprovar todas (${list.length})`, `Approve all (${list.length})`)}
+          <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => (setBusy(true), setError(''), void call('wikiApplyWaiting').then((r) => r.left && setError(L('ui.wiki.leftCouldntBeApprovedOnTheir', { left: r.left })), (e: Error) => setError(e.message)).finally(() => setBusy(false)))}>
+            <Icon name="check" size={13} /> {L('ui.wiki.approveAllListcount', { listCount: list.length })}
           </button>
         )}
       </PaneHead>
@@ -1736,7 +1727,7 @@ function WikiPending(): ReactNode {
       {list.length === 0 ? (
         <div className="wk-calm">
           <Icon name="check" size={18} />
-          <span>{L('Nada esperando você.', 'Nothing waiting for you.')}</span>
+          <span>{L('ui.wiki.nothingWaitingForYou')}</span>
         </div>
       ) : (
         list.map((c) => <ChangeCard key={c.id} change={c} />)
@@ -1744,7 +1735,7 @@ function WikiPending(): ReactNode {
       {recent.length > 0 && (
         <>
           <button className="text-btn wk-more" onClick={() => setShowRecent(!showRecent)}>
-            {L('Decididas há pouco', 'Recently decided')} ({recent.length}) {showRecent ? '▾' : '▸'}
+            {L('ui.wiki.recentlyDecided')} ({recent.length}) {showRecent ? '▾' : '▸'}
           </button>
           {showRecent && recent.map((c) => <ChangeCard key={c.id} change={c} />)}
         </>
@@ -1756,15 +1747,15 @@ function WikiPending(): ReactNode {
 // ---------- looking after the wiki ----------
 
 const FINDING_LABEL: Record<WikiFinding['kind'], () => string> = {
-  contradiction: () => L('Não batem', "Conflicting facts"),
-  stale: () => L('Desatualizada', 'Out of date'),
-  duplicate: () => L('Repetida', 'Duplicate'),
-  link: () => L('Falta ligar', 'Missing link'),
-  broken: () => L('Página por escrever', "Missing page"),
-  missing: () => L('Sem página', "Missing page"),
-  orphan: () => L('Ninguém liga pra elas', "Unlinked pages"),
-  log: () => L('Parece um registro', "Reads like a log"),
-  git: () => L('Repositório git', 'Git repository')
+  contradiction: () => L('ui.wiki.conflictingFacts'),
+  stale: () => L('ui.wiki.outOfDate'),
+  duplicate: () => L('ui.wiki.duplicate'),
+  link: () => L('ui.wiki.missingLink'),
+  broken: () => L('ui.wiki.missingPage'),
+  missing: () => L('ui.wiki.missingPage2'),
+  orphan: () => L('ui.wiki.unlinkedPages'),
+  log: () => L('ui.wiki.readsLikeALog'),
+  git: () => L('ui.wiki.gitRepository')
 }
 const FINDING_TONE: Record<WikiFinding['kind'], 'danger' | 'warn' | 'calm'> = { contradiction: 'danger', stale: 'warn', duplicate: 'warn', link: 'calm', broken: 'calm', missing: 'calm', orphan: 'calm', log: 'warn', git: 'warn' }
 const FINDING_ORDER: WikiFinding['kind'][] = ['git', 'contradiction', 'stale', 'duplicate', 'log', 'link', 'broken', 'missing', 'orphan']
@@ -1782,29 +1773,29 @@ function WikiReviewPane(): ReactNode {
     <div className="wk-pane">
       <PaneHead
         icon="shield"
-        title={L('Cuidados', 'Care')}
+        title={L('ui.wiki.care')}
         lede={
           r.running
-            ? L('Lendo as páginas… Leva um ou dois minutos.', 'Reading the pages… It takes a minute or two.')
+            ? L('ui.wiki.readingThePagesItTakesAMinute')
             : r.at
-              ? L(`Revisada ${rel(r.at)}. A próxima lê só o que mudou desde então.`, `Reviewed ${rel(r.at)}. The next one reads only what changed since.`)
-              : L('Uma leitura da wiki inteira: o que não bate, o que ficou velho, o que está repetido, links quebrados. Nada muda sem você.', 'A read of the whole wiki: what disagrees, what got old, what repeats, broken links. Nothing changes without you.')
+              ? L('ui.wiki.reviewedRelTheNextOneReads', { rel: rel(r.at) })
+              : L('ui.wiki.readOfTheWholeWikiWhatDisagrees')
         }
       >
         <button className={`btn btn--primary btn--sm ${r.running ? 'is-busy' : ''}`} disabled={r.running} onClick={() => (setR({ ...r, running: true }), void call('wikiRunReview'))}>
-          {r.running ? <span className="wk-spin" /> : <Icon name="spark" size={13} />} {r.running ? L('Revisando…', 'Reviewing…') : L('Revisar agora', 'Review now')}
+          {r.running ? <span className="wk-spin" /> : <Icon name="spark" size={13} />} {r.running ? L('ui.wiki.reviewing') : L('ui.wiki.reviewNow')}
         </button>
       </PaneHead>
-      {r.error && <p className="field__error">{L(`A última revisão não conseguiu ler as páginas com o modelo: ${r.error}`, `The last review couldn't read the pages with the model: ${r.error}`)}</p>}
+      {r.error && <p className="field__error">{L('ui.wiki.lastReviewCouldntReadThe', { error: r.error })}</p>}
       {!r.at && !r.running && sorted.length === 0 && (
         <div className="wk-checks">
           {(
             [
-              ['danger', L('Não batem', "Conflicting facts"), L('Duas páginas dizendo coisas diferentes sobre o mesmo valor, data ou prazo.', "Pages disagree about an amount, date, or deadline.")],
-              ['warn', L('Desatualizada', 'Out of date'), L('"Aguardando resposta" numa página, "contrato assinado" em outra.', '"Waiting for an answer" on one page, "contract signed" on another.')],
-              ['warn', L('Repetida', 'Duplicate'), L('Duas páginas sobre a mesma pessoa ou o mesmo projeto. Ela junta, sem perder nada.', "Merge duplicate pages about the same person or project, preserving their content.")],
-              ['warn', L('Parece um registro', "Reads like a log"), L('Um histórico que virou diário do que foi feito. Ela resume no que vale hoje.', "Condense activity logs into the facts that still apply.")],
-              ['calm', L('Solta', "Unresolved links"), L('Links pra páginas que não existem, nomes sem página, páginas que ninguém cita.', "Missing pages, unresolved names, and unlinked pages.")]
+              ['danger', L('ui.wiki.conflictingFacts'), L('ui.wiki.pagesDisagreeAboutAnAmount')],
+              ['warn', L('ui.wiki.outOfDate'), L('ui.wiki.waitingForAnAnswerOnOnePage')],
+              ['warn', L('ui.wiki.duplicate'), L('ui.wiki.mergeDuplicatePagesAbout')],
+              ['warn', L('ui.wiki.readsLikeALog'), L('ui.wiki.condenseActivityLogsInto')],
+              ['calm', L('ui.wiki.unresolvedLinks'), L('ui.wiki.missingPagesUnresolvedNames')]
             ] as const
           ).map(([tone, t, d]) => (
             <div key={t} className="wk-check" style={{ ['--tone' as string]: tone === 'danger' ? 'var(--danger)' : tone === 'warn' ? 'var(--warn)' : 'var(--text-3)' }}>
@@ -1820,7 +1811,7 @@ function WikiReviewPane(): ReactNode {
       {r.at && !r.running && sorted.length === 0 && (
         <div className="wk-calm">
           <Icon name="check" size={18} />
-          <span>{L('Tudo em ordem. Nada pra cuidar agora.', "Nothing needs attention.")}</span>
+          <span>{L('ui.wiki.nothingNeedsAttention')}</span>
         </div>
       )}
       {sorted.map((f) => (
@@ -1835,11 +1826,11 @@ function WikiReviewPane(): ReactNode {
             <div className="wk-finding__actions">
               {f.name && (f.kind === 'broken' || f.kind === 'missing') && (
                 <button className="btn btn--sm" onClick={() => navigate({ kind: 'wiki', title: f.name!, edit: true })}>
-                  <Icon name="edit" size={13} /> {L('Escrever a página', 'Write the page')}
+                  <Icon name="edit" size={13} /> {L('ui.wiki.writeThePage')}
                 </button>
               )}
               <button className="btn btn--ghost btn--sm" onClick={() => void call('wikiDismissFinding', { id: f.id })}>
-                {L('Deixar assim', "Dismiss")}
+                {L('ui.wiki.dismiss')}
               </button>
             </div>
           )}
@@ -1890,22 +1881,22 @@ function SourceBadge({ s }: { s: Pick<WikiSource, 'kind' | 'title' | 'origin'> }
     </span>
   )
 }
-const KIND_LABEL = (k: WikiSource['kind']): string => ({ conversation: L('conversa', 'conversation'), message: L('mensagem guardada', 'kept message'), note: L('anotação', 'note'), file: L('arquivo', 'file'), link: 'link' })[k]
+const KIND_LABEL = (k: WikiSource['kind']): string => ({ conversation: L('ui.wiki.conversation'), message: L('ui.wiki.keptMessage'), note: L('ui.wiki.note2'), file: L('ui.wiki.file'), link: 'link' })[k]
 
 function SourceStatus({ s }: { s: WikiSource }): ReactNode {
   if (s.status === 'reading')
     return (
       <span className="wk-status wk-status--reading">
-        <span className="wk-spin" /> {L('o curador está lendo', 'the curator is reading')}
+        <span className="wk-spin" /> {L('ui.wiki.curatorIsReading')}
       </span>
     )
   if (s.status === 'failed')
     return (
       <span className="wk-status wk-status--failed" title={s.error}>
-        {L('não deu pra ler', "couldn't read it")}
+        {L('ui.wiki.couldntReadIt')}
       </span>
     )
-  if (s.status === 'done') return <span className="wk-status wk-status--done">{s.changes ? (s.changes === 1 ? L('virou 1 mudança', 'became 1 change') : L(`virou ${s.changes} mudanças`, `became ${s.changes} changes`)) : L('nada novo', 'nothing new')}</span>
+  if (s.status === 'done') return <span className="wk-status wk-status--done">{s.changes ? (s.changes === 1 ? L('ui.wiki.became1Change') : L('ui.wiki.becameChangesChanges', { changes: s.changes })) : L('ui.wiki.nothingNew')}</span>
   return null
 }
 
@@ -1917,12 +1908,12 @@ function AddSources({ errors: dropped }: { errors: string[] }): ReactNode {
   useEffect(() => setErrors(dropped), [dropped])
   const files = (list: FileList | null): void => {
     if (!list?.length) return
-    setBusy(L('Lendo os arquivos…', 'Reading the files…'))
+    setBusy(L('ui.wiki.readingTheFiles'))
     void addWikiFiles([...list]).then((errs) => (setErrors(errs), setBusy('')))
   }
   const addLink = (): void => {
     if (!link.trim()) return
-    setBusy(L('Baixando a página…', 'Fetching the page…'))
+    setBusy(L('ui.wiki.fetchingThePage'))
     void call('wikiAddLink', { url: link }).then(
       () => (setLink(''), setBusy(''), setErrors([])),
       (e: Error) => (setBusy(''), setErrors([e.message]))
@@ -1940,8 +1931,8 @@ function AddSources({ errors: dropped }: { errors: string[] }): ReactNode {
           <span className="wk-badge-file" style={{ ['--k' as string]: 'var(--c-indigo)' }}>DOC</span>
           <span className="wk-badge-file" style={{ ['--k' as string]: 'var(--c-green)' }}>XLS</span>
         </span>
-        <b>{L('Um arquivo', "File")}</b>
-        <small>{L('Escolha, ou arraste pra qualquer lugar da wiki', 'Choose one, or drag it anywhere in the wiki')}</small>
+        <b>{L('ui.wiki.file2')}</b>
+        <small>{L('ui.wiki.chooseOneOrDragItAnywhere')}</small>
         <input type="file" multiple accept={ACCEPT} hidden onChange={(e) => (files(e.target.files), (e.target.value = ''))} />
       </label>
       <div className="wk-add__tile">
@@ -1950,11 +1941,11 @@ function AddSources({ errors: dropped }: { errors: string[] }): ReactNode {
             <Icon name="globe" size={14} />
           </span>
         </span>
-        <b>{L('Um link', "Link")}</b>
+        <b>{L('ui.wiki.link2')}</b>
         <div className="wk-add__line">
           <input placeholder="https://…" value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addLink()} />
           <button className="btn btn--sm" disabled={!link.trim()} onClick={addLink}>
-            {L('Trazer', "Import")}
+            {L('ui.wiki.import3')}
           </button>
         </div>
       </div>
@@ -1964,11 +1955,11 @@ function AddSources({ errors: dropped }: { errors: string[] }): ReactNode {
             <Icon name="edit" size={14} />
           </span>
         </span>
-        <b>{L('Uma anotação', "Note")}</b>
+        <b>{L('ui.wiki.note3')}</b>
         <div className="wk-add__line">
-          <input placeholder={L('A Helena prefere WhatsApp…', 'Helen prefers texting…')} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addNote()} />
+          <input placeholder={L('ui.wiki.helenPrefersTexting')} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addNote()} />
           <button className="btn btn--sm" disabled={!note.trim()} onClick={addNote}>
-            {L('Guardar', "Save")}
+            {L('ui.wiki.save')}
           </button>
         </div>
       </div>
@@ -1992,7 +1983,7 @@ function WikiSources({ errors }: { errors: string[] }): ReactNode {
   useEffect(() => void call('wikiSources').then(setList), [rev])
   return (
     <div className="wk-pane">
-      <PaneHead icon="book" title={L('Fontes', 'Sources')} lede={L('O material de onde a wiki sai. O curador lê cada fonte e escreve nas páginas, citando de onde veio.', "The curator uses these sources to write pages with citations.")} />
+      <PaneHead icon="book" title={L('ui.wiki.sources')} lede={L('ui.wiki.curatorUsesTheseSourcesTo')} />
       <AddSources errors={errors} />
       {list && list.length > 0 && (
         <div className="wk-sources">
@@ -2035,13 +2026,13 @@ function WikiSourceView({ id }: { id: string }): ReactNode {
   if (!src)
     return (
       <div className="wk-read">
-        <p className="muted">{L('Essa fonte não existe mais.', 'This source no longer exists.')}</p>
+        <p className="muted">{L('ui.wiki.thisSourceNoLongerExists')}</p>
       </div>
     )
   return (
     <div className="wk-read">
       <button className="text-btn wk-back" onClick={() => navigate({ kind: 'wiki', tab: 'sources' })}>
-        ← {L('Fontes', 'Sources')}
+        ← {L('ui.wiki.sources')}
       </button>
       <div className="wk-read__kicker">
         <SourceBadge s={src} />
@@ -2051,36 +2042,36 @@ function WikiSourceView({ id }: { id: string }): ReactNode {
         <SourceStatus s={src} />
       </div>
       <h1 className="wk-read__title">{src.title}</h1>
-      {src.private && <p className="muted">{L('Veio da conversa privada de alguém: só essa pessoa lê o que ela diz. Dá pra apagar a fonte, junto com as mudanças feitas dela.', "Private to its author. Deleting this source removes its change history; existing pages stay.")}</p>}
+      {src.private && <p className="muted">{L('ui.wiki.privateToItsAuthorDeleting')}</p>}
       <div className="wk-row">
         {src.origin.conversationId && (
           <button className="btn btn--sm" onClick={() => navigate({ kind: 'conversation', id: src.origin.conversationId! })}>
-            {L('Abrir a conversa', 'Open the conversation')}
+            {L('ui.wiki.openTheConversation')}
           </button>
         )}
         {src.origin.original && (
           <button className="btn btn--sm" onClick={() => void call('wikiOpenOriginal', { id: src.id }).then(download)}>
-            {L('Abrir o arquivo original', 'Open the original file')}
+            {L('ui.wiki.openTheOriginalFile')}
           </button>
         )}
         {src.origin.url && (
           <button className="btn btn--sm" onClick={() => void call('openExternal', { url: src.origin.url! })}>
-            {L('Abrir o link', 'Open the link')}
+            {L('ui.wiki.openTheLink')}
           </button>
         )}
         {src.status === 'failed' && (
           <button className="btn btn--sm" onClick={() => void call('wikiIngestAgain', { id: src.id })}>
-            {L('Tentar de novo', 'Try again')}
+            {L('ui.wiki.tryAgain')}
           </button>
         )}
         {canRemove &&
           (removing ? (
             <button className="btn btn--sm btn--danger" onClick={() => void call('wikiRemoveSource', { id: src.id }).then(() => navigate({ kind: 'wiki', tab: 'sources' }))}>
-              {L('Apagar de vez (as páginas ficam)', "Delete permanently (keep pages)")}
+              {L('ui.wiki.deletePermanentlyKeepPages')}
             </button>
           ) : (
             <button className="btn btn--sm" onClick={() => setRemoving(true)}>
-              {L('Apagar a fonte', 'Delete the source')}
+              {L('ui.wiki.deleteTheSource')}
             </button>
           ))}
       </div>
@@ -2103,7 +2094,7 @@ export function WikiChip({ id }: { id: string }): ReactNode {
   useEffect(() => void call('wikiChange', { id }).then(setC), [id, rev])
   if (!c || c.state === 'refused') return null
   const pages = [...new Set(c.ops.map((o) => o.page))]
-  const label = c.state === 'applied' ? L('Guardou na wiki', "Saved to wiki") : c.state === 'undone' ? L('Desfeito na wiki', 'Undone in the wiki') : c.state === 'conflict' ? L('Mudança na wiki com conflito', 'Wiki change with a conflict') : L('Quer guardar na wiki', "Proposed wiki change")
+  const label = c.state === 'applied' ? L('ui.wiki.savedToWiki') : c.state === 'undone' ? L('ui.wiki.undoneInTheWiki') : c.state === 'conflict' ? L('ui.wiki.wikiChangeWithAConflict') : L('ui.wiki.proposedWikiChange')
   return (
     <div className={`memory-chip wiki-chip wiki-chip--${c.state}`}>
       <Icon name="layers" size={13} />
@@ -2117,16 +2108,16 @@ export function WikiChip({ id }: { id: string }): ReactNode {
       </span>
       {c.state === 'applied' && (
         <button className="link" onClick={() => void call('wikiUndoChange', { id })}>
-          {L('Desfazer', 'Undo')}
+          {L('ui.wiki.undo')}
         </button>
       )}
       {c.state === 'pending' && (
         <>
           <button className="btn btn--xs btn--primary" onClick={() => void call('wikiApplyChange', { id })}>
-            {L('Guardar', "Save")}
+            {L('ui.wiki.save')}
           </button>
           <button className="btn btn--xs btn--ghost" onClick={() => navigate({ kind: 'wiki', tab: 'pending' })}>
-            {L('Ver', "View")}
+            {L('ui.wiki.view')}
           </button>
         </>
       )}
@@ -2140,7 +2131,7 @@ export function KeepInWiki({ messageId, icon = false }: { messageId: string; ico
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'none'>('idle')
   const [error, setError] = useState('')
   if (state === 'done') return null // the chip above says what was kept
-  const words = state === 'busy' ? L('Guardando…', "Saving…") : state === 'none' ? L('Nada pra guardar', "Nothing to save") : L('Guardar na wiki', "Save to wiki")
+  const words = state === 'busy' ? L('ui.wiki.saving') : state === 'none' ? L('ui.wiki.nothingToSave') : L('ui.wiki.saveToWiki')
   return (
     <span className="wiki-keep">
       <button
@@ -2193,9 +2184,9 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
     return (
       <div className="wk-read">
         <h1 className="wk-read__title">{title}</h1>
-        <p className="muted">{L('Essa página não existe (ainda).', "This page doesn't exist (yet).")}</p>
+        <p className="muted">{L('ui.wiki.thisPageDoesntExistYet')}</p>
         <button className="btn btn--primary" onClick={() => navigate({ kind: 'wiki', title, edit: true })}>
-          {L('Escrever essa página', 'Write this page')}
+          {L('ui.wiki.writeThisPage')}
         </button>
       </div>
     )
@@ -2203,9 +2194,9 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
   const cited = sourcesIn(page.body)
   const remove = (): void =>
     void confirmDialog({
-      title: L(`Apagar “${page.title}”?`, `Delete “${page.title}”?`),
-      body: L('Dá pra restaurar pelo histórico.', 'It can be restored from the history.'),
-      confirm: L(`Apagar “${page.title}”`, `Delete “${page.title}”`)
+      title: L('ui.wiki.deleteTitle', { title: page.title }),
+      body: L('ui.wiki.itCanBeRestoredFromTheHistory'),
+      confirm: L('ui.wiki.deleteTitle2', { title: page.title })
     }).then((ok) => {
       if (ok) void call('wikiRemove', { title: page.title }).then(() => navigate({ kind: 'wiki' }))
     })
@@ -2216,7 +2207,7 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
         <KindPill kind={page.kind} />
         <span className="wk-page__meta">
           <Who by={page.updatedBy} size={18} />
-          {L(`${who(page.updatedBy)} · ${rel(page.updatedAt)}`, `${who(page.updatedBy)} · ${rel(page.updatedAt)}`)}
+          {L('ui.wiki.whoRel', { who: who(page.updatedBy), rel: rel(page.updatedAt) })}
         </span>
       </div>
       <h1 className="wk-page__title">{page.title}</h1>
@@ -2228,7 +2219,7 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
 
       {page.backlinks.length > 0 && (
         <section className="wk-page__more">
-          <h5>{L('Quem cita esta página', 'Pages that cite this one')}</h5>
+          <h5>{L('ui.wiki.pagesThatCiteThisOne')}</h5>
           <div className="wk-page__chips">
             {page.backlinks.map((t) => (
               <button key={t} className="wk-pill" style={{ ['--k' as string]: kindColor(kindOf(t)) }} onClick={() => navigate({ kind: 'wiki', title: t })}>
@@ -2241,7 +2232,7 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
       )}
       {cited.length > 0 && (
         <section className="wk-page__more">
-          <h5>{L('De onde veio', "Sources")}</h5>
+          <h5>{L('ui.wiki.sources2')}</h5>
           {cited.map((c) => {
             const s = sources.find((x) => x.file === c.file)
             return (
@@ -2258,14 +2249,14 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
       )}
       {history && (
         <section className="wk-page__more">
-          <h5>{L('Histórico', 'History')}</h5>
+          <h5>{L('ui.wiki.history')}</h5>
           {error && <p className="field__error">{error}</p>}
           <ol className="wk-history">
             {history.map((v) => (
               <li key={v.id}>
                 <Who by={v.by} size={18} />
                 <span>
-                  <b>{who(v.by)}</b> {v.action === 'create' ? L('escreveu', 'wrote') : v.action === 'delete' ? L('apagou', 'deleted') : L('mudou', 'changed')}
+                  <b>{who(v.by)}</b> {v.action === 'create' ? L('ui.wiki.wrote') : v.action === 'delete' ? L('ui.wiki.deleted') : L('ui.wiki.changed')}
                   <small>
                     {when(v.at)}
                     {v.reason ? ` · ${v.reason}` : ''}
@@ -2273,7 +2264,7 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
                 </span>
                 {v.after !== null && v.after !== page.body && (
                   <button className="text-btn" onClick={() => void call('wikiRestore', { id: v.id }).then(() => setError(''), (e: Error) => setError(e.message))}>
-                    {L('voltar a esta', 'restore')}
+                    {L('ui.wiki.restore')}
                   </button>
                 )}
               </li>
@@ -2283,14 +2274,14 @@ function WikiPageView({ title, data }: { title: string; data: WikiData | null })
       )}
 
       <footer className="wk-page__tools">
-        <button className="btn btn--primary btn--sm" title={L('Editar (E)', 'Edit (E)')} onClick={() => navigate({ kind: 'wiki', title: page.title, edit: true })}>
-          <Icon name="edit" size={13} /> {L('Editar', 'Edit')}
+        <button className="btn btn--primary btn--sm" title={L('ui.wiki.editE')} onClick={() => navigate({ kind: 'wiki', title: page.title, edit: true })}>
+          <Icon name="edit" size={13} /> {L('ui.wiki.edit')}
         </button>
         <button className="btn btn--ghost btn--sm" onClick={() => (history ? setHistory(null) : void call('wikiHistory', { title: page.title }).then(setHistory))}>
-          <Icon name="clock" size={13} /> {history ? L('Esconder histórico', 'Hide history') : L('Histórico', 'History')}
+          <Icon name="clock" size={13} /> {history ? L('ui.wiki.hideHistory') : L('ui.wiki.history')}
         </button>
         <span className="grow" />
-        <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('Apagar', 'Delete')} onClick={remove}>
+        <button className="btn btn--ghost btn--sm wk-icon-btn" title={L('ui.wiki.delete')} onClick={remove}>
           <Icon name="trash" size={14} />
         </button>
       </footer>
@@ -2336,16 +2327,16 @@ function WikiEditor({ title }: { title?: string }): ReactNode {
   return (
     <Sheet
       fill
-      title={schemaMode ? L('Esquema da wiki', 'Wiki schema') : page ? L('Editando', 'Editing') : L('Nova página', 'New page')}
-      lede={schemaMode ? L('As regras da wiki: os tipos de página e como escrever. Os agentes e o curador seguem esta página.', "Page types and writing rules for agents and the curator.") : L('Markdown. Ligue páginas com [[Título]]; uma que ainda não existe vira um convite pra escrever.', "Use Markdown and [[Page title]] links. Missing links let you create a page.")}
-      back={{ label: L('Voltar', 'Back'), onClick: back }}
+      title={schemaMode ? L('ui.wiki.wikiSchema') : page ? L('ui.wiki.editing') : L('ui.wiki.newPage')}
+      lede={schemaMode ? L('ui.wiki.pageTypesAndWritingRules2') : L('ui.wiki.useMarkdownAndPageTitleLinks')}
+      back={{ label: L('ui.wiki.back'), onClick: back }}
       actions={
         <>
           <button className="btn btn--ghost btn--sm" onClick={back}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.wiki.cancel')}
           </button>
           <button className="btn btn--primary btn--sm" disabled={!schemaMode && !name.trim()} onClick={save}>
-            {L('Salvar', 'Save')}
+            {L('ui.wiki.save2')}
           </button>
         </>
       }
@@ -2353,7 +2344,7 @@ function WikiEditor({ title }: { title?: string }): ReactNode {
       <div className="wiki-editor">
         {!schemaMode && (
           <div className="wiki-editor__head" style={{ ['--k' as string]: kindColor(kind) }}>
-            <input className="wiki-editor__title" placeholder={L('Título, ex.: Marcos Lima', 'Title, e.g. Mark Lee')} value={name} onChange={(e) => setName(e.target.value)} autoFocus={!title} />
+            <input className="wiki-editor__title" placeholder={L('ui.wiki.titleEGMarkLee')} value={name} onChange={(e) => setName(e.target.value)} autoFocus={!title} />
             <div className="wiki-editor__kinds">
               {kinds.map((k) => (
                 <button key={k} type="button" className={`wk-pill ${fold(k) === fold(kind) ? 'is-on' : ''}`} style={{ ['--k' as string]: kindColor(k) }} onClick={() => setKind(k)}>
@@ -2361,20 +2352,20 @@ function WikiEditor({ title }: { title?: string }): ReactNode {
                   {k}
                 </button>
               ))}
-              <input className="wiki-editor__kind" placeholder={L('outro tipo…', "Other type…")} value={kinds.some((k) => fold(k) === fold(kind)) ? '' : kind} onChange={(e) => setKind(e.target.value)} />
+              <input className="wiki-editor__kind" placeholder={L('ui.wiki.otherType')} value={kinds.some((k) => fold(k) === fold(kind)) ? '' : kind} onChange={(e) => setKind(e.target.value)} />
             </div>
           </div>
         )}
         {error && <p className="field__error">{error}</p>}
         <div className="wiki-editor__panes">
-          <textarea className="wiki-editor__text" value={body} onChange={(e) => setBody(e.target.value)} spellCheck placeholder={L('Comece com uma frase que diga o que é. Depois, seções com ##.', "Start with a one-sentence summary. Use ## for section headings.")} />
+          <textarea className="wiki-editor__text" value={body} onChange={(e) => setBody(e.target.value)} spellCheck placeholder={L('ui.wiki.startWithAOneSentenceSummary')} />
           <div className="wiki-editor__preview wk-doc md">
             {body.trim() ? (
               <Markdown urlTransform={safeUrl} remarkPlugins={[remarkGfm]} components={mdLinks()}>
                 {wikiLinks(body)}
               </Markdown>
             ) : (
-              <p className="muted">{L('A prévia aparece aqui.', "Preview appears here.")}</p>
+              <p className="muted">{L('ui.wiki.previewAppearsHere')}</p>
             )}
           </div>
         </div>

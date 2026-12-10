@@ -22,8 +22,8 @@ export function ensureRoots(core: DocsCore): boolean {
   if (!index.meta('seeded')) {
     company = core.createFolder({
       parentId: null,
-      name: L('Empresa', 'Company'),
-      rule: L('O que vale pra empresa toda: regras, modelos, avisos.', 'What holds for the whole company: rules, templates, notices.'),
+      name: L('core.docsScan.company'),
+      rule: L('core.docsScan.whatHoldsForTheWholeCompany'),
       // Every agent reads it, the ones made later too (a team with no sectors yet would otherwise reach no folder at all); an admin changes it under "Quem vê".
       access: { everyone: 'view', allAgents: 'read', people: {}, agents: {}, sectors: {} },
       by: SYSTEM
@@ -51,8 +51,8 @@ export function ensureRoots(core: DocsCore): boolean {
     if (done.includes(head.id)) continue
     core.createFolder({
       parentId: null,
-      name: sectorName(head, L('Setor de', 'Sector of')),
-      rule: L('Arquivos do setor. Só o setor e quem você liberar vê.', "The sector's files. Only the sector and whoever you allow sees them."),
+      name: sectorName(head, L('core.docsScan.sectorOf')),
+      rule: L('core.docsScan.sectorsFilesOnlyTheSector'),
       access: { people: {}, agents: {}, sectors: { [head.id]: 'write' } },
       by: SYSTEM
     })

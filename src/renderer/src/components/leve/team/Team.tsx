@@ -27,26 +27,26 @@ function doingOf(s: State, a: Agent, all: State['messages'][string], now: number
   if (n.kind === 'working') {
     // What it's on, in the words it was asked: the last thing a person said there before it began.
     const asked = (s.messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)
-    if (!asked) return { text: L('Trabalhando agora', 'Working now'), kind: 'busy' }
+    if (!asked) return { text: L('ui.leve.team.team.workingNow'), kind: 'busy' }
     const what = firstLine(asked.text, 60)
     const who = asked.author.kind === 'person' && asked.author.id && asked.author.id !== s.you ? first(asked.author.id) : ''
-    return { text: who ? L(`Fazendo: ${what}, pra ${who}`, `Doing: ${what}, for ${who}`) : L(`Fazendo: ${what}`, `Doing: ${what}`), kind: 'busy' }
+    return { text: who ? L('ui.leve.team.team.doingWhatForWho', { what, who }) : L('ui.leve.team.team.doingWhat', { what }), kind: 'busy' }
   }
   if (n.kind === 'waiting') {
     if (n.on === 'input') {
-      if (!n.askedTo) return { text: L('Esperando uma resposta', 'Waiting for an answer'), kind: 'wait' }
-      return { text: n.askedTo === s.you ? L('Esperando a sua resposta', 'Waiting for your answer') : L(`Esperando ${first(n.askedTo)} responder`, `Waiting for ${first(n.askedTo)} to answer`), kind: 'wait' }
+      if (!n.askedTo) return { text: L('ui.leve.team.team.waitingForAnAnswer'), kind: 'wait' }
+      return { text: n.askedTo === s.you ? L('ui.leve.team.team.waitingForYourAnswer') : L('ui.leve.team.team.waitingForFirstToAnswer', { first: first(n.askedTo) }), kind: 'wait' }
     }
     const pending = s.approvals.findLast((p) => p.agentId === a.id && p.state === 'pending')
-    if (pending && canDecide(s, pending)) return { text: L(`Esperando você: ${leveWhat(pending)}`, `Waiting for you: ${leveWhat(pending)}`), kind: 'wait' }
+    if (pending && canDecide(s, pending)) return { text: L('ui.leve.team.team.waitingForYouLevewhat', { leveWhat: leveWhat(pending) }), kind: 'wait' }
     const who = pending?.requestedBy && requesterDecides(a, pending) ? pending.requestedBy : keeperOf(a, s.people)
-    if (!who) return { text: L('Esperando um ok', 'Waiting for an ok'), kind: 'wait' }
-    return { text: who === s.you ? L('Esperando o seu ok', 'Waiting for your ok') : L(`Esperando o ok de ${first(who)}`, `Waiting for ${first(who)}'s ok`), kind: 'wait' }
+    if (!who) return { text: L('ui.leve.team.team.waitingForAnOk'), kind: 'wait' }
+    return { text: who === s.you ? L('ui.leve.team.team.waitingForYourOk') : L('ui.leve.team.team.waitingForFirstSOk', { first: first(who) }), kind: 'wait' }
   }
-  if (n.kind === 'limit') return { text: L('No limite do mês', 'At the monthly limit'), kind: 'wait' }
+  if (n.kind === 'limit') return { text: L('ui.leve.team.team.atTheMonthlyLimit'), kind: 'wait' }
   const next = s.routines.filter((r) => r.agentId === a.id && r.enabled && r.nextAt).sort((x, y) => x.nextAt! - y.nextAt!)[0]
-  if (next?.nextAt) return { text: dayStart(next.nextAt) === dayStart(now) ? L(`${next.name}, às ${clock(next.nextAt)}`, `${next.name}, at ${clock(next.nextAt)}`) : L(`Próxima: ${next.name}`, `Next: ${next.name}`), kind: 'free' }
-  return { text: L('Livre', 'Free'), kind: 'free' }
+  if (next?.nextAt) return { text: dayStart(next.nextAt) === dayStart(now) ? L('ui.leve.team.team.nameAtClock', { name: next.name, clock: clock(next.nextAt) }) : L('ui.leve.team.team.nextName', { name: next.name }), kind: 'free' }
+  return { text: L('ui.leve.team.team.free'), kind: 'free' }
 }
 
 export function TeamPage(): ReactNode {
@@ -73,7 +73,7 @@ export function TeamPage(): ReactNode {
         <span className={`lvt-mate__now is-${doing.kind}`}>{doing.text}</span>
         {keeper && (
           <span className="lvt-mate__keeper">
-            {L('quem cuida:', 'looked after by:')}
+            {L('ui.leve.team.team.lookedAfterBy')}
             <PersonFace id={keeper} size={22} />
             <strong>{firstName(personName(state, keeper))}</strong>
           </span>
@@ -86,23 +86,23 @@ export function TeamPage(): ReactNode {
     <div className="lv-page lvt-org">
       <header className="lvt-org__head">
         <div className="lvt-org__title">
-          <h1 className="lv-title">{L('Todo o time', 'The whole team')}</h1>
+          <h1 className="lv-title">{L('ui.leve.team.team.wholeTeam')}</h1>
           <p className="lv-lead">{orgLead(org.count, org.areas.length)}</p>
         </div>
         {admin && (
           <button type="button" className="lv-btn" onClick={() => setMaking(true)}>
-            {L('Nova área', 'New area')}
+            {L('ui.leve.team.team.newArea')}
           </button>
         )}
         <button type="button" className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'new-agent' })}>
-          <Icon name="plus" size={16} /> {L('Alguém novo', 'Someone new')}
+          <Icon name="plus" size={16} /> {L('ui.leve.team.team.someoneNew')}
         </button>
       </header>
 
       <label className="lvt-search lvt-org__search">
         <Icon name="search" size={17} />
-        <span className="sr-only">{L('Procurar um colega', 'Look for a colleague')}</span>
-        <input type="text" value={q} placeholder={L('Procure pelo nome, pelo que faz ou pela área', 'Search by name, by what they do or by area')} onChange={(e) => setQ(e.target.value)} />
+        <span className="sr-only">{L('ui.leve.team.team.lookForAColleague')}</span>
+        <input type="text" value={q} placeholder={L('ui.leve.team.team.searchByNameByWhatTheyDo')} onChange={(e) => setQ(e.target.value)} />
       </label>
 
       {found.areas.map((a) => (
@@ -114,27 +114,27 @@ export function TeamPage(): ReactNode {
               {a.solves && <span>{a.solves}</span>}
             </div>
             <span className="lvt-area__lead">
-              {L('lidera:', 'led by:')} <strong>{a.head.name}</strong>
+              {L('ui.leve.team.team.ledBy')} <strong>{a.head.name}</strong>
             </span>
           </div>
           <div role="list">{a.team.map(row)}</div>
         </section>
       ))}
 
-      {none && <p className="lvt-org__none">{L('Ninguém do time com esse nome. Tente outra palavra, ou monte alguém novo.', 'No one on the team by that name. Try another word, or set up someone new.')}</p>}
+      {none && <p className="lvt-org__none">{L('ui.leve.team.team.noOneOnTheTeamByThatName')}</p>}
 
       {!(asking && found.loose.length === 0) && (
-        <section className="lvt-area lvt-area--loose" aria-label={L('Colegas sem área', 'Colleagues in no area')}>
+        <section className="lvt-area lvt-area--loose" aria-label={L('ui.leve.team.team.colleaguesInNoArea')}>
           <div className="lvt-area__loose">
-            <h2>{L('Colegas sem área', 'Colleagues in no area')}</h2>
+            <h2>{L('ui.leve.team.team.colleaguesInNoArea')}</h2>
             <span>
               {found.loose.length === 0
                 ? org.count === 0
-                  ? L('Monte alguém novo pra começar o time.', 'Set up someone new to start the team.')
-                  : L('Todo mundo do time está numa área.', 'Everyone on the team is in an area.')
+                  ? L('ui.leve.team.team.setUpSomeoneNewToStartThe')
+                  : L('ui.leve.team.team.everyoneOnTheTeamIsInAnArea')
                 : admin
-                  ? L('Crie uma área pra juntar quem trabalha no mesmo assunto.', 'Make an area to bring together those who work on the same subject.')
-                  : L('Quem cuida do Tucano pode juntar estes colegas numa área.', 'Whoever looks after Tucano can bring these colleagues together in an area.')}
+                  ? L('ui.leve.team.team.makeAnAreaToBringTogether')
+                  : L('ui.leve.team.team.whoeverLooksAfterTucanoCan')}
             </span>
           </div>
           {found.loose.length > 0 && <div role="list">{found.loose.map(row)}</div>}
@@ -142,10 +142,7 @@ export function TeamPage(): ReactNode {
       )}
 
       <p className="lvt-org__foot">
-        {L(
-          'A área é um mapa, não uma cerca: um colega pode pedir ajuda a outro de qualquer área. Quem cuida de um colega recebe os oks desse colega.',
-          'An area is a map, not a fence: a colleague can ask another one in any area for help. Whoever looks after a colleague gets that colleague’s oks.'
-        )}
+        {L('ui.leve.team.team.areaIsAMapNotAFenceAColleague')}
       </p>
 
       {making && admin && <NewArea onClose={() => setMaking(false)} />}
@@ -189,33 +186,33 @@ function NewArea({ onClose }: { onClose: () => void }): ReactNode {
   }
   if (free.length < 2)
     return (
-      <Sheet title={L('Nova área', 'New area')} lead={L('Uma área junta pelo menos dois colegas que ainda não estão em nenhuma: quem lidera e quem trabalha junto.', 'An area brings together at least two colleagues who are in none yet: the one who leads and those who work alongside.')} onClose={onClose}>
+      <Sheet title={L('ui.leve.team.team.newArea')} lead={L('ui.leve.team.team.areaBringsTogetherAtLeast')} onClose={onClose}>
         <p className="lvt-sheet__hint">
-          {free.length === 0 ? L('Hoje todo mundo do time já está numa área.', 'Right now everyone on the team is already in an area.') : L('Hoje só tem um colega sem área. Monte alguém novo pra formar uma.', 'Right now only one colleague is in no area. Set up someone new to form one.')}
+          {free.length === 0 ? L('ui.leve.team.team.rightNowEveryoneOnTheTeam') : L('ui.leve.team.team.rightNowOnlyOneColleague')}
         </p>
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.team.team.notNow')}
           </button>
           <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={() => (onClose(), navigate({ kind: 'new-agent' }))}>
-            {L('Alguém novo', 'Someone new')}
+            {L('ui.leve.team.team.someoneNew')}
           </button>
         </div>
       </Sheet>
     )
   return (
-    <Sheet title={L('Nova área', 'New area')} lead={L('Junta colegas que trabalham no mesmo assunto. Quem lidera recebe o que chega pra área e passa pra quem faz.', 'Brings together colleagues who work on the same subject. The one who leads takes what comes to the area and hands it to whoever does it.')} onClose={onClose} wide form={save}>
+    <Sheet title={L('ui.leve.team.team.newArea')} lead={L('ui.leve.team.team.bringsTogetherColleagues')} onClose={onClose} wide form={save}>
       <label className="lv-field">
-        <span>{L('Nome', 'Name')}</span>
-        <input autoFocus value={name} maxLength={40} placeholder={L('Ex.: Financeiro', 'E.g. Finance')} onChange={(e) => setName(e.target.value)} />
+        <span>{L('ui.leve.team.team.name')}</span>
+        <input autoFocus value={name} maxLength={40} placeholder={L('ui.leve.team.team.eGFinance')} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="lv-field">
-        <span>{L('O que resolve', 'What it solves')}</span>
-        <input value={solves} maxLength={200} placeholder={L('Ex.: Contas, cobranças e notas', 'E.g. Bills, collections and invoices')} onChange={(e) => setSolves(e.target.value)} />
+        <span>{L('ui.leve.team.team.whatItSolves')}</span>
+        <input value={solves} maxLength={200} placeholder={L('ui.leve.team.team.eGBillsCollectionsAndInvoices')} onChange={(e) => setSolves(e.target.value)} />
       </label>
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Quem lidera', 'Who leads')}</span>
-        <div className="lvt-picks" role="radiogroup" aria-label={L('Quem lidera', 'Who leads')}>
+        <span className="lvt-group__label">{L('ui.leve.team.team.whoLeads')}</span>
+        <div className="lvt-picks" role="radiogroup" aria-label={L('ui.leve.team.team.whoLeads')}>
           {free.map((a) => (
             <button key={a.id} type="button" role="radio" aria-checked={head === a.id} className={`lvt-pick ${head === a.id ? 'is-on' : ''}`} onClick={() => setHead(a.id)}>
               <AgentAvatar agent={a} size={22} still /> {a.name}
@@ -224,7 +221,7 @@ function NewArea({ onClose }: { onClose: () => void }): ReactNode {
         </div>
       </div>
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Quem mais está nela', 'Who else is in it')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.team.whoElseIsInIt')}</span>
         <div className="lvt-picks">
           {free
             .filter((a) => a.id !== head)
@@ -237,16 +234,16 @@ function NewArea({ onClose }: { onClose: () => void }): ReactNode {
       </div>
       <p className="lvt-sheet__hint">
         {lead
-          ? L(`Escolha pelo menos mais um colega. Quem entra passa a responder a ${lead.name}.`, `Pick at least one more colleague. Whoever joins answers to ${lead.name} from then on.`)
-          : L('Escolha quem lidera e pelo menos mais um colega.', 'Pick who leads and at least one more colleague.')}
+          ? L('ui.leve.team.team.pickAtLeastOneMoreColleague', { name: lead.name })
+          : L('ui.leve.team.team.pickWhoLeadsAndAtLeastOne')}
       </p>
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.team.notNow')}
         </button>
         <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={!ready || busy}>
-          {L('Criar a área', 'Make the area')}
+          {L('ui.leve.team.team.makeTheArea')}
         </button>
       </div>
     </Sheet>

@@ -380,14 +380,14 @@ export const usd = (v: number): string =>
 export const tokens = (n: number): string =>
   n >= 1_000_000
     ? n >= 1_000_000_000
-      ? `${(n / 1_000_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L(' bi', 'B')}`
-      : `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L(' mi', 'M')}`
+      ? `${(n / 1_000_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L('ui.ui.b')}`
+      : `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L('ui.ui.m')}`
     : n >= 1000
       ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: n >= 100_000 ? 0 : 1 })}k`
       : String(n)
 
 /** A month's limit as it reads to a person: a figure, or "no limit" when there isn't one (0). */
-export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('sem limite', 'no limit'))
+export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('ui.ui.noLimit'))
 
 export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`
@@ -423,15 +423,15 @@ export function weekRange(week: number): string {
 // "agora", "há 5 min", "ontem", "há 3 dias"; older than a month, the date.
 export function ago(at: number, now = Date.now()): string {
   const min = Math.round((now - at) / 60_000)
-  if (min < 1) return L('agora', 'just now')
-  if (min < 60) return L(`há ${min} min`, `${min} min ago`)
+  if (min < 1) return L('ui.ui.justNow')
+  if (min < 60) return L('ui.ui.minMinAgo', { min })
   const h = Math.round(min / 60)
-  if (h < 24) return L(`há ${h} h`, `${h} h ago`)
+  if (h < 24) return L('ui.ui.hHAgo', { h })
   const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
-  if (days <= 1) return L('ontem', 'yesterday')
-  if (days < 7) return L(`há ${days} dias`, `${days} days ago`)
+  if (days <= 1) return L('ui.ui.yesterday')
+  if (days < 7) return L('ui.ui.daysDaysAgo', { days })
   const weeks = Math.round(days / 7)
-  if (days < 30) return L(`há ${weeks} semana${weeks > 1 ? 's' : ''}`, `${weeks} week${weeks > 1 ? 's' : ''} ago`)
+  if (days < 30) return L('ui.ui.weeksWeeksAgo', { weeks })
   return new Date(at).toLocaleDateString(locale(), { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
@@ -455,7 +455,7 @@ export function UsageBar({ used, limit }: { used: number; limit: number }): Reac
       aria-valuenow={Math.round(pct)}
       aria-valuemin={0}
       aria-valuemax={100}
-      {...(unlimited ? { 'aria-valuetext': L('sem limite', 'no limit') } : {})}
+      {...(unlimited ? { 'aria-valuetext': L('ui.ui.noLimit') } : {})}
     >
       <span className="budget__fill" style={{ transform: `scaleX(${pct / 100})` }} />
     </span>

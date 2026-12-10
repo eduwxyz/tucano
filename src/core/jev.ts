@@ -57,23 +57,14 @@ export async function routeJev(opts: {
   const state = prompt.endsWith(REPLY_JSON()) ? prompt.slice(0, -REPLY_JSON().length).trimEnd() : prompt
   const criteria: Record<string, string> = {}
   for (const a of agents) criteria[a.handle] = describeAgent(a, opts.connectors)
-  criteria[EVERYONE] = L(
-    'Todos: a mensagem é pro grupo todo (um cumprimento, "pessoal", uma pergunta pra todos, uma apresentação).',
-    'Everyone: the message is for the whole group (a greeting, "everyone", a question for all, an introduction).'
-  )
-  criteria[NOBODY] = L(
-    'Ninguém: a mensagem não pede nada a nenhum agente (agradecimento, recado, conversa já encerrada). Nunca um cumprimento.',
-    "No one: the message asks nothing of any agent (a thank-you, a note, a conversation that's already over). Never a greeting."
-  )
+  criteria[EVERYONE] = L('core.jev.everyoneTheMessageIsForThe')
+  criteria[NOBODY] = L('core.jev.noOneTheMessageAsksNothing')
 
   const questions: ClassifierQuestion[] = [
     {
       name: 'who',
       type: 'choice',
-      instructions: L(
-        'Qual agente do canal deve responder à última mensagem humana? Se ela depende de um sistema externo (Linear, GitHub…), prefira quem tem acesso a ele; senão, escolha pelo papel.',
-        'Which agent in the channel should answer the last human message? If it depends on an external system (Linear, GitHub…), prefer whoever has access to it; otherwise, choose by role.'
-      ),
+      instructions: L('core.jev.whichAgentInTheChannelShould'),
       criteria
     }
   ]
@@ -88,12 +79,12 @@ export async function routeJev(opts: {
   if (who.choice === EVERYONE) return { agents: [...agents], reason: `${target.name}, ${pct(EVERYONE)}`, ms: ms() }
 
   const first = agents.find((a) => a.handle === who.choice)
-  if (!first) return { error: L(`${inSentence(target).pt} escolheu alguém fora do canal`, `${inSentence(target).en} picked someone outside the channel`), ms: ms() }
+  if (!first) return { error: L('core.jev.enPickedSomeoneOutsideThe', { pt: inSentence(target).pt, en: inSentence(target).en }), ms: ms() }
   const second = agents
     .filter((a) => a !== first && (probs[a.handle] ?? 0) >= SECOND_AT)
     .sort((a, b) => (probs[b.handle] ?? 0) - (probs[a.handle] ?? 0))[0]
   const picked = [first, ...(second ? [second] : [])].slice(0, MAX_ROUTED)
-  return { agents: picked, reason: `${target.name}, ${picked.map((a) => pct(a.handle)).join(L(' e ', ' and '))}`, ms: ms() }
+  return { agents: picked, reason: `${target.name}, ${picked.map((a) => pct(a.handle)).join(L('core.jev.and'))}`, ms: ms() }
 }
 
 // ---------- the browser (spec §24) ----------
@@ -113,7 +104,7 @@ const NONE = '__nenhum'
 const BROWSER_TIMEOUT_MS = 8_000
 
 const describe = (e: PageElement): string =>
-  `${e.role}${e.label ? ` "${e.label}"` : L(' sem nome', ' without a name')}${e.value ? L(`, valor "${e.value}"`, `, value "${e.value}"`) : ''}${e.inView ? '' : L(' (fora da tela)', ' (off screen)')}`
+  `${e.role}${e.label ? ` "${e.label}"` : L('core.jev.withoutAName')}${e.value ? L('core.jev.valueValue', { value: e.value }) : ''}${e.inView ? '' : L('core.jev.offScreen')}`
 
 export async function jevElement(opts: {
   key: string
@@ -126,12 +117,12 @@ export async function jevElement(opts: {
   const classifier = targetOf(opts.classifier)
   const criteria: Record<string, string> = {}
   for (const e of opts.elements) criteria[`e${e.ref}`] = describe(e)
-  criteria[NONE] = L('Nenhum destes elementos é o que foi pedido.', 'None of these elements is what was asked for.')
+  criteria[NONE] = L('core.jev.noneOfTheseElementsIsWhat')
   const questions: ClassifierQuestion[] = [
     {
       name: 'alvo',
       type: 'choice',
-      instructions: L('Qual elemento da página é o `pedido`? Prefira os que estão na tela.', 'Which element of the page is the `pedido`? Prefer the ones on screen.'),
+      instructions: L('core.jev.whichElementOfThePageIsThe'),
       criteria
     }
   ]
@@ -140,10 +131,10 @@ export async function jevElement(opts: {
   const answer = answers['alvo']
   const choice = answer?.choice
   if (typeof choice !== 'string') return { error: badFormat(classifier.provider) }
-  if (choice === NONE) return { error: L('nenhum elemento da página bate', 'no element on the page matches') }
+  if (choice === NONE) return { error: L('core.jev.noElementOnThePageMatches') }
   const ref = Number(choice.slice(1))
   if (!opts.elements.some((e) => e.ref === ref))
-    return { error: L(`${inSentence(classifier).pt} escolheu um elemento que não existe`, `${inSentence(classifier).en} picked an element that doesn't exist`) }
+    return { error: L('core.jev.enPickedAnElementThatDoesnt', { pt: inSentence(classifier).pt, en: inSentence(classifier).en }) }
   return { ref, p: answer?.probabilities?.[choice] ?? 0 }
 }
 
@@ -161,7 +152,7 @@ type BoxAnswer = { x: number; y: number; confidence: number } | { error: string 
 export async function jevBox(opts: BoxAsk): Promise<BoxAnswer> {
   const classifier = targetOf(opts.classifier)
   if (!providerSpec(classifier.provider).box)
-    return { error: L(`${providerSpec(classifier.provider).label} não acha no print da tela`, `${providerSpec(classifier.provider).label} doesn't find things in a screenshot`) }
+    return { error: L('core.jev.labelDoesntFindThingsInA', { label: providerSpec(classifier.provider).label }) }
   return classifierCall({ harness: 'typesafe', model: 'jev-preview' }, () => askBox(opts))
 }
 
@@ -176,7 +167,7 @@ async function askBox(opts: BoxAsk): Promise<BoxAnswer> {
         model: 'jev-preview',
         state: { tela: ref },
         assets: { [ref]: { type: 'image', format: 'jpg', data_base64: opts.jpeg } },
-        questions: { alvo: { type: 'box', instructions: L(`${opts.target}, em \`tela\` (um print de página web)`, `${opts.target}, in \`tela\` (a screenshot of a web page)`) } }
+        questions: { alvo: { type: 'box', instructions: L('core.jev.targetInTelaAScreenshotOf', { target: opts.target }) } }
       }),
       signal: AbortSignal.timeout(BROWSER_TIMEOUT_MS)
     })

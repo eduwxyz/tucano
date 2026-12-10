@@ -59,7 +59,7 @@ export function hermesParser(): Parser {
       if (failed) return [{ type: 'error', message: error }]
       if (usage) return [{ type: 'done', text, usage }]
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Hermes saiu sem resposta (código ${code ?? '?'}).`, `Hermes exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.hermes.hermesExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -221,7 +221,7 @@ export function hermesEngine(bin: () => string | undefined, appDir: string, shel
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Hermes não está instalado. Veja em Configurações.', "Hermes isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.hermes.hermesIsntInstalledSeeSettings') }
         return
       }
       const [prefix, ...rest] = turn.model.split('/')

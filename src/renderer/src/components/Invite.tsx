@@ -14,13 +14,13 @@ export function CopyLink({ link }: { link: string }): ReactNode {
   const copy = (): void =>
     void navigator.clipboard.writeText(link).then(
       () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
-      () => toast(L('Não consegui copiar. Selecione o link e copie.', "I couldn't copy. Select the link and copy it."))
+      () => toast(L('ui.invite.iCouldntCopySelectTheLink'))
     )
   return (
     <div className="row invite-link">
-      <input className="grow mono" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={L('Link do convite', 'Invite link')} />
+      <input className="grow mono" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={L('ui.invite.inviteLink')} />
       <button className="btn btn--sm" onClick={copy}>
-        <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? L('Copiado', 'Copied') : L('Copiar link', 'Copy link')}
+        <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? L('ui.invite.copied') : L('ui.invite.copyLink')}
       </button>
     </div>
   )
@@ -38,36 +38,36 @@ export function InviteCard({ onClose, owner }: { onClose: () => void; owner: boo
       (e: unknown) => setError(message(e))
     )
   return (
-    <Card title={L('Convidar alguém', 'Invite someone')} lead={L('O link vale uma vez, por 7 dias. Quem usa entra com o próprio nome, no navegador ou no app.', 'The link works once and expires in 7 days. Recipients join under their own name in the browser or app.')}>
+    <Card title={L('ui.invite.inviteSomeone')} lead={L('ui.invite.linkWorksOnceAndExpiresIn')}>
       <div className="grid2">
-        <Field label={L('Papel', 'Role')} hint={role === 'admin' ? L('Admins mexem em agentes, conectores, skills, configurações e pessoas.', 'Admins handle agents, connectors, skills, settings and people.') : L('Membros conversam, criam canais e rotinas pra si.', 'Members chat, create channels and their own routines.')}>
+        <Field label={L('ui.invite.role')} hint={role === 'admin' ? L('ui.invite.adminsHandleAgentsConnectors') : L('ui.invite.membersChatCreateChannels')}>
           <select value={role} disabled={!!link} onChange={(e) => setRoleChoice(e.target.value as 'member' | 'admin')}>
             <option value="member">{roleLabel('member')}</option>
             {owner && <option value="admin">{roleLabel('admin')}</option>}
           </select>
         </Field>
-        <Field label={L('O que faz', 'What they do')} hint={L('Pros agentes saberem com quem falam. A pessoa pode mudar depois.', 'So the agents know who they talk to. They can change it later.')}>
-          <input value={about} disabled={!!link} maxLength={200} placeholder={L('Ex.: cuida do financeiro', 'E.g. handles finance')} onChange={(e) => setAbout(e.target.value)} />
+        <Field label={L('ui.invite.whatTheyDo')} hint={L('ui.invite.soTheAgentsKnowWhoTheyTalk')}>
+          <input value={about} disabled={!!link} maxLength={200} placeholder={L('ui.invite.eGHandlesFinance')} onChange={(e) => setAbout(e.target.value)} />
         </Field>
       </div>
       {!link && (
-        <Field group label={L('O que a pessoa vê', 'What they see')}>
-          {role === 'admin' ? <p className="muted small">{L('Admins sempre veem tudo.', 'Admins always see everything.')}</p> : <AccessChoice value={access} onChange={setAccess} />}
+        <Field group label={L('ui.invite.whatTheySee')}>
+          {role === 'admin' ? <p className="muted small">{L('ui.invite.adminsAlwaysSeeEverything')}</p> : <AccessChoice value={access} onChange={setAccess} />}
         </Field>
       )}
       {link ? (
-        <Field label={L('Link do convite', 'Invite link')} hint={L('Mande por onde preferir. Ele some daqui quando você fechar: um novo convite gera outro link.', 'Share this link before closing this screen. A new invite creates a different link.')}>
+        <Field label={L('ui.invite.inviteLink')} hint={L('ui.invite.shareThisLinkBeforeClosing')}>
           <CopyLink link={link} />
         </Field>
       ) : null}
       {error && <p className="note note--error">{error}</p>}
       <div className="row row--end">
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {link ? L('Fechar', 'Close') : L('Cancelar', 'Cancel')}
+          {link ? L('ui.invite.close') : L('ui.invite.cancel')}
         </button>
         {!link && (
           <button className="btn btn--primary btn--sm" onClick={make}>
-            {L('Criar convite', 'Create invite')}
+            {L('ui.invite.createInvite')}
           </button>
         )}
       </div>

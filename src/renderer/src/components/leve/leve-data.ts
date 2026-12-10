@@ -120,9 +120,9 @@ export function needsOf(input: {
 
 // The plain words for a reply that stopped. The technical reason stays behind "Ver".
 export function stoppedWords(status: RunStatus | undefined): string {
-  if (status === 'limit_reached') return L('Chegou no limite do mês e parou no meio.', 'It hit the monthly limit and stopped halfway.')
-  if (status === 'interrupted') return L('O app fechou no meio do trabalho.', 'The app closed in the middle of the work.')
-  return L('Algo deu errado e parou no meio.', 'Something went wrong and it stopped halfway.')
+  if (status === 'limit_reached') return L('ui.leve.leveData.itHitTheMonthlyLimitAndStopped')
+  if (status === 'interrupted') return L('ui.leve.leveData.appClosedInTheMiddleOfThe')
+  return L('ui.leve.leveData.somethingWentWrongAndItStopped')
 }
 
 // ---------- what was done ----------
@@ -297,7 +297,7 @@ export function laterToday(routines: Routine[], now: number): { routine: Routine
 export function greeting(now: number, name: string): string {
   const h = new Date(now).getHours()
   const first = name.trim().split(/\s+/)[0] ?? ''
-  const hi = h < 12 ? L('Bom dia', 'Good morning') : h < 18 ? L('Boa tarde', 'Good afternoon') : L('Boa noite', 'Good evening')
+  const hi = h < 12 ? L('ui.leve.leveData.goodMorning') : h < 18 ? L('ui.leve.leveData.goodAfternoon') : L('ui.leve.leveData.goodEvening')
   return first ? `${hi}, ${first}.` : `${hi}.`
 }
 
@@ -310,10 +310,10 @@ export const clock = (t: number): string => new Date(t).toLocaleTimeString(local
 
 export function ago(t: number, now: number): string {
   const min = Math.max(0, Math.round((now - t) / 60_000))
-  if (min < 1) return L('agora', 'now')
-  if (min < 60) return L(`há ${min} min`, `${min} min ago`)
+  if (min < 1) return L('ui.leve.leveData.now')
+  if (min < 60) return L('ui.leve.leveData.minMinAgo', { min })
   if (dayStart(t) === dayStart(now)) return clock(t)
-  if (dayStart(t) === dayStart(now) - DAY) return L(`ontem, ${clock(t)}`, `yesterday, ${clock(t)}`)
+  if (dayStart(t) === dayStart(now) - DAY) return L('ui.leve.leveData.yesterdayClock', { clock: clock(t) })
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
 }
 
@@ -321,11 +321,11 @@ export function ago(t: number, now: number): string {
 // the weekday within a week ("seg"), then the date.
 export function shortAgo(t: number, now: number): string {
   const min = Math.max(0, Math.round((now - t) / 60_000))
-  if (min < 1) return L('agora', 'now')
+  if (min < 1) return L('ui.leve.leveData.now')
   if (min < 60) return `${min} min`
   if (dayStart(t) === dayStart(now)) return `${Math.floor(min / 60)} h`
   const days = Math.round((dayStart(now) - dayStart(t)) / DAY)
-  if (days === 1) return L('ontem', 'yesterday')
+  if (days === 1) return L('ui.leve.leveData.yesterday')
   if (days < 7) return new Date(t).toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '')
   return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
 }
@@ -334,22 +334,22 @@ export function shortAgo(t: number, now: number): string {
 // "há 6 dias", "há 3 semanas", and past two months the date ("em 03/09").
 export function daysAgo(t: number, now: number): string {
   const days = Math.max(0, Math.round((dayStart(now) - dayStart(t)) / DAY))
-  if (days === 0) return L('hoje', 'today')
-  if (days === 1) return L('ontem', 'yesterday')
-  if (days < 14) return L(`há ${days} dias`, `${days} days ago`)
-  if (days < 60) return L(`há ${Math.floor(days / 7)} semanas`, `${Math.floor(days / 7)} weeks ago`)
+  if (days === 0) return L('ui.leve.leveData.today')
+  if (days === 1) return L('ui.leve.leveData.yesterday')
+  if (days < 14) return L('ui.leve.leveData.daysDaysAgo', { days })
+  if (days < 60) return L('ui.leve.leveData.floorWeeksAgo', { floor: Math.floor(days / 7) })
   const date = new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
-  return L(`em ${date}`, `on ${date}`)
+  return L('ui.leve.leveData.onDate', { date })
 }
 
 export function dayTitle(day: number, now: number): string {
-  if (day === dayStart(now)) return L('Hoje', 'Today')
-  if (day === dayStart(now) - DAY) return L('Ontem', 'Yesterday')
+  if (day === dayStart(now)) return L('ui.leve.leveData.today2')
+  if (day === dayStart(now) - DAY) return L('ui.leve.leveData.yesterday2')
   const s = new Date(day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', '') // "Segunda, 23 de novembro"
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export const things = (n: number): string => (n === 1 ? L('1 coisa feita', '1 thing done') : L(`${n} coisas feitas`, `${n} things done`))
+export const things = (n: number): string => (n === 1 ? L('ui.leve.leveData.n1ThingDone') : L('ui.leve.leveData.nThingsDone', { n }))
 
 // What an agent asks the person first and what it does alone, in plain lists, true to verdict()
 // (the same as autonomyChoiceHint): a high-risk action asks at any level, and with the guard on,
@@ -370,21 +370,21 @@ export function rulesOf(level: 'careful' | 'normal' | 'free', guard = true, rule
   const mode = (k: ActionKind): 'ask' | 'auto' | 'off' => rules[k] ?? base(k)
   const or = (words: string[], and: string): string => (words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] ?? '')
   const asking = KIND_VERBS.filter(([k]) => mode(k) === 'ask')
-  const before = asking.length ? [L(`Antes de ${or(asking.map(([, pt]) => pt), 'ou')}`, `Before ${or(asking.map(([, , en]) => en), 'or')}`)] : []
-  const risky = (rules.browser ?? 'ask') === 'ask' ? [L('Antes de clicar no que é arriscado', 'Before a risky click')] : []
+  const before = asking.length ? [L('ui.leve.leveData.beforeOr2', { or: or(asking.map(([, pt]) => pt), 'ou'), or2: or(asking.map(([, , en]) => en), 'or') })] : []
+  const risky = (rules.browser ?? 'ask') === 'ask' ? [L('ui.leve.leveData.beforeARiskyClick')] : []
   const freed = KIND_VERBS.filter(([k]) => rules[k] === 'auto' && base(k) === 'ask')
-  const own = freed.length ? [L(`${capital(or(freed.map(([, pt]) => pt), 'e'))}, sem pedir`, `${capital(or(freed.map(([, , en]) => en), 'and'))}, without asking`)] : []
+  const own = freed.length ? [L('ui.leve.leveData.capital2WithoutAsking', { capital: capital(or(freed.map(([, pt]) => pt), 'e')), capital2: capital(or(freed.map(([, , en]) => en), 'and')) })] : []
   const off = KIND_VERBS.filter(([k]) => mode(k) === 'off')
-  const never = off.length ? [L(`Nunca: ${or(off.map(([, pt]) => pt), 'nem')}`, `Never: ${or(off.map(([, , en]) => en), 'nor')}`)] : []
+  const never = off.length ? [L('ui.leve.leveData.neverOr2', { or: or(off.map(([, pt]) => pt), 'nem'), or2: or(off.map(([, , en]) => en), 'nor') })] : []
   if (level === 'careful')
-    return { asks: [L('Antes de escrever em qualquer serviço', 'Before writing in any service'), ...before, ...risky], alone: [L('Ler e pesquisar', 'Reading and searching'), ...own], never }
-  if (level === 'normal') return { asks: [...before, ...risky], alone: [L('Ler, pesquisar e organizar', 'Reading, searching and organizing'), ...own], never }
+    return { asks: [L('ui.leve.leveData.beforeWritingInAnyService'), ...before, ...risky], alone: [L('ui.leve.leveData.readingAndSearching'), ...own], never }
+  if (level === 'normal') return { asks: [...before, ...risky], alone: [L('ui.leve.leveData.readingSearchingAndOrganizing'), ...own], never }
   return {
     asks: [
       ...before,
-      ...(guard ? [L('Depois de ler algo de fora (um e-mail, uma página), antes de enviar, publicar, pagar ou apagar', 'After reading something from outside (an email, a page), before sending, publishing, paying or deleting')] : [])
+      ...(guard ? [L('ui.leve.leveData.afterReadingSomethingFrom')] : [])
     ],
-    alone: [L('O resto, sem perguntar', 'Everything else, without asking')],
+    alone: [L('ui.leve.leveData.everythingElseWithoutAsking')],
     never
   }
 }
@@ -421,7 +421,7 @@ const THINGS: Record<string, string> = {
   comment: 'o comentário', contact: 'o contato', label: 'a etiqueta', note: 'a nota', record: 'o registro', item: 'o item', list: 'a lista', project: 'o projeto', post: 'a publicação',
   payment: 'o pagamento', invoice: 'a fatura', bill: 'a conta', order: 'o pedido', subscription: 'a assinatura', customer: 'o cliente', user: 'a pessoa', member: 'a pessoa'
 }
-export function plainTool(name: string, lang: 'pt' | 'en'): string | undefined {
+export function plainTool(name: string, lang: string): string | undefined {
   if (lang !== 'pt') return undefined
   const words = name
     .replace(/^mcp__[^_]+__/, '')

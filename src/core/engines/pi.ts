@@ -28,7 +28,7 @@ function rpc(method, params) {
           const r = JSON.parse(text)
           r.error ? reject(new Error(r.error.message)) : resolve(r.result)
         } catch (e) {
-          reject(new Error(${JSON.stringify(L('Resposta inválida do Tucano: ', 'Invalid answer from Tucano: '))} + text.slice(0, 200)))
+          reject(new Error(${JSON.stringify(L('core.engines.pi.invalidAnswerFromTucano'))} + text.slice(0, 200)))
         }
       })
     })
@@ -50,7 +50,7 @@ export default async function (pi) {
         parameters: t.inputSchema ?? { type: 'object', properties: {} },
         async execute(_callId, params) {
           const r = await rpc('tools/call', { name: t.name, arguments: params ?? {} })
-          if (r.isError) throw new Error(contentOf(r).map((c) => c.text ?? '').join('\\n') || ${JSON.stringify(L('A ferramenta falhou.', 'The tool failed.'))})
+          if (r.isError) throw new Error(contentOf(r).map((c) => c.text ?? '').join('\\n') || ${JSON.stringify(L('core.engines.pi.toolFailed'))})
           return { content: contentOf(r), details: {} }
         }
       })
@@ -59,8 +59,8 @@ export default async function (pi) {
     pi.registerTool({
       name: 'web_fetch',
       label: 'web_fetch',
-      description: ${JSON.stringify(L('Lê uma página da web e devolve o texto dela (sem HTML). Use pra conferir fontes e responder com dados atuais.', 'Reads a web page and returns its text (no HTML). Use it to check sources and answer with current data.'))},
-      parameters: { type: 'object', properties: { url: { type: 'string', description: ${JSON.stringify(L('O endereço completo, com https://', 'The full address, with https://'))} } }, required: ['url'] },
+      description: ${JSON.stringify(L('core.engines.pi.readsAWebPageAndReturnsIts'))},
+      parameters: { type: 'object', properties: { url: { type: 'string', description: ${JSON.stringify(L('core.engines.pi.fullAddressWithHttps'))} } }, required: ['url'] },
       async execute(_callId, params, signal) {
         const res = await fetch(params.url, { signal, headers: { 'user-agent': 'Mozilla/5.0 (Tucano)' } })
         const html = await res.text()
@@ -142,7 +142,7 @@ export function piParser(): Parser {
         input += num(u['input']) + num(u['cacheRead']) + num(u['cacheWrite'])
         output += num(u['output'])
         out.push({ type: 'progress', tokens: input + output, cacheRead })
-        if (m['stopReason'] === 'error' || m['stopReason'] === 'aborted') error ??= String(m['errorMessage'] ?? L('O Pi terminou com erro.', 'Pi ended with an error.'))
+        if (m['stopReason'] === 'error' || m['stopReason'] === 'aborted') error ??= String(m['errorMessage'] ?? L('core.engines.pi.piEndedWithAnError'))
       }
       return out
     },
@@ -150,7 +150,7 @@ export function piParser(): Parser {
       if (error) return [{ type: 'error', message: error }]
       if (code === 0) return [{ type: 'done', text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output } }]
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Pi saiu sem resposta (código ${code ?? '?'}).`, `Pi exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.pi.piExitedWithoutAReplyCode', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -162,7 +162,7 @@ export function piEngine(bin: () => string | undefined, appDir: string, shellEnv
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Pi não está instalado. Veja em Configurações.', "Pi isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.pi.piIsntInstalledSeeSettings') }
         return
       }
       // Provider keys may live in the user's shell, which an app opened from Finder doesn't get.

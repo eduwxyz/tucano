@@ -81,14 +81,14 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
   const byId = new Map<string, Message>()
   for (const list of Object.values(messages)) for (const m of list) byId.set(m.id, m)
   const mine = mineIn(inbox)
-  const agentAsker = (id: string): Asker => ({ kind: 'agent', id, name: agents.find((a) => a.id === id)?.name ?? L('Agente', 'Agent') })
+  const agentAsker = (id: string): Asker => ({ kind: 'agent', id, name: agents.find((a) => a.id === id)?.name ?? L('ui.board.agent') })
 
   const asker = (m: Message | undefined): Asker => {
-    if (!m) return { kind: 'person', name: L('Alguém', 'Someone') }
-    if (m.author.kind === 'routine') return { kind: 'routine', id: m.author.id, name: m.routine?.name ?? L('Rotina', 'Routine') }
+    if (!m) return { kind: 'person', name: L('ui.board.someone') }
+    if (m.author.kind === 'routine') return { kind: 'routine', id: m.author.id, name: m.routine?.name ?? L('ui.board.routine') }
     if (m.author.kind === 'agent') return agentAsker(m.author.id)
-    if (m.author.kind === 'person') return m.author.id === you ? { kind: 'me', id: you, name: L('Você', 'You') } : { kind: 'person', id: m.author.id, name: name(m.author.id) }
-    return { kind: 'person', name: L('Tucano', 'Tucano') }
+    if (m.author.kind === 'person') return m.author.id === you ? { kind: 'me', id: you, name: L('ui.board.you') } : { kind: 'person', id: m.author.id, name: name(m.author.id) }
+    return { kind: 'person', name: L('ui.board.tucano') }
   }
 
   type Draft = Omit<BoardCard, 'column' | 'state' | 'last' | 'parts' | 'endedAt'>
@@ -149,7 +149,7 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
           key = open(`m:${run.replyTo}`, {
             id: `m:${run.replyTo}`,
             agentId: m.author.id,
-            title: titleOf(p?.text ?? m.text, p?.title) || L('Pedido', 'Request'),
+            title: titleOf(p?.text ?? m.text, p?.title) || L('ui.board.request'),
             by: asker(p),
             conversationId: m.conversationId,
             ...(m.threadId ? { threadId: m.threadId } : {}),
@@ -162,9 +162,9 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
         const follow = splitter.get(`${m.author.id}|${place(m)}`)
         if (r && (!follow || (cards.get(follow)?.at ?? 0) < r.at)) {
           routineWaiting.delete(m.conversationId)
-          key = open(`m:${r.id}`, { id: `m:${r.id}`, agentId: m.author.id, title: titleOf(r.routine?.name ?? r.text) || L('Rotina', 'Routine'), by: asker(r), conversationId: m.conversationId, requestId: r.id, replies: [], at: r.at })
+          key = open(`m:${r.id}`, { id: `m:${r.id}`, agentId: m.author.id, title: titleOf(r.routine?.name ?? r.text) || L('ui.board.routine'), by: asker(r), conversationId: m.conversationId, requestId: r.id, replies: [], at: r.at })
         } else if (follow) key = follow
-        else key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('Trabalho do agente', 'Agent’s work'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
+        else key = open(`m:${m.id}`, { id: `m:${m.id}`, agentId: m.author.id, title: titleOf(m.text) || L('ui.board.agentsWork'), by: asker(m), conversationId: m.conversationId, ...(m.threadId ? { threadId: m.threadId } : {}), replies: [], at: m.at })
       }
       if (!key) continue
       const card = cards.get(key)!
@@ -212,11 +212,11 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     } else if (run.status === 'working') state = 'working'
     else if (run.status === 'waiting_approval') {
       if (mine(last!)) [column, state] = ['you', 'approval']
-      else [state, waitingOn] = ['other', L('esperando aprovação', 'waiting for approval')]
+      else [state, waitingOn] = ['other', L('ui.board.waitingForApproval')]
     } else if (run.status === 'waiting_input') {
       if (mine(last!)) [column, state] = ['you', 'question']
       else if (d?.asking === last!.id) [state, waitingOn] = ['asked-up', team.get(d.from)?.name ?? '']
-      else [state, waitingOn] = ['other', run.askedTo ? name(run.askedTo) : L('uma resposta', 'an answer')]
+      else [state, waitingOn] = ['other', run.askedTo ? name(run.askedTo) : L('ui.board.answer')]
     } else if (openKids.length) state = 'parts'
     else if (run.status === 'done') [column, state] = ['done', 'done']
     else if (run.status === 'stopped') [column, state] = ['done', 'stopped']
@@ -259,7 +259,7 @@ export function costOf(c: BoardCard, now = Date.now()): { ms: number; tokens: nu
 // The words of the last thing a reply is doing ("Rodando os testes"), while it works.
 export function runStep(run: Run | undefined): string | undefined {
   if (run?.status !== 'working') return undefined
-  return doingNowText(run.steps) ?? L('pensando', 'thinking')
+  return doingNowText(run.steps) ?? L('ui.board.thinking')
 }
 
 // The same, for a card's agent.

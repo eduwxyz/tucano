@@ -10,25 +10,25 @@ import { serviceName } from './Services'
 
 type AgentProposal = Extract<Proposal, { kind: 'agent' }>
 
-const can = (g: GrantLevel): string => (g === 'read_write' ? L('ler e mudar', 'read and change') : L('ler', 'read'))
+const can = (g: GrantLevel): string => (g === 'read_write' ? L('ui.leve.change.readAndChange') : L('ui.leve.change.read'))
 
 // What changes, one row each: [label, words].
 export function changeRows(c: AgentChanges, was: AgentChanges, name: (id: string) => string): [string, string][] {
   const rows: [string, string][] = []
-  if (c.name !== undefined && c.name !== was.name) rows.push([L('Nome', 'Name'), c.name])
-  if (c.handle !== undefined && c.handle !== was.handle) rows.push([L('Chamado com', 'Called with'), `@${c.handle}`])
-  if (c.role !== undefined && c.role !== was.role) rows.push([L('Cuida de', 'Looks after'), c.role])
+  if (c.name !== undefined && c.name !== was.name) rows.push([L('ui.leve.change.name'), c.name])
+  if (c.handle !== undefined && c.handle !== was.handle) rows.push([L('ui.leve.change.calledWith'), `@${c.handle}`])
+  if (c.role !== undefined && c.role !== was.role) rows.push([L('ui.leve.change.looksAfter'), c.role])
   if (c.grants !== undefined) {
     const before = was.grants ?? {}
     for (const [id, g] of Object.entries(c.grants)) {
-      if (!before[id]) rows.push([L('Passa a usar', 'Starts using'), `${name(id)}, ${L('pra', 'to')} ${can(g)}`])
-      else if (before[id] !== g) rows.push([g === 'read_write' ? L('Passa a poder mudar', 'Can now change') : L('Passa a só ler', 'Now only reads'), name(id)])
+      if (!before[id]) rows.push([L('ui.leve.change.startsUsing'), `${name(id)}, ${L('ui.leve.change.to')} ${can(g)}`])
+      else if (before[id] !== g) rows.push([g === 'read_write' ? L('ui.leve.change.canNowChange') : L('ui.leve.change.nowOnlyReads'), name(id)])
     }
-    for (const id of Object.keys(before)) if (!c.grants[id]) rows.push([L('Deixa de usar', 'Stops using'), name(id)])
+    for (const id of Object.keys(before)) if (!c.grants[id]) rows.push([L('ui.leve.change.stopsUsing'), name(id)])
   }
-  if (c.web !== undefined && c.web !== (was.web !== false)) rows.push([L('Internet', 'The web'), c.web ? L('passa a pesquisar', 'starts searching') : L('deixa de pesquisar', 'stops searching')])
-  if (c.instructions !== undefined) rows.push([L('Jeito de trabalhar', 'How it works'), L('muda (veja abaixo)', 'changes (see below)')])
-  if ((c.modelId !== undefined && c.modelId !== was.modelId) || (c.effort !== undefined && c.effort !== was.effort)) rows.push([L('Inteligência', 'Intelligence'), L('muda', 'changes')])
+  if (c.web !== undefined && c.web !== (was.web !== false)) rows.push([L('ui.leve.change.web'), c.web ? L('ui.leve.change.startsSearching') : L('ui.leve.change.stopsSearching')])
+  if (c.instructions !== undefined) rows.push([L('ui.leve.change.howItWorks'), L('ui.leve.change.changesSeeBelow')])
+  if ((c.modelId !== undefined && c.modelId !== was.modelId) || (c.effort !== undefined && c.effort !== was.effort)) rows.push([L('ui.leve.change.intelligence'), L('ui.leve.change.changes')])
   return rows
 }
 
@@ -42,7 +42,7 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
   if (!agent) return null
   const name = (id: string): string => {
     const c = connectors.find((x) => x.id === id)
-    return c ? serviceName(c) : L('um serviço removido', 'a removed service')
+    return c ? serviceName(c) : L('ui.leve.change.removedService')
   }
   const was: AgentChanges = { ...agent, ...p.before }
   const rows = changeRows(p.changes, was, name)
@@ -60,7 +60,7 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
       <div className="lv-draft__head">
         <AgentAvatar agent={agent} size={40} still />
         <div className="grow">
-          <strong>{L(`Mudar o combinado com ${agent.name}`, `Change the deal with ${agent.name}`)}</strong>
+          <strong>{L('ui.leve.change.changeTheDealWithName', { name: agent.name })}</strong>
           {agent.role && <span>{agent.role}</span>}
         </div>
       </div>
@@ -75,7 +75,7 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
         </dl>
       )}
       {p.changes.instructions !== undefined && (
-        <p className={`lv-change__how ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+        <p className={`lv-change__how ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.leve.change.showAll')}>
           {p.changes.instructions}
         </p>
       )}
@@ -85,33 +85,33 @@ export function LeveChange({ message, index, proposal: p }: { message: Message; 
         {p.state === 'applied' ? (
           <>
             <span className="lv-draft__note lv-good">
-              <Icon name="check" size={13} /> {L('Combinado mudou.', 'The deal changed.')}
+              <Icon name="check" size={13} /> {L('ui.leve.change.dealChanged')}
             </span>
             <button className="lv-btn" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
-              {L('Ver a ficha', 'See the card')}
+              {L('ui.leve.change.seeTheCard')}
             </button>
             {admin && p.undo && Date.now() < p.undo.until && (
               <button className="lv-link" onClick={() => void undoProposal(message.id, index).catch((e: unknown) => setError(String(e)))}>
-                {L('Desfazer', 'Undo')}
+                {L('ui.leve.change.undo')}
               </button>
             )}
           </>
         ) : settled ? (
-          <span className="lv-draft__note">{p.state === 'undone' ? L('Desfeito.', 'Undone.') : L('Deixado de lado.', 'Set aside.')}</span>
+          <span className="lv-draft__note">{p.state === 'undone' ? L('ui.leve.change.undone') : L('ui.leve.change.setAside')}</span>
         ) : (
           <>
             <span className="lv-draft__note">
               {access && (
                 <>
-                  <Icon name="lock" size={12} /> {L('Dar acesso a um serviço é sempre com você.', 'Giving access to a service is always up to you.')}
+                  <Icon name="lock" size={12} /> {L('ui.leve.change.givingAccessToAServiceIs')}
                 </>
               )}
             </span>
             <button className="lv-btn" disabled={busy} onClick={() => dismissProposal(message.id, index)}>
-              {L('Agora não', 'Not now')}
+              {L('ui.leve.change.notNow')}
             </button>
             <button className="lv-btn lv-btn--go" disabled={busy} onClick={go}>
-              {busy ? L('Mudando…', 'Changing…') : L('Pode mudar', 'Go ahead')}
+              {busy ? L('ui.leve.change.changing') : L('ui.leve.change.goAhead')}
             </button>
           </>
         )}

@@ -28,33 +28,33 @@ type Section = {
 // moving its keys with it. Labels are read again after locale changes.
 export function settingsStructure({ admin, owner, team, servers }: SettingsAccess) {
   return [
-    { id: 'workspace-context', page: 'geral', label: L('Geral', 'General'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
-    { id: 'app-appearance', page: 'geral', label: L('Aparência', 'Appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
-    { id: 'app-notifications', page: 'geral', label: L('Notificações', 'Notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
-    { id: 'app-dictation', page: 'geral', label: L('Ditado', 'Dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
-    { id: 'app-conversation', page: 'geral', label: L('Conversas', 'Conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
-    { id: 'agents-permissions', page: 'agentes', label: L('Autonomia', 'Autonomy'), icon: 'shield', color: 'var(--accent)', keys: ['autonomy', 'actionRules', 'outsideGuard'], scope: 'workspace', visible: admin },
-    { id: 'agents-replies', page: 'agentes', label: L('Respostas', 'Replies'), icon: 'send', color: 'var(--c-sky)', keys: ['repliesAtOnce'], scope: 'workspace', visible: admin },
-    { id: 'agents-limits', page: 'agentes', label: L('Limites', 'Limits'), icon: 'gauge', color: 'var(--c-amber)', keys: ['defaultLimit', 'runBudgetPct', 'runStallMinutes', 'approvalTtlHours', 'autoContinue'], scope: 'workspace', visible: admin },
-    { id: 'agents-routines', page: 'agentes', label: L('Rotinas', 'Routines'), icon: 'clock', color: 'var(--c-violet)', keys: ['openAtLogin', 'quietHours'], scope: 'mixed', visible: admin },
-    { id: 'agents-tuca', page: 'agentes', label: L('Tuca', 'Tuca'), icon: 'spark', color: 'var(--accent)', keys: ['tucaApplyNow'], scope: 'workspace', visible: admin },
-    { id: 'agents-browser', page: 'agentes', label: L('Navegador', 'Browser'), icon: 'globe', color: 'var(--c-teal)', keys: ['browserJev'], scope: 'workspace', visible: admin },
-    { id: 'models-agents', page: 'modelos', label: L('Modelos dos agentes', 'Agent models'), icon: 'layers', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'models-runtimes', page: 'modelos', label: L('Harnesses', 'Harnesses'), icon: 'terminal', color: 'var(--c-graphite)', keys: ['harnesses', 'endpoint'], scope: 'mixed', visible: admin },
-    { id: 'models-accounts', page: 'modelos', label: L('Contas', 'Accounts'), icon: 'key', color: 'var(--c-green)', keys: ['accounts'], scope: 'mixed', visible: admin },
-    { id: 'models-classifiers', page: 'modelos', label: L('Classificadores', 'Classifiers'), icon: 'spark', color: 'var(--c-sky)', keys: ['classifiers', 'classifierJobs', 'classifierKeys', 'jevKey'], scope: 'workspace', visible: admin },
-    { id: 'models-router', page: 'modelos', label: L('Roteador', 'Router'), icon: 'route', color: 'var(--c-teal)', keys: ['routerModel'], scope: 'workspace', visible: admin },
-    { id: 'knowledge-memory', page: 'modelos', label: L('Memória', 'Memory'), icon: 'book', color: 'var(--c-violet)', keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
-    { id: 'connections-phone', page: 'conexoes', label: L('Celular e Telegram', 'Phone and Telegram'), icon: 'phone', color: 'var(--c-green)', keys: ['telegram'], scope: 'mixed', visible: owner },
-    { id: 'connections-servers', page: 'conexoes', label: L('Servidores', 'Servers'), icon: 'server', color: 'var(--c-graphite)', keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
+    { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
+    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
+    { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
+    { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
+    { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
+    { id: 'agents-permissions', page: 'agentes', label: L('ui.settingsStructure.autonomy'), icon: 'shield', color: 'var(--accent)', keys: ['autonomy', 'actionRules', 'outsideGuard'], scope: 'workspace', visible: admin },
+    { id: 'agents-replies', page: 'agentes', label: L('ui.settingsStructure.replies'), icon: 'send', color: 'var(--c-sky)', keys: ['repliesAtOnce'], scope: 'workspace', visible: admin },
+    { id: 'agents-limits', page: 'agentes', label: L('ui.settingsStructure.limits'), icon: 'gauge', color: 'var(--c-amber)', keys: ['defaultLimit', 'runBudgetPct', 'runStallMinutes', 'approvalTtlHours', 'autoContinue'], scope: 'workspace', visible: admin },
+    { id: 'agents-routines', page: 'agentes', label: L('ui.settingsStructure.routines'), icon: 'clock', color: 'var(--c-violet)', keys: ['openAtLogin', 'quietHours'], scope: 'mixed', visible: admin },
+    { id: 'agents-tuca', page: 'agentes', label: L('ui.settingsStructure.tuca'), icon: 'spark', color: 'var(--accent)', keys: ['tucaApplyNow'], scope: 'workspace', visible: admin },
+    { id: 'agents-browser', page: 'agentes', label: L('ui.settingsStructure.browser'), icon: 'globe', color: 'var(--c-teal)', keys: ['browserJev'], scope: 'workspace', visible: admin },
+    { id: 'models-agents', page: 'modelos', label: L('ui.settingsStructure.agentModels'), icon: 'layers', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: admin },
+    { id: 'models-runtimes', page: 'modelos', label: L('ui.settingsStructure.harnesses'), icon: 'terminal', color: 'var(--c-graphite)', keys: ['harnesses', 'endpoint'], scope: 'mixed', visible: admin },
+    { id: 'models-accounts', page: 'modelos', label: L('ui.settingsStructure.accounts'), icon: 'key', color: 'var(--c-green)', keys: ['accounts'], scope: 'mixed', visible: admin },
+    { id: 'models-classifiers', page: 'modelos', label: L('ui.settingsStructure.classifiers'), icon: 'spark', color: 'var(--c-sky)', keys: ['classifiers', 'classifierJobs', 'classifierKeys', 'jevKey'], scope: 'workspace', visible: admin },
+    { id: 'models-router', page: 'modelos', label: L('ui.settingsStructure.router'), icon: 'route', color: 'var(--c-teal)', keys: ['routerModel'], scope: 'workspace', visible: admin },
+    { id: 'knowledge-memory', page: 'modelos', label: L('ui.settingsStructure.memory'), icon: 'book', color: 'var(--c-violet)', keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
+    { id: 'connections-phone', page: 'conexoes', label: L('ui.settingsStructure.phoneAndTelegram'), icon: 'phone', color: 'var(--c-green)', keys: ['telegram'], scope: 'mixed', visible: owner },
+    { id: 'connections-servers', page: 'conexoes', label: L('ui.settingsStructure.servers'), icon: 'server', color: 'var(--c-graphite)', keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
     { id: 'connections-traces', page: 'conexoes', label: 'Traces', icon: 'report', color: 'var(--c-violet)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'harnesses-keys', page: 'conexoes', label: L('Acesso por MCP', 'MCP access'), icon: 'plug', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: true },
-    { id: 'workspace-people', page: 'workspace', label: L('Pessoas', 'People'), icon: 'users', color: 'var(--c-sky)', keys: [], scope: 'mixed', visible: team },
-    { id: 'workspace-activity', page: 'workspace', label: L('Atividade', 'Activity'), icon: 'report', color: 'var(--c-graphite)', keys: [], scope: 'workspace', visible: team && admin },
-    { id: 'workspace-team', page: 'workspace', label: L('Levar o time', 'Move the team'), icon: 'folder', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: admin },
-    { id: 'workspace-backups', page: 'workspace', label: L('Backups', 'Backups'), icon: 'archive', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: owner },
-    { id: 'app-updates', page: 'workspace', label: L('Atualizações', 'Updates'), icon: 'down', color: 'var(--c-green)', keys: [], scope: 'computer', visible: admin },
-    { id: 'workspace-danger', page: 'workspace', label: L('Dados e exclusão', 'Data and deletion'), icon: 'trash', color: 'var(--danger)', keys: [], scope: 'workspace', visible: owner }
+    { id: 'harnesses-keys', page: 'conexoes', label: L('ui.settingsStructure.mcpAccess'), icon: 'plug', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: true },
+    { id: 'workspace-people', page: 'workspace', label: L('ui.settingsStructure.people'), icon: 'users', color: 'var(--c-sky)', keys: [], scope: 'mixed', visible: team },
+    { id: 'workspace-activity', page: 'workspace', label: L('ui.settingsStructure.activity'), icon: 'report', color: 'var(--c-graphite)', keys: [], scope: 'workspace', visible: team && admin },
+    { id: 'workspace-team', page: 'workspace', label: L('ui.settingsStructure.moveTheTeam'), icon: 'folder', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: admin },
+    { id: 'workspace-backups', page: 'workspace', label: L('ui.settingsStructure.backups'), icon: 'archive', color: 'var(--c-teal)', keys: [], scope: 'workspace', visible: owner },
+    { id: 'app-updates', page: 'workspace', label: L('ui.settingsStructure.updates'), icon: 'down', color: 'var(--c-green)', keys: [], scope: 'computer', visible: admin },
+    { id: 'workspace-danger', page: 'workspace', label: L('ui.settingsStructure.dataAndDeletion'), icon: 'trash', color: 'var(--danger)', keys: [], scope: 'workspace', visible: owner }
   ] as const satisfies readonly Section[]
 }
 
@@ -73,7 +73,7 @@ const tabSections: Readonly<Record<string, readonly SettingsSectionId[]>> = {
 }
 
 export const settingsGroupLabel = (page: SettingsPageId): string =>
-  ({ geral: L('Você', 'You'), agentes: L('Agentes', 'Agents'), modelos: L('Modelos', 'Models'), conexoes: L('Conexões', 'Connections'), workspace: 'Workspace' })[page]
+  ({ geral: L('ui.settingsStructure.you'), agentes: L('ui.settingsStructure.agents'), modelos: L('ui.settingsStructure.models'), conexoes: L('ui.settingsStructure.connections'), workspace: L('ui.settingsStructure.workspace') })[page]
 
 // The groups this person has something in, in order: a member never sees an empty Agents group.
 export function settingsGroups(sections: readonly SettingsSection[]): readonly SettingsPageId[] {
@@ -101,33 +101,33 @@ export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
 // What the search finds besides a subject's name: the controls in it, as a person would call them.
 function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>> {
   return {
-    'workspace-context': [L('Nome do workspace', 'Workspace name'), L('Como os agentes te chamam', 'What the agents call you'), L('Idioma', 'Language'), L('Contexto', 'Context'), L('Rever a introdução', 'See the introduction again'), L('Mostrar as missões', 'Show the missions'), L('Mostrar a barra lateral inteira', 'Show the whole sidebar')],
-    'app-appearance': [L('Tema claro ou escuro', 'Light or dark theme'), L('Decoração de Natal', 'Christmas decoration'), L('Idioma', 'Language'), L('Jeito de ver: Leve ou Completo', 'How it looks: Simple or Complete'), L('Modo simples', 'Simple mode'), L('Barra de menus', 'Menu bar'), 'Dock', L('Na barra lateral', 'In the sidebar'), L('Tirar da barra', 'Take out of the sidebar'), L('Itens escondidos', 'Hidden items')],
-    'app-notifications': [L('Sons', 'Sounds'), L('Testar uma notificação', 'Test a notification')],
-    'app-dictation': [L('Modelo do ditado', 'Dictation model'), L('Microfone', 'Microphone'), L('Detectar o idioma', 'Detect the language'), 'whisper'],
-    'app-conversation': [L('Mostrar os passos do agente', 'Show the agent’s steps'), L('O que o modelo pensa', "Show reasoning"), L('Raciocínio', 'Reasoning'), L('Pesquisas', 'Surveys'), L('Enviar feedback', 'Send feedback')],
-    'agents-permissions': [L('Aprovações', 'Approvals'), L('Cuidadoso, normal ou sem travas', 'Careful, normal or no locks'), L('Ajustar ação por ação', 'Adjust action by action'), L('Pedir antes depois de ler algo de fora', 'Ask first after reading something from outside')],
-    'agents-replies': [L('Respostas ao mesmo tempo numa conversa', "Concurrent replies per conversation"), L('Em paralelo', 'Parallel'), L('Fila', 'Queue'), L('Uma por vez', 'One at a time'), L('Ao mesmo tempo', 'At once')],
-    'agents-limits': [L('Limite por agente', 'Limit per agent'), L('Limite por resposta', 'Limit per reply'), L('Tokens por mês', 'Tokens per month'), L('Considerar travado', 'Treat as stuck'), L('Expiração das aprovações', 'Approvals expire'), L('Continuar sozinho', 'Keep going on its own')],
-    'agents-routines': [L('Abrir ao ligar o computador', 'Open when the computer starts'), L('Horário de silêncio', 'Quiet hours')],
-    'agents-tuca': [L('Aplicar mudanças do Tuca na hora', 'Apply Tuca’s changes right away'), L('Desfazer', 'Undo')],
-    'agents-browser': [L('Navegador dos agentes', 'Agents’ browser'), 'Jev', 'TypeSafe'],
-    'models-agents': [L('Modelo de cada agente', 'Each agent’s model'), L('Trocar o modelo de vários agentes', 'Change models for several agents')],
-    'models-runtimes': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', L('Endpoint', 'Endpoint')],
-    'models-accounts': [L('Login', 'Sign-in'), L('Conta do trabalho e pessoal', 'Work and personal account')],
-    'models-classifiers': [L('Usos dos classificadores', 'Classifier Uses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('Chave do classificador', 'Classifier key')],
-    'models-router': [L('Modelo do roteador', 'Router model'), L('Quem responde nos canais', 'Who replies in channels')],
-    'knowledge-memory': [L('Modelo da memória', 'Memory model'), L('O que ele aprende sobre você', 'What it learns about you')],
-    'connections-phone': ['Telegram', L('Celular', 'Phone'), 'iPhone'],
-    'connections-servers': [L('Servidor', 'Server'), L('Emprestar este computador', 'Lend this computer'), L('Apps', 'Apps')],
-    'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('Observabilidade', 'Observability'), L('Latência', 'Latency')],
-    'harnesses-keys': ['MCP', L('Chave de acesso', 'Access key'), 'Cursor', 'Claude Code', 'Codex'],
-    'workspace-people': [L('Convidar', 'Invite'), L('Papéis', 'Roles'), L('Quem te cobre', 'Who covers for you')],
-    'workspace-activity': [L('Registro', 'Log'), L('Quem mudou o quê', 'Who changed what')],
-    'workspace-team': [L('Exportar o time', 'Export the team'), L('Importar time', 'Import a team'), 'Hermes', 'OpenBot', 'Grok Bot'],
-    'workspace-backups': [L('Backup', 'Backup'), L('Restaurar', 'Restore')],
-    'app-updates': [L('Versão', 'Version'), L('Notas da versão', 'Release notes'), L('Procurar atualizações', 'Check for updates')],
-    'workspace-danger': [L('Apagar o workspace', 'Delete the workspace'), L('Área de perigo', 'Danger area')]
+    'workspace-context': [L('ui.settingsStructure.workspaceName'), L('ui.settingsStructure.whatTheAgentsCallYou'), L('ui.settingsStructure.language'), L('ui.settingsStructure.context'), L('ui.settingsStructure.seeTheIntroductionAgain'), L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
+    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-notifications': [L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
+    'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],
+    'app-conversation': [L('ui.settingsStructure.showTheAgentsSteps'), L('ui.settingsStructure.showReasoning'), L('ui.settingsStructure.reasoning'), L('ui.settingsStructure.surveys'), L('ui.settingsStructure.sendFeedback')],
+    'agents-permissions': [L('ui.settingsStructure.approvals'), L('ui.settingsStructure.carefulNormalOrNoLocks'), L('ui.settingsStructure.adjustActionByAction'), L('ui.settingsStructure.askFirstAfterReadingSomething')],
+    'agents-replies': [L('ui.settingsStructure.concurrentRepliesPerConversation'), L('ui.settingsStructure.parallel'), L('ui.settingsStructure.queue'), L('ui.settingsStructure.oneAtATime'), L('ui.settingsStructure.atOnce')],
+    'agents-limits': [L('ui.settingsStructure.limitPerAgent'), L('ui.settingsStructure.limitPerReply'), L('ui.settingsStructure.tokensPerMonth'), L('ui.settingsStructure.treatAsStuck'), L('ui.settingsStructure.approvalsExpire'), L('ui.settingsStructure.keepGoingOnItsOwn')],
+    'agents-routines': [L('ui.settingsStructure.openWhenTheComputerStarts'), L('ui.settingsStructure.quietHours')],
+    'agents-tuca': [L('ui.settingsStructure.applyTucasChangesRightAway'), L('ui.settingsStructure.undo')],
+    'agents-browser': [L('ui.settingsStructure.agentsBrowser'), 'Jev', 'TypeSafe'],
+    'models-agents': [L('ui.settingsStructure.eachAgentsModel'), L('ui.settingsStructure.changeModelsForSeveralAgents')],
+    'models-runtimes': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', L('ui.settingsStructure.endpoint')],
+    'models-accounts': [L('ui.settingsStructure.signIn'), L('ui.settingsStructure.workAndPersonalAccount')],
+    'models-classifiers': [L('ui.settingsStructure.classifierUses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('ui.settingsStructure.classifierKey')],
+    'models-router': [L('ui.settingsStructure.routerModel'), L('ui.settingsStructure.whoRepliesInChannels')],
+    'knowledge-memory': [L('ui.settingsStructure.memoryModel'), L('ui.settingsStructure.whatItLearnsAboutYou')],
+    'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone'],
+    'connections-servers': [L('ui.settingsStructure.server'), L('ui.settingsStructure.lendThisComputer'), L('ui.settingsStructure.apps')],
+    'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('ui.settingsStructure.observability'), L('ui.settingsStructure.latency')],
+    'harnesses-keys': ['MCP', L('ui.settingsStructure.accessKey'), 'Cursor', 'Claude Code', 'Codex'],
+    'workspace-people': [L('ui.settingsStructure.invite'), L('ui.settingsStructure.roles'), L('ui.settingsStructure.whoCoversForYou')],
+    'workspace-activity': [L('ui.settingsStructure.log'), L('ui.settingsStructure.whoChangedWhat')],
+    'workspace-team': [L('ui.settingsStructure.exportTheTeam'), L('ui.settingsStructure.importATeam'), 'Hermes', 'OpenBot', 'Grok Bot'],
+    'workspace-backups': [L('ui.settingsStructure.backup'), L('ui.settingsStructure.restore')],
+    'app-updates': [L('ui.settingsStructure.version'), L('ui.settingsStructure.releaseNotes'), L('ui.settingsStructure.checkForUpdates')],
+    'workspace-danger': [L('ui.settingsStructure.deleteTheWorkspace'), L('ui.settingsStructure.dangerArea')]
   }
 }
 

@@ -33,7 +33,7 @@ export async function askTuca(text: string): Promise<void> {
 export function newRequest(): void {
   ensureTuca(undefined, true)
     .then(({ conversationId }) => navigate({ kind: 'conversation', id: conversationId }))
-    .catch((e: unknown) => toast(`${L('Não consegui começar um pedido novo.', "I couldn't start a new request.")} ${e instanceof Error ? e.message : ''}`.trim()))
+    .catch((e: unknown) => toast(`${L('ui.leve.home.iCouldntStartANewRequest')} ${e instanceof Error ? e.message : ''}`.trim()))
 }
 
 // A new conversation with the Tuca, the field already started: "Quero uma rotina: …".
@@ -49,7 +49,7 @@ const FIRST_NEEDS = 5
 // The kinds that always pass through the person, whatever the level: their lock says so on the card.
 const ALWAYS = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir']
 
-const IDEAS = (): string[] => [L('Organiza a minha semana', 'Plan my week'), L('O que chegou de importante no meu e-mail?', 'What important came into my e-mail?'), L('Me lembra das contas que vencem este mês', 'Remind me of the bills due this month')]
+const IDEAS = (): string[] => [L('ui.leve.home.planMyWeek'), L('ui.leve.home.whatImportantCameIntoMyE'), L('ui.leve.home.remindMeOfTheBillsDueThis')]
 
 export function Home(): ReactNode {
   const me = useStore((s) => s.me.name)
@@ -86,7 +86,7 @@ export function Home(): ReactNode {
     <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
         <span className="lv-kicker">{longDate(now)}</span>
-        <h1 className="lv-title">{fresh ? L(`Boas-vindas, ${me.trim().split(/\s+/)[0] ?? ''}.`, `Welcome, ${me.trim().split(/\s+/)[0] ?? ''}.`) : greeting(now, me)}</h1>
+        <h1 className="lv-title">{fresh ? L('ui.leve.home.welcomeSplit', { split: me.trim().split(/\s+/)[0] ?? '' }) : greeting(now, me)}</h1>
         {fresh && <Newcomer agent={agents.at(-1)!} />}
       </header>
       <Ask ideas={!fresh} />
@@ -99,9 +99,9 @@ export function Home(): ReactNode {
               <h2 id="lv-needs" className="lv-h2 lv-acc__h">
                 <button type="button" className="lv-acc__head" aria-expanded={needsOpen} aria-controls="lv-needs-body" onClick={() => setFolded({ empty: needs.length === 0, open: !needsOpen })}>
                   <Icon name="chevron" size={13} />
-                  <span>{L('Precisa de você', 'Needs you')}</span>
+                  <span>{L('ui.leve.home.needsYou')}</span>
                   <span className="lv-count">{needs.length}</span>
-                  {needs.length === 0 && !needsOpen && <span className="lv-acc__calm">{L('Nada esperando você', 'Nothing waiting on you')}</span>}
+                  {needs.length === 0 && !needsOpen && <span className="lv-acc__calm">{L('ui.leve.home.nothingWaitingOnYou')}</span>}
                 </button>
               </h2>
               <div id="lv-needs-body" className="lv-acc__body" hidden={!needsOpen}>
@@ -111,8 +111,8 @@ export function Home(): ReactNode {
                       <Icon name="check" size={16} />
                     </span>
                     <span className="lv-clear__text">
-                      <b>{L('Nada esperando você', 'Nothing waiting on you')}</b>
-                      <span>{L('O time segue sozinho. Quando alguém precisar de você, aparece aqui.', 'The team carries on. When someone needs you, it shows up here.')}</span>
+                      <b>{L('ui.leve.home.nothingWaitingOnYou')}</b>
+                      <span>{L('ui.leve.home.teamCarriesOnWhenSomeone')}</span>
                     </span>
                   </div>
                 ) : (
@@ -122,7 +122,7 @@ export function Home(): ReactNode {
                     ))}
                     {needs.length > FIRST_NEEDS && (
                       <button type="button" className="lv-more" aria-expanded={allNeeds} onClick={() => setAllNeeds(!allNeeds)}>
-                        {allNeeds ? L('Mostrar só as primeiras', 'Show only the first ones') : L(`Ver as outras ${needs.length - FIRST_NEEDS}`, `See the other ${needs.length - FIRST_NEEDS}`)}
+                        {allNeeds ? L('ui.leve.home.showOnlyTheFirstOnes') : L('ui.leve.home.seeTheOtherNeedscount', { needsCount: needs.length - FIRST_NEEDS })}
                       </button>
                     )}
                   </>
@@ -133,21 +133,21 @@ export function Home(): ReactNode {
             <section className="lv-sec lv-today" aria-labelledby="lv-today">
               <div className={`lv-sec__head ${team && admin ? 'lvt-h-today__head' : ''}`}>
                 <h2 id="lv-today" className="lv-h3">
-                  {!team ? L('Feito hoje', 'Done today') : admin ? L('Feito hoje na empresa', 'Done today in the company') : L('Feito hoje pra você', 'Done today for you')}
+                  {!team ? L('ui.leve.home.doneToday') : admin ? L('ui.leve.home.doneTodayInTheCompany') : L('ui.leve.home.doneTodayForYou')}
                 </h2>
                 {team && admin && (
-                  <div className="lvt-h-filter" role="group" aria-label={L('Filtrar', 'Filter')}>
+                  <div className="lvt-h-filter" role="group" aria-label={L('ui.leve.home.filter')}>
                     <button type="button" aria-pressed={!onlyMine} onClick={() => setOnlyMine(false)}>
-                      {L('Todos', 'All')}
+                      {L('ui.leve.home.all')}
                     </button>
                     <button type="button" aria-pressed={onlyMine} onClick={() => setOnlyMine(true)}>
-                      {L('Meus pedidos', 'My requests')}
+                      {L('ui.leve.home.myRequests')}
                     </button>
                   </div>
                 )}
               </div>
               {today.length === 0 ? (
-                <p className="lv-calm">{L('Nada terminado hoje ainda.', 'Nothing finished today yet.')}</p>
+                <p className="lv-calm">{L('ui.leve.home.nothingFinishedTodayYet')}</p>
               ) : (
                 <div className="lv-list">
                   {today.slice(0, 6).map((d) => (
@@ -195,13 +195,13 @@ function Ask({ ideas = true }: { ideas?: boolean }): ReactNode {
       >
         <TucaMark size={28} />
         <label className="sr-only" htmlFor="lv-ask">
-          {L('Peça ao Tuca', 'Ask Tuca')}
+          {L('ui.leve.home.askTuca')}
         </label>
-        <input id="lv-ask" ref={field} value={text} placeholder={L('Peça ao Tuca, do seu jeito', 'Ask Tuca, your way')} onChange={(e) => setText(e.target.value)} />
+        <input id="lv-ask" ref={field} value={text} placeholder={L('ui.leve.home.askTucaYourWay')} onChange={(e) => setText(e.target.value)} />
         <span className="lv-ask__voice">
           <VoiceButton controls={controls} state={voice} />
         </span>
-        <button type="submit" className="lv-ask__go" aria-label={L('Enviar', 'Send')} disabled={!text.trim() || busy}>
+        <button type="submit" className="lv-ask__go" aria-label={L('ui.leve.home.send')} disabled={!text.trim() || busy}>
           <Icon name="up" size={16} />
         </button>
       </form>
@@ -252,13 +252,13 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
   const folderName = need.file?.folderPath.at(-1)
   const kicker =
     need.kind === 'service'
-      ? L('Serviços ligados', 'Connected services')
+      ? L('ui.leve.home.connectedServices')
       : need.kind === 'ai'
-        ? L('Plano', 'Plan')
+        ? L('ui.leve.home.plan')
         : need.kind === 'call'
-          ? L(`Grupo ${group ? channelTitle(group) : ''}`, `Group ${group ? channelTitle(group) : ''}`).trim()
+          ? L('ui.leve.home.group', { hasGroup: !!group, channelTitle: group ? channelTitle(group) : undefined }).trim()
           : need.kind === 'file'
-            ? [saverName, L('Arquivos', 'Files'), folderName ? L(`pasta ${folderName}`, `folder ${folderName}`) : ''].filter(Boolean).join(' · ')
+            ? [saverName, L('ui.leve.home.files'), folderName ? L('ui.leve.home.folderFoldername', { folderName }) : ''].filter(Boolean).join(' · ')
             : role
               ? `${name} · ${role}`
               : name
@@ -275,7 +275,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
     if (asksKey(need.approval)) {
       actions = (
         <button className="lv-btn lv-btn--go" onClick={see}>
-          {L('Ver e responder', 'See and answer')}
+          {L('ui.leve.home.seeAndAnswer')}
         </button>
       )
     } else if (asksAccount(need.approval)) {
@@ -283,10 +283,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" onClick={see}>
-            {L('Ver e ligar', 'See and connect')}
+            {L('ui.leve.home.seeAndConnect')}
           </button>
           <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.home.notNow')}
           </button>
         </>
       )
@@ -295,10 +295,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" onClick={see}>
-            {L('Ver e decidir', 'See and decide')}
+            {L('ui.leve.home.seeAndDecide')}
           </button>
           <button className="lv-btn" onClick={() => talkTo(asker.id)}>
-            {L(`Perguntar pra ${firstName(asker.name)}`, `Ask ${firstName(asker.name)}`)}
+            {L('ui.leve.home.askFirstname', { firstName: firstName(asker.name) })}
           </button>
         </>
       )
@@ -306,10 +306,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" onClick={see}>
-            {L('Ver e decidir', 'See and decide')}
+            {L('ui.leve.home.seeAndDecide')}
           </button>
           <button className="lv-btn" disabled={busy} onClick={() => decide('refused')}>
-            {verb ? L(`Não ${verb}`, `Don’t ${verb}`) : L('Não', 'No')}
+            {verb ? L('ui.leve.home.dontVerb', { verb }) : L('ui.leve.home.no')}
           </button>
         </>
       )
@@ -317,10 +317,10 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       actions = (
         <>
           <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide('approved')}>
-            {verb ? L(`Pode ${verb}`, `Go ahead`) : L('Pode fazer', 'Go ahead')}
+            {verb ? L('ui.leve.home.goAhead', { verb }) : L('ui.leve.home.goAhead2')}
           </button>
           <button className="lv-btn" onClick={see}>
-            {L('Ver', 'See')}
+            {L('ui.leve.home.see')}
           </button>
         </>
       )
@@ -328,128 +328,128 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
       // On my own account: no one else's to link, or to allow, whoever looks after the colleague.
       note = (
         <span className="lv-lock">
-          <Icon name="lock" size={12} /> {asksAccount(need.approval) ? L('A conta é só sua', 'The account is only yours') : L('Na sua conta: só você decide', 'On your account: only you decide')}
+          <Icon name="lock" size={12} /> {asksAccount(need.approval) ? L('ui.leve.home.accountIsOnlyYours') : L('ui.leve.home.onYourAccountOnlyYouDecide')}
         </span>
       )
     else if (team && isPaying(need.approval))
       note = (
         <span className="lv-lock">
-          <Icon name="lock" size={12} /> {L(`Pagar é com quem cuida de ${name}`, `Paying is up to whoever looks after ${name}`)}
+          <Icon name="lock" size={12} /> {L('ui.leve.home.payingIsUpToWhoeverLooks', { name })}
         </span>
       )
     else if (team && why && (asker || why.why === 'asker'))
       note = (
         <span className="lv-lock">
           {why.why === 'asker'
-            ? L('Você pediu, você decide', 'You asked, you decide')
+            ? L('ui.leve.home.youAskedYouDecide')
             : why.why === 'cover'
-              ? L(`Você responde por ${firstName(why.of.name)}`, `You answer for ${firstName(why.of.name)}`)
+              ? L('ui.leve.home.youAnswerForFirstname', { firstName: firstName(why.of.name) })
               : why.why === 'admin'
-                ? L('Você cuida do Tucano', 'You look after Tucano')
-                : L(`Você cuida de ${name}`, `You look after ${name}`)}
+                ? L('ui.leve.home.youLookAfterTucano')
+                : L('ui.leve.home.youLookAfterName', { name })}
         </span>
       )
     else if (always)
       note = (
         <span className="lv-lock">
-          <Icon name="lock" size={12} /> {verb ? L(`${verb.charAt(0).toUpperCase() + verb.slice(1)} é sempre com você`, `${verb} is always up to you`) : L('Isso é sempre com você', 'This is always up to you')}
+          <Icon name="lock" size={12} /> {verb ? L('ui.leve.home.verbIsAlwaysUpToYou', { charAt: verb.charAt(0).toUpperCase() + verb.slice(1), verb }) : L('ui.leve.home.thisIsAlwaysUpToYou')}
         </span>
       )
   } else if (need.kind === 'question') {
-    title = L(`${name} perguntou`, `${name} asked`)
+    title = L('ui.leve.home.nameAsked', { name })
     // Asked because of someone else's request, or where I don't read: it has a page of its own.
     const q = need.question
     const own = !!q && q.confirm !== 'pending' && (q.requestedBy !== you || !q.conversationId)
     actions = (
       <button className="lv-btn lv-btn--go" onClick={() => (own ? navigate({ kind: 'pergunta', id: q.id }) : open())}>
-        {L('Responder', 'Answer')}
+        {L('ui.leve.home.answer')}
       </button>
     )
   } else if (need.kind === 'call' && need.call) {
     const call = need.call
-    title = L(`${caller} chamou você`, `${caller} called you`)
+    title = L('ui.leve.home.callerCalledYou', { caller })
     text = `“${firstLine(call.text, 200)}”`
     actions = (
       <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'conversation', id: call.conversationId, message: call.messageId })}>
-        {L('Abrir o grupo', 'Open the group')}
+        {L('ui.leve.home.openTheGroup')}
       </button>
     )
   } else if (need.kind === 'file' && need.file) {
     const { doc, folderPath } = need.file
     const folder = folderPath.at(-1)
     title = doc.name
-    const where = folder ? L(` na pasta ${folder}`, ` in the folder ${folder}`) : ''
-    text = saverName ? L(`${saverName} guardou${where} e espera o seu sim.`, `${saverName} saved it${where} and waits for your yes.`) : L(`Guardado${where}, espera o seu sim.`, `Saved${where}, it waits for your yes.`)
+    const where = folder ? L('ui.leve.home.inTheFolderFolder', { folder }) : ''
+    text = saverName ? L('ui.leve.home.savernameSavedItWhereAnd', { saverName, where }) : L('ui.leve.home.savedWhereItWaitsForYour', { where })
     actions = (
       <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id })}>
-        {L('Abrir o arquivo', 'Open the file')}
+        {L('ui.leve.home.openTheFile')}
       </button>
     )
   } else if (need.kind === 'memory' && need.memory) {
     const memory = need.memory
-    title = need.agentId ? L(`${name} percebeu`, `${name} noticed`) : L('Aprendi isto sobre você', 'I learned this about you')
+    title = need.agentId ? L('ui.leve.home.nameNoticed', { name }) : L('ui.leve.home.iLearnedThisAboutYou')
     actions = (
       <>
         <button className="lv-btn lv-btn--go" onClick={() => decideMemory(memory.id, true)}>
-          {L('Guardar', 'Keep')}
+          {L('ui.leve.home.keep')}
         </button>
         <button className="lv-btn" onClick={() => decideMemory(memory.id, false)}>
-          {L('Não precisa', 'No need')}
+          {L('ui.leve.home.noNeed')}
         </button>
       </>
     )
   } else if (need.kind === 'skill' && need.skill) {
     const skill = need.skill
-    title = L(`${name} aprendeu um jeito de fazer`, `${name} learned a way of doing it`)
+    title = L('ui.leve.home.nameLearnedAWayOfDoingIt', { name })
     text = `${skill.name.replace(/-/g, ' ')}: ${skill.description}`
     actions = (
       <>
         <button className="lv-btn lv-btn--go" onClick={() => decideSkill(skill.id, true)}>
-          {L('Guardar pra próxima vez', 'Keep it for next time')}
+          {L('ui.leve.home.keepItForNextTime')}
         </button>
         <button className="lv-btn" onClick={() => decideSkill(skill.id, false)}>
-          {L('Não precisa', 'No need')}
+          {L('ui.leve.home.noNeed')}
         </button>
       </>
     )
   } else if (need.kind === 'service' && need.service) {
     const svc = need.service
     if (svc.status === 'needs_auth') {
-      title = L(`Precisa entrar de novo no ${svc.name}`, `Sign in to ${svc.name} again`)
-      text = L('Até você entrar, o time não consegue usar o que vem de lá.', 'Until you sign in, the team can’t use what comes from there.')
+      title = L('ui.leve.home.signInToNameAgain', { name: svc.name })
+      text = L('ui.leve.home.untilYouSignInTheTeamCant')
       actions = (
         <>
           <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => { setBusy(true); authorizeConnector(svc.id); setTimeout(() => setBusy(false), 4000) }}>
-            {L('Entrar de novo', 'Sign in again')}
+            {L('ui.leve.home.signInAgain')}
           </button>
           <button className="lv-btn" onClick={() => navigate({ kind: 'connectors' })}>
-            {L('Ver', 'See')}
+            {L('ui.leve.home.see')}
           </button>
         </>
       )
     } else {
-      title = L(`${svc.name} não está respondendo`, `${svc.name} isn’t answering`)
-      text = L('O time tenta de novo sozinho. Se continuar assim, vale ligar de novo.', 'The team tries again by itself. If it stays like this, connect it again.')
+      title = L('ui.leve.home.nameIsntAnswering', { name: svc.name })
+      text = L('ui.leve.home.teamTriesAgainByItselfIf')
       actions = (
         <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'connectors' })}>
-          {L('Ver', 'See')}
+          {L('ui.leve.home.see')}
         </button>
       )
     }
   } else if (need.kind === 'ai' && need.ai) {
-    title = L(`A assinatura do ${need.ai.who} chegou no limite`, `Your ${need.ai.who} subscription hit its limit`)
-    text = L(`O time para até ela voltar, ${resetsIn(need.ai.resetsAt, now)}.`, `The team waits until it’s back, ${resetsIn(need.ai.resetsAt, now)}.`)
+    title = L('ui.leve.home.yourWhoSubscriptionHitIts', { who: need.ai.who })
+    text = L('ui.leve.home.teamWaitsUntilItsBackResetsin', { resetsIn: resetsIn(need.ai.resetsAt, now) })
     actions = (
       <button className="lv-btn lv-btn--go" onClick={() => navigate({ kind: 'settings' })}>
-        {L('Ver o plano', 'See the plan')}
+        {L('ui.leve.home.seeThePlan')}
       </button>
     )
   } else if (need.kind === 'stopped') {
-    title = L(`${name} parou no meio`, `${name} stopped halfway`)
+    title = L('ui.leve.home.nameStoppedHalfway', { name })
     text = stoppedWords(need.status)
     actions = (
       <button className="lv-btn lv-btn--go" onClick={open}>
-        {L('Ver o que houve', 'See what happened')}
+        {L('ui.leve.home.seeWhatHappened')}
       </button>
     )
   }
@@ -473,7 +473,7 @@ function NeedCard({ need, now }: { need: Need; now: number }): ReactNode {
             {asker && (
               <>
                 {' · '}
-                <span className="lvt-h-from">{L(`pedido de ${firstName(asker.name)}`, `${firstName(asker.name)}’s request`)}</span>
+                <span className="lvt-h-from">{L('ui.leve.home.firstnameSRequest', { firstName: firstName(asker.name) })}</span>
               </>
             )}
           </span>
@@ -512,9 +512,9 @@ export function DoneRow({ at, agentId, text, failed, face = true, sub, onOpen }:
           </>
         )}
       </span>
-      {failed && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
+      {failed && <span className="lv-dot" title={L('ui.leve.home.didNotFinish')} />}
       <button className="lv-btn lv-btn--small" onClick={onOpen}>
-        {L('Ver', 'See')}
+        {L('ui.leve.home.see')}
       </button>
     </div>
   )
@@ -539,9 +539,9 @@ function TeamNow(): ReactNode {
     if (n.kind === 'working') {
       // What it's on, in the words it was asked: the last thing a person said there before it began.
       const asked = (messages[n.conversationId] ?? []).findLast((m) => m.author.kind === 'person' && m.at <= n.since)
-      if (!asked) return L('Trabalhando agora', 'Working now')
-      if (!team || asked.author.kind !== 'person') return L(`Fazendo: ${firstLine(asked.text, 60)}`, `Doing: ${firstLine(asked.text, 60)}`)
-      return asked.author.id === names.you ? L(`Pra você: ${firstLine(asked.text, 60)}`, `For you: ${firstLine(asked.text, 60)}`) : L(`Pra ${first(asked.author.id)}: ${firstLine(asked.text, 60)}`, `For ${first(asked.author.id)}: ${firstLine(asked.text, 60)}`)
+      if (!asked) return L('ui.leve.home.workingNow')
+      if (!team || asked.author.kind !== 'person') return L('ui.leve.home.doingFirstline', { firstLine: firstLine(asked.text, 60) })
+      return asked.author.id === names.you ? L('ui.leve.home.forYouFirstline', { firstLine: firstLine(asked.text, 60) }) : L('ui.leve.home.forFirstFirstline', { first: first(asked.author.id), firstLine: firstLine(asked.text, 60) })
     }
     if (n.kind === 'waiting') {
       const pending = approvals.findLast((p) => p.agentId === a.id && p.state === 'pending')
@@ -549,17 +549,17 @@ function TeamNow(): ReactNode {
         // With a team, an ok that isn't mine to give waits on whoever looks after the colleague.
         if (team && pending && !canDecide({ people: names.people, agents: everyone, you: names.you }, pending)) {
           const keeper = keeperOf({ agents: everyone, people: names.people }, a.id)
-          return keeper ? L(`Esperando ${first(keeper.id)}: ${leveWhat(pending)}`, `Waiting for ${first(keeper.id)}: ${leveWhat(pending)}`) : L('Esperando um ok', 'Waiting for an ok')
+          return keeper ? L('ui.leve.home.waitingForFirstLevewhat', { first: first(keeper.id), leveWhat: leveWhat(pending) }) : L('ui.leve.home.waitingForAnOk')
         }
-        return pending ? L(`Esperando você: ${leveWhat(pending)}`, `Waiting for you: ${leveWhat(pending)}`) : L('Esperando o seu ok', 'Waiting for your ok')
+        return pending ? L('ui.leve.home.waitingForYouLevewhat', { leveWhat: leveWhat(pending) }) : L('ui.leve.home.waitingForYourOk')
       }
-      if (team && n.askedTo && n.askedTo !== names.you) return L(`Esperando a resposta de ${first(n.askedTo)}`, `Waiting for ${first(n.askedTo)}’s answer`)
-      return L('Esperando a sua resposta', 'Waiting for your answer')
+      if (team && n.askedTo && n.askedTo !== names.you) return L('ui.leve.home.waitingForFirstSAnswer', { first: first(n.askedTo) })
+      return L('ui.leve.home.waitingForYourAnswer')
     }
-    if (n.kind === 'limit') return L('No limite do mês', 'At the monthly limit')
+    if (n.kind === 'limit') return L('ui.leve.home.atTheMonthlyLimit')
     const next = routines.filter((r) => r.agentId === a.id && r.enabled && r.nextAt).sort((x, y) => x.nextAt! - y.nextAt!)[0]
-    if (next?.nextAt) return dayStart(next.nextAt) === dayStart(now) ? L(`${next.name}, às ${clock(next.nextAt)}`, `${next.name}, at ${clock(next.nextAt)}`) : L(`Próxima: ${next.name}`, `Next: ${next.name}`)
-    return L('Livre', 'Free')
+    if (next?.nextAt) return dayStart(next.nextAt) === dayStart(now) ? L('ui.leve.home.nameAtClock', { name: next.name, clock: clock(next.nextAt) }) : L('ui.leve.home.nextName', { name: next.name })
+    return L('ui.leve.home.free')
   }
   const rows = agents.map((a) => ({ a, n: agentNow(a, all) }))
   // With a team the card holds a few: whoever is at work or waiting first, the rest behind "Ver todo o time".
@@ -568,7 +568,7 @@ function TeamNow(): ReactNode {
   return (
     <section className="lv-sec" aria-labelledby="lv-now">
       <h2 id="lv-now" className="lv-h2">
-        {L('O time agora', 'The team now')}
+        {L('ui.leve.home.teamNow')}
       </h2>
       <div className="lv-card lv-rows">
         {shown.map(({ a, n }) => (
@@ -583,8 +583,8 @@ function TeamNow(): ReactNode {
         ))}
         {team && (
           <button className="lvt-h-more" onClick={() => navigate({ kind: 'time' })}>
-            {L('Ver todo o time', 'See the whole team')}
-            <span>{agents.length === 1 ? L('1 colega', '1 colleague') : L(`${agents.length} colegas`, `${agents.length} colleagues`)}</span>
+            {L('ui.leve.home.seeTheWholeTeam')}
+            <span>{agents.length === 1 ? L('ui.leve.home.n1Colleague') : L('ui.leve.home.agentscountColleagues', { agentsCount: agents.length })}</span>
           </button>
         )}
       </div>
@@ -608,14 +608,14 @@ function WaitingOthers({ pending, decided, now }: { pending: Approval[]; decided
   const first = (id: string): string => firstName(personName(names, id))
   const see = (a: Approval): ReactNode => (
     <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'espera', id: a.id })}>
-      {L('Ver', 'See')}
+      {L('ui.leve.home.see')}
     </button>
   )
   return (
     <section className="lv-sec" aria-labelledby="lvt-h-waiting">
       <div className="lv-sec__head">
         <h2 id="lvt-h-waiting" className="lv-h2">
-          {pending.length ? L('Esperando outra pessoa', 'Waiting on someone else') : L('Decidido hoje nos seus pedidos', 'Decided today on your requests')}
+          {pending.length ? L('ui.leve.home.waitingOnSomeoneElse') : L('ui.leve.home.decidedTodayOnYourRequests')}
         </h2>
         {pending.length > 0 && <span className="lv-count">{pending.length}</span>}
       </div>
@@ -627,8 +627,8 @@ function WaitingOthers({ pending, decided, now }: { pending: Approval[]; decided
             <span className="lvt-h-wait__text">
               <strong>{approvalTitle(a)}</strong>
               <span>
-                {L('Seu pedido, ', 'Your request, ')}
-                <span className="lvt-h-from">{keeper ? L(`com ${first(keeper.id)}`, `with ${first(keeper.id)}`) : L('com quem cuida do Tucano', 'with whoever looks after Tucano')}</span>
+                {L('ui.leve.home.yourRequest')}
+                <span className="lvt-h-from">{keeper ? L('ui.leve.home.withFirst', { first: first(keeper.id) }) : L('ui.leve.home.withWhoeverLooksAfterTucano')}</span>
                 {`, ${sinceWords(a.createdAt, now)}.`}
               </span>
             </span>
@@ -642,7 +642,7 @@ function WaitingOthers({ pending, decided, now }: { pending: Approval[]; decided
           <span className="lvt-h-wait__text">
             <strong>{approvalTitle(a)}</strong>
             <span>
-              <span className="lvt-h-from">{a.state === 'approved' ? L(`${first(a.decidedBy!)} deu o ok`, `${first(a.decidedBy!)} gave the ok`) : L(`${first(a.decidedBy!)} não deu o ok`, `${first(a.decidedBy!)} did not give the ok`)}</span>
+              <span className="lvt-h-from">{a.state === 'approved' ? L('ui.leve.home.firstGaveTheOk', { first: first(a.decidedBy!) }) : L('ui.leve.home.firstDidNotGiveTheOk', { first: first(a.decidedBy!) })}</span>
               {a.decidedAt ? `, ${clock(a.decidedAt)}.` : '.'}
             </span>
           </span>
@@ -662,20 +662,20 @@ function AskedToday({ now }: { now: number }): ReactNode {
   return (
     <section className="lv-sec" aria-labelledby="lvt-h-asked-today">
       <h2 id="lvt-h-asked-today" className="lv-h2">
-        {L('Quem pediu hoje', 'Who asked today')}
+        {L('ui.leve.home.whoAskedToday')}
       </h2>
       <div className="lv-card lv-rows lvt-h-asked-today">
-        {rows.length === 0 && <p className="lvt-h-asked-today__none">{L('Ninguém pediu nada hoje ainda.', 'No one asked for anything today yet.')}</p>}
+        {rows.length === 0 && <p className="lvt-h-asked-today__none">{L('ui.leve.home.noOneAskedForAnythingToday')}</p>}
         {rows.slice(0, 5).map((r) => (
           <div key={r.id} className="lvt-h-asked-today__row">
             <PersonFace id={r.id} name={personName(names, r.id)} size={28} />
-            <span className="lvt-h-asked-today__name">{r.id === names.you ? L('Você', 'You') : firstName(personName(names, r.id))}</span>
+            <span className="lvt-h-asked-today__name">{r.id === names.you ? L('ui.leve.home.you') : firstName(personName(names, r.id))}</span>
             <span className="lvt-h-asked-today__n">{requestsWords(r.count)}</span>
           </div>
         ))}
         <button className="lvt-h-more" onClick={() => navigate({ kind: 'pessoas' })}>
-          {L('Ver todas', 'See everyone')}
-          <span>{count === 1 ? L('1 pessoa', '1 person') : L(`${count} pessoas`, `${count} people`)}</span>
+          {L('ui.leve.home.seeEveryone')}
+          <span>{count === 1 ? L('ui.leve.home.n1Person') : L('ui.leve.home.countPeople', { count })}</span>
         </button>
       </div>
     </section>
@@ -694,11 +694,11 @@ function Covering({ now }: { now: number }): ReactNode {
         <section key={p.id} className="lvt-h-cover">
           <div className="lvt-h-cover__head">
             <PersonFace id={p.id} name={p.name} size={28} />
-            <h2>{L(`Você responde por ${firstName(p.name)} até ${untilWords(p.delegateUntil!, now)}`, `You answer for ${firstName(p.name)} until ${untilWords(p.delegateUntil!, now)}`)}</h2>
+            <h2>{L('ui.leve.home.youAnswerForFirstnameUntil', { firstName: firstName(p.name), untilWords: untilWords(p.delegateUntil!, now) })}</h2>
           </div>
-          <p>{L(`As perguntas e os oks de ${firstName(p.name)} chegam aqui.`, `${firstName(p.name)}’s questions and oks come here.`)}</p>
+          <p>{L('ui.leve.home.firstnameSQuestionsAndOks', { firstName: firstName(p.name) })}</p>
           <button className="lvt-h-cover__see" onClick={() => navigate({ kind: 'pessoas' })}>
-            {L('Ver', 'See')}
+            {L('ui.leve.home.see')}
           </button>
         </section>
       ))}
@@ -714,7 +714,7 @@ function Newcomer({ agent }: { agent: Agent }): ReactNode {
     <button className="lv-newcomer" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
       <AgentAvatar agent={agent} size={40} still />
       <span className="lv-newcomer__text">
-        <strong>{L(`${agent.name} acabou de chegar`, `${agent.name} just arrived`)}</strong>
+        <strong>{L('ui.leve.home.nameJustArrived', { name: agent.name })}</strong>
         {agent.role && <span>{agent.role}</span>}
       </span>
       <Icon name="chevron" size={13} />
@@ -727,28 +727,28 @@ function Newcomer({ agent }: { agent: Agent }): ReactNode {
 function FirstDay(): ReactNode {
   const starts = [
     {
-      t: L('Organizar a minha caixa de entrada', 'Sort my inbox'),
-      s: L('Separa o que importa do resto e conta o que precisa de resposta.', 'Sets what matters apart and tells what needs an answer.'),
-      ask: L('Organiza a minha caixa de entrada: separa o que importa e me diz o que precisa de resposta.', 'Sort my inbox: set apart what matters and tell me what needs an answer.'),
+      t: L('ui.leve.home.sortMyInbox'),
+      s: L('ui.leve.home.setsWhatMattersApartAndTells'),
+      ask: L('ui.leve.home.sortMyInboxSetApartWhatMatters'),
       icon: 'mail' as const
     },
     {
-      t: L('Me contar a minha semana', 'Tell me my week'),
-      s: L('Junta os compromissos e avisa do que está pra vencer.', 'Gathers the appointments and warns of what’s coming due.'),
-      ask: L('Me conta a minha semana: os compromissos e o que está pra vencer.', 'Tell me my week: the appointments and what’s coming due.'),
+      t: L('ui.leve.home.tellMeMyWeek'),
+      s: L('ui.leve.home.gathersTheAppointmentsAnd'),
+      ask: L('ui.leve.home.tellMeMyWeekTheAppointments'),
       icon: 'calendar' as const
     },
     {
-      t: L('Me lembrar de uma coisa', 'Remind me of something'),
-      s: L('Na hora certa, do jeito que você pedir.', 'At the right time, the way you ask.'),
-      ask: L('Me lembra de uma coisa: ', 'Remind me of something: '),
+      t: L('ui.leve.home.remindMeOfSomething'),
+      s: L('ui.leve.home.atTheRightTimeTheWayYouAsk'),
+      ask: L('ui.leve.home.remindMeOfSomething2'),
       icon: 'clock' as const,
       draft: true
     }
   ]
   return (
     <section className="lv-sec lv-first">
-      <h2 className="lv-h2">{L('Comece por uma destas', 'Start with one of these')}</h2>
+      <h2 className="lv-h2">{L('ui.leve.home.startWithOneOfThese')}</h2>
       <div className="lv-starts">
         {starts.map((x) => (
           <button key={x.t} className="lv-card lv-start" onClick={() => void (x.draft ? startWithTuca(x.ask) : askTuca(x.ask))}>
@@ -758,13 +758,13 @@ function FirstDay(): ReactNode {
             <strong>{x.t}</strong>
             <span className="lv-start__sub">{x.s}</span>
             <span className="lv-start__go">
-              {L('Começar', 'Start')} <Icon name="forward" size={13} />
+              {L('ui.leve.home.start')} <Icon name="forward" size={13} />
             </span>
           </button>
         ))}
       </div>
       <button className="lv-hint lv-hint--link" onClick={() => navigate({ kind: 'connectors' })}>
-        <Icon name="link" size={13} /> {L('Pra o time ver o seu e-mail e a sua agenda, ligue os dois em Ajustes. Leva um minuto.', 'For the team to see your e-mail and calendar, connect them in Settings. It takes a minute.')}
+        <Icon name="link" size={13} /> {L('ui.leve.home.forTheTeamToSeeYourEMail')}
       </button>
     </section>
   )

@@ -25,18 +25,18 @@ export const dataUrlOf = (blob: Blob): Promise<string> =>
   })
 
 export async function prepareFile(file: File): Promise<Attached | string> {
-  if (file.size === 0) return L(`${file.name} está vazio.`, `${file.name} is empty.`)
-  if (file.size > MAX_FILE_BYTES) return L(`${file.name} passa de ${MAX_FILE_BYTES / 1024 / 1024} MB.`, `${file.name} is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`)
+  if (file.size === 0) return L('ui.attachments.nameIsEmpty', { name: file.name })
+  if (file.size > MAX_FILE_BYTES) return L('ui.attachments.nameIsOverMaxfilebytesMb', { name: file.name, maxFileBytes: MAX_FILE_BYTES / 1024 / 1024 })
   try {
     const url = await dataUrlOf(file)
-    return { name: file.name || L('arquivo', 'file'), mime: file.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1), url: '', size: file.size }
+    return { name: file.name || L('ui.attachments.file'), mime: file.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1), url: '', size: file.size }
   } catch {
-    return L(`Não deu pra abrir ${file.name}.`, `${file.name} couldn't be opened.`)
+    return L('ui.attachments.nameCouldntBeOpened', { name: file.name })
   }
 }
 
 export async function prepareImage(file: File): Promise<Attached | string> {
-  if (!file.type.startsWith('image/')) return L(`${file.name} não é imagem.`, `${file.name} isn't an image.`)
+  if (!file.type.startsWith('image/')) return L('ui.attachments.nameIsntAnImage', { name: file.name })
   try {
     const src = await dataUrlOf(file) // the page's CSP takes data: images, not blob:
     const img = new Image()
@@ -54,11 +54,11 @@ export async function prepareImage(file: File): Promise<Attached | string> {
       blob = (file.type === 'image/png' && (await encode('image/png'))) || file
       if (blob === file || blob.size > MAX_RAW) blob = (await encode('image/jpeg', 0.88)) ?? file
     }
-    if (blob.size > MAX_RAW) return L(`${file.name} é grande demais.`, `${file.name} is too big.`)
+    if (blob.size > MAX_RAW) return L('ui.attachments.nameIsTooBig', { name: file.name })
     const url = blob === file ? src : await dataUrlOf(blob)
-    return { name: file.name || L('imagem', 'image'), mime: blob.type, data: url.slice(url.indexOf(',') + 1), url }
+    return { name: file.name || L('ui.attachments.image'), mime: blob.type, data: url.slice(url.indexOf(',') + 1), url }
   } catch {
-    return L(`Não deu pra abrir ${file.name}. Tente salvar de novo ou mandar outra imagem.`, `${file.name} couldn't be opened. Try saving it again or send another image.`)
+    return L('ui.attachments.nameCouldntBeOpenedTrySaving', { name: file.name })
   }
 }
 
@@ -105,11 +105,11 @@ export function useAttachments(focus: () => void, onText: (update: (text: string
       const files = all.filter((_, i) => goes[i])
       const others = all.filter((_, i) => !goes[i])
       if (others.length && upload) {
-        setNote(L(`Enviando ${others.length === 1 ? others[0]!.name : `${others.length} arquivos`}…`, `Sending ${others.length === 1 ? others[0]!.name : `${others.length} files`}…`))
+        setNote(L('ui.attachments.sendingOtherscountFiles', { othersCount: others.length, name: (others.length === 1) ? others[0]!.name : undefined }))
         setUploading(true)
         const sent = await Promise.allSettled(others.map((f) => upload(f, 'message'))).finally(() => setUploading(false))
         const paths = sent.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-        if (paths.length) onText((t) => `${t.trim() ? `${t.trimEnd()}\n` : ''}${paths.map((p) => L(`Arquivo enviado: \`${p}\``, `File sent: \`${p}\``)).join('\n')}`)
+        if (paths.length) onText((t) => `${t.trim() ? `${t.trimEnd()}\n` : ''}${paths.map((p) => L('ui.attachments.fileSentP', { p })).join('\n')}`)
         const failed = sent.find((r): r is PromiseRejectedResult => r.status === 'rejected')
         setNote(failed ? String(failed.reason instanceof Error ? failed.reason.message : failed.reason) : '')
         if (!files.length) return void focus()
@@ -124,7 +124,7 @@ export function useAttachments(focus: () => void, onText: (update: (text: string
         const all = [...cur, ...ok]
         const pics = all.filter((a) => !isFile(a))
         const docs = all.filter(isFile)
-        over = pics.length > MAX_IMAGES_PER_MESSAGE ? L(`Até ${MAX_IMAGES_PER_MESSAGE} imagens por mensagem.`, `Up to ${MAX_IMAGES_PER_MESSAGE} images per message.`) : docs.length > MAX_FILES_PER_MESSAGE ? L(`Até ${MAX_FILES_PER_MESSAGE} arquivos por mensagem.`, `Up to ${MAX_FILES_PER_MESSAGE} files per message.`) : ''
+        over = pics.length > MAX_IMAGES_PER_MESSAGE ? L('ui.attachments.upToMaximagespermessageImages', { maxImagesPerMessage: MAX_IMAGES_PER_MESSAGE }) : docs.length > MAX_FILES_PER_MESSAGE ? L('ui.attachments.upToMaxfilespermessageFiles', { maxFilesPerMessage: MAX_FILES_PER_MESSAGE }) : ''
         return [...pics.slice(0, MAX_IMAGES_PER_MESSAGE), ...docs.slice(0, MAX_FILES_PER_MESSAGE)]
       })
       setNote([...errors, over].filter(Boolean).join(' '))
@@ -182,7 +182,7 @@ export function DropOverlay({ who }: { who: string }): ReactNode {
     <div className="drop-overlay">
       <div className="drop-overlay__card">
         <Icon name="image" size={28} />
-        <strong>{L('Solte pra anexar', 'Drop to attach')}</strong>
+        <strong>{L('ui.attachments.dropToAttach')}</strong>
         <span className="muted">{who}</span>
       </div>
     </div>,
@@ -195,7 +195,7 @@ export function AttachButton({ add }: { add: (files: File[]) => void }): ReactNo
   const picker = useRef<HTMLInputElement>(null)
   return (
     <>
-      <button type="button" className="icon-btn" title={L('Anexar arquivo ou imagem (ou arraste e solte, ou cole)', 'Attach a file or an image (or drag and drop, or paste)')} onClick={() => picker.current?.click()}>
+      <button type="button" className="icon-btn" title={L('ui.attachments.attachAFileOrAnImageOrDrag')} onClick={() => picker.current?.click()}>
         <Icon name="clip" size={15} />
       </button>
       <input
@@ -221,19 +221,19 @@ export function AttachedList({ items, onRemove }: { items: Attached[]; onRemove:
         isFile(img) ? (
           <div key={i} className="composer__file" title={img.name}>
             {img.mime.startsWith('video/') ? (
-              <span className="composer__file-glyph" role="img" aria-label={L('Vídeo', 'Video')}><Icon name="play" size={13} /></span>
+              <span className="composer__file-glyph" role="img" aria-label={L('ui.attachments.video')}><Icon name="play" size={13} /></span>
             ) : (
               <Icon name="clip" size={13} />
             )}
             <span className="composer__file-name">{img.name}</span>
-            <button type="button" className="composer__file-x" title={L('Tirar', 'Remove')} onClick={() => onRemove(i)}>
+            <button type="button" className="composer__file-x" title={L('ui.attachments.remove')} onClick={() => onRemove(i)}>
               <Icon name="x" size={11} />
             </button>
           </div>
         ) : (
           <div key={i} className="composer__image" title={img.name}>
             <img src={img.url} alt={img.name} />
-            <button type="button" className="composer__image-x" title={L('Tirar', 'Remove')} onClick={() => onRemove(i)}>
+            <button type="button" className="composer__image-x" title={L('ui.attachments.remove')} onClick={() => onRemove(i)}>
               <Icon name="x" size={11} />
             </button>
           </div>

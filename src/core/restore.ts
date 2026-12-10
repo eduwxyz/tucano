@@ -97,7 +97,7 @@ export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiI
     let entries = 1
     const pages = walk(p.wikiDir)
     for (const f of pages) {
-      if (entries >= MAX_ENTRIES || zip.size + f.size > BUDGET) throw new Error(L('A wiki é grande demais pra um backup só (mais de 950 MB).', 'The wiki is too big for one backup (over 950 MB).'))
+      if (entries >= MAX_ENTRIES || zip.size + f.size > BUDGET) throw new Error(L('core.restore.wikiIsTooBigForOneBackup'))
       zip.addFile(`wiki/${f.rel}`, f.path)
       entries++
     }
@@ -181,7 +181,7 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       try {
         const m = zip.read(MANIFEST, 1024 * 1024)
         if (!m || !zip.entries.has('tucano.db'))
-          throw new Error(L('Esse arquivo não é um backup do Tucano. No app do computador, use Configurações › Geral › Exportar tudo.', "That file isn't a Tucano backup. In the desktop app, use Settings › General › Export everything."))
+          throw new Error(L('core.restore.thatFileIsntATucanoBackup'))
         manifest = JSON.parse(m.toString('utf8')) as Partial<BackupSummary>
         extractZip(zip, incoming, { file: 700 * 1024 * 1024, total: 1536 * 1024 * 1024 })
       } finally {
@@ -195,14 +195,11 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       ok = (check.prepare('PRAGMA quick_check').get() as Record<string, string> | undefined)?.['quick_check'] === 'ok'
     } catch {}
     check.close()
-    if (!ok) throw new Error(L('O banco desse backup está corrompido.', "That backup's database is corrupted."))
+    if (!ok) throw new Error(L('core.restore.thatBackupsDatabaseIsCorrupted'))
     const c = counts(db)
     if (c.schema > p.schemaMax)
       throw new Error(
-        L(
-          `Esse backup é de uma versão mais nova do Tucano${manifest.app ? ` (${manifest.app})` : ''} que este servidor${p.app ? ` (${p.app})` : ''}. Atualize o servidor e tente de novo.`,
-          `That backup is from a newer Tucano${manifest.app ? ` (${manifest.app})` : ''} than this server${p.app ? ` (${p.app})` : ''}. Update the server and try again.`
-        )
+        L('core.restore.thatBackupIsFromANewerTucano', { hasApp: !!manifest.app, app: manifest.app, hasApp2: !!p.app, app2: p.app })
       )
     const pages = walk(join(incoming, 'wiki'))
     return {
@@ -226,7 +223,7 @@ export const staged = (dataDir: string): boolean => existsSync(join(incomingDir(
 
 // Step 1 confirmed: the swap waits for the next start.
 export function markRestoreReady(dataDir: string): void {
-  if (!staged(dataDir)) throw new Error(L('Envie o backup de novo.', 'Send the backup again.'))
+  if (!staged(dataDir)) throw new Error(L('core.restore.sendTheBackupAgain'))
   writeFileSync(join(restoreDir(dataDir), 'ready.json'), JSON.stringify({ at: Date.now() }), { mode: 0o600 })
 }
 

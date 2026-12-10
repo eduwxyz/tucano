@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, describe, expect, it } from 'vitest'
-import { setLang, type Lang } from '../src/shared/lang'
+import { setLang } from '../src/shared/lang'
 import type { Agent, EngineId, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { Docs } from '../src/core/docs'
@@ -37,6 +37,8 @@ type Part = (typeof PARTS)[number]
 type Sizes = Record<Part, number>
 const PROFILES = ['agent in a DM', 'agent in a channel', 'Tuca'] as const
 type Profile = (typeof PROFILES)[number]
+// Measured in the two languages the app has had from the start.
+type Lang = 'pt' | 'en'
 type Budget = Record<Lang, Record<Profile, Sizes>>
 
 const ENGINES: EngineId[] = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint']

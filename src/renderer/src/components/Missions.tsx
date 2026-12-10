@@ -62,7 +62,7 @@ export function useSidebarParts(): { shows: (p: SidebarPart) => boolean; fresh: 
   }
 }
 
-const agentName = (s: State): string => s.agents.find(isTeam)?.name ?? L('seu agente', 'your agent')
+const agentName = (s: State): string => s.agents.find(isTeam)?.name ?? L('ui.missions.yourAgent')
 
 const go = (id: MissionId): View | 'tuca' => {
   const s = getState()
@@ -94,7 +94,7 @@ export function MissionsCard(): ReactNode {
   const next = all.find((m) => !done.has(m.id))
   const brought = freshParts(onboarding, done)
   const latest = [...all].reverse().find((m) => done.has(m.id) && m.unlocks.some((p) => brought.includes(p)))
-  const line = latest ? L(`Você liberou ${latest.unlockName}`, `You unlocked ${latest.unlockName}`) : next ? L(`Próxima: ${lower(next.title(name))}`, `Next: ${lower(next.title(name))}`) : L('Você conhece o Tucano inteiro', 'You know all of Tucano')
+  const line = latest ? L('ui.missions.youUnlockedUnlockname', { unlockName: latest.unlockName }) : next ? L('ui.missions.nextLower', { lower: lower(next.title(name)) }) : L('ui.missions.youKnowAllOfTucano')
   return (
     <button className={`missions-card ${active ? 'is-active' : ''} ${latest ? 'is-new' : ''}`} data-coach="missions" onClick={() => navigate({ kind: 'missions' })}>
       <span className="missions-ring" style={{ background: `conic-gradient(var(--m-accent) 0 ${(count / all.length) * 100}%, var(--m-track) ${(count / all.length) * 100}% 100%)` }} aria-hidden>
@@ -103,10 +103,10 @@ export function MissionsCard(): ReactNode {
         </span>
       </span>
       <span className="missions-card__text">
-        <b>{L('Missões', 'Missions')}</b>
+        <b>{L('ui.missions.missions')}</b>
         <span>{line}</span>
       </span>
-      <span className="sr-only">{L(`${count} de ${all.length} feitas`, `${count} of ${all.length} done`)}</span>
+      <span className="sr-only">{L('ui.missions.countOfAllcountDone', { count, allCount: all.length })}</span>
     </button>
   )
 }
@@ -122,12 +122,12 @@ export function MissionsPage(): ReactNode {
     <div className="missions">
       <div className="missions__head">
         <div>
-          <h1>{L('Missões', 'Missions')}</h1>
-          <p>{short ? L('Cada uma te mostra uma parte do Tucano, e ela aparece na barra quando você chega lá.', 'Each one shows you a part of Tucano, and it shows up in the sidebar when you get there.') : L('Cada uma te mostra uma parte do Tucano e se marca sozinha quando você usa.', 'Each one shows you a part of Tucano and checks itself off when you use it.')}</p>
+          <h1>{L('ui.missions.missions')}</h1>
+          <p>{short ? L('ui.missions.eachOneShowsYouAPartOfTucano') : L('ui.missions.eachOneShowsYouAPartOfTucano2')}</p>
         </div>
         {short && (
           <button className="missions-link" onClick={() => updateSettings({ onboarding: { ...onboarding!, showAll: true } })}>
-            {L('Mostrar tudo de uma vez', 'Show everything at once')}
+            {L('ui.missions.showEverythingAtOnce')}
           </button>
         )}
       </div>
@@ -148,21 +148,21 @@ export function MissionsPage(): ReactNode {
               )}
               <b>{m.title(name)}</b>
               {isDone ? (
-                <span className="mission__state">{m.unlocks.length && short ? L(`Feita · liberou ${m.unlockName}`, `Done · unlocked ${m.unlockName}`) : L('Feita', 'Done')}</span>
+                <span className="mission__state">{m.unlocks.length && short ? L('ui.missions.doneUnlockedUnlockname', { unlockName: m.unlockName }) : L('ui.missions.done')}</span>
               ) : (
                 <span className="mission__how">
                   {m.how}
                   {m.unlocks.length > 0 && short && (
                     <>
                       {' '}
-                      {L('Libera', 'Unlocks')} <b>{m.unlockName}</b>.
+                      {L('ui.missions.unlocks')} <b>{m.unlockName}</b>.
                     </>
                   )}
                 </span>
               )}
               {!isDone && (
                 <button className={`mission__go ${isNext ? '' : 'is-quiet'}`} onClick={() => doIt(m.id)}>
-                  {L('Fazer agora', 'Do it now')}
+                  {L('ui.missions.doItNow')}
                   <span className="sr-only">: {m.title(name)}</span>
                 </button>
               )}
@@ -173,19 +173,19 @@ export function MissionsPage(): ReactNode {
       <div className="missions__help">
         <TucaMark size={40} />
         <span className="grow">
-          {L('Travou em alguma? Me chama no ', 'Stuck on one? Call me at ')}
+          {L('ui.missions.stuckOnOneCallMeAt')}
           <b>Tuca</b>
-          {L(', no topo da barra. Eu faço com você.', ', at the top of the sidebar. I’ll do it with you.')}
+          {L('ui.missions.atTheTopOfTheSidebarIllDo')}
         </span>
         <button className="missions-link" onClick={openTuca}>
-          {L('Chamar o Tuca', 'Call Tuca')}
+          {L('ui.missions.callTuca')}
         </button>
       </div>
       <p className="missions__foot">
         <button className="missions-link missions-link--quiet" onClick={() => (updateSettings({ onboarding: { ...(onboarding ?? { done: true }), checklistHidden: true } }), navigate({ kind: 'approvals' }))}>
-          {L('Esconder as missões', 'Hide the missions')}
+          {L('ui.missions.hideTheMissions')}
         </button>{' '}
-        <span>{L('Voltam no menu do nome do workspace, no topo.', 'They come back from the workspace’s menu, at the top.')}</span>
+        <span>{L('ui.missions.theyComeBackFromTheWorkspaces')}</span>
       </p>
     </div>
   )

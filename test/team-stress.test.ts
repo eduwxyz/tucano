@@ -716,6 +716,9 @@ describe('what the owner alone sees (23, 24)', () => {
 
   it('a locked channel routine says "Me avise" is all a member changes there', () => {
     const src = readFileSync(join(import.meta.dirname, '..', 'src', 'renderer', 'src', 'components', 'Routines.tsx'), 'utf8')
-    expect(src).toContain('O que você muda aqui é só o “Me avise”, que vale só pra você.')
+    const pt = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'locales', 'pt.json'), 'utf8')) as Record<string, string>
+    const id = Object.keys(pt).find((k) => k.startsWith('ui.routines.') && pt[k]!.includes('O que você muda aqui é só o “Me avise”, que vale só pra você.'))
+    expect(id).toBeDefined()
+    expect(src).toContain(`'${id}'`)
   })
 })

@@ -32,7 +32,7 @@ export function Requests(): ReactNode {
   const [text, setText] = useState('')
   return (
     <div className="lv-page">
-      <PageHead title={L('Pedidos ao Tuca', 'Requests to Tuca')} lead={L('Você pede, o Tuca passa pra quem do time faz.', 'You ask, Tuca passes it to whoever on the team does it.')} />
+      <PageHead title={L('ui.leve.chat.requestsToTuca')} lead={L('ui.leve.chat.youAskTucaPassesItToWhoever')} />
       <form
         className="lv-ask__box"
         onSubmit={(e) => {
@@ -42,15 +42,15 @@ export function Requests(): ReactNode {
       >
         <TucaMark size={28} />
         <label className="sr-only" htmlFor="lv-new">
-          {L('Novo pedido', 'New request')}
+          {L('ui.leve.chat.newRequest')}
         </label>
-        <input id="lv-new" value={text} placeholder={L('Um pedido novo, do seu jeito', 'A new request, your way')} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="lv-ask__go" aria-label={L('Enviar', 'Send')} disabled={!text.trim()}>
+        <input id="lv-new" value={text} placeholder={L('ui.leve.chat.newRequestYourWay')} onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="lv-ask__go" aria-label={L('ui.leve.chat.send')} disabled={!text.trim()}>
           <Icon name="up" size={16} />
         </button>
       </form>
       {list.length === 0 ? (
-        <p className="lv-calm">{L('Nenhum pedido ainda. O primeiro começa aqui em cima.', 'No requests yet. The first one starts up here.')}</p>
+        <p className="lv-calm">{L('ui.leve.chat.noRequestsYetTheFirstOne')}</p>
       ) : (
         <div className="lv-card lv-rows">
           {list.map((c) => (
@@ -59,10 +59,10 @@ export function Requests(): ReactNode {
               <span className="lv-row__text">
                 <strong>{c.title}</strong>
                 <span>
-                  {c.agent && c.state === 'doing' && L(`${c.agent.name} está fazendo · `, `${c.agent.name} is on it · `)}
-                  {c.agent && c.state === 'waiting' && <b className="lv-row__wait">{L('Esperando você · ', 'Waiting for you · ')}</b>}
-                  {c.agent && c.state === 'done' && L(`${c.agent.name} fez · `, `${c.agent.name} did it · `)}
-                  {c.state === 'direct' && L('Conversa direta · ', 'Direct conversation · ')}
+                  {c.agent && c.state === 'doing' && L('ui.leve.chat.nameIsOnIt', { name: c.agent.name })}
+                  {c.agent && c.state === 'waiting' && <b className="lv-row__wait">{L('ui.leve.chat.waitingForYou')}</b>}
+                  {c.agent && c.state === 'done' && L('ui.leve.chat.nameDidIt', { name: c.agent.name })}
+                  {c.state === 'direct' && L('ui.leve.chat.directConversation')}
                   {c.at ? ago(c.at, now) : ''}
                 </span>
               </span>
@@ -103,16 +103,16 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
-        <Back to={{ kind: 'pedidos' }} label={L('Pedidos', 'Requests')} />
-        <p className="lv-calm">{L('Essa conversa não existe mais.', 'This conversation no longer exists.')}</p>
+        <Back to={{ kind: 'pedidos' }} label={L('ui.leve.chat.requests')} />
+        <p className="lv-calm">{L('ui.leve.chat.thisConversationNoLonger')}</p>
       </div>
     )
   return (
     <div className="lv-chat">
       <header className="lv-chat__head">
-        <Back to={isTuca || conv.kind === 'dm' ? { kind: 'pedidos' } : { kind: 'home' }} label={isTuca || conv.kind === 'dm' ? L('Pedidos', 'Requests') : L('Início', 'Home')} />
+        <Back to={isTuca || conv.kind === 'dm' ? { kind: 'pedidos' } : { kind: 'home' }} label={isTuca || conv.kind === 'dm' ? L('ui.leve.chat.requests') : L('ui.leve.chat.home')} />
         {colleague ? (
-          <button className="lv-chat__title lv-chat__who" title={L(`Ver ${colleague.name}: o que faz, rotinas e regras`, `See ${colleague.name}: what they do, routines and rules`)} onClick={() => navigate({ kind: 'agent', id: colleague.id, from: id })}>
+          <button className="lv-chat__title lv-chat__who" title={L('ui.leve.chat.seeNameWhatTheyDoRoutines', { name: colleague.name })} onClick={() => navigate({ kind: 'agent', id: colleague.id, from: id })}>
             <AgentAvatar agent={colleague} size={24} still />
             <span>{title}</span>
             <Icon name="chevron" size={12} />
@@ -127,7 +127,7 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
         {isTuca && messages.some((m) => m.author.kind === 'person') && (
           <button type="button" className="lv-chat__new" onClick={newRequest}>
             <Icon name="edit" size={13} />
-            {L('Nova conversa', 'New chat')}
+            {L('ui.leve.chat.newChat')}
           </button>
         )}
       </header>
@@ -135,7 +135,7 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
         <MessageList messages={shown} conversationId={id} focus={focus} />
       </div>
       <div className="lv-chat__compose">
-        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={colleague ? L(`Peça ou pergunte qualquer coisa pra ${colleague.name}`, `Ask ${colleague.name} anything`) : L('Responda ou peça mais alguma coisa', 'Reply or ask for something else')} plain />
+        <Composer conversationId={id} members={members.length ? members : tuca ? [tuca] : []} placeholder={colleague ? L('ui.leve.chat.askNameAnything', { name: colleague.name }) : L('ui.leve.chat.replyOrAskForSomethingElse')} plain />
       </div>
     </div>
   )
@@ -146,9 +146,9 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
 // The same conversation comes back until someone from it joins the team.
 let making: string | undefined
 const IDEAS = (): string[] => [
-  L('Alguém pra cuidar das minhas contas e me avisar antes de vencer', 'Someone to look after my bills and tell me before they’re due'),
-  L('Alguém pra organizar meu e-mail e a minha agenda', 'Someone to sort my email and my calendar'),
-  L('Alguém pra planejar viagens e compras', 'Someone to plan trips and purchases')
+  L('ui.leve.chat.someoneToLookAfterMyBills'),
+  L('ui.leve.chat.someoneToSortMyEmailAndMy'),
+  L('ui.leve.chat.someoneToPlanTripsAndPurchases')
 ]
 
 export function NewColleague(): ReactNode {
@@ -177,15 +177,15 @@ export function NewColleague(): ReactNode {
   const ask = (what: string): void => {
     const say = what.trim()
     if (!say || !id) return
-    sendMessage(id, L(`Quero alguém novo no time: ${say}`, `I want someone new on the team: ${say}`))
+    sendMessage(id, L('ui.leve.chat.iWantSomeoneNewOnTheTeam', { say }))
     setText('')
   }
   return (
     <div className="lv-chat">
       <header className="lv-chat__head">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.chat.home')} />
         <div className="lv-chat__title">
-          <span>{L('Alguém novo no time', 'Someone new on the team')}</span>
+          <span>{L('ui.leve.chat.someoneNewOnTheTeam')}</span>
         </div>
       </header>
       <div className="lv-chat__body">
@@ -193,8 +193,8 @@ export function NewColleague(): ReactNode {
         {id && !asked ? (
           <div className="lv-new">
             <TucaMark size={44} />
-            <h1 className="lv-title lv-title--sheet">{L('Quem você quer no time?', 'Who do you want on the team?')}</h1>
-            <p className="lv-lead">{L('Conte o que essa pessoa vai fazer por você. O Tuca monta e mostra o combinado antes de ela começar.', 'Say what they’ll do for you. Tuca puts them together and shows you the deal before they start.')}</p>
+            <h1 className="lv-title lv-title--sheet">{L('ui.leve.chat.whoDoYouWantOnTheTeam')}</h1>
+            <p className="lv-lead">{L('ui.leve.chat.sayWhatTheyllDoForYouTuca')}</p>
             <form
               className="lv-ask__box"
               onSubmit={(e) => {
@@ -203,10 +203,10 @@ export function NewColleague(): ReactNode {
               }}
             >
               <label className="sr-only" htmlFor="lv-new-who">
-                {L('O que essa pessoa vai fazer', 'What they’ll do')}
+                {L('ui.leve.chat.whatTheyllDo')}
               </label>
-              <input id="lv-new-who" autoFocus value={text} placeholder={L('Ex.: alguém pra me lembrar dos remédios da minha mãe', 'E.g. someone to remind me of my mom’s medicines')} onChange={(e) => setText(e.target.value)} />
-              <button type="submit" className="lv-ask__go" aria-label={L('Enviar', 'Send')} disabled={!text.trim()}>
+              <input id="lv-new-who" autoFocus value={text} placeholder={L('ui.leve.chat.eGSomeoneToRemindMeOfMyMoms')} onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="lv-ask__go" aria-label={L('ui.leve.chat.send')} disabled={!text.trim()}>
                 <Icon name="up" size={16} />
               </button>
             </form>
@@ -224,7 +224,7 @@ export function NewColleague(): ReactNode {
       </div>
       {id && asked && (
         <div className="lv-chat__compose">
-          <Composer conversationId={id} members={tuca ? [tuca] : []} placeholder={L('Ex.: e me avisa também no domingo', 'E.g. and tell me on Sundays too')} plain />
+          <Composer conversationId={id} members={tuca ? [tuca] : []} placeholder={L('ui.leve.chat.eGAndTellMeOnSundaysToo')} plain />
         </div>
       )}
     </div>

@@ -93,32 +93,29 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
   }
 
   const md = [
-    L('# Time do Tucano', '# Tucano team'),
+    L('core.team.tucanoTeam'),
     '',
-    L(
-      `Exportado em ${new Date().toLocaleString(locale())}. Sem credenciais, memórias nem conversas. Pra usar em outro computador: Configurações → Time → Importar.`,
-      `Exported on ${new Date().toLocaleString(locale())}. No credentials, memories or conversations. To use it on another computer: Settings → Team → Import.`
-    ),
+    L('core.team.exportedOnValueNoCredentials', { value: new Date().toLocaleString(locale()) }),
     '',
-    L('## Agentes', '## Agents'),
+    L('core.team.agents'),
     ...data.agents.map(
       (a) =>
-        `- **${a.name}** (@${a.handle})${a.role ? ` · ${a.role}` : ''} · ${modelInfo(a.model)?.label ?? a.model}${a.computer ? L(' · com computador', ' · with a computer') : ''}${Object.keys(a.grants).length ? ` · ${L('acessa', 'uses')} ${Object.keys(a.grants).join(', ')}` : ''}`
+        `- **${a.name}** (@${a.handle})${a.role ? ` · ${a.role}` : ''} · ${modelInfo(a.model)?.label ?? a.model}${a.computer ? L('core.team.withAComputer') : ''}${Object.keys(a.grants).length ? ` · ${L('core.team.uses')} ${Object.keys(a.grants).join(', ')}` : ''}`
     ),
     '',
     ...(data.skills.length ? ['## Skills', ...data.skills.map((k) => `- **${k.name}**: ${k.description}`), ''] : []),
-    ...(data.channels.length ? [L('## Canais', '## Channels'), ...data.channels.map((c) => `- #${c.name}: ${c.members.map((h) => `@${h}`).join(', ') || L('sem agentes', 'no agents')}`), ''] : []),
+    ...(data.channels.length ? [L('core.team.channels'), ...data.channels.map((c) => `- #${c.name}: ${c.members.map((h) => `@${h}`).join(', ') || L('core.team.noAgents')}`), ''] : []),
     ...(data.routines.length
       ? [
-          L('## Rotinas', '## Routines'),
+          L('core.team.routines'),
           ...data.routines.map(
             (r) =>
-              `- **${r.name}** (@${r.agent}, ${r.where === 'dm' ? L('na DM', 'in the DM') : r.where}): ${r.trigger ? (r.trigger.kind === 'poll' ? L(`quando aparece algo novo em ${r.trigger.connector} · ${r.trigger.tool}`, `when something new shows up in ${r.trigger.connector} · ${r.trigger.tool}`) : L('quando chamada neste computador', 'when called on this computer')) : describeSchedule(r.schedule)}`
+              `- **${r.name}** (@${r.agent}, ${r.where === 'dm' ? L('core.team.inTheDm') : r.where}): ${r.trigger ? (r.trigger.kind === 'poll' ? L('core.team.whenSomethingNewShowsUpIn', { connector: r.trigger.connector, tool: r.trigger.tool }) : L('core.team.whenCalledOnThisComputer')) : describeSchedule(r.schedule)}`
           ),
           ''
         ]
       : []),
-    L('<!-- O bloco abaixo é o que o app importa. -->', '<!-- The block below is what the app imports. -->'),
+    L('core.team.blockBelowIsWhatTheAppImports'),
     `\`\`\`json ${FENCE}`,
     JSON.stringify(data, null, 2),
     '```',
@@ -133,14 +130,14 @@ export function exportTeam(db: Db, by = db.ownerId()): string {
 // agent, never into someone else's; what comes in is theirs.
 export function importTeam(db: Db, text: string, defaultLimit: number, by = db.ownerId()): string {
   const m = new RegExp('```json (?:' + FENCE + '|' + OLD_FENCE + ')\\n([\\s\\S]*?)\\n```').exec(text)
-  if (!m) throw new Error(L('Esse arquivo não é um time exportado pelo Tucano.', "That file isn't a team exported by Tucano."))
+  if (!m) throw new Error(L('core.team.thatFileIsntATeamExported'))
   let data: TeamFile
   try {
     data = JSON.parse(m[1]!) as TeamFile
   } catch {
-    throw new Error(L('O bloco do time está corrompido.', "The team's block is corrupted."))
+    throw new Error(L('core.team.teamsBlockIsCorrupted'))
   }
-  if (data.version !== 1) throw new Error(L('Versão de time desconhecida.', 'Unknown team version.'))
+  if (data.version !== 1) throw new Error(L('core.team.unknownTeamVersion'))
   const connectors = db.connectors()
   const connectorId = (name: string): string | undefined => connectors.find((c) => c.name === name)?.id
   const added = { agents: 0, skills: 0, channels: 0, routines: 0, skipped: [] as string[] }
@@ -164,7 +161,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
       maxRoutines: MAX_AGENT_ROUTINES,
       limit: a.limit || defaultLimit,
       used: 0,
-      grants: Object.fromEntries(Object.entries(a.grants ?? {}).flatMap(([name, g]) => (connectorId(name) ? [[connectorId(name)!, g]] : (added.skipped.push(L(`acesso de @${a.handle} ao ${name}`, `@${a.handle}'s access to ${name}`)), [])))),
+      grants: Object.fromEntries(Object.entries(a.grants ?? {}).flatMap(([name, g]) => (connectorId(name) ? [[connectorId(name)!, g]] : (added.skipped.push(L('core.team.handleSAccessToName', { handle: a.handle, name })), [])))),
       memory: 'auto',
       computer: false, // turned on by hand: it downloads a system
       web: a.web,
@@ -224,7 +221,7 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
     if (r.trigger?.kind === 'poll') {
       const id = connectorId(r.trigger.connector)
       if (!id) {
-        added.skipped.push(L(`a rotina "${r.name}" (precisa do conector ${r.trigger.connector})`, `the routine "${r.name}" (needs the ${r.trigger.connector} connector)`))
+        added.skipped.push(L('core.team.routineNameNeedsTheConnector', { name: r.name, connector: r.trigger.connector }))
         continue
       }
       trigger = { kind: 'poll', connectorId: id, tool: r.trigger.tool, args: r.trigger.args, everyMinutes: r.trigger.everyMinutes }
@@ -236,14 +233,14 @@ export function importTeam(db: Db, text: string, defaultLimit: number, by = db.o
   }
 
   const parts = [
-    added.agents && L(`${added.agents} agente${added.agents > 1 ? 's' : ''}`, `${added.agents} agent${added.agents > 1 ? 's' : ''}`),
+    added.agents && L('core.team.agentsAgents', { agents: added.agents }),
     added.skills && `${added.skills} skill${added.skills > 1 ? 's' : ''}`,
-    added.channels && L(`${added.channels} canal${added.channels > 1 ? 'is' : ''}`, `${added.channels} channel${added.channels > 1 ? 's' : ''}`),
-    added.routines && L(`${added.routines} rotina${added.routines > 1 ? 's' : ''} (desligadas)`, `${added.routines} routine${added.routines > 1 ? 's' : ''} (off)`)
+    added.channels && L('core.team.channelsChannels', { channels: added.channels }),
+    added.routines && L('core.team.routinesRoutinesOff', { routines: added.routines })
   ].filter(Boolean)
-  const done = parts.length ? L(`Importei ${parts.join(', ')}.`, `Imported ${parts.join(', ')}.`) : L('Nada novo: tudo já existia aqui.', 'Nothing new: everything already existed here.')
-  const long = longSkills.length ? L(` Skills longas: ${longSkills.join('; ')}.`, ` Long skills: ${longSkills.join('; ')}.`) : ''
-  return `${done}${added.skipped.length ? L(` Ficou de fora: ${added.skipped.join('; ')}.`, ` Left out: ${added.skipped.join('; ')}.`) : ''}${long}`
+  const done = parts.length ? L('core.team.importedParts', { parts: parts.join(', ') }) : L('core.team.nothingNewEverythingAlready')
+  const long = longSkills.length ? L('core.team.longSkillsLongskills', { longSkills: longSkills.join('; ') }) : ''
+  return `${done}${added.skipped.length ? L('core.team.leftOutSkipped', { skipped: added.skipped.join('; ') }) : ''}${long}`
 }
 
 // ---------- backups ----------

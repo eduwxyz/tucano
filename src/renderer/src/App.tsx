@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { L } from '../../shared/lang'
+import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
@@ -52,7 +52,7 @@ export function App(): ReactNode {
   }, [leveOnly])
 
   useEffect(() => {
-    document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
+    document.documentElement.lang = tagOf(language)
   }, [language])
 
   useEffect(() => {
@@ -146,7 +146,7 @@ export function App(): ReactNode {
   return (
     <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>
       {/* On a phone the sidebar is a drawer: this opens it, the shade closes it. */}
-      <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
+      <button className="mobile-nav" aria-label={L('ui.app.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
       <div className="nav-shade" onClick={() => setNav(false)} />
