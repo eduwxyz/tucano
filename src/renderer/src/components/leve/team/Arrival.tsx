@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import { restricted } from '../../../../../shared/access'
 import { isTeam } from '../../../../../shared/types'
-import { joinedNoticeSeen, navigate, personName, updateSettings, useInvites, useStore } from '../../../store'
+import { getState, joinedNoticeSeen, navigate, personName, updateSettings, useInvites, useStore } from '../../../store'
 import { AgentAvatar, Icon, type IconName } from '../../ui'
 import { askTuca } from '../Home'
 import { talkTo } from '../Decide'
@@ -15,7 +15,8 @@ import { PersonFace, firstName, inviteLine, roleWords } from './bits'
 import { waitingInvites, inviteWords } from './people-data'
 
 // "Trabalhe com o seu time aqui": the company's name (asked here while it has none: it goes on the invite and
-// on everyone's sidebar) and Chamar alguém. Once an invite waits, it says for whom.
+// on everyone's sidebar) and Chamar alguém. Once an invite waits, it says for whom. Agora não puts it away for
+// good (alone on a server on purpose); Pessoas keeps Chamar alguém.
 export function LoneTeam({ now }: { now: number }): ReactNode {
   const me = useStore((s) => s.people[0])
   const unnamed = useStore((s) => !s.settings.workspaceLabel?.trim())
@@ -27,6 +28,7 @@ export function LoneTeam({ now }: { now: number }): ReactNode {
     if (unnamed && company.trim()) updateSettings({ workspaceLabel: company.trim() })
     flow.call()
   }
+  const hide = (): void => updateSettings({ onboarding: { ...(getState().settings.onboarding ?? { done: true }), loneCardHidden: true } })
   // The sheets go beside the card, not in it: the card's light-on-dark words would reach them.
   return (
     <>
@@ -63,6 +65,9 @@ export function LoneTeam({ now }: { now: number }): ReactNode {
           )}
           <button type="submit" className="lv-btn lv-btn--go lv-btn--tall">
             <Icon name="plus" size={15} /> {L('ui.leve.team.arrival.inviteSomeone')}
+          </button>
+          <button type="button" className="lvt-h-lone__later" onClick={hide}>
+            {L('ui.invite.notNow')}
           </button>
         </form>
       </section>

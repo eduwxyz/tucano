@@ -281,7 +281,14 @@ describe('people coming in', () => {
     expect(html).toContain('Nome da empresa')
     expect(html).toContain('placeholder="Ex.: Costa &amp; Lima"')
     expect(html).toContain('Chamar alguém')
+    expect(html).toContain('Agora não')
     expect(html).not.toContain('Convite enviado:')
+  })
+
+  it('put away with Agora não, the card stays away', () => {
+    inviting = true
+    fake = lone({ settings: { ...getState().settings, onboarding: { done: true, loneCardHidden: true } } })
+    expect(renderToStaticMarkup(<Home />)).not.toContain('Trabalhe com o seu time aqui')
   })
 
   it('once the company has a name, only Chamar alguém; with an invite waiting, says for whom', () => {

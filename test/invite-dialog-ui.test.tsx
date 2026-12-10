@@ -112,10 +112,16 @@ describe('the invite window', () => {
     expect(document.querySelector('.invite-roles')).not.toBeNull()
   })
 
-  it('"Agora não" goes on to the invite without a name', async () => {
+  it('"Agora não" goes on to the invite without a name, and the name is not asked again', async () => {
     await open({ kind: 'invite' }, { settings: { workspaceLabel: '' } })
     await click(button('Agora não'))
-    expect(store.updateSettings).not.toHaveBeenCalled()
+    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: expect.objectContaining({ teamNameSkipped: true }) })
+    expect(store.updateSettings).not.toHaveBeenCalledWith(expect.objectContaining({ workspaceLabel: expect.anything() }))
+    expect(title()).toBe('Convidar alguém')
+  })
+
+  it('once skipped, the window opens on the invite', async () => {
+    await open({ kind: 'invite' }, { settings: { workspaceLabel: '', onboarding: { done: true, teamNameSkipped: true } } })
     expect(title()).toBe('Convidar alguém')
   })
 

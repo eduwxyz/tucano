@@ -561,6 +561,24 @@
   gap: 6px;
   cursor: pointer;
 }
+.lvt-h-lone__later {
+  align-self: center;
+  margin-top: -4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lvt-h-lone__later:hover,
+.lvt-h-lone__later:focus-visible {
+  color: var(--lv-ink);
+  text-decoration: underline;
+}
 .lvt-h-lone__box {
   position: relative;
   z-index: 1;

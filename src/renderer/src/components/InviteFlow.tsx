@@ -8,6 +8,7 @@ import {
   amAdmin,
   amOwner,
   createInvite,
+  getState,
   initials,
   inviteFor,
   inviteLink,
@@ -77,8 +78,8 @@ export function inviteDates(i: Pick<Invite, 'createdAt' | 'expiresAt'>, now = Da
 // The one window: the team's name first while it has none (it goes on the invite and atop everyone's
 // sidebar), then the invite. Made, it becomes the invite ready to send.
 export function InviteDialog({ onClose }: { onClose: () => void }): ReactNode {
-  const unnamed = useStore((s) => !s.settings.workspaceLabel?.trim())
-  const [step, setStep] = useState<'team' | 'invite'>(unnamed ? 'team' : 'invite')
+  const ask = useStore((s) => !s.settings.workspaceLabel?.trim() && !s.settings.onboarding?.teamNameSkipped)
+  const [step, setStep] = useState<'team' | 'invite'>(ask ? 'team' : 'invite')
   return step === 'team' ? <TeamNameStep onNext={() => setStep('invite')} onClose={onClose} /> : <InviteForm onClose={onClose} />
 }
 
@@ -88,6 +89,11 @@ function TeamNameStep({ onNext, onClose }: { onNext: () => void; onClose: () => 
   const next = (): void => {
     if (!name.trim()) return
     updateSettings({ workspaceLabel: name.trim() })
+    onNext()
+  }
+  // Not asked again (it stays in Configurações › Geral).
+  const skip = (): void => {
+    updateSettings({ onboarding: { ...(getState().settings.onboarding ?? { done: true }), teamNameSkipped: true } })
     onNext()
   }
   return (
@@ -109,7 +115,7 @@ function TeamNameStep({ onNext, onClose }: { onNext: () => void; onClose: () => 
       </div>
       <footer className="modal__foot">
         <span className="grow" />
-        <button className="btn btn--ghost btn--sm" onClick={onNext}>
+        <button className="btn btn--ghost btn--sm" onClick={skip}>
           {L('ui.invite.notNow')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={!name.trim()} onClick={next}>

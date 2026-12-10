@@ -744,6 +744,8 @@ export interface Settings {
     // Someone who came in with an invite: who invited them (name and id), what they do, when, and
     // whether the app already opened on their welcome from the Tuca (landed: once).
     guest?: { by?: string; byId?: string; about?: string; at?: number; landed?: true }
+    teamNameSkipped?: true // "Agora não" to the team's name before the first invite (Completo): not asked again
+    loneCardHidden?: true // "Agora não" on the Leve's "Trabalhe com o seu time aqui": alone on a server on purpose
   }
   folded?: string[] // the ids of what I folded in the sidebar
   sidebarHidden?: string[] // what I took out of the sidebar: top items (sidebar-top.ts TOP_ITEMS) and channels as `channel:<id>`; unset: none

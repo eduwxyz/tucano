@@ -91,7 +91,7 @@ export function Home(): ReactNode {
   const arriving = now - joinedAt < ARRIVING && team && quiet
   const fresh = (agents.length > 0 || arriving) && quiet
   // Alone on a server, whoever may invite: the card that calls the team in.
-  const lone = useStore((s) => s.people.length <= 1 && canInvite(s))
+  const lone = useStore((s) => s.people.length <= 1 && canInvite(s) && !s.settings.onboarding?.loneCardHidden)
   return (
     <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
