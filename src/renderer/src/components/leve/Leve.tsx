@@ -174,6 +174,8 @@ function LeveSidebar(): ReactNode {
   const you = useStore((s) => s.you)
   const unread = useStore(talksUnread)
   const needs = useNeeds().length
+  // Someone came in with an invite of mine and I haven't put the notice away: a dot on Pessoas.
+  const joined = useStore((s) => (s.inbox.joined ?? []).some((j) => s.people.some((p) => p.id === j.personId)))
   // A conversation lights up whose it is: an agent's own conversation its row, the Tuca's Pedidos.
   const whose = useStore((s) => {
     if (s.view?.kind !== 'conversation') return undefined
@@ -251,7 +253,8 @@ function LeveSidebar(): ReactNode {
       {team && (
         <button className={`lv-nav ${at(['pessoas']) ? 'is-on' : ''}`} aria-current={at(['pessoas']) ? 'page' : undefined} onClick={() => navigate({ kind: 'pessoas' })}>
           <Icon name="users" size={18} />
-          <span>{L('ui.leve.leve.people')}</span>
+          <span className="grow">{L('ui.leve.leve.people')}</span>
+          {joined && <span className="lv-dot lv-dot--new" role="img" aria-label={L('ui.leve.leve.someoneJustJoined')} />}
         </button>
       )}
       <button className={`lv-nav ${at(['settings', 'vault', 'usage', 'connectors']) ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'settings' })}>

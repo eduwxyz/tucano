@@ -269,4 +269,11 @@ describe('an invite', () => {
     expect(inviteWords(invite('a', { restore: 'paulo' }), [{ id: 'paulo', name: 'Paulo Alves' }]).what).toBe('Pra Paulo Alves voltar')
     expect(inviteWords(invite('a', { restore: 'gone' })).what).toBe('Pra alguém voltar')
   })
+
+  it('says whom it is for by the name written on it, before what they do', () => {
+    expect(inviteWords(invite('a', { name: ' Júlia ' })).what).toBe('Júlia')
+    expect(inviteWords(invite('a', { name: '' })).what).toBe('Financeiro')
+    // An invite back whose person is no longer listed still has the name written on it.
+    expect(inviteWords(invite('a', { restore: 'gone', name: 'Paulo Alves' })).what).toBe('Pra Paulo Alves voltar')
+  })
 })

@@ -10,6 +10,7 @@
   --lvt-bad: #b42318;
   --lvt-why-bg: rgba(200, 78, 18, 0.09);
   --lvt-why-ink: #6b2e0a;
+  --lvt-hero-bg: #1d1a16; /* the dark card that calls a team in, or greets whoever just came in */
 }
 :root[data-theme='dark'] .lv {
   --lvt-blue: #8fbbea;
@@ -19,6 +20,7 @@
   --lvt-bad: #f0857c;
   --lvt-why-bg: rgba(228, 99, 28, 0.16);
   --lvt-why-ink: #f3c4a3;
+  --lvt-hero-bg: #121110;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .lv {
@@ -29,6 +31,7 @@
     --lvt-bad: #f0857c;
     --lvt-why-bg: rgba(228, 99, 28, 0.16);
     --lvt-why-ink: #f3c4a3;
+    --lvt-hero-bg: #121110;
   }
 }
 

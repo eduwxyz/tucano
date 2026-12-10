@@ -224,10 +224,11 @@ export function removalLines(p: Pick<Person, 'id' | 'name'>, s: { agents: Agent[
 
 // ---------- an invite ----------
 
-// What an invite waiting says: what the person does (or who it brings back), the role, and until when it is good.
-export function inviteWords(i: Pick<Invite, 'about' | 'role' | 'restore' | 'expiresAt'>, removed: Pick<Person, 'id' | 'name'>[] = []): { what: string; until: string } {
-  const back = i.restore ? removed.find((r) => r.id === i.restore)?.name : undefined
-  const what = i.restore ? (back ? L('ui.leve.team.peopleData.forBackToComeBack', { back }) : L('ui.leve.team.peopleData.forSomeoneToComeBack')) : i.about.trim() || L('ui.leve.team.peopleData.noJobSaid')
+// What an invite waiting says: whom it is for (the name on it, else what they do, or who it brings back), and
+// until when it is good.
+export function inviteWords(i: Pick<Invite, 'about' | 'name' | 'role' | 'restore' | 'expiresAt'>, removed: Pick<Person, 'id' | 'name'>[] = []): { what: string; until: string } {
+  const back = i.restore ? removed.find((r) => r.id === i.restore)?.name || i.name?.trim() : undefined
+  const what = i.restore ? (back ? L('ui.leve.team.peopleData.forBackToComeBack', { back }) : L('ui.leve.team.peopleData.forSomeoneToComeBack')) : i.name?.trim() || i.about.trim() || L('ui.leve.team.peopleData.noJobSaid')
   return { what, until: dayWords(i.expiresAt) }
 }
 
