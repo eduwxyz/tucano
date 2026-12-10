@@ -1,15 +1,14 @@
 // WhatsApp for agents, the small pieces the number's screen is built from: its cards (who may use it,
-// what happens when a message arrives, the limits, the official API's address) and the helpers they share.
+// what happens when a message arrives, the limits) and the helpers they share.
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, GROUP_ACTIONS_PER_DAY, GROUP_PEOPLE_PER_ACTION, LIMITS, MEDIA_OUT_MAX,type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
+import { ALL_CHATS, LIMITS, MEDIA_OUT_MAX, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
 import { call } from '../rpc'
-import { isTeam, toast, type Agent } from '../store'
+import { isTeam, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
 import { Card, Toggle } from './Pages'
 import { Select } from './Select'
 import { AgentAvatar, Icon, UsageBar } from './ui'
-import { Templates } from './WhatsAppTemplates'
 
 // What a person reads when a call failed: the core's sentence, without the transport's prefix.
 export const errText = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
@@ -45,18 +44,9 @@ export function StatusTag({ n }: { n: WhatsAppNumber }): ReactNode {
   return <span className="tag tag--warn">{L('ui.whatsAppParts.disconnected')}</span>
 }
 
-export function KindTag({ kind }: { kind: WhatsAppNumber['kind'] }): ReactNode {
-  return kind === 'cloud' ? <span className="tag tag--agent">{L('ui.whatsAppParts.officialApi')}</span> : <span className="tag">{L('ui.whatsAppParts.qrCode')}</span>
-}
-
 function Who({ chat, all }: { chat?: WhatsAppChat; all?: boolean }): ReactNode {
   if (all) return <span className="wa-who"><Icon name="users" size={15} /></span>
-  return <span className={`wa-who ${chat?.kind === 'group' ? 'wa-who--group' : ''}`}>{initialsOf(chat?.name ?? '?')}</span>
-}
-
-// "Grupo · 42" / "Contato", the small tag beside a conversation's name.
-export function ChatKind({ chat }: { chat: WhatsAppChat }): ReactNode {
-  return <span className="tag">{chat.kind === 'group' ? (chat.size ? L('ui.whatsAppParts.groupSize', { size: chat.size }) : L('ui.whatsAppParts.group')) : L('ui.whatsAppParts.contact')}</span>
+  return <span className="wa-who">{initialsOf(chat?.name ?? '?')}</span>
 }
 
 export const ChatWho = Who
@@ -153,7 +143,7 @@ export function DigitsField({ value, onCommit, label }: { value: number; onCommi
 
 type HistoryNote = { ok: boolean; text: string }
 
-// Asks the phone for the conversation's earlier messages. Only a connected QR number can, and only
+// Asks the phone for the conversation's earlier messages. Only a connected number can, and only
 // for one specific conversation. The answer (or the reason it failed) goes up to the row, which shows it under itself.
 function HistoryButton({ n, chat, onNote }: { n: WhatsAppNumber; chat: string; onNote: (note: HistoryNote | null) => void }): ReactNode {
   const [busy, setBusy] = useState(false)
@@ -203,12 +193,12 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
       <div className="wa-chat__who">
         <Who chat={chat} all={all} />
         <div className="grow">
-          <strong className="wa-chat__name">{name}</strong> {chat && <ChatKind chat={chat} />}
-          {all && <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div>}
+          <strong className="wa-chat__name">{name}</strong>
+          {all ? <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div> : chat?.phone && <div className="muted small">{phoneText(chat.phone)}</div>}
         </div>
       </div>
       <div className="wa-chat__ctl">
-        {!all && n.kind === 'qr' && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
+        {!all && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
         <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
           <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
             {L('ui.whatsAppParts.readOnly')}
@@ -249,14 +239,12 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
   )
 }
 
-export function AccessCard({ n, agents, onAccess, onPick, onGroupManager, onRevoke }: {
+export function AccessCard({ n, agents, onAccess, onPick, onRevoke }: {
   n: WhatsAppNumber
   agents: Agent[]
   // Changes the list by what it is now: the screen applies the change to the newest copy of it.
   onAccess: (edit: (rows: WhatsAppAccess[]) => WhatsAppAccess[]) => void
   onPick: (agentId: string) => void
-  // Adds or takes one agent from the group managers, built from the newest settings so the others stay.
-  onGroupManager: (agentId: string, on: boolean) => void
   // Takes an agent off this number: all its conversations, or only the one row given.
   onRevoke: (agentId: string, row?: WhatsAppAccess) => void
 }): ReactNode {
@@ -318,15 +306,6 @@ export function AccessCard({ n, agents, onAccess, onPick, onGroupManager, onRevo
                   <Icon name="trash" size={14} />
                 </button>
               </div>
-              {agent && n.kind === 'qr' && (
-                <div className="key-row wa-agent__perm" role="group" aria-labelledby={`wa-gm-${agentId}`}>
-                  <div className="grow">
-                    <strong id={`wa-gm-${agentId}`}>{L('ui.whatsAppParts.canManageGroups')}</strong>
-                    <p className="muted small">{L('ui.whatsAppParts.createAGroupAddOrRemovePeople')}</p>
-                  </div>
-                  <Toggle on={n.settings.groupManagers.includes(agentId)} onChange={(v) => onGroupManager(agentId, v)} />
-                </div>
-              )}
               {ordered(rows).map((a) => (
                 <AccessRow
                   key={a.chat}
@@ -374,29 +353,18 @@ export function InboundCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: 
           </div>
           <Toggle on={s.markRead} onChange={(v) => onSettings({ markRead: v })} />
         </div>
-      </div>
-      {n.kind === 'qr' && (
-        <div className="wa-toggles">
-          <div className="key-row" role="group" aria-labelledby="wa-groups-title">
-            <div className="grow">
-              <strong id="wa-groups-title">{L('ui.whatsAppParts.inGroupsOnlyWhenTheNumber')}</strong>
-              <p className="muted small">{L('ui.whatsAppParts.itAnswersWhoeverMentions')}</p>
-            </div>
-            <Toggle on={s.groupsOnlyMention} onChange={(v) => onSettings({ groupsOnlyMention: v })} />
+        <div className="key-row" role="group" aria-labelledby="wa-pause-title">
+          <div className="grow">
+            <strong id="wa-pause-title">{L('ui.whatsAppParts.pauseWhenIAnswerFromThePhone')}</strong>
+            <p className="muted small">
+              {s.pauseOnHumanMin > 0
+                ? L('ui.whatsAppParts.ifYouStepIntoTheConversation', { pauseOnHumanMin: s.pauseOnHumanMin })
+                : L('ui.whatsAppParts.offTheAgentsCarryOnEvenIf')}
+            </p>
           </div>
-          <div className="key-row" role="group" aria-labelledby="wa-pause-title">
-            <div className="grow">
-              <strong id="wa-pause-title">{L('ui.whatsAppParts.pauseWhenIAnswerFromThePhone')}</strong>
-              <p className="muted small">
-                {s.pauseOnHumanMin > 0
-                  ? L('ui.whatsAppParts.ifYouStepIntoTheConversation', { pauseOnHumanMin: s.pauseOnHumanMin })
-                  : L('ui.whatsAppParts.offTheAgentsCarryOnEvenIf')}
-              </p>
-            </div>
-            <Toggle on={s.pauseOnHumanMin > 0} onChange={(v) => onSettings({ pauseOnHumanMin: v ? 30 : 0 })} />
-          </div>
+          <Toggle on={s.pauseOnHumanMin > 0} onChange={(v) => onSettings({ pauseOnHumanMin: v ? 30 : 0 })} />
         </div>
-      )}
+      </div>
     </Card>
   )
 }
@@ -418,7 +386,6 @@ export function LimitRow({ label, value, onCommit, used, caption }: { label: str
 }
 
 export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (patch: Partial<WhatsAppSettings>) => WhatsAppSettings }): ReactNode {
-  const max = LIMITS[n.kind]
   const s = n.settings
   // The screen clamps the change (the new-conversations ceiling follows the daily one) and answers with
   // what was kept, which is what the field shows.
@@ -426,7 +393,7 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
     onSettings(field === 'dailyLimit' ? { dailyLimit: v } : { newChatsLimit: v })[field]
   const fmt = (v: number): string => v.toLocaleString()
   const mb = Math.round(MEDIA_OUT_MAX / 1024 / 1024)
-  const newMax = Math.min(s.dailyLimit, max.newChatsMax) // new conversations never pass the day's messages
+  const newMax = Math.min(s.dailyLimit, LIMITS.newChatsMax) // new conversations never pass the day's messages
   return (
     <Card title={L('ui.whatsAppParts.limits')} lead={L('ui.whatsAppParts.howManyMessagesTheAgents')}>
       <div className="wa-quotas">
@@ -435,7 +402,7 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
           value={s.dailyLimit}
           onCommit={(v) => commit('dailyLimit', v)}
           used={n.sentToday}
-          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.sentToday), fmt2: fmt(s.dailyLimit), fmt3: fmt(max.dailyMax) })}
+          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.sentToday), fmt2: fmt(s.dailyLimit), fmt3: fmt(LIMITS.dailyMax) })}
         />
         <LimitRow
           label={L('ui.whatsAppParts.newConversationsPerDay')}
@@ -452,67 +419,13 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
         </li>
         <li>
           <Icon name="clock" size={14} />
-          <span>
-            {n.kind === 'qr'
-              ? L('ui.whatsAppParts.fewSecondsBetweenMessages')
-              : L('ui.whatsAppParts.dayAfterThePersonsLastMessage')}
-          </span>
+          <span>{L('ui.whatsAppParts.fewSecondsBetweenMessages')}</span>
         </li>
         <li>
           <Icon name="clip" size={14} />
-          <span>
-            {n.kind === 'qr'
-              ? L('ui.whatsAppParts.fileUpToMbMbOrAPollCounts', { mb, groupActionsPerDay: GROUP_ACTIONS_PER_DAY, groupPeoplePerAction: GROUP_PEOPLE_PER_ACTION })
-              : L('ui.whatsAppParts.fileUpToMbMbOrAPollCounts2', { mb })}
-          </span>
+          <span>{L('ui.whatsAppParts.fileUpToMbMbOrAPollCounts', { mb })}</span>
         </li>
       </ul>
-    </Card>
-  )
-}
-
-// ---------- the official API: address for Meta, templates ----------
-
-function CopyRow({ label, value }: { label: string; value: string }): ReactNode {
-  const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(value)
-      toast(L('ui.whatsAppParts.copied'))
-    } catch {
-      toast(L('ui.whatsAppParts.iCouldntCopySelectTheText'))
-    }
-  }
-  return (
-    <div className="field">
-      <span className="field__label">{label}</span>
-      <div className="row">
-        <input className="grow mono" readOnly value={value} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
-        <button className="btn btn--sm" onClick={() => void copy()}>
-          <Icon name="copy" size={14} />
-          {L('ui.whatsAppParts.copy')}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-export function CloudCard({ n, webhookUrl, verifyToken }: { n: WhatsAppNumber; webhookUrl?: string; verifyToken?: string }): ReactNode {
-  return (
-    <Card title={L('ui.whatsAppParts.officialApiAddressAndTemplates')} lead={L('ui.whatsAppParts.metaTellsTucanoAboutEach')}>
-      {webhookUrl && verifyToken ? (
-        <>
-          <ol className="small steps-list">
-            <li>{L('ui.whatsAppParts.inMetasPanelOpenYourAppAnd')}</li>
-            <li>{L('ui.whatsAppParts.underWebhookPasteTheAddress')}</li>
-            <li>{L('ui.whatsAppParts.subscribeToTheMessagesField')}</li>
-          </ol>
-          <CopyRow label={L('ui.whatsAppParts.webhookAddress')} value={webhookUrl} />
-          <CopyRow label={L('ui.whatsAppParts.verificationCode')} value={verifyToken} />
-        </>
-      ) : (
-        <p className="muted small">{L('ui.whatsAppParts.addressShowsUpHereWhenTucano')}</p>
-      )}
-      <Templates numberId={n.id} status={n.status} />
     </Card>
   )
 }

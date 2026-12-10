@@ -121,7 +121,7 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   },
   whatsapp: {
     title: 'WhatsApp',
-    summary: "The team's WhatsApp numbers: linking by QR code or Meta's official API, choosing what each agent reads and answers, approving sends, the limits and what happens when a message arrives."
+    summary: "The team's WhatsApp numbers: linking by QR code, choosing what each agent reads and answers in conversations with contacts, approving sends, the limits and what happens when a message arrives."
   },
   'leve-time': {
     title: 'Simple mode with a team',

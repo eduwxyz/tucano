@@ -2,9 +2,10 @@
 // with it is downloaded and kept (an audio is also turned into words), edits, deletes and reactions
 // change what is stored, and only then does this decide which arrivals wake an agent, and when. A burst
 // of messages is one wake, a conversation can wake agents only so often, and a chat that never pauses
-// still gets its answer. The service in index.ts lends the host (store, numbers, screen refresh).
+// still gets its answer. Only conversations with contacts count: anything from a group is dropped
+// before it is stored. The service in index.ts lends the host (store, numbers, screen refresh).
 import { L } from '../../shared/lang'
-import { accessFor, MEDIA_IN_MAX, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
+import { accessFor, isGroupChat, MEDIA_IN_MAX, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
 import { MAX_AUDIO_BASE64 } from '../transcribe'
 import type { Runtime } from './agent'
 import { toWav, type WhatsAppMedia } from './media'
@@ -37,11 +38,6 @@ export interface Inbound {
   chat: WhatsAppChat
   messages: WhatsAppMessage[] // what arrived, oldest first
   send: 'ask' | 'auto' // how this agent's answers leave that conversation
-}
-
-// A message from either kind of number, in the same shape.
-export interface Incoming extends QrMessage {
-  phone?: string
 }
 
 // What the service lends: how a wake is delivered, and how a failure is logged.
@@ -161,31 +157,29 @@ export class Arrivals {
 
   // ---------- messages ----------
 
-  // Nothing a message does may throw out of here: the link and Meta's webhook both call this.
-  message(numberId: string, m: Incoming): void {
+  // Nothing a message does may throw out of here: the link calls this.
+  message(numberId: string, m: QrMessage): void {
     try {
-      if (this.h.live(numberId)) this.inbound(numberId, m)
+      if (this.h.live(numberId) && !isGroupChat(m.chat)) this.inbound(numberId, m)
     } catch (e) {
       this.h.fail(e)
     }
   }
 
-  private inbound(numberId: string, m: Incoming): void {
+  private inbound(numberId: string, m: QrMessage): void {
     const store = this.h.store()
     const n = store.number(numberId)
     if (!n || m.ours) return // what an agent sent is stored when it is sent
-    const phone = m.phone ?? (m.group ? undefined : jidPhone(m.chat))
-    store.upsertChat(numberId, { id: m.chat, kind: m.group ? 'group' : 'contact', ...(m.chatName ? { softName: m.chatName } : {}), ...(phone ? { phone } : {}), lastAt: m.at, ...(m.fromMe ? {} : { inboundAt: m.at }) })
+    const phone = jidPhone(m.chat)
+    store.upsertChat(numberId, { id: m.chat, ...(m.chatName ? { softName: m.chatName } : {}), ...(phone ? { phone } : {}), lastAt: m.at, ...(m.fromMe ? {} : { inboundAt: m.at }) })
     // The oldest message seen here, kept or not: "earlier messages" are asked backwards from it.
-    store.setAnchor(numberId, m.chat, { id: m.id, fromMe: m.fromMe, ...(m.participant ? { participant: m.participant } : {}), at: m.at })
+    store.setAnchor(numberId, m.chat, { id: m.id, fromMe: m.fromMe, at: m.at })
     const msg: StoredMessage = {
       id: m.id,
       chat: m.chat,
       fromMe: m.fromMe,
-      ...(m.sender ? { sender: m.sender } : {}),
       text: m.text.slice(0, STORED_TEXT_MAX),
       at: m.at,
-      ...(m.participant ? { participant: m.participant } : {}),
       ...(m.media ? { media: m.media.kind, mime: m.media.mime, ...(m.media.fileName ? { fileName: m.media.fileName } : {}), ...(m.media.size !== undefined ? { size: m.media.size } : {}) } : {}),
       ...(m.quoted ? { quoted: m.quoted } : {})
     }
@@ -219,11 +213,10 @@ export class Arrivals {
   }
 
   // The agents this arrival wakes now, in order; none when it wakes nobody: the number does not wake agents, the chat is
-  // paused (a person answered there), a group wants a mention that is not there, or no agent may reply in this chat.
-  private targetsOf(numberId: string, n: NumberRow, m: Incoming): string[] {
+  // paused (a person answered there), or no agent may reply in this chat.
+  private targetsOf(numberId: string, n: NumberRow, m: QrMessage): string[] {
     if (n.settings.inbound !== 'wake') return []
     if ((this.h.rt(numberId).paused.get(m.chat) ?? 0) > Date.now()) return []
-    if (m.group && n.settings.groupsOnlyMention && !m.mentioned) return []
     const access = this.h.store().access(numberId)
     const agents = new Map(this.h.agents().map((a) => [a.id, a]))
     return [...new Set(access.map((a) => a.agentId))].filter((id) => accessFor(access, id, m.chat)?.level === 'reply' && agents.get(id) && !agents.get(id)!.archived)
@@ -244,8 +237,8 @@ export class Arrivals {
   // ---------- files ----------
 
   // The file goes into the number's download line. Past LANE_MAX waiting there, the file is not kept: the message is,
-  // and whatsapp_midia says the file was not kept.
-  private file(numberId: string, msg: StoredMessage, m: Incoming, speak: boolean): Promise<string | undefined> | undefined {
+  // and whatsapp_media says the file was not kept.
+  private file(numberId: string, msg: StoredMessage, m: QrMessage, speak: boolean): Promise<string | undefined> | undefined {
     const waiting = this.queued.get(numberId) ?? 0
     if (waiting >= LANE_MAX) return undefined
     this.queued.set(numberId, waiting + 1)
@@ -263,7 +256,7 @@ export class Arrivals {
 
   // Downloads and saves the file of a message; for an audio that someone reads now (`speak`), also its words. Returns the
   // new text of the message when it changed. A file that is too big stays a label, and a failure is only logged.
-  private async keep(numberId: string, msg: StoredMessage, m: Incoming, speak: boolean): Promise<string | undefined> {
+  private async keep(numberId: string, msg: StoredMessage, m: QrMessage, speak: boolean): Promise<string | undefined> {
     const media = m.media!
     try {
       if (!this.h.live(numberId)) return undefined
@@ -276,7 +269,7 @@ export class Arrivals {
         await this.h.media.remove([rel])
         return undefined
       }
-      if (!speak || media.kind !== 'audio') return undefined // no one reads it now: its words are made on demand (whatsapp_midia)
+      if (!speak || media.kind !== 'audio') return undefined // no one reads it now: its words are made on demand (whatsapp_media)
       const said = await this.speech(data)
       if (!said) return undefined
       const text = `${msg.text} "${said}"`.slice(0, STORED_TEXT_MAX)
@@ -308,17 +301,15 @@ export class Arrivals {
   // An edit, a delete or a reaction: it changes what is stored and wakes no one, pauses nothing.
   change(numberId: string, c: QrChange): void {
     try {
-      if (!this.h.live(numberId)) return
+      if (!this.h.live(numberId) || isGroupChat(c.chat)) return
       const store = this.h.store()
       if (!store.readable(numberId, c.chat)) return
       let changed = false
       if (c.kind === 'edit' || c.kind === 'delete') {
-        // Anyone in a chat can name any message in an edit or a delete, so only its author may change it. This number's
-        // own messages are its (fromMe). In a group, another person's message answers to the participant that wrote it,
-        // and a change that does not say who sent it is not taken for that person.
+        // Either side of a chat can name any message in an edit or a delete, so only its author may change it:
+        // this number's own messages are its (fromMe), the other person's are theirs.
         const stored = store.message(numberId, c.chat, c.target)
         if (!stored || stored.id !== c.target || stored.fromMe !== c.fromMe) return
-        if (c.chat.endsWith('@g.us') && !stored.fromMe && (c.participant === undefined || stored.participant !== c.participant)) return
       }
       if (c.kind === 'edit') {
         const text = (c.text ?? '').trim()
@@ -336,15 +327,14 @@ export class Arrivals {
         const target = emoji ? store.message(numberId, c.chat, c.target) : undefined
         if (target) {
           const about = snippet(target.deleted ? '' : target.text, 60)
-          const who = c.sender ?? (c.fromMe ? 'me' : 'them')
+          const who = c.fromMe ? 'me' : 'them'
           changed = store.addMessage(numberId, {
             id: `${REACTION_PREFIX}${c.target}:${who}:${c.at}`,
             chat: c.chat,
             fromMe: c.fromMe,
-            ...(c.sender ? { sender: c.sender } : {}),
             text: L('core.whatsapp.inbound.reactedEmojiToAbout', { emoji, about }),
             at: c.at,
-            quoted: { id: target.id, text: about, ...(target.sender ? { sender: target.sender } : {}) }
+            quoted: { id: target.id, text: about }
           })
         }
       }

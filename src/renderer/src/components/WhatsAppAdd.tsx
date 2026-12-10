@@ -2,27 +2,22 @@
 // which conversations an agent may use.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, DESCRIPTION_MAX, NAME_MAX, type WhatsAppAccess, type WhatsAppChat, type WhatsAppCloudInput, type WhatsAppLevel, type WhatsAppNumber, type WhatsAppState } from '../../../shared/whatsapp'
+import { ALL_CHATS, DESCRIPTION_MAX, NAME_MAX, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppNumber } from '../../../shared/whatsapp'
 import { call } from '../rpc'
 import { useStore, type Agent } from '../store'
 import { Modal } from './Modal'
-import { ChatWho, errText } from './WhatsAppParts'
+import { ChatWho, errText, phoneText } from './WhatsAppParts'
 import { AgentAvatar, Icon, ago } from './ui'
 
 // ---------- adding a number ----------
 
-const EMPTY_KEYS: WhatsAppCloudInput = { phoneId: '', wabaId: '', token: '', appSecret: '' }
-
-export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['cloud']; onClose: () => void; onAdded: (n: WhatsAppNumber) => void }): ReactNode {
+// A name and what it is for; once added, the number's screen shows the QR code to scan.
+export function AddNumber({ onClose, onAdded }: { onClose: () => void; onAdded: (n: WhatsAppNumber) => void }): ReactNode {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [kind, setKind] = useState<'qr' | 'cloud'>('qr')
-  const [keys, setKeys] = useState<WhatsAppCloudInput>(EMPTY_KEYS)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const filled = kind === 'qr' || Object.values(keys).every((v) => v.trim())
-  const ready = name.trim().length > 0 && filled
-  const key = (k: keyof WhatsAppCloudInput, v: string): void => setKeys((cur) => ({ ...cur, [k]: v }))
+  const ready = name.trim().length > 0
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
@@ -30,21 +25,12 @@ export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['c
     setBusy(true)
     setError('')
     try {
-      const trimmed: WhatsAppCloudInput = { phoneId: keys.phoneId.trim(), wabaId: keys.wabaId.trim(), token: keys.token.trim(), appSecret: keys.appSecret.trim() }
-      const n = await call('whatsappAdd', { number: { name: name.trim(), description: description.trim(), kind, ...(kind === 'cloud' ? { cloud: trimmed } : {}) } })
-      onAdded(n)
+      onAdded(await call('whatsappAdd', { number: { name: name.trim(), description: description.trim() } }))
     } catch (err) {
       setError(errText(err))
       setBusy(false)
     }
   }
-
-  const fields: { k: keyof WhatsAppCloudInput; label: string; where: string; secret?: boolean }[] = [
-    { k: 'phoneId', label: L('ui.whatsAppAdd.phoneNumberId'), where: L('ui.whatsAppAdd.inYourAppsPanelAtMetaWhatsapp') },
-    { k: 'wabaId', label: L('ui.whatsAppAdd.whatsappBusinessAccountId'), where: L('ui.whatsAppAdd.onTheSamePageUnderWhatsapp') },
-    { k: 'token', label: L('ui.whatsAppAdd.accessToken'), where: L('ui.whatsAppAdd.inBusinessSettingsSystem'), secret: true },
-    { k: 'appSecret', label: L('ui.whatsAppAdd.appSecret'), where: L('ui.whatsAppAdd.inTheAppsPanelSettingsBasic'), secret: true }
-  ]
 
   return (
     <Modal title={L('ui.whatsAppAdd.addANumber')} onClose={busy ? () => undefined : onClose} className="wa-modal">
@@ -57,50 +43,16 @@ export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['c
           <span className="field__label">{L('ui.whatsAppAdd.whatItsForTheAgentsReadThis')}</span>
           <textarea rows={2} value={description} maxLength={DESCRIPTION_MAX} placeholder={L('ui.whatsAppAdd.eGSupportForStudentsAndClass')} onChange={(e) => setDescription(e.target.value)} />
         </label>
-
-        <span className="field__label wa-modal__label">{L('ui.whatsAppAdd.howToConnect')}</span>
-        <div className="wa-opts" role="radiogroup" aria-label={L('ui.whatsAppAdd.howToConnect')}>
-          <button type="button" role="radio" aria-checked={kind === 'qr'} className={`wa-opt ${kind === 'qr' ? 'is-on' : ''}`} onClick={() => setKind('qr')}>
-            <strong>{L('ui.whatsAppAdd.scanAQrCode')} <span className="tag tag--ok">{L('ui.whatsAppAdd.readyIn1Minute')}</span></strong>
-            <ul>
-              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.usesAWhatsappYouAlreadyHave')}</li>
-              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.contactsAndGroups')}</li>
-              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.notOfficialNoBulkSending')}</li>
-            </ul>
-          </button>
-          <button type="button" role="radio" aria-checked={kind === 'cloud'} disabled={!cloud.available} className={`wa-opt ${kind === 'cloud' ? 'is-on' : ''}`} onClick={() => setKind('cloud')}>
-            <strong>{L('ui.whatsAppAdd.metasOfficialApi')} <span className="tag">{L('ui.whatsAppAdd.forVolume')}</span></strong>
-            <ul>
-              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.officialNoRiskOfABlock')}</li>
-              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.contactsOnlyNoGroups')}</li>
-              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.needsAMetaBusinessAccount')}</li>
-            </ul>
-            {!cloud.available && <span className="wa-opt__why">{cloud.why || L('ui.whatsAppAdd.onlyWorksWithTucanoOnAServer')}</span>}
-          </button>
-        </div>
-
-        {kind === 'cloud' ? (
-          <div className="wa-keys">
-            {fields.map((f) => (
-              <label className="field" key={f.k}>
-                <span className="field__label">{f.label}</span>
-                <input type={f.secret ? 'password' : 'text'} autoComplete="off" value={keys[f.k]} onChange={(e) => key(f.k, e.target.value)} />
-                <span className="hint">{f.where}</span>
-              </label>
-            ))}
-          </div>
-        ) : (
-          <p className="hint">
-            <Icon name="shield" size={13} />
-            {L('ui.whatsAppAdd.afterAddingACodeShowsUpTo')}
-          </p>
-        )}
+        <p className="hint">
+          <Icon name="shield" size={13} />
+          {L('ui.whatsAppAdd.afterAddingACodeShowsUpTo')}
+        </p>
 
         {error && <p className="note note--error" role="alert">{error}</p>}
         <div className="row wa-modal__foot">
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>{L('ui.whatsAppAdd.cancel')}</button>
           <button type="submit" className="btn btn--primary" disabled={!ready || busy}>
-            {busy ? (kind === 'cloud' ? L('ui.whatsAppAdd.checkingWithMeta') : L('ui.whatsAppAdd.adding')) : L('ui.whatsAppAdd.addNumber')}
+            {busy ? L('ui.whatsAppAdd.adding') : L('ui.whatsAppAdd.addNumber')}
           </button>
         </div>
       </form>
@@ -109,8 +61,6 @@ export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['c
 }
 
 // ---------- choosing conversations ----------
-
-type Filter = 'all' | 'contact' | 'group'
 
 export function ChatPicker({ n, agent, onClose, onSubmit }: {
   n: WhatsAppNumber
@@ -121,7 +71,6 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
 }): ReactNode {
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
   const [chats, setChats] = useState<WhatsAppChat[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -154,8 +103,8 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
       })
   }, [n.id, n.status, query, attempt, rev])
 
-  const shown = (chats ?? []).filter((c) => !have.has(c.id) && (filter === 'all' || c.kind === filter) && (n.kind !== 'cloud' || c.kind === 'contact'))
-  const showAll = !query && filter === 'all' && !have.has(ALL_CHATS)
+  const shown = (chats ?? []).filter((c) => !have.has(c.id))
+  const showAll = !query && !have.has(ALL_CHATS)
   const toggle = (id: string): void =>
     setPicked((cur) => {
       const next = new Set(cur)
@@ -184,9 +133,8 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
   const count = picked.size
   const emptyText = (): string => {
     if (query) return L('ui.whatsAppAdd.nothingWithThatNameTryAnother')
-    if (n.status !== 'connected' && n.kind === 'qr') return L('ui.whatsAppAdd.thisNumberIsntConnectedYet')
-    if (n.kind === 'cloud') return L('ui.whatsAppAdd.withTheOfficialApiAConversation')
-    if (chats && chats.length > 0) return L('ui.whatsAppAdd.nothingLeftInThisFilterThe')
+    if (n.status !== 'connected') return L('ui.whatsAppAdd.thisNumberIsntConnectedYet')
+    if (chats && chats.length > 0) return L('ui.whatsAppAdd.everyContactHereIsAlreadyAllowed')
     return L('ui.whatsAppAdd.noConversationHasShownUp')
   }
 
@@ -197,16 +145,7 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
           <AgentAvatar agent={agent} size={24} still />
           <span className="muted small">{L('ui.whatsAppAdd.nameWillOnlySeeWhatYouTick', { name: agent.name })}</span>
         </div>
-        <input autoFocus type="search" value={q} placeholder={L('ui.whatsAppAdd.searchAContactOrGroup')} aria-label={L('ui.whatsAppAdd.searchAContactOrGroup')} onChange={(e) => setQ(e.target.value)} />
-        {n.kind === 'qr' && (
-          <div className="wa-chips" role="radiogroup" aria-label={L('ui.whatsAppAdd.kindOfConversation')}>
-            {(['all', 'contact', 'group'] as const).map((f) => (
-              <button key={f} type="button" role="radio" aria-checked={filter === f} className={`chip ${filter === f ? 'is-on' : ''}`} onClick={() => setFilter(f)}>
-                {f === 'all' ? L('ui.whatsAppAdd.all') : f === 'contact' ? L('ui.whatsAppAdd.contacts') : L('ui.whatsAppAdd.groups')}
-              </button>
-            ))}
-          </div>
-        )}
+        <input autoFocus type="search" value={q} placeholder={L('ui.whatsAppAdd.searchAContact')} aria-label={L('ui.whatsAppAdd.searchAContact')} onChange={(e) => setQ(e.target.value)} />
 
         <div className="member-list wa-picker__list">
           {showAll && (
@@ -225,10 +164,7 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
               <ChatWho chat={c} />
               <span className="member__text grow">
                 <strong className="wa-chat__name">{c.name}</strong>
-                <span className="muted small">
-                  {c.kind === 'group' ? (c.size ? L('ui.whatsAppAdd.groupSizePeople', { size: c.size }) : L('ui.whatsAppAdd.group')) : L('ui.whatsAppAdd.contact')}
-                  {c.lastAt ? ` · ${ago(c.lastAt)}` : ''}
-                </span>
+                {(c.phone || c.lastAt) && <span className="muted small">{[phoneText(c.phone), c.lastAt ? ago(c.lastAt) : ''].filter(Boolean).join(' · ')}</span>}
               </span>
             </button>
           ))}

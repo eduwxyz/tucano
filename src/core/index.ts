@@ -893,16 +893,6 @@ process.parentPort.on('message', (e) => {
     )
     return
   }
-  // A server's /whatsapp/webhook: what Meta sent, handed to the service, whose answer goes back as is. It never throws.
-  if (r?.type === 'whatsapp-webhook') {
-    const reply = (data: { status: number; body: string }): void => process.parentPort.postMessage({ type: 'whatsapp-webhook-result', id: r.id, data })
-    if (!whatsapp) return reply({ status: 404, body: '' })
-    const q = (r.data ?? {}) as { method?: string; query?: Record<string, string>; body?: string; signature?: string }
-    void whatsapp
-      .webhook({ method: q.method === 'GET' ? 'GET' : 'POST', query: q.query ?? {}, body: typeof q.body === 'string' ? q.body : '', ...(q.signature ? { signature: q.signature } : {}) })
-      .then(reply, () => reply({ status: 200, body: 'ok' }))
-    return
-  }
   // The main process: the servers this computer is lent to now, with their keys (Settings › Servers).
   if (r?.type === 'node-uplinks') {
     const m = e.data as { name?: unknown; links?: unknown }
@@ -1442,12 +1432,11 @@ const wakeAgent = (agentId: string, inbound: Inbound): void => {
   const last = messages[messages.length - 1]!
   const many = messages.length > 1 ? ` (${messages.length})` : ''
   const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${clip(last.text.replace(/\s+/g, ' '), 200)}`
-  const kind = chat.kind === 'group' ? L('core.index.group') : L('core.index.contact')
   // Text from outside that spells the block's closing tag would end the block early: its "<" gets a zero-width space.
   const safe = (t: string): string => t.replace(/<\/whatsapp/gi, '<​/whatsapp')
   // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
   const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
-  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, kind, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
+  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
   void runner.runInbound(agent, conv, note, task).catch((e: unknown) => console.error('[whatsapp]', e))
 }
 
@@ -1476,7 +1465,6 @@ const whatsapp = defaultWorkspace
         transcribing = run.catch(() => undefined)
         return run
       },
-      ...(serverMode && publicUrl?.startsWith('https://') ? { publicUrl } : {}),
       wake: wakeAgent,
       log: (text) => console.log(`[whatsapp] ${text}`)
     })
@@ -3281,7 +3269,7 @@ const api: Handlers = {
   // WhatsApp numbers (admins only). Another workspace or the test engines have none.
   whatsappState: async (_, ctx) => {
     must(ctx.person, { kind: 'admin' })
-    return whatsapp ? whatsapp.state() : { numbers: [], cloud: { available: false, why: whatsappElsewhere() } }
+    return whatsapp ? whatsapp.state() : { numbers: [] }
   },
   whatsappAdd: async ({ number }, ctx) => {
     must(ctx.person, { kind: 'admin' })
@@ -3317,10 +3305,6 @@ const api: Handlers = {
     const updated = await needWhatsApp().setAccess(id, access)
     record(ctx, 'whatsapp.updated', id, { name: updated.name, access: true })
     return updated
-  },
-  whatsappTemplates: ({ id }, ctx) => {
-    must(ctx.person, { kind: 'admin' })
-    return needWhatsApp().templates(id)
   },
   whatsappHistory: ({ id, chat }, ctx) => {
     must(ctx.person, { kind: 'admin' })

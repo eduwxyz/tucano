@@ -2,14 +2,15 @@
 // more device of a WhatsApp that already lives on a phone, through the unofficial Baileys
 // library. One driver per number. Baileys is only loaded when a number is connected, so an
 // install without a QR number never pays for it. Nothing WhatsApp sends may throw out of here:
-// every handler is wrapped, and a bad moment becomes a status the screen can read.
+// every handler is wrapped, and a bad moment becomes a status the screen can read. Only
+// one-to-one conversations with contacts are heard: whatever happens in a group is dropped here.
 import type * as Baileys from 'baileys'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { SEND_GAP_MS, type WhatsAppMediaKind, type WhatsAppStatus } from '../../shared/whatsapp'
 import { downloadFile, messageOf, type Outgoing } from './qr-actions'
 import type { ChatPatch, WhatsAppStore } from './store'
-import { chatPatchOf, contactPatchOf, contextOf, describe, endOfLink, groupPatchOf, isGroup, isLid, isPn, jidPhone, keep, log, logger, mediaOf, noop, norm, quotedOf, sealedKeys, statusOf, toMs, Unconfirmed, unwrap, withTimeout } from './wire'
+import { chatPatchOf, contactPatchOf, describe, endOfLink, isLid, isPn, keep, log, logger, mediaOf, noop, norm, quotedOf, sealedKeys, statusOf, toMs, Unconfirmed, unwrap, withTimeout } from './wire'
 
 export { describe, jidPhone, Unconfirmed } from './wire'
 export type { Outgoing } from './qr-actions'
@@ -30,16 +31,12 @@ export interface QrMessage {
   id: string
   fromMe: boolean
   ours: boolean // this driver sent it (an agent), as opposed to a person answering from the phone
-  group: boolean
-  sender?: string // in a group, who wrote
-  participant?: string // in a group, the id of who wrote (what quoting or reacting to it needs)
   chatName?: string // a contact's own profile name, for a conversation that has no other name
   text: string
   at: number
-  mentioned: boolean // the number was tagged, or one of its messages was answered
   live: boolean // it arrived now (not history delivered after being offline): only these wake agents or pause a conversation
   media?: { kind: WhatsAppMediaKind; mime: string; fileName?: string; size?: number } // it carries a file (its words are in `text`)
-  quoted?: { id: string; text: string; sender?: string } // the message it answers
+  quoted?: { id: string; text: string } // the message it answers
   download?: () => Promise<Buffer> // the bytes, only when called; UserError past MEDIA_IN_MAX or after 60 s
 }
 
@@ -51,8 +48,6 @@ export interface QrChange {
   text?: string // 'edit': the new words
   emoji?: string // 'reaction': empty means the reaction was taken back
   fromMe: boolean // done from the phone (or another device) of this number
-  sender?: string // in a group, who did it (a phone, when known)
-  participant?: string // in a group, the id of who did it, as WhatsApp knows them: an edit or a delete is only the author's to make
   at: number
 }
 
@@ -86,7 +81,6 @@ export class QrDriver {
   private tail: Promise<unknown> = Promise.resolve()
   private sent = new Set<string>()
   private lids = new Map<string, string>() // hidden (LID) id → phone id
-  private asked = new Set<string>() // groups whose name was already asked for
   private waiting = new Set<() => void>()
   private version?: Baileys.WAVersion
 
@@ -251,8 +245,6 @@ export class QrDriver {
     on('chats.update', (cs) => cs.forEach((c) => this.chatEvent(c)))
     on('contacts.upsert', (cs) => cs.forEach((c) => this.contactEvent(c)))
     on('contacts.update', (cs) => cs.forEach((c) => this.contactEvent(c)))
-    on('groups.upsert', (gs) => gs.forEach((g) => this.groupEvent(g)))
-    on('groups.update', (gs) => gs.forEach((g) => this.groupEvent(g)))
     on('lid-mapping.update', (m) => this.learn(m.lid, m.pn))
     // Edits, deletes and reactions come as these two events (their carrier messages have no words, so `incoming` drops them).
     on('messages.update', async (us) => void (await Promise.all(us.map((u) => this.updated(sock, u).catch(log)))))
@@ -278,7 +270,6 @@ export class QrDriver {
       this.steady.unref()
       const phone = norm(sock.user?.id).split('@')[0]
       this.set({ status: 'connected', error: undefined, qr: undefined, pairingCode: undefined, ...(phone ? { phone } : {}) })
-      void this.directory(sock)
     }
     if (u.connection === 'close') await this.closed(sock, u.lastDisconnect?.error)
   }
@@ -352,16 +343,6 @@ export class QrDriver {
     return this.lids.get(n) ?? n
   }
 
-  private async directory(sock: Sock): Promise<void> {
-    try {
-      const groups = await withTimeout(sock.groupFetchAllParticipating(), 60_000)
-      if (sock !== this.sock) return
-      for (const g of Object.values(groups)) this.groupEvent(g)
-    } catch (e) {
-      log(e) // the directory fills in later from events; nothing depends on this call
-    }
-  }
-
   // What the directory events say, read by wire.ts; the ids they carry go through this driver's own (LID → phone) map.
   private readonly ids = { canon: (jid: string, alt?: string | null): string => this.canon(jid, alt), learn: (lid: string | null | undefined, pn: string | null | undefined): void => this.learn(lid, pn) }
 
@@ -375,23 +356,17 @@ export class QrDriver {
     if (p) this.hooks.chat(p)
   }
 
-  private groupEvent(g: Partial<Baileys.GroupMetadata>): void {
-    const p = groupPatchOf(g)
-    if (p) this.hooks.chat(p)
-  }
-
   // ---------- what arrives ----------
 
   private async incoming(sock: Sock, msg: Baileys.WAMessage, live: boolean): Promise<void> {
     const key = msg.key
     const remote = key.remoteJid
-    if (!remote || !key.id || !keep(remote)) return // status updates, channels and broadcasts are not conversations
+    if (!remote || !key.id || !keep(remote)) return // groups, status updates, channels and broadcasts are not conversations here
     // This driver's own send: the service stored it when it was sent. Checked before any await, so it is never taken twice.
     if (key.fromMe && this.sent.has(key.id)) return
     const content = unwrap(msg.message)
     const text = describe(content)
     if (!content || !text?.trim()) return
-    const group = isGroup(remote)
     let chat = this.canon(remote, key.remoteJidAlt)
     if (isLid(chat)) {
       // The phone id of a hidden id may be one question away.
@@ -401,21 +376,6 @@ export class QrDriver {
     }
     const fromMe = !!key.fromMe
     const ours = fromMe && this.sent.has(key.id)
-    let sender: string | undefined
-    let participant: string | undefined
-    if (group && !fromMe && key.participant) {
-      const who = this.canon(key.participant, key.participantAlt)
-      sender = msg.pushName || jidPhone(who) || undefined
-      participant = norm(key.participant) || undefined // as WhatsApp knows them: quoting or reacting needs this one, not the phone
-    }
-    const me = [sock.user?.id, sock.user?.lid].map(norm).filter(Boolean)
-    const ctx = contextOf(content)
-    const mentioned = !!(ctx?.mentionedJid?.some((j) => me.includes(norm(j))) || (ctx?.participant && me.includes(norm(ctx.participant))) || (ctx?.stanzaId && this.sent.has(ctx.stanzaId)))
-    if (live && group && !this.asked.has(chat)) {
-      // A group the directory has not named yet: its name is asked for once (not for every group of a history batch).
-      this.asked.add(chat)
-      void sock.groupMetadata(chat).then((g) => this.groupEvent(g), noop)
-    }
     const media = mediaOf(content)
     const quoted = quotedOf(content)
     this.hooks.message({
@@ -423,13 +383,9 @@ export class QrDriver {
       id: key.id,
       fromMe,
       ours,
-      group,
-      ...(sender ? { sender } : {}),
-      ...(participant ? { participant } : {}),
-      ...(!group && !fromMe && msg.pushName ? { chatName: msg.pushName } : {}),
+      ...(!fromMe && msg.pushName ? { chatName: msg.pushName } : {}),
       text,
       at: toMs(msg.messageTimestamp) ?? Date.now(),
-      mentioned,
       live,
       ...(media ? { media: { kind: media.kind, mime: media.mime, ...(media.fileName ? { fileName: media.fileName } : {}), ...(media.size !== undefined ? { size: media.size } : {}) }, download: () => this.fetch(sock, msg, media.size) } : {}),
       ...(quoted ? { quoted } : {})
@@ -443,7 +399,7 @@ export class QrDriver {
 
   // ---------- what happened to a message that already exists ----------
 
-  // The conversation a key belongs to, in the id it is kept under.
+  // The conversation a key belongs to, in the id it is kept under; none for a group.
   private async chatOf(sock: Sock, key: Baileys.WAMessageKey): Promise<string | undefined> {
     const remote = key.remoteJid
     if (!remote || !keep(remote)) return undefined
@@ -456,19 +412,12 @@ export class QrDriver {
     return chat
   }
 
-  private who(key: Baileys.WAMessageKey): string | undefined {
-    return key.participant ? jidPhone(this.canon(key.participant, key.participantAlt)) : undefined
-  }
-
   // An edit or a delete: the key's id is the message it is about.
   private async updated(sock: Sock, u: Baileys.WAMessageUpdate): Promise<void> {
     const target = u.key.id
     const chat = await this.chatOf(sock, u.key)
     if (!target || !chat) return
-    const sender = this.who(u.key)
-    // The change's own key (Baileys builds an edit's and a delete's key from the carrier message's), so its participant is who sent it.
-    const participant = norm(u.key.participant) || undefined
-    const base = { chat, target, fromMe: !!u.key.fromMe, ...(sender ? { sender } : {}), ...(participant ? { participant } : {}) }
+    const base = { chat, target, fromMe: !!u.key.fromMe }
     if (u.update.messageStubType === this.b!.WAMessageStubType.REVOKE) {
       const carrier = u.update.key?.id // the delete's own message: one this driver sent is already known by the service
       if (carrier && this.sent.has(carrier)) return
@@ -485,8 +434,7 @@ export class QrDriver {
     const target = r.key.id
     const by = r.reaction.key
     if (!target || !chat || (by?.id && this.sent.has(by.id))) return
-    const sender = by?.participant ? jidPhone(this.canon(by.participant)) : undefined
-    this.hooks.change?.({ chat, target, kind: 'reaction', emoji: r.reaction.text ?? '', fromMe: !!by?.fromMe, ...(sender ? { sender } : {}), ...(by?.participant ? { participant: norm(by.participant) } : {}), at: Date.now() })
+    this.hooks.change?.({ chat, target, kind: 'reaction', emoji: r.reaction.text ?? '', fromMe: !!by?.fromMe, at: Date.now() })
   }
 
   // ---------- what goes out ----------
@@ -513,7 +461,7 @@ export class QrDriver {
   }
 
   // One message at a time: "typing…", a person's pause, then the message; returns its id.
-  // A string is plain text; an `Outgoing` can also quote, mention, carry a file or be a poll.
+  // A string is plain text; an `Outgoing` can also quote, carry a file or be a poll.
   send(chat: string, content: string | Outgoing): Promise<string> {
     const out: Outgoing = typeof content === 'string' ? { text: content } : content
     const run = this.tail.then(() => this.sendNow(chat, out))

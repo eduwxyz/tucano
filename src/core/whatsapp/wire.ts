@@ -5,11 +5,10 @@ import type * as Baileys from 'baileys'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import type { WhatsAppMediaKind } from '../../shared/whatsapp'
-import { placeholder } from './cloud'
 import type { ChatPatch, WhatsAppStore } from './store'
 
-export const keep = (jid: string): boolean => /@(s\.whatsapp\.net|lid|g\.us)$/.test(jid)
-export const isGroup = (jid: string): boolean => jid.endsWith('@g.us')
+// A conversation with a contact. Groups (@g.us), status updates, channels and broadcasts are not kept.
+export const keep = (jid: string): boolean => /@(s\.whatsapp\.net|lid)$/.test(jid)
 export const isLid = (jid: string): boolean => jid.endsWith('@lid')
 export const isPn = (jid: string): boolean => jid.endsWith('@s.whatsapp.net')
 
@@ -29,6 +28,28 @@ export const jidPhone = (jid: string): string | undefined => (isPn(jid) ? norm(j
 export const toMs = (v: unknown): number | undefined => {
   const n = typeof v === 'number' ? v : v && typeof (v as { toNumber?: unknown }).toNumber === 'function' ? (v as { toNumber(): number }).toNumber() : Number(v)
   return Number.isFinite(n) && n > 0 ? n * 1000 : undefined
+}
+
+// What stands in for a message that has no text, for the agent and for the person reading.
+export function placeholder(kind: 'image' | 'audio' | 'sticker' | 'document' | 'video' | 'location' | 'contact' | 'poll'): string {
+  switch (kind) {
+    case 'poll':
+      return L('core.whatsapp.wire.poll')
+    case 'image':
+      return L('core.whatsapp.wire.image')
+    case 'audio':
+      return L('core.whatsapp.wire.audio')
+    case 'sticker':
+      return L('core.whatsapp.wire.sticker')
+    case 'document':
+      return L('core.whatsapp.wire.document')
+    case 'video':
+      return L('core.whatsapp.wire.video')
+    case 'location':
+      return L('core.whatsapp.wire.location')
+    case 'contact':
+      return L('core.whatsapp.wire.contact')
+  }
 }
 
 export type Content = Baileys.proto.IMessage
@@ -110,14 +131,13 @@ export function mediaOf(content: Content | undefined): MediaInfo | undefined {
   )
 }
 
-// The message this one answers: its id, what it said (in a few words) and who wrote it, when that is a phone.
-export function quotedOf(content: Content | undefined): { id: string; text: string; sender?: string } | undefined {
+// The message this one answers: its id and what it said (in a few words).
+export function quotedOf(content: Content | undefined): { id: string; text: string } | undefined {
   if (!content) return undefined
   const ctx = contextOf(content)
   if (!ctx?.stanzaId) return undefined
   const text = (describe(unwrap(ctx.quotedMessage)) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  const sender = ctx.participant ? jidPhone(norm(ctx.participant)) : undefined
-  return { id: ctx.stanzaId, text, ...(sender ? { sender } : {}) }
+  return { id: ctx.stanzaId, text }
 }
 
 export type Special = { kind: 'reaction'; target: string; emoji: string } | { kind: 'edit'; target: string; text: string } | { kind: 'delete'; target: string } | { kind: 'poll'; text: string }
@@ -168,7 +188,7 @@ export function sealedKeys(B: typeof Baileys, store: WhatsAppStore, numberId: st
   }
 }
 
-// ---------- the directory: conversations, contacts and groups as the store wants them ----------
+// ---------- the directory: conversations and contacts as the store wants them ----------
 
 interface Ids {
   canon(jid: string, alt?: string | null): string // the id a conversation is kept under
@@ -180,26 +200,19 @@ export function chatPatchOf(c: Baileys.ChatUpdate, ids: Ids): ChatPatch | undefi
   if (!raw || !keep(raw)) return undefined
   ids.learn(c.lidJid ?? (isLid(raw) ? raw : undefined), c.pnJid ?? undefined)
   const id = ids.canon(raw, c.pnJid)
-  const group = isGroup(id)
   const name = c.name ?? c.displayName ?? undefined
   const lastAt = toMs(c.conversationTimestamp)
-  return { id, kind: group ? 'group' : 'contact', ...(name ? { name } : {}), ...(!group && jidPhone(id) ? { phone: jidPhone(id) } : {}), ...(lastAt ? { lastAt } : {}) }
+  return { id, ...(name ? { name } : {}), ...(jidPhone(id) ? { phone: jidPhone(id) } : {}), ...(lastAt ? { lastAt } : {}) }
 }
 
 export function contactPatchOf(c: Partial<Baileys.Contact>, ids: Ids): ChatPatch | undefined {
-  if (!c.id || !keep(c.id) || isGroup(c.id)) return undefined
+  if (!c.id || !keep(c.id)) return undefined
   const pn = c.phoneNumber ?? (isPn(c.id) ? c.id : undefined)
   ids.learn(c.lid ?? (isLid(c.id) ? c.id : undefined), pn)
   const id = ids.canon(c.id, pn)
   // The name saved on the phone wins; the one the person chose for themselves only fills a gap.
   const name = c.name ?? c.verifiedName
-  return { id, kind: 'contact', ...(name ? { name } : {}), ...(c.notify ? { softName: c.notify } : {}), ...(jidPhone(id) ? { phone: jidPhone(id) } : {}) }
-}
-
-export function groupPatchOf(g: Partial<Baileys.GroupMetadata>): ChatPatch | undefined {
-  if (!g.id || !isGroup(g.id)) return undefined
-  const size = g.size ?? g.participants?.length
-  return { id: norm(g.id), kind: 'group', ...(g.subject ? { name: g.subject } : {}), ...(size ? { size } : {}) }
+  return { id, ...(name ? { name } : {}), ...(c.notify ? { softName: c.notify } : {}), ...(jidPhone(id) ? { phone: jidPhone(id) } : {}) }
 }
 
 // WhatsApp itself ended the link (401 signed out, 411 invalid) or refused it (440 opened elsewhere, 403): said in words,

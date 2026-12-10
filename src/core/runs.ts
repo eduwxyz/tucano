@@ -3198,8 +3198,8 @@ ${note}`,
           save()
           const close = (status: Step['status'], patch: Partial<Step> = {}): Step[] => msg.run!.steps.map((s) => (s.id === step.id ? { ...s, ...patch, status, ms: Date.now() - t0 } : s))
           // A file the agent may send: one of this conversation that it showed or a person attached, by its exact name, the newest first.
-          const file = (nome: string): { id: string; path: string; name: string } | undefined => {
-            const found = this.deps.dataDir ? db.artifacts().filter((a) => a.conversationId === conv.id && a.name === nome && (a.agentId === '' || a.agentId === agent.id) && (ids.has(a.messageId) || a.messageId === msg.id)).sort((x, y) => y.createdAt - x.createdAt)[0] : undefined
+          const file = (fileName: string): { id: string; path: string; name: string } | undefined => {
+            const found = this.deps.dataDir ? db.artifacts().filter((a) => a.conversationId === conv.id && a.name === fileName && (a.agentId === '' || a.agentId === agent.id) && (ids.has(a.messageId) || a.messageId === msg.id)).sort((x, y) => y.createdAt - x.createdAt)[0] : undefined
             return found ? { id: found.id, path: join(this.deps.dataDir!, 'artifacts', found.id, found.name), name: found.name } : undefined
           }
           let out: Awaited<ReturnType<typeof whatsapp.call>>
@@ -3230,7 +3230,7 @@ ${note}`,
               tool: name,
               args: out.approval.args,
               why: out.approval.why,
-              highRisk: out.approval.highRisk ?? false, // a group change is always marked: its card says so and never offers "always"
+              highRisk: false,
               state: 'pending',
               createdAt: Date.now(),
               expiresAt: Date.now() + settings.approvalTtlHours * 3_600_000,
@@ -4055,8 +4055,8 @@ ${note}`,
       db.addActivity({ personId: decider, kind: 'approval.always', target: owner.id, detail: { connector: ap.connectorName, tool: fresh.map((r) => r.slice(r.indexOf(':') + 1)).join(', ') } })
     }
     // "Always" on a WhatsApp send: that conversation's sends go alone from now on (the number's page shows it).
-    // Never for a fix or a group change, nor for something marked high risk or a first contact.
-    if (always && decision === 'approved' && ap.connectorId === WHATSAPP && ap.tool === 'whatsapp_enviar' && !ap.highRisk && !ap.args['primeiro_contato'] && this.deps.whatsapp) {
+    // Never for a fix, nor for something marked high risk or a first contact.
+    if (always && decision === 'approved' && ap.connectorId === WHATSAPP && ap.tool === 'whatsapp_send' && !ap.highRisk && !ap.args['first_contact'] && this.deps.whatsapp) {
       this.deps.whatsapp.always(ap.agentId, ap.args)
       db.addActivity({ personId: decider, kind: 'approval.always', target: ap.agentId, detail: { connector: ap.connectorName, tool: ap.tool } })
     }
@@ -4154,7 +4154,7 @@ ${note}`,
         task = L('core.runs.meDidntAnswerTheRequestFor3', { me, decision, what, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason })
       }
     } else if (ap.connectorId === WHATSAPP) {
-      // A WhatsApp message, fix or group change: done exactly as approved, with the limits, the permission and the agent's access checked again.
+      // A WhatsApp message or fix: done exactly as approved, with the limits, the permission and the agent's access checked again.
       const wa = this.deps.whatsapp
       const what = wa ? wa.what(ap.args, ap.tool) : L('core.runs.sendingAWhatsappMessage')
       if (decision === 'approved' && wa) {
@@ -4166,7 +4166,7 @@ ${note}`,
           r = { ok: false, text: e instanceof Error && e.message ? e.message : L('core.runs.whatsappDidntAnswer') }
         }
         ok = r.ok
-        const sends = ap.tool === 'whatsapp_enviar'
+        const sends = ap.tool === 'whatsapp_send'
         outcome = r.ok ? (sends ? L('core.runs.sent') : L('core.runs.done')) : sends ? L('core.runs.didntSendText', { text: r.text }) : L('core.runs.didntDoItText', { text: r.text })
         task = r.ok
           ? L('core.runs.meApprovedWhatAndTheAppDid', { me, what, hasSends: !!sends, text: r.text })
