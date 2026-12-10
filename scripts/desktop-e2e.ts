@@ -56,7 +56,7 @@ await call('app_menu', {})
 ok('read the menus')
 
 // Return after writing asks first (it could send), here as everywhere.
-const r = await apps.call(nina, 'app_key', { app: editor.name, tecla: 'return' })
+const r = await apps.call(nina, 'app_key', { app: editor.name, key: 'return' })
 if (!r.approval) fail('Return after writing should ask for approval')
 ok('Return after writing asks for approval')
 
