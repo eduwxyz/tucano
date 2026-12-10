@@ -126,12 +126,12 @@ describe('a key of the Cofre in a command', () => {
     expect(seen.results[0]).toContain('use essa chave com bash')
   })
 
-  it('without the key, pedir_chave leaves a card; saved there, the agent is told to use it by name', async () => {
-    const seen = await turn([{ tool: 'pedir_chave', args: { nome: 'STRIPE_KEY', motivo: 'puxar as cobranças' } }])
-    expect(seen.tools.some((t) => t.name === 'pedir_chave')).toBe(true)
+  it('without the key, request_key leaves a card; saved there, the agent is told to use it by name', async () => {
+    const seen = await turn([{ tool: 'request_key', args: { name: 'STRIPE_KEY', reason: 'puxar as cobranças' } }])
+    expect(seen.tools.some((t) => t.name === 'request_key')).toBe(true)
     expect(seen.results[0]).toContain('Encerre')
     const ap = db.approvals().find((a) => a.state === 'pending')!
-    expect(ap).toMatchObject({ connectorId: 'cofre', tool: 'pedir_chave', args: { nome: 'STRIPE_KEY' }, why: 'puxar as cobranças', requestedBy: db.ownerId() })
+    expect(ap).toMatchObject({ connectorId: 'cofre', tool: 'request_key', args: { name: 'STRIPE_KEY' }, why: 'puxar as cobranças', requestedBy: db.ownerId() })
     expect(JSON.stringify(ap)).not.toContain('sk_live')
 
     await vault.answer(owner, 'lia', ap.args, { value: 'sk_live_abcdef123456' })
@@ -142,9 +142,9 @@ describe('a key of the Cofre in a command', () => {
     expect(vault.usable('lia', 'owner').map((k) => k.name)).toEqual(['STRIPE_KEY'])
   })
 
-  it('pedir_chave for a key it already has says so, and leaves no card', async () => {
+  it('request_key for a key it already has says so, and leaves no card', async () => {
     await vault.save(owner, { name: 'STRIPE_KEY', value: 'sk_live_abcdef123456', agents: ['lia'], approve: false })
-    const seen = await turn([{ tool: 'pedir_chave', args: { nome: 'STRIPE_KEY', motivo: 'x' } }])
+    const seen = await turn([{ tool: 'request_key', args: { name: 'STRIPE_KEY', reason: 'x' } }])
     expect(seen.results[0]).toContain('já tem')
     expect(db.approvals()).toEqual([])
   })

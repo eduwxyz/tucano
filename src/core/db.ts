@@ -60,6 +60,7 @@ import {
   MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
+import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
@@ -842,7 +843,7 @@ const COLUMNS: [string, string, string][] = [
   ['connectors', 'scope', "TEXT NOT NULL DEFAULT 'team'"],
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
-  // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
+  // A request an agent hands to itself, in its DM with whoever asked (continue_in_dm): nothing of it goes back (1).
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER']
@@ -1217,7 +1218,7 @@ export class Db {
       ...(r['avatar'] ? { avatar: JSON.parse(str(r['avatar'])) as Agent['avatar'] } : {}),
       ...(r['avatar'] && AVATAR_FINISHES.includes(str(r['avatar_finish']) as AvatarFinish) ? { avatarFinish: str(r['avatar_finish']) as AvatarFinish } : {}),
       ...(r['wiki'] === 'none' || r['wiki'] === 'read' ? { wiki: r['wiki'] } : {}),
-      autoApprove: JSON.parse(str(r['auto_approve']) || '[]') as string[],
+      autoApprove: (JSON.parse(str(r['auto_approve']) || '[]') as string[]).map(toolKey),
       ...(r['ask_requester'] && cleanAskRequester(JSON.parse(str(r['ask_requester']))).length ? { askRequester: cleanAskRequester(JSON.parse(str(r['ask_requester']))) } : {}),
       ...(str(r['action_rules']) && str(r['action_rules']) !== '{}' ? { actionRules: cleanRules(JSON.parse(str(r['action_rules']))) } : {}),
       ...(isAutonomy(r['autonomy']) ? { autonomy: r['autonomy'] } : {}),
@@ -2176,6 +2177,8 @@ export class Db {
   // ---------- approvals ----------
 
   private toApproval(r: Row): Approval {
+    // One saved under a tool's old Portuguese name reads as today's call (src/shared/tool-aliases.ts).
+    const call = upgradeCall(str(r['tool']), JSON.parse(str(r['args'])) as Record<string, unknown>)
     return {
       id: str(r['id']),
       hash: str(r['hash']),
@@ -2184,8 +2187,8 @@ export class Db {
       messageId: str(r['message_id']),
       connectorId: str(r['connector_id']),
       connectorName: str(r['connector_name']),
-      tool: str(r['tool']),
-      args: JSON.parse(str(r['args'])) as Record<string, unknown>,
+      tool: call.name,
+      args: call.args,
       why: str(r['why']),
       highRisk: r['high_risk'] === 1,
       state: str(r['state']) as ApprovalState,

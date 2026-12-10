@@ -49,7 +49,7 @@ beforeEach(() => {
 
 describe('the approval card', () => {
   it('names the page a browser click lands on, and a command in one sentence', () => {
-    const click = card(approval({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'navegador_clicar', args: { alvo: 'Pagar', url: 'https://loja.example/checkout' } }))
+    const click = card(approval({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click', args: { target: 'Pagar', url: 'https://loja.example/checkout' } }))
     expect(click).toContain('“Pagar” em loja.example/checkout')
     const command = card(approval({ connectorId: 'computador', connectorName: 'Computador', tool: 'bash', args: { command: 'git commit -m x && git push' } }))
     expect(command).toMatch(/approval__title[^>]*>Fazer commit e subir commits \(push\)/)
@@ -64,7 +64,7 @@ describe('the approval card', () => {
     const oldFailed = card(approval({ state: 'approved', outcome: 'Rodou, com erro.', decidedBy: 'ana' }))
     expect(oldFailed).toContain('Falhou')
     expect(oldFailed).not.toContain('Concluído')
-    const app = card(approval({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_clicar', args: { app: 'Mail', alvo: 'Enviar' }, state: 'approved', outcome: 'Liberado: o agente faz agora.', decidedBy: 'ana' }))
+    const app = card(approval({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_click', args: { app: 'Mail', target: 'Enviar' }, state: 'approved', outcome: 'Liberado: o agente faz agora.', decidedBy: 'ana' }))
     expect(app).not.toContain('Concluído')
   })
 

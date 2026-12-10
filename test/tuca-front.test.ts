@@ -62,7 +62,7 @@ describe('who the Tuca is now', () => {
     for (const lang of ['pt', 'en'] as const) {
       setLang(lang)
       expect(tucaInstructions()).toContain(lang === 'pt' ? 'quem recebe os pedidos da pessoa' : "takes the person's requests")
-      expect(tucaInstructions()).toContain('pedir')
+      expect(tucaInstructions()).toContain('delegate')
       expect(tucaInstructions()).toContain(lang === 'pt' ? 'você lê só o que volta dos pedidos que você mesmo fez' : 'you read only what comes back from the requests you made yourself')
       expect(tucaHello()).toContain(lang === 'pt' ? 'eu passo pra quem do time faz' : 'I pass it to whoever on the team does it')
     }
@@ -115,7 +115,7 @@ describe('what the Tuca is told of the team', () => {
     ]
     const text = teamSection({ agent: tuca, agents: team, conversations: [], connectors: [], open: [], me: 'Edu' })!
     expect(text).toMatch(/^## O time\n/)
-    expect(text).toContain('Você recebe os pedidos de Edu e passa cada um a quem faz, com pedir.')
+    expect(text).toContain('Você recebe os pedidos de Edu e passa cada um a quem faz, com delegate.')
     expect(text).toContain('- @orion · Orion, Coordena · acessa: nenhum sistema externo · porta de entrada')
     expect(text).toContain('- @bento · Bento, Engenharia · acessa: nenhum sistema externo · chefe do Engenharia (resolve: código e deploy)')
     expect(text).toContain('- @nico · Nico, Backend · acessa: nenhum sistema externo · responde a Bento')
@@ -130,7 +130,7 @@ describe('what the Tuca is told of the team', () => {
   it('with no one yet, says so and builds the first instead of forcing a request', () => {
     const text = teamSection({ agent: tuca, agents: [tuca], conversations: [], connectors: [], open: [], me: 'Edu' })!
     expect(text).toContain('Ainda não tem ninguém no time')
-    expect(text).toContain('propor_agente')
+    expect(text).toContain('propose_agent')
     setLang('en')
     expect(teamSection({ agent: tuca, agents: [tuca], conversations: [], connectors: [], open: [], me: 'Edu' })).toContain('There is no one on the team yet')
     setLang('pt')

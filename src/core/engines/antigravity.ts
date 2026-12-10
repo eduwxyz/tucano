@@ -44,7 +44,7 @@ import { L } from '../../shared/lang'
 // Sonnet 5.5, with these rules and with none: asked for its tools, each names `search_web`
 // and no page read, and asked to call `read_url_content` says it isn't declared (the run
 // recorded with 1.5.3, in test/fixtures, has the same tools). So with the web the agent
-// reads a page with the app's own ler_pagina, through the gateway (core/runs.ts). The
+// reads a page with the app's own read_web_page, through the gateway (core/runs.ts). The
 // `read_url` rule and the step for `read_url_content` stay for a CLI that does hand it over.
 //
 // A tool's answer over 10 KiB doesn't reach the model either: the CLI keeps it in a file of
@@ -166,7 +166,7 @@ export function antigravityPrompt(turn: Pick<Turn, 'system' | 'prompt' | 'images
   return head + turn.prompt + images
 }
 
-// The CLI takes no image in the prompt, but it does pass on an image a tool returns: the gateway's ver_imagem
+// The CLI takes no image in the prompt, but it does pass on an image a tool returns: the gateway's view_image
 // (core/runs.ts) shows the attached one, and the model sees it (checked with gemini-4-argon on agy 1.5.9).
 const imagesByTool = (): string =>
   L('core.engines.antigravity.noteFromTucanoAttachedImages')
@@ -179,7 +179,7 @@ const imagesLeftOut = (): string =>
 // the CLI's page reads only with the web (where it has them: see above). Deny wins over
 // allow in Antigravity.
 //
-// When `home` is given (every real turn), agy offloads images returned by `ver_imagem` (and
+// When `home` is given (every real turn), agy offloads images returned by `view_image` (and
 // large tool outputs) into `<home>/.gemini/antigravity/brain/<id>/.system_generated/...` and
 // tells the model to `read_file` them. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
 // + `allowNonWorkspaceAccess: false` keeps arbitrary outside-workspace `read_file` calls

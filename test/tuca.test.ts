@@ -14,28 +14,28 @@ const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'h
 const ctx = { usable: (id: string) => id === 'sonnet', fallbackModel: 'sonnet', connectors: [linear] }
 
 describe('the Tuca proposals', () => {
-  it('turns propor_agente into a draft with the least access', () => {
-    const { draft } = draftFrom({ nome: ' Rafa ', funcao: 'Suporte', instrucoes: 'Você tria tickets.', modelo: 'opus', esforco: 'turbo', conectores: [{ conector: 'linear' }] }, ctx)
+  it('turns propose_agent into a draft with the least access', () => {
+    const { draft } = draftFrom({ name: ' Rafa ', role: 'Suporte', instructions: 'Você tria tickets.', model: 'opus', effort: 'turbo', connectors: [{ connector: 'linear' }] }, ctx)
     expect(draft).toMatchObject({ name: 'Rafa', role: 'Suporte', modelId: 'sonnet', effort: 'medium', web: false, grants: { 'c-lin': 'read' } })
-    expect(draftFrom({ nome: 'R', funcao: 'x', instrucoes: 'y', conectores: [{ conector: 'Linear', nivel: 'escrita' }] }, ctx).draft?.grants).toEqual({ 'c-lin': 'read_write' })
+    expect(draftFrom({ name: 'R', role: 'x', instructions: 'y', connectors: [{ connector: 'Linear', level: 'write' }] }, ctx).draft?.grants).toEqual({ 'c-lin': 'read_write' })
   })
 
   it('keeps new agent instructions over the recommendation exactly as provided', () => {
     const instructions = ` ${'x'.repeat(32_000)} END\n`
-    const actual = draftFrom({ nome: 'Rafa', instrucoes: instructions }, ctx).draft?.instructions
+    const actual = draftFrom({ name: 'Rafa', instructions: instructions }, ctx).draft?.instructions
     expect(actual).toHaveLength(instructions.length)
     expect(actual).toMatch(/ END\n$/)
   })
 
   it('keeps a rehearsal on a real case, and none without one', () => {
-    const { draft } = draftFrom({ nome: 'Nina', instrucoes: 'Você lembra dos remédios.', ensaio: ' Bom dia! Hoje a Losartana às 8h. ' }, ctx)
+    const { draft } = draftFrom({ name: 'Nina', instructions: 'Você lembra dos remédios.', rehearsal: ' Bom dia! Hoje a Losartana às 8h. ' }, ctx)
     expect(draft?.rehearsal).toBe('Bom dia! Hoje a Losartana às 8h.')
-    expect(draftFrom({ nome: 'Nina', instrucoes: 'x', ensaio: '  ' }, ctx).draft?.rehearsal).toBeUndefined()
+    expect(draftFrom({ name: 'Nina', instructions: 'x', rehearsal: '  ' }, ctx).draft?.rehearsal).toBeUndefined()
   })
 
   it('says what to fix', () => {
-    expect(draftFrom({ nome: 'Rafa' }, ctx).error).toContain('instrucoes')
-    expect(draftFrom({ nome: 'Rafa', instrucoes: 'x', conectores: [{ conector: 'Jira' }] }, ctx).error).toContain('"Jira"')
+    expect(draftFrom({ name: 'Rafa' }, ctx).error).toContain('instructions')
+    expect(draftFrom({ name: 'Rafa', instructions: 'x', connectors: [{ connector: 'Jira' }] }, ctx).error).toContain('"Jira"')
   })
 
   it('makes a free handle and a plain agent from a draft', () => {
@@ -77,7 +77,7 @@ describe('the Tuca in a conversation', () => {
     await runner.send('d1', 'quero alguém pra responder tickets de suporte')
     await runner.idle()
     expect(systems[0]).toContain('## Pra montar agentes')
-    expect(systems[0]).toContain('Conectores (pra "conectores"): Linear')
+    expect(systems[0]).toContain('Conectores (pra "connectors"): Linear')
     const reply = db.messages().find((m) => m.author.kind === 'agent')!
     expect(reply.run?.agentDraft).toMatchObject({ name: 'Rafa', role: 'Suporte', grants: {} })
     expect(reply.run?.steps.map((s) => s.label)).toContain('Propôs um agente')

@@ -2,7 +2,7 @@
 // Electron's Chromium: the numbered elements, where to click one, the text.
 import { L } from './lang'
 
-// A saved password typed by navegador_login is kept in our isolated world (the page can't read it
+// A saved password typed by browser_login is kept in our isolated world (the page can't read it
 // there) only so it never comes back out: a field holding it is shown as dots, even after the page's
 // "show password" turned it to text or swapped the field for a new one, and the page's text masks it.
 const SECRETS = `const secrets = window.__adSecrets || []

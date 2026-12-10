@@ -124,11 +124,11 @@ describe('the agents and the wiki', () => {
   it('reads the index, searches and opens a page, and says when it is not there', () => {
     const w = fresh()
     w.save({ title: 'Marcos Lima', kind: 'Pessoa', body: 'Quer começar a reforma em janeiro.', ...by })
-    expect(wikiCall(w, 'wiki_indice', {}).text).toContain('[[Marcos Lima]]')
-    expect(wikiCall(w, 'wiki_buscar', { busca: 'reforma janeiro' }).text).toContain('- [[Marcos Lima]] (Pessoa)')
-    expect(wikiCall(w, 'wiki_ler', { pagina: '[[Marcos Lima]]' }).text).toContain('Quer começar a reforma em janeiro.')
-    expect(wikiCall(w, 'wiki_ler', { pagina: 'Ninguém' }).error).toBe(true)
-    expect(wikiCall(w, 'wiki_buscar', { busca: 'pizza' }).text).toContain('não invente')
+    expect(wikiCall(w, 'wiki_index', {}).text).toContain('[[Marcos Lima]]')
+    expect(wikiCall(w, 'wiki_search', { query: 'reforma janeiro' }).text).toContain('- [[Marcos Lima]] (Pessoa)')
+    expect(wikiCall(w, 'wiki_read', { page: '[[Marcos Lima]]' }).text).toContain('Quer começar a reforma em janeiro.')
+    expect(wikiCall(w, 'wiki_read', { page: 'Ninguém' }).error).toBe(true)
+    expect(wikiCall(w, 'wiki_search', { query: 'pizza' }).text).toContain('não invente')
   })
 
   it('every agent reads the wiki unless told otherwise, the Tuca too', () => {

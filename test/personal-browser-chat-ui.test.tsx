@@ -37,8 +37,8 @@ const dm: Conversation = { id: 'dm-julia', kind: 'dm', name: 'a1', members: ['a1
 
 // A click that waits in Júlia's own profile, as the runner makes it (account: whose profile).
 const click_ = (extra: Partial<Approval> = {}): Approval => ({
-  id: 'ap1', hash: 'h', agentId: 'a1', conversationId: 'dm-julia', messageId: 'm1', connectorId: 'navegador', connectorName: 'Navegador', tool: 'navegador_clicar',
-  args: { alvo: 'Publicar', url: 'https://studio.example/video' }, why: 'Você pediu pra publicar o vídeo.', highRisk: true, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', account: 'julia', ...extra
+  id: 'ap1', hash: 'h', agentId: 'a1', conversationId: 'dm-julia', messageId: 'm1', connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click',
+  args: { target: 'Publicar', url: 'https://studio.example/video' }, why: 'Você pediu pra publicar o vídeo.', highRisk: true, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', account: 'julia', ...extra
 })
 
 let root: Root
@@ -71,10 +71,10 @@ describe('a step of the browser that ran in a person’s own profile', () => {
   const working = (steps: Step[]): Message => ({ id: 'm1', conversationId: 'dm-julia', author: { kind: 'agent', id: 'a1' }, text: '', at: Date.now(), run: { status: 'working', browser: true, steps } })
   const chips = (): { text: string; title: string | null }[] => [...document.querySelectorAll('.step__account')].map((c) => ({ text: c.textContent ?? '', title: c.getAttribute('title') }))
   const mixed = working([
-    step('s1', { tool: 'navegador_abrir', account: 'julia' }),
+    step('s1', { tool: 'browser_open', account: 'julia' }),
     step('s2', { label: 'gmail · search_messages', detail: undefined, tool: 'search_messages', account: 'julia' }),
-    step('s3', { label: 'Clicou', detail: '"Minhas remessas"', tool: 'navegador_clicar' }),
-    step('s4', { label: 'Aprovado', detail: 'Executou.', tool: 'navegador_clicar', account: 'julia' })
+    step('s3', { label: 'Clicou', detail: '"Minhas remessas"', tool: 'browser_click' }),
+    step('s4', { label: 'Aprovado', detail: 'Executou.', tool: 'browser_click', account: 'julia' })
   ])
 
   it('says "seu perfil" to them, where a connector’s step says "sua conta"', async () => {
@@ -97,7 +97,7 @@ describe('a step of the browser that ran in a person’s own profile', () => {
 
   it('every tool of the browser is told by its name', () => {
     // The chip tells a browser step by the prefix every one of its tools has.
-    for (const name of BROWSER_TOOL_NAMES) expect(name.startsWith('navegador_'), name).toBe(true)
+    for (const name of BROWSER_TOOL_NAMES) expect(name.startsWith('browser_'), name).toBe(true)
   })
 })
 

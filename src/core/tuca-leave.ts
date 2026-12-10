@@ -1,7 +1,7 @@
 // When no one on the team does what the person asked, the Tuca doesn't say it can't be done, and doesn't
 // make a colleague nobody asked for: he does it himself. He is born with the web and a computer of his own
 // (an isolated container), and reads every service an admin connected (tucaReach): for that he only says
-// what he will do (fazer_eu_mesmo), which goes straight through and is counted. Writing to a service is
+// what he will do (do_it_myself), which goes straight through and is counted. Writing to a service is
 // what he asks leave for, saying what he will use. The question is a card like any other (src/shared/questions.ts) with three answers: this
 // once, from now on for that kind of thing, or a colleague instead. What the person allowed is kept as
 // theirs (a leave), never on him: each person's Tuca has only what that person let him, and for a reply
@@ -21,8 +21,8 @@ export const SUGGEST_AT = 3 // times the same kind of thing came to him before h
 const WHAT_MAX = 140 // the question is read at a glance (MAX_QUESTION_LENGTH), with its opening
 const KIND_MAX = 60
 
-export const FAZER_EU: ToolDef = {
-  name: 'fazer_eu_mesmo',
+export const DO_IT_MYSELF: ToolDef = {
+  name: 'do_it_myself',
   get description() {
     return L('core.tucaLeave.saysYouWillDoYourselfAPiece')
   },
@@ -30,17 +30,17 @@ export const FAZER_EU: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        o_que: { type: 'string', maxLength: WHAT_MAX, description: L('core.tucaLeave.whatYouWillDoInOneSentence') },
-        tipo: { type: 'string', maxLength: KIND_MAX, description: L('core.tucaLeave.kindOfThingInAFewWordsAnd') },
+        what: { type: 'string', maxLength: WHAT_MAX, description: L('core.tucaLeave.whatYouWillDoInOneSentence') },
+        kind: { type: 'string', maxLength: KIND_MAX, description: L('core.tucaLeave.kindOfThingInAFewWordsAnd') },
         web: { type: 'boolean', description: L('core.tucaLeave.whetherYouWillSearchAndRead') },
-        no_lugar_de: { type: 'string', description: L('core.tucaLeave.onlyWhenThePartWasAColleagues') },
-        conectores: {
+        instead_of: { type: 'string', description: L('core.tucaLeave.onlyWhenThePartWasAColleagues') },
+        connectors: {
           type: 'array',
           description: L('core.tucaLeave.systemsYouWillUseFromThe'),
-          items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
+          items: { type: 'object', properties: { connector: { type: 'string' }, level: { type: 'string', enum: ['read', 'write'] } }, required: ['connector'] }
         }
       },
-      required: ['o_que', 'tipo']
+      required: ['what', 'kind']
     }
   }
 }
@@ -55,16 +55,16 @@ export const kindKey = (kind: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 
-// A fazer_eu_mesmo call as what it asks leave for, or what to fix. `admin`: whether the person he works for
+// A do_it_myself call as what it asks leave for, or what to fix. `admin`: whether the person he works for
 // may give access to a connector at all (a member can't: that is an admin's, like any agent's connectors).
 // `unfinished`: the colleagues whose part did not get done in this conversation, by name. Only in the place
 // of one of them may he ask leave for work the team does.
 export function leaveFrom(args: Record<string, unknown>, ctx: { connectors: Connector[]; admin: boolean; unfinished?: string[] }): { ask?: LeaveAsk; error?: string } {
   const text = (k: string, max: number): string => (typeof args[k] === 'string' ? (args[k] as string).replace(/\s+/g, ' ').trim().slice(0, max) : '')
-  const what = text('o_que', WHAT_MAX)
-  const kind = text('tipo', KIND_MAX)
+  const what = text('what', WHAT_MAX)
+  const kind = text('kind', KIND_MAX)
   if (!what || !kindKey(kind)) return { error: L('core.tucaLeave.missingOQueWhatYouWillDo') }
-  const whose = text('no_lugar_de', 80)
+  const whose = text('instead_of', 80)
   const instead = whose ? (ctx.unfinished ?? []).find((n) => kindKey(n) === kindKey(whose)) : undefined
   if (whose && !instead)
     return {
@@ -72,13 +72,13 @@ export function leaveFrom(args: Record<string, unknown>, ctx: { connectors: Conn
     }
   const grants: Record<string, GrantLevel> = {}
   const unknown: string[] = []
-  for (const c of Array.isArray(args['conectores']) ? (args['conectores'] as unknown[]) : []) {
+  for (const c of Array.isArray(args['connectors']) ? (args['connectors'] as unknown[]) : []) {
     const r = (c ?? {}) as Record<string, unknown>
-    const wanted = String(r['conector'] ?? '').trim()
+    const wanted = String(r['connector'] ?? '').trim()
     if (/^(?:a )?(?:web|internet)$/i.test(wanted)) continue // the web is its own argument: said here, it is only ignored
     const found = ctx.connectors.find((x) => x.name.toLowerCase() === wanted.toLowerCase())
     if (!found) unknown.push(wanted)
-    else grants[found.id] = r['nivel'] === 'escrita' ? 'read_write' : 'read'
+    else grants[found.id] = r['level'] === 'write' ? 'read_write' : 'read'
   }
   if (unknown.length) {
     const names = unknown.map((u) => `"${u}"`).join(', ')
@@ -90,7 +90,7 @@ export function leaveFrom(args: Record<string, unknown>, ctx: { connectors: Conn
     return {
       error: L('core.tucaLeave.personYoureHelpingIsntAn')
     }
-  const web = args['web'] === true || (Array.isArray(args['conectores']) && (args['conectores'] as unknown[]).some((c) => /^(?:a )?(?:web|internet)$/i.test(String((c as Record<string, unknown> | null)?.['conector'] ?? '').trim())))
+  const web = args['web'] === true || (Array.isArray(args['connectors']) && (args['connectors'] as unknown[]).some((c) => /^(?:a )?(?:web|internet)$/i.test(String((c as Record<string, unknown> | null)?.['connector'] ?? '').trim())))
   return { ask: { kind, what, ...(web ? { web: true } : {}), ...(Object.keys(grants).length ? { grants } : {}), ...(instead ? { instead } : {}) } }
 }
 

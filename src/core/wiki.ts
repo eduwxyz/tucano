@@ -1515,56 +1515,56 @@ export function applyOp(body: string, op: WikiOp): string {
 
 // ---------- the agents' tools: read the index, search, open a page ----------
 
-export const WIKI_INDICE: ToolDef = {
-  name: 'wiki_indice',
+export const WIKI_INDEX: ToolDef = {
+  name: 'wiki_index',
   get description() {
     return L('core.wiki.showsTheWikisIndexEveryPage')
   },
   inputSchema: { type: 'object', properties: {} }
 }
-export const WIKI_BUSCAR: ToolDef = {
-  name: 'wiki_buscar',
+export const WIKI_SEARCH: ToolDef = {
+  name: 'wiki_search',
   get description() {
     return L('core.wiki.searchesTheWikisPagesByWords')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
-      properties: { busca: { type: 'string', description: L('core.wiki.wordsThatWouldBeOnThePage') } },
-      required: ['busca']
+      properties: { query: { type: 'string', description: L('core.wiki.wordsThatWouldBeOnThePage') } },
+      required: ['query']
     }
   }
 }
-export const WIKI_LER: ToolDef = {
-  name: 'wiki_ler',
+export const WIKI_READ: ToolDef = {
+  name: 'wiki_read',
   get description() {
     return L('core.wiki.opensAWholeWikiPageWithThe')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { pagina: { type: 'string', description: L('core.wiki.pageTitleAsInTheIndex') } }, required: ['pagina'] }
+    return { type: 'object' as const, properties: { page: { type: 'string', description: L('core.wiki.pageTitleAsInTheIndex') } }, required: ['page'] }
   }
 }
-export const WIKI_TOOLS = [WIKI_INDICE, WIKI_BUSCAR, WIKI_LER]
+export const WIKI_TOOLS = [WIKI_INDEX, WIKI_SEARCH, WIKI_READ]
 export const WIKI_TOOL_NAMES = new Set(WIKI_TOOLS.map((t) => t.name))
 const MAX_READ = 24_000
 
 // One call: the text for the agent, and the step the reply shows.
 export function wikiCall(wiki: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count'>, name: string, args: Record<string, unknown>): { text: string; error?: boolean; step: { label: string; detail: string } } {
-  if (name === WIKI_INDICE.name) {
+  if (name === WIKI_INDEX.name) {
     const text = wiki.indexText()
     return { text: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n…` : text, step: { label: L('core.wiki.readTheWikisIndex'), detail: L('core.wiki.countPages', { count: wiki.count() }) } }
   }
-  if (name === WIKI_BUSCAR.name) {
-    const busca = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
-    if (!busca) return { text: L('core.wiki.missingWhatToSearchFor'), error: true, step: { label: L('core.wiki.searchedTheWiki'), detail: '' } }
-    const hits = wiki.search(busca, 8)
-    const step = { label: L('core.wiki.searchedTheWiki'), detail: `${busca} · ${hits.length === 1 ? L('core.wiki.n1Page') : L('core.wiki.hitscountPages', { hitsCount: hits.length })}` }
-    if (!hits.length) return { text: L('core.wiki.noPageWithBuscaTryOtherWords', { busca }), step }
+  if (name === WIKI_SEARCH.name) {
+    const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
+    if (!query) return { text: L('core.wiki.missingWhatToSearchFor'), error: true, step: { label: L('core.wiki.searchedTheWiki'), detail: '' } }
+    const hits = wiki.search(query, 8)
+    const step = { label: L('core.wiki.searchedTheWiki'), detail: `${query} · ${hits.length === 1 ? L('core.wiki.n1Page') : L('core.wiki.hitscountPages', { hitsCount: hits.length })}` }
+    if (!hits.length) return { text: L('core.wiki.noPageWithBuscaTryOtherWords', { query }), step }
     return { text: hits.map((h) => `- [[${h.title}]] (${h.kind}): ${h.snippet.replace(/\s+/g, ' ')}`).join('\n'), step }
   }
-  const pagina = typeof args['pagina'] === 'string' ? args['pagina'].replace(/^\[\[|\]\]$/g, '').trim() : ''
-  const p = pagina ? wiki.page(pagina) : undefined
-  if (!p) return { text: L('core.wiki.theresNoPagePaginaSeeThe', { pagina }), error: true, step: { label: L('core.wiki.openedInTheWiki'), detail: pagina } }
+  const page = typeof args['page'] === 'string' ? args['page'].replace(/^\[\[|\]\]$/g, '').trim() : ''
+  const p = page ? wiki.page(page) : undefined
+  if (!p) return { text: L('core.wiki.theresNoPagePaginaSeeThe', { page }), error: true, step: { label: L('core.wiki.openedInTheWiki'), detail: page } }
   const body = p.body.length > MAX_READ ? `${p.body.slice(0, MAX_READ)}\n…` : p.body
   const extra = [p.backlinks.length && L('core.wiki.citedByBacklinks', { backlinks: p.backlinks.map((t) => `[[${t}]]`).join(', ') })].filter(Boolean)
   return { text: `# ${p.title}\n(${p.kind}, ${new Date(p.updatedAt).toLocaleDateString(locale())})\n\n${body}${extra.length ? `\n\n${extra.join('\n')}` : ''}`, step: { label: L('core.wiki.readInTheWiki'), detail: p.title } }

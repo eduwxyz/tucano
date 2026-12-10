@@ -686,7 +686,7 @@ export class ChromeBrowsers {
         return here(true, at)
       }
       case 'fill': {
-        // A saved login (navegador_login): checked in the page right before typing, on that exact origin
+        // A saved login (browser_login): checked in the page right before typing, on that exact origin
         // and, for a password, in a password field. Errors never carry the text: it may be the password.
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')

@@ -102,9 +102,9 @@ describe('Telegram', () => {
     expect(api.sent.find((s) => s.method === 'editMessageText')!.body['text']).toContain('✅ Aprovado pelo Telegram')
   })
 
-  it('a key asked for (pedir_chave) is pasted in the app: the phone only refuses it', async () => {
+  it('a key asked for (request_key) is pasted in the app: the phone only refuses it', async () => {
     await pair()
-    await tg.approvalAsked(ap({ connectorId: 'cofre', connectorName: 'Cofre', tool: 'pedir_chave', args: { nome: 'STRIPE_KEY' } }), 'Fin')
+    await tg.approvalAsked(ap({ connectorId: 'cofre', connectorName: 'Cofre', tool: 'request_key', args: { name: 'STRIPE_KEY' } }), 'Fin')
     const msg = api.sent.at(-1)!
     expect(msg.body['text']).toContain('Fin pede a chave STRIPE_KEY')
     expect(JSON.stringify(msg.body['reply_markup'])).not.toContain('ap:ap1:ok')

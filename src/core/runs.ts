@@ -9,28 +9,28 @@ import { nodeOf } from '../shared/node-link'
 import type { CoreEvent } from '../shared/rpc'
 import { ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
-import { ACCESS_REQUEST, reservesOf, LIGAR_CONTA, PEDIR_CONTA, SEGUIR_NA_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
-import { BUSCAR_THREADS, clock, HISTORY_LIMIT, LER_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
-import { BUSCAR_MEMORIAS, contextWindow, LEMBRAR, searchThreads, type Memories } from './memory'
+import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
+import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
+import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
 import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
 import { BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
 import { APP_TOOL_NAMES, APPS, appStep, appTools, type DesktopApps } from './apps'
 import { artifactKind, COMPUTER_TOOL_NAMES, computerTools, folderToLend, stepFor, type Computers } from './computer'
 import type { Vault } from './vault'
-import { COFRE, keyNameError, loginOrigin, PEDIR_CHAVE } from '../shared/vault'
+import { COFRE, keyNameError, loginOrigin, REQUEST_KEY } from '../shared/vault'
 import { extractFile } from './wiki-extract'
 import type { Docs } from './docs'
 import { DOCS_TOOL_NAMES, DOCS_TOOLS, docsCall } from './docs-tools'
-import { BUSCAR_NA_WEB, formatResults, LER_PAGINA, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
-import { approvalContext, approvalContextSchema, ENTREGAR_RESULTADO, parseResult, withoutContext } from './result-card'
-import { AGENDAR, CANCELAR, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
+import { SEARCH_WEB, formatResults, READ_WEB_PAGE, pagePart, readPage, searchWeb, type WebResult } from './web-tools'
+import { approvalContext, approvalContextSchema, DELIVER_RESULT, parseResult, withoutContext } from './result-card'
+import { SCHEDULE_ROUTINE, CANCEL_ROUTINE, outcome, ROUTINE_TOOL_NAMES, whenText, type Routines } from './routines'
 import { noNewsPhrase, noNewsRun } from '../shared/routine-news'
-import { LER_SKILL, PROPOR_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
-import { availableModels, builderGuide, builderSection, draftFrom, helperSection, PROPOR_AGENTE, PROPOR_TIME, teamFrom } from './tuca'
+import { READ_SKILL, PROPOSE_SKILL, SKILL_TOOL_NAMES, type Skills } from './skills'
+import { availableModels, builderGuide, builderSection, draftFrom, helperSection, PROPOSE_AGENT, PROPOSE_TEAM, teamFrom } from './tuca'
 import { appliesNow, decidedCards, keepDecided } from './tuca-apply'
-import { LER_GUIA, readGuide } from './guide'
-import { feedbackFrom, LER_AGENTE, LER_ROTINAS, pendingAgents, PROPOR_FEEDBACK, proposalFrom, PROPOSAL_TOOLS, readAgent, readRoutines, READ_TOOLS, TUCA_PROPOSAL_TOOLS, VER_ESTADO, workspaceState, type Machine, type ReadCtx } from './tuca-help'
-import { covering, FAZER_EU, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
+import { READ_GUIDE, readGuide } from './guide'
+import { feedbackFrom, READ_AGENT, READ_ROUTINES, pendingAgents, PROPOSE_FEEDBACK, proposalFrom, PROPOSAL_TOOLS, readAgent, readRoutines, READ_TOOLS, TUCA_PROPOSAL_TOOLS, WORKSPACE_STATE, workspaceState, type Machine, type ReadCtx } from './tuca-help'
+import { covering, DO_IT_MYSELF, forRole, freeAsk, freeLeave, kindKey, leaveChoice, leaveDecision, leaveFrom, leaveSection, leavesFor, leaveTask, leaveTools, newLeave, shouldSuggest, suggestNote, timesDone, tucaReach, withLeaves, type LeaveChoice } from './tuca-leave'
 import type { Db } from './db'
 import type { Engine, TurnImage } from './engines/types'
 import { accountDir } from './engines/detect'
@@ -55,7 +55,7 @@ import { awaitDone, idleSleepSeconds, isStatusTool, pendingOf, pollTool } from '
 import { callError, contentText, errorReason } from './connectors'
 import { commandStep, describedAs, execSummary, keyArg, maskSecrets, resultSummary } from './step-text'
 import { during, inReplyTool, traceReply, tracing, type ReplyText, type ReplyTrace, type SpanRef } from './telemetry'
-import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCELAR_PEDIDO, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, PEDIR, RESPONDER_PEDIDO, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
+import { askMessage, askTask, followMessage, followTask, fromPlace, byCode, wantsDm, inPlace, placeOf, CANCEL_DELEGATION, channelNamed, codeOf, DELEGATION_TOOL_NAMES, DELEGATION_TOOLS, MAX_DELEGATIONS_PER_REPLY, MAX_OPEN_DELEGATIONS, parseAsk, DELEGATE, ANSWER_DELEGATION, returnTask, teamMember, teammateNote, teamSection, type AskContext, type Returned } from './delegations'
 import { anyoneOf, askKind, channelsOf, entriesOf, headsOf, MAX_CHAIN, sectorName, sectorOf } from '../shared/org'
 import type { Delegation, DelegationRef } from '../shared/types'
 import type { Requester } from '../shared/doc-access'
@@ -72,7 +72,7 @@ const GITHUB = 'github'
 // How long the server waits for a command on a node: what it asked for (1 to 600 s, 120 by default, as the
 // node's terminal clamps it), plus a margin for the way back.
 const nodeCommandMs = (args: Record<string, unknown>): number => (Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120)) + 30) * 1000
-const ABRIR_PR = 'abrir_pr'
+const OPEN_PR = 'open_pr'
 
 const MAX_CONCURRENT = 4
 // Connector tools wait behind tool search, and loading one costs a model call (1.5–2 s). The ones an
@@ -112,7 +112,7 @@ const cutOf = (status: RunStatus): string =>
 // or 25k tokens): past it the CLI saves the result to a file and tells the model to read it, which it
 // can't here (no file tools), so it calls again and again and answers without the data.
 export const MAX_RESULT_BYTES = 40_000
-const REASON_PARAM = '_motivo'
+const REASON_PARAM = '_reason'
 const OVER_CALLS_GRACE = 3 // calls refused past the budget before the turn is cut
 const BUDGET_OVERRUN = 1.3 // past the budget by this much without wrapping up, the turn is cut
 const USAGE_ALERT = 0.8
@@ -139,23 +139,23 @@ const THOUGHT = (): string => L('core.runs.thought') // the thinking step, close
 
 // An image I attached to an earlier message: it went to the model as an image in the turn it was
 // sent; later turns only name it, and the agent looks again with this when it needs to.
-export const VER_IMAGEM: ToolDef = {
-  name: 'ver_imagem',
+export const VIEW_IMAGE: ToolDef = {
+  name: 'view_image',
   get description() {
     return L('core.runs.showsAgainAnImageAttached')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
-      properties: { nome: { type: 'string', description: L('core.runs.nameAsInAttachedImageName') } }
+      properties: { name: { type: 'string', description: L('core.runs.nameAsInAttachedImageName') } }
     }
   }
 }
 
 // A file I attached (a PDF, a Word doc, a spreadsheet, text): its text goes in with the reply to the
 // message that brought it; later turns only name it, and the agent reads it again with this.
-export const LER_ANEXO: ToolDef = {
-  name: 'ler_anexo',
+export const READ_ATTACHMENT: ToolDef = {
+  name: 'read_attachment',
   get description() {
     return L('core.runs.readsTheTextOfAFileAttached')
   },
@@ -163,8 +163,8 @@ export const LER_ANEXO: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: { type: 'string', description: L('core.runs.nameAsInAttachedFileName') },
-        de: { type: 'number', description: L('core.runs.whichCharacterToStartFrom') }
+        name: { type: 'string', description: L('core.runs.nameAsInAttachedFileName') },
+        from: { type: 'number', description: L('core.runs.whichCharacterToStartFrom') }
       }
     }
   }
@@ -176,10 +176,10 @@ const FILES_TEXT_TURN = 150_000
 const FILE_TEXT_NAME = '.texto.json' // beside the file in its artifact folder: { text } or { error }
 
 // A file's text from `de`, at most `max` characters, saying where it goes on when cut.
-export function fileChunk(name: string, text: string, de = 0, max = FILE_TEXT_INLINE): string {
-  const part = text.slice(de, de + max)
-  const end = de + part.length
-  const head = de > 0 ? L('core.runs.attachedFileNameFromCharacter', { name, de, textCount: text.length }) : L('core.runs.attachedFileName', { name })
+export function fileChunk(name: string, text: string, from = 0, max = FILE_TEXT_INLINE): string {
+  const part = text.slice(from, from + max)
+  const end = from + part.length
+  const head = from > 0 ? L('core.runs.attachedFileNameFromCharacter', { name, from, textCount: text.length }) : L('core.runs.attachedFileName', { name })
   const tail = end < text.length ? L('core.runs.textGoesOnTextcountMoreCharacters', { textCount: text.length - end, end }) : L('core.runs.endOfName', { name })
   return `${head}\n${part}\n${tail}`
 }
@@ -237,7 +237,7 @@ export const askUserFor = (names: string[]): ToolDef =>
         inputSchema: {
           type: 'object' as const,
           // Every decision of the call goes to that one person.
-          properties: { ...ASK_USER.inputSchema.properties, para: { type: 'string', description: L('core.runs.nameOfThePersonToAskOptional') } }
+          properties: { ...ASK_USER.inputSchema.properties, to: { type: 'string', description: L('core.runs.nameOfThePersonToAskOptional') } }
         }
       }
 
@@ -342,7 +342,7 @@ export interface Connectors {
   call(id: string, name: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; person?: string }): Promise<CallToolResult>
   // A person's own account on such a connector: how its connection is, or nothing when they connected none.
   accountStatus?(id: string, personId: string): { status: Connector['status']; error?: string } | undefined
-  // Told each time a person's own account connects: what waited on it (pedir_conta) goes on then.
+  // Told each time a person's own account connects: what waited on it (request_account) goes on then.
   onAccount?(listener: (connectorId: string, personId: string) => void): void
 }
 
@@ -1875,7 +1875,7 @@ export class Runner {
     // The tree no longer fences anyone in: any agent may ask any other (anyoneOf), nearest first.
     const team = this.deps.gateway ? agentsFor(db, requester, anyoneOf(db.agents(), agent.id)) : [] // a restricted person's agent hands work only to what they see
     const handed = this.handedIn(msg)
-    // Not on work it handed itself, in its DM with whoever asked (seguir_na_dm): there the person reads the
+    // Not on work it handed itself, in its DM with whoever asked (continue_in_dm): there the person reads the
     // reply, and what it asks is asked of them.
     const boss = handed && !handed.private ? db.agent(handed.from) : undefined
     const delegated: DelegationRef[] = [] // each request this reply made or went on with, once: what the person sees under it
@@ -2003,7 +2003,7 @@ export class Runner {
     const services: string[] = []
     const routineIds: string[] = []
     const exposed = new Map<string, Exposed>()
-    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, ENTREGAR_RESULTADO.name, FAZER_EU.name, VER_IMAGEM.name, LER_ANEXO.name, ACCESS_REQUEST, PEDIR_CHAVE, PEDIR_CONTA, SEGUIR_NA_DM, LEMBRAR.name, BUSCAR_THREADS.name, LER_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
+    const taken = new Set<string>([ASK_USER.name, NEXT_STEPS.name, DELIVER_RESULT.name, DO_IT_MYSELF.name, VIEW_IMAGE.name, READ_ATTACHMENT.name, ACCESS_REQUEST, REQUEST_KEY, REQUEST_ACCOUNT, CONTINUE_IN_DM, REMEMBER.name, SEARCH_THREADS.name, READ_THREAD.name, ...COMPUTER_TOOL_NAMES, ...BROWSER_TOOL_NAMES, ...APP_TOOL_NAMES, ...ROUTINE_TOOL_NAMES, ...SKILL_TOOL_NAMES, ...DOCS_TOOL_NAMES, ...DELEGATION_TOOL_NAMES])
     // How far this agent goes on its own (src/shared/actions.ts): read again at each call, since it may change mid-turn.
     const kindsOf = (t: Pick<ConnectorTool, 'cls' | 'name'>): ActionKind[] => (t.cls === 'read' ? [] : toolActions(t.name))
     const policy: Policy = policyOf(agent, settings)
@@ -2024,7 +2024,7 @@ export class Runner {
     // The connectors that are each person's and give this reply nothing, for the prompt: `mine`, the person hasn't
     // connected their account (or it needs them again); `others`, the conversation isn't theirs alone.
     const ownAccounts: { mine: string[]; others: string[] } = { mine: [], others: [] }
-    const unlinked: Connector[] = [] // `mine`, as connectors: what pedir_conta may ask the person to connect
+    const unlinked: Connector[] = [] // `mine`, as connectors: what request_account may ask the person to connect
     for (const c of this.deps.connectors?.list() ?? []) {
       if (notYours(c)) continue
       let account: string | undefined
@@ -2043,9 +2043,9 @@ export class Runner {
     }
     // GitHub through its connector, as this turn has it: the prompt says how to publish and what waits (context.ts).
     const github = githubAccess(this.deps.connectors?.list() ?? [], agent, exposed, policy)
-    // pedir_acesso: the connectors this agent could get more of; I decide, like any approval.
+    // request_access: the connectors this agent could get more of; I decide, like any approval.
     const lacking = (this.deps.connectors?.list() ?? []).filter((c) => agent.grants[c.id] !== 'read_write' && !notYours(c))
-    // Not the Tuca: what he uses himself he asks leave for (fazer_eu_mesmo), and it is the person's to take back.
+    // Not the Tuca: what he uses himself he asks leave for (do_it_myself), and it is the person's to take back.
     const accessTool: ToolDef | undefined =
       this.deps.gateway && lacking.length && !helps
         ? {
@@ -2054,53 +2054,53 @@ export class Runner {
             inputSchema: {
               type: 'object',
               properties: {
-                conector: { type: 'string', enum: lacking.map((c) => c.name) },
-                nivel: { type: 'string', enum: ['read', 'read_write'], description: L('core.runs.readOnlyReadReadWriteRead') },
-                motivo: { type: 'string', description: L('core.runs.whatForInOneSentence') }
+                connector: { type: 'string', enum: lacking.map((c) => c.name) },
+                level: { type: 'string', enum: ['read', 'read_write'], description: L('core.runs.readOnlyReadReadWriteRead') },
+                reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
-              required: ['conector', 'nivel', 'motivo']
+              required: ['connector', 'level', 'reason']
             }
           }
         : undefined
-    // pedir_chave: a key (for its computer's commands) or a site's login (for its browser) it doesn't have,
+    // request_key: a key (for its computer's commands) or a site's login (for its browser) it doesn't have,
     // asked for in a card of the chat, where a person pastes it into the Cofre without it passing through here.
     const asksKeys = !!computers && !!this.deps.vault
     const asksLogins = !!browser && !!this.deps.vault
     const keyTool: ToolDef | undefined =
       this.deps.gateway && (asksKeys || asksLogins)
         ? {
-            name: PEDIR_CHAVE,
+            name: REQUEST_KEY,
             description: L('core.runs.asksForYouDontHaveInTheCofre', { hasAsksKeys: !!asksKeys, hasAsksKeys2: !!(asksKeys && asksLogins), hasAsksLogins: !!asksLogins, workspaceName: settings.workspaceName }),
             inputSchema: {
               type: 'object',
               properties: {
-                ...(asksKeys ? { nome: { type: 'string', description: L('core.runs.keysNameAsAnEnvironmentVariable') } } : {}),
+                ...(asksKeys ? { name: { type: 'string', description: L('core.runs.keysNameAsAnEnvironmentVariable') } } : {}),
                 ...(asksLogins ? { site: { type: 'string', description: L('core.runs.sitesAddressLikeAccountExample') } } : {}),
-                motivo: { type: 'string', description: L('core.runs.whatForInOneSentence') }
+                reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
-              required: ['motivo']
+              required: ['reason']
             }
           }
         : undefined
-    // pedir_conta: the person this reply is for hasn't connected their own account on a connector this agent is
+    // request_account: the person this reply is for hasn't connected their own account on a connector this agent is
     // granted (their DM). It asks in a card of the chat, where they connect it; nothing is said yes to: the
     // request is settled when the account connects (accountConnected), and the work goes on then.
     const accountTool: ToolDef | undefined =
       this.deps.gateway && accountOf && unlinked.length
         ? {
-            name: PEDIR_CONTA,
+            name: REQUEST_ACCOUNT,
             description: L('core.runs.asksWorkspacenameToConnect', { workspaceName: settings.workspaceName }),
             inputSchema: {
               type: 'object',
               properties: {
-                conector: { type: 'string', enum: unlinked.map((c) => c.name) },
-                motivo: { type: 'string', description: L('core.runs.whatForInOneSentence') }
+                connector: { type: 'string', enum: unlinked.map((c) => c.name) },
+                reason: { type: 'string', description: L('core.runs.whatForInOneSentence') }
               },
-              required: ['conector', 'motivo']
+              required: ['connector', 'reason']
             }
           }
         : undefined
-    // seguir_na_dm: what was asked where other people read needs the own account of whoever asked. The agent
+    // continue_in_dm: what was asked where other people read needs the own account of whoever asked. The agent
     // carries on in its DM with them, as a request it hands itself, and only a fixed line comes back (settlePrivate).
     // Only for someone named (a routine of the team's is no one's) who sees this agent; never from work that is
     // already such a hand-off, so it can't go round; and not the Tuca, who talks only in each person's own conversations.
@@ -2115,12 +2115,12 @@ export class Runner {
     }
     const followTool: ToolDef | undefined = follows
       ? {
-          name: SEGUIR_NA_DM,
+          name: CONTINUE_IN_DM,
           description: L('core.runs.carriesOnWithWhatWorkspacename', { workspaceName: settings.workspaceName, pt: ofTheirs.pt, en: ofTheirs.en }),
           inputSchema: {
             type: 'object',
-            properties: { pedido: { type: 'string', maxLength: 6_000, description: L('core.runs.whatToDoWholeItIsWhatYou') } },
-            required: ['pedido']
+            properties: { request: { type: 'string', maxLength: 6_000, description: L('core.runs.whatToDoWholeItIsWhatYou') } },
+            required: ['request']
           }
         }
       : undefined
@@ -2163,7 +2163,7 @@ ${note}`,
     // Images I attached: every message in the transcript says which it had (by name). They go in as
     // images only until this agent has answered them (a reply that ended well after their message):
     // sent again with every reply, the model took an old screenshot for a new one, and paid for it each
-    // time. Past that, it looks again with ver_imagem.
+    // time. Past that, it looks again with view_image.
     const ids = new Set(history.map((m) => m.id))
     const attached = this.deps.dataDir ? db.artifacts().filter((a) => a.agentId === '' && a.kind === 'image' && a.conversationId === conv.id && ids.has(a.messageId)) : []
     const names = new Map<string, string[]>()
@@ -2195,28 +2195,28 @@ ${note}`,
     const ownTools: ToolDef[] = [
       askUserFor(others.map((p) => (p.id === db.ownerId() ? ownerName || p.name : p.name))),
       // Only where a person reads the reply: a routine's run has no one there, and handed work goes back to an agent.
-      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, ENTREGAR_RESULTADO]),
+      ...(boss || opts.routine || routineAskId ? [] : [NEXT_STEPS, DELIVER_RESULT]),
       ...(accessTool ? [accessTool] : []),
       ...(keyTool ? [keyTool] : []),
       ...(accountTool ? [accountTool] : []),
       ...(followTool ? [followTool] : []),
-      ...(canRemember ? [LEMBRAR] : []),
-      ...(canSearch ? [BUSCAR_MEMORIAS] : []),
-      ...(canSeekThreads ? [BUSCAR_THREADS, LER_THREAD] : []),
-      ...(canSeeImages ? [VER_IMAGEM] : []),
-      ...(canReadFiles ? [LER_ANEXO] : []),
-      ...(proposes ? [PROPOR_AGENTE, PROPOR_TIME, ...PROPOSAL_TOOLS()] : []),
-      ...(helps ? [LER_GUIA, VER_ESTADO, ...READ_TOOLS(), ...TUCA_PROPOSAL_TOOLS(), ...(leaveAsks ? [FAZER_EU] : []), ...(this.deps.feedbackOn?.() ? [PROPOR_FEEDBACK] : [])] : []),
+      ...(canRemember ? [REMEMBER] : []),
+      ...(canSearch ? [SEARCH_MEMORIES] : []),
+      ...(canSeekThreads ? [SEARCH_THREADS, READ_THREAD] : []),
+      ...(canSeeImages ? [VIEW_IMAGE] : []),
+      ...(canReadFiles ? [READ_ATTACHMENT] : []),
+      ...(proposes ? [PROPOSE_AGENT, PROPOSE_TEAM, ...PROPOSAL_TOOLS()] : []),
+      ...(helps ? [READ_GUIDE, WORKSPACE_STATE, ...READ_TOOLS(), ...TUCA_PROPOSAL_TOOLS(), ...(leaveAsks ? [DO_IT_MYSELF] : []), ...(this.deps.feedbackOn?.() ? [PROPOSE_FEEDBACK] : [])] : []),
       ...(team.length ? DELEGATION_TOOLS : []),
       ...(computers ? computerTools(agent).map((t) => withKeys(t.name === 'bash' ? withRules(t) : t)) : []),
       ...(browser ? browserTools() : []),
       ...(apps ? appTools(agent) : []),
-      ...(routines ? [AGENDAR, CANCELAR] : []),
-      ...(skills ? [...(mySkills.length ? [LER_SKILL] : []), PROPOR_SKILL] : []),
+      ...(routines ? [SCHEDULE_ROUTINE, CANCEL_ROUTINE] : []),
+      ...(skills ? [...(mySkills.length ? [READ_SKILL] : []), PROPOSE_SKILL] : []),
       ...(wiki ? WIKI_TOOLS : []),
       ...(docs ? DOCS_TOOLS : []),
-      ...(ownSearch ? [BUSCAR_NA_WEB] : []),
-      ...(ownRead ? [LER_PAGINA] : [])
+      ...(ownSearch ? [SEARCH_WEB] : []),
+      ...(ownRead ? [READ_WEB_PAGE] : [])
     ]
     // The connector tools it called lately, by the steps of its replies ("Linear · list_issues").
     const byStep = new Map([...exposed].map(([name, { connector, tool }]) => [`${connector.name} · ${tool.name}`, name]))
@@ -2289,9 +2289,9 @@ ${note}`,
           // "Ok", "Certo": a card the person can only stare at. A reply ends by ending, not by asking.
           const bare = parsed.questions.find((x) => !x.options?.length && !/[?？]/.test(x.question) && x.question.trim().split(/\s+/).length < 3)
           if (bare) return textResult(L('core.runs.questionIsNotAQuestionAsk', { question: bare.question.trim() }), true)
-          const para = typeof args['para'] === 'string' ? args['para'].trim() : ''
-          const target = para ? personNamed(para, others) : requester
-          if (!target) return textResult(L('core.runs.theresNoOneCalledParaInThis', { para, others: others.map((p) => p.name).join(', ') }), true)
+          const askedName = typeof args['to'] === 'string' ? args['to'].trim() : ''
+          const target = askedName ? personNamed(askedName, others) : requester
+          if (!target) return textResult(L('core.runs.theresNoOneCalledParaInThis', { to: askedName, others: others.map((p) => p.name).join(', ') }), true)
           questions = parsed.questions
           question = questionsAsText(questions)
           const q = questionHeadline(questions)
@@ -2321,21 +2321,21 @@ ${note}`,
           )
         }
 
-        if (name === PEDIR.name && team.length) {
+        if (name === DELEGATE.name && team.length) {
           const ask = parseAsk(args)
           if ('error' in ask) return textResult(ask.error, true)
           const now = agentsFor(db, requester, anyoneOf(db.agents(), agent.id)) // as the agents are now: they may have changed mid-turn
           // A follow-up on a request that came back here: the same agent, in the same thread.
-          const code = typeof args['continuar'] === 'string' && args['continuar'].trim() ? args['continuar'] : undefined
+          const code = typeof args['continues'] === 'string' && args['continues'].trim() ? args['continues'] : undefined
           const before = code ? byCode(db.delegationsFrom(agent.id, conv.id, this.originThread(msg)), code) : undefined
           if (before && followed.has(before.id)) return textResult(L('core.runs.youAlreadyAddedSomething', { codeOf: codeOf(before) }), true)
           if (code && !before) return textResult(L('core.runs.iCouldntFindRequestCodeAmong', { code }), true)
           // One still under way takes the follow-up in its thread, as one more thing to do in it. Not while it
-          // waits on its question (the answer goes with responder_pedido, and the rest with it) or on an approval.
+          // waits on its question (the answer goes with answer_delegation, and the rest with it) or on an approval.
           if (before?.state === 'open' && before.asking) return textResult(L('core.runs.requestCodeofIsWaitingFor', { codeOf: codeOf(before) }), true)
           if (before?.state === 'open' && this.onApproval(before)) return textResult(L('core.runs.requestCodeofIsHeldOnWorkspacename', { codeOf: codeOf(before), workspaceName: settings.workspaceName }), true)
-          const to = before ? now.find((a) => a.id === before.to) : teamMember(now, args['para'])
-          if (!to) return textResult(before ? L('core.runs.youNoLongerReachWhoeverDid', { codeOf: codeOf(before) }) : L('core.runs.youReachNoOneCalledParaWhom', { para: String(args['para'] ?? ''), now: now.map((a) => `@${a.handle}`).join(', ') }), true)
+          const to = before ? now.find((a) => a.id === before.to) : teamMember(now, args['to'])
+          if (!to) return textResult(before ? L('core.runs.youNoLongerReachWhoeverDid', { codeOf: codeOf(before) }) : L('core.runs.youReachNoOneCalledParaWhom', { to: String(args['to'] ?? ''), now: now.map((a) => `@${a.handle}`).join(', ') }), true)
           // This reply is itself a request's work: nothing goes back to whoever is already waiting on it, and it only stacks so far.
           const chain = this.chainOf(this.handedIn(msg))
           if (chain.some((c) => c.from === to.id)) return textResult(L('core.runs.nameIsAlreadyWaitingOnThis', { name: to.name }), true)
@@ -2362,7 +2362,7 @@ ${note}`,
           } else {
             // Only channels the person this reply is for can see: handing work never reaches further than they do.
             const channels = channelsOf(db.conversations(), to.id).filter((c) => sees.canSeeConversation(requester, c))
-            const wanted = typeof args['canal'] === 'string' && args['canal'].trim() ? args['canal'] : undefined
+            const wanted = typeof args['channel'] === 'string' && args['channel'].trim() ? args['channel'] : undefined
             const named = wanted && !wantsDm(wanted) ? channelNamed(channels, wanted) : undefined
             const kept = fromDm && !(named && saidChannel(named))
             // Where it stays: right here when the one asked is in this conversation (the work goes on under the
@@ -2400,7 +2400,7 @@ ${note}`,
           )
         }
 
-        if (name === SEGUIR_NA_DM && followTool) {
+        if (name === CONTINUE_IN_DM && followTool) {
           const ask = parseAsk(args)
           if ('error' in ask) return textResult(ask.error, true)
           const me = settings.workspaceName
@@ -2431,7 +2431,7 @@ ${note}`,
           )
         }
 
-        if (name === ENTREGAR_RESULTADO.name) {
+        if (name === DELIVER_RESULT.name) {
           const parsed = parseResult(args)
           if ('error' in parsed) return textResult(parsed.error, true)
           msg.run = { ...msg.run!, result: parsed }
@@ -2458,18 +2458,18 @@ ${note}`,
           )
         }
 
-        if ((name === RESPONDER_PEDIDO.name || name === CANCELAR_PEDIDO.name) && team.length) {
+        if ((name === ANSWER_DELEGATION.name || name === CANCEL_DELEGATION.name) && team.length) {
           const mine = myOpen()
           const d = byCode(mine, args['id'])
           const codes = mine.map((x) => `[${codeOf(x)}]`).join(', ')
           if (!d) return textResult(mine.length ? L('core.runs.iCouldntFindThatRequestAmong', { codes }) : L('core.runs.youHaveNoOpenRequests'), true)
           const who = db.agent(d.to)?.name ?? L('core.runs.agent')
-          if (name === CANCELAR_PEDIDO.name) {
-            this.cancelDelegation(d, agent, typeof args['motivo'] === 'string' ? args['motivo'].trim() : '')
+          if (name === CANCEL_DELEGATION.name) {
+            this.cancelDelegation(d, agent, typeof args['reason'] === 'string' ? args['reason'].trim() : '')
             addSteps({ id: randomUUID(), label: L('core.runs.cancelledTheRequest'), detail: `${who} · ${snip(d.text, 100)}`, status: 'done' })
             return textResult(L('core.runs.requestCodeofCancelledWho', { codeOf: codeOf(d), who }))
           }
-          const answer = typeof args['resposta'] === 'string' ? args['resposta'].trim() : ''
+          const answer = typeof args['answer'] === 'string' ? args['answer'].trim() : ''
           if (!answer) return textResult(L('core.runs.sayTheAnswerInResposta'), true)
           const r = this.answerDelegation(d, agent, answer)
           if (r.error) return textResult(r.error, true)
@@ -2478,10 +2478,10 @@ ${note}`,
           return textResult(L('core.runs.answerDeliveredToWhoWhoGoes', { who, codeOf: codeOf(d), workspaceName: settings.workspaceName }))
         }
 
-        if (name === BUSCAR_NA_WEB.name && ownSearch) {
-          const query = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
+        if (name === SEARCH_WEB.name && ownSearch) {
+          const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
           if (!query) return textResult(L('core.runs.sayWhatToSearchForInBusca'), true)
-          const count = typeof args['quantos'] === 'number' ? args['quantos'] : 6
+          const count = typeof args['count'] === 'number' ? args['count'] : 6
           const t0 = Date.now()
           try {
             const found = await (this.deps.web?.search ?? ((q: string, n: number) => searchWeb(q, n)))(query, count)
@@ -2493,10 +2493,10 @@ ${note}`,
           }
         }
 
-        if (name === LER_PAGINA.name && ownRead) {
+        if (name === READ_WEB_PAGE.name && ownRead) {
           const url = typeof args['url'] === 'string' ? args['url'].trim() : ''
           if (!url) return textResult(L('core.runs.sayTheAddressInUrl'), true)
-          const from = typeof args['de'] === 'number' && args['de'] > 0 ? Math.floor(args['de']) : 0
+          const from = typeof args['from'] === 'number' && args['from'] > 0 ? Math.floor(args['from']) : 0
           const detail = from ? `${url} · ${L('core.runs.from')} ${from}` : url
           const t0 = Date.now()
           try {
@@ -2512,7 +2512,7 @@ ${note}`,
           }
         }
 
-        if (name === FAZER_EU.name && leaveAsks) {
+        if (name === DO_IT_MYSELF.name && leaveAsks) {
           const mine = (this.deps.connectors?.list() ?? []).filter((c) => !notYours(c))
           // Whose part did not get done: the last thing he asked each one from this conversation, within a
           // day, ended so (newest first: the first seen for each is the last asked).
@@ -2563,13 +2563,13 @@ ${note}`,
           )
         }
 
-        if (name === LER_GUIA.name && helps) {
-          const page = readGuide(args['pagina'])
-          if (!page.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheGuide'), detail: String(args['pagina']), status: 'done' })
+        if (name === READ_GUIDE.name && helps) {
+          const page = readGuide(args['page'])
+          if (!page.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheGuide'), detail: String(args['page']), status: 'done' })
           return textResult(page.text, page.error)
         }
 
-        if (name === PROPOR_FEEDBACK.name && helps && this.deps.feedbackOn?.()) {
+        if (name === PROPOSE_FEEDBACK.name && helps && this.deps.feedbackOn?.()) {
           const r = feedbackFrom(args)
           if (!r.draft) return textResult(r.error!, true)
           msg.run = { ...msg.run!, feedbackDraft: r.draft }
@@ -2579,7 +2579,7 @@ ${note}`,
           )
         }
 
-        if (name === VER_ESTADO.name && helps) {
+        if (name === WORKSPACE_STATE.name && helps) {
           const seen = new People(db)
           addSteps({ id: randomUUID(), label: L('core.runs.lookedAtTheWorkspace'), detail: String(args['area'] ?? L('core.runs.all')), status: 'done' })
           const now = Date.now()
@@ -2602,8 +2602,8 @@ ${note}`,
           )
         }
 
-        // What exists, read before changing it: what the person he works for sees of it, as ver_estado.
-        if ((name === LER_ROTINAS.name || name === LER_AGENTE.name) && helps) {
+        // What exists, read before changing it: what the person he works for sees of it, as workspace_state.
+        if ((name === READ_ROUTINES.name || name === READ_AGENT.name) && helps) {
           const seen = new People(db)
           const x: ReadCtx = {
             agents: agentsFor(db, requester, db.agents()).filter((a) => !a.deleted),
@@ -2612,16 +2612,16 @@ ${note}`,
             connectors: this.deps.connectors?.list() ?? [],
             skills: db.skills()
           }
-          const r = name === LER_ROTINAS.name ? readRoutines(args, x) : readAgent(args, x)
-          if (!r.error) addSteps({ id: randomUUID(), label: name === LER_ROTINAS.name ? L('core.runs.readTheRoutines') : L('core.runs.readAnAgent'), detail: String(args['agente'] ?? L('core.runs.all2')), status: 'done' })
+          const r = name === READ_ROUTINES.name ? readRoutines(args, x) : readAgent(args, x)
+          if (!r.error) addSteps({ id: randomUUID(), label: name === READ_ROUTINES.name ? L('core.runs.readTheRoutines') : L('core.runs.readAnAgent'), detail: String(args['agent'] ?? L('core.runs.all2')), status: 'done' })
           return textResult(r.text, r.error)
         }
 
-        if ((name === PROPOR_TIME.name || PROPOSAL_TOOLS().some((t) => t.name === name) || (helps && TUCA_PROPOSAL_TOOLS().some((t) => t.name === name))) && proposes) {
+        if ((name === PROPOSE_TEAM.name || PROPOSAL_TOOLS().some((t) => t.name === name) || (helps && TUCA_PROPOSAL_TOOLS().some((t) => t.name === name))) && proposes) {
           const now = await this.deps.settings()
           const usable = (id: string): boolean => { const m = modelInfo(id); return !!m?.id && now.engines[m.engine].loggedIn }
           const r =
-            name === PROPOR_TIME.name
+            name === PROPOSE_TEAM.name
               ? teamFrom(args, { usable, fallbackModel: (db.agent(agent.id) ?? agent).modelId, connectors: this.deps.connectors?.list() ?? [], channels: db.conversations().filter((c) => c.kind === 'channel').map((c) => c.name) })
               : proposalFrom(name, args, { agents: agentsFor(db, requester, db.agents()).filter((a) => !a.archived && a.kind !== 'tuca'), conversations: db.conversations().filter((c) => (dmOwner(c, db.ownerId()) ?? requester.id) === requester.id), connectors: this.deps.connectors?.list() ?? [], skills: db.skills(), usable, pending: pendingAgents(msg.run), routines: ((seen) => db.routines().filter((r) => seen.canSeeFrom(requester, r.conversationId)))(new People(db)), everyone: db.agents(), renames: proposalsOf(msg.run).flatMap((q) => (q.kind === 'agent' && q.changes.handle && q.state !== 'dismissed' && q.state !== 'undone' ? [{ agentId: q.agentId, to: q.changes.handle }] : [])), ...(this.deps.dataDir ? { folder: (path: string) => folderToLend(path, this.deps.dataDir!) } : {}), ...(this.deps.machine ? { machine: this.deps.machine } : {}) })
           if (!r.proposal) return textResult(r.error!, true)
@@ -2675,7 +2675,7 @@ ${note}`,
           )
         }
 
-        if (name === PROPOR_AGENTE.name && proposes) {
+        if (name === PROPOSE_AGENT.name && proposes) {
           const now = await this.deps.settings()
           const r = draftFrom(args, {
             usable: (id) => { const m = modelInfo(id); return !!m?.id && now.engines[m.engine].loggedIn },
@@ -2708,48 +2708,48 @@ ${note}`,
           )
         }
 
-        if (name === BUSCAR_MEMORIAS.name && canSearch) {
-          const busca = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
-          if (!busca) return textResult(L('core.runs.missingWhatToSearchFor'), true)
-          const found = memory!.search(agent, busca, typeof args['limite'] === 'number' ? args['limite'] : 5, present, conv)
-          addSteps({ id: randomUUID(), label: L('core.runs.searchedMemory'), detail: `${busca} · ${found.length === 1 ? L('core.runs.n1Found') : L('core.runs.foundcountFound', { foundCount: found.length })}`, status: 'done' })
-          if (!found.length) return textResult(L('core.runs.noMemoryWithBuscaTryOther', { busca }))
+        if (name === SEARCH_MEMORIES.name && canSearch) {
+          const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
+          if (!query) return textResult(L('core.runs.missingWhatToSearchFor'), true)
+          const found = memory!.search(agent, query, typeof args['limit'] === 'number' ? args['limit'] : 5, present, conv)
+          addSteps({ id: randomUUID(), label: L('core.runs.searchedMemory'), detail: `${query} · ${found.length === 1 ? L('core.runs.n1Found') : L('core.runs.foundcountFound', { foundCount: found.length })}`, status: 'done' })
+          if (!found.length) return textResult(L('core.runs.noMemoryWithBuscaTryOther', { query }))
           const about = (m: (typeof found)[number]): string => (m.scope !== agent.id ? L('core.runs.aboutTheUser', { workspaceName: settings.workspaceName, hasWorkspaceName: !!settings.workspaceName }) : L('core.runs.yourNote'))
           return textResult(found.map((m) => `- [${m.id}] ${m.text} (${about(m)}, ${new Date(m.confirmedAt).toLocaleDateString(locale())})`).join('\n'))
         }
 
-        if (name === VER_IMAGEM.name && canSeeImages) {
-          const nome = typeof args['nome'] === 'string' ? args['nome'].trim().replace(/^\[?(?:imagem anexada|attached image):\s*/i, '').replace(/\]$/, '') : ''
-          const found = nome ? (attached.findLast((a) => a.name === nome) ?? attached.findLast((a) => a.name.toLowerCase() === nome.toLowerCase())) : attached.at(-1)
+        if (name === VIEW_IMAGE.name && canSeeImages) {
+          const imageName = typeof args['name'] === 'string' ? args['name'].trim().replace(/^\[?(?:imagem anexada|attached image):\s*/i, '').replace(/\]$/, '') : ''
+          const found = imageName ? (attached.findLast((a) => a.name === imageName) ?? attached.findLast((a) => a.name.toLowerCase() === imageName.toLowerCase())) : attached.at(-1)
           let data: Buffer | undefined
           try {
             data = found && readFileSync(join(this.deps.dataDir!, 'artifacts', found.id, found.name))
           } catch {
             data = undefined
           }
-          if (!found || !data) return textResult(L('core.runs.iCouldntFindTheImageNome', { nome, attached: attached.map((a) => a.name).join(', ') }), true)
+          if (!found || !data) return textResult(L('core.runs.iCouldntFindTheImageNome', { imageName, attached: attached.map((a) => a.name).join(', ') }), true)
           addSteps({ id: randomUUID(), label: L('core.runs.lookedAtAnAttachedImage'), detail: found.name, status: 'done' })
           return { content: [{ type: 'image', data: data.toString('base64'), mimeType: mimeOf(found.name) }, { type: 'text', text: L('core.runs.nameAttachedEarlierInThis', { name: found.name }) }] }
         }
 
-        if (name === LER_ANEXO.name && canReadFiles) {
-          const nome = typeof args['nome'] === 'string' ? args['nome'].trim().replace(/^\[?(?:arquivo anexado|attached file):\s*/i, '').replace(/\]$/, '') : ''
-          const found = nome ? (filed.findLast((a) => a.name === nome) ?? filed.findLast((a) => a.name.toLowerCase() === nome.toLowerCase())) : filed.at(-1)
-          if (!found) return textResult(L('core.runs.iCouldntFindTheFileNomeIn', { nome, filed: filed.map((a) => a.name).join(', ') }), true)
+        if (name === READ_ATTACHMENT.name && canReadFiles) {
+          const fileName = typeof args['name'] === 'string' ? args['name'].trim().replace(/^\[?(?:arquivo anexado|attached file):\s*/i, '').replace(/\]$/, '') : ''
+          const found = fileName ? (filed.findLast((a) => a.name === fileName) ?? filed.findLast((a) => a.name.toLowerCase() === fileName.toLowerCase())) : filed.at(-1)
+          if (!found) return textResult(L('core.runs.iCouldntFindTheFileNomeIn', { fileName, filed: filed.map((a) => a.name).join(', ') }), true)
           const read = fileText(found)
           if ('error' in read) return textResult(L('core.runs.nameCouldntBeReadError', { name: found.name, error: read.error }), true)
-          const de = typeof args['de'] === 'number' && args['de'] > 0 ? Math.floor(args['de']) : 0
+          const from = typeof args['from'] === 'number' && args['from'] > 0 ? Math.floor(args['from']) : 0
           addSteps({ id: randomUUID(), label: L('core.runs.readAnAttachedFile'), detail: found.name, status: 'done' })
-          return textResult(fileChunk(found.name, read.text, de))
+          return textResult(fileChunk(found.name, read.text, from))
         }
 
-        if (name === BUSCAR_THREADS.name && canSeekThreads) {
-          const busca = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
-          if (!busca) return textResult(L('core.runs.missingWhatToSearchFor'), true)
+        if (name === SEARCH_THREADS.name && canSeekThreads) {
+          const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
+          if (!query) return textResult(L('core.runs.missingWhatToSearchFor'), true)
           const convs = myConversations()
-          const hits = searchThreads(db, convs.map((c) => c.id), busca, msg.threadId, typeof args['limite'] === 'number' ? args['limite'] : 5, (m) => sees.visibleAt(requester, m))
-          addSteps({ id: randomUUID(), label: L('core.runs.searchedThreads'), detail: `${busca} · ${hits.length === 1 ? L('core.runs.n1Found') : L('core.runs.hitscountFound', { hitsCount: hits.length })}`, status: 'done' })
-          if (!hits.length) return textResult(L('core.runs.noThreadWithBuscaTryOther', { busca }))
+          const hits = searchThreads(db, convs.map((c) => c.id), query, msg.threadId, typeof args['limit'] === 'number' ? args['limit'] : 5, (m) => sees.visibleAt(requester, m))
+          addSteps({ id: randomUUID(), label: L('core.runs.searchedThreads'), detail: `${query} · ${hits.length === 1 ? L('core.runs.n1Found') : L('core.runs.hitscountFound', { hitsCount: hits.length })}`, status: 'done' })
+          if (!hits.length) return textResult(L('core.runs.noThreadWithBuscaTryOther', { query }))
           const who = (m: Message): string => (m.author.kind === 'person' ? (named.find((p) => m.author.kind === 'person' && p.id === m.author.id)?.name ?? settings.workspaceName) : m.author.kind === 'agent' ? (db.agent(m.author.id)?.name ?? L('core.runs.agent2')) : L('core.runs.routine'))
           const lines = hits.map((h) => {
             const c = convs.find((x) => x.id === h.conversationId)
@@ -2765,7 +2765,7 @@ ${note}`,
           return textResult(lines.join('\n'))
         }
 
-        if (name === LER_THREAD.name && canSeekThreads) {
+        if (name === READ_THREAD.name && canSeekThreads) {
           const id = typeof args['id'] === 'string' ? args['id'].trim().replace(/^\[|\]$/g, '') : ''
           const found = id ? db.message(id) : undefined
           const c = found && myConversations().find((x) => x.id === found.conversationId)
@@ -2785,7 +2785,7 @@ ${note}`,
           )
         }
 
-        if (name === LEMBRAR.name && canRemember) {
+        if (name === REMEMBER.name && canRemember) {
           const current = db.agent(agent.id) ?? agent // the mode may have changed mid-turn
           if (current.memory === 'read') return textResult(L('core.runs.yourMemoryIsReadOnlyRight'), true)
           const r = memory!.remember(current, conv, args, requester.id)
@@ -2848,7 +2848,7 @@ ${note}`,
                   const safe = fileName.replace(/[\\/]/g, '_')
                   mkdirSync(join(dataDir, 'artifacts', id), { recursive: true })
                   writeFileSync(join(dataDir, 'artifacts', id, safe), data)
-                  const artifact: Artifact = { id, agentId: agent.id, conversationId: conv.id, messageId: msg.id, kind: artifactKind(safe), name: safe, title, source: 'docs_guardar', size: data.length, createdAt: Date.now() }
+                  const artifact: Artifact = { id, agentId: agent.id, conversationId: conv.id, messageId: msg.id, kind: artifactKind(safe), name: safe, title, source: 'docs_save', size: data.length, createdAt: Date.now() }
                   db.saveArtifact(artifact)
                   this.deps.emit({ type: 'artifact', artifact })
                   attach(artifact)
@@ -2866,20 +2866,20 @@ ${note}`,
         }
 
         if (skills && SKILL_TOOL_NAMES.has(name)) {
-          const r = name === LER_SKILL.name ? skills.read(agent, args) : skills.propose(db.agent(agent.id) ?? agent, args)
-          const file = name === LER_SKILL.name && typeof args['arquivo'] === 'string' && args['arquivo'].trim() ? ` · ${args['arquivo'].trim()}` : ''
-          if (r.skill) addSteps({ id: randomUUID(), label: name === LER_SKILL.name ? L('core.runs.readTheSkill') : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
-          else if (name === LER_SKILL.name && r.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheSkill'), detail: String(args['nome'] ?? '') + file, status: 'error', error: r.reply })
+          const r = name === READ_SKILL.name ? skills.read(agent, args) : skills.propose(db.agent(agent.id) ?? agent, args)
+          const file = name === READ_SKILL.name && typeof args['file'] === 'string' && args['file'].trim() ? ` · ${args['file'].trim()}` : ''
+          if (r.skill) addSteps({ id: randomUUID(), label: name === READ_SKILL.name ? L('core.runs.readTheSkill') : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
+          else if (name === READ_SKILL.name && r.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheSkill'), detail: String(args['name'] ?? '') + file, status: 'error', error: r.reply })
           return textResult(r.reply, r.error)
         }
 
         if (routines && ROUTINE_TOOL_NAMES.has(name)) {
           const current = db.agent(agent.id) ?? agent
-          const r = name === AGENDAR.name ? routines.schedule(current, conv, args, requester.id, visible) : routines.cancel(current, typeof args['id'] === 'string' ? args['id'] : '', visible, requester.id)
+          const r = name === SCHEDULE_ROUTINE.name ? routines.schedule(current, conv, args, requester.id, visible) : routines.cancel(current, typeof args['id'] === 'string' ? args['id'] : '', visible, requester.id)
           if (!r.routine) return textResult(r.reply, r.error)
-          if (name === AGENDAR.name && !routineIds.includes(r.routine.id)) routineIds.push(r.routine.id)
+          if (name === SCHEDULE_ROUTINE.name && !routineIds.includes(r.routine.id)) routineIds.push(r.routine.id)
           msg.run = { ...msg.run!, routineIds: routineIds.length ? [...routineIds] : undefined }
-          addSteps({ id: randomUUID(), label: name === AGENDAR.name ? L('core.runs.scheduledARoutine') : L('core.runs.deletedARoutine'), detail: r.routine.name, ...(name === AGENDAR.name ? { card: true as const } : {}), status: 'done' })
+          addSteps({ id: randomUUID(), label: name === SCHEDULE_ROUTINE.name ? L('core.runs.scheduledARoutine') : L('core.runs.deletedARoutine'), detail: r.routine.name, ...(name === SCHEDULE_ROUTINE.name ? { card: true as const } : {}), status: 'done' })
           return textResult(r.reply)
         }
 
@@ -3175,30 +3175,30 @@ ${note}`,
           return clip(out.result)
         }
 
-        if (name === PEDIR_CHAVE && keyTool) {
+        if (name === REQUEST_KEY && keyTool) {
           const vault = this.deps.vault!
-          const nome = asksKeys && typeof args['nome'] === 'string' ? args['nome'].trim() : ''
+          const keyName = asksKeys && typeof args['name'] === 'string' ? args['name'].trim() : ''
           const site = asksLogins && typeof args['site'] === 'string' ? args['site'].trim() : ''
-          if (!nome === !site) return textResult(L('core.runs.askForOneThingOnlyAKeysName'), true)
-          const bad = nome ? keyNameError(nome) : undefined
+          if (!keyName === !site) return textResult(L('core.runs.askForOneThingOnlyAKeysName'), true)
+          const bad = keyName ? keyNameError(keyName) : undefined
           if (bad) return textResult(bad, true)
           const origin = site ? loginOrigin(site) : undefined
           if (site && !origin) return textResult(L('core.runs.thatAddressWontDoForALogin'), true)
-          if (nome && vault.usable(agent.id, requester.id).some((k) => k.name === nome)) return textResult(L('core.runs.youAlreadyHaveNomeInTheCofre', { nome }), true)
+          if (keyName && vault.usable(agent.id, requester.id).some((k) => k.name === keyName)) return textResult(L('core.runs.youAlreadyHaveNomeInTheCofre', { keyName }), true)
           if (origin && vault.loginSites(agent.id, loginsOf).includes(origin)) return textResult(L('core.runs.youAlreadyHaveTheLoginFor', { origin }), true)
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
-          const what = nome ? { nome } : { site: origin! }
+          const what = keyName ? { name: keyName } : { site: origin! }
           approval = {
             id: randomUUID(),
-            hash: approvalHash(COFRE, PEDIR_CHAVE, what),
+            hash: approvalHash(COFRE, REQUEST_KEY, what),
             agentId: agent.id,
             conversationId: conv.id,
             messageId: msg.id,
             connectorId: COFRE,
             connectorName: L('core.runs.vault'),
-            tool: PEDIR_CHAVE,
+            tool: REQUEST_KEY,
             args: what,
-            why: typeof args['motivo'] === 'string' ? args['motivo'].trim() : '',
+            why: typeof args['reason'] === 'string' ? args['reason'].trim() : '',
             highRisk: false,
             state: 'pending',
             createdAt: Date.now(),
@@ -3209,34 +3209,34 @@ ${note}`,
           db.createApproval(approval)
           emit({ type: 'approval', approval })
           msg.run = { ...msg.run!, approvalId: approval.id }
-          addSteps({ id: randomUUID(), label: nome ? L('core.runs.askedForAKey') : L('core.runs.askedForALogin'), detail: nome || origin!, status: 'done' })
-          notifyApproval(nome ? L('core.runs.nameAsksForTheNomeKey', { name: agent.name, nome }) : L('core.runs.nameAsksForTheLoginForOrigin', { name: agent.name, origin }), approval.why || L('core.runs.pasteItInTheCardInTheConversation'))
+          addSteps({ id: randomUUID(), label: keyName ? L('core.runs.askedForAKey') : L('core.runs.askedForALogin'), detail: keyName || origin!, status: 'done' })
+          notifyApproval(keyName ? L('core.runs.nameAsksForTheNomeKey', { name: agent.name, keyName }) : L('core.runs.nameAsksForTheLoginForOrigin', { name: agent.name, origin }), approval.why || L('core.runs.pasteItInTheCardInTheConversation'))
           return textResult(
-            L('core.runs.requestSentACardInTheConversation', { workspaceName: settings.workspaceName, hasNome: !!nome })
+            L('core.runs.requestSentACardInTheConversation', { workspaceName: settings.workspaceName, hasKeyName: !!keyName })
           )
         }
 
-        if (name === PEDIR_CONTA && accountTool && accountOf) {
+        if (name === REQUEST_ACCOUNT && accountTool && accountOf) {
           const me = settings.workspaceName
-          const c = unlinked.find((x) => x.name === args['conector'])
+          const c = unlinked.find((x) => x.name === args['connector'])
           if (!c) return textResult(L('core.runs.thatConnectorIsntAmongThe'), true)
           // Connected since this reply started: its tools only come with a new reply.
           if (this.accountLinked(c.id, accountOf)) return textResult(L('core.runs.meHasConnectedTheirNameAccount', { me, name: c.name }))
           // One card per person and connector: asked again while it waits, it is the same request.
-          if (db.approvals().some((a) => a.state === 'pending' && a.tool === LIGAR_CONTA && a.connectorId === c.id && a.account === accountOf && a.agentId === agent.id))
+          if (db.approvals().some((a) => a.state === 'pending' && a.tool === CONNECT_ACCOUNT && a.connectorId === c.id && a.account === accountOf && a.agentId === agent.id))
             return textResult(L('core.runs.youAlreadyAskedForThisThe', { me, name: c.name }))
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
           approval = {
             id: randomUUID(),
-            hash: approvalHash(c.id, LIGAR_CONTA, { person: accountOf }),
+            hash: approvalHash(c.id, CONNECT_ACCOUNT, { person: accountOf }),
             agentId: agent.id,
             conversationId: conv.id,
             messageId: msg.id,
             connectorId: c.id,
             connectorName: c.name,
-            tool: LIGAR_CONTA,
+            tool: CONNECT_ACCOUNT,
             args: {},
-            why: typeof args['motivo'] === 'string' ? args['motivo'].trim() : '',
+            why: typeof args['reason'] === 'string' ? args['reason'].trim() : '',
             highRisk: false,
             state: 'pending',
             createdAt: Date.now(),
@@ -3257,21 +3257,21 @@ ${note}`,
         }
 
         if (name === ACCESS_REQUEST && accessTool) {
-          const c = this.deps.connectors?.list().find((x) => x.name === args['conector'])
-          const nivel = args['nivel'] === 'read_write' ? 'read_write' : 'read'
+          const c = this.deps.connectors?.list().find((x) => x.name === args['connector'])
+          const level = args['level'] === 'read_write' ? 'read_write' : 'read'
           if (!c) return textResult(L('core.runs.thatConnectorDoesntExist'), true)
           if (questions || approval) return textResult(L('core.runs.thereIsAlreadyARequestWaiting'), true)
-          const why = typeof args['motivo'] === 'string' ? args['motivo'].trim() : ''
+          const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
           approval = {
             id: randomUUID(),
-            hash: approvalHash(c.id, ACCESS_REQUEST, { nivel }),
+            hash: approvalHash(c.id, ACCESS_REQUEST, { level }),
             agentId: agent.id,
             conversationId: conv.id,
             messageId: msg.id,
             connectorId: c.id,
             connectorName: c.name,
             tool: ACCESS_REQUEST,
-            args: { nivel },
+            args: { level },
             why,
             highRisk: false,
             state: 'pending',
@@ -3283,8 +3283,8 @@ ${note}`,
           db.createApproval(approval)
           emit({ type: 'approval', approval })
           msg.run = { ...msg.run!, approvalId: approval.id }
-          addSteps({ id: randomUUID(), label: L('core.runs.askedForAccess'), detail: `${c.name} · ${nivel === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')}`, status: 'done' })
-          notifyApproval(L('core.runs.nameAsksForAccessToName2', { name: agent.name, name2: c.name }), why || (nivel === 'read' ? L('core.runs.toRead') : L('core.runs.toReadAndWrite')))
+          addSteps({ id: randomUUID(), label: L('core.runs.askedForAccess'), detail: `${c.name} · ${level === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')}`, status: 'done' })
+          notifyApproval(L('core.runs.nameAsksForAccessToName2', { name: agent.name, name2: c.name }), why || (level === 'read' ? L('core.runs.toRead') : L('core.runs.toReadAndWrite')))
           return textResult(
             L('core.runs.accessRequestSentEndYour', { pt: okWho(approval).pt, name: okWho(approval).name, en: okWho(approval).en })
           )
@@ -3550,7 +3550,7 @@ ${note}`,
       ...(ownAccounts.mine.length || ownAccounts.others.length ? { ownAccounts: { ...ownAccounts, ...(accountTool ? { ask: true } : {}), ...(followTool ? { follow: true } : {}) } } : {}),
       macFolder: computers?.mac && agent.computerKind === 'mac' ? computers.mac.cwd(agent) : undefined,
       web: agent.web !== false,
-      ...(ownRead && !ownSearch ? { pageTool: LER_PAGINA.name } : {}),
+      ...(ownRead && !ownSearch ? { pageTool: READ_WEB_PAGE.name } : {}),
       routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
       skills: skills && mySkills,
       wiki: wiki ? { pages: wiki.count(), kinds: wiki.kinds() } : undefined,
@@ -3851,7 +3851,7 @@ ${note}`,
           const mine = this.handedIn(msg)
           // Someone wrote in the request's thread while this reply worked: the reply to that is still to
           // come there, and it is the one the request ends with, carrying what they asked for. So with more
-          // the asker added to the request meanwhile (pedir with continuar).
+          // the asker added to the request meanwhile (delegate with continues).
           if (mine && this.parked.get(replyKey(agent.id, conv.id, msg.threadId))?.some((p) => (!p.opts.handed && p.opts.replyTo) || p.opts.handed === mine.id)) return
           // It handed parts of it on and they haven't all come back: it isn't done. It gets the turn again
           // when they do, and the reply it ends with then is the request's end.
@@ -3941,8 +3941,8 @@ ${note}`,
     // for good: the rule would be the agent's, for everyone it works for.
     if (ap?.account && decision !== 'expired' && decider !== ap.account) return
     if (ap?.account) always = false
-    // A request to connect an account (pedir_conta) is never said yes to: only the account itself, connected, settles it.
-    if (ap?.tool === LIGAR_CONTA && decision === 'approved' && !(ap.account && this.accountLinked(ap.connectorId, ap.account))) return
+    // A request to connect an account (request_account) is never said yes to: only the account itself, connected, settles it.
+    if (ap?.tool === CONNECT_ACCOUNT && decision === 'approved' && !(ap.account && this.accountLinked(ap.connectorId, ap.account))) return
     if (!ap || ap.state !== 'pending' || !db.decideApproval(id, decision, reason, decider)) return
     // Everyone who sees the card learns it's decided (and by whom) now, not after the call it allowed.
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -3961,7 +3961,7 @@ ${note}`,
     const rules = runner ? (runnerRules(ap.connectorId, ap.tool, ap.args) ?? []) : neverAllowedForGood(ap.tool) ? [] : [`${ap.connectorId}:${ap.tool}`]
     const fresh = rules.filter((r) => !owner?.autoApprove?.includes(r))
     // For a command or a PR, "sempre permitir" turns that kind of action to "does it alone" on the agent's page.
-    const kinds: ActionKind[] = ap.connectorId === COMPUTADOR || ap.tool === NODE_BASH ? shellActions(String(ap.args['command'] ?? '')) : ap.tool === ABRIR_PR ? ['pr'] : []
+    const kinds: ActionKind[] = ap.connectorId === COMPUTADOR || ap.tool === NODE_BASH ? shellActions(String(ap.args['command'] ?? '')) : ap.tool === OPEN_PR ? ['pr'] : []
     // A node's command, like this computer's: only its kind of action, never node_bash itself (an `ls` allowed
     // for good would let every command after it past its class and the outside-content guard).
     const nodeCommand = ap.tool === NODE_BASH && db.tools(ap.connectorId).some((t) => t.name === NODE_BASH)
@@ -3988,7 +3988,7 @@ ${note}`,
     let ok = false // whether the approved thing went through
     let attempted = false // whether the app itself made the call (a computer that was off never did)
     let task: string
-    if (ap.connectorId === GITHUB && ap.tool === ABRIR_PR) {
+    if (ap.connectorId === GITHUB && ap.tool === OPEN_PR) {
       // A PR asked for before pushing from the agent's computer left Tucano: nothing is opened.
       // The GitHub connector does it now, with the person's approval like any of its tools.
       outcome = decision === 'expired' ? expired : L('core.runs.nothingWasOpenedOpeningA')
@@ -4029,9 +4029,9 @@ ${note}`,
       }
     } else if (ap.connectorId === APPS) {
       // A click or key in one of the person's apps: made on the same app, on the same element.
-      const onde = typeof ap.args['onde'] === 'string' ? ap.args['onde'] : ''
-      const where = onde === 'menu de contexto' ? L('core.runs.inTheMenuARightClickOpens') : onde === 'barra de menus' ? L('core.runs.inTheMenuBarAppMenu') : ''
-      const what = typeof ap.args['texto'] === 'string' ? L('core.runs.confirmingTextoInAppClick', { texto: ap.args['texto'], app: String(ap.args['app']), tecla: typeof ap.args['tecla'], tecla2: (typeof ap.args['tecla'] === 'string') ? ap.args['tecla'] : undefined, alvo: !(typeof ap.args['tecla'] === 'string') ? String(ap.args['alvo'] ?? '') : undefined }) : typeof ap.args['tecla'] === 'string' ? L('core.runs.pressingTeclaInApp', { tecla: ap.args['tecla'], app: String(ap.args['app']) }) : L('core.runs.clickingAlvoInAppWhere', { alvo: String(ap.args['alvo'] ?? ''), app: String(ap.args['app']), where })
+      const place = typeof ap.args['where'] === 'string' ? ap.args['where'] : ''
+      const where = place === 'context_menu' ? L('core.runs.inTheMenuARightClickOpens') : place === 'menu_bar' ? L('core.runs.inTheMenuBarAppMenu') : ''
+      const what = typeof ap.args['text'] === 'string' ? L('core.runs.confirmingTextoInAppClick', { text: ap.args['text'], app: String(ap.args['app']), key: typeof ap.args['key'], key2: (typeof ap.args['key'] === 'string') ? ap.args['key'] : undefined, target: !(typeof ap.args['key'] === 'string') ? String(ap.args['target'] ?? '') : undefined }) : typeof ap.args['key'] === 'string' ? L('core.runs.pressingTeclaInApp', { key: ap.args['key'], app: String(ap.args['app']) }) : L('core.runs.clickingAlvoInAppWhere', { target: String(ap.args['target'] ?? ''), app: String(ap.args['app']), where })
       if (decision === 'approved' && agent?.apps?.length && this.deps.apps) {
         const r = await this.deps.apps.approved(agent, ap.args)
         ok = r.ok
@@ -4048,9 +4048,9 @@ ${note}`,
       }
     } else if (ap.connectorId === NAVEGADOR) {
       // A click in the agent's browser: made only on the same page, on the same button.
-      const alvo = String(ap.args['alvo'] ?? '') || L('core.runs.elementWithNoName')
-      const key = typeof ap.args['tecla'] === 'string' ? (ap.args['tecla'] === 'enter' ? 'Enter' : L('core.runs.space')) : undefined
-      const what = key ? L('core.runs.pressingKeyOnAlvo', { key, alvo }) : L('core.runs.clickingAlvo', { alvo })
+      const target = String(ap.args['target'] ?? '') || L('core.runs.elementWithNoName')
+      const key = typeof ap.args['key'] === 'string' ? (ap.args['key'] === 'enter' ? 'Enter' : L('core.runs.space')) : undefined
+      const what = key ? L('core.runs.pressingKeyOnAlvo', { key, target }) : L('core.runs.clickingAlvo', { target })
       if (decision === 'approved' && agent?.browser && this.deps.browser) {
         attempted = true
         // In the profile it was asked in: a person's own, when the approval was theirs alone.
@@ -4069,21 +4069,21 @@ ${note}`,
       }
     } else if (ap.connectorId === COFRE) {
       // A key or a login asked for in the chat: the card saved it in the Cofre (answerKeyRequest) before deciding.
-      const nome = typeof ap.args['nome'] === 'string' ? ap.args['nome'] : undefined
+      const keyName = typeof ap.args['name'] === 'string' ? ap.args['name'] : undefined
       const site = typeof ap.args['site'] === 'string' ? ap.args['site'] : ''
-      const what = nome ? L('core.runs.nomeKey', { nome }) : L('core.runs.loginForSite', { site })
+      const what = keyName ? L('core.runs.nomeKey', { keyName }) : L('core.runs.loginForSite', { site })
       const vault = this.deps.vault
       // A site's login is typed into the browser profile the conversation uses: with several people, a person's
       // own counts only in their own DM with the agent, and anywhere else only the team's do.
       const ownLogins = !db.teamMode() ? ap.requestedBy : conv && ap.requestedBy && dmOwner(conv, db.ownerId()) === ap.requestedBy ? ap.requestedBy : undefined
-      const has = !!agent && !!vault && (nome ? vault.usable(agent.id, ap.requestedBy).some((k) => k.name === nome) : vault.loginSites(agent.id, ownLogins).includes(site))
+      const has = !!agent && !!vault && (keyName ? vault.usable(agent.id, ap.requestedBy).some((k) => k.name === keyName) : vault.loginSites(agent.id, ownLogins).includes(site))
       // Saved among whoever answered's own, in a conversation other people read: it is there, for their DM.
-      const inTheirDm = !nome && db.teamMode() && !!agent && !!vault && !has && vault.loginSites(agent.id, who).includes(site)
+      const inTheirDm = !keyName && db.teamMode() && !!agent && !!vault && !has && vault.loginSites(agent.id, who).includes(site)
       if (decision === 'approved' && has) {
         ok = true
         outcome = L('core.runs.savedInTheVaultAndGiven')
-        task = nome
-          ? L('core.runs.meSavedWhatInTheCofreAnd', { me, what, nome })
+        task = keyName
+          ? L('core.runs.meSavedWhatInTheCofreAnd', { me, what, keyName })
           : L('core.runs.meSavedWhatInTheCofreAnd2', { me, what })
       } else if (decision === 'approved' && inTheirDm) {
         outcome = L('core.runs.savedButItOnlyWorksInThe')
@@ -4093,9 +4093,9 @@ ${note}`,
         task = L('core.runs.meSavedWhatInTheCofreBut2', { me, what })
       } else {
         outcome = decision === 'refused' ? L('core.runs.nothingWasSaved') : expired
-        task = L('core.runs.meDidntAnswerTheRequestFor4', { me, decision, what, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason, hasNome: !(decision === 'refused') ? (!!nome) : undefined })
+        task = L('core.runs.meDidntAnswerTheRequestFor4', { me, decision, what, hasReason: (decision === 'refused') ? (!!reason) : undefined, reason, hasKeyName: !(decision === 'refused') ? (!!keyName) : undefined })
       }
-    } else if (ap.tool === LIGAR_CONTA) {
+    } else if (ap.tool === CONNECT_ACCOUNT) {
       // A person asked to connect their own account: it is connected (accountConnected), or they said not now.
       if (decision === 'approved') {
         ok = true
@@ -4107,11 +4107,11 @@ ${note}`,
       }
     } else if (ap.tool === ACCESS_REQUEST) {
       // A grant, not a tool call: approving gives the agent that level on the connector.
-      const nivel = ap.args['nivel'] === 'read_write' ? 'read_write' : 'read'
-      const label = nivel === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')
+      const level = ap.args['level'] === 'read_write' ? 'read_write' : 'read'
+      const label = level === 'read' ? L('core.runs.read') : L('core.runs.readAndWrite')
       if (decision === 'approved' && agent) {
         const fresh = db.agent(agent.id)!
-        db.saveAgent({ ...fresh, grants: { ...fresh.grants, [ap.connectorId]: nivel } })
+        db.saveAgent({ ...fresh, grants: { ...fresh.grants, [ap.connectorId]: level } })
         emit({ type: 'agent', agent: db.agent(agent.id)! })
         ok = true
         outcome = L('core.runs.accessGrantedLabel', { label })
@@ -4158,7 +4158,7 @@ ${note}`,
     // or a key is just given, and an app's action is only let through here (the agent makes it on
     // its next turn), so none of those may ever read "completed".
     const letThrough = ok && (ap.connectorId === APPS || (ap.tool === NODE_APPROVED && ap.args['kind'] === 'apps'))
-    const noCall = ap.tool === ACCESS_REQUEST || ap.tool === LIGAR_CONTA || ap.connectorId === COFRE || letThrough
+    const noCall = ap.tool === ACCESS_REQUEST || ap.tool === CONNECT_ACCOUNT || ap.connectorId === COFRE || letThrough
     if (!noCall) db.setApprovalResult(id, ok ? 'done' : attempted ? 'error' : 'not_run')
     db.setApprovalOutcome(id, outcome)
     emit({ type: 'approval', approval: db.approval(id)! })
@@ -4167,7 +4167,7 @@ ${note}`,
     const live = this.controllers.get(ap.messageId)?.msg
     const msg = live ?? db.message(ap.messageId)
     if (msg?.run) {
-      const connects = ap.tool === LIGAR_CONTA // nothing was approved or refused: an account was connected, or not for now
+      const connects = ap.tool === CONNECT_ACCOUNT // nothing was approved or refused: an account was connected, or not for now
       const label = decision === 'approved' ? (connects ? L('core.runs.accountConnected2') : L('core.runs.approved')) : decision === 'refused' ? (connects ? L('core.runs.notNow') : L('core.runs.refused')) : L('core.runs.expired')
       // The call the app made once approved is the tool's use; a refusal or an expiry ran nothing.
       const step: Step = { id: randomUUID(), label, detail: outcome, approvalId: ap.id, status: decision === 'approved' && ok ? 'done' : 'error', ...(attempted && !noCall && ap.tool !== NODE_APPROVED ? { tool: ap.tool } : {}), ...(attempted && ap.account ? { account: ap.account } : {}) } // whose own account it ran on, or whose own profile of the browser a click ran in
@@ -4196,9 +4196,9 @@ ${note}`,
   }
 
   // A person's own account connected (from a card, from the Connectors page, or back by itself): every request
-  // that waited on it (pedir_conta, whichever agent asked) is settled in their name, and each agent goes on.
+  // that waited on it (request_account, whichever agent asked) is settled in their name, and each agent goes on.
   async accountConnected(connectorId: string, personId: string): Promise<void> {
-    const waiting = this.deps.db.approvals().filter((a) => a.state === 'pending' && a.tool === LIGAR_CONTA && a.connectorId === connectorId && a.account === personId)
+    const waiting = this.deps.db.approvals().filter((a) => a.state === 'pending' && a.tool === CONNECT_ACCOUNT && a.connectorId === connectorId && a.account === personId)
     if (!waiting.length) return
     this.routing++ // not idle until each one's reply is on its way
     try {
@@ -4778,7 +4778,7 @@ ${note}`,
     return asked && asked.conversationId === reply.conversationId && !asked.threadId && asked.author.kind === 'person' ? asked.id : undefined
   }
 
-  // `priv`: the agent handing the work to itself, in its DM with whoever asked (seguir_na_dm).
+  // `priv`: the agent handing the work to itself, in its DM with whoever asked (continue_in_dm).
   private delegate(from: Agent, to: Agent, channel: Conversation, ask: { text: string; done?: string; dueAt?: number }, reply: Message, requester: Person, me: string, priv = false): Delegation {
     const id = randomUUID()
     const rootId = randomUUID()
@@ -4862,7 +4862,7 @@ ${note}`,
     this.tellAsker(d.from, d.originConversationId, d.originThreadId)
   }
 
-  // A private hand-off (seguir_na_dm) ends where it was worked, in the agent's DM with whoever asked: nothing it
+  // A private hand-off (continue_in_dm) ends where it was worked, in the agent's DM with whoever asked: nothing it
   // wrote goes back. No one is run again with it, no teammate hears of it, nothing is summed up. Where it was asked
   // from gets one fixed line in the agent's name, and only the person it was for is told, with a way to the result.
   private settlePrivate(d: Delegation, state: 'done' | 'failed' | 'cancelled', last?: Message): void {

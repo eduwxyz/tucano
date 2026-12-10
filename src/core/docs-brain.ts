@@ -23,7 +23,7 @@ export interface DocsBrainDeps {
   tucaId: () => string | undefined
   notify: (personId: string, title: string, text: string) => void
   routines: { save: (input: RoutineInput, owner?: string) => Routine }
-  routineRoom: (agentId: string) => boolean // whether that agent may have one more routine on (the same limit as its own `agendar_rotina`)
+  routineRoom: (agentId: string) => boolean // whether that agent may have one more routine on (the same limit as its own `schedule_routine`)
   dmWith: (personId: string, agentId: string) => string | undefined // that person's DM with that agent (made if need be); undefined when it can't be
   agents: () => Agent[]
 }

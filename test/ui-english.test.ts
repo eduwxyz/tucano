@@ -152,7 +152,7 @@ function shown(toks: Tok[]): string[] {
 }
 
 // Portuguese and not English: its letters, the app's own Portuguese names, and words no English
-// sentence has. Tool names (buscar_memorias) and 1Password references are identifiers, not copy.
+// sentence has. Tool names (search_memories) and 1Password references are identifiers, not copy.
 const ACCENTS = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔ]/
 const WORDS = /(?<![\p{L}_/.-])(Cofre|Quadro|Conhecimento|Operação|Boletim|Aprovações|Configurações|Conectores|Rotinas|Memória|Agentes|Canais|Pessoas|Leve|Completo|não|você|pra|uma|está|isso|esse|essa|também|então|agora|aqui|nenhum|nenhuma|Espaço)(?![\p{L}_])/u
 const plain = (s: string): string => s.replace(/\b\w+_\w+\b/g, '').replace(/op:\/\/\S+/g, '').replace(/#abrir\/\S+/g, '')
@@ -279,7 +279,7 @@ describe('the screen in English', () => {
   it('catches the leaks it is here for', () => {
     const calls = lCalls(tokenize("const a = L('Cofre', 'Cofre'); const b = L(`Abrir ${x}`, `Open ${L('o agente', 'the agent')}`)", 0, false).toks)
     expect(calls.flatMap((c) => shown(c.en)).map(portuguese)).toEqual(['Cofre', undefined, undefined])
-    expect(portuguese('Agents find it with buscar_memorias.')).toBeUndefined()
+    expect(portuguese('Agents find it with search_memories.')).toBeUndefined()
     expect(portuguese('An op://Vault/Item/field value')).toBeUndefined()
     expect(portuguese('Nothing waits on você')).toBe('você')
   })

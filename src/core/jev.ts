@@ -120,15 +120,15 @@ export async function jevElement(opts: {
   criteria[NONE] = L('core.jev.noneOfTheseElementsIsWhat')
   const questions: ClassifierQuestion[] = [
     {
-      name: 'alvo',
+      name: 'target',
       type: 'choice',
       instructions: L('core.jev.whichElementOfThePageIsThe'),
       criteria
     }
   ]
-  const answers = await ask({ target: classifier, key: opts.key, state: { pagina: opts.page.title, endereco: opts.page.url, pedido: opts.target }, questions, timeoutMs: BROWSER_TIMEOUT_MS, fetch: opts.fetch })
+  const answers = await ask({ target: classifier, key: opts.key, state: { page: opts.page.title, address: opts.page.url, request: opts.target }, questions, timeoutMs: BROWSER_TIMEOUT_MS, fetch: opts.fetch })
   if (failed(answers)) return { error: answers.error }
-  const answer = answers['alvo']
+  const answer = answers['target']
   const choice = answer?.choice
   if (typeof choice !== 'string') return { error: badFormat(classifier.provider) }
   if (choice === NONE) return { error: L('core.jev.noElementOnThePageMatches') }
@@ -157,7 +157,7 @@ export async function jevBox(opts: BoxAsk): Promise<BoxAnswer> {
 }
 
 async function askBox(opts: BoxAsk): Promise<BoxAnswer> {
-  const ref = `tela-${randomUUID()}`
+  const ref = `screen-${randomUUID()}`
   let res: Response
   try {
     res = await (opts.fetch ?? fetch)(`${API}/systemone`, {
@@ -165,9 +165,9 @@ async function askBox(opts: BoxAsk): Promise<BoxAnswer> {
       headers: { Authorization: `Bearer ${opts.key}`, 'Content-Type': 'application/json', 'TypeSafe-Danger-Zone-Images': 'true' },
       body: JSON.stringify({
         model: 'jev-preview',
-        state: { tela: ref },
+        state: { screen: ref },
         assets: { [ref]: { type: 'image', format: 'jpg', data_base64: opts.jpeg } },
-        questions: { alvo: { type: 'box', instructions: L('core.jev.targetInTelaAScreenshotOf', { target: opts.target }) } }
+        questions: { target: { type: 'box', instructions: L('core.jev.targetInTelaAScreenshotOf', { target: opts.target }) } }
       }),
       signal: AbortSignal.timeout(BROWSER_TIMEOUT_MS)
     })
@@ -175,8 +175,8 @@ async function askBox(opts: BoxAsk): Promise<BoxAnswer> {
     return { error: noAnswer('typesafe') }
   }
   if (!res.ok) return { error: failure(res.status, 'typesafe') }
-  const body = (await res.json().catch(() => null)) as { answers?: { alvo?: { box?: { top: number; bottom: number; left: number; right: number }; confidence?: number } } } | null
-  const box = body?.answers?.alvo?.box
+  const body = (await res.json().catch(() => null)) as { answers?: { target?: { box?: { top: number; bottom: number; left: number; right: number }; confidence?: number } } } | null
+  const box = body?.answers?.target?.box
   if (!box || ![box.top, box.bottom, box.left, box.right].every((n) => typeof n === 'number')) return { error: badFormat('typesafe') }
-  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, confidence: body?.answers?.alvo?.confidence ?? 0 }
+  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, confidence: body?.answers?.target?.confidence ?? 0 }
 }

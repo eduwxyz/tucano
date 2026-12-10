@@ -18,12 +18,12 @@ import { findOnPath, spawnable } from './platform'
 import { appOfWindow, launcherDirs, startApp, windowsOpen, type SystemApp } from './apps-os'
 
 export const APPS = 'apps' // the "connector" of app click approvals
-export const APP_TOOL_NAMES = new Set(['apps_listar', 'app_abrir', 'app_ver', 'app_menu', 'app_clicar', 'app_escrever', 'app_tecla'])
-const WRITE = new Set(['app_clicar', 'app_escrever', 'app_tecla'])
+export const APP_TOOL_NAMES = new Set(['app_list', 'app_open', 'app_read', 'app_menu', 'app_click', 'app_type', 'app_key'])
+const WRITE = new Set(['app_click', 'app_type', 'app_key'])
 const MAX_LINES = 160
 const PERMIT_MS = 30 * 60_000
 // One approved action: the app and the element's name, or the key.
-const permitKey = (app: string, a: Record<string, unknown>): string => `${norm(app)}|${typeof a['tecla'] === 'string' ? `key:${norm(a['tecla'])}` : norm(String(a['alvo'] ?? ''))}`
+const permitKey = (app: string, a: Record<string, unknown>): string => `${norm(app)}|${typeof a['key'] === 'string' ? `key:${norm(a['key'])}` : norm(String(a['target'] ?? ''))}`
 
 // agent-desktop prints one JSON envelope per command: { ok, data } or { ok: false, error }.
 export type Envelope = {
@@ -361,24 +361,24 @@ export function appTools(agent: Pick<Agent, 'apps'>): ToolDef[] {
     type: 'string',
     description: L('core.apps.appByNameNames', { names: names.join(', ') })
   }
-  const alvo = {
+  const target = {
     type: 'string',
     description: L('core.apps.elementsNumberInTheLastList')
   }
   const writes = (agent.apps ?? []).some((a) => a.level === 'read_write')
   return [
     {
-      name: 'apps_listar',
+      name: 'app_list',
       description: L('core.apps.listsTheComputerAppsYouMay'),
       inputSchema: { type: 'object', properties: {} }
     },
     {
-      name: 'app_abrir',
+      name: 'app_open',
       description: L('core.apps.opensAnAppOrPicksTheOneAlready'),
       inputSchema: { type: 'object', properties: { app }, required: ['app'] }
     },
     {
-      name: 'app_ver',
+      name: 'app_read',
       description: L('core.apps.readsTheAppsWindowTheNumbered'),
       inputSchema: {
         type: 'object',
@@ -388,7 +388,7 @@ export function appTools(agent: Pick<Agent, 'apps'>): ToolDef[] {
             type: 'string',
             description: L('core.apps.optionalAGroupsNumberFrom')
           },
-          pagina: {
+          page: {
             type: 'number',
             description: L('core.apps.optionalInABigWindowThePage', { maxLines: MAX_LINES })
           }
@@ -401,73 +401,73 @@ export function appTools(agent: Pick<Agent, 'apps'>): ToolDef[] {
       description: L('core.apps.readsTheAppsMenuBarFileEdit'),
       inputSchema: { type: 'object', properties: { app }, required: ['app'] }
     },
-    ...(writes ? changeTools(app, alvo) : [])
+    ...(writes ? changeTools(app, target) : [])
   ]
 }
 
-function changeTools(app: Record<string, unknown>, alvo: Record<string, unknown>): ToolDef[] {
+function changeTools(app: Record<string, unknown>, target: Record<string, unknown>): ToolDef[] {
   return [
     {
-      name: 'app_clicar',
+      name: 'app_click',
       description: L('core.apps.clicksAnElementOfTheAppA'),
       inputSchema: {
         type: 'object',
         properties: {
           app,
-          alvo,
-          botao_direito: {
+          target,
+          right_click: {
             type: 'boolean',
             description: L('core.apps.rightClickOpensTheElements')
           },
-          motivo: {
+          reason: {
             type: 'string',
             description: L('core.apps.whyInOneSentenceShowsInThe')
           }
         },
-        required: ['app', 'alvo']
+        required: ['app', 'target']
       }
     },
     {
-      name: 'app_escrever',
+      name: 'app_type',
       description: L('core.apps.writesIntoAFieldOfTheApp'),
       inputSchema: {
         type: 'object',
         properties: {
           app,
-          alvo,
-          texto: { type: 'string' },
-          teclando: {
+          target,
+          text: { type: 'string' },
+          key_by_key: {
             type: 'boolean',
             description: L('core.apps.typesKeyByKeyLikeAPerson')
           }
         },
-        required: ['app', 'alvo', 'texto']
+        required: ['app', 'target', 'text']
       }
     },
     {
-      name: 'app_tecla',
+      name: 'app_key',
       description: L('core.apps.pressesAKeyOrShortcutInThe'),
       inputSchema: {
         type: 'object',
-        properties: { app, tecla: { type: 'string' }, motivo: { type: 'string', description: L('core.apps.whyInOneSentenceShowsInThe') } },
-        required: ['app', 'tecla']
+        properties: { app, key: { type: 'string' }, reason: { type: 'string', description: L('core.apps.whyInOneSentenceShowsInThe') } },
+        required: ['app', 'key']
       }
     }
   ]
 }
 
 const DONE = (): Record<string, string> => ({
-  apps_listar: L('core.apps.checkedTheApps'),
-  app_abrir: L('core.apps.opened'),
-  app_ver: L('core.apps.read'),
+  app_list: L('core.apps.checkedTheApps'),
+  app_open: L('core.apps.opened'),
+  app_read: L('core.apps.read'),
   app_menu: L('core.apps.readTheMenusOf'),
-  app_clicar: L('core.apps.clicked'),
-  app_escrever: L('core.apps.typedIn'),
-  app_tecla: L('core.apps.pressed')
+  app_click: L('core.apps.clicked'),
+  app_type: L('core.apps.typedIn'),
+  app_key: L('core.apps.pressed')
 })
 export function appStep(name: string, args: Record<string, unknown>): { label: string; detail: string } {
   const s = (k: string): string => String(args[k] ?? '').trim()
-  const detail = name === 'app_clicar' || name === 'app_escrever' ? `${s('alvo')} · ${s('app')}` : name === 'app_tecla' ? `${s('tecla')} · ${s('app')}` : s('app')
+  const detail = name === 'app_click' || name === 'app_type' ? `${s('target')} · ${s('app')}` : name === 'app_key' ? `${s('key')} · ${s('app')}` : s('app')
   return { label: DONE()[name] ?? name, detail }
 }
 
@@ -704,7 +704,7 @@ export class DesktopApps {
     const whole = extra.includes('--root') ? before?.tree : tree
     this.lists.set(agentId, { app, items, surface: extra.includes('menu') ? 'menu' : extra.includes('menubar') ? 'menubar' : 'window', ...(whole ? { tree: whole } : {}), ...(win ? { title: win } : {}) })
     const head = `${app}${win && win !== app ? ` · ${win}` : ''}${kept ? L('core.apps.fromTheLastReadThisGroup') : ''}`
-    const next = `${area ? `area=#${prior.find((i) => i.ref === root)?.n ?? ''} ` : ''}pagina=${Math.max(1, Math.floor(page)) + 1}`
+    const next = `${area ? `area=#${prior.find((i) => i.ref === root)?.n ?? ''} ` : ''}page=${Math.max(1, Math.floor(page)) + 1}`
     const tail = more ? `\n${L('core.apps.moreElementsNotListedSee', { more, next })}` : ''
     return textResult(`${head}\n${lines.join('\n') || L('core.apps.nothingToClickInThisWindow')}${tail}`)
   }
@@ -720,7 +720,7 @@ export class DesktopApps {
 
   async call(agent: Agent, name: string, args: Record<string, unknown>): Promise<AppOutcome> {
     const id = agent.id
-    if (name === 'apps_listar') {
+    if (name === 'app_list') {
       const open = new Set((await this.running().catch(() => [])).map(norm))
       const list = (agent.apps ?? []).map(
         (a) => `- ${a.name}: ${a.level === 'read_write' ? L('core.apps.readAndChange') : L('core.apps.readOnly')}${open.has(norm(a.name)) ? L('core.apps.open') : ''}`
@@ -747,7 +747,7 @@ export class DesktopApps {
       }
 
     switch (name) {
-      case 'app_abrir': {
+      case 'app_open': {
         // On a Mac, apps made with Chromium (Spotify, Slack, Discord…) show their screen to
         // accessibility only when started with it on; the flag does nothing to the others.
         // `open -a` also brings an app already open to the front, under its own (localized) name.
@@ -775,9 +775,9 @@ export class DesktopApps {
           result: textResult(L('core.apps.appOpenedButItsWindowDidnt', { app }), true)
         }
       }
-      case 'app_ver': {
+      case 'app_read': {
         const area = String(args['area'] ?? '').trim()
-        const page = Number(args['pagina'] ?? 1) || 1
+        const page = Number(args['page'] ?? 1) || 1
         if (!area) return { result: await this.read(id, app, [], page) }
         const it = this.item(id, app, area)
         if ('error' in it) return { result: textResult(it.error, true) }
@@ -786,28 +786,28 @@ export class DesktopApps {
       case 'app_menu':
         // Windows and Linux keep the menu bar inside the window: it's in the window's list.
         return { result: await this.read(id, app, this.platform === 'darwin' ? ['--surface', 'menubar'] : []) }
-      case 'app_clicar': {
-        const it = this.item(id, app, String(args['alvo'] ?? ''))
+      case 'app_click': {
+        const it = this.item(id, app, String(args['target'] ?? ''))
         if ('error' in it) return { result: textResult(it.error, true) }
         const label = it.name || `#${it.n}`
         // The first click after writing a new event (whatever the button is called) is what makes it.
         const last = this.written.get(id)
-        const texto = last?.creates && norm(last.app) === norm(app) ? last.text.slice(0, 200) : ''
-        if ((riskyClick(it.name) || texto) && !this.permitted(id, app, { alvo: it.name })) {
-          const why = typeof args['motivo'] === 'string' ? args['motivo'].trim() : ''
-          const what = texto ? L('core.apps.confirmTextoInApp', { texto, app }) : L('core.apps.clickLabelInApp', { label, app })
+        const text = last?.creates && norm(last.app) === norm(app) ? last.text.slice(0, 200) : ''
+        if ((riskyClick(it.name) || text) && !this.permitted(id, app, { target: it.name })) {
+          const why = typeof args['reason'] === 'string' ? args['reason'].trim() : ''
+          const what = text ? L('core.apps.confirmTextoInApp', { text, app }) : L('core.apps.clickLabelInApp', { label, app })
           return {
             result: textResult(L('core.apps.thisClickLabelInAppNeeds', { label, app })),
             approval: {
-              args: { app, alvo: it.name, ...(texto ? { texto } : {}), ...(this.lists.get(id)?.surface === 'menu' ? { onde: 'menu de contexto' } : this.lists.get(id)?.surface === 'menubar' ? { onde: 'barra de menus' } : {}) },
+              args: { app, target: it.name, ...(text ? { text } : {}), ...(this.lists.get(id)?.surface === 'menu' ? { where: 'context_menu' } : this.lists.get(id)?.surface === 'menubar' ? { where: 'menu_bar' } : {}) },
               why: why || what,
               detail: what
             }
           }
         }
-        if (texto) this.written.delete(id)
+        if (text) this.written.delete(id)
         // A right click opens the element's own menu: read that menu next.
-        if (args['botao_direito'] === true) {
+        if (args['right_click'] === true) {
           if (this.platform === 'win32')
             return { result: textResult(L('core.apps.onWindowsARightClickWould', { label }), true) }
           const r = await run(this.cli, ['right-click', it.ref])
@@ -829,15 +829,15 @@ export class DesktopApps {
           detail: `${label} · ${app}`
         }
       }
-      case 'app_escrever': {
-        const it = this.item(id, app, String(args['alvo'] ?? ''))
+      case 'app_type': {
+        const it = this.item(id, app, String(args['target'] ?? ''))
         if ('error' in it) return { result: textResult(it.error, true) }
-        const text = String(args['texto'] ?? '')
+        const text = String(args['text'] ?? '')
         let r: Envelope
-        if (args['teclando'] === true && this.platform === 'darwin') {
+        if (args['key_by_key'] === true && this.platform === 'darwin') {
           await run(this.cli, ['focus', it.ref])
           r = await typeKeys(this.cli, app, text)
-        } else if (args['teclando'] === true && this.platform === 'linux') {
+        } else if (args['key_by_key'] === true && this.platform === 'linux') {
           // Linux types into the field itself, with no keyboard of its own.
           r = await run(this.cli, ['type', it.ref, text])
           if (!r.ok) r = await run(this.cli, ['set-value', it.ref, text])
@@ -857,21 +857,21 @@ export class DesktopApps {
           detail: `${it.name || `#${it.n}`} · ${app}`
         }
       }
-      case 'app_tecla': {
-        const combo = keyFor(String(args['tecla'] ?? '').trim(), this.platform)
+      case 'app_key': {
+        const combo = keyFor(String(args['key'] ?? '').trim(), this.platform)
         if (!combo)
           return {
             result: textResult(L('core.apps.missingTheKey'), true)
           }
-        if (riskyKey(combo) && !this.permitted(id, app, { tecla: combo })) {
+        if (riskyKey(combo) && !this.permitted(id, app, { key: combo })) {
           // Return right after writing confirms what was written: the request says what.
           const last = this.written.get(id)
-          const texto = last && norm(last.app) === norm(app) && /^(return|enter)$/.test(combo) ? last.text.slice(0, 200) : ''
-          const what = texto ? L('core.apps.confirmTextoInApp', { texto, app }) : L('core.apps.pressComboInApp', { combo, app })
-          const why = typeof args['motivo'] === 'string' && args['motivo'].trim() ? args['motivo'].trim() : what
+          const text = last && norm(last.app) === norm(app) && /^(return|enter)$/.test(combo) ? last.text.slice(0, 200) : ''
+          const what = text ? L('core.apps.confirmTextoInApp', { text, app }) : L('core.apps.pressComboInApp', { combo, app })
+          const why = typeof args['reason'] === 'string' && args['reason'].trim() ? args['reason'].trim() : what
           return {
             result: textResult(L('core.apps.whatNeedsApproval', { what })),
-            approval: { args: { app, tecla: combo, ...(texto ? { texto } : {}) }, why, detail: what }
+            approval: { args: { app, key: combo, ...(text ? { text } : {}) }, why, detail: what }
           }
         }
         const who = await this.target(app)

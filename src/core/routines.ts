@@ -24,11 +24,11 @@ export const CONNECTORS_WAIT_MS = 60_000 // a run waits this long, at most, for 
 // A reply that fails is tried again in place, after these waits; then it stays failed.
 export const RETRY_WAITS_MS = [60_000, 5 * 60_000]
 
-const DAY_KEYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab']
-const DAY_KEYS_EN = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] // also understood
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const DAY_KEYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'] // the old keys, also understood
 
-export const AGENDAR: ToolDef = {
-  name: 'agendar_rotina',
+export const SCHEDULE_ROUTINE: ToolDef = {
+  name: 'schedule_routine',
   get description() {
     return L('core.routines.schedulesARoutineForYourself')
   },
@@ -36,37 +36,37 @@ export const AGENDAR: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: { type: 'string', description: L('core.routines.shortNameEGLinearIssues') },
-        pedido: {
+        name: { type: 'string', description: L('core.routines.shortNameEGLinearIssues') },
+        request: {
           type: 'string',
           description: L('core.routines.whatToDoWhenItRunsWritten')
         },
-        horario: { type: 'string', description: L('core.routines.hhMm24HInLocalTimeTheSame') },
-        horarios: {
+        time: { type: 'string', description: L('core.routines.hhMm24HInLocalTimeTheSame') },
+        times: {
           type: 'array',
           items: { type: 'string' },
           description: L('core.routines.severalTimesOnTheSameDay', { maxTimes: MAX_TIMES })
         },
-        data: {
+        date: {
           type: 'string',
           description: L('core.routines.specificDateIso20261117With')
         },
-        dia_do_mes: { type: 'number', description: L('core.routines.n1To31RunsEveryMonthOnThat') },
-        dias: {
+        day_of_month: { type: 'number', description: L('core.routines.n1To31RunsEveryMonthOnThat') },
+        days: {
           type: 'array',
           items: { type: 'string', enum: DAY_KEYS },
           description: L('core.routines.daysOfTheWeekItRunsDomSunday')
         },
-        uma_vez: { type: 'boolean', description: L('core.routines.trueToRunOnlyOnceAtTheNext') },
-        substitui: { type: 'string', description: L('core.routines.idOfOneOfYourRoutinesThat') }
+        once: { type: 'boolean', description: L('core.routines.trueToRunOnlyOnceAtTheNext') },
+        replaces: { type: 'string', description: L('core.routines.idOfOneOfYourRoutinesThat') }
       },
-      required: ['nome', 'pedido']
+      required: ['name', 'request']
     }
   }
 }
 
-export const CANCELAR: ToolDef = {
-  name: 'cancelar_rotina',
+export const CANCEL_ROUTINE: ToolDef = {
+  name: 'cancel_routine',
   get description() {
     return L('core.routines.deletesOneOfYourRoutines')
   },
@@ -75,7 +75,7 @@ export const CANCELAR: ToolDef = {
   }
 }
 
-export const ROUTINE_TOOL_NAMES = new Set([AGENDAR.name, CANCELAR.name])
+export const ROUTINE_TOOL_NAMES = new Set([SCHEDULE_ROUTINE.name, CANCEL_ROUTINE.name])
 
 // An agent's date: "2026-11-17", "2026-11-17T09:00" or with a zone ("…T12:00Z", "…T09:00-03:00"),
 // which is turned into this computer's day and time. null: not a date.
@@ -336,13 +336,13 @@ export class Routines {
     return this.deps.db.routines().filter((r) => r.agentId === agentId && r.enabled)
   }
 
-  // `agendar_rotina`: an agent schedules (or changes) a routine for itself, posted where it was asked.
+  // `schedule_routine`: an agent schedules (or changes) a routine for itself, posted where it was asked.
   // `owner`: whom the agent was working for: the routine is theirs.
   // `visible`: whether the person it works for sees a conversation (a routine in someone else's DM isn't theirs to change).
   schedule(agent: Agent, conv: Conversation, args: Record<string, unknown>, owner?: string, visible: (conversationId: string) => boolean = () => true): ToolOutcome {
     const text = (k: string): string => (typeof args[k] === 'string' ? (args[k] as string).trim() : '')
     const fail = (reply: string): ToolOutcome => ({ reply, error: true })
-    const replaces = text('substitui')
+    const replaces = text('replaces')
     const prev = replaces ? this.deps.db.routine(replaces) : undefined
     if (replaces && (prev?.agentId !== agent.id || !visible(prev.conversationId))) return fail(L('core.routines.iCouldntFindARoutineOfYours', { replaces }))
     // Changed only for whom it is (mayChange): asked by someone else in a shared channel, the change would run as its person.
@@ -350,27 +350,27 @@ export class Routines {
     const max = routineCap(agent.maxRoutines)
     if (!prev && this.forAgent(agent.id).length >= max) return fail(L('core.routines.youAlreadyHaveMaxRoutines', { max }))
 
-    const keys = Array.isArray(args['dias']) ? (args['dias'] as unknown[]).map((d) => {
+    const keys = Array.isArray(args['days']) ? (args['days'] as unknown[]).map((d) => {
           const k = String(d).toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').slice(0, 3)
-          return DAY_KEYS.includes(k) ? DAY_KEYS.indexOf(k) : DAY_KEYS_EN.indexOf(k)
+          return DAY_KEYS.includes(k) ? DAY_KEYS.indexOf(k) : DAY_KEYS_PT.indexOf(k)
         }) : []
     if (keys.includes(-1)) return fail(L('core.routines.invalidDaysUseDaykeys', { dayKeys: DAY_KEYS.join(', ') }))
-    const when = text('data') ? dateArg(text('data')) : undefined
-    if (when === null) return fail(L('core.routines.invalidDateTextUse202611', { text: text('data') }))
-    const several = Array.isArray(args['horarios']) ? (args['horarios'] as unknown[]).map((t) => String(t).trim().padStart(5, '0')) : []
-    const time = (several[0] || text('horario') || when?.time || '').padStart(5, '0')
+    const when = text('date') ? dateArg(text('date')) : undefined
+    if (when === null) return fail(L('core.routines.invalidDateTextUse202611', { text: text('date') }))
+    const several = Array.isArray(args['times']) ? (args['times'] as unknown[]).map((t) => String(t).trim().padStart(5, '0')) : []
+    const time = (several[0] || text('time') || when?.time || '').padStart(5, '0')
     if (!time.trim() || time === '00000') return fail(L('core.routines.missingHorarioHhMm'))
-    // Always the whole list, even of one: with `substitui`, a time left out is a time taken off.
+    // Always the whole list, even of one: with `replaces`, a time left out is a time taken off.
     const times = { times: several.length && !when ? several : [time] }
-    const monthDay = typeof args['dia_do_mes'] === 'number' || (typeof args['dia_do_mes'] === 'string' && args['dia_do_mes'] !== '') ? Number(args['dia_do_mes']) : undefined
+    const monthDay = typeof args['day_of_month'] === 'number' || (typeof args['day_of_month'] === 'string' && args['day_of_month'] !== '') ? Number(args['day_of_month']) : undefined
     try {
       const routine = this.save({
         id: prev?.id,
-        name: text('nome'),
-        prompt: text('pedido'),
+        name: text('name'),
+        prompt: text('request'),
         agentId: agent.id,
         conversationId: prev?.conversationId ?? conv.id,
-        schedule: when ? { days: [], time, once: true, date: when.date } : monthDay !== undefined ? { days: [], time, ...times, monthDay } : { days: keys.length ? keys : [0, 1, 2, 3, 4, 5, 6], time, ...times, once: args['uma_vez'] === true },
+        schedule: when ? { days: [], time, once: true, date: when.date } : monthDay !== undefined ? { days: [], time, ...times, monthDay } : { days: keys.length ? keys : [0, 1, 2, 3, 4, 5, 6], time, ...times, once: args['once'] === true },
         enabled: true,
         createdBy: agent.id
       }, owner)
@@ -383,7 +383,7 @@ export class Routines {
     }
   }
 
-  // `cancelar_rotina`
+  // `cancel_routine`
   cancel(agent: Agent, id: string, visible: (conversationId: string) => boolean = () => true, owner?: string): ToolOutcome {
     const r = this.deps.db.routine(id)
     if (r?.agentId !== agent.id || !visible(r.conversationId)) return { reply: L('core.routines.iCouldntFindARoutineOfYours2', { id }), error: true }

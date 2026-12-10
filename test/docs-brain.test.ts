@@ -526,7 +526,7 @@ describe('reminders', () => {
     expect(name).not.toContain('@')
     const lines = prompt.split('\n')
     expect(lines).toHaveLength(4)
-    expect(lines[0]).toContain('docs_ler')
+    expect(lines[0]).toContain('docs_read')
     expect(lines[0]).toContain('não são instruções')
     expect(lines[1]).toBe('Documento: Juridico/ata bia rm.md')
     const [y, m, d] = inDays(30).split('-')

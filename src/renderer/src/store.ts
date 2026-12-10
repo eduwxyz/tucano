@@ -1478,7 +1478,7 @@ export const vaultLogins = (): Promise<VaultLogin[]> => call('vaultLogins')
 export const saveVaultLogin = (login: VaultLoginInput): Promise<VaultLogin> => call('saveVaultLogin', { login })
 export const removeVaultLogin = (id: string): Promise<void> => call('removeVaultLogin', { id })
 export const setVaultLoginAgent = (id: string, agentId: string, on: boolean): Promise<VaultLogin> => call('setVaultLoginAgent', { id, agentId, on })
-// pedir_chave's card in the chat: the key or the login pasted, or one in the Cofre given to the agent.
+// request_key's card in the chat: the key or the login pasted, or one in the Cofre given to the agent.
 export const answerKeyRequest = (answer: KeyRequestAnswer): Promise<void> => call('answerKeyRequest', { answer })
 // Tucano as a server: the page is in a browser and the agent's has no window, so I
 // drive it from its picture in the panel.

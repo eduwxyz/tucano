@@ -114,9 +114,9 @@ describe('this computer as a node', () => {
   it('keeps no text typed in a page or an app, only how long it was', () => {
     const pw = 'Senha-Muito-Secreta-42'
     for (const [tool, args] of [
-      ['navegador_digitar', { alvo: 'Senha', texto: pw, enter: true }],
-      ['app_escrever', { app: 'Banco', alvo: 'Senha', texto: pw }],
-      ['node_approved', { kind: 'browser', args: { alvo: 'Senha', texto: pw } }],
+      ['browser_type', { target: 'Senha', text: pw, enter: true }],
+      ['app_type', { app: 'Banco', target: 'Senha', text: pw }],
+      ['node_approved', { kind: 'browser', args: { target: 'Senha', text: pw } }],
       ['premiere__set_text', { text: pw, value: pw, content: pw }]
     ] as const) {
       const s = summary(tool, args as Record<string, unknown>)
@@ -172,12 +172,12 @@ describe('this computer as a node', () => {
       },
       browser: {
         tools: () => [
-          { name: 'navegador_ler', description: 'Reads the page', inputSchema: { type: 'object' } },
-          { name: 'navegador_clicar', description: 'Clicks', inputSchema: { type: 'object' } }
+          { name: 'browser_read', description: 'Reads the page', inputSchema: { type: 'object' } },
+          { name: 'browser_click', description: 'Clicks', inputSchema: { type: 'object' } }
         ],
         call: async (_a, name) =>
-          name === 'navegador_clicar'
-            ? { result: { content: [{ type: 'text', text: 'waits' }] }, approval: { args: { alvo: 'Comprar' }, why: 'compra', detail: 'Comprar' } }
+          name === 'browser_click'
+            ? { result: { content: [{ type: 'text', text: 'waits' }] }, approval: { args: { target: 'Comprar' }, why: 'compra', detail: 'Comprar' } }
             : { result: { content: [{ type: 'text', text: 'page text' }] } },
         approved: async (_a, args) => (approved.push(args), { ok: true, text: 'Clicou em Comprar.' })
       },
@@ -192,27 +192,27 @@ describe('this computer as a node', () => {
     expect(byName.get('premiere_pro__delete_project')?.annotations?.destructiveHint).toBe(true)
     expect(byName.get('premiere_pro__delete_project')?._meta).toEqual({ [META_FLOOR]: 'sensitive', [META_HIGH_RISK]: true }) // marked high risk here
     expect(byName.get('premiere_pro__project_info')?._meta).toEqual({ [META_FLOOR]: 'read' })
-    expect(byName.get('navegador_clicar')?._meta?.[META_FLOOR]).toBe('write')
+    expect(byName.get('browser_click')?._meta?.[META_FLOOR]).toBe('write')
     expect(byName.has('premiere_pro__hidden')).toBe(false) // turned off on this computer
     expect([...byName.keys()].some((n) => n.startsWith('off__'))).toBe(false) // not connected
     expect([...byName.keys()].some((n) => n.startsWith('linear__'))).toBe(false) // remote: the server reaches it itself
     expect(byName.has('figma_desktop__export_sequence')).toBe(true) // a server on this machine: only the node has it
-    expect(byName.get('navegador_ler')?.annotations?.readOnlyHint).toBe(true)
-    expect(byName.get('navegador_clicar')?.annotations?.readOnlyHint).toBe(false)
+    expect(byName.get('browser_read')?.annotations?.readOnlyHint).toBe(true)
+    expect(byName.get('browser_click')?.annotations?.readOnlyHint).toBe(false)
     expect(byName.get(NODE_APPROVED)?.annotations?.destructiveHint).toBe(true) // the server asks before it
-    expect(byName.has('apps_listar')).toBe(false) // no app lent
+    expect(byName.has('app_list')).toBe(false) // no app lent
 
     expect(text(await c.callTool({ name: 'premiere_pro__export_sequence', arguments: { id: 'seq1' } }))).toBe('ran export_sequence')
     expect(calls).toEqual(['p:export_sequence'])
 
     // A risky click waits: the agent is told how to ask, and only the approved call clicks.
-    const risky = await c.callTool({ name: 'navegador_clicar', arguments: { alvo: 'Comprar' } })
+    const risky = await c.callTool({ name: 'browser_click', arguments: { target: 'Comprar' } })
     expect(risky.isError).toBe(true)
     expect(text(risky)).toContain(NODE_APPROVED)
     expect(approved).toEqual([])
-    const done = await c.callTool({ name: NODE_APPROVED, arguments: { kind: 'browser', args: { alvo: 'Comprar' } } })
+    const done = await c.callTool({ name: NODE_APPROVED, arguments: { kind: 'browser', args: { target: 'Comprar' } } })
     expect(text(done)).toBe('Clicou em Comprar.')
-    expect(approved).toEqual([{ alvo: 'Comprar' }])
+    expect(approved).toEqual([{ target: 'Comprar' }])
     await c.close()
   })
 

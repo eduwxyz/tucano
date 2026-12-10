@@ -10,7 +10,7 @@
 //
 // Site logins live here too, in the same two drawers: a site, a username and a password (secrets,
 // 'vault-login:<id>'), given to agents one by one. The app types one into the agent's browser
-// (navegador_login) on that exact site; the agent never gets the password.
+// (browser_login) on that exact site; the agent never gets the password.
 import { randomUUID } from 'node:crypto'
 import { L } from '../shared/lang'
 import { keyHint, keyNameError, loginOrigin, masked, type KeyRequestAnswer, type VaultKey, type VaultKeyInput, type VaultLogin, type VaultLoginInput, type VaultUse } from '../shared/vault'
@@ -338,7 +338,7 @@ export class Vault {
     return raw === undefined ? undefined : (JSON.parse(raw) as Stored)
   }
 
-  // For navegador_login only, on the page's exact origin: the login, a 1Password reference read now,
+  // For browser_login only, on the page's exact origin: the login, a 1Password reference read now,
   // and the use in the log. `own`: whose own logins count, when that isn't whoever the work is for (with
   // several people, the person whose browser profile it is typed into; no one's in the team's profile).
   async loginFor(agentId: string, origin: string, use: Omit<VaultUse, 'id' | 'keyId' | 'name' | 'at' | 'agentId' | 'via'>, own?: { person: string | undefined }): Promise<Stored | undefined> {
@@ -388,7 +388,7 @@ export class Vault {
     return undefined
   }
 
-  // ---------- pedir_chave's card ----------
+  // ---------- request_key's card ----------
 
   // What the card saves for the agent that asked (args: its { nome } or { site }): the key or login
   // pasted, in the person's own drawer or the team's when an admin says so (alone, just the Cofre); or
@@ -396,17 +396,17 @@ export class Vault {
   async answer(who: Asker, agentId: string, args: Record<string, unknown>, a: Omit<KeyRequestAnswer, 'id'>): Promise<{ kind: 'key'; item: VaultKey; created: boolean } | { kind: 'login'; item: VaultLogin; created: boolean }> {
     const mine = !(a.team && who.admin)
     const drawer = who.team && mine ? who.id : undefined
-    const nome = typeof args['nome'] === 'string' ? args['nome'] : undefined
+    const keyName = typeof args['name'] === 'string' ? args['name'] : undefined
     const site = typeof args['site'] === 'string' ? args['site'] : undefined
-    if (nome) {
+    if (keyName) {
       if (a.existing) {
-        const k = this.list(who).find((x) => x.id === a.existing && x.name === nome)
+        const k = this.list(who).find((x) => x.id === a.existing && x.name === keyName)
         if (!k) throw new Error(L('core.vault.thatKeyNoLongerExists'))
         return { kind: 'key', item: this.setAgent(who, k.id, agentId, true), created: false }
       }
       if (!a.value?.trim()) throw new Error(L('core.vault.pasteTheKeysValue'))
-      const same = this.list(who).find((k) => k.name === nome && k.owner === drawer)
-      const item = await this.save(who, same ? { id: same.id, name: nome, value: a.value, agents: [...same.agents, agentId], approve: same.approve, ...(same.note ? { note: same.note } : {}) } : { name: nome, value: a.value, mine, agents: [agentId], approve: false })
+      const same = this.list(who).find((k) => k.name === keyName && k.owner === drawer)
+      const item = await this.save(who, same ? { id: same.id, name: keyName, value: a.value, agents: [...same.agents, agentId], approve: same.approve, ...(same.note ? { note: same.note } : {}) } : { name: keyName, value: a.value, mine, agents: [agentId], approve: false })
       return { kind: 'key', item, created: !same }
     }
     if (!site) throw new Error(L('core.vault.thatRequestDoesntSayWhats'))

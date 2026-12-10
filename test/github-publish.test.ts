@@ -128,9 +128,9 @@ describe.each(['claude', 'codex'] as EngineId[])('on %s, an agent on this comput
   it('reading only: no tools that publish, and it is told to ask for access, not that the session is read-only', async () => {
     const seen = await turn(engine, { grant: 'read' })
     expect(seen.tools).not.toContain('github__push_files')
-    expect(seen.tools).toContain('pedir_acesso')
+    expect(seen.tools).toContain('request_access')
     expect(seen.turn!.system).toContain('Você só lê o GitHub pelo conector GitHub')
-    expect(seen.turn!.system).toContain('peça com pedir_acesso (nivel read_write)')
+    expect(seen.turn!.system).toContain('peça com request_access (level read_write)')
   })
 
   it('on Linux: no credentials there, so it publishes through the connector', async () => {

@@ -6,21 +6,21 @@ import { missingArgs, type ToolDef } from '../src/core/gateway'
 import { setLang } from '../src/shared/lang'
 
 setLang('pt')
-const tool: ToolDef = { name: 'docs_buscar', description: 'Busca.', inputSchema: { type: 'object', properties: { busca: { type: 'string', description: 'O que buscar.' }, pasta: { type: 'string' } }, required: ['busca'] } }
+const tool: ToolDef = { name: 'docs_search', description: 'Busca.', inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'O que buscar.' }, folder: { type: 'string' } }, required: ['query'] } }
 
 describe('a call missing what its tool requires', () => {
   it('says what is missing, what was sent, and the parameters', () => {
-    const r = missingArgs(tool, { query: 'proposta' })!
+    const r = missingArgs(tool, { busca: 'proposta' })!
     expect(r.isError).toBe(true)
     const text = (r.content[0] as { text: string }).text
-    expect(text).toContain('Faltou "busca" em docs_buscar. Nada foi feito.')
-    expect(text).toContain('Você mandou: query.')
-    expect(text).toContain('- busca (string, obrigatório): O que buscar.')
-    expect(text).toContain('- pasta (string)')
+    expect(text).toContain('Faltou "query" em docs_search. Nada foi feito.')
+    expect(text).toContain('Você mandou: busca.')
+    expect(text).toContain('- query (string, obrigatório): O que buscar.')
+    expect(text).toContain('- folder (string)')
   })
 
   it('lets a complete call through, and a tool with nothing required', () => {
-    expect(missingArgs(tool, { busca: 'x' })).toBeUndefined()
+    expect(missingArgs(tool, { query: 'x' })).toBeUndefined()
     expect(missingArgs({ ...tool, inputSchema: { type: 'object' } }, {})).toBeUndefined()
   })
 

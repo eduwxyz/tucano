@@ -1,4 +1,4 @@
-// What a reply settled, as a card under it (entregar_resultado, src/core/result-card.ts): a title, where
+// What a reply settled, as a card under it (deliver_result, src/core/result-card.ts): a title, where
 // it stands, a few lines, and what could come next. A click on one of those sends it as my message in
 // the same conversation, and the buttons rest once anyone wrote after it: the answer comes as the next reply.
 import { useState, type ReactNode } from 'react'

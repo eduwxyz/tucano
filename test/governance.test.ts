@@ -160,7 +160,7 @@ describe('grants', () => {
     const r = runner((_, tools) => ({ tool: tools.find((t) => t.endsWith('__create_task')) ?? 'tarefas__create_task', args: { title: 'invasora' } }))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'entregar_resultado', 'pedir_acesso', 'propor_agente', 'propor_time', 'propor_ajuste', 'propor_rotina', 'propor_canal', 'agendar_rotina', 'cancelar_rotina', 'tarefas__list_tasks']) // it can ask for more, not take it
+    expect(seen.tools[0]).toEqual(['ask_user', 'next_steps', 'deliver_result', 'request_access', 'propose_agent', 'propose_team', 'propose_agent_change', 'propose_routine', 'propose_channel', 'schedule_routine', 'cancel_routine', 'tarefas__list_tasks']) // it can ask for more, not take it
     // Claude Code keeps the app's own tools in the prompt; the connector's wait behind tool search.
     expect(seen.alwaysLoad[0]).toEqual(seen.tools[0]!.filter((t) => !t.startsWith('tarefas__')))
     expect(seen.results[0]).toMatchObject({ isError: true })
@@ -193,7 +193,7 @@ describe('grants', () => {
 })
 
 describe('approvals', () => {
-  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'tarefas__delete_task', args: { id: 2, _motivo: 'está duplicada' } } : null)
+  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') && !turn.prompt.includes('recusou') ? { tool: 'tarefas__delete_task', args: { id: 2, _reason: 'está duplicada' } } : null)
 
   it('keeps the approval handed work stopped on with the request, so the person approves it where they asked', async () => {
     db.saveAgent({ ...agent('read_write'), reportsTo: 'o1' })
@@ -310,7 +310,7 @@ describe('approvals', () => {
           asked = true
           const client = new Client({ name: 'scripted', version: '0' })
           await client.connect(new StreamableHTTPClientTransport(new URL(turn.mcpUrl)))
-          await client.callTool({ name: 'tarefas__delete_task', arguments: { id: 2, _motivo: 'duplicada' } })
+          await client.callTool({ name: 'tarefas__delete_task', arguments: { id: 2, _reason: 'duplicada' } })
           await client.close()
           await r.decide(db.approvals()[0]!.id, 'approved')
         }
@@ -401,7 +401,7 @@ describe('pause and resume', () => {
 })
 
 describe('always allow and asking for access', () => {
-  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, _motivo: 'duplicada' } } : null)
+  const askDelete = (turn: Turn): Plan => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, _reason: 'duplicada' } } : null)
 
   it('"Sempre permitir" turns one approval into a rule: the same tool runs without asking from then on', async () => {
     db.saveAgent(agent('read_write'))
@@ -423,7 +423,7 @@ describe('always allow and asking for access', () => {
   it('a tool allowed for good runs with other arguments and after reading something from outside, with no guardrails too (#449)', async () => {
     db.saveAgent({ ...agent('read_write'), autonomy: 'free', autoApprove: [`${connectorId}:delete_task`] })
     // In one reply it reads the tasks (someone else's text), then deletes one it was never approved for by value.
-    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _motivo: 'duplicada' } }])
+    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()
     expect(db.approvals()).toHaveLength(0) // no card, not even from the outside-content guard
@@ -434,7 +434,7 @@ describe('always allow and asking for access', () => {
 
   it('without "sempre permitir", the guard still asks after reading something from outside', async () => {
     db.saveAgent({ ...agent('read_write'), autonomy: 'free' })
-    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _motivo: 'duplicada' } }])
+    const r = runner((_, tools) => [{ tool: tools.find((t) => t.endsWith('__list_tasks'))!, args: {} }, { tool: 'tarefas__delete_task', args: { id: 3, _reason: 'duplicada' } }])
     await r.send('d1', 'lê as tarefas e apaga a duplicada')
     await r.idle()
     expect(db.approvals()).toHaveLength(1)
@@ -453,12 +453,12 @@ describe('always allow and asking for access', () => {
 
   it('an agent without access asks for it; approving grants it and it goes on', async () => {
     const r = runner((turn, tools) =>
-      tools.includes('pedir_acesso') && !turn.prompt.includes('liberou') ? { tool: 'pedir_acesso', args: { conector: 'Tarefas', nivel: 'read', motivo: 'pra ver as tarefas abertas' } } : null
+      tools.includes('request_access') && !turn.prompt.includes('liberou') ? { tool: 'request_access', args: { connector: 'Tarefas', level: 'read', reason: 'pra ver as tarefas abertas' } } : null
     )
     await r.send('d1', 'quais tarefas estão abertas?')
     await r.idle()
     const [ap] = db.approvals()
-    expect(ap).toMatchObject({ tool: 'pedir_acesso', connectorName: 'Tarefas', args: { nivel: 'read' }, why: 'pra ver as tarefas abertas' })
+    expect(ap).toMatchObject({ tool: 'request_access', connectorName: 'Tarefas', args: { level: 'read' }, why: 'pra ver as tarefas abertas' })
     await r.decide(ap!.id, 'approved')
     await r.idle()
     expect(db.agent('a1')!.grants[connectorId]).toBe('read')

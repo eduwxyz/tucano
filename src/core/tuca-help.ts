@@ -1,8 +1,8 @@
-// What the Tuca has besides building agents: a look at how the workspace is doing (ver_estado),
+// What the Tuca has besides building agents: a look at how the workspace is doing (workspace_state),
 // and proposals for what already exists (an agent's change, a routine, a channel). A proposal is a
 // card, like his new agents: applied when his reply ends, with Desfazer, unless it grants access or
 // that's turned off (src/core/tuca-apply.ts); then nothing changes until the person applies it.
-// With ver_estado he sees settings, statuses and error messages, never what was said in a conversation
+// With workspace_state he sees settings, statuses and error messages, never what was said in a conversation
 // (of the conversations he reads only what comes back from the requests he made: src/core/delegations.ts).
 import { L } from '../shared/lang'
 import { safeLimit } from '../shared/limits'
@@ -16,9 +16,9 @@ const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
 const AGENT_COLORS: AgentColor[] = ['sky', 'indigo', 'violet', 'rose', 'amber', 'green', 'teal', 'graphite']
 const DAY = 24 * 3_600_000
 
-// ---------- ver_estado ----------
+// ---------- workspace_state ----------
 
-// The areas ver_estado can be asked for, in English: the enum is in the model's prompt, and a
+// The areas workspace_state can be asked for, in English: the enum is in the model's prompt, and a
 // Portuguese enum in an English workspace teaches the model Portuguese words for the app. The names
 // that came before them keep working, so a memory or a prompt that already says "agentes" resolves.
 const AREAS = ['all', 'harnesses', 'connectors', 'agents', 'routines', 'failures'] as const
@@ -32,8 +32,8 @@ const AREA_ALIASES: Record<string, Area> = {
   falhas: 'failures'
 }
 
-export const VER_ESTADO: ToolDef = {
-  name: 'ver_estado',
+export const WORKSPACE_STATE: ToolDef = {
+  name: 'workspace_state',
   get description() {
     return L('core.tucaHelp.showsHowThisWorkspaceIsDoing')
   },
@@ -42,23 +42,23 @@ export const VER_ESTADO: ToolDef = {
   }
 }
 
-// ---------- propor_feedback ----------
+// ---------- propose_feedback ----------
 
 export const FEEDBACK_MAX = 5_000 // what the "Enviar feedback" window takes (core/feedback.ts)
 
-export const PROPOR_FEEDBACK: ToolDef = {
-  name: 'propor_feedback',
+export const PROPOSE_FEEDBACK: ToolDef = {
+  name: 'propose_feedback',
   get description() {
     return L('core.tucaHelp.writesFeedbackForThePeople')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { tipo: { type: 'string', enum: ['bug', 'idea', 'other'] }, texto: { type: 'string' } }, required: ['tipo', 'texto'] }
+    return { type: 'object' as const, properties: { kind: { type: 'string', enum: ['bug', 'idea', 'other'] }, text: { type: 'string' } }, required: ['kind', 'text'] }
   }
 }
 
 export function feedbackFrom(args: Record<string, unknown>): { draft?: { kind: 'bug' | 'idea' | 'other'; message: string }; error?: string } {
-  const kind = args['tipo'] === 'idea' || args['tipo'] === 'other' ? args['tipo'] : 'bug'
-  const message = typeof args['texto'] === 'string' ? args['texto'].trim() : ''
+  const kind = args['kind'] === 'idea' || args['kind'] === 'other' ? args['kind'] : 'bug'
+  const message = typeof args['text'] === 'string' ? args['text'].trim() : ''
   if (!message) return { error: L('core.tucaHelp.writeTheFeedbackInTexto') }
   return { draft: { kind, message: message.slice(0, FEEDBACK_MAX) } }
 }
@@ -140,13 +140,13 @@ export function workspaceState(area: unknown, x: StateInput): string {
 
 // ---------- proposals ----------
 
-const reasonProp = () => ({ motivo: { type: 'string', description: L('core.tucaHelp.whyInOneSentenceItShowsOn') } })
-const agentProp = () => ({ agente: { type: 'string', description: L('core.tucaHelp.agentsHandle') } })
-// propor_rotina and propor_canal may also name an agent proposed just before, in the same reply.
-const agentOrNewProp = () => ({ agente: { type: 'string', description: L('core.tucaHelp.agentsHandleOrTheNameOfAn') } })
+const reasonProp = () => ({ reason: { type: 'string', description: L('core.tucaHelp.whyInOneSentenceItShowsOn') } })
+const agentProp = () => ({ agent: { type: 'string', description: L('core.tucaHelp.agentsHandle') } })
+// propose_routine and propose_channel may also name an agent proposed just before, in the same reply.
+const agentOrNewProp = () => ({ agent: { type: 'string', description: L('core.tucaHelp.agentsHandleOrTheNameOfAn') } })
 
-export const PROPOR_AJUSTE: ToolDef = {
-  name: 'propor_ajuste',
+export const PROPOSE_AGENT_CHANGE: ToolDef = {
+  name: 'propose_agent_change',
   get description() {
     return L('core.tucaHelp.proposesChangingAnAgentThat')
   },
@@ -155,31 +155,31 @@ export const PROPOR_AJUSTE: ToolDef = {
       type: 'object' as const,
       properties: {
         ...agentProp(),
-        nome: { type: 'string' },
+        name: { type: 'string' },
         handle: { type: 'string', description: L('core.tucaHelp.newFreeHandleNotAnArchived') },
-        funcao: { type: 'string' },
-        cor: { type: 'string', enum: AGENT_COLORS, description: L('core.tucaHelp.itsColorInTheList') },
-        instrucoes: { type: 'string', description: L('core.tucaHelp.newInstructionsWhole', { recommendedInstructionLength: RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('pt-BR'), recommendedInstructionLength2: RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('en-US') }) },
-        modelo: { type: 'string', description: L('core.tucaHelp.idOfAModelFromTheModelsYou') },
-        esforco: { type: 'string', enum: EFFORTS },
-        modelo_reserva: { type: 'string', description: L('core.tucaHelp.reserveModelWhenTheMainOne') },
+        role: { type: 'string' },
+        color: { type: 'string', enum: AGENT_COLORS, description: L('core.tucaHelp.itsColorInTheList') },
+        instructions: { type: 'string', description: L('core.tucaHelp.newInstructionsWhole', { recommendedInstructionLength: RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('pt-BR'), recommendedInstructionLength2: RECOMMENDED_INSTRUCTION_LENGTH.toLocaleString('en-US') }) },
+        model: { type: 'string', description: L('core.tucaHelp.idOfAModelFromTheModelsYou') },
+        effort: { type: 'string', enum: EFFORTS },
+        reserve_model: { type: 'string', description: L('core.tucaHelp.reserveModelWhenTheMainOne') },
         web: { type: 'boolean' },
-        conectores: {
+        connectors: {
           type: 'array',
           description: L('core.tucaHelp.wholeListOfConnectorsItGets'),
-          items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
+          items: { type: 'object', properties: { connector: { type: 'string' }, level: { type: 'string', enum: ['read', 'write'] } }, required: ['connector'] }
         },
-        limite: { type: 'number', description: L('core.tucaHelp.monthsLimitInTokens') },
-        computador: {
+        limit: { type: 'number', description: L('core.tucaHelp.monthsLimitInTokens') },
+        computer: {
           type: 'string',
-          enum: ['nenhum', 'linux', 'mac'],
+          enum: ['none', 'linux', 'mac'],
           description: L('core.tucaHelp.computerGivesAShellTerminal')
         },
-        navegador: { type: 'boolean', description: L('core.tucaHelp.browserOfItsOwnThatOpens') },
-        pastas: {
+        browser: { type: 'boolean', description: L('core.tucaHelp.browserOfItsOwnThatOpens') },
+        folders: {
           type: 'array',
           description: L('core.tucaHelp.foldersOfThePersonsComputer'),
-          items: { type: 'object', properties: { caminho: { type: 'string' }, escrita: { type: 'boolean' } }, required: ['caminho'] }
+          items: { type: 'object', properties: { path: { type: 'string' }, write: { type: 'boolean' } }, required: ['path'] }
         },
         skills: {
           type: 'array',
@@ -188,13 +188,13 @@ export const PROPOR_AJUSTE: ToolDef = {
         },
         ...reasonProp()
       },
-      required: ['agente']
+      required: ['agent']
     }
   }
 }
 
-export const PROPOR_ROTINA: ToolDef = {
-  name: 'propor_rotina',
+export const PROPOSE_ROUTINE: ToolDef = {
+  name: 'propose_routine',
   get description() {
     return L('core.tucaHelp.makesAScheduledRoutineFor')
   },
@@ -202,18 +202,18 @@ export const PROPOR_ROTINA: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        substitui: { type: 'string', description: L('core.tucaHelp.idOfARoutineThatExistsChanges') },
+        replaces: { type: 'string', description: L('core.tucaHelp.idOfARoutineThatExistsChanges') },
         ...agentOrNewProp(),
-        nome: { type: 'string', description: L('core.tucaHelp.shortEGDailySummary') },
-        pedido: { type: 'string', description: L('core.tucaHelp.whatTheAgentDoesEachTime') },
-        onde: { type: 'string', description: L('core.tucaHelp.dmTheDmWithTheAgentTheDefault') },
-        dias: { type: 'array', items: { type: 'number' }, description: L('core.tucaHelp.n0Sunday6SaturdayNotNeeded') },
-        hora: { type: 'string', description: L('core.tucaHelp.hhMmThisComputersTimeMay') },
-        horas: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.severalTimesOnTheSameDay') },
-        data: { type: 'string', description: L('core.tucaHelp.specificDateIso20261117Or') },
-        dia_do_mes: { type: 'number', description: L('core.tucaHelp.n1To31EveryMonthOnThatDay') },
-        uma_vez: { type: 'boolean', description: L('core.tucaHelp.runsNextTimeThenTurnsOff') },
-        desligada: { type: 'boolean', description: L('core.tucaHelp.trueMadeOrKeptOffWithSubstitui') },
+        name: { type: 'string', description: L('core.tucaHelp.shortEGDailySummary') },
+        request: { type: 'string', description: L('core.tucaHelp.whatTheAgentDoesEachTime') },
+        where: { type: 'string', description: L('core.tucaHelp.dmTheDmWithTheAgentTheDefault') },
+        days: { type: 'array', items: { type: 'number' }, description: L('core.tucaHelp.n0Sunday6SaturdayNotNeeded') },
+        time: { type: 'string', description: L('core.tucaHelp.hhMmThisComputersTimeMay') },
+        times: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.severalTimesOnTheSameDay') },
+        date: { type: 'string', description: L('core.tucaHelp.specificDateIso20261117Or') },
+        day_of_month: { type: 'number', description: L('core.tucaHelp.n1To31EveryMonthOnThatDay') },
+        once: { type: 'boolean', description: L('core.tucaHelp.runsNextTimeThenTurnsOff') },
+        off: { type: 'boolean', description: L('core.tucaHelp.trueMadeOrKeptOffWithSubstitui') },
         ...reasonProp()
       }
     }
@@ -221,29 +221,29 @@ export const PROPOR_ROTINA: ToolDef = {
 }
 
 // What exists, read before changing it: the routines (each whole, with its id) and one agent.
-export const LER_ROTINAS: ToolDef = {
-  name: 'ler_rotinas',
+export const READ_ROUTINES: ToolDef = {
+  name: 'read_routines',
   get description() {
     return L('core.tucaHelp.listsTheRoutinesForEveryone')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { agente: { type: 'string', description: L('core.tucaHelp.optionalOnlyThisHandles') } } }
+    return { type: 'object' as const, properties: { agent: { type: 'string', description: L('core.tucaHelp.optionalOnlyThisHandles') } } }
   }
 }
 
-export const LER_AGENTE: ToolDef = {
-  name: 'ler_agente',
+export const READ_AGENT: ToolDef = {
+  name: 'read_agent',
   get description() {
     return L('core.tucaHelp.showsAnAgentAsItIsWholeInstructions')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { ...agentProp() }, required: ['agente'] }
+    return { type: 'object' as const, properties: { ...agentProp() }, required: ['agent'] }
   }
 }
 
 // Routines that exist, deleted or turned on or off at once; agents archived at once.
-export const PROPOR_ROTINAS: ToolDef = {
-  name: 'propor_rotinas',
+export const PROPOSE_ROUTINE_ACTION: ToolDef = {
+  name: 'propose_routine_action',
   get description() {
     return L('core.tucaHelp.deletesTurnsOnOrOffRoutines')
   },
@@ -251,27 +251,27 @@ export const PROPOR_ROTINAS: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        acao: { type: 'string', enum: ['apagar', 'ligar', 'desligar'] },
-        rotinas: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.ids') },
+        action: { type: 'string', enum: ['delete', 'enable', 'disable'] },
+        routines: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.ids') },
         ...reasonProp()
       },
-      required: ['acao', 'rotinas']
+      required: ['action', 'routines']
     }
   }
 }
 
-export const PROPOR_ARQUIVAR: ToolDef = {
-  name: 'propor_arquivar',
+export const PROPOSE_ARCHIVE: ToolDef = {
+  name: 'propose_archive',
   get description() {
     return L('core.tucaHelp.archivesAgentsSeveralAtOnce')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { agentes: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.agentsHandles') }, ...reasonProp() }, required: ['agentes'] }
+    return { type: 'object' as const, properties: { agents: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.agentsHandles') }, ...reasonProp() }, required: ['agents'] }
   }
 }
 
-export const PROPOR_CANAL: ToolDef = {
-  name: 'propor_canal',
+export const PROPOSE_CHANNEL: ToolDef = {
+  name: 'propose_channel',
   get description() {
     return L('core.tucaHelp.proposesANewChannelWithThe')
   },
@@ -279,13 +279,13 @@ export const PROPOR_CANAL: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: { type: 'string' },
-        tema: { type: 'string', description: L('core.tucaHelp.oneLineSayingWhatItIsFor') },
-        agentes: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.agentsHandlesOrTheNameOf') },
+        name: { type: 'string' },
+        topic: { type: 'string', description: L('core.tucaHelp.oneLineSayingWhatItIsFor') },
+        agents: { type: 'array', items: { type: 'string' }, description: L('core.tucaHelp.agentsHandlesOrTheNameOf') },
         threads: { type: 'boolean', description: L('core.tucaHelp.whetherEachMessageOpensA') },
         ...reasonProp()
       },
-      required: ['nome', 'agentes']
+      required: ['name', 'agents']
     }
   }
 }
@@ -306,7 +306,7 @@ export interface ProposalCtx {
   folder?: (path: string) => { path?: string; error?: string } // a folder asked for, checked as lending it: its real path
   machine?: Machine // which computers exist where the app runs; without it, both kinds can be asked for
   pending?: string[] // names of the agents proposed earlier in this same reply (a new-agent card, a team): not made yet
-  routines?: Routine[] // the routines the person sees: what substitui and propor_rotinas name, and what a new one would repeat
+  routines?: Routine[] // the routines the person sees: what replaces and propose_routine_action name, and what a new one would repeat
   everyone?: Pick<Agent, 'id' | 'handle' | 'archived'>[] // every agent there is (archived, deleted and the Tuca too): whose @handle is taken
   renames?: { agentId: string; to: string }[] // the @handle changes proposed earlier in this same reply, in order: they go in before this one
 }
@@ -326,38 +326,38 @@ const byHandle = (agents: Agent[], raw: unknown): Agent | undefined => {
   return h ? (agents.find((a) => a.handle.toLowerCase() === h) ?? agents.find((a) => a.name.toLowerCase() === h)) : undefined
 }
 
-// One routine as ler_rotinas shows it: the same words propor_rotina takes, and the request whole.
+// One routine as read_routines shows it: the same words propose_routine takes, and the request whole.
 function routineView(r: Routine, x: ReadCtx): Record<string, unknown> {
   const a = x.agents.find((y) => y.id === r.agentId)
   const c = x.conversations.find((y) => y.id === r.conversationId)
   const t = r.trigger
   const times = timesOf(r.schedule)
-  const at = times.length > 1 ? { horas: times } : { hora: r.schedule.time }
+  const at = times.length > 1 ? { times } : { time: r.schedule.time }
   const rule: Record<string, unknown> = t
     ? { gatilho: t.kind === 'webhook' ? 'webhook' : `${x.connectors.find((k) => k.id === t.connectorId)?.name ?? t.connectorId} · ${t.tool}, ${L('core.tucaHelp.everyEveryminutesMin', { everyMinutes: t.everyMinutes })}` }
     : r.schedule.date !== undefined
-      ? { data: r.schedule.date, hora: r.schedule.time }
+      ? { date: r.schedule.date, time: r.schedule.time }
       : r.schedule.monthDay !== undefined
-        ? { dia_do_mes: r.schedule.monthDay, ...at }
-        : { dias: r.schedule.days, ...at, ...(r.schedule.once ? { uma_vez: true } : {}) }
+        ? { day_of_month: r.schedule.monthDay, ...at }
+        : { days: r.schedule.days, ...at, ...(r.schedule.once ? { once: true } : {}) }
   return {
     id: r.id,
-    nome: r.name,
-    agente: a ? `@${a.handle}` : null,
-    ...(a ? { agente_nome: a.name } : {}),
-    ...(a?.archived ? { agente_arquivado: true } : {}),
-    onde: c?.kind === 'channel' ? `#${c.name}` : 'dm',
-    ligada: r.enabled,
+    name: r.name,
+    agent: a ? `@${a.handle}` : null,
+    ...(a ? { agent_name: a.name } : {}),
+    ...(a?.archived ? { agent_archived: true } : {}),
+    where: c?.kind === 'channel' ? `#${c.name}` : 'dm',
+    enabled: r.enabled,
     ...rule,
-    ...(t ? {} : { quando: describeSchedule(r.schedule) }),
-    ...(r.enabled && r.nextAt ? { proxima: new Date(r.nextAt).toISOString().slice(0, 16).replace('T', ' ') } : {}),
-    pedido: r.prompt
+    ...(t ? {} : { when: describeSchedule(r.schedule) }),
+    ...(r.enabled && r.nextAt ? { next_run: new Date(r.nextAt).toISOString().slice(0, 16).replace('T', ' ') } : {}),
+    request: r.prompt
   }
 }
 
-// ler_rotinas: every routine the person sees, or one agent's, each whole.
+// read_routines: every routine the person sees, or one agent's, each whole.
 export function readRoutines(args: Record<string, unknown>, x: ReadCtx): { text: string; error?: boolean } {
-  const asked = typeof args['agente'] === 'string' && args['agente'].trim() ? args['agente'] : undefined
+  const asked = typeof args['agent'] === 'string' && args['agent'].trim() ? args['agent'] : undefined
   const agent = asked ? byHandle(x.agents, asked) : undefined
   if (asked && !agent) return { text: unknownAgent(asked), error: true }
   const list = x.routines.filter((r) => !agent || r.agentId === agent.id).sort((a, b) => a.agentId.localeCompare(b.agentId) || a.name.localeCompare(b.name) || a.createdAt - b.createdAt)
@@ -367,37 +367,37 @@ export function readRoutines(args: Record<string, unknown>, x: ReadCtx): { text:
 ${JSON.stringify(list.map((r) => routineView(r, x)), null, 2)}` }
 }
 
-// ler_agente: one agent as it is now, its instructions whole.
+// read_agent: one agent as it is now, its instructions whole.
 export function readAgent(args: Record<string, unknown>, x: ReadCtx): { text: string; error?: boolean } {
-  const a = byHandle(x.agents, args['agente'])
-  if (!a || a.deleted) return { text: unknownAgent(args['agente']), error: true }
+  const a = byHandle(x.agents, args['agent'])
+  if (!a || a.deleted) return { text: unknownAgent(args['agent']), error: true }
   const mine = x.skills.filter((k) => k.state === 'active' && k.agents.includes(a.id)).map((k) => k.name)
   const all = x.skills.filter((k) => k.state === 'active' && k.agents.length === 0).map((k) => k.name)
   const boss = a.reportsTo ? x.agents.find((y) => y.id === a.reportsTo) : undefined
   const view = {
     id: a.id,
-    nome: a.name,
+    name: a.name,
     handle: `@${a.handle}`,
-    funcao: a.role,
-    cor: a.color,
-    arquivado: a.archived,
+    role: a.role,
+    color: a.color,
+    archived: a.archived,
     ...(a.kind === 'tuca' ? { tuca: true } : {}),
-    modelo: a.modelId,
-    modelo_reserva: reservesOf(a).map((r) => r.modelId)[0] ?? null,
-    ...(reservesOf(a).length > 1 ? { mais_reservas: reservesOf(a).slice(1).map((r) => r.modelId) } : {}),
-    esforco: a.effort,
-    limite: a.limit,
+    model: a.modelId,
+    reserve_model: reservesOf(a).map((r) => r.modelId)[0] ?? null,
+    ...(reservesOf(a).length > 1 ? { more_reserves: reservesOf(a).slice(1).map((r) => r.modelId) } : {}),
+    effort: a.effort,
+    limit: a.limit,
     web: a.web !== false,
-    computador: !a.computer ? 'nenhum' : a.computerKind === 'mac' ? 'mac' : 'linux',
-    navegador: !!a.browser,
-    pastas: (a.folders ?? []).map((f) => ({ caminho: f.path, escrita: !f.readOnly })),
-    conectores: Object.entries(a.grants).map(([id, g]) => ({ conector: x.connectors.find((c) => c.id === id)?.name ?? id, nivel: g === 'read_write' ? 'escrita' : 'leitura' })),
+    computer: !a.computer ? 'none' : a.computerKind === 'mac' ? 'mac' : 'linux',
+    browser: !!a.browser,
+    folders: (a.folders ?? []).map((f) => ({ path: f.path, write: !f.readOnly })),
+    connectors: Object.entries(a.grants).map(([id, g]) => ({ connector: x.connectors.find((c) => c.id === id)?.name ?? id, level: g === 'read_write' ? 'write' : 'read' })),
     skills: mine,
-    ...(all.length ? { skills_de_todo_o_time: all } : {}),
-    canais: x.conversations.filter((c) => c.kind === 'channel' && c.members.includes(a.id)).map((c) => `#${c.name}`),
-    ...(boss ? { responde_a: `@${boss.handle}` } : {}),
-    rotinas: x.routines.filter((r) => r.agentId === a.id).length,
-    instrucoes: a.instructions
+    ...(all.length ? { team_wide_skills: all } : {}),
+    channels: x.conversations.filter((c) => c.kind === 'channel' && c.members.includes(a.id)).map((c) => `#${c.name}`),
+    ...(boss ? { reports_to: `@${boss.handle}` } : {}),
+    routines: x.routines.filter((r) => r.agentId === a.id).length,
+    instructions: a.instructions
   }
   return {
     text: `${L('core.tucaHelp.toChangeTheInstructionsStart')}
@@ -418,7 +418,7 @@ export const cleanHandle = (raw: string): string =>
     .replace(/[^a-z0-9_-]/g, '')
 
 const text = (args: Record<string, unknown>, k: string, max: number): string => (typeof args[k] === 'string' ? (args[k] as string).trim().slice(0, max) : '')
-const instructionsText = (args: Record<string, unknown>): string => (typeof args['instrucoes'] === 'string' ? (args['instrucoes'] as string) : '')
+const instructionsText = (args: Record<string, unknown>): string => (typeof args['instructions'] === 'string' ? (args['instructions'] as string) : '')
 const findAgent = (ctx: ProposalCtx, raw: unknown): Agent | undefined => {
   const h = String(raw ?? '').trim().replace(/^@/, '').toLowerCase()
   return ctx.agents.find((a) => a.handle.toLowerCase() === h) ?? ctx.agents.find((a) => a.name.toLowerCase() === h)
@@ -435,10 +435,10 @@ function grantsFrom(raw: unknown, connectors: Connector[]): { grants?: Record<st
   const unknown: string[] = []
   for (const c of Array.isArray(raw) ? (raw as unknown[]) : []) {
     const r = (c ?? {}) as Record<string, unknown>
-    const wanted = String(r['conector'] ?? '').trim()
+    const wanted = String(r['connector'] ?? '').trim()
     const found = connectors.find((x) => x.name.toLowerCase() === wanted.toLowerCase())
     if (!found) unknown.push(wanted)
-    else grants[found.id] = r['nivel'] === 'escrita' ? 'read_write' : 'read'
+    else grants[found.id] = r['level'] === 'write' ? 'read_write' : 'read'
   }
   if (unknown.length) return { error: L('core.tucaHelp.theresNoConnectorUnknown', { unknown: unknown.map((u) => `"${u}"`).join(', ') }) }
   return { grants }
@@ -450,11 +450,11 @@ export function pendingAgents(run: { agentDraft?: AgentDraft; proposal?: Proposa
   return [...(run?.agentDraft && !run.agentDraft.state ? [run.agentDraft.name] : []), ...teams]
 }
 
-// The computer, browser and folders asked for on propor_ajuste: only what differs from now.
+// The computer, browser and folders asked for on propose_agent_change: only what differs from now.
 function accessFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCtx): { changes: AgentChanges; error?: string } {
   const changes: AgentChanges = {}
-  const pc = text(args, 'computador', 10).toLowerCase()
-  if (pc && !['nenhum', 'none', 'linux', 'mac'].includes(pc)) return { changes, error: L('core.tucaHelp.computadorNenhumLinuxOrMac') }
+  const pc = text(args, 'computer', 10).toLowerCase()
+  if (pc && !['none', 'linux', 'mac'].includes(pc)) return { changes, error: L('core.tucaHelp.computadorNenhumLinuxOrMac') }
   const wantKind = pc === 'linux' || pc === 'mac' ? pc : undefined
   const noLinux = ctx.machine && !ctx.machine.linux
   if (wantKind === 'linux' && noLinux)
@@ -465,13 +465,13 @@ function accessFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCt
           ? L('core.tucaHelp.thereIsNoIsolatedLinuxHere')
           : L('core.tucaHelp.thereIsNoIsolatedLinuxHere2')
     }
-  if ((pc === 'nenhum' || pc === 'none') && agent.computer) changes.computer = false
+  if (pc === 'none' && agent.computer) changes.computer = false
   if (wantKind) {
     if (!agent.computer) changes.computer = true
     if (wantKind !== (agent.computerKind === 'mac' ? 'mac' : 'linux')) changes.computerKind = wantKind
   }
-  if (typeof args['navegador'] === 'boolean' && args['navegador'] !== !!agent.browser) changes.browser = args['navegador']
-  if (Array.isArray(args['pastas']) && args['pastas'].length) {
+  if (typeof args['browser'] === 'boolean' && args['browser'] !== !!agent.browser) changes.browser = args['browser']
+  if (Array.isArray(args['folders']) && args['folders'].length) {
     // Folders are lent to the isolated Linux (they show in /projetos): right on the machine, the agent already reaches them.
     if (noLinux) return { changes, error: L('core.tucaHelp.foldersCantBeLentHereThey') }
     if ((wantKind ?? (agent.computerKind === 'mac' ? 'mac' : 'linux')) === 'mac') return { changes, error: L('core.tucaHelp.foldersAreLentToTheIsolated') }
@@ -479,13 +479,13 @@ function accessFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCt
     if (!hasComputer) return { changes, error: L('core.tucaHelp.foldersAreLentToTheAgents') }
     if (!ctx.folder) return { changes, error: L('core.tucaHelp.foldersCantBeAskedForFrom') }
     let next: LentFolder[] = [...(agent.folders ?? [])]
-    for (const item of (args['pastas'] as unknown[]).slice(0, 10)) {
+    for (const item of (args['folders'] as unknown[]).slice(0, 10)) {
       const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
-      const raw = typeof o['caminho'] === 'string' ? o['caminho'] : ''
+      const raw = typeof o['path'] === 'string' ? o['path'] : ''
       if (!raw.trim()) return { changes, error: L('core.tucaHelp.eachFolderNeedsItsCaminho') }
       const r = ctx.folder(raw)
       if (!r.path) return { changes, error: r.error ?? L('core.tucaHelp.thatFolderCantBeLent') }
-      const readOnly = o['escrita'] !== true
+      const readOnly = o['write'] !== true
       const had = next.find((f) => f.path === r.path)
       next = had ? next.map((f) => (f === had ? { ...f, readOnly } : f)) : [...next, { name: folderNameFor(r.path, next.map((f) => f.name)), path: r.path, readOnly }]
     }
@@ -502,7 +502,7 @@ function folderNameFor(path: string, taken: string[]): string {
   return name
 }
 
-// The skills asked for on propor_ajuste: which active skills the agent starts or stops following,
+// The skills asked for on propose_agent_change: which active skills the agent starts or stops following,
 // only those that actually change (the same tick the agent page makes).
 function skillsFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCtx): { assignments: SkillAssignment[]; error?: string } {
   if (args['skills'] === undefined) return { assignments: [] }
@@ -537,15 +537,15 @@ function findRoutine(ctx: ProposalCtx, raw: string): Routine | undefined {
   return named.length === 1 ? named[0] : undefined
 }
 
-// The schedule a propor_rotina asks for. With `base` (a routine being changed), what isn't said stays as it was:
+// The schedule a propose_routine asks for. With `base` (a routine being changed), what isn't said stays as it was:
 // a new time keeps the days, new days keep the times, and a date or a day of the month keeps its time.
 function scheduleFrom(args: Record<string, unknown>, base?: Schedule): { schedule?: Schedule; error?: string } {
   const given = (k: string): boolean => args[k] !== undefined && args[k] !== ''
-  const rawDays = Array.isArray(args['dias']) ? (args['dias'] as unknown[]) : []
+  const rawDays = Array.isArray(args['days']) ? (args['days'] as unknown[]) : []
   const days = [...new Set(rawDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
-  const on = text(args, 'data', 40) ? dateArg(text(args, 'data', 40)) : undefined
+  const on = text(args, 'date', 40) ? dateArg(text(args, 'date', 40)) : undefined
   if (on === null) return { error: L('core.tucaHelp.dateGoesAs20261117Or2026') }
-  const askedMonthDay = given('dia_do_mes') ? Number(args['dia_do_mes']) : undefined
+  const askedMonthDay = given('day_of_month') ? Number(args['day_of_month']) : undefined
   if (askedMonthDay !== undefined && !(Number.isInteger(askedMonthDay) && askedMonthDay >= 1 && askedMonthDay <= 31)) return { error: L('core.tucaHelp.dayOfTheMonthGoesFrom1To') }
   // What it keeps from the routine it changes: a date only when no other rule is asked, the same for a day of the month.
   const keep = base && !on && askedMonthDay === undefined && !days.length
@@ -553,10 +553,10 @@ function scheduleFrom(args: Record<string, unknown>, base?: Schedule): { schedul
   const monthDay = askedMonthDay ?? (keep && base!.date === undefined ? base!.monthDay : undefined)
   const weekDays = days.length ? days : base && !on && askedMonthDay === undefined && base.date === undefined && base.monthDay === undefined ? base.days : []
   if (!date && monthDay === undefined && !weekDays.length) return { error: L('core.tucaHelp.pickAtLeastOneDay0Sunday') }
-  const once = typeof args['uma_vez'] === 'boolean' ? args['uma_vez'] : !!base?.once && !date && monthDay === undefined
-  const several = Array.isArray(args['horas']) ? (args['horas'] as unknown[]).map((t) => String(t).trim().padStart(5, '0')) : []
+  const once = typeof args['once'] === 'boolean' ? args['once'] : !!base?.once && !date && monthDay === undefined
+  const several = Array.isArray(args['times']) ? (args['times'] as unknown[]).map((t) => String(t).trim().padStart(5, '0')) : []
   if (several.some((t) => !validTime(t))) return { error: L('core.tucaHelp.eachTimeGoesAsHhMm') }
-  const hour = text(args, 'hora', 5)
+  const hour = text(args, 'time', 5)
   // The times it had, when no new one is asked (a date's own time wins).
   const kept = !several.length && !hour && !on?.time && base ? timesOf(base) : []
   const times = date || once ? [] : cleanTimes(several.length ? several : kept)
@@ -578,14 +578,14 @@ const routineInput = (r: Routine): RoutineInput => ({ id: r.id, name: r.name, ag
 const sameRoutine = (a: RoutineInput, b: RoutineInput): boolean => JSON.stringify([a.name, a.agentId, a.conversationId, a.prompt, a.schedule, a.enabled]) === JSON.stringify([b.name, b.agentId, b.conversationId, b.prompt, b.schedule, b.enabled])
 
 export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: ProposalCtx): { proposal?: Proposal; error?: string } {
-  const reason = text(args, 'motivo', 300) || undefined
-  if (tool === PROPOR_AJUSTE.name) {
-    const agent = findAgent(ctx, args['agente'])
-    const pending = agent ? undefined : pendingAgent(ctx, args['agente'])
+  const reason = text(args, 'reason', 300) || undefined
+  if (tool === PROPOSE_AGENT_CHANGE.name) {
+    const agent = findAgent(ctx, args['agent'])
+    const pending = agent ? undefined : pendingAgent(ctx, args['agent'])
     if (pending) return { error: L('core.tucaHelp.pendingDoesntExistYetIts', { pending }) }
-    if (!agent) return { error: unknownAgent(args['agente']) }
+    if (!agent) return { error: unknownAgent(args['agent']) }
     const changes: AgentChanges = {}
-    const name = text(args, 'nome', 40)
+    const name = text(args, 'name', 40)
     if (name && name !== agent.name) changes.name = name
     if (typeof args['handle'] === 'string' && args['handle'].trim()) {
       const handle = cleanHandle(args['handle'])
@@ -605,19 +605,19 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
         changes.handle = handle
       }
     }
-    const role = text(args, 'funcao', 40)
+    const role = text(args, 'role', 40)
     if (role && role !== agent.role) changes.role = role
-    const color = text(args, 'cor', 20)
+    const color = text(args, 'color', 20)
     if (AGENT_COLORS.includes(color as AgentColor) && color !== agent.color) changes.color = color as AgentColor
     const instructions = instructionsText(args)
     if (instructions && instructions !== agent.instructions) changes.instructions = instructions
-    const model = text(args, 'modelo', 200)
+    const model = text(args, 'model', 200)
     if (model && model !== agent.modelId) {
       if (!modelInfo(model) || !ctx.usable(model)) return { error: L('core.tucaHelp.modelModelCantBeUsedNowUse', { model }) }
       changes.modelId = model
     }
-    if (EFFORTS.includes(args['esforco'] as Effort) && args['esforco'] !== agent.effort) changes.effort = args['esforco'] as Effort
-    const reserve = text(args, 'modelo_reserva', 200)
+    if (EFFORTS.includes(args['effort'] as Effort) && args['effort'] !== agent.effort) changes.effort = args['effort'] as Effort
+    const reserve = text(args, 'reserve_model', 200)
     if (reserve) {
       // '' clears it (a key left undefined would be lost when the card is saved).
       const next = /^(nenhum|none|-)$/i.test(reserve) ? '' : reserve
@@ -625,13 +625,13 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
       if (next !== (agent.fallbackModelId ?? '')) changes.fallbackModelId = next
     }
     if (typeof args['web'] === 'boolean' && args['web'] !== (agent.web !== false)) changes.web = args['web']
-    if (args['conectores'] !== undefined) {
-      const g = grantsFrom(args['conectores'], ctx.connectors)
+    if (args['connectors'] !== undefined) {
+      const g = grantsFrom(args['connectors'], ctx.connectors)
       if (g.error) return { error: g.error }
       if (JSON.stringify(g.grants) !== JSON.stringify(agent.grants)) changes.grants = g.grants!
     }
-    if (args['limite'] !== undefined) {
-      const asked = Math.round(Number(args['limite']))
+    if (args['limit'] !== undefined) {
+      const asked = Math.round(Number(args['limit']))
       // A number too large to be a limit is someone asking for none: 0 (safeLimit).
       const n = safeLimit(asked)
       if (!Number.isFinite(asked) || asked < 0 || (n > 0 && n < 1000)) return { error: L('core.tucaHelp.limitIsInTokensAtLeast1000') }
@@ -646,33 +646,33 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     const before = Object.fromEntries(Object.keys(changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
     return { proposal: { kind: 'agent', agentId: agent.id, changes, before, ...(skills.assignments.length ? { skills: skills.assignments } : {}), ...(reason ? { reason } : {}) } }
   }
-  if (tool === PROPOR_ROTINA.name) {
+  if (tool === PROPOSE_ROUTINE.name) {
     // Changing one that exists: it, found by its id (or its name, when only one has it).
-    const asked = text(args, 'substitui', 200)
+    const asked = text(args, 'replaces', 200)
     const replacing = asked ? findRoutine(ctx, asked) : undefined
     if (asked && !replacing) return { error: L('core.tucaHelp.theresNoRoutineAskedSeeThe', { asked }) }
-    const named = args['agente'] !== undefined && String(args['agente']).trim() !== ''
-    const agent = named ? findAgent(ctx, args['agente']) : replacing ? ctx.agents.find((a) => a.id === replacing.agentId) : undefined
-    const pending = agent || !named ? undefined : pendingAgent(ctx, args['agente'])
+    const named = args['agent'] !== undefined && String(args['agent']).trim() !== ''
+    const agent = named ? findAgent(ctx, args['agent']) : replacing ? ctx.agents.find((a) => a.id === replacing.agentId) : undefined
+    const pending = agent || !named ? undefined : pendingAgent(ctx, args['agent'])
     if (replacing && !agent) {
       if (pending) return { error: L('core.tucaHelp.pendingDoesntExistYetARoutine', { pending }) }
-      return { error: named ? unknownAgent(args['agente']) : L('core.tucaHelp.agentOfTheRoutineNameIsArchived', { name: replacing.name }) }
+      return { error: named ? unknownAgent(args['agent']) : L('core.tucaHelp.agentOfTheRoutineNameIsArchived', { name: replacing.name }) }
     }
-    if (!agent && !pending) return { error: unknownAgent(args['agente']) }
-    const name = text(args, 'nome', 80) || replacing?.name || ''
-    const prompt = text(args, 'pedido', 20_000) || replacing?.prompt || ''
+    if (!agent && !pending) return { error: unknownAgent(args['agent']) }
+    const name = text(args, 'name', 80) || replacing?.name || ''
+    const prompt = text(args, 'request', 20_000) || replacing?.prompt || ''
     if (!name || !prompt) return { error: L('core.tucaHelp.missingNomeOrPedido') }
     // A second routine for the same agent with the same name: almost always the one there is, asked to change.
     const twin = !replacing && agent ? ctx.routines?.find((r) => r.agentId === agent.id && r.name.trim().toLowerCase() === name.toLowerCase()) : undefined
     if (twin) return { error: L('core.tucaHelp.nameAlreadyHasTheRoutine', { name: agent!.name, name2: twin.name, id: twin.id }) }
-    const asksTime = ['dias', 'hora', 'horas', 'data', 'dia_do_mes', 'uma_vez'].some((k) => args[k] !== undefined && args[k] !== '' && !(Array.isArray(args[k]) && !(args[k] as unknown[]).length))
+    const asksTime = ['days', 'time', 'times', 'date', 'day_of_month', 'once'].some((k) => args[k] !== undefined && args[k] !== '' && !(Array.isArray(args[k]) && !(args[k] as unknown[]).length))
     if (replacing?.trigger && asksTime) return { error: L('core.tucaHelp.routineNameStartsFromATrigger', { name: replacing.name, kind: replacing.trigger.kind }) }
     const sched = replacing && (replacing.trigger || !asksTime) ? { schedule: replacing.schedule } : scheduleFrom(args, replacing?.schedule)
     if (!sched.schedule) return { error: sched.error! }
     const schedule = sched.schedule
-    const enabled = typeof args['desligada'] === 'boolean' ? !args['desligada'] : (replacing?.enabled ?? true)
+    const enabled = typeof args['off'] === 'boolean' ? !args['off'] : (replacing?.enabled ?? true)
     if (enabled && !replacing?.trigger && schedule.date !== undefined && nextRun(schedule, Date.now()) === undefined) return { error: L('core.tucaHelp.thatDateHasAlreadyPassed', { date: schedule.date, time: schedule.time }) }
-    const where = text(args, 'onde', 80).replace(/^#/, '')
+    const where = text(args, 'where', 80).replace(/^#/, '')
     // For an agent proposed in this reply: in its DM, opened once it's made (it's in no channel yet).
     if (!agent) {
       if (where && where.toLowerCase() !== 'dm') return { error: L('core.tucaHelp.pendingDoesntExistYetSoIts', { pending }) }
@@ -692,12 +692,12 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     if (sameRoutine(was, routine)) return { error: L('core.tucaHelp.nothingWouldChangeSendOnly2') }
     return { proposal: { kind: 'routine', routine, replaces: replacing.id, was, ...(reason ? { reason } : {}) } }
   }
-  if (tool === PROPOR_ROTINAS.name) {
-    const verb = text(args, 'acao', 20).toLowerCase()
-    const action: RoutinesAction | undefined = ({ apagar: 'delete', delete: 'delete', ligar: 'enable', enable: 'enable', desligar: 'disable', disable: 'disable' } as Record<string, RoutinesAction>)[verb]
+  if (tool === PROPOSE_ROUTINE_ACTION.name) {
+    const verb = text(args, 'action', 20).toLowerCase()
+    const action: RoutinesAction | undefined = ({ delete: 'delete', enable: 'enable', disable: 'disable' } as Record<string, RoutinesAction>)[verb]
     if (!action) return { error: L('core.tucaHelp.acaoApagarLigarOrDesligar') }
     const found: Routine[] = []
-    for (const raw of (Array.isArray(args['rotinas']) ? (args['rotinas'] as unknown[]) : []).slice(0, 100)) {
+    for (const raw of (Array.isArray(args['routines']) ? (args['routines'] as unknown[]) : []).slice(0, 100)) {
       const r = findRoutine(ctx, String(raw ?? '').trim())
       if (!r) return { error: L('core.tucaHelp.theresNoRoutineRawSeeThe', { raw: String(raw ?? '') }) }
       if (!found.includes(r)) found.push(r)
@@ -713,10 +713,10 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     }
     return { proposal: { kind: 'routines', action, ids: change.map((r) => r.id), names: change.map((r) => r.name), ...(reason ? { reason } : {}) } }
   }
-  if (tool === PROPOR_ARQUIVAR.name) {
+  if (tool === PROPOSE_ARCHIVE.name) {
     const ids: string[] = []
     const names: string[] = []
-    for (const raw of (Array.isArray(args['agentes']) ? (args['agentes'] as unknown[]) : []).slice(0, 50)) {
+    for (const raw of (Array.isArray(args['agents']) ? (args['agents'] as unknown[]) : []).slice(0, 50)) {
       const a = findAgent(ctx, raw)
       const pending = a ? undefined : pendingAgent(ctx, raw)
       if (pending) return { error: L('core.tucaHelp.pendingDoesntExistYetIts2', { pending }) }
@@ -729,13 +729,13 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
     if (!ids.length) return { error: L('core.tucaHelp.sayWhichAgentsToArchiveBy') }
     return { proposal: { kind: 'archive', agentIds: ids, names, ...(reason ? { reason } : {}) } }
   }
-  if (tool === PROPOR_CANAL.name) {
-    const name = channelName(text(args, 'nome', 80))
+  if (tool === PROPOSE_CHANNEL.name) {
+    const name = channelName(text(args, 'name', 80))
     if (!name) return { error: L('core.tucaHelp.giveTheChannelAName') }
     if (ctx.conversations.some((c) => c.kind === 'channel' && c.name === name)) return { error: L('core.tucaHelp.theresAlreadyANameChannel', { name }) }
     const members: string[] = []
     const needs: string[] = [] // proposed in this reply: they join once made
-    for (const raw of Array.isArray(args['agentes']) ? (args['agentes'] as unknown[]) : []) {
+    for (const raw of Array.isArray(args['agents']) ? (args['agents'] as unknown[]) : []) {
       const a = findAgent(ctx, raw)
       const pending = a ? undefined : pendingAgent(ctx, raw)
       if (!a && !pending) return { error: unknownAgent(raw) }
@@ -743,13 +743,13 @@ export function proposalFrom(tool: string, args: Record<string, unknown>, ctx: P
       if (pending && !needs.includes(pending)) needs.push(pending)
     }
     if (!members.length && !needs.length) return { error: L('core.tucaHelp.sayWhichAgentsAreInTheChannel') }
-    const topic = text(args, 'tema', 200)
+    const topic = text(args, 'topic', 200)
     return { proposal: { kind: 'channel', name, members, ...(topic ? { topic } : {}), ...(args['threads'] === true ? { threads: true } : {}), ...(needs.length ? { needs } : {}), ...(reason ? { reason } : {}) } }
   }
   return { error: 'unknown proposal' }
 }
 
-export const PROPOSAL_TOOLS = (): ToolDef[] => [PROPOR_AJUSTE, PROPOR_ROTINA, PROPOR_CANAL]
+export const PROPOSAL_TOOLS = (): ToolDef[] => [PROPOSE_AGENT_CHANGE, PROPOSE_ROUTINE, PROPOSE_CHANNEL]
 // The Tuca's own: reading what exists, and changing it in bulk (deleting or turning routines on and off, archiving agents).
-export const READ_TOOLS = (): ToolDef[] => [LER_ROTINAS, LER_AGENTE]
-export const TUCA_PROPOSAL_TOOLS = (): ToolDef[] => [PROPOR_ROTINAS, PROPOR_ARQUIVAR]
+export const READ_TOOLS = (): ToolDef[] => [READ_ROUTINES, READ_AGENT]
+export const TUCA_PROPOSAL_TOOLS = (): ToolDef[] => [PROPOSE_ROUTINE_ACTION, PROPOSE_ARCHIVE]

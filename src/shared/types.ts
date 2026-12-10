@@ -17,7 +17,7 @@ export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
 export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
-export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `lembrar` calls land
+export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `remember` calls land
 
 export interface Model {
   id: string // the value passed to the CLI's --model
@@ -230,7 +230,7 @@ export interface Receipt {
 
 export type RunStatus = 'working' | 'waiting_input' | 'waiting_approval' | 'done' | 'stopped' | 'limit_reached' | 'failed' | 'interrupted' | 'paused'
 
-// What the Tuca asks leave to do himself, when no one on the team does it (fazer_eu_mesmo, src/core/tuca-leave.ts):
+// What the Tuca asks leave to do himself, when no one on the team does it (do_it_myself, src/core/tuca-leave.ts):
 // on the reply whose question card asks it. `state`: how the person answered, once they did.
 export interface LeaveAsk {
   kind: string // the kind of thing, in a few words ("pesquisa de preços"): what "no need to ask again" holds for
@@ -258,7 +258,7 @@ export interface TucaLeave {
   at: number
 }
 
-// What the Tuca wrote for the people who make Tucano (propor_feedback). Never sent by him: the card opens
+// What the Tuca wrote for the people who make Tucano (propose_feedback). Never sent by him: the card opens
 // the "Enviar feedback" window with it, and the person sends it from there.
 export interface FeedbackDraft {
   kind: 'bug' | 'idea' | 'other'
@@ -291,11 +291,11 @@ export interface Run {
   answerMessage?: string // the message that sent the decisions answered on the card (the agent reads it; the card shows it)
   answerTyped?: string // what that message had beyond them, written in the message box
   askedTo?: string // the person the question is for (unset with one person: whoever asked the agent)
-  memoryIds?: string[] // memories saved or proposed with `lembrar` in this reply
+  memoryIds?: string[] // memories saved or proposed with `remember` in this reply
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
   services?: string[] // services started in this reply, by name, on the author's computer
-  routineIds?: string[] // routines scheduled or changed with `agendar_rotina` in this reply
+  routineIds?: string[] // routines scheduled or changed with `schedule_routine` in this reply
   browser?: boolean // used its browser in this reply (the message links to the live view)
   budget?: number // 'paused': the per-reply budget it reached, in counted tokens
   job?: string // the job it is part of: what a message set off, until it's done (src/core/jobs.ts)
@@ -305,10 +305,10 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
-  result?: ResultCard // what this reply settled, as a card (entregar_resultado): a title, a few lines, what could come next
-  agentDraft?: AgentDraft // an agent the Tuca proposed with propor_agente, shown as a card
-  feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propor_feedback: the person reviews and sends it
-  leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (fazer_eu_mesmo): what for, and how it was answered
+  result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
+  agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
+  feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propose_feedback: the person reviews and sends it
+  leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (do_it_myself): what for, and how it was answered
   proposal?: Proposal // what an agent proposed, from before a reply could hold several (read both with proposalsOf)
   proposals?: Proposal[] // what an agent proposed in this reply (changes to agents, routines, channels, teams), shown as a group of cards
   delegation?: DelegationRef // on the message that opens a piece of handed work in its agent's channel, on an answer given there in the asker's name, and on what brings its answer or its question back
@@ -325,7 +325,7 @@ export interface DelegationRef {
   rootId: string
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
-  private?: true // the agent going on by itself in its DM with `person` (seguir_na_dm): whoever can't open that DM sees only that
+  private?: true // the agent going on by itself in its DM with `person` (continue_in_dm): whoever can't open that DM sees only that
   person?: string
 }
 
@@ -372,7 +372,7 @@ export interface Delegation {
   told?: boolean // whoever asked has heard how it ended
   lateTold?: boolean // whoever asked has heard it's past its deadline
   approval?: string // the approval its work last stopped on, shown with the request where it was asked from
-  // The agent going on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+  // The agent going on, by itself, in its DM with whoever asked (continue_in_dm), for what needs that person's own
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
   createdAt: number
@@ -433,7 +433,7 @@ export const onlyAccessChanges = (c: AgentChanges): boolean => Object.keys(c).ev
 // inside the app (Settings.tucaApplyNow): that applies when his reply ends, and the card offers Desfazer. `appliedId`: the agent,
 // routine or channel it made or changed; `error`: why applying it didn't work.
 // A reply may hold several (a group under it, each applied on its own or all at once). `needs`: agents
-// proposed in the same reply (by name: propor_agente's card or a team's) that must exist first; a
+// proposed in the same reply (by name: propose_agent's card or a team's) that must exist first; a
 // routine for one has no agentId until then, and a channel adds them to `members`.
 export type Proposal = (
   | { kind: 'agent'; agentId: string; changes: AgentChanges; before?: AgentChanges; skills?: SkillAssignment[] } // before: those fields as they were; skills: which skills it starts/stops following
@@ -1104,20 +1104,20 @@ export type ApprovalState = 'pending' | 'approved' | 'refused' | 'expired'
 // while the call is on its way, so a card can say "approved, waiting" without inventing a result.
 export type ApprovalResult = 'done' | 'error' | 'not_run'
 
-// The approval an agent asks with pedir_acesso: a grant, not a tool call.
-export const ACCESS_REQUEST = 'pedir_acesso'
+// The approval an agent asks with request_access: a grant, not a tool call.
+export const ACCESS_REQUEST = 'request_access'
 
-// An agent asking a person to connect their own account on a connector that is each person's (pedir_conta):
-// an approval on that connector whose tool is LIGAR_CONTA and whose `account` is that person. No one says yes
+// An agent asking a person to connect their own account on a connector that is each person's (request_account):
+// an approval on that connector whose tool is CONNECT_ACCOUNT and whose `account` is that person. No one says yes
 // to it: it is settled when their account there connects, or refused ("not now") by them.
-export const PEDIR_CONTA = 'pedir_conta'
-export const LIGAR_CONTA = 'ligar_conta'
+export const REQUEST_ACCOUNT = 'request_account'
+export const CONNECT_ACCOUNT = 'connect_account'
 
 // The tool an agent carries on with in its DM with whoever asked, from a conversation other people read, when
 // what was asked needs that person's own account. It leaves a private request (Delegation.private).
-export const SEGUIR_NA_DM = 'seguir_na_dm'
+export const CONTINUE_IN_DM = 'continue_in_dm'
 
-// A result an agent hands over as a card (entregar_resultado, src/core/result-card.ts): what was settled,
+// A result an agent hands over as a card (deliver_result, src/core/result-card.ts): what was settled,
 // in a few lines a person reads at a glance, and what they might want next. A click on one of those
 // sends it as their message, in the same conversation.
 export interface ResultCard {
@@ -1192,7 +1192,7 @@ export const CODE_SPANS = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|`[^`\n]*`/g
 
 // How much of each memory scope goes in every prompt, in characters. The most
 // recently confirmed fill it; the older ones past it aren't lost: agents search
-// them with buscar_memorias, offered only while some memory is past the budget.
+// them with search_memories, offered only while some memory is past the budget.
 export const MEMORY_PROMPT_BUDGET = 8_000
 export function splitForPrompt(active: Memory[]): { prompt: Memory[]; searchable: Memory[] } {
   const sorted = [...active].sort((a, b) => b.confirmedAt - a.confirmedAt)
@@ -1341,7 +1341,7 @@ export interface Routine {
   nextAt?: number // undefined while off
   lastAt?: number
   lastMessageId?: string // the agent's reply in the last run
-  createdBy?: string // the agent that scheduled it with `agendar_rotina`; undefined when I did
+  createdBy?: string // the agent that scheduled it with `schedule_routine`; undefined when I did
   createdAt: number
   scope?: 'me' | 'channel' // a person's own (unset), or the team's: admins make those, and they notify only who watches
   owner?: string // the person a 'me' routine belongs to, runs for and notifies
@@ -1490,7 +1490,7 @@ export interface NodeInfo {
 // One call the server made on this computer as a node, kept here for the owner to read (newest first).
 export interface NodeLogEntry {
   at: number // when it started (ms)
-  tool: string // node_bash, node_read_file, navegador_clicar, premiere_pro__export…
+  tool: string // node_bash, node_read_file, browser_click, premiere_pro__export…
   summary: string // the command, the path, or the arguments, cut short and with secrets masked
   ok: boolean
   ms: number

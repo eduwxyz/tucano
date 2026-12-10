@@ -1,6 +1,6 @@
 // The app's guide, which the Tuca reads to explain how Tucano works: a page per topic in
 // src/core/guide/, each starting with "# Title" and a "> one-line summary". He sees the list in
-// his prompt and reads a page with ler_guia before explaining it, so he doesn't make things up.
+// his prompt and reads a page with read_guide before explaining it, so he doesn't make things up.
 import type { ToolDef } from './gateway'
 import { L, lang } from '../shared/lang'
 import { GUIDE_EN } from './guide-i18n'
@@ -44,13 +44,13 @@ export const guideIndex = (pages: GuidePage[] = GUIDE): string =>
     })
   ].join('\n')
 
-export const LER_GUIA: ToolDef = {
-  name: 'ler_guia',
+export const READ_GUIDE: ToolDef = {
+  name: 'read_guide',
   get description() {
     return L('core.guide.readsAPageOfTucanosGuide')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { pagina: { type: 'string', enum: GUIDE.map((p) => p.slug) } }, required: ['pagina'] }
+    return { type: 'object' as const, properties: { page: { type: 'string', enum: GUIDE.map((p) => p.slug) } }, required: ['page'] }
   }
 }
 

@@ -1,6 +1,6 @@
 // The Tuca: the one the person talks to. He takes a request and passes it to whoever on the team does it
-// (pedir, src/core/delegations.ts), follows it and brings back the result; and he looks after the app
-// itself: he builds the agents (propor_agente, a card in the chat: made when his reply ends, with
+// (delegate, src/core/delegations.ts), follows it and brings back the result; and he looks after the app
+// itself: he builds the agents (propose_agent, a card in the chat: made when his reply ends, with
 // Desfazer, src/core/tuca-apply.ts, or waiting for a click when that's turned off), changes them and
 // says why something isn't working. What no one on the team does he does himself, with the web, a computer of
 // his own and reading the services; writing to one he asks leave for (src/core/tuca-leave.ts).
@@ -26,11 +26,12 @@ const OLD_TUCA_OPENINGS = ['Você é o Tuca, quem monta os agentes deste time.',
 // Instructions a Tuca was made with, word for word (sha256, base64url), that came out since: one
 // still on them gets the ones of now. The first four: the screen links, which taught a Portuguese id
 // (#abrir/conectores) in an English workspace. The next two: before the rule on several new agents in
-// one reply (one propor_time, never two propor_agente). The next two: when every card waited for a
+// one reply (one propose_team, never two propose_agent). The next two: when every card waited for a
 // click, before his changes inside the app went in at once, with Desfazer. The last two: before he
-// could write feedback for the people who make Tucano (propor_feedback). The two after those: when he only
+// could write feedback for the people who make Tucano (propose_feedback). The two after those: when he only
 // helped with the app, before the person's requests came to him to pass on to the team. The two after
-// those: before he read what exists (ler_rotinas, ler_agente) and changed a routine in place (substitui).
+// those: before he read what exists (read_routines, read_agent) and changed a routine in place (replaces).
+// The last two: when the tools and their arguments still had Portuguese names (pedir, substitui, instrucoes).
 const OLD_TUCA_INSTRUCTIONS = [
   'GUQOHWTJPFOww7DdkjL8e5ZByImAPztOP77_ReCXisY',
   't-gSl2uWpzYHaqrQ9nAglK29SdKWf27_j-P_0JXDr8c',
@@ -47,7 +48,9 @@ const OLD_TUCA_INSTRUCTIONS = [
   'wZnhvpxL1bt3moLNVA4dW23sNyx_EAqBNHB3ynnme8o',
   'GSW7UVIBXoSHQ3CQ0W1vyme1dTPIovWgmOTpZEFyQ3U',
   'sEZq13UN0bfOBFcY8Jh7DfgnSIpHC8yAulM8wekmN7s',
-  'McBd1tCmX-eSDz3mXDsGLsqNjZZ2vKAxLNA6YJ4wiWw'
+  'McBd1tCmX-eSDz3mXDsGLsqNjZZ2vKAxLNA6YJ4wiWw',
+  'Qv2qIcP6qGgdDtPjJhmO8NfKwEhgjySzroPq1Ml2YEI',
+  'np_GwoOxUEgectw95GnXi-WXN5Y_Vy2_S4My2-HZqmo'
 ]
 
 // A Tuca made before he helped with the app (or since): its role and instructions, as they come now.
@@ -84,8 +87,8 @@ export function helperSection(leve = false): string {
 const leveSection = (): string =>
   L('core.tuca.personSeesTucanoInLeveMode')
 
-export const PROPOR_AGENTE: ToolDef = {
-  name: 'propor_agente',
+export const PROPOSE_AGENT: ToolDef = {
+  name: 'propose_agent',
   get description() {
     return L('core.tuca.proposesANewAgentAsACard')
   },
@@ -93,50 +96,50 @@ export const PROPOR_AGENTE: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        nome: { type: 'string', description: L('core.tuca.shortHumanNameEGRafa') },
-        funcao: { type: 'string', description: L('core.tuca.inOneOrTwoWordsEGSupport') },
-        cor: { type: 'string', enum: COLORS },
-        instrucoes: { type: 'string', description: L('core.tuca.whatItDoesHowItDeliversWhat') },
-        modelo: { type: 'string', description: L('core.tuca.idOfAModelFromTheModelsYou') },
-        esforco: { type: 'string', enum: EFFORTS },
+        name: { type: 'string', description: L('core.tuca.shortHumanNameEGRafa') },
+        role: { type: 'string', description: L('core.tuca.inOneOrTwoWordsEGSupport') },
+        color: { type: 'string', enum: COLORS },
+        instructions: { type: 'string', description: L('core.tuca.whatItDoesHowItDeliversWhat') },
+        model: { type: 'string', description: L('core.tuca.idOfAModelFromTheModelsYou') },
+        effort: { type: 'string', enum: EFFORTS },
         web: { type: 'boolean', description: L('core.tuca.whetherItSearchesAndReads') },
-        conectores: {
+        connectors: {
           type: 'array',
           description: L('core.tuca.systemsItUsesFromTheConnectors'),
-          items: { type: 'object', properties: { conector: { type: 'string' }, nivel: { type: 'string', enum: ['leitura', 'escrita'] } }, required: ['conector'] }
+          items: { type: 'object', properties: { connector: { type: 'string' }, level: { type: 'string', enum: ['read', 'write'] } }, required: ['connector'] }
         },
-        primeira_tarefa: { type: 'string', description: L('core.tuca.shortRequestToTestTheAgent') },
-        ensaio: { type: 'string', description: L('core.tuca.ifTheConversationHasAReal') },
-        motivo: { type: 'string', description: L('core.tuca.whyThisDesignInOneSentence') }
+        first_task: { type: 'string', description: L('core.tuca.shortRequestToTestTheAgent') },
+        rehearsal: { type: 'string', description: L('core.tuca.ifTheConversationHasAReal') },
+        reason: { type: 'string', description: L('core.tuca.whyThisDesignInOneSentence') }
       },
-      required: ['nome', 'funcao', 'instrucoes']
+      required: ['name', 'role', 'instructions']
     }
   }
 }
 
-// A team: several agents proposed at once, each like propor_agente, and the channel they share.
-export const PROPOR_TIME: ToolDef = {
-  name: 'propor_time',
+// A team: several agents proposed at once, each like propose_agent, and the channel they share.
+export const PROPOSE_TEAM: ToolDef = {
+  name: 'propose_team',
   get description() {
     return L('core.tuca.proposesATeam2To8AgentsAt')
   },
   get inputSchema() {
-    const one = PROPOR_AGENTE.inputSchema
-    const { primeira_tarefa: _task, motivo: _why, ...each } = (one.properties ?? {}) as Record<string, unknown>
+    const one = PROPOSE_AGENT.inputSchema
+    const { first_task: _task, reason: _why, ...each } = (one.properties ?? {}) as Record<string, unknown>
     return {
       type: 'object' as const,
       properties: {
-        agentes: { type: 'array', items: { type: 'object', properties: each, required: one.required } },
-        canal: { type: 'object', description: L('core.tuca.teamsChannelOptional'), properties: { nome: { type: 'string' }, tema: { type: 'string' }, threads: { type: 'boolean' } }, required: ['nome'] },
-        motivo: { type: 'string', description: L('core.tuca.whyThisTeamInOneSentence') }
+        agents: { type: 'array', items: { type: 'object', properties: each, required: one.required } },
+        channel: { type: 'object', description: L('core.tuca.teamsChannelOptional'), properties: { name: { type: 'string' }, topic: { type: 'string' }, threads: { type: 'boolean' } }, required: ['name'] },
+        reason: { type: 'string', description: L('core.tuca.whyThisTeamInOneSentence') }
       },
-      required: ['agentes']
+      required: ['agents']
     }
   }
 }
 
 export function teamFrom(args: Record<string, unknown>, ctx: Parameters<typeof draftFrom>[1] & { channels: string[] }): { proposal?: Proposal; error?: string } {
-  const list = Array.isArray(args['agentes']) ? (args['agentes'] as unknown[]) : []
+  const list = Array.isArray(args['agents']) ? (args['agents'] as unknown[]) : []
   if (list.length < 2 || list.length > 8) return { error: L('core.tuca.teamHas2To8AgentsForOneUse') }
   const agents: AgentDraft[] = []
   for (const [i, raw] of list.entries()) {
@@ -146,16 +149,16 @@ export function teamFrom(args: Record<string, unknown>, ctx: Parameters<typeof d
     const { task: _task, reason: _reason, ...draft } = r.draft
     agents.push(draft)
   }
-  const raw = (args['canal'] ?? undefined) as Record<string, unknown> | undefined
+  const raw = (args['channel'] ?? undefined) as Record<string, unknown> | undefined
   let channel: { name: string; topic?: string; threads?: boolean } | undefined
   if (raw && typeof raw === 'object') {
-    const name = channelName(String(raw['nome'] ?? ''))
+    const name = channelName(String(raw['name'] ?? ''))
     if (!name) return { error: L('core.tuca.channelNeedsAName') }
     if (ctx.channels.includes(name)) return { error: L('core.tuca.theresAlreadyANameChannel', { name }) }
-    const topic = typeof raw['tema'] === 'string' ? raw['tema'].trim().slice(0, 200) : ''
+    const topic = typeof raw['topic'] === 'string' ? raw['topic'].trim().slice(0, 200) : ''
     channel = { name, ...(topic ? { topic } : {}), ...(raw['threads'] === true ? { threads: true } : {}) }
   }
-  const reason = typeof args['motivo'] === 'string' ? args['motivo'].trim().slice(0, 300) : ''
+  const reason = typeof args['reason'] === 'string' ? args['reason'].trim().slice(0, 300) : ''
   return { proposal: { kind: 'team', agents, ...(channel ? { channel } : {}), ...(reason ? { reason } : {}) } }
 }
 
@@ -205,40 +208,40 @@ export function builderSection(s: Pick<Settings, 'engines'>, ctx: { models: { id
     .join('\n\n')
 }
 
-// A propor_agente call as a draft, or what to fix.
+// A propose_agent call as a draft, or what to fix.
 export function draftFrom(args: Record<string, unknown>, ctx: { usable: (modelId: string) => boolean; fallbackModel: string; connectors: Connector[] }): { draft?: AgentDraft; error?: string } {
   const text = (k: string, max: number): string => (typeof args[k] === 'string' ? (args[k] as string).trim().slice(0, max) : '')
-  const name = text('nome', 40)
-  const instructions = typeof args['instrucoes'] === 'string' ? (args['instrucoes'] as string) : ''
+  const name = text('name', 40)
+  const instructions = typeof args['instructions'] === 'string' ? (args['instructions'] as string) : ''
   if (!name || !instructions.trim()) return { error: L('core.tuca.missingNomeOrInstrucoes') }
   const grants: Record<string, GrantLevel> = {}
   const unknown: string[] = []
-  for (const c of Array.isArray(args['conectores']) ? (args['conectores'] as unknown[]) : []) {
+  for (const c of Array.isArray(args['connectors']) ? (args['connectors'] as unknown[]) : []) {
     const r = (c ?? {}) as Record<string, unknown>
-    const wanted = String(r['conector'] ?? '').trim()
+    const wanted = String(r['connector'] ?? '').trim()
     const found = ctx.connectors.find((x) => x.name.toLowerCase() === wanted.toLowerCase())
     if (!found) unknown.push(wanted)
-    else grants[found.id] = r['nivel'] === 'escrita' ? 'read_write' : 'read'
+    else grants[found.id] = r['level'] === 'write' ? 'read_write' : 'read'
   }
   if (unknown.length) {
     const names = unknown.map((u) => `"${u}"`).join(', ')
     return { error: L('core.tuca.theresNoConnectorNamesUse', { names }) }
   }
-  const model = text('modelo', 200)
-  const effort = EFFORTS.includes(args['esforco'] as Effort) ? (args['esforco'] as Effort) : 'medium'
+  const model = text('model', 200)
+  const effort = EFFORTS.includes(args['effort'] as Effort) ? (args['effort'] as Effort) : 'medium'
   return {
     draft: {
       name,
-      role: text('funcao', 40),
-      color: COLORS.includes(args['cor'] as AgentColor) ? (args['cor'] as AgentColor) : 'teal',
+      role: text('role', 40),
+      color: COLORS.includes(args['color'] as AgentColor) ? (args['color'] as AgentColor) : 'teal',
       instructions,
       modelId: model && modelInfo(model) && ctx.usable(model) ? model : ctx.fallbackModel,
       effort,
       web: args['web'] === true,
       grants,
-      ...(text('primeira_tarefa', 500) ? { task: text('primeira_tarefa', 500) } : {}),
-      ...(text('ensaio', 2000) ? { rehearsal: text('ensaio', 2000) } : {}),
-      ...(text('motivo', 300) ? { reason: text('motivo', 300) } : {})
+      ...(text('first_task', 500) ? { task: text('first_task', 500) } : {}),
+      ...(text('rehearsal', 2000) ? { rehearsal: text('rehearsal', 2000) } : {}),
+      ...(text('reason', 300) ? { reason: text('reason', 300) } : {})
     }
   }
 }

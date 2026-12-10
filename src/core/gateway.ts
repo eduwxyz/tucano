@@ -11,6 +11,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { upgradeCall } from '../shared/tool-aliases'
 
 export interface ToolDef {
   name: string
@@ -266,10 +267,11 @@ export class Gateway {
     const server = new Server({ name: 'tucano', version: '0.1.0' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: session.tools }))
     server.setRequestHandler(CallToolRequestSchema, async (r) => {
-      const name = r.params.name
+      // A tool asked for by its old Portuguese name (a skill or a memory that still says it) runs as today's.
+      const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
       // Defense in depth: a tool that was not listed for this turn never runs.
       if (!session.tools.some((t) => t.name === name)) return textResult(L('core.gateway.toolNotAllowedName', { name }), true)
-      return session.call(name, (r.params.arguments ?? {}) as Record<string, unknown>)
+      return session.call(name, args)
     })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {

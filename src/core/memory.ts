@@ -24,8 +24,8 @@ const MAX_CHUNK = 200 // messages one consolidation reads at most: a long backlo
 const REBUILD_BATCH = 40 // a summary made again from scratch, this many messages a time
 const MAX_MEMORY_CHARS = 500
 
-export const BUSCAR_MEMORIAS: ToolDef = {
-  name: 'buscar_memorias',
+export const SEARCH_MEMORIES: ToolDef = {
+  name: 'search_memories',
   get description() {
     return L('core.memory.searchesTheOlderMemories')
   },
@@ -33,16 +33,16 @@ export const BUSCAR_MEMORIAS: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        busca: { type: 'string', description: L('core.memory.keywordsEGDeployFridayVercel') },
-        limite: { type: 'number', description: L('core.memory.howManyToBring1To10Default') }
+        query: { type: 'string', description: L('core.memory.keywordsEGDeployFridayVercel') },
+        limit: { type: 'number', description: L('core.memory.howManyToBring1To10Default') }
       },
-      required: ['busca']
+      required: ['query']
     }
   }
 }
 
-export const LEMBRAR: ToolDef = {
-  name: 'lembrar',
+export const REMEMBER: ToolDef = {
+  name: 'remember',
   get description() {
     return L('core.memory.savesALastingMemoryAPreference')
   },
@@ -50,18 +50,18 @@ export const LEMBRAR: ToolDef = {
     return {
       type: 'object' as const,
       properties: {
-        texto: {
+        text: {
           type: 'string',
           description: L('core.memory.memoryInOneShortSelfContained')
         },
-        sobre: {
+        about: {
           type: 'string',
-          enum: ['usuario', 'agente'],
+          enum: ['user', 'agent'],
           description: L('core.memory.usuarioAboutThePersonYou')
         },
-        substitui: { type: 'string', description: L('core.memory.idOfAMemoryThisOneUpdates') }
+        replaces: { type: 'string', description: L('core.memory.idOfAMemoryThisOneUpdates') }
       },
-      required: ['texto', 'sobre']
+      required: ['text', 'about']
     }
   }
 }
@@ -173,7 +173,7 @@ function digests(db: Pick<Db, 'message'>, recent: Message[], except?: string): T
 // opened it and its newest `limit` replies, with the thread's summary when older ones are
 // left out. A thread a person opened by writing in the conversation also gets `before`: the
 // last messages outside threads before theirs, what they had on screen as they wrote ("pode
-// disparar agora" answers the question at the end of the agent's message above it). The other threads aren't in it (an agent looks them up with buscar_threads);
+// disparar agora" answers the question at the end of the agent's message above it). The other threads aren't in it (an agent looks them up with search_threads);
 // `threads` digests them for the router. Outside threads (a conversation that answers in it,
 // a routine): its recent messages after `until`, what the conversation's summary covers, and of
 // a thread only the message that opened it; what was said inside is looked up the same way.
@@ -212,7 +212,7 @@ function onScreen(db: Pick<Db, 'recentMessages'>, root: Message): Message[] {
     .slice(-ON_SCREEN)
 }
 
-// One thread found by buscar_threads.
+// One thread found by search_threads.
 export interface ThreadHit {
   id: string
   conversationId: string
@@ -221,7 +221,7 @@ export interface ThreadHit {
   at: number
 }
 
-// buscar_threads: the threads of these conversations that best match the words, by what was
+// search_threads: the threads of these conversations that best match the words, by what was
 // said in them and their summaries (a thread just opened has none yet). `except`: the thread
 // the search is made from.
 // `keep`: what the one asking may read (a message left out is as if it weren't there).
@@ -297,7 +297,7 @@ export class Memories {
 
   // What goes in an agent's prompt: each scope up to the budget, newest first. `people`: whose
   // memories about them it gets (the DM's person, or who is talking; the owner when left out).
-  // `searchable` counts the rest, which buscar_memorias reaches.
+  // `searchable` counts the rest, which search_memories reaches.
   // `conv`: where the reply goes. An agent's note made in a DM is that DM's person's: it comes in
   // only where they alone read the reply (their DM, or anywhere when they're the Tucano's one person).
   // A memory about someone learned in their DM comes in the same way: only where they alone read it.
@@ -307,7 +307,7 @@ export class Memories {
     return { aboutMe: me.prompt, own: own.prompt, searchable: me.searchable.length + own.searchable.length }
   }
 
-  // `buscar_memorias`: only among the memories left out of this agent's prompt.
+  // `search_memories`: only among the memories left out of this agent's prompt.
   search(agent: Agent, query: string, limit = 5, people: string[] = [this.deps.db.ownerId()], conv?: Pick<Conversation, 'kind' | 'owner'>): Memory[] {
     const out = [splitForPrompt(this.about(people, conv)), splitForPrompt(this.notes(agent, conv))].flatMap((x) => x.searchable)
     return rankMemories(out, query, limit)
@@ -634,21 +634,21 @@ export class Memories {
     return { kind: 'saved', memory }
   }
 
-  // Called by the runner when an agent uses `lembrar`. `personId`: who "the user" is in this reply.
+  // Called by the runner when an agent uses `remember`. `personId`: who "the user" is in this reply.
   remember(agent: Agent, conv: Conversation, args: Record<string, unknown>, personId = this.deps.db.ownerId()): { memory?: Memory; reply: string; label?: string; error?: boolean } {
-    const text = typeof args['texto'] === 'string' ? args['texto'].trim() : ''
+    const text = typeof args['text'] === 'string' ? args['text'].trim() : ''
     if (!text) return { reply: L('core.memory.missingTheMemorysText'), error: true }
     if (text.length > MAX_MEMORY_CHARS) return { reply: L('core.memory.memoryTooLongUseUpToMaxmemorychars', { maxMemoryChars: MAX_MEMORY_CHARS }), error: true }
     const theirs = personScope(personId)
-    const scope: MemoryScope = args['sobre'] === 'agente' ? agent.id : theirs
+    const scope: MemoryScope = args['about'] === 'agent' ? agent.id : theirs
     if (scope === theirs && this.namesSomeoneElse(text, personId))
       return { reply: L('core.memory.notSavedAUsuarioMemoryIs'), error: true }
     // Made in a DM, an agent's note, or what it learned about the person, is that DM's person's alone ("só você vê").
     const privateTo = this.privateIn(conv, personId)
     let replaces: string | undefined
-    if (typeof args['substitui'] === 'string' && args['substitui'].trim()) {
-      const old = this.deps.db.memory(args['substitui'].trim())
-      if (!old || old.state !== 'active' || (old.scope !== theirs && old.scope !== agent.id) || (old.privateTo !== undefined && old.privateTo !== personId) || !this.readableIn(conv)(old)) return { reply: L('core.memory.iCouldntFindMemorySubstitui', { substitui: args['substitui'] }), error: true }
+    if (typeof args['replaces'] === 'string' && args['replaces'].trim()) {
+      const old = this.deps.db.memory(args['replaces'].trim())
+      if (!old || old.state !== 'active' || (old.scope !== theirs && old.scope !== agent.id) || (old.privateTo !== undefined && old.privateTo !== personId) || !this.readableIn(conv)(old)) return { reply: L('core.memory.iCouldntFindMemorySubstitui', { replaces: args['replaces'] }), error: true }
       if (old.scope !== scope) return { reply: L('core.memory.memoryIdHasADifferentScope', { id: old.id }), error: true }
       replaces = old.id
     }
@@ -731,7 +731,7 @@ export class Memories {
     this.deps.emit({ type: 'memory_removed', id, ...(whose ? { for: whose } : {}) })
   }
 
-  // Short ids: the model reads and writes them back (`substitui`, `update`).
+  // Short ids: the model reads and writes them back (`replaces`, `update`).
   private newId(): string {
     for (;;) {
       const id = randomBytes(4).toString('hex')

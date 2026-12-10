@@ -135,6 +135,7 @@ import { AskStrip } from './AskStrip'
 import { hasOpenSteps, questionsOf, type Answer, type Decision } from '../../../shared/questions'
 import { AgentCardButton } from './AgentCard'
 import { RequestRow, isRequestRow, requestState } from './RequestRows'
+import { toolName } from '../../../shared/tool-aliases'
 
 // Something exact a person may want to check (the raw error, a tool's arguments), folded until asked.
 export function Details({ label, initiallyOpen = false, children }: { label: string; initiallyOpen?: boolean; children: ReactNode }): ReactNode {
@@ -1476,7 +1477,7 @@ function DecidedApproval({ approval }: { approval: Approval }): ReactNode {
   const team = useStore(teamMode)
   // The same words as the card it opens: a call that failed never reads as a green "approved".
   const status = approvalStatus(approval, false)
-  const what = approval.connectorId === COFRE ? (typeof approval.args['nome'] === 'string' ? L('ui.conversation.nomeKey', { nome: approval.args['nome'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
+  const what = approval.connectorId === COFRE ? (typeof approval.args['name'] === 'string' ? L('ui.conversation.nomeKey', { keyName: approval.args['name'] }) : L('ui.conversation.loginForSite', { site: String(approval.args['site'] ?? '') })) : approval.tool === ACCESS_REQUEST ? L('ui.conversation.accessToConnectorname', { connectorName: approval.connectorName }) : isConnectRequest(approval) ? L('ui.conversation.connectornameAccount', { connectorName: approval.connectorName }) : approval.connectorId === COMPUTADOR ? L('ui.conversation.commandOnTheComputer') : toolWords(approval.tool)
   return (
     <div className={`approval-line approval-line--${status.tone === 'error' ? 'refused' : status.tone === 'muted' ? 'expired' : approval.state} ${open ? 'is-open' : ''}`}>
       <button className="approval-line__head" aria-expanded={open} title={`${approval.connectorName} · ${approval.tool}`} onClick={() => setOpen(!open)}>
@@ -2105,7 +2106,7 @@ function DelegationChip({ at, asked, from }: { at: DelegationRef; asked?: boolea
   return <HandedChip at={at} {...(asked ? { asked } : {})} {...(from ? { from } : {})} />
 }
 
-// An agent carrying on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+// An agent carrying on, by itself, in its DM with whoever asked (continue_in_dm), for what needs that person's own
 // account: where it was asked, everyone reads that it is being worked on and that it ended, and nothing else.
 // Only whoever asked, who reads that DM, gets the way in.
 function PrivateHandoff({ at }: { at: DelegationRef }): ReactNode {
@@ -2729,14 +2730,14 @@ export function RunBlock({ message }: { message: Message }): ReactNode {
   return <RunSteps message={message} />
 }
 
-// Every tool of the agent's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
-const BROWSER_TOOL = 'navegador_'
+// Every tool of the agent's own browser is named browser_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'browser_'
 
 function StepRow({ view, message }: { view: StepRowView; message: Message }): ReactNode {
   const step = view.step
   // A call that ran on a person's own account (a connector each person connects) says whose: "sua conta" to them.
   // A step of the agent's browser that ran in a person's own profile says it the same way: "seu perfil".
-  const inBrowser = !!step.tool?.startsWith(BROWSER_TOOL)
+  const inBrowser = !!step.tool && toolName(step.tool).startsWith(BROWSER_TOOL) // a step from before the tools moved to English too
   const you = useStore((s) => s.you)
   const account = useStore((s) => {
     if (!step.account) return undefined
@@ -2901,7 +2902,7 @@ const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 function approvalFace(approval: Approval): { action: string; target?: string } {
   const s = (k: string): string => (typeof approval.args[k] === 'string' ? String(approval.args[k]) : typeof approval.args[k] === 'number' ? String(approval.args[k]) : '')
   if (approval.tool === ACCESS_REQUEST) {
-    const rw = approval.args['nivel'] === 'read_write'
+    const rw = approval.args['level'] === 'read_write'
     return { action: rw ? L('ui.conversation.readAndWriteIn') : L('ui.conversation.read'), target: approval.connectorName }
   }
   // A command it described ("Ler as assinaturas no Stripe"): the description is the action.
@@ -2910,19 +2911,19 @@ function approvalFace(approval: Approval): { action: string; target?: string } {
     const kinds = shellActions(s('command'))
     return { action: kinds.length ? capital(kinds.map(actionVerb).join(L('ui.conversation.and2'))) : L('ui.conversation.runACommand') }
   }
-  if (approval.tool === 'abrir_pr') return { action: L('ui.conversation.openAPullRequestIn'), target: s('repo') || undefined }
+  if (approval.tool === 'open_pr') return { action: L('ui.conversation.openAPullRequestIn'), target: s('repo') || undefined }
   if (approval.connectorId === 'apps') {
     const app = s('app')
-    if (s('texto')) return { action: L('ui.conversation.confirm'), target: `“${s('texto')}”${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
-    if (s('tecla')) return { action: L('ui.conversation.press'), target: `${s('tecla')}${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
-    const alvo = s('alvo')
-    return { action: L('ui.conversation.click'), target: `${alvo ? `“${alvo}”` : L('ui.conversation.spotOnTheScreen')}${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
+    if (s('text')) return { action: L('ui.conversation.confirm'), target: `“${s('text')}”${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
+    if (s('key')) return { action: L('ui.conversation.press'), target: `${s('key')}${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
+    const target = s('target')
+    return { action: L('ui.conversation.click'), target: `${target ? `“${target}”` : L('ui.conversation.spotOnTheScreen')}${app ? ` ${L('ui.conversation.in')} ${app}` : ''}` }
   }
   if (approval.connectorId === 'navegador') {
     // The page it lands on is part of what's being approved: the card has no other line that says it.
-    const alvo = s('alvo')
+    const target = s('target')
     const page = s('url').replace(/^https?:\/\//, '').slice(0, 60)
-    return { action: s('tecla') ? L('ui.conversation.press') : L('ui.conversation.click'), target: `${alvo ? `“${alvo}”` : L('ui.conversation.spotOnTheScreen')}${page ? ` ${L('ui.conversation.on')} ${page}` : ''}` }
+    return { action: s('key') ? L('ui.conversation.press') : L('ui.conversation.click'), target: `${target ? `“${target}”` : L('ui.conversation.spotOnTheScreen')}${page ? ` ${L('ui.conversation.on')} ${page}` : ''}` }
   }
   // A connector's own tool names the action; the first argument that names a thing is the target.
   const named = ['title', 'name', 'subject', 'repo', 'query', 'path', 'to'].map(s).find((v) => v.trim())
@@ -2949,9 +2950,9 @@ function approvalStatus(approval: Approval, mayDecide: boolean): { text: string;
 }
 
 export function ApprovalCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
-  // A key or a login asked for (pedir_chave): pasted in its own card, never approved like a call.
+  // A key or a login asked for (request_key): pasted in its own card, never approved like a call.
   if (approval.connectorId === COFRE) return <KeyRequestCard approval={approval} {...(compact ? { compact } : {})} />
-  // A person asked to connect their own account (pedir_conta): connected in its own card, never approved by hand.
+  // A person asked to connect their own account (request_account): connected in its own card, never approved by hand.
   if (isConnectRequest(approval)) return <ConnectAccountCard approval={approval} {...(compact ? { compact } : {})} />
   return <CallApprovalCard approval={approval} {...(compact ? { compact } : {})} />
 }
@@ -3022,7 +3023,7 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
   const command = onComputer || approval.tool === 'node_bash'
   const kinds = command ? shellActions(String(approval.args['command'] ?? '')) : []
   // "Sempre permitir": a connector tool for good, or, for a command or a PR, that kind of action on the agent's page.
-  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'abrir_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0)
+  const canAlways = !approval.account && approval.tool !== ACCESS_REQUEST && approval.tool !== 'open_pr' && approval.connectorId !== 'navegador' && approval.connectorId !== 'apps' && !runner && !neverAllowedForGood(approval.tool) && (!command || kinds.length > 0)
   const alwaysTitle = command
     ? L('ui.conversation.fromNowOnTheAgentDoesItAlone', { name: agent?.name, hasName: agent?.name != null, kinds: kinds.map((k) => kindLabel(k).toLowerCase()).join(', ') })
     : L('ui.conversation.allowTheAgentToUseToolwords', { name: agent?.name, hasName: agent?.name != null, toolWords: toolWords(approval.tool), connectorName: approval.connectorName })

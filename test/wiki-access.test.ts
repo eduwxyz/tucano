@@ -120,7 +120,7 @@ describe('an agent replying to a restricted member', () => {
     const engine: Engine = {
       id: 'claude',
       async *run(turn: Turn) {
-        for (const [name, args] of [['wiki_buscar', { busca: 'novembro' }], ['wiki_indice', {}], ['wiki_ler', { pagina: 'Salários' }]] as const) out += JSON.stringify(await callTool(turn.mcpUrl!, name, args))
+        for (const [name, args] of [['wiki_search', { busca: 'novembro' }], ['wiki_index', {}], ['wiki_read', { pagina: 'Salários' }]] as const) out += JSON.stringify(await callTool(turn.mcpUrl!, name, args))
         yield { type: 'done', text: 'Pronto.', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }

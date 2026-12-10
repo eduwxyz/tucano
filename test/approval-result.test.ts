@@ -83,13 +83,13 @@ describe('what became of an approved call', () => {
 
   it('a browser click that did not land is not done', async () => {
     clickWorks = false
-    const a = await decided(ask({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'navegador_clicar', args: { alvo: 'Pagar', url: 'https://x.test' } }))
+    const a = await decided(ask({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click', args: { alvo: 'Pagar', url: 'https://x.test' } }))
     expect(a.result).toBe('error')
     expect(a.outcome).toContain('A página mudou')
   })
 
   it("an app's action is only let through: the agent still has to make it", async () => {
-    const a = await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_clicar', args: { app: 'Mail', alvo: 'Enviar' } }))
+    const a = await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_click', args: { app: 'Mail', alvo: 'Enviar' } }))
     expect(a.result).toBeUndefined()
     expect(a.outcome).toContain('Liberado')
   })
@@ -105,7 +105,7 @@ describe('what became of an approved call', () => {
 
     expect(tools(await decided(ask({})))).toEqual(['bash'])
     expect(tools(await decided(ask({}), 'refused'))).toEqual([])
-    expect(tools(await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_clicar', args: { app: 'Mail', alvo: 'Enviar' } })))).toEqual([])
+    expect(tools(await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_click', args: { app: 'Mail', alvo: 'Enviar' } })))).toEqual([])
   })
 
   it('a refusal is never done', async () => {

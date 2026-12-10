@@ -49,7 +49,7 @@ describe('docsCall', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  const card = (id: string, name: string, size: number, title = name): Artifact => ({ id, agentId: 'lia', conversationId: 'c1', messageId: 'm1', kind: 'text', name, title, source: 'docs_guardar', size, createdAt: 0 })
+  const card = (id: string, name: string, size: number, title = name): Artifact => ({ id, agentId: 'lia', conversationId: 'c1', messageId: 'm1', kind: 'text', name, title, source: 'docs_save', size, createdAt: 0 })
   const ctx = (over: Partial<DocsCtx> = {}): DocsCtx => ({
     docs,
     agent: lia,
@@ -66,7 +66,7 @@ describe('docsCall', () => {
     ...over
   })
   const call = (name: string, args: Record<string, unknown>, over: Partial<DocsCtx> = {}) => docsCall(ctx(over), name, args)
-  const save = (args: Record<string, unknown>, over: Partial<DocsCtx> = {}) => call('docs_guardar', { resumo: 'Um arquivo', ...args }, over)
+  const save = (args: Record<string, unknown>, over: Partial<DocsCtx> = {}) => call('docs_save', { summary: 'Um arquivo', ...args }, over)
   const mk = (name: string, o: { rule?: string; access?: FolderAccess | null; parentId?: string | null; needsApproval?: boolean } = {}): DocFolder =>
     docs.saveFolder(ana, { parentId: o.parentId ?? null, name, rule: o.rule ?? '', access: o.access === undefined ? WRITE : o.access, ...(o.needsApproval ? { needsApproval: true } : {}) })
 
@@ -79,28 +79,28 @@ describe('docsCall', () => {
       }
       const pt = DOCS_TOOLS.map((t) => t.description)
       setLang('en')
-      // Portuguese words that cannot be English; the argument names (arquivo, mostrado, texto…) are not in this list on purpose
-      const PORTUGUESE = /\b(não|você|também|até|para|uma|quando|quem|sempre|nunca|aprovação|pessoa|regra|guardar|guarde|pasta)\b/iu
+      // Portuguese words that cannot be English, the old argument names among them (arquivo, mostrado, texto…)
+      const PORTUGUESE = /\b(não|você|também|até|para|uma|quando|quem|sempre|nunca|aprovação|pessoa|regra|guardar|guarde|pasta|arquivo|mostrado|texto|resumo|substitui|rascunho|documento|busca)\b/iu
       DOCS_TOOLS.forEach((t, i) => {
         expect(t.description).not.toBe(pt[i])
         expect(prose(t)).not.toMatch(PORTUGUESE)
       })
       mk('Financeiro', { rule: 'Monthly reports' })
-      const list = await call('docs_listar', {})
+      const list = await call('docs_list', {})
       expect(list.text).toContain('you may save here')
-      const missing = await call('docs_listar', { pasta: 'Nao-existe' })
+      const missing = await call('docs_list', { folder: 'Nao-existe' })
       expect(missing.text).toContain("I didn't find that folder among the ones you reach.")
-      const saved = await save({ pasta: 'Financeiro', nome: 'a.md', texto: 'x' })
+      const saved = await save({ folder: 'Financeiro', name: 'a.md', text: 'x' })
       expect(saved.text).toBe('Saved in Financeiro as a.md (version 1).')
     })
 
     it('has the five tools, each with what it needs', () => {
-      expect([...DOCS_TOOL_NAMES].sort()).toEqual(['docs_buscar', 'docs_guardar', 'docs_ler', 'docs_listar', 'docs_mover'])
+      expect([...DOCS_TOOL_NAMES].sort()).toEqual(['docs_list', 'docs_move', 'docs_read', 'docs_save', 'docs_search'])
       const schema = (name: string) => DOCS_TOOLS.find((t) => t.name === name)!.inputSchema as { required?: string[] }
-      expect(schema('docs_guardar').required).toEqual(['resumo'])
-      expect(schema('docs_buscar').required).toEqual(['busca'])
-      expect(schema('docs_ler').required).toEqual(['documento'])
-      expect(schema('docs_mover').required).toEqual(['documento', 'pasta'])
+      expect(schema('docs_save').required).toEqual(['summary'])
+      expect(schema('docs_search').required).toEqual(['query'])
+      expect(schema('docs_read').required).toEqual(['document'])
+      expect(schema('docs_move').required).toEqual(['document', 'folder'])
     })
   })
 
@@ -112,18 +112,18 @@ describe('docsCall', () => {
       docs = new Docs({ dir: join(root, 'documents-sectors'), indexPath: join(root, 'docs-sectors.db'), artifactsDir: join(root, 'artifacts'), agents: () => agents, people: () => people, artifact: () => undefined, canSeeArtifact: () => true, emit: () => {} })
       docs.init()
       await docs.loaded
-      const aux = await call('docs_listar', {}, { agent: agents[1]! })
+      const aux = await call('docs_list', {}, { agent: agents[1]! })
       expect(aux.text).toContain('- Setor de Lia')
       expect(aux.text).toContain('você pode guardar aqui')
       expect(aux.text).not.toContain('Setor de Bob')
-      const bob = await call('docs_listar', {}, { agent: agents[2]! })
+      const bob = await call('docs_list', {}, { agent: agents[2]! })
       expect(bob.text).toContain('- Setor de Bob')
       expect(bob.text).not.toContain('Lia')
-      const asked = await call('docs_listar', { pasta: 'Setor de Lia' }, { agent: agents[2]! })
-      const missing = await call('docs_listar', { pasta: 'Setor de Ninguém' }, { agent: agents[2]! })
+      const asked = await call('docs_list', { folder: 'Setor de Lia' }, { agent: agents[2]! })
+      const missing = await call('docs_list', { folder: 'Setor de Ninguém' }, { agent: agents[2]! })
       expect(asked.error).toBe(true)
       expect(asked.text).toBe(missing.text)
-      const saved = await save({ pasta: 'Setor de Lia', nome: 'a.md', texto: 'x' }, { agent: agents[1]! })
+      const saved = await save({ folder: 'Setor de Lia', name: 'a.md', text: 'x' }, { agent: agents[1]! })
       expect(saved.text).toBe('Guardado em Setor de Lia como a.md (versão 1).')
     })
   })
@@ -224,9 +224,9 @@ describe('Documentos in a run', () => {
   it('in a channel a member without access can read, the same agent is not offered the tools and nothing is saved; in the owner\'s DM it is', async () => {
     dropCompany()
     folder('Financeiro', { people: {}, agents: { lia: 'write' }, sectors: {} }) // Bia has no access to it
-    const runner = runnerWith(scripted([['docs_guardar', { pasta: 'Financeiro', nome: 'a.md', texto: 'x', resumo: 'Um arquivo' }]]))
+    const runner = runnerWith(scripted([['docs_save', { folder: 'Financeiro', name: 'a.md', text: 'x', summary: 'Um arquivo' }]]))
     await say(runner, 'eng', '@lia guarde isso')
-    expect(replies('eng').at(-1)!.text).toContain('Ferramenta não permitida: docs_guardar')
+    expect(replies('eng').at(-1)!.text).toContain('Ferramenta não permitida: docs_save')
     expect(docs.index.docs()).toHaveLength(0)
     await say(runner, 'dm', 'guarde isso')
     expect(replies('dm').at(-1)!.text).toContain('Guardado em Financeiro como a.md')
@@ -236,7 +236,7 @@ describe('Documentos in a run', () => {
   it('in the same channel, saves where everyone there may edit', async () => {
     dropCompany()
     folder('Equipe', { people: { bia: 'edit' }, agents: { lia: 'write' }, sectors: {} })
-    const runner = runnerWith(scripted([['docs_guardar', { pasta: 'Equipe', nome: 'a.md', texto: 'x', resumo: 'Um arquivo' }]]))
+    const runner = runnerWith(scripted([['docs_save', { folder: 'Equipe', name: 'a.md', text: 'x', summary: 'Um arquivo' }]]))
     await say(runner, 'eng', '@lia guarde isso')
     expect(replies('eng').at(-1)!.text).toContain('Guardado em Equipe como a.md')
     expect(docs.index.docs()[0]!.origin).toMatchObject({ conversationId: 'eng', agentId: 'lia', askedBy: owner.id })
@@ -245,17 +245,17 @@ describe('Documentos in a run', () => {
   it('does not offer the tools to an agent of another sector that reaches no folder', async () => {
     dropCompany()
     folder('Financeiro', { people: {}, agents: { lia: 'write' }, sectors: {} })
-    const runner = runnerWith(scripted([['docs_listar', {}], ['docs_guardar', { pasta: 'Financeiro', nome: 'a.md', texto: 'x', resumo: 'Um arquivo' }]]))
+    const runner = runnerWith(scripted([['docs_list', {}], ['docs_save', { folder: 'Financeiro', name: 'a.md', text: 'x', summary: 'Um arquivo' }]]))
     await say(runner, 'dm-rex', 'guarde isso')
     const text = replies('dm-rex').at(-1)!.text
-    expect(text).toContain('Ferramenta não permitida: docs_listar')
-    expect(text).toContain('Ferramenta não permitida: docs_guardar')
+    expect(text).toContain('Ferramenta não permitida: docs_list')
+    expect(text).toContain('Ferramenta não permitida: docs_save')
     expect(docs.index.docs()).toHaveLength(0)
   })
 
   it('when the other agent does reach something, it still sees and saves nothing in the folder it cannot reach', async () => {
     folder('Financeiro', { people: {}, agents: { lia: 'write' }, sectors: {} })
-    const runner = runnerWith(scripted([['docs_listar', { pasta: 'Financeiro' }], ['docs_guardar', { pasta: 'Financeiro', nome: 'a.md', texto: 'x', resumo: 'Um arquivo' }]]))
+    const runner = runnerWith(scripted([['docs_list', { folder: 'Financeiro' }], ['docs_save', { folder: 'Financeiro', name: 'a.md', text: 'x', summary: 'Um arquivo' }]]))
     await say(runner, 'dm-rex', 'guarde isso')
     const text = replies('dm-rex').at(-1)!.text
     expect(text).toContain('Não achei essa pasta entre as que você alcança')
@@ -270,7 +270,7 @@ describe('Documentos in a run', () => {
       mkdirSync(join(root, 'artifacts', id), { recursive: true })
       writeFileSync(join(root, 'artifacts', id, name), 'Texto mostrado')
     }
-    const runner = runnerWith(scripted([['docs_guardar', { pasta: 'Financeiro', mostrado: 'artA', resumo: 'Uma nota' }], ['docs_guardar', { pasta: 'Financeiro', mostrado: 'artB', resumo: 'Outra' }]]))
+    const runner = runnerWith(scripted([['docs_save', { folder: 'Financeiro', shown: 'artA', summary: 'Uma nota' }], ['docs_save', { folder: 'Financeiro', shown: 'artB', summary: 'Outra' }]]))
     await say(runner, 'dm', 'guarde os dois')
     const text = replies('dm').at(-1)!.text
     expect(text).toContain('Guardado em Financeiro como nota.md')
@@ -324,11 +324,11 @@ describe('the Documentos section of the prompt', () => {
     const s = section(folders(15))
     expect(s).toContain('- Pasta 12')
     expect(s).not.toContain('- Pasta 13')
-    expect(s).toContain('+3 pastas (veja com docs_listar)')
+    expect(s).toContain('+3 pastas (veja com docs_list)')
   })
 
   it('adds the living-document advice only in a routine', () => {
-    expect(section(folders(1), true)).toContain('guarde com `substitui` no mesmo documento')
+    expect(section(folders(1), true)).toContain('guarde com `replaces` no mesmo documento')
   })
 
   it('is absent when the agent reaches no folder', () => {

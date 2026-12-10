@@ -18,6 +18,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { upgradeCall } from '../shared/tool-aliases'
 import type { Agent, AgentApp, ConnectorStatus, ConnectorTool, NodeLogEntry, ToolClass } from '../shared/types'
 import { META_FLOOR, META_HIGH_RISK } from '../shared/classify'
 import { NEVER } from './local-paths'
@@ -113,7 +114,7 @@ const slug = (name: string): string => name.toLowerCase().normalize('NFD').repla
 // The class set on this computer is the floor the server can't go below; the owner's high-risk mark goes along.
 const annotate = (cls: ConnectorTool['cls']): Tool['annotations'] => (cls === 'read' ? { readOnlyHint: true } : cls === 'sensitive' ? { readOnlyHint: false, destructiveHint: true } : { readOnlyHint: false })
 // The browser's and apps' reading tools only read; their actions change something.
-const READS = /^(navegador_(ler|ver|esperar)|apps?_(listar|ver|ler))$/
+const READS = /^(browser_(read|screenshot|wait)|app_(list|read))$/
 
 const approvedTool = (): Tool => ({
   name: NODE_APPROVED,
@@ -169,7 +170,11 @@ export class NodeServer {
   mcp(): Server {
     const server = new Server({ name: 'tucano-node', version: '1.0.0' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: this.tools() }))
-    server.setRequestHandler(CallToolRequestSchema, async (r) => this.call(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>))
+    // A server from before the tools moved to English still calls them by their old names.
+    server.setRequestHandler(CallToolRequestSchema, async (r) => {
+      const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
+      return this.call(name, args)
+    })
     return server
   }
 
@@ -219,8 +224,8 @@ export class NodeServer {
       case NODE_APPROVED:
         return this.approved(agent, args)
     }
-    if (this.reach.browser && name.startsWith('navegador_')) return asked('browser', await this.reach.browser.call(agent, name, args, ctx))
-    if (this.reach.apps && /^apps?_/.test(name)) return asked('apps', await this.reach.apps.call(agent, name, args))
+    if (this.reach.browser && name.startsWith('browser_')) return asked('browser', await this.reach.browser.call(agent, name, args, ctx))
+    if (this.reach.apps && /^app_/.test(name)) return asked('apps', await this.reach.apps.call(agent, name, args))
     const hit = this.connectorTools().find((t) => t.tool.name === name)
     if (hit && this.reach.connectors) return this.reach.connectors.call(hit.connectorId, hit.name, args)
     return textResult(L('core.nodeServer.unknownToolName', { name }), true)

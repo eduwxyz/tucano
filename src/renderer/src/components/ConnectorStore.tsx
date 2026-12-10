@@ -7,7 +7,7 @@ import { L } from '../../../shared/lang'
 import { catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
-import { LIGAR_CONTA, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { CONNECT_ACCOUNT, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
 import { confirmDialog } from './Dialogs'
 import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
@@ -513,10 +513,10 @@ export function MemberConnectors({ status }: { status: Status }): ReactNode {
   )
 }
 
-// The card pedir_conta leaves in the chat (an approval whose tool is LIGAR_CONTA): the agent needs the
+// The card request_account leaves in the chat (an approval whose tool is CONNECT_ACCOUNT): the agent needs the
 // person's own account on a connector that is each person's. No one says yes to it: it is settled when their
 // account connects, here or in Conectores, and "Agora não" puts it off. Only that person gets it.
-export const isConnectRequest = (a: Pick<Approval, 'tool'>): boolean => a.tool === LIGAR_CONTA
+export const isConnectRequest = (a: Pick<Approval, 'tool'>): boolean => a.tool === CONNECT_ACCOUNT
 
 export function ConnectAccountCard({ approval, compact }: { approval: Approval; compact?: boolean }): ReactNode {
   const agent = useStore((s) => agentById(s, approval.agentId))

@@ -90,10 +90,10 @@ describe("an agent's thread tools, for the person a reply is for (2)", () => {
       async *run(t) {
         if (t.system !== routerSystem() && t.system !== handoffSystem() && t.system !== chimeSystem() && t.mcpUrl) {
           turns.push(t)
-          results.push(JSON.stringify(await callTool(t.mcpUrl, 'buscar_threads', { busca: 'plano' })))
-          results.push(JSON.stringify(await callTool(t.mcpUrl, 'ler_thread', { id: anas.id })))
-          results.push(JSON.stringify(await callTool(t.mcpUrl, 'cancelar_rotina', { id: 'r-ana' })))
-          results.push(JSON.stringify(await callTool(t.mcpUrl, 'agendar_rotina', { substitui: 'r-ana', nome: 'x', pedido: 'y', horario: '10:00' })))
+          results.push(JSON.stringify(await callTool(t.mcpUrl, 'search_threads', { query: 'plano' })))
+          results.push(JSON.stringify(await callTool(t.mcpUrl, 'read_thread', { id: anas.id })))
+          results.push(JSON.stringify(await callTool(t.mcpUrl, 'cancel_routine', { id: 'r-ana' })))
+          results.push(JSON.stringify(await callTool(t.mcpUrl, 'schedule_routine', { replaces: 'r-ana', name: 'x', request: 'y', time: '10:00' })))
         }
         yield* base.run(t)
       }
@@ -135,9 +135,9 @@ describe("an agent's note made in a DM (4)", () => {
     db.createConversation({ id: 'ana-dm', kind: 'dm', name: 'a1', members: ['a1'], owner: ana.id })
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    const r = memory.remember(lia, db.conversation('bia-dm')!, { texto: 'Bia está negociando um aumento', sobre: 'agente' }, bia.id)
+    const r = memory.remember(lia, db.conversation('bia-dm')!, { text: 'Bia está negociando um aumento', about: 'agent' }, bia.id)
     expect(r.memory).toMatchObject({ scope: 'a1', privateTo: bia.id })
-    const team1 = memory.remember(lia, db.conversation('ch')!, { texto: 'O time usa trunk-based', sobre: 'agente' }, ana.id)
+    const team1 = memory.remember(lia, db.conversation('ch')!, { text: 'O time usa trunk-based', about: 'agent' }, ana.id)
     expect(team1.memory?.privateTo).toBeUndefined()
 
     const texts = (ms: { text: string }[]): string[] => ms.map((m) => m.text)
@@ -158,7 +158,7 @@ describe("an agent's note made in a DM (4)", () => {
     expect(can(bia, { kind: 'memory', scope: 'a1', privateTo: bia.id })).toBe(true)
     expect(can(ana, { kind: 'memory', scope: 'a1', privateTo: bia.id })).toBe(false)
     // Ana's run can't replace it by id.
-    expect(memory.remember(lia, db.conversation('ana-dm')!, { texto: 'outra', sobre: 'agente', substitui: r.memory!.id }, ana.id).error).toBe(true)
+    expect(memory.remember(lia, db.conversation('ana-dm')!, { text: 'outra', about: 'agent', replaces: r.memory!.id }, ana.id).error).toBe(true)
   })
 
   it('with one person, comes into every prompt of theirs, as always', () => {
@@ -168,7 +168,7 @@ describe("an agent's note made in a DM (4)", () => {
     db.createConversation({ id: 'dm', kind: 'dm', name: 'a1', members: ['a1'] })
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    memory.remember(lia, db.conversation('dm')!, { texto: 'nota da DM', sobre: 'agente' })
+    memory.remember(lia, db.conversation('dm')!, { text: 'nota da DM', about: 'agent' })
     expect(memory.forPrompt(lia, undefined, db.conversation('ch')).own.map((m) => m.text)).toEqual(['nota da DM'])
     expect(memory.forPrompt(lia).own.map((m) => m.text)).toEqual(['nota da DM'])
   })
@@ -341,7 +341,7 @@ describe('purging a removed person (8, 9, 10)', () => {
     db.saveArtifact({ id: 'f1', agentId: 'a1', conversationId: 'bia-dm', messageId: m.id, kind: 'file', name: 'x.txt', title: 'x', source: 'agente', size: 1, createdAt: 1 })
     db.saveArtifact({ id: 'f2', agentId: 'a1', conversationId: 'ch', messageId: m.id, kind: 'file', name: 'y.txt', title: 'y', source: 'agente', size: 1, createdAt: 1 })
     db.saveRoutine({ id: 'r1', name: 'Da Bia', agentId: 'a1', conversationId: 'bia-dm', prompt: 'p', schedule: { days: [1], time: '09:00' }, enabled: true, createdAt: 1, owner: bia.id })
-    db.createApproval({ id: 'p1', hash: 'h', agentId: 'a1', conversationId: 'bia-dm', messageId: m.id, connectorId: 'c', connectorName: 'GitLab', tool: 't', args: { texto: 'PRIVADO' }, why: '', highRisk: false, state: 'refused', createdAt: 1, expiresAt: 2, requestedBy: bia.id })
+    db.createApproval({ id: 'p1', hash: 'h', agentId: 'a1', conversationId: 'bia-dm', messageId: m.id, connectorId: 'c', connectorName: 'GitLab', tool: 't', args: { text: 'PRIVADO' }, why: '', highRisk: false, state: 'refused', createdAt: 1, expiresAt: 2, requestedBy: bia.id })
     db.saveMemory({ id: 'k1', scope: 'a1', text: 'nota da DM', state: 'active', origin: 'agent', conversationId: 'bia-dm', privateTo: bia.id, messageIds: [], createdAt: 1, confirmedAt: 1 })
     db.saveMemory({ id: 'k2', scope: personScope(bia.id), text: 'sobre a Bia', state: 'active', origin: 'me', messageIds: [], createdAt: 1, confirmedAt: 1 })
     db.setPrefs(bia.id, { theme: 'dark' })

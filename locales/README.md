@@ -20,7 +20,7 @@ Messages use [ICU MessageFormat](https://unicode-org.github.io/icu/userguide/for
 
 A translation may use fewer of a message's values, never others. `npm run i18n:check` lists any it doesn't know.
 
-Messages under `core.` are often what an **agent** reads: the instructions, tool descriptions and summaries a model gets in this language. They aren't labels. Keep the tool and argument names in them as they are (`docs_guardar`, `pedir_chave`, `ask_user`), and keep the meaning exact rather than the tone, because an agent follows them word for word.
+Messages under `core.` are often what an **agent** reads: the instructions, tool descriptions and summaries a model gets in this language. They aren't labels. Keep the tool and argument names in them as they are (`docs_save`, `request_key`, `ask_user`), and keep the meaning exact rather than the tone, because an agent follows them word for word.
 
 ## Adding a language
 
