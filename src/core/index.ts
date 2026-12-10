@@ -3511,6 +3511,21 @@ const api: Handlers = {
     if (approval) await runner.accountConnected(id, ctx.person.id)
   },
   disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
+  githubSignInStart: (_, ctx) => connectors.githubSignInStart(ctx.person.id),
+  githubSignInCheck: ({ attempt }, ctx) => connectors.githubSignInCheck(attempt, ctx.person.id),
+  addGitHubConnector: async ({ attempt }, ctx) => {
+    const entry = CATALOG.find((e) => e.id === 'github')!
+    const made = await connectors.addGitHub(attempt, ctx.person.id, defaultScope({ kind: 'remote', url: entry.url }, db.teamMode()))
+    record(ctx, 'connector.created', made.id, { name: entry.name })
+    return made
+  },
+  setConnectorGitHub: ({ id, attempt }, ctx) => connectors.setGitHub(id, attempt, ctx.person.id),
+  setMyConnectorGitHub: async ({ id, attempt, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    const done = await connectors.setGitHub(id, attempt, ctx.person.id, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+    return done
+  },
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {

@@ -126,6 +126,12 @@ const MS_PERSONAL = [
   'list-outlook-contacts', 'get-outlook-contact'
 ]
 const MS_WORK = [...MS_PERSONAL, 'list-joined-teams', 'list-team-channels', 'send-channel-message', 'list-chats', 'list-chat-messages', 'send-chat-message', 'search-files', 'search-sharepoint-sites', 'list-sharepoint-site-drives', 'find-meeting-times']
+// Tucano's own GitHub App, "Tucano Agents" (core/github-sign-in.ts): GitHub connectors sign in with it by a code
+// instead of a token, and it reaches the repositories it is installed on. The client ID is public: no secret goes with it.
+export const GITHUB_APP = {
+  clientId: 'Iv23li7OMGNvjHzdF30t',
+  install: 'https://github.com/apps/tucano-agents/installations/new'
+}
 export const MS365_COMMAND = 'tucano:ms-365-mcp-server'
 export const MS365_VERSION = '0.191.0' // the one in package.json, which a test holds to
 export const isBuiltin = (command: string | undefined): boolean => command === MS365_COMMAND

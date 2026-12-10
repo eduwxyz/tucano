@@ -14,7 +14,8 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { L } from '../shared/lang'
 import { causeText, friendly, netProblem, netText, type Friendly } from '../shared/errors'
 import type { CoreEvent } from '../shared/rpc'
-import { entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
+import { CATALOG, entryOf, isBuiltin, ownAppOf, signsInFirst, type AppProvider, type CatalogEntry } from '../shared/connector-catalog'
+import { checkDeviceCode, deviceCode, GitHubSignInEnded, installedSomewhere, needsRenewal, renewGitHub, type GitHubTokens } from './github-sign-in'
 import { builtinLaunch, forgetBuiltin, handBuiltinTo, newCacheKey } from './builtin-servers'
 import {
   CONNECTOR_TIMEOUT_DEFAULT_S,
@@ -223,6 +224,7 @@ export interface ConnectorDeps {
   ownAppOf?: (url: string | undefined) => CatalogEntry['app'] // which servers sign in with the person's app; tests point it at their own
   signsInFirst?: (url: string | undefined) => boolean // which servers sign in before connecting (CatalogEntry.signsInFirst); tests too
   personalIdleMs?: number // how long a person's own process stays open unused; tests shorten it
+  githubFetch?: typeof fetch // what reaches github.com for the sign-in by code and its renewals; tests fake it
 }
 
 interface Live {
@@ -278,9 +280,19 @@ const PERSON = ':person:'
 const slotOf = (id: string, personId?: string): string => (personId ? `${id}${PERSON}${personId}` : id)
 const connectorOf = (slot: string): string => (slot.includes(PERSON) ? slot.slice(0, slot.indexOf(PERSON)) : slot)
 const personOf = (slot: string): string | undefined => (slot.includes(PERSON) ? slot.slice(slot.indexOf(PERSON) + PERSON.length) : undefined)
-// What is saved per account: a token, a sign-in and the app it registered, a built-in server's key. The
+// What is saved per account: a token (and, signed in to GitHub with Tucano's app, how it renews), a sign-in and
+// the app it registered, a built-in server's key. The
 // variables of a command (`env`) are the connector's, the same for every account.
-const ACCOUNT_SECRETS = ['token', 'oauth_tokens', 'oauth_client', 'oauth_verifier', 'cache-key']
+const ACCOUNT_SECRETS = ['token', 'github', 'oauth_tokens', 'oauth_client', 'oauth_verifier', 'cache-key']
+
+// A sign-in to GitHub by code under way: whose, GitHub's code for it, how often to ask, until when, and the access once allowed.
+interface GitHubAttempt {
+  person: string | undefined
+  code: string
+  interval: number
+  until: number
+  tokens?: GitHubTokens
+}
 
 const key = (slot: string, what: string): string => `connector:${slot}:${what}`
 const appKey = (provider: AppProvider): string => `${provider}:app`
@@ -374,6 +386,8 @@ export class ConnectorManager {
 
   // By slot (slotOf): the team's account of a connector, or one person's own.
   private live = new Map<string, Live>()
+  private githubAttempts = new Map<string, GitHubAttempt>()
+  private githubRenewals = new Map<string, Promise<GitHubTokens>>()
   private accountListeners: ((connectorId: string, personId: string) => void)[] = []
   private oauthStates = new Map<string, { slot: string; transport: StreamableHTTPClientTransport }>()
   private authUrls = new Map<string, string>() // a connector's last authorization page
@@ -455,7 +469,8 @@ export class ConnectorManager {
 
   // `interactive`: someone just added it, so an OAuth sign-in opens the browser now instead of waiting for Authorize.
   // `scope` 'person': each person connects an account of their own to it, and there is no team account.
-  async add(input: ConnectorInput, interactive = false, scope: ConnectorScope = 'team'): Promise<string> {
+  // `github`: signed in to GitHub by code (addGitHub): kept with the token before connecting, so it renews from the start.
+  async add(input: ConnectorInput, interactive = false, scope: ConnectorScope = 'team', github?: GitHubTokens): Promise<string> {
     const name = input.name.trim()
     if (!name) throw new Error(L('core.connectors.giveTheConnectorAName'))
     const refused = scope === 'person' ? this.notPersonal({ kind: input.kind, url: input.url, command: input.command?.trim() }) : undefined
@@ -470,6 +485,7 @@ export class ConnectorManager {
         throw new Error(L('core.connectors.onlyCustomConnectorsHave'))
       this.deps.db.saveConnector({ id, name, kind: 'remote', url: urlStr, auth: input.auth ?? 'none', scope, timeoutSeconds })
       if (input.auth === 'token' && input.token) await this.deps.secrets.set(key(id, 'token'), input.token.trim())
+      if (input.auth === 'token' && github) await this.deps.secrets.setJson(key(id, 'github'), github)
     } else {
       const command = input.command?.trim()
       if (!command) throw new Error(L('core.connectors.enterTheCommand'))
@@ -483,6 +499,105 @@ export class ConnectorManager {
     this.emitConnector(id)
     void this.connect(id, interactive)
     return id
+  }
+
+  // Signing in to GitHub by code, with Tucano's app (github-sign-in.ts): the code is shown, the person types it at
+  // github.com/login/device, the window checks until it's allowed, then the access goes into a new GitHub
+  // connector (addGitHub) or into one that exists (setGitHub). An attempt is the person's who started it: on a
+  // server no one else can finish it and take the access.
+  async githubSignInStart(person: string | undefined): Promise<{ attempt: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }> {
+    const now = Date.now()
+    for (const [id, a] of this.githubAttempts) if (a.until < now) this.githubAttempts.delete(id)
+    const code = await deviceCode(this.deps.githubFetch)
+    const attempt = randomUUID()
+    this.githubAttempts.set(attempt, { person, code: code.deviceCode, interval: code.interval, until: now + code.expiresIn * 1000 })
+    return { attempt, userCode: code.userCode, verificationUri: code.verificationUri, expiresIn: code.expiresIn, interval: code.interval }
+  }
+
+  // Whether the code was allowed yet: done, or the seconds to wait before asking again.
+  async githubSignInCheck(attempt: string, person: string | undefined): Promise<{ done: true } | { wait: number }> {
+    const a = this.attemptOf(attempt, person)
+    if (a.tokens) return { done: true }
+    const r = await checkDeviceCode(a.code, a.interval, this.deps.githubFetch)
+    if ('tokens' in r) {
+      a.tokens = r.tokens
+      return { done: true }
+    }
+    if ('wait' in r) {
+      a.interval = r.wait
+      return { wait: r.wait }
+    }
+    this.githubAttempts.delete(attempt)
+    throw new Error(r.error === 'expired' ? L('core.connectors.codeExpiredStartAgain') : r.error === 'denied' ? L('core.connectors.accessWasRefusedOnGithub') : L('core.connectors.githubDidntAcceptItDetail', { detail: r.detail }))
+  }
+
+  // A new GitHub connector with the access of a finished attempt. `installed`: whether the app is on any
+  // repository yet; without it the agents see none, and the window says where to install it.
+  async addGitHub(attempt: string, person: string | undefined, scope: ConnectorScope): Promise<{ id: string; installed: boolean }> {
+    const tokens = this.takeAttempt(attempt, person)
+    const entry = CATALOG.find((e) => e.id === 'github')!
+    const id = await this.add({ name: entry.name, kind: 'remote', url: entry.url, auth: 'token', token: tokens.access }, false, scope, tokens)
+    return { id, installed: await installedSomewhere(tokens.access, this.deps.githubFetch).catch(() => true) }
+  }
+
+  // The access of a finished attempt for a GitHub connector that exists: the team's, or `personId`'s own.
+  async setGitHub(id: string, attempt: string, caller: string | undefined, personId?: string): Promise<{ installed: boolean }> {
+    const c = this.deps.db.connector(id)
+    if (!c || c.kind !== 'remote' || c.auth !== 'token') throw new Error(L('core.connectors.thisConnectorDoesntUseAToken'))
+    this.rightAccount(c, personId)
+    const tokens = this.takeAttempt(attempt, caller)
+    const slot = slotOf(id, personId)
+    await this.deps.secrets.set(key(slot, 'token'), tokens.access)
+    await this.deps.secrets.setJson(key(slot, 'github'), tokens)
+    if (personId) this.deps.db.addConnectorAccount(id, personId)
+    await this.live.get(slot)?.connecting
+    await this.connect(id, false, personId)
+    return { installed: await installedSomewhere(tokens.access, this.deps.githubFetch).catch(() => true) }
+  }
+
+  private attemptOf(attempt: string, person: string | undefined): GitHubAttempt {
+    const a = this.githubAttempts.get(attempt)
+    if (!a || a.person !== person || a.until < Date.now()) throw new Error(L('core.connectors.thatCodeIsntValidAnyMore'))
+    return a
+  }
+
+  private takeAttempt(attempt: string, person: string | undefined): GitHubTokens {
+    const a = this.attemptOf(attempt, person)
+    if (!a.tokens) throw new Error(L('core.connectors.codeHasntBeenAcceptedOnGithub'))
+    this.githubAttempts.delete(attempt)
+    return a.tokens
+  }
+
+  // The fetch of a GitHub connector signed in by code: the access as it is now on every request, renewed first
+  // when it is about to stop.
+  private githubFetch(slot: string): typeof fetch {
+    return async (input, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set('Authorization', `Bearer ${await this.githubAccess(slot)}`)
+      return fetch(input, { ...init, headers })
+    }
+  }
+
+  // The access, renewed once for everyone asking at the same time: a refresh token works only once.
+  private async githubAccess(slot: string): Promise<string> {
+    const saved = await this.deps.secrets.getJson<GitHubTokens>(key(slot, 'github'))
+    if (!saved) throw new Error(L('core.connectors.pasteTheToken'))
+    if (!needsRenewal(saved)) return saved.access
+    let renewing = this.githubRenewals.get(slot)
+    if (!renewing) {
+      renewing = renewGitHub(saved.refresh!, this.deps.githubFetch)
+        .then(async (t) => {
+          await this.deps.secrets.set(key(slot, 'token'), t.access)
+          await this.deps.secrets.setJson(key(slot, 'github'), t)
+          return t
+        })
+        .catch((e: unknown) => {
+          throw e instanceof GitHubSignInEnded ? new Error(L('core.connectors.githubWontRenewThisSignIn')) : e
+        })
+        .finally(() => this.githubRenewals.delete(slot))
+      this.githubRenewals.set(slot, renewing)
+    }
+    return (await renewing).access
   }
 
   // The person's app for a provider, and the address its sign-in comes back to (Slack's app registers it).
@@ -557,6 +672,7 @@ export class ConnectorManager {
     if (!value) throw new Error(L('core.connectors.pasteTheToken'))
     const slot = slotOf(id, personId)
     await this.deps.secrets.set(key(slot, 'token'), value)
+    await this.deps.secrets.set(key(slot, 'github'), undefined) // a pasted token replaces a sign-in by code
     if (personId) this.deps.db.addConnectorAccount(id, personId)
     await this.live.get(slot)?.connecting // an attempt under way read the old token: this one comes after it
     await this.connect(id, false, personId)
@@ -786,12 +902,14 @@ export class ConnectorManager {
     try {
       if (c.kind === 'remote') {
         const headers: Record<string, string> = {}
-        if (c.auth === 'token') {
+        // Signed in to GitHub by code: each request takes the access as it is then, renewed before it stops.
+        const github = c.auth === 'token' && (await this.deps.secrets.getJson<GitHubTokens>(key(slot, 'github')))
+        if (c.auth === 'token' && !github) {
           const token = await this.deps.secrets.get(key(slot, 'token'))
           if (token) headers['Authorization'] = `Bearer ${await resolveOp(token, this.deps.readOp)}`
         }
         const provider = c.auth === 'oauth' ? this.oauthProvider(slot, () => http, interactive, own, renewal) : undefined
-        const fetchFn = c.auth === 'oauth' ? this.renewingFetch(renewal) : undefined
+        const fetchFn = c.auth === 'oauth' ? this.renewingFetch(renewal) : github ? this.githubFetch(slot) : undefined
         const http: StreamableHTTPClientTransport = new StreamableHTTPClientTransport(new URL(c.url!), {
           requestInit: { headers },
           authProvider: provider,
