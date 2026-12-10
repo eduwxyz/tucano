@@ -9,7 +9,7 @@ import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { MAX_IMAGE_BYTES } from '../../shared/types'
 import { MAX_WIKI_FILE } from '../../shared/rpc-shapes'
-import { accessFor, dayStart, EDIT_WINDOW_MS, MAX_TEXT, MEDIA_OUT_MAX, REACTIONS_PER_DAY, type WhatsAppAccess, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
+import { accessFor, dayStart, EDIT_WINDOW_MS, MAX_TEXT, MEDIA_OUT_MAX, REACTIONS_PER_DAY, windowOpen, type WhatsAppAccess, type WhatsAppChat, type WhatsAppMessage } from '../../shared/whatsapp'
 import { extractFile } from '../wiki-extract'
 import type { Hold, Host, Scope, ToolOutcome } from './agent'
 import { kindOf, mimeOfFile } from './media'
@@ -34,6 +34,7 @@ export const notConnected = (): UserError => new UserError(L('core.whatsapp.extr
 
 // The number's link, connected.
 export function driverOf(h: Host, n: NumberRow): QrDriver {
+  if (n.kind === 'cloud') throw cloudOnly()
   const r = h.rt(n.id)
   if (!r.driver || r.view.status !== 'connected') throw notConnected()
   return r.driver
@@ -54,12 +55,22 @@ export function sniffImage(data: Buffer): 'image/png' | 'image/jpeg' | 'image/gi
   return undefined
 }
 
+// One of Meta's approved templates, as the agent filled it (cloud numbers): `text` is what the contact reads.
+export interface TemplatePick {
+  name: string
+  language: string
+  variables: string[]
+  names: string[] // the template's own variable names, in order
+  text: string
+}
+
 // What one send carries, as the agent asked for it (or as it was stored with an approval).
 export interface Spec {
   text: string
   replyId?: string
   file?: { id: string; name: string; path: string }
   poll?: Poll
+  template?: TemplatePick
 }
 
 // The same, checked and made ready: the message answered, the file read for size and type.
@@ -69,7 +80,10 @@ export interface Plan {
   reply?: StoredMessage
   file?: { id: string; name: string; path: string; size: number; mime: string; kind: 'image' | 'audio' | 'document' | 'video' }
   poll?: Poll
+  template?: TemplatePick
 }
+
+const cloudOnly = (): UserError => new UserError(L('core.whatsapp.extras.onMetasOfficialApiAMessage'))
 
 export class Extras {
   constructor(
@@ -195,13 +209,18 @@ export class Extras {
 
   // What stops a reaction whoever decided it: a conversation someone took over, or the day's reactions used up.
   private reactable(n: NumberRow, chat: WhatsAppChat): void {
+    // A reaction is a message on Meta's API: only inside the 24 h after the contact's last message.
+    if (n.kind === 'cloud' && !windowOpen(this.h.store().chat(n.id, chat.id)?.inboundAt, Date.now())) throw new UserError(L('core.whatsapp.extras.itsBeenOver24HoursSinceThat'))
     if (this.paused(n, chat.id)) throw new UserError(refusalText('paused', { chat: chat.name, number: n.name, daily: 0, newChats: 0 }))
     if (this.h.store().reactionsToday(n.id, dayStart(Date.now())) >= REACTIONS_PER_DAY) throw new UserError(L('core.whatsapp.extras.numberNameAlreadyReacted', { name: n.name, reactionsPerDay: REACTIONS_PER_DAY }))
   }
 
   private async sendReaction(n: NumberRow, chatId: string, m: StoredMessage, emoji: string): Promise<void> {
     // Everything that can refuse is settled before the slot is taken, so a refusal does not use up one of the day's reactions.
-    const driver = driverOf(this.h, n)
+    const r = this.h.rt(n.id)
+    const cloud = n.kind === 'cloud' ? r.cloud : undefined
+    if (n.kind === 'cloud' && (!cloud || r.view.status !== 'connected')) throw notConnected()
+    const driver = cloud ? undefined : driverOf(this.h, n)
     // The slot is taken before the action starts, so reactions sent in parallel can't all pass the day's check.
     // A failure does not give it back: a reaction that timed out may have gone.
     try {
@@ -209,7 +228,8 @@ export class Extras {
     } catch (e) {
       this.h.fail(e) // the reaction still goes; only its count may be lost
     }
-    await qrReact(driver, chatId, keyOf(m), emoji)
+    if (cloud) await cloud.react(chatId, m.id, emoji)
+    else await qrReact(driver!, chatId, keyOf(m), emoji)
   }
 
   // The reaction a person approved, checked again now: the access, the message, a takeover and the day's reactions.
@@ -247,7 +267,7 @@ export class Extras {
 
   async correct(agentId: string, args: Record<string, unknown>, label: string, scope: Scope, hold?: (numberId: string, chatId: string) => Hold): Promise<ToolOutcome> {
     const n = this.s.pickNumber(agentId, str(args['number']))
-    driverOf(this.h, n) // a number that isn't connected can't edit or delete: said before anything else
+    driverOf(this.h, n) // a number that isn't connected (or is on Meta's API) can't edit or delete: said before anything else
     const chat = this.chatFor(n, agentId, str(args['chat']), scope)
     const step = { label, detail: `${n.name} · ${chat.name}` }
     const access = this.needReply(n, agentId, chat)
@@ -313,6 +333,7 @@ export class Extras {
   async approvedEdit(agentId: string, args: Record<string, unknown>): Promise<string> {
     const n = this.h.store().number(str(args['number_id']))
     if (!n) throw new UserError(L('core.whatsapp.extras.thatWhatsappNumberNoLonger'))
+    if (n.kind === 'cloud') throw cloudOnly()
     const chatId = str(args['chat_id'])
     const name = this.h.store().chat(n.id, chatId)?.name ?? (str(args['chat']) || chatId)
     const access = accessFor(this.h.store().access(n.id), agentId, chatId)
@@ -334,6 +355,7 @@ export class Extras {
   async history(n: NumberRow, chatId: unknown): Promise<void> {
     const chat = typeof chatId === 'string' ? chatId.trim() : ''
     if (!chat) throw new UserError(L('core.whatsapp.extras.sayWhichConversationToBring'))
+    if (n.kind === 'cloud') throw new UserError(L('core.whatsapp.extras.metasOfficialApiDoesntBring'))
     const driver = driverOf(this.h, n)
     const store = this.h.store()
     if (!store.readable(n.id, chat)) throw new UserError(L('core.whatsapp.extras.noAgentReadsThatConversation'))
@@ -352,6 +374,12 @@ export class Extras {
       const theirs = messages.filter((m) => !m.fromMe && !m.deleted && !m.id.startsWith(REACTION_PREFIX))
       if (!theirs.length) return
       const r = this.h.rt(n.id)
+      if (n.kind === 'cloud') {
+        // Marking their latest one read marks every earlier one too.
+        const last = [...theirs].sort((a, b) => a.at - b.at).at(-1)
+        if (r.cloud && last) void r.cloud.markRead(last.id).catch((e: unknown) => this.h.fail(e))
+        return
+      }
       if (!r.driver || r.view.status !== 'connected') return
       void qrMarkRead(
         r.driver,
@@ -367,6 +395,11 @@ export class Extras {
   // Checks everything a send carries and resolves it; throws the sentence of the first thing that is wrong.
   plan(n: NumberRow, target: { id: string; name: string }, spec: Spec): Plan {
     if (spec.file && spec.poll) throw new UserError(L('core.whatsapp.extras.sendOneThingAtATimeFileOrPoll'))
+    if (spec.poll && n.kind === 'cloud') throw cloudOnly()
+    if (spec.template) {
+      if (n.kind !== 'cloud') throw new UserError(L('core.whatsapp.extras.templatesOnlyExistOnNumbers'))
+      return { text: spec.template.text, judged: spec.template.text, template: spec.template }
+    }
     if (spec.poll && spec.text.trim()) throw new UserError(L('core.whatsapp.extras.withPollTheQuestionGoes'))
 
     let file: Plan['file']
@@ -397,10 +430,11 @@ export class Extras {
   // The message as the link takes it. The program reads the file itself, when it goes.
   outgoing(plan: Plan): Outgoing {
     return {
-      ...(plan.text.trim() ? { text: plan.text } : {}),
+      ...(plan.text.trim() && !plan.template ? { text: plan.text } : {}),
       ...(plan.reply ? { quoted: { id: plan.reply.id, fromMe: plan.reply.fromMe, text: plan.reply.text } } : {}),
       ...(plan.file ? { file: { path: resolve(plan.file.path), mime: plan.file.mime, name: plan.file.name, kind: plan.file.kind } } : {}),
-      ...(plan.poll ? { poll: { name: plan.poll.question, values: plan.poll.options, selectableCount: plan.poll.multiple ? plan.poll.options.length : 1 } } : {})
+      ...(plan.poll ? { poll: { name: plan.poll.question, values: plan.poll.options, selectableCount: plan.poll.multiple ? plan.poll.options.length : 1 } } : {}),
+      ...(plan.template ? { template: { name: plan.template.name, language: plan.template.language, variables: plan.template.variables, names: plan.template.names } } : {})
     }
   }
 }

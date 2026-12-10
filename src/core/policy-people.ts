@@ -383,7 +383,9 @@ export const NEEDS: Record<Method, Need> = {
   whatsappDisconnect: 'admin',
   whatsappChats: 'admin',
   whatsappSetAccess: 'admin',
-  whatsappHistory: 'admin'
+  whatsappHistory: 'admin',
+  whatsappTemplates: 'admin',
+  whatsappSubscribe: 'admin'
 }
 
 // An agent's computer: anyone who sees the agent may look at it again (its page does, opening);

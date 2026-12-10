@@ -2,7 +2,7 @@
 // what happens when a message arrives, the limits) and the helpers they share.
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
-import { ALL_CHATS, LIMITS, MEDIA_OUT_MAX, replyHolder, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
+import { ALL_CHATS, limitsOf, MEDIA_OUT_MAX, replyHolder, type WhatsAppAccess, type WhatsAppChat, type WhatsAppNumber, type WhatsAppSettings } from '../../../shared/whatsapp'
 import { call } from '../rpc'
 import { isTeam, type Agent } from '../store'
 import { confirmDialog } from './Dialogs'
@@ -235,7 +235,7 @@ function AccessRow({ n, a, holder, onChange, onRemove }: { n: WhatsAppNumber; a:
         </div>
       </div>
       <div className="wa-chat__ctl">
-        {!all && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
+        {!all && n.kind !== 'cloud' && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
         <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
           <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
             {L('ui.whatsAppParts.readOnly')}
@@ -445,7 +445,8 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
     onSettings(field === 'dailyLimit' ? { dailyLimit: v } : { newChatsLimit: v })[field]
   const fmt = (v: number): string => v.toLocaleString()
   const mb = Math.round(MEDIA_OUT_MAX / 1024 / 1024)
-  const newMax = Math.min(s.dailyLimit, LIMITS.newChatsMax) // new conversations never pass the day's messages
+  const max = limitsOf(n.kind)
+  const newMax = Math.min(s.dailyLimit, max.newChatsMax) // new conversations never pass the day's messages
   return (
     <Card title={L('ui.whatsAppParts.limits')} lead={L('ui.whatsAppParts.howManyMessagesTheAgents')}>
       <div className="wa-quotas">
@@ -454,7 +455,7 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
           value={s.dailyLimit}
           onCommit={(v) => commit('dailyLimit', v)}
           used={n.sentToday}
-          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.sentToday), fmt2: fmt(s.dailyLimit), fmt3: fmt(LIMITS.dailyMax) })}
+          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.sentToday), fmt2: fmt(s.dailyLimit), fmt3: fmt(max.dailyMax) })}
         />
         <LimitRow
           label={L('ui.whatsAppParts.newConversationsPerDay')}
@@ -467,7 +468,7 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
       <ul className="wa-notes">
         <li>
           <Icon name="clock" size={14} />
-          <span>{L('ui.whatsAppParts.fewSecondsBetweenMessages')}</span>
+          <span>{n.kind === 'cloud' ? L('ui.whatsAppParts.freeTextOnlyUpTo24HAfter') : L('ui.whatsAppParts.fewSecondsBetweenMessages')}</span>
         </li>
         <li>
           <Icon name="clip" size={14} />

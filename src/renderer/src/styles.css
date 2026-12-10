@@ -18675,6 +18675,41 @@ button.agent-card__now:hover {
 .wa-modal__body .field { margin-bottom: 0; }
 .wa-modal__body .hint { margin: 0; }
 .wa-modal__foot { justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.wa-modal__label { margin-top: 4px; }
+/* Adding a number: QR code or Meta's official API, and the official API's keys. */
+.wa-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wa-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--panel); transition: var(--transition-ui); }
+.wa-opt:hover { background: var(--hover); }
+.wa-opt.is-on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.wa-opt strong { font-size: 13px; }
+.wa-steps { margin: 0; }
+.wa-keys { display: flex; flex-direction: column; gap: 10px; }
+.wa-byphone { gap: 8px; }
+/* A cloud number's webhook and its approved templates. */
+.wa-hook { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.wa-hook .field { margin-bottom: 0; }
+.wa-hook p { margin: 0; }
+.wa-templates { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.wa-templates__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.wa-templates__head .grow { flex: 1 1 240px; min-width: 0; }
+.wa-templates__head p { margin: 2px 0 0; }
+.wa-templates__count { margin-left: 8px; font-weight: 500; }
+.wa-templates__search { flex: 0 1 220px; min-width: 140px; padding-top: 6px; padding-bottom: 6px; }
+.wa-templates__list { max-height: min(336px, 50vh); overflow-y: auto; }
+.wa-template + .wa-template { border-top: 1px solid var(--border); }
+.wa-template__row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; text-align: left; transition: var(--transition-ui); }
+.wa-template__row:hover, .wa-template.is-open .wa-template__row { background: var(--hover); }
+.wa-template__row > svg { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.wa-template.is-open .wa-template__row > svg { transform: rotate(90deg); }
+.wa-template__name { flex: none; max-width: 45%; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-template__preview { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-template__row .tag { flex: none; }
+.wa-template__body { margin: 0; padding: 10px 14px 12px 36px; max-height: 260px; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; color: var(--text-2); background: var(--hover); }
+@media (max-width: 560px) {
+  .wa-opts { grid-template-columns: 1fr; }
+  .wa-template__preview { display: none; }
+  .wa-template__name { flex: 1 1 0; max-width: none; }
+}
 .wa-modal__foot.row--between { justify-content: space-between; }
 .wa-picker__agent { display: flex; align-items: center; gap: 8px; }
 .wa-picker__list { flex: 1 1 auto; min-height: 120px; max-height: min(320px, 42vh); }

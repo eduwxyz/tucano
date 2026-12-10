@@ -222,6 +222,9 @@ export class OutsideHooks {
   async receive(id: string, via: HookOutside['via'], call: Call): Promise<Reply> {
     const now = this.now()
     const at = call.at ?? now
+    // The relay brings a GET (a service checking the address) as an empty call that says so: routines take POSTs only.
+    const method = call.headers['x-relay-method']
+    if (method && method.toUpperCase() !== 'POST') return { status: 405, text: L('core.hooksOutside.usePost') }
     const r = this.byAddress(id)
     const o = r?.trigger.outside
     if (!r || !o || o.via !== via) return { status: 404, text: L('core.hooksOutside.noRoutineAtThatAddress') }

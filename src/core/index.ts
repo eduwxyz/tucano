@@ -718,6 +718,7 @@ type ToMain =
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
   | { type: 'mcp-result'; id: string; data: McpHttpOut }
   | { type: 'hook-result'; id: string; data: { status: number; text: string } }
+  | { type: 'whatsapp-webhook-result'; id: string; data: { status: number; body: string } }
   | { type: 'person-removed'; id: string }
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
@@ -830,6 +831,15 @@ process.parentPort.on('message', (e) => {
       .receive(typeof q.address === 'string' ? q.address : '', 'server', { headers, body: Buffer.from(typeof q.body === 'string' ? q.body : '', 'base64'), ...(typeof q.ip === 'string' ? { ip: q.ip } : {}) })
       .catch((err: unknown) => (console.error('[hooks]', err), { status: 500, text: '' }))
       .then((data) => toMain({ type: 'hook-result', id: r.id, data }))
+    return
+  }
+  // A server's /whatsapp/webhook (src/server/whatsapp-http.ts): Meta's handshake or its signed events.
+  if (r?.type === 'whatsapp-webhook') {
+    const q = e.data as { method?: unknown; query?: unknown; body?: unknown; signature?: unknown }
+    const req = { method: typeof q.method === 'string' ? q.method : 'GET', query: typeof q.query === 'string' ? q.query : '', body: Buffer.from(typeof q.body === 'string' ? q.body : '', 'base64'), ...(typeof q.signature === 'string' ? { signature: q.signature } : {}) }
+    void (whatsapp ? whatsapp.webhook(req) : Promise.resolve({ status: 404, body: '' }))
+      .catch((err: unknown) => (console.error('[whatsapp]', err), { status: 200, body: 'ok' }))
+      .then((data) => toMain({ type: 'whatsapp-webhook-result', id: r.id, data }))
     return
   }
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
@@ -1469,7 +1479,13 @@ const whatsapp = defaultWorkspace
         return run
       },
       wake: wakeAgent,
-      log: (text) => console.log(`[whatsapp] ${text}`)
+      log: (text) => console.log(`[whatsapp] ${text}`),
+      // Meta's official API: keys sealed with the app's secrets; Meta calls this server's https address, or the relay.
+      secrets,
+      ...(serverMode && publicUrl?.startsWith('https://') ? { server: publicUrl } : {}),
+      relay: relayBase(),
+      // A message an agent sent that Meta couldn't deliver: the owner hears why, in the agent's DM.
+      failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
     })
   : undefined
 
@@ -3335,6 +3351,14 @@ const api: Handlers = {
   whatsappHistory: ({ id, chat }, ctx) => {
     must(ctx.person, { kind: 'admin' })
     return needWhatsApp().history(id, chat)
+  },
+  whatsappTemplates: ({ id, fresh }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().templates(id, fresh === true)
+  },
+  whatsappSubscribe: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().subscribe(id)
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {

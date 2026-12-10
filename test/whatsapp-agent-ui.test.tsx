@@ -37,7 +37,7 @@ const bob = agent('a2', 'Bob')
 const ANA: WhatsAppChat = { id: '5511900000001@s.whatsapp.net', name: 'Ana', phone: '5511900000001' }
 const BIA: WhatsAppChat = { id: '5511900000002@s.whatsapp.net', name: 'Bia', phone: '5511900000002' }
 const number = (access: WhatsAppAccess[] = [], chats: WhatsAppChat[] = []): WhatsAppNumber => ({
-  id: 'n1', name: 'Loja', description: '', phone: '5511999990000', status: 'connected', settings: defaultSettings(), access, chats, sentToday: 0, newToday: 0, createdAt: 1
+  id: 'n1', name: 'Loja', description: '', kind: 'qr', phone: '5511999990000', status: 'connected', settings: defaultSettings(), access, chats, sentToday: 0, newToday: 0, createdAt: 1
 })
 
 let root: Root
@@ -142,6 +142,32 @@ describe("where an agent answers on WhatsApp, on its page", () => {
     expect(button('Manda sozinho', row).hasAttribute('disabled')).toBe(true)
     expect(button('Me pergunta antes', row).hasAttribute('disabled')).toBe(true)
     expect(button('Só ler', row).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('adds a contact by phone number on a number on Meta\'s official API, which has no contacts list', async () => {
+    const cloud: WhatsAppNumber = { ...number(), kind: 'cloud', cloud: { phoneId: '1234567890', wabaId: '9876543210', webhook: { via: 'relay', state: 'ok' } } }
+    await show([cloud])
+    answers['whatsappChats'] = () => []
+    await click(button('Adicionar contato', section()!))
+    const dialog = document.querySelector('[role="dialog"]')!
+    const input = [...dialog.querySelectorAll('input')].find((i) => i.getAttribute('aria-label') === 'Adicionar pelo telefone') as HTMLInputElement
+    let proto: object | null = Object.getPrototypeOf(input)
+    let set: ((v: string) => void) | undefined
+    while (proto && !set) (set = Object.getOwnPropertyDescriptor(proto, 'value')?.set), (proto = Object.getPrototypeOf(proto))
+    // linkedom has no "input" event support React trusts: React's polyfill watches the focused field's keyup.
+    const p = window.HTMLInputElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void }
+    p.attachEvent ??= () => {}
+    p.detachEvent ??= () => {}
+    await act(async () => void input.dispatchEvent(new window.Event('focusin', { bubbles: true })))
+    await act(async () => {
+      set!.call(input, '+55 (21) 99999-0001')
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+      input.dispatchEvent(new window.Event('keyup', { bubbles: true }))
+    })
+    await click(button('Adicionar pelo telefone', dialog))
+    expect(contact('+5521999990001').getAttribute('aria-pressed')).toBe('true')
+    await click(button('Liberar 1 conversa', dialog))
+    expect(saved().at(-1)).toEqual([{ agentId: 'a1', chat: '5521999990001@s.whatsapp.net', level: 'reply', send: 'ask' }])
   })
 
   it('is not shown to someone who is not an admin', async () => {

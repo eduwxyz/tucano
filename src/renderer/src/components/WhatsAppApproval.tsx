@@ -95,9 +95,17 @@ function SendBody({ a }: { a: Args }): ReactNode {
   const poll = rec(a['poll'])
   const question = str(poll?.['question'])
   const options = strings(poll?.['options'])
+  const template = rec(a['template'])
+  const templateName = str(template?.['name'])
   const hasBody = Boolean(text || file || poll)
   return (
     <div className="wa-send">
+      {templateName && (
+        <p className="wa-send__first">
+          <span className="tag">{L('ui.whatsAppApproval.metaTemplate')}</span>
+          <span className="muted small mono">{templateName}{str(template?.['language']) ? ` · ${str(template?.['language'])}` : ''}</span>
+        </p>
+      )}
       {first && (
         <p className="wa-send__first">
           <span className="tag tag--warn">{L('ui.whatsAppApproval.firstContact')}</span>
