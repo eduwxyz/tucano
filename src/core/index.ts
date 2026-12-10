@@ -79,6 +79,7 @@ import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
 import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
+import { chatKey, lineOf, WhatsApp, type Inbound } from './whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -785,6 +786,7 @@ process.parentPort.on('message', (e) => {
     closing = true
     routines.stop()
     telegram?.stop()
+    void whatsapp?.stop()
     hooks.close()
     outsideHooks.stop()
     runner.stopAll()
@@ -1037,7 +1039,8 @@ function localReach(messageId: string): LocalReach | undefined {
   return { agentId: agent.id, own: computers.folder(agent.id), dataRoot: dataDir, limited: isLimited(agent) }
 }
 
-const secrets = new Secrets(db, fake ? plainCipher : mainCipher(process.parentPort))
+const cipher = fake ? plainCipher : mainCipher(process.parentPort)
+const secrets = new Secrets(db, cipher)
 // The person's own apps, through agent-desktop (none on a server: no screen there).
 // Off a Mac it needs the installed apps to know each one's program.
 const desktopApps = new DesktopApps(undefined, {
@@ -1410,6 +1413,66 @@ setInterval(() => {
   if (reviewer.due()) void reviewer.review().then(() => emit({ type: 'wiki' }))
 }, 3600_000).unref()
 
+// One DM per agent and person: found, or made (and shown) when there is none yet.
+const dmWith = (agentId: string, personId: string): string => {
+  const existing = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && dmOwner(c, db.ownerId()) === personId)
+  if (existing) return existing.id
+  const id = randomUUID()
+  db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: personId })
+  emitConversations([id])
+  return id
+}
+
+// WhatsApp messages arrived for an agent: it is woken in its DM with the owner, who reads one line
+// about it there; the agent reads the messages themselves, told they come from outside.
+const wakeAgent = (agentId: string, inbound: Inbound): void => {
+  const agent = db.agent(agentId)
+  if (!agent || agent.archived || !inbound.messages.length) return
+  const conv = db.conversation(dmWith(agentId, db.ownerId()))
+  if (!conv) return
+  const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
+  const hm = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  const { chat, messages } = inbound
+  const last = messages[messages.length - 1]!
+  const many = messages.length > 1 ? ` (${messages.length})` : ''
+  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${clip(last.text.replace(/\s+/g, ' '), 200)}`
+  // Text from outside that spells the block's closing tag would end the block early: its "<" gets a zero-width space.
+  const safe = (t: string): string => t.replace(/<\/whatsapp/gi, '<​/whatsapp')
+  // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
+  const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
+  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
+  void runner.runInbound(agent, conv, note, task, chatKey(inbound.numberId, chat.id), `WhatsApp · ${inbound.numberName} · ${chat.name}`).catch((e: unknown) => console.error('[whatsapp]', e))
+}
+
+// One audio at a time goes through dictation: several numbers receiving at once must not start several whisper runs.
+let transcribing: Promise<unknown> = Promise.resolve()
+
+// The team's WhatsApp numbers: the default workspace only. With the test engines nothing links on its own (start is skipped).
+const whatsapp = defaultWorkspace
+  ? new WhatsApp({
+      dir: dataDir,
+      agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
+      changed: () => emit({ type: 'whatsapp' }),
+      artifact: (id) => {
+        const a = db.artifact(id)
+        return a ? { path: join(dataDir, 'artifacts', a.id, a.name), name: a.name } : undefined
+      },
+      // What an audio says, through the same dictation as the microphone button; undefined when it isn't set up.
+      transcribe: (wav) => {
+        const run = transcribing.then(async () => {
+          const status = await dictation()
+          if (!status.ready) return undefined
+          const voice = settings().voice
+          return transcriber.transcribe(`whatsapp-${randomUUID()}`, wav.toString('base64'), status, voice?.detect ? undefined : settings().language)
+        })
+        transcribing = run.catch(() => undefined)
+        return run
+      },
+      wake: wakeAgent,
+      log: (text) => console.log(`[whatsapp] ${text}`)
+    })
+  : undefined
+
 const runner = new Runner({
   db,
   feedbackOn: () => feedback.on,
@@ -1433,6 +1496,7 @@ const runner = new Runner({
   },
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
+  ...(whatsapp ? { whatsapp } : {}),
   routines,
   skills,
   wiki,
@@ -1547,6 +1611,7 @@ void ready.then(async () => {
     // a server that doesn't know its token, never this workspace's data.
     hooks.listen(runtimePorts.webhook, '127.0.0.1')
     void telegram?.start()
+    void whatsapp?.start().catch((e: unknown) => console.error('[whatsapp]', e))
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
@@ -2391,12 +2456,7 @@ function dmFor(ctx: Ctx, agentId: string): string {
   assertAgentVisible(db, ctx.person, agentId)
   // With the Tuca a person has several: the one last talked in.
   if (db.agent(agentId)?.kind === 'tuca') return ensureTuca(undefined, false, ctx.person.id).conversationId
-  const existing = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && dmOwner(c, db.ownerId()) === ctx.person.id)
-  if (existing) return existing.id
-  const id = randomUUID()
-  db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: ctx.person.id })
-  emitConversations([id])
-  return id
+  return dmWith(agentId, ctx.person.id)
 }
 // A to-do's text as kept: no control characters but newlines, no longer than `max`.
 const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '')
@@ -2478,6 +2538,11 @@ const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Re
   const all = ctx?.via ? { ...detail, via: ctx.via } : detail
   void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
   if (ctx?.via) emit({ type: 'inbox' }) // its line in the person's inbox ("Claude Code criou…") changed
+}
+const whatsappElsewhere = (): string => L('core.index.whatsappBelongsToTheDefault')
+const needWhatsApp = (): WhatsApp => {
+  if (!whatsapp) throw new UserError(whatsappElsewhere())
+  return whatsapp
 }
 // A routine's rules: the team's are the admins'; a person's, theirs (and the admins').
 const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): void => must(ctx.person, { kind: 'routine', routine: r ?? { scope: 'channel' } })
@@ -2837,6 +2902,7 @@ const api: Handlers = {
       routines.pauseAgent(id)
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
+      whatsapp?.agentGone(id) // its numbers and conversations go back to nobody
     }
     db.saveAgent({ ...agent, archived })
     refreshRestricted()
@@ -3225,6 +3291,50 @@ const api: Handlers = {
   setTelegramToken: ({ token }) => {
     if (!telegram) throw new Error(L('core.index.telegramBelongsToTheDefault'))
     return telegram.setToken(token)
+  },
+  // WhatsApp numbers (admins only). Another workspace or the test engines have none.
+  whatsappState: async (_, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return whatsapp ? whatsapp.state() : { numbers: [] }
+  },
+  whatsappAdd: async ({ number }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const added = await needWhatsApp().add(number)
+    record(ctx, 'whatsapp.created', added.id, { name: added.name })
+    return added
+  },
+  whatsappUpdate: async ({ id, ...patch }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().update(id, patch)
+  },
+  whatsappRemove: async ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const wa = needWhatsApp()
+    const name = (await wa.state()).numbers.find((n) => n.id === id)?.name
+    await wa.remove(id)
+    record(ctx, 'whatsapp.removed', id, { name })
+  },
+  whatsappConnect: ({ id, phone }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().connect(id, phone)
+  },
+  whatsappDisconnect: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().disconnect(id)
+  },
+  whatsappChats: ({ id, q }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().chats(id, q)
+  },
+  whatsappSetAccess: async ({ id, access }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = await needWhatsApp().setAccess(id, access)
+    record(ctx, 'whatsapp.updated', id, { name: updated.name, access: true })
+    return updated
+  },
+  whatsappHistory: ({ id, chat }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().history(id, chat)
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {
@@ -4563,6 +4673,7 @@ process.parentPort.on('message', (e) => {
 
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
+  void whatsapp?.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers

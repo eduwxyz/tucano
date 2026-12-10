@@ -170,6 +170,14 @@
           "**/*",
           "!VERSION"
         ]
+      },
+      {
+        "from": "build/whatsapp/${os}-${arch}",
+        "to": "whatsapp",
+        "filter": [
+          "**/*",
+          "!VERSION"
+        ]
       }
     ],
     "protocols": [

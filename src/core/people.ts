@@ -455,6 +455,9 @@ export class People {
       case 'wiki':
       case 'docs': // a signal only: each page reads docs() again and gets what it may see
         return event
+      // A number's state (its link code among it) is the admins' to read.
+      case 'whatsapp':
+        return isAdmin(person) ? event : undefined
       default: {
         // A kind of event no one decided on yet doesn't compile, and reaches no one.
         const unknown: never = event
@@ -583,6 +586,8 @@ export class People {
     // A command or a click on someone's lent computer is theirs alone to allow.
     const computer = computerOwner(this.db, a.connectorId)
     if (computer) return computer === person.id
+    // A WhatsApp message goes out as the number's owner: admins alone, whoever asked or looks after the agent.
+    if (a.connectorId === 'whatsapp') return isAdmin(person)
     // A kind of action the agent leaves to whoever asked: their own request is theirs to allow.
     if (a.requestedBy === person.id && a.connectorId && a.tool && requesterDecides(this.db.agent(a.agentId), { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
     return can(person, { kind: 'approval', agentOwner: agentOwner(this.db, a.agentId) })

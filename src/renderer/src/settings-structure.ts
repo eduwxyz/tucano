@@ -118,7 +118,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'models-classifiers': [L('ui.settingsStructure.classifierUses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('ui.settingsStructure.classifierKey')],
     'models-router': [L('ui.settingsStructure.routerModel'), L('ui.settingsStructure.whoRepliesInChannels')],
     'knowledge-memory': [L('ui.settingsStructure.memoryModel'), L('ui.settingsStructure.whatItLearnsAboutYou')],
-    'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone'],
+    'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone', 'WhatsApp', L('ui.settingsStructure.whatsappNumbers')],
     'connections-servers': [L('ui.settingsStructure.server'), L('ui.settingsStructure.lendThisComputer'), L('ui.settingsStructure.apps')],
     'connections-traces': ['OpenTelemetry', 'OTLP', 'Langfuse', 'Grafana', 'Honeycomb', 'Datadog', L('ui.settingsStructure.observability'), L('ui.settingsStructure.latency')],
     'harnesses-keys': ['MCP', L('ui.settingsStructure.accessKey'), 'Cursor', 'Claude Code', 'Codex'],

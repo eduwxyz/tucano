@@ -6,6 +6,14 @@
 #   docker run -d --name tucano -p 127.0.0.1:7337:7337 -v tucano:/home/tucano tucano
 #   docker exec tucano node out/main/server.js link
 
+# The WhatsApp link program (native/whatsapp): pure Go, so a plain static build.
+FROM golang:1.26-bookworm AS whatsapp
+WORKDIR /src
+COPY native/whatsapp/go.mod native/whatsapp/go.sum ./
+RUN go mod download
+COPY native/whatsapp/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /whatsapp/tucano-whatsapp . && cp LICENSE /whatsapp/LICENSE
+
 FROM node:24-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -61,6 +69,7 @@ COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/vendor ./vendor
 COPY --from=build /src/out ./out
 COPY --from=build /whisper /opt/whisper
+COPY --from=whatsapp /whatsapp /opt/whatsapp
 COPY --chmod=755 docker/chrome /usr/bin/google-chrome-stable
 
 ENV NODE_ENV=production \
@@ -68,6 +77,7 @@ ENV NODE_ENV=production \
     TUCANO_PORT=7337 \
     TUCANO_DATA=/home/tucano/.tucano-server \
     TUCANO_WHISPER=/opt/whisper \
+    TUCANO_WHATSAPP_BIN=/opt/whatsapp/tucano-whatsapp \
     HOME=/home/tucano \
     SHELL=/bin/bash
 USER tucano

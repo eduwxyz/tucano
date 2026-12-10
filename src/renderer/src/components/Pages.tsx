@@ -97,6 +97,8 @@ import {
   type BackupSummary
 } from '../store'
 import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
+import { WhatsAppPane } from './WhatsApp'
+import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
 import { voiceRefusal } from '../../../shared/voice'
@@ -904,6 +906,9 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           {pane('canais') && draft.kind !== 'tuca' && <ReportsTo draft={draft} patch={patch} />}
 
           {!isNew && pane('canais') && <AgentSkills agentId={draft.id} name={draft.name} />}
+
+          {/* Where it answers on WhatsApp: read and saved through admin-only calls, so only an admin sees it. */}
+          {!isNew && admin && pane('canais') && existing && !existing.deleted && isTeam(existing) && <AgentWhatsApp agent={existing} />}
 
           {pane('ferramentas') && (
             <Section
@@ -3972,6 +3977,7 @@ export function SettingsPage(): ReactNode {
   }
   const searching = query.trim().length > 0
   const on = (group: SettingsPageId): boolean => !searching && tab === group
+  const [numberOpen, setNumberOpen] = useState(false)
   return (
     <Page title={L('ui.pages.settings')} actions={<SettingsSearchField value={query} onChange={setQuery} />}>
       <div className="settings-page" ref={body}>
@@ -4435,9 +4441,11 @@ export function SettingsPage(): ReactNode {
         {/* ---------- Connections ---------- */}
         {on('conexoes') && owner && (
           <SectionAnchor id="connections-phone" sections={structure}>
-            {work && <OutsideGateway what={L('ui.pages.approvalsTheAgentsQuestions')} />}
-            {window.tucano.phone && <HomePhoneCard />}
-            {defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />}
+            {work && !numberOpen && <OutsideGateway what={L('ui.pages.approvalsTheAgentsQuestions')} />}
+            {!numberOpen && window.tucano.phone && <HomePhoneCard />}
+            {!numberOpen && (defaultWorkspace ? <PhoneCard info={settings.telegram} /> : <WorkspaceTelegramNotice />)}
+            {/* One number's screen takes the whole group: the owner's own phone cards step aside while it is open. */}
+            <WhatsAppPane onOpen={setNumberOpen} />
           </SectionAnchor>
         )}
         {on('conexoes') && admin && hasServers() && (

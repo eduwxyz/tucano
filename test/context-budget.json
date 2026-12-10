@@ -3,35 +3,35 @@
   "pt": {
     "agent in a DM": {
       "system": 6696,
-      "live": 2876,
-      "tools": 26408
+      "live": 2874,
+      "tools": 26319
     },
     "agent in a channel": {
       "system": 6966,
-      "live": 2876,
-      "tools": 26408
+      "live": 2874,
+      "tools": 26319
     },
     "Tuca": {
-      "system": 12495,
-      "live": 2735,
-      "tools": 31244
+      "system": 12684,
+      "live": 2729,
+      "tools": 31178
     }
   },
   "en": {
     "agent in a DM": {
       "system": 6691,
-      "live": 2895,
-      "tools": 26776
+      "live": 2893,
+      "tools": 26683
     },
     "agent in a channel": {
       "system": 6966,
-      "live": 2895,
-      "tools": 26776
+      "live": 2893,
+      "tools": 26683
     },
     "Tuca": {
-      "system": 12974,
-      "live": 2716,
-      "tools": 31866
+      "system": 13189,
+      "live": 2710,
+      "tools": 31799
     }
   }
 }
