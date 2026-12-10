@@ -56,10 +56,22 @@ describe('a connector with no sign-in', () => {
     const db = fresh()
     const review = reviewFromStore(db, { item: OTTO })
     expect(review.brings).toEqual([{ service: 'vulnerabilities', name: 'cve.now' }])
-    expect(review.missing).toEqual(['github'])
+    expect(review.missing).toEqual(['code'])
     connect(db, 'gh', 'github')
     connect(db, 'cv', 'cve-now')
     expect(reviewFromStore(db, { item: OTTO })).toMatchObject({ brings: [], missing: [] })
+  })
+
+  it('takes the code from GitHub or GitLab, and from both when both are here', () => {
+    const db = fresh()
+    connect(db, 'gl', 'gitlab')
+    connect(db, 'cv', 'cve-now')
+    expect(reviewFromStore(db, { item: OTTO })).toMatchObject({ brings: [], missing: [] })
+    const one = addFromStore(db, { item: OTTO, ...start })
+    expect(db.agent(one.agents[0]!)!.grants).toEqual({ gl: 'read_write', cv: 'read' })
+    connect(db, 'gh', 'github')
+    const both = addFromStore(db, { item: OTTO, ...start })
+    expect(db.agent(both.agents[0]!)!.grants).toEqual({ gh: 'read_write', gl: 'read_write', cv: 'read' })
   })
 
   it('once it is here, is granted at the level asked, and the agent waits only for what needs a sign-in', () => {
@@ -68,8 +80,8 @@ describe('a connector with no sign-in', () => {
     const r = addFromStore(db, { item: OTTO, ...start })
     const otto = db.agent(r.agents[0]!)!
     expect(otto.grants).toEqual({ cv: 'read' })
-    expect(otto.awaits).toEqual([{ service: 'github', level: 'read_write' }])
-    expect(r.missing).toEqual(['github'])
+    expect(otto.awaits).toEqual([{ service: 'code', level: 'read_write' }])
+    expect(r.missing).toEqual(['code'])
   })
 })
 
@@ -153,10 +165,10 @@ describe('over the API', () => {
 
   it('tells the review what it brings and why the computer stays off, and the add does exactly that', async () => {
     const review = await noDocker(() => ana.call<StoreReview>('reviewFromStore', { item: OTTO }))
-    expect(review).toMatchObject({ brings: [{ service: 'vulnerabilities', name: 'cve.now' }], missing: ['github'], computer: { runs: false, why: NO_DOCKER } })
+    expect(review).toMatchObject({ brings: [{ service: 'vulnerabilities', name: 'cve.now' }], missing: ['code'], computer: { runs: false, why: NO_DOCKER } })
     const before = (await ana.call<Snap>('snapshot')).connectors.length
     const r = await noDocker(() => ana.call<StoreAdded>('addFromStore', { item: OTTO, routinesOn: true }))
-    expect(r).toMatchObject({ brought: ['cve.now'], computers: [], noComputer: NO_DOCKER, on: [], missing: ['github'] })
+    expect(r).toMatchObject({ brought: ['cve.now'], computers: [], noComputer: NO_DOCKER, on: [], missing: ['code'] })
     const snap = await ana.call<Snap>('snapshot')
     // An ordinary connector, as if added from the catalog by hand: the team's, no sign-in.
     expect(snap.connectors).toHaveLength(before + 1)
@@ -164,7 +176,7 @@ describe('over the API', () => {
     expect(cve).toMatchObject({ kind: 'remote', url: 'https://mcp.cve.now/mcp', auth: 'none' })
     expect(cve.scope ?? 'team').toBe('team')
     const otto = snap.agents.find((a) => a.id === r.agents[0])!
-    expect(otto).toMatchObject({ computer: false, grants: { [cve.id]: 'read' }, awaits: [{ service: 'github', level: 'read_write' }] })
+    expect(otto).toMatchObject({ computer: false, grants: { [cve.id]: 'read' }, awaits: [{ service: 'code', level: 'read_write' }] })
     expect(snap.routines.filter((x) => x.agentId === otto.id).every((x) => !x.enabled)).toBe(true)
     const log = await ana.call<ActivityEntry[]>('activity', {})
     expect(log.some((e) => e.kind === 'connector.created' && e.target === cve.id && e.personId)).toBe(true)

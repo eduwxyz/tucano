@@ -5,7 +5,7 @@ A **Loja** (Store) fica na barra lateral, depois de **Operação**. Traz agentes
 
 ## Escolher
 - **Agentes** (cada um sabe fazer um trabalho) ou **Times** (vários que trabalham juntos, com um canal): um tipo de cada vez.
-- Um cartão abre a página do item: como o trabalho acontece, quem é quem, as instruções e pedidos pra testar. Ao lado, **Pra funcionar** (o que precisa estar ligado: e-mail, agenda, arquivos, planilhas, GitHub) e **Fica com você**.
+- Um cartão abre a página do item: como o trabalho acontece, quem é quem, as instruções e pedidos pra testar. Ao lado, **Pra funcionar** (o que precisa estar ligado: e-mail, agenda, arquivos, planilhas, GitHub ou GitLab) e **Fica com você**.
 - Num time, **Levar só …** traz um agente sozinho.
 
 ## Revisar antes de criar

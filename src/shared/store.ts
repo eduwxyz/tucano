@@ -13,14 +13,14 @@ export type StoreTint = 'green' | 'indigo' | 'rose' | 'teal' | 'violet' | 'amber
 // What an agent needs connected to do its job, by what it is for rather than by brand: any of the
 // catalog entries listed in STORE_SERVICES serves it (src/shared/connector-catalog.ts). One that a
 // catalog entry serves with no sign-in and nothing to fill in is added by the store itself (store-plan.ts).
-export type StoreService = 'email' | 'calendar' | 'files' | 'sheets' | 'github' | 'vulnerabilities'
+export type StoreService = 'email' | 'calendar' | 'files' | 'sheets' | 'code' | 'vulnerabilities'
 
 export const STORE_SERVICES: Record<StoreService, { name: () => string; entries: readonly string[] }> = {
   email: { name: () => L('E-mail', 'Email'), entries: ['gmail', 'outlook', 'microsoft-365'] },
   calendar: { name: () => L('Agenda', 'Calendar'), entries: ['google-calendar', 'outlook', 'microsoft-365'] },
   files: { name: () => L('Arquivos', 'Files'), entries: ['google-drive', 'outlook', 'microsoft-365'] },
   sheets: { name: () => L('Planilhas', 'Spreadsheets'), entries: ['google-sheets', 'microsoft-365'] },
-  github: { name: () => 'GitHub', entries: ['github'] },
+  code: { name: () => L('GitHub ou GitLab', 'GitHub or GitLab'), entries: ['github', 'gitlab'] },
   vulnerabilities: { name: () => L('Falhas de segurança', 'Security vulnerabilities'), entries: ['cve-now'] }
 }
 

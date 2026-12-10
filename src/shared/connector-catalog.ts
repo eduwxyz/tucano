@@ -176,6 +176,9 @@ export const CATALOG: CatalogEntry[] = [
       )
     ]
   }),
+  // GitLab's own server (free on every tier since 19.2): the sign-in registers Tucano by itself and asks only for
+  // the `mcp` scope. On gitlab.com a group owner has to allow MCP access in the top-level group's settings.
+  e('gitlab', 'GitLab', 'https://gitlab.com/api/v4/mcp', 'dev', 'Repositórios, issues e merge requests', 'Repositories, issues and merge requests'),
   e('azure-devops', 'Azure DevOps', '', 'dev', 'Work items, repositórios, PRs e pipelines', 'Work items, repositories, PRs and pipelines', 'none', {
     local: { command: 'npx', args: ['-y', '@azure-devops/mcp', '{organization}'] },
     fields: [

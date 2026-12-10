@@ -32,9 +32,9 @@ const toast = vi.fn()
 const NO_DOCKER = 'O Docker não está instalado neste computador. Instale o Docker (docs.docker.com/get-docker).'
 // The core's word on what Otto would become here: GitHub to connect, cve.now brought, the computer on.
 let seen: Partial<StoreReview> = {}
-const reviewFromStore = vi.fn(async (): Promise<StoreReview> => ({ handles: { otto: 'otto' }, refused: {}, missing: ['github'], brings: [{ service: 'vulnerabilities', name: 'cve.now' }], computer: { runs: true }, ...seen }))
+const reviewFromStore = vi.fn(async (): Promise<StoreReview> => ({ handles: { otto: 'otto' }, refused: {}, missing: ['code'], brings: [{ service: 'vulnerabilities', name: 'cve.now' }], computer: { runs: true }, ...seen }))
 let answer: Partial<StoreAdded> = {}
-const addFromStore = vi.fn(async (): Promise<StoreAdded> => ({ agents: ['o1'], conversation: 'dm-o1', conversations: ['dm-o1'], routines: ['r1', 'r2'], on: [], handles: {}, missing: ['github'], brought: ['cve.now'], computers: ['o1'], ...answer }))
+const addFromStore = vi.fn(async (): Promise<StoreAdded> => ({ agents: ['o1'], conversation: 'dm-o1', conversations: ['dm-o1'], routines: ['r1', 'r2'], on: [], handles: {}, missing: ['code'], brought: ['cve.now'], computers: ['o1'], ...answer }))
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
   return {
@@ -102,7 +102,7 @@ describe('the Loja the app ships', () => {
     await draw(<StorePage item={OTTO} />)
     const side = all('.lj-cols__side .lj-svc').map((r) => [r.querySelector('b')!.textContent, r.querySelector('.tag')?.textContent ?? '', r.querySelector('small')!.textContent])
     expect(side).toEqual([
-      ['GitHub', 'falta ligar', 'Ler os repositórios e abrir os pull requests'],
+      ['GitHub ou GitLab', 'falta ligar', 'Onde estão os repositórios: ler o código e abrir os pull requests'],
       ['Falhas de segurança', 'sem login', 'A base pública de falhas do cve.now'],
       ['Computador próprio', '', 'Liga sozinho: um Linux isolado do seu computador. Na primeira vez, baixa o sistema.']
     ])
@@ -114,14 +114,14 @@ describe('Otto’s review', () => {
     await draw(<StorePage item={OTTO} />)
     await click(button('Adicionar Otto'))
     expect(needRows()).toEqual([
-      ['GitHub', 'Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Ligar agora'],
+      ['GitHub ou GitLab', 'Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Ligar agora'],
       ['Falhas de segurança', 'Adiciona o cve.now: não precisa de login.', 'sem login'],
       ['Computador', 'Liga sozinho. Na primeira vez, baixa o sistema.', 'liga sozinho']
     ])
     // GitHub isn't connected: its routines can't be on, so there's no switch.
     expect(toggle()).toBeNull()
     await click(button('Adicionar Otto', document.querySelector('.lj-review__foot')!))
-    expect(toast.mock.calls[0]![0]).toBe('Otto entrou no time, com 2 rotinas (desligadas). Adicionei o cve.now: não precisa de login. O computador está ligando: na primeira vez, baixa o sistema. Falta ligar GitHub: aí o acesso entra sozinho.')
+    expect(toast.mock.calls[0]![0]).toBe('Otto entrou no time, com 2 rotinas (desligadas). Adicionei o cve.now: não precisa de login. O computador está ligando: na primeira vez, baixa o sistema. Falta ligar GitHub ou GitLab: aí o acesso entra sozinho.')
   })
 
   it('offers the switch once GitHub is here and the computer can run, and each routine arrives on', async () => {
@@ -155,7 +155,7 @@ describe('Otto’s review', () => {
     await draw(<StorePage item={OTTO} />)
     await click(button('Add Otto'))
     expect(needRows()).toEqual([
-      ['GitHub', 'Not connected yet. When you connect it, the access comes in by itself.', 'Connect now'],
+      ['GitHub or GitLab', 'Not connected yet. When you connect it, the access comes in by itself.', 'Connect now'],
       ['Security vulnerabilities', 'Adds cve.now: it needs no sign-in.', 'no sign-in'],
       ['Computer', 'Turns on by itself. The first time, it downloads the system.', 'turns on']
     ])
