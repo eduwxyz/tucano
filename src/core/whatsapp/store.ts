@@ -1,14 +1,13 @@
 // What the WhatsApp feature keeps: its own SQLite file (whatsapp.db), apart from the app's
-// database, so a big message history never slows the rest. The link's keys are sealed with the
-// system's cipher before they are written and only opened when needed. Only conversations with
-// contacts are kept: a group's id is never written here.
+// database, so a big message history never slows the rest. The link's session (its keys) is not
+// here: each number's link program keeps its own database under whatsapp-links/ (see index.ts).
+// Only conversations with contacts are kept: a group's id is never written here.
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { ALL_CHATS, clampSettings, isGroupChat, type WhatsAppAccess, type WhatsAppChat, type WhatsAppLevel, type WhatsAppMediaKind, type WhatsAppMessage, type WhatsAppSendMode, type WhatsAppSettings } from '../../shared/whatsapp'
-import type { Cipher } from '../secrets'
 import { REACTION_PREFIX } from './tools'
 
 const KEEP_MS = 90 * 24 * 3_600_000 // messages older than this are dropped when the app starts
@@ -74,10 +73,7 @@ export class WhatsAppStore {
   private db: DatabaseSync
   private expired: string[] = [] // files of the messages the start-up prune dropped, until the service deletes them
 
-  constructor(
-    dir: string,
-    private cipher: Cipher
-  ) {
+  constructor(dir: string) {
     try {
       mkdirSync(dir, { recursive: true })
       this.db = new DatabaseSync(join(dir, 'whatsapp.db'))
@@ -88,7 +84,8 @@ export class WhatsAppStore {
         CREATE TABLE IF NOT EXISTS access (number_id TEXT NOT NULL, agent_id TEXT NOT NULL, chat TEXT NOT NULL, level TEXT NOT NULL, send TEXT NOT NULL, PRIMARY KEY (number_id, agent_id, chat));
         CREATE TABLE IF NOT EXISTS messages (number_id TEXT NOT NULL, chat TEXT NOT NULL, id TEXT NOT NULL, from_me INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, agent_id TEXT, "first" INTEGER NOT NULL DEFAULT 0, ${NEW_MESSAGE_COLUMNS.map(([n, t]) => `${n} ${t}`).join(', ')}, PRIMARY KEY (number_id, chat, id));
         CREATE INDEX IF NOT EXISTS messages_by_chat ON messages (number_id, chat, at);
-        CREATE TABLE IF NOT EXISTS auth (number_id TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (number_id, k));
+        -- Link keys an earlier build kept here: the link program keeps its own session now.
+        DROP TABLE IF EXISTS auth;
         CREATE TABLE IF NOT EXISTS events (number_id TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS events_by_number ON events (number_id, kind, at);
       `)
@@ -164,13 +161,13 @@ export class WhatsAppStore {
     this.run('UPDATE numbers SET name = ?, description = ?, phone = ?, settings = ? WHERE id = ?', patch.name ?? cur.name, patch.description ?? cur.description, patch.phone ?? cur.phone ?? null, JSON.stringify(patch.settings ?? cur.settings), id)
   }
 
-  // A number leaves with everything that belonged to it: conversations, rules, messages and keys.
+  // A number leaves with everything that belonged to it: conversations, rules and messages.
   // Returns the files its messages had, for the service to delete.
   removeNumber(id: string): string[] {
     this.db.exec('BEGIN')
     try {
       const files = this.all('SELECT file FROM messages WHERE number_id = ? AND file IS NOT NULL', id).map((r) => text(r['file']))
-      for (const table of ['chats', 'access', 'messages', 'auth', 'events']) this.run(`DELETE FROM ${table} WHERE number_id = ?`, id)
+      for (const table of ['chats', 'access', 'messages', 'events']) this.run(`DELETE FROM ${table} WHERE number_id = ?`, id)
       this.run('DELETE FROM numbers WHERE id = ?', id)
       this.db.exec('COMMIT')
       return files
@@ -423,36 +420,5 @@ export class WhatsAppStore {
 
   reactionsToday(numberId: string, since: number): number {
     return this.eventsToday(numberId, 'reaction', since)
-  }
-
-  // ---------- sealed values ----------
-
-  async authGet(numberId: string, k: string): Promise<string | undefined> {
-    const r = this.one('SELECT v FROM auth WHERE number_id = ? AND k = ?', numberId, k)
-    return r ? this.cipher.decrypt(text(r['v'])) : undefined
-  }
-
-  hasAuth(numberId: string, k: string): boolean {
-    return this.one('SELECT 1 AS x FROM auth WHERE number_id = ? AND k = ?', numberId, k) !== undefined
-  }
-
-  // Many values at once: all are sealed first, then written together; undefined deletes.
-  async authSet(numberId: string, entries: readonly [string, string | undefined][]): Promise<void> {
-    const sealed = await Promise.all(entries.map(async ([k, v]) => [k, v === undefined ? undefined : await this.cipher.encrypt(v)] as const))
-    this.db.exec('BEGIN')
-    try {
-      for (const [k, v] of sealed) {
-        if (v === undefined) this.run('DELETE FROM auth WHERE number_id = ? AND k = ?', numberId, k)
-        else this.run('INSERT OR REPLACE INTO auth (number_id, k, v) VALUES (?, ?, ?)', numberId, k, v)
-      }
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    }
-  }
-
-  authClear(numberId: string): void {
-    this.run('DELETE FROM auth WHERE number_id = ?', numberId)
   }
 }

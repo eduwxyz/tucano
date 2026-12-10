@@ -18,6 +18,9 @@ const WAKE_MAX_WAIT_MS = 30_000 // a chat that never pauses for 8 s is answered 
 const WAKE_MAX_MESSAGES = 50
 const WAKE_MAX_PER_HOUR = 12 // a bot or a spammer on the other side must not cost a model run per message
 const WAKE_WINDOW_MS = 3_600_000
+// Only something written lately wakes an agent. Linking a number (or coming back after hours away)
+// delivers what waited on the phone; answering that, as the owner, would reply to conversations long settled.
+export const WAKE_MAX_AGE_MS = 10 * 60_000
 const STORED_TEXT_MAX = 8_000
 const SAID_MAX = 4_000 // what one audio's words may take in the stored text
 const LANE_MAX = 30 // downloads of one number waiting in its line: past this a new file is not kept, so a flood of files cannot fill the disk or hold every wake behind it
@@ -188,15 +191,17 @@ export class Arrivals {
     // Stored now: the screen shows it, history asked for from the phone included (it is counted and its chat moves up).
     if (readable) this.h.changed()
     // Only an arrival that wakes someone now (see targetsOf) turns its audio into words on arrival.
-    const targets = !m.fromMe && m.live !== false && readable ? this.targetsOf(numberId, n, m) : []
+    const targets = !m.fromMe && m.live !== false && readable && Date.now() - m.at <= WAKE_MAX_AGE_MS ? this.targetsOf(numberId, n, m) : []
     // The file comes after the message is stored: nothing waits for it, and nothing that goes wrong with it loses the message.
     const filing = readable && m.media && m.download ? this.file(numberId, msg, m, targets.length > 0) : undefined
     if (m.live === false) return // history delivered after a reconnect: stored, but it wakes no one and pauses nothing
     const r = this.h.rt(numberId)
     if (m.fromMe) {
       // A person answered from the phone: the agents leave that conversation to them for a while.
-      if (n.settings.pauseOnHumanMin > 0) {
-        r.paused.set(m.chat, Date.now() + n.settings.pauseOnHumanMin * 60_000)
+      // One that came in the backlog after connecting counts from when it was written, so an old answer pauses only what is left of its time.
+      const until = (m.offline ? Math.min(m.at, Date.now()) : Date.now()) + n.settings.pauseOnHumanMin * 60_000
+      if (n.settings.pauseOnHumanMin > 0 && until > Date.now()) {
+        r.paused.set(m.chat, Math.max(until, r.paused.get(m.chat) ?? 0))
         this.wakes.drop((p) => p.numberId === numberId && p.chat === m.chat)
       }
       this.h.changed()
@@ -260,23 +265,30 @@ export class Arrivals {
     else this.queued.delete(numberId)
   }
 
-  // Downloads and saves the file of a message; for an audio that someone reads now (`speak`), also its words. Returns the
-  // new text of the message when it changed. A file that is too big stays a label, and a failure is only logged.
+  // Downloads the file of a message into its place in the media folder; for an audio that someone reads now (`speak`),
+  // also its words. Returns the new text of the message when it changed. A file that is too big stays a label, and a
+  // failure is only logged.
   private async keep(numberId: string, msg: StoredMessage, m: QrMessage, speak: boolean): Promise<string | undefined> {
     const media = m.media!
+    let rel: string | undefined
     try {
       if (!this.h.live(numberId)) return undefined
       if (media.size !== undefined && media.size > MEDIA_IN_MAX) return undefined
-      const data = await m.download!()
-      if (data.length === 0 || data.length > MEDIA_IN_MAX) return undefined
-      const rel = await this.h.media.save(numberId, msg.id, data, media.mime, media.fileName, msg.chat)
+      const place = await this.h.media.place(numberId, msg.id, media.mime, media.fileName, msg.chat)
+      rel = place.rel
+      const size = await m.download!(place.full, MEDIA_IN_MAX)
+      if (size <= 0 || size > MEDIA_IN_MAX) {
+        await this.h.media.remove([rel])
+        return undefined
+      }
+      await this.h.media.added(rel, size)
       // The message may have been taken back, or the number removed, while the file came.
-      if (!this.h.live(numberId) || !this.h.store().setFile(numberId, msg.chat, msg.id, rel, data.length)) {
+      if (!this.h.live(numberId) || !this.h.store().setFile(numberId, msg.chat, msg.id, rel, size)) {
         await this.h.media.remove([rel])
         return undefined
       }
       if (!speak || media.kind !== 'audio') return undefined // no one reads it now: its words are made on demand (whatsapp_media)
-      const said = await this.speech(data)
+      const said = await this.speech(await this.h.media.read(rel))
       if (!said) return undefined
       const text = `${msg.text} "${said}"`.slice(0, STORED_TEXT_MAX)
       this.h.store().setText(numberId, msg.chat, msg.id, text, false)

@@ -96,10 +96,10 @@ export class WhatsAppMedia {
     return r && !r.startsWith('..') && !isAbsolute(r) ? full : undefined
   }
 
-  // Saves a file and returns its path inside the media folder. The name is the message id made safe
-  // (plus a short hash when making it safe changed it, so two ids never share a file). With the chat given, the
-  // chat's hash comes first: the sender picks the id, so the same id in two chats of one number is two files.
-  async save(numberId: string, messageId: string, data: Buffer, mime: string, fileName?: string, chat?: string): Promise<string> {
+  // Where the file of a message goes, inside the media folder (its folder is made, 0700). The name is the message id
+  // made safe (plus a short hash when making it safe changed it, so two ids never share a file). With the chat given,
+  // the chat's hash comes first: the sender picks the id, so the same id in two chats of one number is two files.
+  async place(numberId: string, messageId: string, mime: string, fileName?: string, chat?: string): Promise<{ rel: string; full: string }> {
     const base = safe(messageId).slice(0, 80) || 'file'
     const unique = base === messageId ? base : `${base}-${createHash('sha1').update(messageId).digest('hex').slice(0, 8)}`
     const inChat = chat ? `${createHash('sha256').update(chat).digest('hex').slice(0, 8)}-` : ''
@@ -108,13 +108,30 @@ export class WhatsAppMedia {
     if (!full) throw new UserError(L('core.whatsapp.media.iCouldntKeepThatFile'))
     try {
       await mkdir(join(full, '..'), { recursive: true, mode: 0o700 })
-      await writeFile(full, data, { mode: 0o600 })
-      await chmod(full, 0o600).catch(() => {}) // a file that already existed keeps its old mode otherwise
-      await this.count(join(full, '..'), data.length)
     } catch (e) {
       console.error('[whatsapp]', e instanceof Error ? e.message : e)
       throw new UserError(L('core.whatsapp.media.iCouldntSaveThatFileOnThis'))
     }
+    return { rel, full }
+  }
+
+  // A file written at its place (by the link program, or by `save`): it counts toward its number's room.
+  async added(rel: string, size: number): Promise<void> {
+    const full = this.inside(rel)
+    if (full) await this.count(join(full, '..'), size)
+  }
+
+  // Saves a file and returns its path inside the media folder.
+  async save(numberId: string, messageId: string, data: Buffer, mime: string, fileName?: string, chat?: string): Promise<string> {
+    const { rel, full } = await this.place(numberId, messageId, mime, fileName, chat)
+    try {
+      await writeFile(full, data, { mode: 0o600 })
+      await chmod(full, 0o600).catch(() => {}) // a file that already existed keeps its old mode otherwise
+    } catch (e) {
+      console.error('[whatsapp]', e instanceof Error ? e.message : e)
+      throw new UserError(L('core.whatsapp.media.iCouldntSaveThatFileOnThis'))
+    }
+    await this.added(rel, data.length)
     return rel
   }
 

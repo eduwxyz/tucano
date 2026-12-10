@@ -1,10 +1,14 @@
 // WhatsApp for agents: the numbers the team owns, which agent may read or answer which
 // conversation, and the limits that keep a number from being blocked. A number is linked by QR
-// code as one more device of a WhatsApp on a phone (qr.ts), and agents only ever see its one-to-one
+// code as one more device of a WhatsApp on a phone (qr.ts, through the link program in
+// native/whatsapp: one process per number, its session in <data>/whatsapp-links/<id>.db), and agents only ever see its one-to-one
 // conversations with contacts: groups are left out. This class is what the rest of the app talks
 // to. Its rule is that nothing a person types, an agent asks or WhatsApp sends ever becomes a crash:
 // bad input is a UserError with a sentence, and what arrives from outside is wrapped and logged.
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import {
@@ -24,9 +28,8 @@ import {
   type WhatsAppSettings,
   type WhatsAppState
 } from '../../shared/whatsapp'
-import type { Cipher } from '../secrets'
 import type { ToolDef } from '../gateway'
-import { QrDriver, type QrStatus } from './qr'
+import { QrDriver, type LinkFactory, type Pace, type QrStatus } from './qr'
 import { WhatsAppStore, type NumberRow } from './store'
 import { AgentTools, type Runtime, type ToolCtx, type ToolOutcome } from './agent'
 import { fold, tools as toolDefs } from './tools'
@@ -44,7 +47,8 @@ const CHANGED_EVERY_MS = 300
 
 export interface WhatsAppDeps {
   dir: string // the data folder
-  cipher: Cipher
+  link?: LinkFactory // the link program's client (tests hand in a fake)
+  pace?: Pace // how long a send waits and "types" (tests make it instant)
   agents(): { id: string; name: string; archived?: boolean }[]
   changed(): void // a number's state changed: the screen reads again
   wake(agentId: string, inbound: Inbound): void
@@ -104,7 +108,17 @@ export class WhatsApp {
 
   private get store(): WhatsAppStore {
     if (this.closed) throw new UserError(L('core.whatsapp.index.whatsappIsOffRightNow'))
-    return (this.db ??= new WhatsAppStore(this.deps.dir, this.deps.cipher))
+    return (this.db ??= new WhatsAppStore(this.deps.dir))
+  }
+
+  // A number's session: the link program's own database, apart from whatsapp.db (ids are made here, never typed).
+  private sessionOf(id: string): string {
+    return join(this.deps.dir, 'whatsapp-links', `${id}.db`)
+  }
+
+  private async dropSession(id: string): Promise<void> {
+    const db = this.sessionOf(id)
+    for (const f of [db, `${db}-wal`, `${db}-shm`, `${db}-journal`]) await rm(f, { force: true }).catch((e: unknown) => this.fail(e))
   }
 
   private rt(id: string): Runtime {
@@ -156,39 +170,50 @@ export class WhatsApp {
     void this.media.remove(this.store.takeExpired()).catch((e: unknown) => this.fail(e))
     for (const n of rows) {
       try {
-        if (this.store.hasAuth(n.id, 'creds')) await this.link(n.id, undefined, true)
+        if (existsSync(this.sessionOf(n.id))) await this.link(n.id, undefined, true)
       } catch (e) {
         this.fail(e) // one number that won't open must not keep the others from starting
       }
     }
   }
 
-  stop(): void {
+  // Stops every number's program (each keeps its link for the next start). Resolves when they are all gone.
+  stop(): Promise<void> {
     this.closed = true
     if (this.notify) clearTimeout(this.notify)
     this.notify = undefined
     this.arrivals.clear()
-    for (const r of this.runtimes.values()) r.driver?.stop()
+    const stopping = [...this.runtimes.values()].map((r) => r.driver?.stop().catch((e: unknown) => this.fail(e)))
     this.runtimes.clear()
     this.db?.close()
     this.db = undefined
+    return Promise.all(stopping).then(() => undefined)
   }
 
-  private async link(id: string, phone?: string, onlyLinked = false): Promise<void> {
+  // A new run of the number's link program. The one before is stopped first, so two never share a session.
+  private link(id: string, phone?: string, onlyLinked = false): Promise<void> {
     const r = this.rt(id)
-    r.driver?.stop()
-    r.view = { status: 'connecting' }
-    const driver: QrDriver = new QrDriver(id, this.store, {
-      status: (s) => this.onStatus(id, driver, s),
-      chat: (c) => {
-        if (this.runtimes.has(id)) this.store.upsertChat(id, c)
+    const old = r.driver
+    const driver: QrDriver = new QrDriver(
+      {
+        status: (s) => this.onStatus(id, driver, s),
+        chat: (c) => {
+          if (this.runtimes.has(id)) this.store.upsertChat(id, c)
+        },
+        message: (m) => this.arrivals.message(id, m),
+        change: (c) => this.arrivals.change(id, c)
       },
-      message: (m) => this.arrivals.message(id, m),
-      change: (c) => this.arrivals.change(id, c)
-    })
+      { dbPath: this.sessionOf(id), ...(this.deps.link ? { link: this.deps.link } : {}), ...(this.deps.pace ? { pace: this.deps.pace } : {}) }
+    )
     r.driver = driver
+    r.view = { status: 'connecting' }
     this.changed()
-    await driver.start(phone, onlyLinked)
+    const run = (r.linking ?? Promise.resolve()).then(async () => {
+      await old?.stop()
+      await driver.start(phone, onlyLinked)
+    })
+    r.linking = run.catch(() => undefined)
+    return run
   }
 
   private onStatus(id: string, driver: QrDriver, s: QrStatus): void {
@@ -283,10 +308,12 @@ export class WhatsApp {
       this.arrivals.wakes.drop((p) => p.numberId === id)
       this.arrivals.wakes.forget(id)
       try {
+        await r?.linking
         await r?.driver?.logout()
       } catch (e) {
         this.fail(e) // the number leaves either way
       }
+      await this.dropSession(id)
       await this.media.remove(this.store.removeNumber(id)) // its messages' files go with it
       await this.media.removeNumber(id)
       this.changed()
@@ -306,7 +333,8 @@ export class WhatsApp {
     await this.link(id, digits)
   }
 
-  // Unlinks the number: it leaves the phone's linked devices and its keys are erased here.
+  // Unlinks the number: it leaves the phone's linked devices and its session is erased here. The number,
+  // its conversations and its rules stay.
   async disconnect(id: string): Promise<void> {
     this.need(id)
     const r = this.rt(id)
@@ -316,11 +344,12 @@ export class WhatsApp {
     this.arrivals.wakes.drop((p) => p.numberId === id)
     this.changed()
     try {
+      await r.linking
       await driver?.logout()
     } catch (e) {
       this.fail(e)
     }
-    this.store.authClear(id)
+    await this.dropSession(id)
     this.changed()
   }
 

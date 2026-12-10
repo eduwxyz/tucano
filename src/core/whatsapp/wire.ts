@@ -1,33 +1,22 @@
-// Reads WhatsApp ids and messages without loading the library: only types come from Baileys here
-// (the library itself is handed in where a function needs it). Nothing in this file opens a socket,
-// so the rules of reading are kept apart from the connection.
-import type * as Baileys from 'baileys'
+// Reads what the link program (link.ts, native/whatsapp) says about ids, messages and contacts into
+// what the rest of the feature keeps. Nothing in this file talks to the program, so the rules of
+// reading are kept apart from the connection.
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
-import type { WhatsAppMediaKind } from '../../shared/whatsapp'
-import type { ChatPatch, WhatsAppStore } from './store'
+import { MEDIA_IN_MAX, MEDIA_OUT_MAX } from '../../shared/whatsapp'
+import { LinkError, type LinkContact, type LinkContent, type LinkDisconnectReason } from './link'
+import type { ChatPatch } from './store'
 
 // A conversation with a contact. Groups (@g.us), status updates, channels and broadcasts are not kept.
-export const keep = (jid: string): boolean => /@(s\.whatsapp\.net|lid)$/.test(jid)
+export const keep = (jid: string): boolean => /^[^@\s]+@(s\.whatsapp\.net|lid)$/.test(jid)
 export const isLid = (jid: string): boolean => jid.endsWith('@lid')
 export const isPn = (jid: string): boolean => jid.endsWith('@s.whatsapp.net')
 
-// "5511900000000:12@s.whatsapp.net" → "5511900000000@s.whatsapp.net" (the device is not part of who).
-export function norm(jid: string | null | undefined): string {
-  if (!jid) return ''
-  const at = jid.lastIndexOf('@')
-  if (at < 1) return ''
-  const user = (jid.slice(0, at).split(':')[0] ?? '').split('_')[0] ?? ''
-  const server = jid.slice(at + 1)
-  return user ? `${user}@${server === 'c.us' ? 's.whatsapp.net' : server}` : ''
-}
-
 // A contact's phone (digits), when the id is one; a hidden (LID) id has none.
-export const jidPhone = (jid: string): string | undefined => (isPn(jid) ? norm(jid).split('@')[0] : undefined)
-
-export const toMs = (v: unknown): number | undefined => {
-  const n = typeof v === 'number' ? v : v && typeof (v as { toNumber?: unknown }).toNumber === 'function' ? (v as { toNumber(): number }).toNumber() : Number(v)
-  return Number.isFinite(n) && n > 0 ? n * 1000 : undefined
+export const jidPhone = (jid: string): string | undefined => {
+  if (!isPn(jid)) return undefined
+  const user = (jid.split('@')[0] ?? '').split(':')[0] ?? ''
+  return /^\d+$/.test(user) ? user : undefined
 }
 
 // What stands in for a message that has no text, for the agent and for the person reading.
@@ -52,205 +41,117 @@ export function placeholder(kind: 'image' | 'audio' | 'sticker' | 'document' | '
   }
 }
 
-export type Content = Baileys.proto.IMessage
-const WRAPS = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage'] as const
-
-// A message may come wrapped (disappearing chats, view once): the real content is inside.
-export function unwrap(content: Content | null | undefined): Content | undefined {
-  let m: Content | undefined = content ?? undefined
-  for (let i = 0; i < 5 && m; i++) {
-    const now: Content = m
-    const inner = WRAPS.map((k) => (now as unknown as Record<string, { message?: Content | null } | null | undefined>)[k]?.message).find(Boolean)
-    if (!inner) break
-    m = inner
-  }
-  return m
-}
-
-// A poll as one line: "[poll] question — option / option". Newer versions of the poll message wrap it once more.
-function pollText(content: Content | undefined): string | undefined {
-  if (!content) return undefined
-  const p = content.pollCreationMessage ?? content.pollCreationMessageV2 ?? content.pollCreationMessageV3 ?? content.pollCreationMessageV5
-  if (!p) return pollText(content.pollCreationMessageV4?.message ?? undefined)
-  const options = (p.options ?? []).map((o) => o.optionName?.trim()).filter(Boolean)
-  return `${placeholder('poll')} ${p.name?.trim() ?? ''}${options.length ? ` — ${options.join(' / ')}` : ''}`.trim()
-}
-
-// The words of a message, a short label for what has none, and nothing for what isn't a message (reactions, protocol).
-export function describe(content: Content | undefined): string | undefined {
-  if (!content) return undefined
-  const withCaption = (label: string, caption: string | null | undefined): string => (caption?.trim() ? `${label} ${caption.trim()}` : label)
-  if (content.conversation) return content.conversation
-  if (content.extendedTextMessage?.text) return content.extendedTextMessage.text
-  if (content.imageMessage) return withCaption(placeholder('image'), content.imageMessage.caption)
-  if (content.videoMessage) return withCaption(placeholder('video'), content.videoMessage.caption)
-  if (content.ptvMessage) return placeholder('video')
-  if (content.audioMessage) return placeholder('audio')
-  if (content.stickerMessage) return placeholder('sticker')
-  if (content.documentMessage) return withCaption(placeholder('document'), content.documentMessage.caption ?? content.documentMessage.fileName)
-  if (content.locationMessage || content.liveLocationMessage) return placeholder('location')
-  if (content.contactMessage || content.contactsArrayMessage) return placeholder('contact')
-  return pollText(content)
-}
-
-// ---------- files, quotes and the messages that are not messages ----------
-
-export interface MediaInfo {
-  kind: WhatsAppMediaKind
-  mime: string
-  fileName?: string
-  size?: number // what the sender declared, in bytes: checked against the limit before anything is downloaded
-  caption?: string
-}
-
-type Media = { mimetype?: string | null; fileLength?: number | { toNumber(): number } | null; caption?: string | null; fileName?: string | null }
-
 // A name from the other side is only ever a label: never a path, never long.
 export const cleanName = (name: string | null | undefined): string | undefined => {
   const base = (name ?? '').split(/[\\/]/).pop()?.replace(/\p{Cc}/gu, '').trim().slice(0, 120)
   return base || undefined
 }
 
-// The file a message carries (content already unwrapped): what it is, not its bytes.
-export function mediaOf(content: Content | undefined): MediaInfo | undefined {
+// The words of a message, a short label for what has none ("[image] caption"), and nothing for what
+// carries nothing to read.
+export function describe(content: LinkContent | undefined): string | undefined {
   if (!content) return undefined
-  const make = (kind: WhatsAppMediaKind, m: Media | null | undefined, mime: string): MediaInfo | undefined => {
-    if (!m) return undefined
-    const raw = m.fileLength
-    const size = typeof raw === 'number' ? raw : raw ? raw.toNumber() : undefined
-    const name = cleanName(m.fileName)
-    const caption = m.caption?.trim()
-    return { kind, mime: m.mimetype || mime, ...(name ? { fileName: name } : {}), ...(size !== undefined && Number.isFinite(size) && size >= 0 ? { size } : {}), ...(caption ? { caption } : {}) }
-  }
-  return (
-    make('image', content.imageMessage, 'image/jpeg') ??
-    make('video', content.videoMessage ?? content.ptvMessage, 'video/mp4') ??
-    make('audio', content.audioMessage, 'audio/ogg') ??
-    make('sticker', content.stickerMessage, 'image/webp') ??
-    make('document', content.documentMessage, 'application/octet-stream')
-  )
-}
-
-// The message this one answers: its id and what it said (in a few words).
-export function quotedOf(content: Content | undefined): { id: string; text: string } | undefined {
-  if (!content) return undefined
-  const ctx = contextOf(content)
-  if (!ctx?.stanzaId) return undefined
-  const text = (describe(unwrap(ctx.quotedMessage)) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
-  return { id: ctx.stanzaId, text }
-}
-
-export type Special = { kind: 'reaction'; target: string; emoji: string } | { kind: 'edit'; target: string; text: string } | { kind: 'delete'; target: string } | { kind: 'poll'; text: string }
-
-// WAProto's ProtocolMessage.Type: REVOKE = 0, MESSAGE_EDIT = 14 (numbers here so this file never loads the library).
-const REVOKE = 0
-const MESSAGE_EDIT = 14
-
-// What a content is when it is not a plain message: a reaction, an edit, a delete or a poll being created.
-export function special(content: Content | undefined): Special | undefined {
-  if (!content) return undefined
-  const r = content.reactionMessage
-  if (r?.key?.id) return { kind: 'reaction', target: r.key.id, emoji: r.text ?? '' }
-  const p = content.protocolMessage
-  if (p?.key?.id && p.type !== null && p.type !== undefined) {
-    if (Number(p.type) === REVOKE) return { kind: 'delete', target: p.key.id }
-    if (Number(p.type) === MESSAGE_EDIT) {
-      const text = describe(unwrap(p.editedMessage))
-      if (text) return { kind: 'edit', target: p.key.id, text }
+  const words = content.text?.trim() ?? ''
+  const withCaption = (label: string, caption: string | undefined): string => (caption ? `${label} ${caption}` : label)
+  switch (content.type) {
+    case 'text':
+      return content.text?.trim() ? content.text : undefined
+    case 'image':
+    case 'video':
+      return withCaption(placeholder(content.type), words)
+    case 'audio':
+    case 'sticker':
+    case 'location':
+    case 'contact':
+      return placeholder(content.type)
+    case 'document':
+      return withCaption(placeholder('document'), words || cleanName(content.media?.fileName))
+    case 'poll': {
+      const p = content.poll
+      const options = (p?.options ?? []).map((o) => o.trim()).filter(Boolean)
+      return `${placeholder('poll')} ${p?.name?.trim() ?? ''}${options.length ? ` — ${options.join(' / ')}` : ''}`.trim()
     }
-  }
-  const poll = pollText(content)
-  return poll ? { kind: 'poll', text: poll } : undefined
-}
-
-export const contextOf = (content: Content): Baileys.proto.IContextInfo | undefined => Object.values(content).map((v) => (v as { contextInfo?: Baileys.proto.IContextInfo | null } | null)?.contextInfo).find(Boolean) ?? undefined
-
-// The link's keys, read from and written to the sealed store (`write` goes through the driver, which orders the writes).
-export function sealedKeys(B: typeof Baileys, store: WhatsAppStore, numberId: string, write: (entries: [string, string | undefined][]) => Promise<void>): Baileys.SignalKeyStore {
-  return {
-    get: async <T extends keyof Baileys.SignalDataTypeMap>(type: T, ids: string[]) => {
-      const out: { [id: string]: Baileys.SignalDataTypeMap[T] } = {}
-      await Promise.all(
-        ids.map(async (id) => {
-          const raw = await store.authGet(numberId, `${type}:${id}`)
-          if (raw === undefined) return
-          const value = JSON.parse(raw, B.BufferJSON.reviver) as object
-          out[id] = (type === 'app-state-sync-key' ? B.proto.Message.AppStateSyncKeyData.fromObject(value) : value) as unknown as Baileys.SignalDataTypeMap[T]
-        })
-      )
-      return out
-    },
-    set: async (data) => {
-      const entries: [string, string | undefined][] = []
-      for (const [type, byId] of Object.entries(data)) for (const [id, v] of Object.entries(byId ?? {})) entries.push([`${type}:${id}`, v ? JSON.stringify(v, B.BufferJSON.replacer) : undefined])
-      await write(entries)
-    }
+    default:
+      return undefined
   }
 }
 
-// ---------- the directory: conversations and contacts as the store wants them ----------
-
-interface Ids {
-  canon(jid: string, alt?: string | null): string // the id a conversation is kept under
-  learn(lid: string | null | undefined, pn: string | null | undefined): void // a hidden id and the phone id it stands for
+// The message one answers: its id and what it said, in a few words.
+export function quotedOf(q: { id: string; content?: LinkContent } | undefined): { id: string; text: string } | undefined {
+  if (!q?.id) return undefined
+  return { id: q.id, text: (describe(q.content) ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) }
 }
 
-export function chatPatchOf(c: Baileys.ChatUpdate, ids: Ids): ChatPatch | undefined {
-  const raw = c.id
-  if (!raw || !keep(raw)) return undefined
-  ids.learn(c.lidJid ?? (isLid(raw) ? raw : undefined), c.pnJid ?? undefined)
-  const id = ids.canon(raw, c.pnJid)
-  const name = c.name ?? c.displayName ?? undefined
-  const lastAt = toMs(c.conversationTimestamp)
-  return { id, ...(name ? { name } : {}), ...(jidPhone(id) ? { phone: jidPhone(id) } : {}), ...(lastAt ? { lastAt } : {}) }
+// A contact as the store keeps it: the name saved on the phone (or a business's) wins; the one the
+// person chose for themselves only fills a gap.
+export function contactPatchOf(c: LinkContact & { lastAt?: number }): ChatPatch | undefined {
+  if (!c.chat || !keep(c.chat)) return undefined
+  const name = c.name?.trim() || c.businessName?.trim()
+  const phone = jidPhone(c.chat) ?? (c.phone && /^\d+$/.test(c.phone) ? c.phone : undefined)
+  return { id: c.chat, ...(name ? { name } : {}), ...(c.pushName?.trim() ? { softName: c.pushName.trim() } : {}), ...(phone ? { phone } : {}), ...(c.lastAt ? { lastAt: c.lastAt } : {}) }
 }
 
-export function contactPatchOf(c: Partial<Baileys.Contact>, ids: Ids): ChatPatch | undefined {
-  if (!c.id || !keep(c.id)) return undefined
-  const pn = c.phoneNumber ?? (isPn(c.id) ? c.id : undefined)
-  ids.learn(c.lid ?? (isLid(c.id) ? c.id : undefined), pn)
-  const id = ids.canon(c.id, pn)
-  // The name saved on the phone wins; the one the person chose for themselves only fills a gap.
-  const name = c.name ?? c.verifiedName
-  return { id, ...(name ? { name } : {}), ...(c.notify ? { softName: c.notify } : {}), ...(jidPhone(id) ? { phone: jidPhone(id) } : {}) }
+// Why a number stopped, in words for its screen; undefined when nobody needs to be told (it was asked for).
+export function endText(reason: LinkDisconnectReason, detail: string | undefined, byPhone: boolean): string | undefined {
+  switch (reason) {
+    case 'requested':
+      return undefined
+    case 'logged_out':
+      return detail === 'requested' ? undefined : L('core.whatsapp.wire.whatsappSignedOutOfThisNumber')
+    case 'replaced':
+      return L('core.whatsapp.wire.thisNumberWasOpenedSomewhere')
+    case 'temp_banned':
+      return L('core.whatsapp.wire.whatsappBlockedThisNumber')
+    case 'client_outdated':
+      return L('core.whatsapp.wire.thisVersionOfTucanoIsToo')
+    case 'qr_timeout':
+      return L('core.whatsapp.qr.codeExpiredBeforeItWasRead')
+    case 'pair_failed':
+      return byPhone ? L('core.whatsapp.qr.whatsappDidNotAcceptThat') : L('core.whatsapp.wire.whatsappRefusedThisNumbers')
+    default:
+      return L('core.whatsapp.qr.iCouldNotConnectToWhatsapp')
+  }
 }
 
-// WhatsApp itself ended the link (401 signed out, 411 invalid) or refused it (440 opened elsewhere, 403): said in words,
-// and whether the saved keys are no use any more. Other codes are often a server hiccup: the link stays.
-export function endOfLink(code: number | undefined): { error: string; wipe: boolean } | undefined {
-  if (code === 401) return { wipe: true, error: L('core.whatsapp.wire.whatsappSignedOutOfThisNumber') }
-  if (code === 411) return { wipe: true, error: L('core.whatsapp.wire.linkWithWhatsappBecameInvalid') }
-  if (code === 440) return { wipe: false, error: L('core.whatsapp.wire.thisNumberWasOpenedSomewhere') }
-  if (code === 403) return { wipe: false, error: L('core.whatsapp.wire.whatsappRefusedThisNumbers') }
-  return undefined
+// What the program refused, as a sentence: what is not one already becomes `fallback`.
+export function sentenceOf(e: unknown, fallback: () => string): UserError {
+  if (e instanceof UserError) return e
+  if (!(e instanceof LinkError)) {
+    log(e)
+    return new UserError(fallback())
+  }
+  switch (e.code) {
+    case 'unconfirmed':
+      return new Unconfirmed(e.messageId ?? '')
+    case 'not_connected':
+    case 'not_running':
+    case 'stopped':
+    case 'exited':
+      return new UserError(L('core.whatsapp.qr.thatNumberIsntConnectedTo'))
+    case 'timeout':
+    case 'no_answer':
+      return new UserError(L('core.whatsapp.wire.whatsappTookTooLongToAnswer'))
+    case 'too_large':
+      return new UserError(L('core.whatsapp.qrActions.fileIsOverRoundMbTheMost', { round: Math.round(MEDIA_OUT_MAX / 1048576) }))
+    default:
+      log(e)
+      return new UserError(fallback())
+  }
+}
+
+// The same for a file that arrived: too big is said as such, anything else as a download that failed.
+export function downloadError(e: unknown): UserError {
+  if (e instanceof LinkError && e.code === 'too_large') return new UserError(L('core.whatsapp.qrActions.fileIsOverRoundMbAndWasNot', { round: Math.round(MEDIA_IN_MAX / 1048576) }))
+  // The program never puts the file's address in its errors; only the code is logged anyway.
+  console.error(`[whatsapp] a file could not be downloaded${e instanceof LinkError ? ` (${e.code})` : ''}`)
+  return new UserError(L('core.whatsapp.qrActions.iCouldntDownloadThatFile'))
 }
 
 // ---------- what the driver and its actions share ----------
 
 export const noop = (): void => {}
-type Logger = NonNullable<Parameters<typeof Baileys.makeCacheableSignalKeyStore>[1]>
-export const logger: Logger = {
-  level: 'silent',
-  child: () => logger,
-  trace: noop,
-  debug: noop,
-  info: noop,
-  warn: noop,
-  // Only the library's sentence: the object it came with can hold keys.
-  error: (_obj, msg) => {
-    if (typeof msg === 'string') console.error('[whatsapp]', msg)
-  }
-}
 
 export const log = (e: unknown): void => console.error('[whatsapp]', e instanceof Error ? e.message : e)
-
-export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => Error): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(onTimeout?.() ?? new UserError(L('core.whatsapp.wire.whatsappTookTooLongToAnswer'))), ms)
-    t.unref()
-    p.then(resolve, reject).finally(() => clearTimeout(t))
-  })
-}
 
 // The message was handed to WhatsApp but no confirmation came back in time: it may have been delivered.
 export class Unconfirmed extends UserError {
@@ -258,5 +159,3 @@ export class Unconfirmed extends UserError {
     super(L('core.whatsapp.wire.whatsappDidNotConfirmThe'))
   }
 }
-
-export const statusOf = (e: unknown): number | undefined => (e as { output?: { statusCode?: number } } | undefined)?.output?.statusCode

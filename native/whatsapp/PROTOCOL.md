@@ -81,7 +81,7 @@ The TS client adds codes of its own: `no_answer` (no response before its time li
 | --- | --- | --- | --- |
 | `network` | false | true | A temporary drop. The program tries again on its own, waiting 2 s × the number of failures, up to 60 s. `connected` comes when it's back. |
 | `logged_out` | true | false | WhatsApp ended the link: removed from the phone, or 401/403/406. The keys are already erased. Only a new QR link brings it back. Also sent after a `logout` request (`detail: "requested"`). |
-| `replaced` | false | false | Another program opened the same link (Baileys' 440). The keys stay. |
+| `replaced` | false | false | Another program opened the same link (WhatsApp's stream error 440). The keys stay. |
 | `temp_banned` | false | false | WhatsApp blocked the number for a while (`expiresInSec`). |
 | `client_outdated` | false | false | WhatsApp says this build is too old. Update whatsmeow. |
 | `connect_failed` | false | false | The connection couldn't be made, or WhatsApp refused it. `detail` says why. |
@@ -190,6 +190,6 @@ Details:
   and a file that turns out bigger is discarded (`too_large`). Errors never include the library's
   text, which can hold the file's signed address. Old media that WhatsApp has deleted answers
   `media_expired`. The program doesn't ask the phone to upload it again.
-- `presence`: on every connect the program announces itself as "unavailable", as Baileys does with
-  `markOnlineOnConnect: false`. It never announces "available", because that would stop the
-  phone's own notifications. `presence` only sets typing or recording in one chat.
+- `presence`: on every connect the program announces itself as "unavailable". It never announces
+  "available", because that would stop the phone's own notifications. `presence` only sets typing
+  or recording in one chat.

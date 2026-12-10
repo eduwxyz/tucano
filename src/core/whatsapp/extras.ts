@@ -4,8 +4,7 @@
 // the approval). Every refusal is a UserError with a sentence the agent can act on; the runner turns
 // anything else into a generic one.
 import { statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { extname, resolve } from 'node:path'
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { MAX_IMAGE_BYTES } from '../../shared/types'
@@ -336,12 +335,12 @@ export class Extras {
     return { text: spec.text, judged: file ? spec.text || file.name : spec.poll ? spec.poll.question : spec.text, ...(reply ? { reply } : {}), ...(file ? { file } : {}), ...(spec.poll ? { poll: spec.poll } : {}) }
   }
 
-  // The message as the QR link takes it. The file is read now, not when it was planned.
-  async outgoing(plan: Plan): Promise<Outgoing> {
+  // The message as the link takes it. The program reads the file itself, when it goes.
+  outgoing(plan: Plan): Outgoing {
     return {
       ...(plan.text.trim() ? { text: plan.text } : {}),
       ...(plan.reply ? { quoted: { id: plan.reply.id, fromMe: plan.reply.fromMe, text: plan.reply.text } } : {}),
-      ...(plan.file ? { file: { data: await readFile(plan.file.path), mime: plan.file.mime, name: plan.file.name, kind: plan.file.kind } } : {}),
+      ...(plan.file ? { file: { path: resolve(plan.file.path), mime: plan.file.mime, name: plan.file.name, kind: plan.file.kind } } : {}),
       ...(plan.poll ? { poll: { name: plan.poll.question, values: plan.poll.options, selectableCount: plan.poll.multiple ? plan.poll.options.length : 1 } } : {})
     }
   }

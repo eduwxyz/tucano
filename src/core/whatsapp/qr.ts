@@ -1,21 +1,35 @@
 // A WhatsApp number linked by QR code (or by typing a code on the phone): this app becomes one
-// more device of a WhatsApp that already lives on a phone, through the unofficial Baileys
-// library. One driver per number. Baileys is only loaded when a number is connected, so an
-// install without a QR number never pays for it. Nothing WhatsApp sends may throw out of here:
-// every handler is wrapped, and a bad moment becomes a status the screen can read. Only
-// one-to-one conversations with contacts are heard: whatever happens in a group is dropped here.
-import type * as Baileys from 'baileys'
+// more device of a WhatsApp that already lives on a phone. The link itself is a small program
+// (native/whatsapp, run through link.ts), one process per number, with its session in its own
+// database. This driver owns one run of that program: it turns the program's events into the
+// number's status and into messages, and it sends one message at a time, at a person's pace.
+// Nothing the program says may throw out of here: every handler is wrapped, and a bad moment
+// becomes a status the screen can read. Group ids never reach this side; any that did are dropped.
 import { L } from '../../shared/lang'
 import { UserError } from '../../shared/errors'
 import { SEND_GAP_MS, type WhatsAppMediaKind, type WhatsAppStatus } from '../../shared/whatsapp'
-import { downloadFile, messageOf, type Outgoing } from './qr-actions'
-import type { ChatPatch, WhatsAppStore } from './store'
-import { chatPatchOf, contactPatchOf, describe, endOfLink, isLid, isPn, keep, log, logger, mediaOf, noop, norm, quotedOf, sealedKeys, statusOf, toMs, Unconfirmed, unwrap, withTimeout } from './wire'
+import { LinkError, WhatsAppLink, type LinkChange, type LinkEvent, type LinkHooks, type LinkMessage, type LinkOptions } from './link'
+import { requestOf, typedLength, type Outgoing } from './qr-actions'
+import type { ChatPatch } from './store'
+import { cleanName, contactPatchOf, describe, downloadError, endText, keep, log, noop, quotedOf, sentenceOf, Unconfirmed } from './wire'
 
 export { describe, jidPhone, Unconfirmed } from './wire'
 export type { Outgoing } from './qr-actions'
 
-type Sock = Baileys.WASocket
+// What the driver needs of the program's client (link.ts): tests hand in a fake that speaks the protocol.
+export type Link = Pick<
+  WhatsAppLink,
+  'start' | 'stop' | 'connect' | 'logout' | 'sendText' | 'sendFile' | 'sendPoll' | 'react' | 'edit' | 'revoke' | 'markRead' | 'presence' | 'download' | 'requestHistory' | 'checkPhone' | 'contacts'
+>
+export type LinkFactory = (opts: LinkOptions, hooks: LinkHooks) => Link
+export const realLink: LinkFactory = (opts, hooks) => new WhatsAppLink(opts, hooks)
+
+// A person's pace: a pause between two sends of a number, and "typing…" for about as long as the words take.
+export interface Pace {
+  gapMs: [number, number]
+  typingMs(chars: number): number
+}
+export const PACE: Pace = { gapMs: SEND_GAP_MS, typingMs: (chars) => Math.min(6_000, Math.max(1_500, 1_000 + chars * 45)) }
 
 export interface QrStatus {
   status: WhatsAppStatus
@@ -30,14 +44,16 @@ export interface QrMessage {
   chat: string
   id: string
   fromMe: boolean
-  ours: boolean // this driver sent it (an agent), as opposed to a person answering from the phone
+  ours: boolean // this app sent it (an agent), as opposed to a person answering from the phone
   chatName?: string // a contact's own profile name, for a conversation that has no other name
   text: string
   at: number
-  live: boolean // it arrived now (not history delivered after being offline): only these wake agents or pause a conversation
+  live: boolean // it arrived now, not as history: only these wake agents or pause a conversation
+  offline?: boolean // live, but part of the backlog delivered right after connecting
   media?: { kind: WhatsAppMediaKind; mime: string; fileName?: string; size?: number } // it carries a file (its words are in `text`)
   quoted?: { id: string; text: string } // the message it answers
-  download?: () => Promise<Buffer> // the bytes, only when called; UserError past MEDIA_IN_MAX or after 60 s
+  // Writes the file to `path` (absolute) and returns its size; UserError past `maxBytes` or when it can't be had.
+  download?: (path: string, maxBytes: number) => Promise<number>
 }
 
 // Something that happened to a message that already exists: someone edited it, took it back, or reacted to it.
@@ -58,47 +74,55 @@ export interface QrHooks {
   change?(c: QrChange): void
 }
 
-const RETRY_FIRST_MS = 2_000
-const RETRY_MAX_MS = 60_000
-const SEND_TIMEOUT_MS = 60_000
-const FILE_TIMEOUT_MS = 120_000 // a file goes up slower than a text
-const SENT_KEPT = 500
+export interface QrOptions {
+  dbPath: string // this number's session database
+  link?: LinkFactory
+  pace?: Pace
+}
 
 export class QrDriver {
-  private b?: typeof Baileys
-  private sock?: Sock
-  private gen = 0 // each socket has a number; events of an older one are ignored
+  private link?: Link
   private ended = false // single use: after stop() or logout() it does nothing more
-  private attempts = 0
-  private restarts = 0
-  private retry?: NodeJS.Timeout
-  private steady?: NodeJS.Timeout // open for a minute: only then does the backoff start again from the first retry
-  private saving: Promise<void> = Promise.resolve()
+  private ready = false // the program said `ready` once: a later one is a restart
   private phone?: string
-  private onlyLinked = false
-  private codeAsked = false
+  private contactsRead = false
   private view: QrStatus = { status: 'disconnected' }
   private tail: Promise<unknown> = Promise.resolve()
-  private sent = new Set<string>()
-  private lids = new Map<string, string>() // hidden (LID) id → phone id
+  private lastSentAt = 0
   private waiting = new Set<() => void>()
-  private version?: Baileys.WAVersion
+  private readonly pace: Pace
 
   constructor(
-    private numberId: string,
-    private store: WhatsAppStore,
-    private hooks: QrHooks
-  ) {}
+    private hooks: QrHooks,
+    private opts: QrOptions
+  ) {
+    this.pace = opts.pace ?? PACE
+  }
+
+  get status(): QrStatus {
+    return { ...this.view }
+  }
 
   // `phone` links by typing a code on the phone instead of scanning; `onlyLinked` is the app starting:
   // a number that never finished linking stays quiet instead of showing a code nobody asked for.
   async start(phone?: string, onlyLinked = false): Promise<void> {
+    if (this.ended) return
     this.phone = phone
-    this.onlyLinked = onlyLinked
-    this.attempts = 0
-    this.restarts = 0
-    this.codeAsked = false
-    await this.open()
+    this.set({ status: 'connecting', error: undefined, qr: undefined, pairingCode: undefined })
+    try {
+      const link = (this.link ??= (this.opts.link ?? realLink)({ dbPath: this.opts.dbPath }, { event: (e) => this.onEvent(e), exit: (i) => this.onExit(i), log: (line) => console.error('[whatsapp]', line) }))
+      await link.start()
+      if (this.ended) return
+      const res = await link.connect(onlyLinked ? { onlyLinked: true } : phone ? { phone } : {})
+      if (this.ended) return
+      // Starting with no saved link: nothing to open, and the program has nothing to do.
+      if (onlyLinked && !res.linked) await this.finish(undefined)
+    } catch (e) {
+      if (this.ended) return
+      const notThere = e instanceof LinkError && e.code === 'spawn_failed'
+      if (!notThere) log(e)
+      await this.finish(notThere ? L('core.whatsapp.qr.whatsappProgramIsntInstalled') : L('core.whatsapp.qr.iCouldNotConnectToWhatsapp'))
+    }
   }
 
   private set(patch: Partial<QrStatus>): void {
@@ -114,332 +138,143 @@ export class QrDriver {
   }
 
   // Ends this driver with a sentence for the person; the number stays disconnected until Connect is pressed.
-  private async finish(error: string | undefined, wipe = false): Promise<void> {
-    this.set({ status: 'disconnected', qr: undefined, pairingCode: undefined, ...(error ? { error } : { error: undefined }) })
-    this.ended = true
-    this.cut()
-    if (wipe) {
-      await this.saving
-      this.store.authClear(this.numberId)
-    }
+  private async finish(error: string | undefined): Promise<void> {
+    this.set({ status: 'disconnected', qr: undefined, pairingCode: undefined, error })
+    await this.stop()
   }
 
-  // Drops the socket and every wait that depended on it.
-  private cut(): void {
-    this.gen++
-    if (this.retry) clearTimeout(this.retry)
-    this.retry = undefined
-    this.clearSteady()
-    for (const cancel of [...this.waiting]) cancel()
-    const sock = this.sock
-    this.sock = undefined
-    try {
-      void sock?.end(undefined)
-    } catch {
-      // already closed
-    }
-  }
+  // ---------- what the program says ----------
 
-  // A drop, however soon after opening, means the connection was not steady: the backoff keeps going.
-  private clearSteady(): void {
-    if (this.steady) clearTimeout(this.steady)
-    this.steady = undefined
-  }
-
-  private async open(): Promise<void> {
+  private onEvent(e: LinkEvent): void {
     if (this.ended) return
-    const gen = ++this.gen
-    const old = this.sock
-    this.sock = undefined
     try {
-      void old?.end(undefined)
-    } catch {
-      // already closed
-    }
-    this.set({ status: 'connecting', error: undefined })
-    try {
-      const B = (this.b ??= await import('baileys'))
-      await this.saving
-      let creds: Baileys.AuthenticationCreds
-      try {
-        const raw = await this.store.authGet(this.numberId, 'creds')
-        creds = raw ? (JSON.parse(raw, B.BufferJSON.reviver) as Baileys.AuthenticationCreds) : B.initAuthCreds()
-      } catch (e) {
-        // Keys that cannot be opened or read are of no use: a new link is the way forward, unless only a saved link may start.
-        log(e)
-        if (this.onlyLinked) {
-          this.set({ status: 'disconnected', error: L('core.whatsapp.qr.thisNumbersSavedLinkCould') })
+      switch (e.event) {
+        case 'ready':
+          // The program came back after dying while a link was being made: that link is lost.
+          if (this.ready && !e.linked) void this.finish(L('core.whatsapp.qr.iCouldNotConnectToWhatsapp'))
+          this.ready = true
+          return
+        case 'connecting':
+          if (this.view.status !== 'pairing') this.set({ status: 'connecting' })
+          return
+        case 'qr':
+          this.set({ status: 'pairing', qr: e.code, pairingCode: undefined, error: undefined })
+          return
+        case 'pairing_code':
+          this.set({ status: 'pairing', pairingCode: e.code, qr: undefined, error: undefined })
+          return
+        case 'paired':
+          this.set({ status: 'connecting', qr: undefined, pairingCode: undefined, error: undefined, ...(e.phone ? { phone: e.phone } : {}) })
+          return
+        case 'connected':
+          this.set({ status: 'connected', qr: undefined, pairingCode: undefined, error: undefined, ...(e.phone ? { phone: e.phone } : {}) })
+          this.readContacts()
+          return
+        case 'disconnected':
+          // A drop the program mends on its own: the number says so and waits.
+          if (e.reconnecting) {
+            this.set({ status: 'connecting', error: L('core.whatsapp.qr.connectionDroppedTryingAgain') })
+            return
+          }
+          // Anything else is the end of this run: the program idles until the next Connect, so it is let go.
+          void this.finish(endText(e.reason, e.detail, !!this.phone))
+          return
+        case 'message':
+          this.incoming(e)
+          return
+        case 'change':
+          this.changed(e)
+          return
+        case 'contact': {
+          const p = contactPatchOf(e)
+          if (p) this.hooks.chat(p)
           return
         }
-        this.store.authClear(this.numberId)
-        creds = B.initAuthCreds()
+        case 'history':
+          return
       }
-      if (this.onlyLinked && !creds.account) {
-        this.set({ status: 'disconnected' })
-        return
-      }
-      this.onlyLinked = false
-      this.version ??= await B.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(8_000) }).then(
-        (r) => r.version,
-        () => undefined
-      )
-      if (gen !== this.gen || this.ended) return
-      const sock = B.makeWASocket({
-        auth: { creds, keys: B.makeCacheableSignalKeyStore(sealedKeys(B, this.store, this.numberId, (e) => this.write(e)), logger) },
-        logger,
-        // The pairing code only works for a browser WhatsApp knows by name.
-        browser: B.Browsers.macOS('Chrome'),
-        markOnlineOnConnect: false,
-        syncFullHistory: false,
-        generateHighQualityLinkPreview: false,
-        ...(this.version ? { version: this.version } : {})
+    } catch (err) {
+      log(err)
+    }
+  }
+
+  // The program ended. It is started again on its own (and opens the saved link again), unless it can't be.
+  private onExit(info: { code: number | null; restartInMs?: number }): void {
+    if (this.ended) return
+    if (info.restartInMs !== undefined) this.set({ status: 'connecting', error: L('core.whatsapp.qr.connectionDroppedTryingAgain') })
+    else this.set({ status: 'disconnected', qr: undefined, pairingCode: undefined, error: L('core.whatsapp.qr.whatsappProgramStoppedAnd') })
+  }
+
+  // The names on the phone, once per run: what the database already holds, even before any sync.
+  private readContacts(): void {
+    if (this.contactsRead || !this.link) return
+    this.contactsRead = true
+    void this.link
+      .contacts()
+      .then((cs) => {
+        if (this.ended) return
+        for (const c of cs) {
+          const p = contactPatchOf(c)
+          if (p) this.hooks.chat(p)
+        }
       })
-      if (gen !== this.gen || this.ended) {
-        void sock.end(undefined)
-        return
-      }
-      this.sock = sock
-      this.wire(sock, gen)
-    } catch (e) {
-      if (gen !== this.gen) return
-      if (!(e instanceof UserError)) log(e)
-      await this.finish(e instanceof UserError ? e.message : L('core.whatsapp.qr.iCouldNotConnectToWhatsapp'))
-    }
-  }
-
-  // ---------- the link's keys, sealed in the store ----------
-
-  // Writes go one after another and never after the number was unlinked (they would bring the keys back).
-  private write(entries: [string, string | undefined][]): Promise<void> {
-    if (this.ended) return Promise.resolve()
-    this.saving = this.saving.then(() => this.store.authSet(this.numberId, entries)).catch(log)
-    return this.saving
-  }
-
-  // ---------- events ----------
-
-  // Every handler goes through here: an older socket is ignored and nothing it throws gets out.
-  private listen<E extends keyof Baileys.BaileysEventMap>(sock: Sock, gen: number, event: E, fn: (arg: Baileys.BaileysEventMap[E]) => void | Promise<void>): void {
-    sock.ev.on(event, (arg: Baileys.BaileysEventMap[E]) => {
-      if (gen !== this.gen || this.ended) return
-      try {
-        const r = fn(arg)
-        if (r instanceof Promise) r.catch(log)
-      } catch (e) {
-        log(e)
-      }
-    })
-  }
-
-  private wire(sock: Sock, gen: number): void {
-    const B = this.b!
-    const on = <E extends keyof Baileys.BaileysEventMap>(event: E, fn: (arg: Baileys.BaileysEventMap[E]) => void | Promise<void>): void => this.listen(sock, gen, event, fn)
-    on('creds.update', () => void this.write([['creds', JSON.stringify(sock.authState.creds, B.BufferJSON.replacer)]]))
-    on('connection.update', (u) => this.connection(sock, u))
-    on('messages.upsert', async ({ messages, type }) => {
-      // 'notify' is live; 'append' is what arrived while this app was offline (and the echo of its own sends).
-      if (type !== 'notify' && type !== 'append') return
-      for (const m of messages) await this.incoming(sock, m, type === 'notify').catch(log)
-    })
-    on('chats.upsert', (cs) => cs.forEach((c) => this.chatEvent(c)))
-    on('chats.update', (cs) => cs.forEach((c) => this.chatEvent(c)))
-    on('contacts.upsert', (cs) => cs.forEach((c) => this.contactEvent(c)))
-    on('contacts.update', (cs) => cs.forEach((c) => this.contactEvent(c)))
-    on('lid-mapping.update', (m) => this.learn(m.lid, m.pn))
-    // Edits, deletes and reactions come as these two events (their carrier messages have no words, so `incoming` drops them).
-    on('messages.update', async (us) => void (await Promise.all(us.map((u) => this.updated(sock, u).catch(log)))))
-    on('messages.reaction', async (rs) => void (await Promise.all(rs.map((r) => this.reacted(sock, r).catch(log)))))
-    on('messaging-history.set', async (h) => {
-      for (const m of h.lidPnMappings ?? []) this.learn(m.lid, m.pn)
-      h.contacts.forEach((c) => this.contactEvent(c))
-      h.chats.forEach((c) => this.chatEvent(c))
-      // Earlier messages (also what `fetchMessageHistory` asked for): kept, but they never wake anyone.
-      for (const m of h.messages) await this.incoming(sock, m, false).catch(log)
-    })
-  }
-
-  private async connection(sock: Sock, u: Partial<Baileys.ConnectionState>): Promise<void> {
-    if (u.qr) await this.pairing(sock, u.qr)
-    if (u.connection === 'open') {
-      this.clearSteady()
-      this.steady = setTimeout(() => {
-        this.steady = undefined
-        this.attempts = 0
-        this.restarts = 0
-      }, 60_000)
-      this.steady.unref()
-      const phone = norm(sock.user?.id).split('@')[0]
-      this.set({ status: 'connected', error: undefined, qr: undefined, pairingCode: undefined, ...(phone ? { phone } : {}) })
-    }
-    if (u.connection === 'close') await this.closed(sock, u.lastDisconnect?.error)
-  }
-
-  // WhatsApp wants someone to link: a code to scan, or (with a phone number) eight characters to type.
-  private async pairing(sock: Sock, qr: string): Promise<void> {
-    if (!this.phone) {
-      this.set({ status: 'pairing', qr, pairingCode: undefined, error: undefined })
-      return
-    }
-    if (this.codeAsked) return
-    this.codeAsked = true
-    try {
-      const code = await sock.requestPairingCode(this.phone)
-      this.set({ status: 'pairing', pairingCode: code, qr: undefined, error: undefined })
-    } catch (e) {
-      log(e)
-      await this.finish(L('core.whatsapp.qr.whatsappDidNotAcceptThat'))
-    }
-  }
-
-  private async closed(sock: Sock, error: unknown): Promise<void> {
-    if (sock !== this.sock) return
-    const code = statusOf(error)
-    const linked = !!sock.authState.creds.account
-    this.sock = undefined
-    this.clearSteady()
-    // 401 and 411 mean WhatsApp itself ended the link. Other errors (Baileys reports any unknown stream error as 500) are often a server hiccup: the link stays.
-    const over = endOfLink(code)
-    if (over) {
-      await this.finish(over.error, over.wipe)
-      return
-    }
-    // After the phone scans, WhatsApp asks for a fresh connection once: that is part of linking.
-    if (code === 515 && this.restarts++ < 3) {
-      void this.open()
-      return
-    }
-    if (!linked) {
-      await this.finish(
-        code === 408
-          ? L('core.whatsapp.qr.codeExpiredBeforeItWasRead')
-          : L('core.whatsapp.qr.iCouldNotConnectToWhatsapp')
-      )
-      return
-    }
-    // A linked number that lost the connection tries again on its own, slower each time.
-    const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** Math.min(this.attempts++, 10)) * (0.8 + Math.random() * 0.4)
-    this.set({ status: 'connecting', error: L('core.whatsapp.qr.connectionDroppedTryingAgain') })
-    if (this.retry) clearTimeout(this.retry)
-    this.retry = setTimeout(() => {
-      this.retry = undefined
-      void this.open()
-    }, delay)
-    this.retry.unref()
-  }
-
-  // ---------- who is on this number ----------
-
-  private learn(lid: string | null | undefined, pn: string | null | undefined): void {
-    const a = norm(lid)
-    const b = norm(pn)
-    if (a && b && isLid(a) && isPn(b)) this.lids.set(a, b)
-  }
-
-  // The id a conversation is kept under: the phone id when it is known, since the LID is only a stand-in.
-  private canon(jid: string, alt?: string | null): string {
-    const n = norm(jid)
-    if (!isLid(n)) return n
-    this.learn(n, alt)
-    return this.lids.get(n) ?? n
-  }
-
-  // What the directory events say, read by wire.ts; the ids they carry go through this driver's own (LID → phone) map.
-  private readonly ids = { canon: (jid: string, alt?: string | null): string => this.canon(jid, alt), learn: (lid: string | null | undefined, pn: string | null | undefined): void => this.learn(lid, pn) }
-
-  private chatEvent(c: Baileys.ChatUpdate): void {
-    const p = chatPatchOf(c, this.ids)
-    if (p) this.hooks.chat(p)
-  }
-
-  private contactEvent(c: Partial<Baileys.Contact>): void {
-    const p = contactPatchOf(c, this.ids)
-    if (p) this.hooks.chat(p)
+      .catch(log)
   }
 
   // ---------- what arrives ----------
 
-  private async incoming(sock: Sock, msg: Baileys.WAMessage, live: boolean): Promise<void> {
-    const key = msg.key
-    const remote = key.remoteJid
-    if (!remote || !key.id || !keep(remote)) return // groups, status updates, channels and broadcasts are not conversations here
-    // This driver's own send: the service stored it when it was sent. Checked before any await, so it is never taken twice.
-    if (key.fromMe && this.sent.has(key.id)) return
-    const content = unwrap(msg.message)
-    const text = describe(content)
-    if (!content || !text?.trim()) return
-    let chat = this.canon(remote, key.remoteJidAlt)
-    if (isLid(chat)) {
-      // The phone id of a hidden id may be one question away.
-      const pn = await sock.signalRepository.lidMapping.getPNForLID(chat).catch(() => null)
-      this.learn(chat, pn)
-      chat = this.canon(chat)
-    }
-    const fromMe = !!key.fromMe
-    const ours = fromMe && this.sent.has(key.id)
-    const media = mediaOf(content)
-    const quoted = quotedOf(content)
+  private incoming(m: LinkMessage): void {
+    if (!keep(m.chat) || !m.id) return // groups, status updates, channels and broadcasts are not conversations here
+    const text = describe(m.content)
+    if (!text?.trim()) return
+    const media = m.content.media
+    const quoted = quotedOf(m.quoted)
+    const ref = media?.ref
+    const fileName = cleanName(media?.fileName)
     this.hooks.message({
-      chat,
-      id: key.id,
-      fromMe,
-      ours,
-      ...(!fromMe && msg.pushName ? { chatName: msg.pushName } : {}),
+      chat: m.chat,
+      id: m.id,
+      fromMe: m.fromMe,
+      ours: m.ours,
+      ...(!m.fromMe && m.pushName ? { chatName: m.pushName } : {}),
       text,
-      at: toMs(msg.messageTimestamp) ?? Date.now(),
-      live,
-      ...(media ? { media: { kind: media.kind, mime: media.mime, ...(media.fileName ? { fileName: media.fileName } : {}), ...(media.size !== undefined ? { size: media.size } : {}) }, download: () => this.fetch(sock, msg, media.size) } : {}),
+      at: m.at || Date.now(),
+      live: m.live,
+      ...(m.offline ? { offline: true } : {}),
+      ...(media
+        ? {
+            media: { kind: media.kind, mime: media.mime, ...(fileName ? { fileName } : {}), ...(typeof media.size === 'number' && media.size >= 0 ? { size: media.size } : {}) },
+            ...(ref ? { download: (path: string, maxBytes: number) => this.download(ref, path, maxBytes) } : {})
+          }
+        : {}),
       ...(quoted ? { quoted } : {})
     })
   }
 
-  private fetch(sock: Sock, msg: Baileys.WAMessage, size: number | undefined): Promise<Buffer> {
-    if (this.ended || !this.b) return Promise.reject(new UserError(L('core.whatsapp.qr.connectionToWhatsappWasClosed')))
-    return downloadFile(this.b, sock, msg, size)
-  }
-
-  // ---------- what happened to a message that already exists ----------
-
-  // The conversation a key belongs to, in the id it is kept under; none for a group.
-  private async chatOf(sock: Sock, key: Baileys.WAMessageKey): Promise<string | undefined> {
-    const remote = key.remoteJid
-    if (!remote || !keep(remote)) return undefined
-    let chat = this.canon(remote, key.remoteJidAlt)
-    if (isLid(chat)) {
-      const pn = await sock.signalRepository.lidMapping.getPNForLID(chat).catch(() => null)
-      this.learn(chat, pn)
-      chat = this.canon(chat)
+  private changed(c: LinkChange): void {
+    if (!keep(c.chat) || !c.target) return
+    const base = { chat: c.chat, target: c.target, fromMe: c.fromMe, at: c.at || Date.now() }
+    if (c.kind === 'delete') this.hooks.change?.({ ...base, kind: 'delete' })
+    else if (c.kind === 'reaction') this.hooks.change?.({ ...base, kind: 'reaction', emoji: c.emoji ?? '' })
+    else {
+      const words = describe(c.content)
+      if (words) this.hooks.change?.({ ...base, kind: 'edit', text: words })
     }
-    return chat
   }
 
-  // An edit or a delete: the key's id is the message it is about.
-  private async updated(sock: Sock, u: Baileys.WAMessageUpdate): Promise<void> {
-    const target = u.key.id
-    const chat = await this.chatOf(sock, u.key)
-    if (!target || !chat) return
-    const base = { chat, target, fromMe: !!u.key.fromMe }
-    if (u.update.messageStubType === this.b!.WAMessageStubType.REVOKE) {
-      const carrier = u.update.key?.id // the delete's own message: one this driver sent is already known by the service
-      if (carrier && this.sent.has(carrier)) return
-      this.hooks.change?.({ ...base, kind: 'delete', at: Date.now() })
-      return
+  private async download(ref: string, path: string, maxBytes: number): Promise<number> {
+    if (this.ended || !this.link) throw new UserError(L('core.whatsapp.qr.connectionToWhatsappWasClosed'))
+    try {
+      return (await this.link.download({ ref, path, maxBytes })).size
+    } catch (e) {
+      throw downloadError(e)
     }
-    const words = describe(unwrap(u.update.message?.editedMessage?.message))
-    if (words) this.hooks.change?.({ ...base, kind: 'edit', text: words, at: toMs(u.update.messageTimestamp) ?? Date.now() })
-  }
-
-  // A reaction: `key` is the message reacted to, `reaction.key` the reaction's own message (so who reacted).
-  private async reacted(sock: Sock, r: { key: Baileys.WAMessageKey; reaction: Baileys.proto.IReaction }): Promise<void> {
-    const chat = await this.chatOf(sock, r.key)
-    const target = r.key.id
-    const by = r.reaction.key
-    if (!target || !chat || (by?.id && this.sent.has(by.id))) return
-    this.hooks.change?.({ chat, target, kind: 'reaction', emoji: r.reaction.text ?? '', fromMe: !!by?.fromMe, at: Date.now() })
   }
 
   // ---------- what goes out ----------
 
   private wait(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
       const cancel = (): void => {
         clearTimeout(t)
@@ -455,13 +290,13 @@ export class QrDriver {
     })
   }
 
-  private live(): Sock {
-    if (!this.sock || this.view.status !== 'connected' || this.ended) throw new UserError(L('core.whatsapp.qr.thatNumberIsntConnectedTo'))
-    return this.sock
+  private live(): Link {
+    if (!this.link || this.view.status !== 'connected' || this.ended) throw new UserError(L('core.whatsapp.qr.thatNumberIsntConnectedTo'))
+    return this.link
   }
 
-  // One message at a time: "typing…", a person's pause, then the message; returns its id.
-  // A string is plain text; an `Outgoing` can also quote, carry a file or be a poll.
+  // One message at a time, like a person: a pause since the last one, "typing…" for about as long as the
+  // words take, then the message. A string is plain text; an `Outgoing` can also quote, carry a file or be a poll.
   send(chat: string, content: string | Outgoing): Promise<string> {
     const out: Outgoing = typeof content === 'string' ? { text: content } : content
     const run = this.tail.then(() => this.sendNow(chat, out))
@@ -469,79 +304,77 @@ export class QrDriver {
     return run
   }
 
-  // Runs something on the live socket after the sends already waiting (so it never jumps ahead of a message),
-  // with a time limit; anything it throws that is not already a sentence becomes one.
-  use<T>(fn: (sock: Sock, B: typeof Baileys) => Promise<T>, timeoutMs = 30_000): Promise<T> {
+  // Runs something on the live link after the sends already waiting (so it never jumps ahead of a message);
+  // anything it throws that is not already a sentence becomes one.
+  use<T>(fn: (link: Link) => Promise<T>): Promise<T> {
     const run = this.tail.then(async () => {
-      const sock = this.live()
+      const link = this.live()
       try {
-        return await withTimeout(fn(sock, this.b!), timeoutMs)
+        return await fn(link)
       } catch (e) {
-        if (e instanceof UserError) throw e
-        log(e)
-        throw new UserError(L('core.whatsapp.qr.whatsappDidNotAcceptTheRequest'))
+        throw sentenceOf(e, () => L('core.whatsapp.qr.whatsappDidNotAcceptTheRequest'))
       }
     })
     this.tail = run.catch(noop)
     return run
   }
 
-  // The id is ours before it leaves, so the copy WhatsApp echoes back is not taken for a person typing on the phone.
-  markSent(id: string): void {
-    this.sent.add(id)
-    if (this.sent.size > SENT_KEPT) this.sent.delete(this.sent.values().next().value as string)
-  }
-
   private async sendNow(chat: string, out: Outgoing): Promise<string> {
-    const { content, quoted } = messageOf(out, chat) // refuses what can't go, before the typing pause
-    const sock = this.live()
-    await sock.sendPresenceUpdate('composing', chat).catch(noop)
-    await this.wait(SEND_GAP_MS[0] + Math.random() * (SEND_GAP_MS[1] - SEND_GAP_MS[0]))
-    const live = this.live()
-    const id = this.b!.generateMessageIDV2(live.user?.id)
-    this.markSent(id)
+    const req = requestOf(out, chat) // refuses what can't go, before any pause
+    this.live()
+    const [low, high] = this.pace.gapMs
+    await this.wait(this.lastSentAt + low + Math.random() * (high - low) - Date.now())
+    const link = this.live()
+    const state = out.file?.kind === 'audio' ? 'recording' : 'composing'
+    // Not waited for: the request is on its way before the send, and a slow answer must not hold the message.
+    void link.presence({ chat, state }).catch(noop)
     try {
-      const res = await withTimeout(live.sendMessage(chat, content, { messageId: id, ...(quoted ? { quoted } : {}) }), out.file ? FILE_TIMEOUT_MS : SEND_TIMEOUT_MS, () => new Unconfirmed(id))
-      return res?.key.id ?? id
+      await this.wait(this.pace.typingMs(typedLength(out)))
+      const live = this.live()
+      const sent = req.cmd === 'send_text' ? await live.sendText(req.params) : req.cmd === 'send_file' ? await live.sendFile(req.params) : await live.sendPoll(req.params)
+      return sent.messageId
     } catch (e) {
-      if (e instanceof UserError) throw e
-      log(e)
-      throw new UserError(L('core.whatsapp.qr.whatsappDidNotAcceptTheMessage'))
+      throw sentenceOf(e, () => L('core.whatsapp.qr.whatsappDidNotAcceptTheMessage'))
     } finally {
-      void live.sendPresenceUpdate('paused', chat).catch(noop)
+      this.lastSentAt = Date.now()
+      if (!this.ended) void link.presence({ chat, state: 'paused' }).catch(noop)
     }
   }
 
   // The conversation id of a phone number, or undefined when that number is not on WhatsApp.
   async resolvePhone(digits: string): Promise<string | undefined> {
-    const sock = this.live()
+    const link = this.live()
     try {
-      const found = (await withTimeout(sock.onWhatsApp(digits), 15_000))?.find((r) => r.exists)
-      return found ? this.canon(found.jid) : undefined
+      const found = await link.checkPhone(digits)
+      return found.exists && found.chat && keep(found.chat) ? found.chat : undefined
     } catch (e) {
-      if (e instanceof UserError) throw e
+      if (e instanceof Unconfirmed || e instanceof UserError) throw e
       log(e)
       throw new UserError(L('core.whatsapp.qr.iCouldntCheckThatNumberOn'))
     }
   }
 
-  // Unlinks the number: WhatsApp removes it from the phone's devices and the keys here are erased.
+  // Unlinks the number: WhatsApp removes it from the phone's devices, the program erases its keys, and it stops.
   async logout(): Promise<void> {
-    const sock = this.sock
+    const link = this.link
     this.ended = true
+    this.cancelWaits()
     try {
-      if (sock && this.view.status === 'connected') await withTimeout(sock.logout(), 10_000)
+      await link?.logout()
     } catch (e) {
-      log(e) // the phone may already have removed it; the keys go either way
+      if (!(e instanceof LinkError && (e.code === 'not_running' || e.code === 'stopped'))) log(e) // the phone may already have removed it
     }
-    this.cut()
-    await this.saving
-    this.store.authClear(this.numberId)
+    await link?.stop()
   }
 
-  // Closes the connection and keeps the link (the app is closing, or the number is being replaced).
-  stop(): void {
+  // Stops the program and keeps the link (the app is closing, or the number is being replaced).
+  async stop(): Promise<void> {
     this.ended = true
-    this.cut()
+    this.cancelWaits()
+    await this.link?.stop()
+  }
+
+  private cancelWaits(): void {
+    for (const cancel of [...this.waiting]) cancel()
   }
 }

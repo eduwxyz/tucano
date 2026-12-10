@@ -30,6 +30,7 @@ export interface Runtime {
   view: QrStatus // what the link says about itself
   paused: Map<string, number> // conversation → agents stay quiet until (someone answered from the phone)
   tail: Promise<unknown> // sends of this number go one at a time
+  linking?: Promise<unknown> // a link being swapped: the next waits, so two programs never open the same session
 }
 
 // What the service lends: its store, the live state of each number and the screen's refresh.
@@ -98,7 +99,7 @@ export class AgentTools {
       let id: string
       try {
         if (!r.driver || r.view.status !== 'connected') throw notConnected()
-        id = await r.driver.send(target.id, await this.extras.outgoing(plan))
+        id = await r.driver.send(target.id, this.extras.outgoing(plan))
       } catch (e) {
         // Not confirmed in time: it may have left, so it is kept (it counts toward the limits) and the agent is still told not to resend.
         if (e instanceof Unconfirmed) this.record(n, agentId, target, e.id, plan, first)

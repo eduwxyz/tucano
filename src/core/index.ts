@@ -786,7 +786,7 @@ process.parentPort.on('message', (e) => {
     closing = true
     routines.stop()
     telegram?.stop()
-    whatsapp?.stop()
+    void whatsapp?.stop()
     hooks.close()
     outsideHooks.stop()
     runner.stopAll()
@@ -1447,7 +1447,6 @@ let transcribing: Promise<unknown> = Promise.resolve()
 const whatsapp = defaultWorkspace
   ? new WhatsApp({
       dir: dataDir,
-      cipher,
       agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
       changed: () => emit({ type: 'whatsapp' }),
       artifact: (id) => {
@@ -4634,6 +4633,7 @@ process.parentPort.on('message', (e) => {
 
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
+  void whatsapp?.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers
