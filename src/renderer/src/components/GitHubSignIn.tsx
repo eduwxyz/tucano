@@ -12,42 +12,56 @@ const errorOf = (e: unknown): string => (e instanceof Error ? e.message : String
 // github.com/login/device (copied, with a button that opens the page), checked until it's allowed. `finish` puts
 // the access where it goes (a new connector, the team's, one's own) and says whether the app is on any repository
 // yet: when it isn't, the agents would see none, so this says where to install it before `onDone`.
-export function GitHubSignIn({ finish, onDone, label }: { finish: (attempt: string) => Promise<{ installed: boolean }>; onDone?: () => void; label?: string }): ReactNode {
+export function GitHubSignIn({ finish, onDone, label, secondary = false }: { finish: (attempt: string) => Promise<{ installed: boolean }>; onDone?: () => void; label?: string; secondary?: boolean }): ReactNode {
   const [phase, setPhase] = useState<Phase>({ at: 'idle' })
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const finishRef = useRef(finish)
   finishRef.current = finish
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  // Whether this is still on screen. The checks stop with the code (a new attempt, Cancelar); what comes after an
+  // allowed code (saving the access, closing) runs to the end whatever the phase turns into meanwhile.
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => void (shown.current = false)
+  }, [])
+
+  const save = async (attempt: string): Promise<void> => {
+    setPhase({ at: 'saving' })
+    try {
+      const { installed } = await finishRef.current(attempt)
+      if (!shown.current) return
+      setPhase({ at: installed ? 'done' : 'install' })
+      if (installed) doneRef.current?.()
+    } catch (e) {
+      if (shown.current) (setError(errorOf(e)), setPhase({ at: 'idle' }))
+    }
+  }
 
   // While the code is shown: ask the core (which asks GitHub) at the pace GitHub sets, until it's allowed.
   const attempt = phase.at === 'code' ? phase.attempt : undefined
+  const firstWait = phase.at === 'code' ? phase.wait : 5
   useEffect(() => {
     if (!attempt) return
-    let gone = false
+    let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const check = (wait: number): void => {
       timer = setTimeout(() => {
         void githubSignInCheck(attempt).then(
-          async (r) => {
-            if (gone) return
+          (r) => {
+            if (stopped) return
             if ('wait' in r) return check(r.wait)
-            setPhase({ at: 'saving' })
-            try {
-              const { installed } = await finishRef.current(attempt)
-              if (gone) return
-              setPhase({ at: installed ? 'done' : 'install' })
-              if (installed) onDone?.()
-            } catch (e) {
-              if (!gone) (setError(errorOf(e)), setPhase({ at: 'idle' }))
-            }
+            void save(attempt)
           },
-          (e: unknown) => !gone && (setError(errorOf(e)), setPhase({ at: 'idle' }))
+          (e: unknown) => !stopped && (setError(errorOf(e)), setPhase({ at: 'idle' }))
         )
       }, wait * 1000)
     }
-    check(phase.at === 'code' ? phase.wait : 5)
+    check(firstWait)
     return () => {
-      gone = true
+      stopped = true
       clearTimeout(timer)
     }
   }, [attempt])
@@ -66,7 +80,7 @@ export function GitHubSignIn({ finish, onDone, label }: { finish: (attempt: stri
   return (
     <div className="gh-sign-in">
       {phase.at === 'idle' && (
-        <button type="button" className="btn btn--primary" onClick={start}>
+        <button type="button" className={secondary ? 'btn btn--sm' : 'btn btn--primary'} onClick={start}>
           <Icon name="code" size={14} /> {label ?? L('ui.gitHubSignIn.signInWithGithub')}
         </button>
       )}
@@ -84,7 +98,12 @@ export function GitHubSignIn({ finish, onDone, label }: { finish: (attempt: stri
               {L('ui.gitHubSignIn.openGithub')}
             </button>
           </div>
-          <span className="hint">{L('ui.gitHubSignIn.waitingForYouToAllowTucano')}</span>
+          <div className="row">
+            <span className="hint grow">{L('ui.gitHubSignIn.waitingForYouToAllowTucano')}</span>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPhase({ at: 'idle' })}>
+              {L('ui.gitHubSignIn.cancel')}
+            </button>
+          </div>
         </div>
       )}
       {phase.at === 'saving' && <span className="small muted">{L('ui.gitHubSignIn.connecting')}</span>}
@@ -97,7 +116,7 @@ export function GitHubSignIn({ finish, onDone, label }: { finish: (attempt: stri
             <button type="button" className="btn btn--primary btn--sm" onClick={() => openExternal(GITHUB_APP.install)}>
               {L('ui.gitHubSignIn.installOnGithub')}
             </button>
-            <button type="button" className="btn btn--sm" onClick={() => (setPhase({ at: 'done' }), onDone?.())}>
+            <button type="button" className="btn btn--sm" onClick={() => (setPhase({ at: 'done' }), doneRef.current?.())}>
               {L('ui.gitHubSignIn.done')}
             </button>
           </div>

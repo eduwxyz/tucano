@@ -52,6 +52,28 @@ it('shows the code to type, opens GitHub, and finishes once it is allowed', asyn
   expect(done).toHaveBeenCalled()
 })
 
+it('goes on when saving the access takes a while, as the real call does', async () => {
+  // The phase moves on from the code while the access is saved: that must not drop the answer.
+  const finish = vi.fn(() => new Promise<{ installed: boolean }>((resolve) => setTimeout(() => resolve({ installed: true }), 1_500)))
+  const done = vi.fn()
+  await act(async () => root.render(<GitHubSignIn finish={finish} onDone={done} />))
+  await click('Entrar com GitHub')
+  await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)))
+  expect(document.body.textContent).toContain('Conectando')
+  await act(async () => void (await vi.advanceTimersByTimeAsync(1_500)))
+  expect(done).toHaveBeenCalledTimes(1)
+})
+
+it('can be called off while the code is shown, and asks GitHub no more', async () => {
+  await act(async () => root.render(<GitHubSignIn finish={async () => ({ installed: true })} />))
+  await click('Entrar com GitHub')
+  check.mockClear()
+  await click('Cancelar')
+  await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)))
+  expect(check).not.toHaveBeenCalled()
+  expect(document.body.textContent).toContain('Entrar com GitHub')
+})
+
 it('says to install the app when it is on no repository, before going on', async () => {
   const done = vi.fn()
   await act(async () => root.render(<GitHubSignIn finish={async () => ({ installed: false })} onDone={done} />))

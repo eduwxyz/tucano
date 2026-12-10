@@ -10788,6 +10788,14 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .gh-sign-in__stack > .row {
   align-self: stretch;
 }
+.gh-sign-in__actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* The code, once shown, takes the whole line under the buttons. */
+.gh-sign-in__actions > .gh-sign-in:has(.gh-sign-in__code) {
+  flex-basis: 100%;
+}
 /* A service whose servers sit between the agents and your accounts: a paragraph, not a line, and
    the warn color as its border too, so it can't pass for a hint. */
 .warn-box--third-party {

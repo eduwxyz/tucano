@@ -107,7 +107,7 @@ import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onG
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
-import { entryOf, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
+import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
 import { CONNECTOR_TIMEOUT_DEFAULT_S, CONNECTOR_TIMEOUT_MAX_S, CONNECTOR_TIMEOUT_MIN_S } from '../../../shared/types'
 import { directReports, possibleBosses } from '../../../shared/org'
@@ -2348,6 +2348,7 @@ function ConnectorTimeout({ c }: { c: Connector }): ReactNode {
 // The token of a connector, set or replaced without removing it (which would lose the agents' access).
 // A GitHub one can also sign in again by code, with Tucano's app.
 function ConnectorToken({ id, github = false }: { id: string; github?: boolean }): ReactNode {
+  const [pasting, setPasting] = useState(false)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -2369,10 +2370,21 @@ function ConnectorToken({ id, github = false }: { id: string; github?: boolean }
     </div>
   )
   if (!github) return field
+  // Signed in by code (or by a token): signing in again and choosing the repositories on GitHub side by side, the token behind a link.
   return (
     <div className="gh-sign-in__stack">
-      <GitHubSignIn label={L('ui.pages.signInWithGithubAgain')} finish={(attempt) => setConnectorGitHub(id, attempt)} />
-      {field}
+      <div className="row gh-sign-in__actions">
+        <GitHubSignIn secondary label={L('ui.pages.signInWithGithubAgain')} finish={(attempt) => setConnectorGitHub(id, attempt)} />
+        <button type="button" className="btn btn--sm" onClick={() => openExternal(GITHUB_APP.install)}>
+          {L('ui.pages.chooseRepositories')}
+        </button>
+        {!pasting && (
+          <button type="button" className="link small" onClick={() => setPasting(true)}>
+            {L('ui.pages.useAToken')}
+          </button>
+        )}
+      </div>
+      {pasting && field}
     </div>
   )
 }

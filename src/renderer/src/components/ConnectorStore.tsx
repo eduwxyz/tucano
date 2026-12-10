@@ -370,6 +370,8 @@ export function MyAccount({ c }: { c: Connector }): ReactNode {
   const state = myAccountState(c)
   const on = myAccountOn(c)
   const byToken = usesToken(c)
+  const github = entryOf(c)?.id === 'github' // signs in by code; a token behind a link
+  const [pasting, setPasting] = useState(false)
   const remove = (): void =>
     void confirmDialog({
       title: L('ui.connectorStore.disconnectYourNameAccount', { name: c.name }),
@@ -392,8 +394,13 @@ export function MyAccount({ c }: { c: Connector }): ReactNode {
           </button>
         )}
       </div>
-      {byToken && !on && entryOf(c)?.id === 'github' && <GitHubSignIn label={L('ui.connectorStore.signInWithMyGithub')} finish={(attempt) => setMyConnectorGitHub(c.id, attempt)} />}
-      {byToken && !on && (
+      {byToken && !on && github && <GitHubSignIn label={L('ui.connectorStore.signInWithMyGithub')} finish={(attempt) => setMyConnectorGitHub(c.id, attempt)} />}
+      {byToken && !on && github && !pasting && (
+        <button type="button" className="link small" onClick={() => setPasting(true)}>
+          {L('ui.connectorStore.idRatherUseAToken')}
+        </button>
+      )}
+      {byToken && !on && (!github || pasting) && (
         <form
           className="row my-account__token"
           onSubmit={(e) => {
@@ -618,6 +625,9 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const added = useRef<string | undefined>(undefined) // the connector a GitHub sign-in made
+  // GitHub signs in by code with Tucano's app; its token is the other way, behind a link.
+  const github = entry.id === 'github' && !personal
+  const [byToken, setByToken] = useState(!github)
   const runs = entry.local && [entry.local.command, ...entry.local.args.filter((a) => !a.includes('{'))].join(' ')
   const submit = (): void => {
     setError(null)
@@ -639,7 +649,7 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
         className="connector-setup__body"
         onSubmit={(e) => {
           e.preventDefault()
-          submit()
+          if (byToken) submit()
         }}
       >
         <div className="row connector-setup__head">
@@ -662,13 +672,19 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
           </p>
         )}
         {/* GitHub signs in by code with Tucano's app; a token stays the other way. */}
-        {entry.id === 'github' && !personal && (
+        {github && (
           <>
+            <p className="small">{L('ui.connectorStore.signInWithYourGithubAccount')}</p>
             <GitHubSignIn finish={(attempt) => addGitHubConnector(attempt).then((made) => ((added.current = made.id), made))} onDone={() => added.current && onAdded(added.current)} />
-            <p className="hint gh-sign-in__or">{L('ui.connectorStore.orWithAToken')}</p>
+            {!byToken && (
+              <button type="button" className="link small gh-sign-in__or" onClick={() => setByToken(true)}>
+                {L('ui.connectorStore.idRatherUseAToken')}
+              </button>
+            )}
+            {byToken && <p className="hint gh-sign-in__or">{L('ui.connectorStore.orWithAToken')}</p>}
           </>
         )}
-        {(entry.fields ?? []).map((f) => (
+        {byToken && (entry.fields ?? []).map((f) => (
           <label key={f.id} className="field">
             <span className="field__label">{f.label()}</span>
             <input
@@ -685,7 +701,7 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
         {error && <p className="note note--error">{error}</p>}
         <div className="row connector__actions">
           <span className="small muted grow">
-            {entry.fields?.some((f) => f.secret) && (
+            {byToken && entry.fields?.some((f) => f.secret) && (
               <>
                 <Icon name="shield" size={12} /> {L('ui.connectorStore.secretsAreEncryptedInThe')}
               </>
@@ -694,11 +710,11 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
           <button type="button" className="btn btn--ghost" onClick={onClose}>
             {L('ui.connectorStore.cancel')}
           </button>
-          <button type="submit" className="btn btn--primary" disabled={busy}>
+          {byToken && <button type="submit" className="btn btn--primary" disabled={busy}>
             {personal
               ? busy ? L('ui.connectorStore.adding') : entry.warning ? L('ui.connectorStore.iUnderstandAdd') : L('ui.connectorStore.add')
               : busy ? L('ui.connectorStore.connecting') : entry.warning ? L('ui.connectorStore.iUnderstandConnect') : L('ui.connectorStore.connect')}
-          </button>
+          </button>}
         </div>
       </form>
     </Modal>
