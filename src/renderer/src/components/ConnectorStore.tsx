@@ -7,8 +7,9 @@ import { L } from '../../../shared/lang'
 import { catalogInput, CATEGORIES, entryOf, isBuiltin, MS365_VERSION, ownAppGuide, searchCatalog, type AppProvider, type CatalogCategory, type CatalogEntry } from '../../../shared/connector-catalog'
 import { LOGOS } from '../connector-logos'
 import { iconFromFile, imageFromClipboard } from '../connector-icon'
-import { LIGAR_CONTA, addConnector, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
+import { LIGAR_CONTA, addConnector, addGitHubConnector, setMyConnectorGitHub, agentById, authorizeConnector, connectMyAccount, decideApproval, disconnectMyAccount, isPersonal, myAccountOn, openExternal, ownApp, personName, setConnectorIcon, setMyConnectorToken, setOwnApp, sharesConnectors, toast, useStore, type Approval, type Connector } from '../store'
 import { confirmDialog } from './Dialogs'
+import { GitHubSignIn } from './GitHubSignIn'
 import { Modal } from './Modal'
 import { Icon, time } from './ui'
 
@@ -391,6 +392,7 @@ export function MyAccount({ c }: { c: Connector }): ReactNode {
           </button>
         )}
       </div>
+      {byToken && !on && entryOf(c)?.id === 'github' && <GitHubSignIn label={L('ui.connectorStore.signInWithMyGithub')} finish={(attempt) => setMyConnectorGitHub(c.id, attempt)} />}
       {byToken && !on && (
         <form
           className="row my-account__token"
@@ -615,6 +617,7 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
   const [values, setValues] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const added = useRef<string | undefined>(undefined) // the connector a GitHub sign-in made
   const runs = entry.local && [entry.local.command, ...entry.local.args.filter((a) => !a.includes('{'))].join(' ')
   const submit = (): void => {
     setError(null)
@@ -657,6 +660,13 @@ function ConnectorSetup({ entry, personal = false, onClose, onAdded }: { entry: 
               ? L('ui.connectorStore.comesInsideTucanoNothing', { by: entry.by, hasBy: entry.by != null, ms365Version: MS365_VERSION })
               : L('ui.connectorStore.runsTheOfficialServerOnThis', { runs })}
           </p>
+        )}
+        {/* GitHub signs in by code with Tucano's app; a token stays the other way. */}
+        {entry.id === 'github' && !personal && (
+          <>
+            <GitHubSignIn finish={(attempt) => addGitHubConnector(attempt).then((made) => ((added.current = made.id), made))} onDone={() => added.current && onAdded(added.current)} />
+            <p className="hint gh-sign-in__or">{L('ui.connectorStore.orWithAToken')}</p>
+          </>
         )}
         {(entry.fields ?? []).map((f) => (
           <label key={f.id} className="field">

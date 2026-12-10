@@ -288,6 +288,12 @@ export const NEEDS: Record<Method, Need> = {
   // One's own account on a connector that is each person's: the core takes the caller as whose it is.
   connectMyAccount: 'anyone',
   setMyConnectorToken: 'anyone',
+  // Signing in to GitHub by code: an attempt is its starter's own (connectors.ts), what it fills is as above.
+  githubSignInStart: 'anyone',
+  githubSignInCheck: 'anyone',
+  addGitHubConnector: 'admin',
+  setConnectorGitHub: 'admin',
+  setMyConnectorGitHub: 'anyone',
   disconnectMyAccount: 'anyone',
   connectorCatalog: 'admin',
   addCatalogConnector: 'admin',

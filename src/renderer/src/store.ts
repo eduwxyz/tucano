@@ -1302,6 +1302,12 @@ export const connectMyAccount = (id: string, approval?: string): Promise<void> =
     if (r.url) openDialog({ kind: 'oauth', id, url: r.url })
   })
 export const setMyConnectorToken = (id: string, token: string, approval?: string): Promise<void> => call('setMyConnectorToken', { id, token, ...(approval ? { approval } : {}) })
+// Signing in to GitHub by code (GitHubSignIn): start, check until allowed, then fill a connector with it.
+export const githubSignInStart = (): Promise<{ attempt: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }> => call('githubSignInStart')
+export const githubSignInCheck = (attempt: string): Promise<{ done: true } | { wait: number }> => call('githubSignInCheck', { attempt })
+export const addGitHubConnector = (attempt: string): Promise<{ id: string; installed: boolean }> => call('addGitHubConnector', { attempt })
+export const setConnectorGitHub = (id: string, attempt: string): Promise<{ installed: boolean }> => call('setConnectorGitHub', { id, attempt })
+export const setMyConnectorGitHub = (id: string, attempt: string, approval?: string): Promise<{ installed: boolean }> => call('setMyConnectorGitHub', { id, attempt, ...(approval ? { approval } : {}) })
 export const disconnectMyAccount = (id: string): Promise<void> => call('disconnectMyAccount', { id })
 // A connector each person connects for themselves, and whether the reader's own account on it is connected.
 // A server that runs here (stdio) only starts when the account is used: at rest it is connected all the same.
