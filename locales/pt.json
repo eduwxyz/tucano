@@ -7131,7 +7131,7 @@
   "ui.pages.showTheWholeSidebar": "Mostrar a barra lateral inteira",
   "ui.pages.showncountOfSkillscount": "{shownCount} de {skillsCount}",
   "ui.pages.showsAtTheTopOfEveryones": "Aparece no topo da barra lateral de todo mundo, no lugar da inicial.",
-  "ui.pages.showsReasoningBelowTheSteps": "Enquanto um agente responde, o raciocínio dele aparece em letra pequena e apagada, embaixo dos passos, e fica ali depois que a resposta acaba. Desligado, você vê só os passos e a resposta. Por enquanto, só os agentes que rodam no Pi mandam o raciocínio.",
+  "ui.pages.showsReasoningBelowTheSteps": "Enquanto um agente responde, o raciocínio dele aparece em letra pequena e apagada, embaixo dos passos, e fica ali depois que a resposta acaba. Desligado, você vê só os passos e a resposta. Vale para os agentes que rodam no Pi e no OpenCode.",
   "ui.pages.signInWithGithubAgain": "Entrar com GitHub de novo",
   "ui.pages.simple": "Leve",
   "ui.pages.simpleShowsOnlyTheDayToDay": "O Leve mostra só o dia a dia, sem canais nem ferramentas. O time, as rotinas e os arquivos são os mesmos nos dois.",
