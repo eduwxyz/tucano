@@ -43,7 +43,7 @@ describe('skills', () => {
     const saved = skills.save({ ...recipe, body })
     expect(saved.body).toHaveLength(32_345)
 
-    const proposed = skills.propose(db.agent('a1')!, { nome: 'longa', quando_usar: 'Sempre', receita: body })
+    const proposed = skills.propose(db.agent('a1')!, { name: 'longa', when_to_use: 'Sempre', recipe: body })
     expect(proposed.skill?.body).toHaveLength(32_345)
     expect(proposed.reply).toContain('Receita longa: 32.345 caracteres')
     expect(proposed.reply).toContain('22.345 acima do recomendado de 10.000')
@@ -53,20 +53,20 @@ describe('skills', () => {
     writeFileSync(source, `---\nname: longa\ndescription: Sempre\n---\n${body}`)
     const linked = skills.link(source, ['a1'])
     expect(linked.body).toHaveLength(32_345)
-    expect(skills.read(db.agent('a1')!, { nome: 'longa' }).reply.endsWith(body)).toBe(true)
+    expect(skills.read(db.agent('a1')!, { name: 'longa' }).reply.endsWith(body)).toBe(true)
   })
 
   it('refuses only what is past a million characters: not a recipe at all', () => {
     const huge = 'x'.repeat(1_000_001)
     expect(() => skills.save({ ...recipe, body: huge })).toThrow('1.000.000')
-    expect(skills.propose(db.agent('a1')!, { nome: 'enorme', quando_usar: 'Sempre', receita: huge })).toMatchObject({ error: true })
+    expect(skills.propose(db.agent('a1')!, { name: 'enorme', when_to_use: 'Sempre', recipe: huge })).toMatchObject({ error: true })
     const source = join(mkdtempSync(join(tmpdir(), 'ad-skill-')), 'SKILL.md')
     writeFileSync(source, `---\nname: enorme\ndescription: Sempre\n---\n${huge}`)
     expect(() => skills.link(source, ['a1'])).toThrow('1.000.000')
   })
 
   it("an agent's new skill waits for me, and only its proposer gets it once approved", () => {
-    const r = skills.propose(db.agent('a1')!, { nome: 'abrir PR', quando_usar: 'Ao terminar uma tarefa', receita: 'git push … (feito pelo Eduardo)', motivo: 'faço sempre igual' })
+    const r = skills.propose(db.agent('a1')!, { name: 'abrir PR', when_to_use: 'Ao terminar uma tarefa', recipe: 'git push … (feito pelo Eduardo)', reason: 'faço sempre igual' })
     expect(r.skill).toMatchObject({ state: 'pending', name: 'abrir-pr', proposedBy: 'a1', agents: ['a1'] })
     expect(notes).toEqual(['Staff propõe uma skill'])
     expect(skills.forAgent('a1')).toHaveLength(0)
@@ -77,7 +77,7 @@ describe('skills', () => {
 
   it("a change to a skill waits too; approving keeps the old version, and restoring it undoes", () => {
     const k = skills.save(recipe)
-    const p = skills.propose(db.agent('a1')!, { nome: 'testes-do-core', quando_usar: recipe.description, receita: 'swift build primeiro, depois swift test …' }).skill!
+    const p = skills.propose(db.agent('a1')!, { name: 'testes-do-core', when_to_use: recipe.description, recipe: 'swift build primeiro, depois swift test …' }).skill!
     expect(p.replaces).toBe(k.id)
     expect(db.skill(k.id)!.body).toBe(recipe.body) // nothing changes until I approve
     skills.decide(p.id, true)
@@ -92,8 +92,8 @@ describe('skills', () => {
 
   it("refusing drops the proposal; an agent can't take a skill that isn't its own", () => {
     skills.save({ ...recipe, agents: ['a2'] })
-    expect(skills.propose(db.agent('a1')!, { nome: 'testes-do-core', quando_usar: 'x', receita: 'y' })).toMatchObject({ error: true })
-    const p = skills.propose(db.agent('a1')!, { nome: 'outra', quando_usar: 'x', receita: 'y' }).skill!
+    expect(skills.propose(db.agent('a1')!, { name: 'testes-do-core', when_to_use: 'x', recipe: 'y' })).toMatchObject({ error: true })
+    const p = skills.propose(db.agent('a1')!, { name: 'outra', when_to_use: 'x', recipe: 'y' }).skill!
     skills.decide(p.id, false)
     expect(db.skills().map((k) => k.name)).toEqual(['testes-do-core'])
   })
@@ -108,7 +108,7 @@ describe('in a reply', () => {
   it('the agent sees its skills in the prompt, reads one, and proposes one', async () => {
     skills.save({ ...recipe, agents: ['a1'] })
     const ready = { installed: true, loggedIn: true }
-    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     gateway = new Gateway()
     await gateway.start()
     const turns: Turn[] = []
@@ -117,14 +117,14 @@ describe('in a reply', () => {
       id: 'claude',
       async *run(turn) {
         turns.push(turn)
-        for (const [name, args] of [['ler_skill', { nome: 'testes-do-core' }], ['propor_skill', { nome: 'build-ios', quando_usar: 'Quando pedirem build do app iOS', receita: 'Pedir ao Edu no Xcode.' }]] as const) {
+        for (const [name, args] of [['read_skill', { name: 'testes-do-core' }], ['propose_skill', { name: 'build-ios', when_to_use: 'Quando pedirem build do app iOS', recipe: 'Pedir ao Edu no Xcode.' }]] as const) {
           const r = (await callTool(turn.mcpUrl!, name, args)) as { content: { text: string }[] }
           replies.push(r.content[0]!.text)
         }
         yield { type: 'done', text: 'feito', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     const r = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')), gateway, skills })
     db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
     await r.send('d1', 'roda os testes')

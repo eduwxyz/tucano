@@ -33,20 +33,20 @@ export function WaIcon({ size = 18 }: { size?: number }): ReactNode {
 }
 
 export function StatusTag({ n }: { n: WhatsAppNumber }): ReactNode {
-  if (n.status === 'connected') return <span className="tag tag--ok">{L('Conectado', 'Connected')}</span>
+  if (n.status === 'connected') return <span className="tag tag--ok">{L('ui.whatsAppParts.connected')}</span>
   if (n.status === 'connecting')
     return (
       <span className="tag wa-tag-live">
         <span className="pulse" />
-        {L('Conectando…', 'Connecting…')}
+        {L('ui.whatsAppParts.connecting')}
       </span>
     )
-  if (n.status === 'pairing') return <span className="tag tag--warn">{L('Esperando o celular', 'Waiting for the phone')}</span>
-  return <span className="tag tag--warn">{L('Desconectado', 'Disconnected')}</span>
+  if (n.status === 'pairing') return <span className="tag tag--warn">{L('ui.whatsAppParts.waitingForThePhone')}</span>
+  return <span className="tag tag--warn">{L('ui.whatsAppParts.disconnected')}</span>
 }
 
 export function KindTag({ kind }: { kind: WhatsAppNumber['kind'] }): ReactNode {
-  return kind === 'cloud' ? <span className="tag tag--agent">{L('API oficial', 'Official API')}</span> : <span className="tag">{L('QR code', 'QR code')}</span>
+  return kind === 'cloud' ? <span className="tag tag--agent">{L('ui.whatsAppParts.officialApi')}</span> : <span className="tag">{L('ui.whatsAppParts.qrCode')}</span>
 }
 
 function Who({ chat, all }: { chat?: WhatsAppChat; all?: boolean }): ReactNode {
@@ -56,7 +56,7 @@ function Who({ chat, all }: { chat?: WhatsAppChat; all?: boolean }): ReactNode {
 
 // "Grupo · 42" / "Contato", the small tag beside a conversation's name.
 export function ChatKind({ chat }: { chat: WhatsAppChat }): ReactNode {
-  return <span className="tag">{chat.kind === 'group' ? (chat.size ? L(`Grupo · ${chat.size}`, `Group · ${chat.size}`) : L('Grupo', 'Group')) : L('Contato', 'Contact')}</span>
+  return <span className="tag">{chat.kind === 'group' ? (chat.size ? L('ui.whatsAppParts.groupSize', { size: chat.size }) : L('ui.whatsAppParts.group')) : L('ui.whatsAppParts.contact')}</span>
 }
 
 export const ChatWho = Who
@@ -111,7 +111,7 @@ export function DraftText({ value, onCommit, label, multiline, maxLength, placeh
   return empty ? (
     <>
       {field}
-      <span className="field__error" role="alert">{L('Esse campo não pode ficar vazio.', 'This field can’t be empty.')}</span>
+      <span className="field__error" role="alert">{L('ui.whatsAppParts.thisFieldCantBeEmpty')}</span>
     </>
   ) : (
     field
@@ -170,14 +170,14 @@ function HistoryButton({ n, chat, onNote }: { n: WhatsAppNumber; chat: string; o
     onNote(null)
     try {
       await call('whatsappHistory', { id: n.id, chat })
-      if (alive.current) onNote({ ok: true, text: L('Pedi ao celular. Se ele estiver ligado, as mensagens aparecem em instantes.', 'Asked the phone. If it is on, the messages show up in a moment.') })
+      if (alive.current) onNote({ ok: true, text: L('ui.whatsAppParts.askedThePhoneIfItIsOnThe') })
     } catch (e) {
       if (alive.current) onNote({ ok: false, text: errText(e) })
     } finally {
       if (alive.current) setBusy(false)
     }
   }
-  const label = L('Trazer mensagens anteriores', 'Bring earlier messages')
+  const label = L('ui.whatsAppParts.bringEarlierMessages')
   return (
     <button className="icon-btn icon-btn--sm" title={label} aria-label={label} disabled={busy} onClick={() => void run()}>
       {busy ? <span className="spinner wa-inline-spinner wa-spin" /> : <Icon name="clock" size={14} />}
@@ -197,40 +197,40 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
   }
   const all = a.chat === ALL_CHATS
   const chat = all ? undefined : n.chats.find((c) => c.id === a.chat)
-  const name = all ? L('Todas as conversas', 'Every conversation') : (chat?.name ?? L('Conversa sem nome', 'Unnamed conversation'))
+  const name = all ? L('ui.whatsAppParts.everyConversation') : (chat?.name ?? L('ui.whatsAppParts.unnamedConversation'))
   return (
     <div className="wa-chat">
       <div className="wa-chat__who">
         <Who chat={chat} all={all} />
         <div className="grow">
           <strong className="wa-chat__name">{name}</strong> {chat && <ChatKind chat={chat} />}
-          {all && <div className="muted small">{L('Quem escrever para este número, inclusive gente nova.', 'Whoever writes to this number, including new people.')}</div>}
+          {all && <div className="muted small">{L('ui.whatsAppParts.whoeverWritesToThisNumber')}</div>}
         </div>
       </div>
       <div className="wa-chat__ctl">
         {!all && n.kind === 'qr' && n.status === 'connected' && <HistoryButton n={n} chat={a.chat} onNote={onNote} />}
-        <div className="segmented" role="radiogroup" aria-label={L('O que o agente pode fazer', 'What the agent may do')}>
+        <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppParts.whatTheAgentMayDo')}>
           <button type="button" role="radio" aria-checked={a.level === 'read'} className={a.level === 'read' ? 'is-active' : ''} onClick={() => a.level !== 'read' && onChange({ level: 'read', send: 'ask' })}>
-            {L('Só ler', 'Read only')}
+            {L('ui.whatsAppParts.readOnly')}
           </button>
           <button type="button" role="radio" aria-checked={a.level === 'reply'} className={a.level === 'reply' ? 'is-active' : ''} onClick={() => a.level !== 'reply' && onChange({ level: 'reply' })}>
-            {L('Ler e responder', 'Read and reply')}
+            {L('ui.whatsAppParts.readAndReply')}
           </button>
         </div>
         {a.level === 'reply' && (
           <div className="wa-select">
             <Select
-              aria-label={L('Como a resposta sai', 'How the answer leaves')}
+              aria-label={L('ui.whatsAppParts.howTheAnswerLeaves')}
               value={a.send}
               onChange={(v) => onChange({ send: v === 'auto' ? 'auto' : 'ask' })}
               options={[
-                { value: 'ask', label: L('Pede aprovação', 'Asks for approval') },
-                { value: 'auto', label: L('Envia sozinho', 'Sends on its own') }
+                { value: 'ask', label: L('ui.whatsAppParts.asksForApproval') },
+                { value: 'auto', label: L('ui.whatsAppParts.sendsOnItsOwn') }
               ]}
             />
           </div>
         )}
-        <button className="icon-btn icon-btn--sm" title={L('Tirar esta conversa', 'Remove this conversation')} aria-label={L('Tirar esta conversa', 'Remove this conversation')} onClick={onRemove}>
+        <button className="icon-btn icon-btn--sm" title={L('ui.whatsAppParts.removeThisConversation')} aria-label={L('ui.whatsAppParts.removeThisConversation')} onClick={onRemove}>
           <Icon name="x" size={14} />
         </button>
       </div>
@@ -242,7 +242,7 @@ function AccessRow({ n, a, onChange, onRemove }: { n: WhatsAppNumber; a: WhatsAp
       {all && a.level === 'reply' && a.send === 'auto' && (
         <p className="hint hint--warn wa-chat__warn">
           <Icon name="shield" size={13} />
-          {L('Vale para qualquer pessoa. A primeira mensagem para alguém novo continua pedindo aprovação.', 'It applies to anyone. The first message to someone new still asks for approval.')}
+          {L('ui.whatsAppParts.itAppliesToAnyoneTheFirst')}
         </p>
       )}
     </div>
@@ -269,8 +269,8 @@ export function AccessCard({ n, agents, onAccess, onPick, onGroupManager, onRevo
   const adder = (
     <div className="wa-select wa-select--add">
       <Select
-        aria-label={L('Adicionar agente', 'Add agent')}
-        placeholder={free.length ? L('Adicionar agente', 'Add agent') : L('Todos já estão aqui', 'All of them are here')}
+        aria-label={L('ui.whatsAppParts.addAgent')}
+        placeholder={free.length ? L('ui.whatsAppParts.addAgent') : L('ui.whatsAppParts.allOfThemAreHere')}
         value={null}
         disabled={free.length === 0}
         onChange={(v) => v && onPick(v)}
@@ -280,27 +280,27 @@ export function AccessCard({ n, agents, onAccess, onPick, onGroupManager, onRevo
   )
   const removeAgent = async (agentId: string, name: string): Promise<void> => {
     const ok = await confirmDialog({
-      title: L(`Tirar ${name} deste número?`, `Remove ${name} from this number?`),
-      body: L('Ele deixa de ler e de enviar por aqui. Você pode liberar de novo quando quiser.', 'It stops reading and sending through here. You can allow it again any time.'),
-      confirm: L('Tirar', 'Remove'),
+      title: L('ui.whatsAppParts.removeNameFromThisNumber', { name }),
+      body: L('ui.whatsAppParts.itStopsReadingAndSending'),
+      confirm: L('ui.whatsAppParts.remove'),
       danger: true
     })
     if (ok) onRevoke(agentId)
   }
   return (
-    <Card title={L('Quem pode usar', 'Who can use it')} lead={L('O agente não enxerga nenhuma conversa fora desta lista. Os agentes leem texto, imagem, documento e áudio (o áudio precisa do ditado ligado em Configurações › Geral), e podem responder, reagir, enviar arquivo e enquete.', 'The agent can’t see any conversation outside this list. Agents read text, images, documents and audio (audio needs dictation turned on in Settings › General), and can answer, react, send files and polls.')} action={byAgent.size > 0 ? adder : undefined}>
+    <Card title={L('ui.whatsAppParts.whoCanUseIt')} lead={L('ui.whatsAppParts.agentCantSeeAnyConversation')} action={byAgent.size > 0 ? adder : undefined}>
       {byAgent.size === 0 ? (
         <div className="wa-empty">
           <p>
-            <strong>{L('Nenhum agente tem acesso ainda.', 'No agent has access yet.')}</strong>
+            <strong>{L('ui.whatsAppParts.noAgentHasAccessYet')}</strong>
           </p>
-          <p className="muted small">{agents.some(isTeam) ? L('Escolha um agente e depois as conversas que ele pode usar.', 'Pick an agent, then the conversations it may use.') : L('Crie um agente primeiro. Depois volte aqui para liberar este número.', 'Create an agent first. Then come back here to allow this number.')}</p>
+          <p className="muted small">{agents.some(isTeam) ? L('ui.whatsAppParts.pickAnAgentThenTheConversations') : L('ui.whatsAppParts.createAnAgentFirstThenCome')}</p>
           {adder}
         </div>
       ) : (
         [...byAgent.entries()].map(([agentId, rows]) => {
           const agent = agents.find((a) => a.id === agentId)
-          const name = agent?.name ?? L('Agente removido', 'Removed agent')
+          const name = agent?.name ?? L('ui.whatsAppParts.removedAgent')
           return (
             <div className="wa-agent" key={agentId}>
               <div className="wa-agent__head">
@@ -311,18 +311,18 @@ export function AccessCard({ n, agents, onAccess, onPick, onGroupManager, onRevo
                 {agent && isTeam(agent) && (
                   <button className="btn btn--sm btn--ghost" onClick={() => onPick(agentId)}>
                     <Icon name="plus" size={14} />
-                    {L('Liberar conversa', 'Allow a conversation')}
+                    {L('ui.whatsAppParts.allowAConversation')}
                   </button>
                 )}
-                <button className="icon-btn icon-btn--sm" title={L('Tirar este agente', 'Remove this agent')} aria-label={L('Tirar este agente', 'Remove this agent')} onClick={() => void removeAgent(agentId, name)}>
+                <button className="icon-btn icon-btn--sm" title={L('ui.whatsAppParts.removeThisAgent')} aria-label={L('ui.whatsAppParts.removeThisAgent')} onClick={() => void removeAgent(agentId, name)}>
                   <Icon name="trash" size={14} />
                 </button>
               </div>
               {agent && n.kind === 'qr' && (
                 <div className="key-row wa-agent__perm" role="group" aria-labelledby={`wa-gm-${agentId}`}>
                   <div className="grow">
-                    <strong id={`wa-gm-${agentId}`}>{L('Pode cuidar de grupos', 'Can manage groups')}</strong>
-                    <p className="muted small">{L('Criar grupo, adicionar ou tirar pessoas e gerar link de convite. Sempre pede a sua aprovação.', 'Create a group, add or remove people and make an invite link. Always asks for your approval.')}</p>
+                    <strong id={`wa-gm-${agentId}`}>{L('ui.whatsAppParts.canManageGroups')}</strong>
+                    <p className="muted small">{L('ui.whatsAppParts.createAGroupAddOrRemovePeople')}</p>
                   </div>
                   <Toggle on={n.settings.groupManagers.includes(agentId)} onChange={(v) => onGroupManager(agentId, v)} />
                 </div>
@@ -355,22 +355,22 @@ export function InboundCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: 
     </button>
   )
   return (
-    <Card title={L('Quando chega uma mensagem', 'When a message arrives')} lead={L('Vale para as conversas com “Ler e responder”.', 'It applies to the conversations set to “Read and reply”.')}>
-      <div className="wa-choices" role="radiogroup" aria-label={L('Quando chega uma mensagem', 'When a message arrives')}>
-        {choice('store', L('Só guarda', 'Only keeps it'), L('A mensagem fica guardada. O agente lê quando você pedir ou numa rotina.', 'The message is kept. The agent reads it when you ask or in a routine.'))}
+    <Card title={L('ui.whatsAppParts.whenAMessageArrives')} lead={L('ui.whatsAppParts.itAppliesToTheConversations')}>
+      <div className="wa-choices" role="radiogroup" aria-label={L('ui.whatsAppParts.whenAMessageArrives')}>
+        {choice('store', L('ui.whatsAppParts.onlyKeepsIt'), L('ui.whatsAppParts.messageIsKeptTheAgentReads'))}
         {choice(
           'wake',
           <>
-            {L('Avisa o agente', 'Tells the agent')} <span className="tag tag--agent">{L('Recomendado', 'Recommended')}</span>
+            {L('ui.whatsAppParts.tellsTheAgent')} <span className="tag tag--agent">{L('ui.whatsAppParts.recommended')}</span>
           </>,
-          L('O agente é avisado na hora e prepara a resposta. Ela espera você ou sai sozinha, conforme o que você marcou em cada conversa.', 'The agent is told right away and prepares the answer. It waits for you or goes on its own, depending on what you set for each conversation.')
+          L('ui.whatsAppParts.agentIsToldRightAwayAndPrepares')
         )}
       </div>
       <div className="wa-toggles">
         <div className="key-row" role="group" aria-labelledby="wa-read-title">
           <div className="grow">
-            <strong id="wa-read-title">{L('Marcar como lida quando o agente ler', 'Mark as read when the agent reads')}</strong>
-            <p className="muted small">{L('Nas conversas com “Ler e responder”. A outra pessoa vê os tiques azuis, e a mensagem deixa de aparecer como não lida no seu celular.', 'In conversations with “Read and answer”. The other person sees the blue ticks, and the message stops showing as unread on your phone.')}</p>
+            <strong id="wa-read-title">{L('ui.whatsAppParts.markAsReadWhenTheAgentReads')}</strong>
+            <p className="muted small">{L('ui.whatsAppParts.inConversationsWithReadAnd')}</p>
           </div>
           <Toggle on={s.markRead} onChange={(v) => onSettings({ markRead: v })} />
         </div>
@@ -379,18 +379,18 @@ export function InboundCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: 
         <div className="wa-toggles">
           <div className="key-row" role="group" aria-labelledby="wa-groups-title">
             <div className="grow">
-              <strong id="wa-groups-title">{L('Em grupos, só quando chamarem o número', 'In groups, only when the number is called')}</strong>
-              <p className="muted small">{L('Responde a quem marcar o número ou responder a uma mensagem dele. Não a toda mensagem do grupo.', 'It answers whoever mentions the number or replies to one of its messages, not every message in the group.')}</p>
+              <strong id="wa-groups-title">{L('ui.whatsAppParts.inGroupsOnlyWhenTheNumber')}</strong>
+              <p className="muted small">{L('ui.whatsAppParts.itAnswersWhoeverMentions')}</p>
             </div>
             <Toggle on={s.groupsOnlyMention} onChange={(v) => onSettings({ groupsOnlyMention: v })} />
           </div>
           <div className="key-row" role="group" aria-labelledby="wa-pause-title">
             <div className="grow">
-              <strong id="wa-pause-title">{L('Pausar quando eu responder pelo celular', 'Pause when I answer from the phone')}</strong>
+              <strong id="wa-pause-title">{L('ui.whatsAppParts.pauseWhenIAnswerFromThePhone')}</strong>
               <p className="muted small">
                 {s.pauseOnHumanMin > 0
-                  ? L(`Se você entrar na conversa, os agentes ficam quietos nela por ${s.pauseOnHumanMin} minutos.`, `If you step into the conversation, the agents stay quiet there for ${s.pauseOnHumanMin} minutes.`)
-                  : L('Desligado: os agentes continuam mesmo se você responder.', 'Off: the agents carry on even if you answer.')}
+                  ? L('ui.whatsAppParts.ifYouStepIntoTheConversation', { pauseOnHumanMin: s.pauseOnHumanMin })
+                  : L('ui.whatsAppParts.offTheAgentsCarryOnEvenIf')}
               </p>
             </div>
             <Toggle on={s.pauseOnHumanMin > 0} onChange={(v) => onSettings({ pauseOnHumanMin: v ? 30 : 0 })} />
@@ -428,42 +428,42 @@ export function LimitsCard({ n, onSettings }: { n: WhatsAppNumber; onSettings: (
   const mb = Math.round(MEDIA_OUT_MAX / 1024 / 1024)
   const newMax = Math.min(s.dailyLimit, max.newChatsMax) // new conversations never pass the day's messages
   return (
-    <Card title={L('Limites', 'Limits')} lead={L('Quantas mensagens os agentes mandam por este número em um dia.', 'How many messages the agents send from this number in a day.')}>
+    <Card title={L('ui.whatsAppParts.limits')} lead={L('ui.whatsAppParts.howManyMessagesTheAgents')}>
       <div className="wa-quotas">
         <LimitRow
-          label={L('Mensagens por dia', 'Messages per day')}
+          label={L('ui.whatsAppParts.messagesPerDay')}
           value={s.dailyLimit}
           onCommit={(v) => commit('dailyLimit', v)}
           used={n.sentToday}
-          caption={L(`Hoje: ${fmt(n.sentToday)} de ${fmt(s.dailyLimit)} · máximo ${fmt(max.dailyMax)}`, `Today: ${fmt(n.sentToday)} of ${fmt(s.dailyLimit)} · at most ${fmt(max.dailyMax)}`)}
+          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.sentToday), fmt2: fmt(s.dailyLimit), fmt3: fmt(max.dailyMax) })}
         />
         <LimitRow
-          label={L('Conversas novas por dia', 'New conversations per day')}
+          label={L('ui.whatsAppParts.newConversationsPerDay')}
           value={s.newChatsLimit}
           onCommit={(v) => commit('newChatsLimit', v)}
           used={n.newToday}
-          caption={L(`Hoje: ${fmt(n.newToday)} de ${fmt(s.newChatsLimit)} · máximo ${fmt(newMax)}`, `Today: ${fmt(n.newToday)} of ${fmt(s.newChatsLimit)} · at most ${fmt(newMax)}`)}
+          caption={L('ui.whatsAppParts.todayFmtOfFmt2AtMostFmt3', { fmt: fmt(n.newToday), fmt2: fmt(s.newChatsLimit), fmt3: fmt(newMax) })}
         />
       </div>
       <ul className="wa-notes">
         <li>
           <Icon name="lock" size={14} />
-          <span>{L('A primeira mensagem para alguém novo sempre pede a sua aprovação, mesmo com “Envia sozinho”.', 'The first message to someone new always asks for your approval, even with “Sends on its own”.')}</span>
+          <span>{L('ui.whatsAppParts.firstMessageToSomeoneNew')}</span>
         </li>
         <li>
           <Icon name="clock" size={14} />
           <span>
             {n.kind === 'qr'
-              ? L('Pausa de alguns segundos entre as mensagens: o WhatsApp bloqueia número que dispara em massa.', 'A few seconds between messages: WhatsApp blocks a number that sends in bulk.')
-              : L('Um dia depois da última mensagem da pessoa, só vai mensagem modelo aprovada pela Meta.', 'A day after the person’s last message, only a template Meta approved goes.')}
+              ? L('ui.whatsAppParts.fewSecondsBetweenMessages')
+              : L('ui.whatsAppParts.dayAfterThePersonsLastMessage')}
           </span>
         </li>
         <li>
           <Icon name="clip" size={14} />
           <span>
             {n.kind === 'qr'
-              ? L(`Arquivo (até ${mb} MB) e enquete contam como uma mensagem. Grupos: ${GROUP_ACTIONS_PER_DAY} mudanças por dia, ${GROUP_PEOPLE_PER_ACTION} pessoas por vez.`, `A file (up to ${mb} MB) or a poll counts as one message. Groups: ${GROUP_ACTIONS_PER_DAY} changes a day, ${GROUP_PEOPLE_PER_ACTION} people at a time.`)
-              : L(`Arquivo (até ${mb} MB) e enquete contam como uma mensagem.`, `A file (up to ${mb} MB) or a poll counts as one message.`)}
+              ? L('ui.whatsAppParts.fileUpToMbMbOrAPollCounts', { mb, groupActionsPerDay: GROUP_ACTIONS_PER_DAY, groupPeoplePerAction: GROUP_PEOPLE_PER_ACTION })
+              : L('ui.whatsAppParts.fileUpToMbMbOrAPollCounts2', { mb })}
           </span>
         </li>
       </ul>
@@ -477,9 +477,9 @@ function CopyRow({ label, value }: { label: string; value: string }): ReactNode 
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(value)
-      toast(L('Copiado.', 'Copied.'))
+      toast(L('ui.whatsAppParts.copied'))
     } catch {
-      toast(L('Não consegui copiar. Selecione o texto e copie à mão.', 'I couldn’t copy. Select the text and copy it by hand.'))
+      toast(L('ui.whatsAppParts.iCouldntCopySelectTheText'))
     }
   }
   return (
@@ -489,7 +489,7 @@ function CopyRow({ label, value }: { label: string; value: string }): ReactNode 
         <input className="grow mono" readOnly value={value} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
         <button className="btn btn--sm" onClick={() => void copy()}>
           <Icon name="copy" size={14} />
-          {L('Copiar', 'Copy')}
+          {L('ui.whatsAppParts.copy')}
         </button>
       </div>
     </div>
@@ -498,19 +498,19 @@ function CopyRow({ label, value }: { label: string; value: string }): ReactNode 
 
 export function CloudCard({ n, webhookUrl, verifyToken }: { n: WhatsAppNumber; webhookUrl?: string; verifyToken?: string }): ReactNode {
   return (
-    <Card title={L('API oficial: endereço e modelos', 'Official API: address and templates')} lead={L('A Meta avisa o Tucano de cada mensagem nova por este endereço (webhook).', 'Meta tells Tucano about each new message through this address (webhook).')}>
+    <Card title={L('ui.whatsAppParts.officialApiAddressAndTemplates')} lead={L('ui.whatsAppParts.metaTellsTucanoAboutEach')}>
       {webhookUrl && verifyToken ? (
         <>
           <ol className="small steps-list">
-            <li>{L('No painel da Meta, abra o seu app e vá em WhatsApp › Configuração.', 'In Meta’s panel, open your app and go to WhatsApp › Configuration.')}</li>
-            <li>{L('Em “Webhook”, cole o endereço e o código de verificação abaixo.', 'Under “Webhook”, paste the address and verification code below.')}</li>
-            <li>{L('Assine o campo “messages”.', 'Subscribe to the “messages” field.')}</li>
+            <li>{L('ui.whatsAppParts.inMetasPanelOpenYourAppAnd')}</li>
+            <li>{L('ui.whatsAppParts.underWebhookPasteTheAddress')}</li>
+            <li>{L('ui.whatsAppParts.subscribeToTheMessagesField')}</li>
           </ol>
-          <CopyRow label={L('Endereço do webhook', 'Webhook address')} value={webhookUrl} />
-          <CopyRow label={L('Código de verificação', 'Verification code')} value={verifyToken} />
+          <CopyRow label={L('ui.whatsAppParts.webhookAddress')} value={webhookUrl} />
+          <CopyRow label={L('ui.whatsAppParts.verificationCode')} value={verifyToken} />
         </>
       ) : (
-        <p className="muted small">{L('O endereço aparece aqui quando o Tucano estiver num servidor com https.', 'The address shows up here when Tucano runs on a server with https.')}</p>
+        <p className="muted small">{L('ui.whatsAppParts.addressShowsUpHereWhenTucano')}</p>
       )}
       <Templates numberId={n.id} status={n.status} />
     </Card>

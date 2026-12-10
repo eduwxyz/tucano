@@ -1,6 +1,6 @@
 // A reply with the browser, with several people: in someone's own DM it works in their profile, a click that
 // waits is theirs alone to see and to allow (whatever the agent does on its own elsewhere), and what was asked
-// in a channel and needs a site they sign in to goes on in the agent's DM with them (seguir_na_dm). Through the
+// in a channel and needs a site they sign in to goes on in the agent's DM with them (continue_in_dm). Through the
 // real runner, gateway, browser and people, as test/personal-connections-flow.test.ts: only the model and the
 // page are fake.
 import { mkdtempSync } from 'node:fs'
@@ -44,7 +44,7 @@ const replies = (conv: string): Message[] => db.messages().filter((m) => m.conve
 const clicks = (): Call[] => calls.filter((c) => c.op === 'click')
 // Each browser step of a conversation's replies, with whose profile it says it ran in (undefined: the team's, or the only one).
 const browserSteps = (conv: string, of: Db = db): [string | undefined, string | undefined][] =>
-  of.messages().filter((m) => m.conversationId === conv && m.author.kind === 'agent').flatMap((m) => m.run?.steps ?? []).filter((s) => s.tool?.startsWith('navegador_')).map((s) => [s.tool, s.account])
+  of.messages().filter((m) => m.conversationId === conv && m.author.kind === 'agent').flatMap((m) => m.run?.steps ?? []).filter((s) => s.tool?.startsWith('browser_')).map((s) => [s.tool, s.account])
 const el = (ref: number, role: string, label: string): BrowserElement => ({ ref, role, label, inView: true })
 const ELEMENTS = [el(1, 'campo', 'Email'), el(2, 'campo', 'Senha'), el(3, 'botão', 'Entrar'), el(4, 'botão', 'Publicar')]
 
@@ -87,7 +87,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
 const runner = (plan: (turn: Turn, tools: string[], n: number) => Act): Runner =>
   new Runner({
     db,
-    engines: { claude: scripted(plan), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: (e) => events.push(e),
     workDir: join(dir, 'work'),
@@ -97,7 +97,7 @@ const runner = (plan: (turn: Turn, tools: string[], n: number) => Act): Runner =
     notify: (title, _body, conversationId, kind, _thread, to) => void notes.push({ title, ...(conversationId ? { conversationId } : {}), ...(kind ? { kind } : {}), ...(to ? { to } : {}) })
   })
 // Opens a page and clicks what publishes: the click is the one that may wait.
-const publishes = (turn: Turn): Act => (turn.prompt.includes('aprovou') || turn.prompt.includes('recusou') ? { say: 'Feito.' } : { calls: [{ tool: 'navegador_abrir', args: { url: 'https://studio.example/video' } }, { tool: 'navegador_clicar', args: { alvo: 'Publicar' } }], say: 'Pedi pra publicar.' })
+const publishes = (turn: Turn): Act => (turn.prompt.includes('aprovou') || turn.prompt.includes('recusou') ? { say: 'Feito.' } : { calls: [{ tool: 'browser_open', args: { url: 'https://studio.example/video' } }, { tool: 'browser_click', args: { target: 'Publicar' } }], say: 'Pedi pra publicar.' })
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'tucano-lanes-flow-'))
@@ -110,7 +110,7 @@ beforeEach(async () => {
   db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '' })
   db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
   db.addPerson({ id: 'carla', name: 'Carla', role: 'admin', about: '' })
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   vault = new Vault({ db, secrets: new Secrets(db, plainCipher) })
@@ -135,11 +135,11 @@ describe('a click that waits, in someone’s own profile', () => {
     expect(new Set(calls.map((c) => c.lane))).toEqual(new Set(['a1~ana']))
     const [ap] = db.approvals()
     expect(db.approvals()).toHaveLength(1)
-    expect(ap).toMatchObject({ state: 'pending', connectorId: 'navegador', tool: 'navegador_clicar', account: 'ana', requestedBy: 'ana', conversationId: 'dm-ana', args: { url: 'https://studio.example/video', alvo: 'Publicar' } })
+    expect(ap).toMatchObject({ state: 'pending', connectorId: 'navegador', tool: 'browser_click', account: 'ana', requestedBy: 'ana', conversationId: 'dm-ana', args: { url: 'https://studio.example/video', target: 'Publicar' } })
     expect(replies('dm-ana')[0]!.run).toMatchObject({ status: 'waiting_approval', approvalId: ap!.id, browser: true })
     expect(clicks()).toEqual([])
     // A step that ran says whose profile it ran in, for the chat's "seu perfil"; the click only asked, and says none.
-    expect(browserSteps('dm-ana')).toEqual([['navegador_abrir', 'ana']])
+    expect(browserSteps('dm-ana')).toEqual([['browser_open', 'ana']])
     const asking = replies('dm-ana')[0]!.run!.steps.find((s) => s.label === 'Pediu aprovação')
     expect(asking).toBeDefined()
     expect(asking!.account).toBeUndefined()
@@ -165,7 +165,7 @@ describe('a click that waits, in someone’s own profile', () => {
     expect(db.approval(ap!.id)).toMatchObject({ state: 'approved', decidedBy: 'ana', outcome: 'Executou.' })
     expect(clicks()).toEqual([{ lane: 'a1~ana', op: 'click', args: { ref: 4 } }])
     // The click the app made once she approved is a step of its own, in her profile too.
-    expect(replies('dm-ana')[0]!.run!.steps.find((s) => s.label === 'Aprovado')).toMatchObject({ status: 'done', tool: 'navegador_clicar', account: 'ana' })
+    expect(replies('dm-ana')[0]!.run!.steps.find((s) => s.label === 'Aprovado')).toMatchObject({ status: 'done', tool: 'browser_click', account: 'ana' })
     expect(db.agent('a1')!.autoApprove ?? []).toEqual([])
     expect(db.agent('a1')!.actionRules ?? {}).toEqual({})
     expect(seen.turns[1]!.prompt).toContain('Ana aprovou')
@@ -213,12 +213,12 @@ describe('a click that waits, in someone’s own profile', () => {
     await r.idle()
     expect(clicks()).toEqual([{ lane: 'a1', op: 'click', args: { ref: 4 } }])
     // In the team's profile no step carries anyone's name: not the calls, not the click that ran once approved.
-    expect(browserSteps('geral')).toEqual([['navegador_abrir', undefined], ['navegador_clicar', undefined]])
+    expect(browserSteps('geral')).toEqual([['browser_open', undefined], ['browser_click', undefined]])
   })
 })
 
 describe('the Cofre’s logins, by profile', () => {
-  const asksLogin = (turn: Turn, tools: string[]): Act => (turn.prompt.includes('Cofre') ? { say: 'Certo.' } : tools.includes('pedir_chave') ? { calls: [{ tool: 'pedir_chave', args: { site: 'conta.luz.com.br', motivo: 'pra baixar a fatura' } }], say: 'Pedi o login.' } : { say: 'Sem como pedir.' })
+  const asksLogin = (turn: Turn, tools: string[]): Act => (turn.prompt.includes('Cofre') ? { say: 'Certo.' } : tools.includes('request_key') ? { calls: [{ tool: 'request_key', args: { site: 'conta.luz.com.br', reason: 'pra baixar a fatura' } }], say: 'Pedi o login.' } : { say: 'Sem como pedir.' })
   const saveAnas = (): Promise<unknown> => vault.saveLogin({ id: 'ana', admin: false, team: true }, { site: 'https://conta.luz.com.br', username: 'ana@exemplo.com', password: 'senha-da-ana', mine: true, agents: ['a1'] })
 
   it('a person’s own login is listed for the agent in their DM, and not where the profile is the team’s', async () => {
@@ -243,7 +243,7 @@ describe('the Cofre’s logins, by profile', () => {
     await r.send('geral', '@lia baixa a fatura', [], undefined, 'ana')
     await r.idle()
     const [ap] = db.approvals()
-    expect(ap).toMatchObject({ state: 'pending', tool: 'pedir_chave', args: { site: 'https://conta.luz.com.br' }, conversationId: 'geral' })
+    expect(ap).toMatchObject({ state: 'pending', tool: 'request_key', args: { site: 'https://conta.luz.com.br' }, conversationId: 'geral' })
     // Answered with her own (it is already there): the agent hears it works in their direct conversation, not here.
     await r.decide(ap!.id, 'approved', undefined, false, 'ana')
     await r.idle()
@@ -252,20 +252,20 @@ describe('the Cofre’s logins, by profile', () => {
   })
 })
 
-describe('from a channel to the DM of whoever asked, for a site they sign in to (seguir_na_dm)', () => {
+describe('from a channel to the DM of whoever asked, for a site they sign in to (continue_in_dm)', () => {
   it('is offered with only a browser, says what for, and the prompt says which profile each place uses', async () => {
     const r = runner(() => ({ say: 'ok' }))
     await r.send('geral', '@lia veja meu extrato no banco', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[0]).toContain('seguir_na_dm')
-    expect(seen.described[0]!['seguir_na_dm']).toContain('de um site onde Ana entra com a própria conta')
-    expect(seen.described[0]!['seguir_na_dm']).not.toContain('de cada pessoa')
+    expect(seen.tools[0]).toContain('continue_in_dm')
+    expect(seen.described[0]!['continue_in_dm']).toContain('de um site onde Ana entra com a própria conta')
+    expect(seen.described[0]!['continue_in_dm']).not.toContain('de cada pessoa')
     expect(promptOf(seen.turns[0]!)).toContain('Aqui o seu navegador é o perfil do time')
-    expect(promptOf(seen.turns[0]!)).toContain('seguir_na_dm')
+    expect(promptOf(seen.turns[0]!)).toContain('continue_in_dm')
     // In her own DM there is nowhere to go: the profile is already hers.
     await r.send('dm-ana', 'veja meu extrato no banco', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[1]).not.toContain('seguir_na_dm')
+    expect(seen.tools[1]).not.toContain('continue_in_dm')
     expect(promptOf(seen.turns[1]!)).toContain('Nesta conversa o seu navegador é o perfil de Ana')
     expect(promptOf(seen.turns[1]!)).not.toContain('perfil do time: só os logins do time')
     // A routine of the team's works for no one: no one's DM to carry on in.
@@ -273,16 +273,16 @@ describe('from a channel to the DM of whoever asked, for a site they sign in to 
     db.saveRoutine(teams)
     await r.runRoutine(teams, { scheduledAt: 1, late: false })
     await r.idle()
-    expect(seen.tools[2]).not.toContain('seguir_na_dm')
+    expect(seen.tools[2]).not.toContain('continue_in_dm')
     // Without a browser there is nothing a DM would add.
     db.saveAgent(agent({ browser: false }))
     await r.send('geral', '@lia e agora?', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[3]).not.toContain('seguir_na_dm')
+    expect(seen.tools[3]).not.toContain('continue_in_dm')
   })
 
   it('carries the work on in their DM, in their profile, and nothing of it comes back', async () => {
-    const r = runner((_turn, tools) => (tools.includes('seguir_na_dm') ? { calls: [{ tool: 'seguir_na_dm', args: { pedido: 'abrir o banco e ler o saldo' } }], say: 'Sigo com você na nossa conversa.' } : { calls: [{ tool: 'navegador_abrir', args: { url: 'https://banco.example/saldo' } }], say: 'SEGREDO: o saldo é 42' }))
+    const r = runner((_turn, tools) => (tools.includes('continue_in_dm') ? { calls: [{ tool: 'continue_in_dm', args: { request: 'abrir o banco e ler o saldo' } }], say: 'Sigo com você na nossa conversa.' } : { calls: [{ tool: 'browser_open', args: { url: 'https://banco.example/saldo' } }], say: 'SEGREDO: o saldo é 42' }))
     await r.send('geral', '@lia veja meu saldo', [], undefined, 'ana')
     await r.idle()
     expect(calls.filter((c) => c.op === 'open')).toEqual([{ lane: 'a1~ana', op: 'open', args: { url: 'https://banco.example/saldo' } }])
@@ -305,7 +305,7 @@ describe('from a channel to the DM of whoever asked, for a site they sign in to 
         await r.send(conv, '@lia publica o vídeo')
         await r.idle()
       }
-      expect(seen.tools.flat()).not.toContain('seguir_na_dm')
+      expect(seen.tools.flat()).not.toContain('continue_in_dm')
       for (const turn of seen.turns) expect(promptOf(turn)).not.toMatch(/perfil do time|o seu navegador é o perfil/)
       expect(new Set(calls.map((c) => c.lane))).toEqual(new Set(['a1']))
       // A risky click asks as it always did, with no one's name on it.

@@ -14,7 +14,7 @@ import { Runner } from '../src/core/runs'
 // A file I attach that isn't an image (a PDF, a Word doc, a spreadsheet, text) is kept with my
 // message, and what it says goes to the agent as text with that message, in any engine and with a
 // computer or not. Like an image, only until the agent answered it: later turns name it, and the
-// agent reads it again with ler_anexo.
+// agent reads it again with read_attachment.
 
 const ready = { installed: true, loggedIn: true }
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({ id, name: handle, handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
@@ -47,7 +47,7 @@ function runner(opts: { sessions?: boolean; before?: (t: Turn) => Promise<void>;
       })()
     }
   }
-  const engines: Record<EngineId, Engine> = { claude: recorded, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude: recorded, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'tf-work-')), dataDir: mkdtempSync(join(tmpdir(), 'tf-data-')), gateway: opts.gateway })
 }
 async function toolNames(url: string): Promise<string[]> {
@@ -65,7 +65,7 @@ const agentTurns = (): Turn[] => turns.filter((t) => !t.system.includes('roteado
 beforeEach(() => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'tf-db-')), 'test.db'))
   turns = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent(agent('a1', 'lia'))
   db.saveAgent(agent('a2', 'theo'))
   db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
@@ -128,15 +128,15 @@ describe('an attached file', () => {
     expect(second!.prompt).not.toContain('Texto do anexo')
   })
 
-  it('cuts a long text, saying where ler_anexo goes on', async () => {
+  it('cuts a long text, saying where read_attachment goes on', async () => {
     const r = runner()
     await r.send('d1', 'lê', [], undefined, undefined, { files: [{ name: 'longo.txt', data: text('a'.repeat(120_000)) }] })
     await r.idle()
-    expect(agentTurns()[0]!.prompt).toContain('Leia com ler_anexo, de: 100000')
+    expect(agentTurns()[0]!.prompt).toContain('Leia com read_attachment, from: 100000')
   })
 })
 
-describe('ler_anexo', () => {
+describe('read_attachment', () => {
   it('reads an attached file again, by name, and from where it was cut', async () => {
     gateway = new Gateway()
     await gateway.start()
@@ -147,8 +147,8 @@ describe('ler_anexo', () => {
       before: async (t) => {
         if (t.mcpUrl && t.blocks) lists.push(await toolNames(t.mcpUrl))
         if (t.prompt.includes('lê de novo') && t.mcpUrl) {
-          seen.push(await callTool(t.mcpUrl, 'ler_anexo', { nome: 'contrato.pdf' }))
-          seen.push(await callTool(t.mcpUrl, 'ler_anexo', { nome: 'contrato.pdf', de: 9 }))
+          seen.push(await callTool(t.mcpUrl, 'read_attachment', { name: 'contrato.pdf' }))
+          seen.push(await callTool(t.mcpUrl, 'read_attachment', { name: 'contrato.pdf', from: 9 }))
         }
       }
     })
@@ -158,8 +158,8 @@ describe('ler_anexo', () => {
     await r.idle()
     await r.send('d1', 'lê de novo o contrato')
     await r.idle()
-    expect(lists[0]).not.toContain('ler_anexo')
-    expect(lists[1]).toContain('ler_anexo')
+    expect(lists[0]).not.toContain('read_attachment')
+    expect(lists[1]).toContain('read_attachment')
     const textOf = (x: unknown): string => (x as { content: { text: string }[] }).content.map((c) => c.text).join('')
     expect(textOf(seen[0])).toContain('Contrato Silva e Souza')
     expect(textOf(seen[1])).toContain('a partir do caractere 9')

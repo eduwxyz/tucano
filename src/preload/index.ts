@@ -55,6 +55,15 @@ contextBridge.exposeInMainWorld('tucano', {
   onCoreDown: (cb: () => void): void => {
     ipcRenderer.on('core:down', () => cb())
   },
+  // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+), the trackpad's own
+  // gesture — never reaches the page as a click: main hears it and sends the direction (nav-keys.ts).
+  onSwipe: (cb: (direction: 'left' | 'right') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, direction: unknown): void => {
+      if (direction === 'left' || direction === 'right') cb(direction)
+    }
+    ipcRenderer.on('swipe', listener)
+    return () => ipcRenderer.removeListener('swipe', listener)
+  },
   // Settings › General › Notifications: one now, to see that they come.
   testNotify: (): Promise<unknown> => ipcRenderer.invoke('notify:test'),
   // The conversation on screen: the Mac doesn't notify about the one you're reading.
@@ -65,6 +74,20 @@ contextBridge.exposeInMainWorld('tucano', {
   updateState: (): Promise<unknown> => ipcRenderer.invoke('update:state'),
   onUpdate: (cb: (state: unknown) => void): void => {
     ipcRenderer.on('update', (_e, state: unknown) => cb(state))
+  },
+  // Linux with Omarchy: the desktop's theme, and whether the window follows it (src/main/omarchy.ts).
+  omarchy: {
+    // Before the page's first frame: the window opens in the theme's colours, not Tucano's for a moment.
+    initial: ((): unknown => {
+      try { return ipcRenderer.sendSync('omarchy:initial') } catch { return null }
+    })(),
+    state: (): Promise<unknown> => ipcRenderer.invoke('omarchy:state'),
+    set: (on: boolean): Promise<unknown> => ipcRenderer.invoke('omarchy:set', on),
+    onChanged: (cb: (state: unknown) => void): (() => void) => {
+      const listener = (_e: unknown, state: unknown): void => cb(state)
+      ipcRenderer.on('omarchy', listener)
+      return () => ipcRenderer.removeListener('omarchy', listener)
+    }
   },
   checkUpdates: (): void => ipcRenderer.send('update:check'),
   installUpdate: (): void => ipcRenderer.send('update:install'),

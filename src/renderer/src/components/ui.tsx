@@ -78,6 +78,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   terminal: <path d="m5 7 5 5-5 5M12 17h7" />,
+  code: <path d="M8 9 5 12l3 3M16 9l3 3-3 3M14 7l-4 10" />,
   zap: <path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   play: <path d="M7 4v16l13-8L7 4Z" />,
@@ -202,8 +203,14 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }): Re
   )
 }
 
+// Christmas (Holiday.tsx): a click on the toucan's hat lets it snow. The click goes on to whatever
+// the toucan sits in (the sidebar's Tuca opens as always).
+export const SNOW_EVENT = 'tucano:snow'
+const letItSnow = (): void => void window.dispatchEvent(new Event(SNOW_EVENT))
+
 // The Tuca wears the app's own toucan: he belongs to the app, not to the team.
 // busy: his lower beak goes while he works; happy: one squint when he's done.
+// The hat shows only at Christmas (styles.css, :root[data-holiday]).
 export function TucaMark({ size = 32, busy, happy }: { size?: number; busy?: boolean; happy?: boolean }): ReactNode {
   return (
     <svg className={`avatar avatar--tuca ${busy ? 'is-busy' : ''} ${happy ? 'is-happy' : ''}`} width={size} height={size} viewBox="0 0 100 100" aria-label="Tuca">
@@ -222,6 +229,11 @@ export function TucaMark({ size = 32, busy, happy }: { size?: number; busy?: boo
         <path className="tuca__jaw" d="M53 57 L95 57 Q86 70 53 71 Z" fill="#E5531F" />
         <path d="M53 24 Q84 25 93 44 L96 57 L53 57 Z" fill="#FF8C24" />
         <path d="M83 57 A9 12 0 0 1 97 47 L97 57 Z" fill="#121212" />
+        <g className="tuca__hat" onClick={letItSnow}>
+          <path d="M3 29 C 6 11, 28 1, 45 5 C 56 8, 63 14, 66 19 C 59 17, 53 21, 52 28 Q 27 17 3 29 Z" fill="#C8302B" />
+          <path d="M1 31 Q 27 17 55 30" stroke="#fff" strokeWidth="8" strokeLinecap="round" fill="none" />
+          <circle cx="66" cy="19" r="5.5" fill="#fff" />
+        </g>
       </g>
     </svg>
   )
@@ -247,7 +259,15 @@ export function useJustEnded(on: boolean, ms: number): boolean {
 export function SleepingToucan({ size = 120 }: { size?: number }): ReactNode {
   return (
     <svg className="sleeping-toucan" width={size} height={size} viewBox="0 0 200 200" aria-hidden>
+      <g className="tuca__hat">
+        <path d="M26 62 C 30 34, 58 22, 84 34 C 96 40, 102 50, 104 62 Z" fill="#C8302B" />
+        <path d="M30 40 C 22 44, 12 56, 10 68 C 18 60, 26 56, 34 54 Z" fill="#C8302B" />
+      </g>
       <rect x="20" y="56" width="96" height="96" rx="30" fill="#1d1a16" />
+      <g className="tuca__hat">
+        <rect x="16" y="54" width="92" height="13" rx="6.5" fill="#fff" />
+        <circle cx="10" cy="70" r="8" fill="#fff" />
+      </g>
       <path d="M102 78 C 132 62, 172 66, 190 92 C 193 97, 190 103, 184 104 C 160 108, 130 114, 106 124 C 100 110, 98 92, 102 78 Z" fill="#FF8C24" />
       <path d="M106 103 C 130 101, 160 99, 186 100 C 175 104, 140 110, 106 124 Z" fill="#E5531F" />
       <path d="M190 92 C 193 97, 190 103, 184 104 C 179 104.8, 175 105.4, 171 106 C 175 99, 182 93, 190 92 Z" fill="#1d1a16" />
@@ -360,14 +380,14 @@ export const usd = (v: number): string =>
 export const tokens = (n: number): string =>
   n >= 1_000_000
     ? n >= 1_000_000_000
-      ? `${(n / 1_000_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L(' bi', 'B')}`
-      : `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L(' mi', 'M')}`
+      ? `${(n / 1_000_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L('ui.ui.b')}`
+      : `${(n / 1_000_000).toLocaleString(locale(), { maximumFractionDigits: 2 })}${L('ui.ui.m')}`
     : n >= 1000
       ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: n >= 100_000 ? 0 : 1 })}k`
       : String(n)
 
 /** A month's limit as it reads to a person: a figure, or "no limit" when there isn't one (0). */
-export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('sem limite', 'no limit'))
+export const monthlyLimitText = (limit: number): string => (hasMonthlyLimit(limit) ? tokens(limit) : L('ui.ui.noLimit'))
 
 export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`
@@ -403,15 +423,15 @@ export function weekRange(week: number): string {
 // "agora", "há 5 min", "ontem", "há 3 dias"; older than a month, the date.
 export function ago(at: number, now = Date.now()): string {
   const min = Math.round((now - at) / 60_000)
-  if (min < 1) return L('agora', 'just now')
-  if (min < 60) return L(`há ${min} min`, `${min} min ago`)
+  if (min < 1) return L('ui.ui.justNow')
+  if (min < 60) return L('ui.ui.minMinAgo', { min })
   const h = Math.round(min / 60)
-  if (h < 24) return L(`há ${h} h`, `${h} h ago`)
+  if (h < 24) return L('ui.ui.hHAgo', { h })
   const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
-  if (days <= 1) return L('ontem', 'yesterday')
-  if (days < 7) return L(`há ${days} dias`, `${days} days ago`)
+  if (days <= 1) return L('ui.ui.yesterday')
+  if (days < 7) return L('ui.ui.daysDaysAgo', { days })
   const weeks = Math.round(days / 7)
-  if (days < 30) return L(`há ${weeks} semana${weeks > 1 ? 's' : ''}`, `${weeks} week${weeks > 1 ? 's' : ''} ago`)
+  if (days < 30) return L('ui.ui.weeksWeeksAgo', { weeks })
   return new Date(at).toLocaleDateString(locale(), { day: '2-digit', month: 'short' }).replace('.', '')
 }
 
@@ -435,7 +455,7 @@ export function UsageBar({ used, limit }: { used: number; limit: number }): Reac
       aria-valuenow={Math.round(pct)}
       aria-valuemin={0}
       aria-valuemax={100}
-      {...(unlimited ? { 'aria-valuetext': L('sem limite', 'no limit') } : {})}
+      {...(unlimited ? { 'aria-valuetext': L('ui.ui.noLimit') } : {})}
     >
       <span className="budget__fill" style={{ transform: `scaleX(${pct / 100})` }} />
     </span>

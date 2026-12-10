@@ -23,7 +23,7 @@ export function useMyPicture(): { field: ReactNode; pick: () => void; clear: () 
         if (!file) return
         void squarePicture(file)
           .then((p) => setMyPicture(p))
-          .catch((err: unknown) => toast(err instanceof DOMException ? L('Essa imagem não abriu. Tente outra, em PNG ou JPG.', "That image didn't open. Try another one, in PNG or JPG.") : said(err)))
+          .catch((err: unknown) => toast(err instanceof DOMException ? L('ui.personPicture.thatImageDidntOpenTryAnother') : said(err)))
       }}
     />
   )
@@ -60,7 +60,7 @@ export function useWorkspacePicture(): { field: ReactNode; pick: () => void; cle
         if (!file) return
         void squarePicture(file)
           .then((p) => updateSettings({ workspacePicture: p }))
-          .catch((err: unknown) => toast(err instanceof DOMException ? L('Essa imagem não abriu. Tente outra, em PNG ou JPG.', "That image didn't open. Try another one, in PNG or JPG.") : said(err)))
+          .catch((err: unknown) => toast(err instanceof DOMException ? L('ui.personPicture.thatImageDidntOpenTryAnother') : said(err)))
       }}
     />
   )

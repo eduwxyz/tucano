@@ -29,7 +29,7 @@ let tuca: Agent
 function runner(remembers = false): Runner {
   const fake = fakeEngine('claude', { delayMs: 1 })
   const claude: Engine = { id: 'claude', run: (t) => (turns.push(t), fake.run(t)) }
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   const workDir = mkdtempSync(join(tmpdir(), 'ad-work-'))
   return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir, gateway, ...(remembers ? { memory: new Memories({ db, engines, settings: async () => settings, emit: () => {}, workDir }) } : {}) })
 }
@@ -47,7 +47,7 @@ beforeEach(async () => {
   setLang('pt')
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   turns = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   tuca = tucaAgent('sonnet', [])
   db.saveAgent(tuca)
   db.createConversation({ id: 'tuca-dm', kind: 'dm', name: tuca.id, members: [tuca.id] })
@@ -62,7 +62,7 @@ describe('who the Tuca is now', () => {
     for (const lang of ['pt', 'en'] as const) {
       setLang(lang)
       expect(tucaInstructions()).toContain(lang === 'pt' ? 'quem recebe os pedidos da pessoa' : "takes the person's requests")
-      expect(tucaInstructions()).toContain('pedir')
+      expect(tucaInstructions()).toContain('delegate')
       expect(tucaInstructions()).toContain(lang === 'pt' ? 'você lê só o que volta dos pedidos que você mesmo fez' : 'you read only what comes back from the requests you made yourself')
       expect(tucaHello()).toContain(lang === 'pt' ? 'eu passo pra quem do time faz' : 'I pass it to whoever on the team does it')
     }
@@ -78,7 +78,7 @@ describe('who the Tuca is now', () => {
     // As a database from before this: its two migrations not run yet (nor the four that came after them).
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 6}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 7}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ limit: 0, memory: 'auto' })
@@ -94,7 +94,7 @@ describe('who the Tuca is now', () => {
     db0.close()
     const raw = new DatabaseSync(file)
     const { user_version } = raw.prepare('PRAGMA user_version').get() as { user_version: number }
-    raw.exec(`PRAGMA user_version = ${user_version - 5}`)
+    raw.exec(`PRAGMA user_version = ${user_version - 6}`)
     raw.close()
     const db1 = new Db(file)
     expect(db1.agent('t0')).toMatchObject({ web: true, computer: true, computerKind: 'linux' })
@@ -115,7 +115,7 @@ describe('what the Tuca is told of the team', () => {
     ]
     const text = teamSection({ agent: tuca, agents: team, conversations: [], connectors: [], open: [], me: 'Edu' })!
     expect(text).toMatch(/^## O time\n/)
-    expect(text).toContain('Você recebe os pedidos de Edu e passa cada um a quem faz, com pedir.')
+    expect(text).toContain('Você recebe os pedidos de Edu e passa cada um a quem faz, com delegate.')
     expect(text).toContain('- @orion · Orion, Coordena · acessa: nenhum sistema externo · porta de entrada')
     expect(text).toContain('- @bento · Bento, Engenharia · acessa: nenhum sistema externo · chefe do Engenharia (resolve: código e deploy)')
     expect(text).toContain('- @nico · Nico, Backend · acessa: nenhum sistema externo · responde a Bento')
@@ -130,7 +130,7 @@ describe('what the Tuca is told of the team', () => {
   it('with no one yet, says so and builds the first instead of forcing a request', () => {
     const text = teamSection({ agent: tuca, agents: [tuca], conversations: [], connectors: [], open: [], me: 'Edu' })!
     expect(text).toContain('Ainda não tem ninguém no time')
-    expect(text).toContain('propor_agente')
+    expect(text).toContain('propose_agent')
     setLang('en')
     expect(teamSection({ agent: tuca, agents: [tuca], conversations: [], connectors: [], open: [], me: 'Edu' })).toContain('There is no one on the team yet')
     setLang('pt')

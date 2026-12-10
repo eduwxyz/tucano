@@ -2,13 +2,13 @@
 import type { Answer } from './questions'
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
-import type { ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
+import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
 import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
 import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
-import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
+import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { EnvPair, KeyRequestAnswer, VaultKey, VaultKeyInput, VaultLogin, VaultLoginInput, VaultUse } from './vault'
 
 export interface Snapshot {
@@ -40,11 +40,17 @@ export interface Snapshot {
   leaves?: TucaLeave[] // what this person let the Tuca do himself (src/core/tuca-leave.ts)
 }
 
+// A model id is `<prefix>/<name>`; without a prefix the group names the harness alone.
+export type ModelRefreshGroup = { engine: EngineId; prefix?: string; names: string[] }
+export type ModelRefreshError = { engine: EngineId; message: string }
+export type ModelRefreshResult = { added: ModelRefreshGroup[]; removed: ModelRefreshGroup[]; errors: ModelRefreshError[] }
+
 export interface Api {
   markRead(p: { conversationId: string }): void
   snapshot(): Snapshot
   olderMessages(p: { conversationId: string; before: number; through?: string }): { messages: Message[]; since: number } // a page from before `before` (or back to `through`, a message to show), with their threads; since: from when it's whole now, 0 once all of it is
   threadMessages(p: { rootId: string }): Message[] // a thread whole: the message that started it and its replies
+  runSteps(p: { ids: string[] }): Record<string, Step[]> // finished replies' steps whole, by message id, for those that came in brief (src/shared/run-brief.ts)
   artifactText(p: { id: string }): string | null // a text file an agent showed (Markdown, CSV, code), for the side panel
   revealArtifact(p: { id: string }): void // shows an artifact's file in the file manager; never opens it
   saveArtifact(p: { id: string }): void // saves a copy of an artifact's file where the person picks (the desktop's Save dialog)
@@ -88,6 +94,9 @@ export interface Api {
   settleDraft(p: { messageId: string; agentId?: string }): void // the card is done: created elsewhere (the introduction), or dismissed
   updateSettings(p: { patch: Partial<Omit<Settings, 'engines'>> }): void
   refreshEngines(): void
+  // What changed in the harnesses' model lists after a Refresh Models press: grouped by harness and
+  // provider prefix, in the harness's listed order; one error per harness whose list failed.
+  refreshModels(): Promise<ModelRefreshResult>
   voiceStatus(): Promise<VoiceStatus>
   transcribe(p: { id: string; audio: string }): Promise<{ text: string }> // a WAV in base64; turned into text on this machine
   cancelTranscribe(p: { id: string }): void
@@ -120,8 +129,16 @@ export interface Api {
   setConnectorToken(p: { id: string; token: string }): Promise<void>
   setConnectorIcon(p: { id: string; icon: string }): Promise<void> // the picture it wears; empty goes back
   setConnectorScope(p: { id: string; scope: ConnectorScope }): Promise<void> // whose its account is: the team's, or each person's (nothing saved is deleted)
-  connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the pedir_conta card it was clicked on
+  setConnectorTimeout(p: { id: string; timeoutSeconds: number | null }): Promise<void> // custom per-call timeout in seconds; null resets to 120 s
+  connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the request_account card it was clicked on
   setMyConnectorToken(p: { id: string; token: string; approval?: string }): Promise<void> // the same, for one that takes a token
+  // Signing in to GitHub by code with Tucano's app: the code to type, then checks until it's allowed, then the
+  // access goes into a new connector, the team's on one that exists, or one's own. `installed`: the app is on some repository.
+  githubSignInStart(): Promise<{ attempt: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>
+  githubSignInCheck(p: { attempt: string }): Promise<{ done: true } | { wait: number }>
+  addGitHubConnector(p: { attempt: string }): Promise<{ id: string; installed: boolean }>
+  setConnectorGitHub(p: { id: string; attempt: string }): Promise<{ installed: boolean }>
+  setMyConnectorGitHub(p: { id: string; attempt: string; approval?: string }): Promise<{ installed: boolean }>
   disconnectMyAccount(p: { id: string }): Promise<void> // my own account off it, with its credentials
   connectorCatalog(): { categories: { id: CatalogCategory; name: string }[]; entries: CatalogView[]; added: string[] } // the store, as data (the phone); added: the entries already connected
   addCatalogConnector(p: { id: string; values?: Record<string, string> }): Promise<string> // a store entry, with what it asks, filled in by the core
@@ -158,7 +175,7 @@ export interface Api {
   saveVaultLogin(p: { login: VaultLoginInput }): Promise<VaultLogin> // password: the value or an op:// reference; left out keeps the saved one
   removeVaultLogin(p: { id: string }): Promise<void>
   setVaultLoginAgent(p: { id: string; agentId: string; on: boolean }): VaultLogin // one per site per agent: giving this one takes it off the others
-  answerKeyRequest(p: { answer: KeyRequestAnswer }): Promise<void> // pedir_chave's card: the key or login pasted, or one in the Cofre given
+  answerKeyRequest(p: { answer: KeyRequestAnswer }): Promise<void> // request_key's card: the key or login pasted, or one in the Cofre given
   browserAction(p: { agentId: string; action: 'show' | 'hide' | 'clear'; whose?: 'mine' | 'team' }): void // show: I take over the agent's browser; clear: logins and history go. whose (several people): my own profile of it, or the team's (admins; the default)
   browserInput(p: { agentId: string; input: BrowserInput; whose?: 'mine' | 'team' }): Promise<void> // a server's taken-over browser, driven from the panel
   browserSessions(): BrowserSessions // where the agents' browsers are signed in: my own profiles; the team's for an admin, a count for anyone else
@@ -181,6 +198,7 @@ export interface Api {
   saveSkill(p: { skill: SkillInput }): Skill // throws a message for the form
   localSkills(): LocalSkill[] // the skills of the user's Claude Code, its plugins and Codex
   linkSkill(p: { source: string; agents: string[] }): Skill
+  importSkill(p: { name: string; data: string }): Skill // a .skill (zip with a SKILL.md) or a SKILL.md, data: base64
   decideSkill(p: { id: string; approve: boolean }): void
   restoreSkill(p: { skillId: string; versionId: number }): void
   archiveSkill(p: { id: string; archived: boolean }): void
@@ -225,6 +243,11 @@ export interface Api {
   testTraces(p: { endpoint: string; headers?: string }): Promise<TracesTest> // one test trace with the form's values; headers left out: the saved ones
   removeRoutine(p: { id: string }): void
   runRoutine(p: { id: string }): void
+  // "Receber de fora" on a webhook routine (src/core/hooks-outside.ts): its address from the internet.
+  routineOutside(p: { id: string; on: boolean; service?: HookService }): Promise<Routine> // off: the address dies at once; service: where the calls will come from, before its secret
+  routineNewAddress(p: { id: string }): Promise<Routine> // a new address; the old one stops at once
+  routineHookSecret(p: { id: string; check: HookCheck | null; secret?: string }): Promise<{ secret?: string; routine: Routine }> // bearer: the password made, shown once
+  routineCalls(p: { id: string }): RoutineCalls // its last calls from outside, newest first
   // The wiki: pages in a folder of Markdown, linked, searched and kept with their history.
   wiki(): { dir: string; pages: WikiPageInfo[]; kinds: string[]; log: string[]; pending: number; findings: number; server: boolean; graph: { nodes: { title: string; kind: string; links: number; missing?: boolean }[]; edges: [string, string][] }; recent: Omit<WikiVersion, 'before' | 'after'>[]; sources: number; held?: { title: string; at: number }[]; heritage?: { at: number }; git?: { readOnly: boolean; state: WikiGitStatus['state']; lastSync?: number } } // pending: the curator's changes; the review's are in findings
   wikiPage(p: { title: string }): WikiPage | null

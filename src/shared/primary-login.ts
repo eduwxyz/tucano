@@ -1,7 +1,7 @@
-// Which login of a harness runs a reply when the agent has no login of its own. The person picks a
-// primary one in Settings › Models › Accounts; the others follow in the order they were added. When the
-// primary runs out, the reply goes on to the next login, each one tried once per reply. Pure: the core
-// and the screen read it the same way.
+// Which login of a harness runs a reply when the agent has no login of its own. The primary one goes first:
+// the usual login, unless the person picked another in Settings › Models › Accounts; the others follow in
+// the order they were added. When one runs out, the reply goes on to the next login, each one tried once
+// per reply. Pure: the core and the screen read it the same way.
 import { L, locale } from './lang'
 import type { Account, AccountEngine, EngineId, Settings } from './types'
 import { ACCOUNT_ENGINES } from './types'
@@ -10,6 +10,9 @@ export const USUAL_LOGIN = '' // the harness's own login, the one it had before 
 export const SPENT_MS = 30 * 60_000 // how long a login that ran out sits out before it's tried again
 
 export const isAccountEngine = (engine: EngineId): engine is AccountEngine => (ACCOUNT_ENGINES as readonly EngineId[]).includes(engine)
+
+// Whether a harness has more than its usual login: then a reply that finds one out goes on to the next.
+export const hasAccounts = (settings: Pick<Settings, 'accounts'>, engine: EngineId): boolean => isAccountEngine(engine) && (settings.accounts ?? []).some((a) => a.engine === engine)
 
 // The id of the harness's primary login: one of its accounts that still exists; otherwise the usual login.
 export function primaryAccountOf(settings: Pick<Settings, 'primaryAccounts' | 'accounts'>, engine: EngineId): string {
@@ -54,11 +57,11 @@ export function nextLogin(logins: Login[], opts: { engine: EngineId; spent: Spen
 
 // Why no login of a harness can take a reply now, in one line: each one out and until when, or not signed in.
 export function noLoginLeft(logins: Login[], opts: { engine: EngineId; label: string; spent: Spent; now: number }): string {
-  const name = (login: Login): string => login.account?.name ?? L('login padrão', 'usual login')
+  const name = (login: Login): string => login.account?.name ?? L('shared.primaryLogin.usualLogin')
   const parts = logins.map((login) => {
     const until = opts.spent.of(opts.engine, login.id)
-    if (until > opts.now) return L(`${name(login)} até ${new Date(until).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`, `${name(login)} until ${new Date(until).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`)
-    return login.ready ? '' : L(`${name(login)} não está logada`, `${name(login)} isn't signed in`)
+    if (until > opts.now) return L('shared.primaryLogin.nameUntilValue', { name: name(login), value: new Date(until).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })
+    return login.ready ? '' : L('shared.primaryLogin.nameIsntSignedIn', { name: name(login) })
   }).filter(Boolean)
-  return L(`todas as contas do ${opts.label} estão esgotadas ou fora (${parts.join('; ')})`, `every ${opts.label} account is out or unavailable (${parts.join('; ')})`)
+  return L('shared.primaryLogin.everyLabelAccountIsOutOr', { label: opts.label, parts: parts.join('; ') })
 }

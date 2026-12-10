@@ -11,3 +11,4 @@ test
 .tucano
 .tucano-local
 .wrangler
+.env

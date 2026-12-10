@@ -28,16 +28,16 @@ export class Groups {
   // The administrator must have named this agent, and the number's day must have room.
   private allowed(n: NumberRow, agentId: string): void {
     if (!n.settings.groupManagers.includes(agentId)) {
-      throw new UserError(L('Você não tem permissão para criar ou mudar grupos neste número. Peça a um administrador para ligar "Pode cuidar de grupos" para você em Configurações › Celular.', 'You are not allowed to create or change groups on this number. Ask an admin to turn on "Can manage groups" for you in Settings › Phone.'))
+      throw new UserError(L('core.whatsapp.groups.youAreNotAllowedToCreate'))
     }
     if (this.h.store().groupActionsToday(n.id, dayStart(Date.now())) >= GROUP_ACTIONS_PER_DAY) {
-      throw new UserError(L(`Este número já fez ${GROUP_ACTIONS_PER_DAY} mudanças em grupos hoje, que é o limite. Nada foi feito. Não tente de novo hoje.`, `This number already made ${GROUP_ACTIONS_PER_DAY} group changes today, which is the limit. Nothing was done. Don't try again today.`))
+      throw new UserError(L('core.whatsapp.groups.thisNumberAlreadyMadeGroupactionsperday', { groupActionsPerDay: GROUP_ACTIONS_PER_DAY }))
     }
   }
 
   // A group the agent may read, by name or id.
   private group(n: NumberRow, agentId: string, query: string): WhatsAppChat {
-    if (!query) throw new UserError(L('Diga qual grupo (grupo). Veja whatsapp_conversas.', 'Say which group (grupo). See whatsapp_conversas.'))
+    if (!query) throw new UserError(L('core.whatsapp.groups.sayWhichGroupGrupoSeeWhatsapp'))
     return pick(
       this.s.usable(n, agentId).filter((c) => c.kind === 'group'),
       query,
@@ -48,17 +48,17 @@ export class Groups {
   // Changing a group (adding or removing people, the invite link) takes "read and answer" on it; reading only lets the agent list who is in it.
   private canChange(n: NumberRow, agentId: string, group: WhatsAppChat): void {
     if (accessFor(this.h.store().access(n.id), agentId, group.id)?.level !== 'reply') {
-      throw new UserError(L(`Para mudar o grupo "${group.name}", ele precisa estar liberado pra você com "Ler e responder". Peça a um administrador para liberar em Configurações › Celular.`, `To change the group "${group.name}", it must be open to you with "Read and answer". Ask an admin to open it in Settings › Phone.`))
+      throw new UserError(L('core.whatsapp.groups.toChangeTheGroupNameItMust', { name: group.name }))
     }
   }
 
   // The phones the agent wrote, checked to be on WhatsApp, with the name the number already has for each.
   private async people(n: NumberRow, driver: QrDriver, phones: string[]): Promise<Person[]> {
-    if (!phones.length) throw new UserError(L('Faltou dizer quem: informe os telefones das pessoas (pessoas), com código do país.', 'Say who: give the people\'s phones (pessoas), with country code.'))
-    if (phones.length > GROUP_PEOPLE_PER_ACTION) throw new UserError(L(`São pessoas demais de uma vez: no máximo ${GROUP_PEOPLE_PER_ACTION} por ação. Faça em partes.`, `That is too many people at once: at most ${GROUP_PEOPLE_PER_ACTION} per action. Do it in parts.`))
+    if (!phones.length) throw new UserError(L('core.whatsapp.groups.sayWhoGiveThePeoplesPhones'))
+    if (phones.length > GROUP_PEOPLE_PER_ACTION) throw new UserError(L('core.whatsapp.groups.thatIsTooManyPeopleAtOnce', { groupPeoplePerAction: GROUP_PEOPLE_PER_ACTION }))
     const digits = phones.map((p) => phoneDigits(p))
     const bad = phones.filter((_, i) => !digits[i])
-    if (bad.length) throw new UserError(L(`Estes telefones não parecem válidos: ${bad.join(', ')}. Use o número com código do país, ex.: 5511900000000.`, `These phones don't look valid: ${bad.join(', ')}. Use the number with country code, e.g. 5511900000000.`))
+    if (bad.length) throw new UserError(L('core.whatsapp.groups.thesePhonesDontLookValid', { bad: bad.join(', ') }))
     const known = this.h.store().chats(n.id)
     const out: Person[] = []
     const missing: string[] = []
@@ -67,25 +67,25 @@ export class Groups {
       if (jid) out.push({ id: jid, nome: known.find((c) => c.phone === d)?.name ?? d })
       else missing.push(d)
     }
-    if (missing.length) throw new UserError(L(`Estes números não estão no WhatsApp: ${missing.join(', ')}. Nada foi feito.`, `These numbers aren't on WhatsApp: ${missing.join(', ')}. Nothing was done.`))
+    if (missing.length) throw new UserError(L('core.whatsapp.groups.theseNumbersArentOnWhatsapp', { missing: missing.join(', ') }))
     return out
   }
 
   async call(agentId: string, args: Record<string, unknown>, label: string): Promise<ToolOutcome> {
     const n = this.s.pickNumber(agentId, str(args['numero']))
     const acao = str(args['acao']).toLowerCase()
-    if (!(GROUP_ACTIONS as readonly string[]).includes(acao)) throw new UserError(L(`Ação desconhecida: "${acao}". Use uma destas: ${GROUP_ACTIONS.join(', ')}.`, `Unknown action: "${acao}". Use one of: ${GROUP_ACTIONS.join(', ')}.`))
+    if (!(GROUP_ACTIONS as readonly string[]).includes(acao)) throw new UserError(L('core.whatsapp.groups.unknownActionAcaoUseOneOf', { acao, groupActions: GROUP_ACTIONS.join(', ') }))
     const action = acao as GroupAction
     const driver = driverOf(this.h, n)
     if (action === 'participantes') {
       const group = this.group(n, agentId, str(args['grupo']))
       const list = await groupPeople(driver, group.id)
-      const lines = list.slice(0, 200).map((p) => `- ${p.name ?? p.phone ?? p.id}${p.name && p.phone ? ` (${p.phone})` : ''}${p.admin ? L(' · administrador', ' · admin') : ''}`)
-      return { text: L(`Grupo "${group.name}", ${list.length} pessoas:\n${lines.join('\n')}`, `Group "${group.name}", ${list.length} people:\n${lines.join('\n')}`), outside: true, step: { label, detail: `${n.name} · ${group.name}` } }
+      const lines = list.slice(0, 200).map((p) => `- ${p.name ?? p.phone ?? p.id}${p.name && p.phone ? ` (${p.phone})` : ''}${p.admin ? L('core.whatsapp.groups.admin') : ''}`)
+      return { text: L('core.whatsapp.groups.groupNameListcountPeople', { name: group.name, listCount: list.length, lines: lines.join('\n') }), outside: true, step: { label, detail: `${n.name} · ${group.name}` } }
     }
     this.allowed(n, agentId)
     const nome = str(args['nome'])
-    if (action === 'criar' && (!nome || nome.length > NAME_LIMIT)) throw new UserError(L(`Diga o nome do grupo (nome), de até ${NAME_LIMIT} caracteres.`, `Give the group's name (nome), up to ${NAME_LIMIT} characters.`))
+    if (action === 'criar' && (!nome || nome.length > NAME_LIMIT)) throw new UserError(L('core.whatsapp.groups.giveTheGroupsNameNomeUpTo', { nameLimit: NAME_LIMIT }))
     const group = action === 'criar' ? undefined : this.group(n, agentId, str(args['grupo']))
     // Every change but criar needs "read and answer" on its group (participantes returned above).
     if (group) this.canChange(n, agentId, group)
@@ -93,11 +93,11 @@ export class Groups {
     const target = group?.name ?? nome
     const names = people.map((p) => p.nome).join(', ')
     return {
-      text: L('Essa ação em grupo espera a aprovação de uma pessoa antes de acontecer. Nada foi feito ainda; você será avisado da decisão.', 'This group action waits for a person to approve it before it happens. Nothing was done yet; you will be told the decision.'),
+      text: L('core.whatsapp.groups.thisGroupActionWaitsForA'),
       step: { label, detail: `${n.name} · ${target}` },
       approval: {
         args: { numero_id: n.id, numero: n.name, acao: action, ...(group ? { grupo_id: group.id, grupo: group.name } : {}), ...(action === 'criar' ? { nome } : {}), ...(people.length ? { pessoas: people } : {}) },
-        why: L(`Mudança em grupo do WhatsApp (${action}) pelo número ${n.name}.`, `WhatsApp group change (${action}) from the number ${n.name}.`),
+        why: L('core.whatsapp.groups.whatsappGroupChangeAction', { action, name: n.name }),
         detail: `${action} · ${target}${names ? `: ${names}` : ''}`,
         highRisk: true
       }
@@ -111,43 +111,43 @@ export class Groups {
       .slice(0, GROUP_PEOPLE_PER_ACTION + 1)
       .map((p: unknown) => (p && typeof p === 'object' ? { id: str((p as Record<string, unknown>)['id']), nome: str((p as Record<string, unknown>)['nome']) } : { id: '', nome: '' }))
       .filter((p) => p.id)
-    if (out.length > GROUP_PEOPLE_PER_ACTION) throw new UserError(L(`São pessoas demais de uma vez: no máximo ${GROUP_PEOPLE_PER_ACTION} por ação. Nada foi feito.`, `That is too many people at once: at most ${GROUP_PEOPLE_PER_ACTION} per action. Nothing was done.`))
+    if (out.length > GROUP_PEOPLE_PER_ACTION) throw new UserError(L('core.whatsapp.groups.thatIsTooManyPeopleAtOnce2', { groupPeoplePerAction: GROUP_PEOPLE_PER_ACTION }))
     return out
   }
 
   // Does what a person approved, after checking it all again: the number, the permission, the day, the access and the connection.
   async approved(agentId: string, args: Record<string, unknown>): Promise<string> {
     const n = this.h.store().number(str(args['numero_id']))
-    if (!n) throw new UserError(L('Esse número de WhatsApp não existe mais. Nada foi feito.', 'That WhatsApp number no longer exists. Nothing was done.'))
+    if (!n) throw new UserError(L('core.whatsapp.groups.thatWhatsappNumberNoLonger'))
     const acao = str(args['acao'])
-    if (acao !== 'criar' && acao !== 'adicionar' && acao !== 'remover' && acao !== 'convite') throw new UserError(L('Não entendi essa ação de grupo. Nada foi feito.', "I didn't understand that group action. Nothing was done."))
+    if (acao !== 'criar' && acao !== 'adicionar' && acao !== 'remover' && acao !== 'convite') throw new UserError(L('core.whatsapp.groups.iDidntUnderstandThatGroup'))
     this.allowed(n, agentId)
     const driver = driverOf(this.h, n)
     const people = this.peopleOf(args['pessoas'])
     const nameOf = (jid: string): string => people.find((p) => p.id === jid)?.nome || jidPhone(jid) || jid
     if (acao === 'criar') {
       const nome = str(args['nome'])
-      if (!nome || !people.length) throw new UserError(L('Faltam o nome ou as pessoas do grupo. Nada foi feito.', "The group's name or people are missing. Nothing was done."))
+      if (!nome || !people.length) throw new UserError(L('core.whatsapp.groups.groupsNameOrPeopleAreMissing'))
       this.count(n)
       const made = await groupCreate(driver, nome, people.map((p) => p.id))
       this.done(n, agentId, made.id, made.name, people.length + 1)
-      return L(`Criei o grupo "${made.name}" com ${people.length} pessoas. Ele já está aberto para você (com aprovação nas respostas).`, `Created the group "${made.name}" with ${people.length} people. It is already open to you (replies with approval).`)
+      return L('core.whatsapp.groups.createdTheGroupNameWithPeoplecount', { name: made.name, peopleCount: people.length })
     }
     const id = str(args['grupo_id'])
     const group = this.s.usable(n, agentId).find((c) => c.id === id && c.kind === 'group')
-    if (!group) throw new UserError(L('Você não tem mais acesso a esse grupo. Nada foi feito.', 'You no longer have access to that group. Nothing was done.'))
+    if (!group) throw new UserError(L('core.whatsapp.groups.youNoLongerHaveAccessToThat'))
     this.canChange(n, agentId, group)
     if (acao === 'convite') {
       this.count(n)
       const link = await groupInvite(driver, id)
-      return L(`O link de convite do grupo "${group.name}": ${link}`, `The invite link of the group "${group.name}": ${link}`)
+      return L('core.whatsapp.groups.inviteLinkOfTheGroupName', { name: group.name, link })
     }
-    if (!people.length) throw new UserError(L('Faltou dizer quem. Nada foi feito.', 'Say who. Nothing was done.'))
+    if (!people.length) throw new UserError(L('core.whatsapp.groups.sayWhoNothingWasDone'))
     this.count(n)
     const result = await (acao === 'adicionar' ? groupAdd : groupRemove)(driver, id, people.map((p) => p.id))
     const lines = result.map((r) => `${r.ok ? '✓' : '✗'} ${nameOf(r.jid)}${r.reason ? ` — ${r.reason}` : ''}`)
-    const did = acao === 'adicionar' ? L('adicionar', 'add') : L('remover', 'remove')
-    return L(`Pedi ao WhatsApp para ${did} as pessoas no grupo "${group.name}":\n${lines.join('\n')}`, `Asked WhatsApp to ${did} the people in the group "${group.name}":\n${lines.join('\n')}`)
+    const did = acao === 'adicionar' ? L('core.whatsapp.groups.add') : L('core.whatsapp.groups.remove')
+    return L('core.whatsapp.groups.askedWhatsappToDidThePeople', { did, name: group.name, lines: lines.join('\n') })
   }
 
   // Takes one of the day's slots before the action starts, so calls in parallel can't all pass the check. A group action that
@@ -179,13 +179,13 @@ export class Groups {
     const group = str(args['grupo']) || str(args['grupo_id'])
     switch (str(args['acao'])) {
       case 'criar':
-        return L(`criar o grupo "${str(args['nome'])}" com ${people} pessoas pelo número ${number}`, `create the group "${str(args['nome'])}" with ${people} people from the number ${number}`)
+        return L('core.whatsapp.groups.createTheGroupStrWithPeople', { str: str(args['nome']), people, number })
       case 'adicionar':
-        return L(`adicionar ${people} pessoas ao grupo "${group}" pelo número ${number}`, `add ${people} people to the group "${group}" from the number ${number}`)
+        return L('core.whatsapp.groups.addPeoplePeopleToTheGroup', { people, group, number })
       case 'remover':
-        return L(`remover ${people} pessoas do grupo "${group}" pelo número ${number}`, `remove ${people} people from the group "${group}" from the number ${number}`)
+        return L('core.whatsapp.groups.removePeoplePeopleFromThe', { people, group, number })
       default:
-        return L(`gerar o link de convite do grupo "${group}" pelo número ${number}`, `make the invite link of the group "${group}" from the number ${number}`)
+        return L('core.whatsapp.groups.makeTheInviteLinkOfTheGroup', { group, number })
     }
   }
 }

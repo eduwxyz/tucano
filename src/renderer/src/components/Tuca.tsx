@@ -48,7 +48,7 @@ import { describeRoutine } from './Routines'
 import { LeveChange } from './leve/Change'
 import { LeveDraft } from './leve/Draft'
 
-export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('esforço baixo', 'low effort'), medium: L('esforço médio', 'medium effort'), high: L('esforço alto', 'high effort'), xhigh: L('esforço máximo', 'max effort') })
+export const EFFORT = (): Record<AgentDraft['effort'], string> => ({ low: L('ui.tuca.lowEffort'), medium: L('ui.tuca.mediumEffort'), high: L('ui.tuca.highEffort'), xhigh: L('ui.tuca.maxEffort') })
 
 // Set by the introduction: a card there fills the first agent instead of creating one.
 export const UseDraft = createContext<((draft: AgentDraft, messageId: string) => void) | null>(null)
@@ -74,7 +74,7 @@ function UndoButton({ run }: { run: () => Promise<unknown> }): ReactNode {
             .finally(() => setBusy(false))
         }}
       >
-        {busy ? L('Desfazendo…', 'Undoing…') : L('Desfazer', 'Undo')}
+        {busy ? L('ui.tuca.undoing') : L('ui.tuca.undo')}
       </button>
       {error && <p className="note note--error proposal-undo-error">{error}</p>}
     </>
@@ -105,7 +105,7 @@ function FullProposal({ message }: { message: Message }): ReactNode {
   const [error, setError] = useState('')
   const [tried, setTried] = useState(false)
   const model = modelInfo(d.modelId)
-  const access = Object.entries(d.grants).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('conector', 'connector')} (${level === 'read_write' ? L('leitura e escrita', 'read and write') : L('leitura', 'read')})`)
+  const access = Object.entries(d.grants).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('ui.tuca.connector')} (${level === 'read_write' ? L('ui.tuca.readAndWrite') : L('ui.tuca.read')})`)
 
   async function create(): Promise<void> {
     setBusy(true)
@@ -135,16 +135,16 @@ function FullProposal({ message }: { message: Message }): ReactNode {
         <AgentAvatar agent={{ name: d.name, color: d.color }} size={40} />
         <div className="grow">
           <strong>{d.name}</strong>
-          <span className="muted small">{d.role || L('Agente', 'Agent')}</span>
+          <span className="muted small">{d.role || L('ui.tuca.agent')}</span>
         </div>
-        <span className="tag">{d.auto ? L(`feito por ${by}`, `done by ${by}`) : L(`proposta de ${by}`, `proposed by ${by}`)}</span>
+        <span className="tag">{d.auto ? L('ui.tuca.doneByBy', { by }) : L('ui.tuca.proposedByBy', { by })}</span>
       </div>
       {d.auto && d.state === 'created' && (
         <p className="proposal-receipt small">
-          <Icon name="check" size={12} /> {L(`Criei ${d.name}. Dá pra desfazer por ${UNDO_HOURS} horas, enquanto ninguém mexer nele.`, `I made ${d.name}. It can be undone for ${UNDO_HOURS} hours, as long as no one changes it.`)}
+          <Icon name="check" size={12} /> {L('ui.tuca.iMadeNameItCanBeUndoneFor', { name: d.name, undoHours: UNDO_HOURS })}
         </p>
       )}
-      <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+      <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.tuca.showAll')}>
         {d.instructions}
       </p>
       {instructionLengthNote(d.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(d.instructions.length)}</p>}
@@ -155,58 +155,58 @@ function FullProposal({ message }: { message: Message }): ReactNode {
           </span>
         )}
         <span>
-          <Icon name="globe" size={12} /> {d.web ? L('Web ligada', 'Web on') : L('Sem web', 'No web')}
+          <Icon name="globe" size={12} /> {d.web ? L('ui.tuca.webOn') : L('ui.tuca.noWeb')}
         </span>
         <span>
-          <Icon name="plug" size={12} /> {access.length ? access.join(', ') : L('Sem conectores', 'No connectors')}
+          <Icon name="plug" size={12} /> {access.length ? access.join(', ') : L('ui.tuca.noConnectors')}
         </span>
       </div>
       {d.reason && <p className="hint">{d.reason}</p>}
-      {d.task && <p className="hint">{L('Primeira tarefa', 'First task')}: “{d.task}”</p>}
-      {d.rehearsal && <p className="hint">{L('Ensaio (nada foi enviado)', 'Rehearsal (nothing was sent)')}: “{d.rehearsal}”</p>}
+      {d.task && <p className="hint">{L('ui.tuca.firstTask')}: “{d.task}”</p>}
+      {d.rehearsal && <p className="hint">{L('ui.tuca.rehearsalNothingWasSent')}: “{d.rehearsal}”</p>}
       {error && <p className="note note--error">{error}</p>}
       <div className="draft-card__actions">
         {d.state === 'created' ? (
           <>
-            <span className="tag tag--ok">{created ? L(`${created.name} entrou no time`, `${created.name} joined the team`) : L('criado', 'created')}</span>
+            <span className="tag tag--ok">{created ? L('ui.tuca.nameJoinedTheTeam', { name: created.name }) : L('ui.tuca.created')}</span>
             {created && (
               <>
                 {d.auto && d.task && !tried ? (
                   <button className="btn btn--primary btn--sm" title={d.task} onClick={() => void tryIt()}>
-                    {L('Testar com a primeira tarefa', 'Try the first task')}
+                    {L('ui.tuca.tryTheFirstTask')}
                   </button>
                 ) : (
                   <button className="btn btn--primary btn--sm" onClick={() => void openDm(created.id)}>
-                    {L('Abrir conversa', 'Open conversation')}
+                    {L('ui.tuca.openConversation')}
                   </button>
                 )}
                 <button className="link" onClick={() => navigate({ kind: 'agent', id: created.id })}>
-                  {L('Ver perfil', 'See profile')}
+                  {L('ui.tuca.seeProfile')}
                 </button>
                 {admin && undoable(d.undo) && <UndoButton run={() => undoProposal(message.id, undefined, true)} />}
               </>
             )}
           </>
         ) : d.state === 'undone' ? (
-          <span className="tag">{L('desfeito', 'undone')}</span>
+          <span className="tag">{L('ui.tuca.undone')}</span>
         ) : d.state === 'dismissed' ? (
-          <span className="tag">{L('descartado', 'discarded')}</span>
+          <span className="tag">{L('ui.tuca.discarded')}</span>
         ) : replaced ? (
-          <span className="muted small">{L('Trocada por uma proposta mais nova.', 'Replaced by a newer proposal.')}</span>
+          <span className="muted small">{L('ui.tuca.replacedByANewerProposal')}</span>
         ) : use ? (
           <button className="btn btn--primary btn--sm" onClick={() => use(d, message.id)}>
-            {L('Usar esse agente', 'Use this agent')}
+            {L('ui.tuca.useThisAgent')}
           </button>
         ) : (
           <>
             <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void create()}>
-              {d.task ? L('Criar e testar', 'Create and try it') : L('Criar', 'Create')}
+              {d.task ? L('ui.tuca.createAndTryIt') : L('ui.tuca.create')}
             </button>
             <button className="btn btn--sm" onClick={() => navigate({ kind: 'new-agent', draft: draftAgent(d), fromMessage: message.id })}>
-              {L('Editar antes', 'Edit first')}
+              {L('ui.tuca.editFirst')}
             </button>
             <button className="btn btn--ghost btn--sm" onClick={() => settleDraft(message.id)}>
-              {L('Descartar', 'Discard')}
+              {L('ui.tuca.discard')}
             </button>
           </>
         )}
@@ -229,6 +229,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   const agents = useStore((s) => s.agents)
   const connectors = useStore((s) => s.connectors)
   const conversations = useStore((s) => s.conversations)
+  const skillsList = useStore((s) => s.skills)
   const replaced = useStore((s) => replacedLater(s, message, p))
   const platform = useStore((s) => s.platform)
   const server = windowless()
@@ -237,7 +238,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   const [sent, setSent] = useState('')
   const [open, setOpen] = useState(false)
   // Agents and teams are the admins': a member's card goes to them instead (the core tells them).
-  const forAdmin = useStore((s) => (p.kind === 'agent' || p.kind === 'team') && !amAdmin(s))
+  const forAdmin = useStore((s) => (p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !amAdmin(s))
   const agentOf = (id: string): Agent | undefined => agents.find((a) => a.id === id)
   // Where each agent this card needs comes from: a card of this reply, the team as it is (made some
   // other way), or nowhere yet, and then it can't be applied (the core says the same: neededAgents).
@@ -249,17 +250,17 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     return agents.some((a) => !a.archived && a.kind !== 'tuca' && same(a.name)) ? 'team' : 'missing'
   }
   // A card left from a change the app split: only what grants access, waiting to be confirmed.
-  const accessOnly = p.kind === 'agent' && onlyAccessChanges(p.changes)
+  const accessOnly = p.kind === 'agent' && !p.skills?.length && onlyAccessChanges(p.changes)
   const missing = (p.needs ?? []).filter((n) => source(n) === 'missing')
   const fromReply = (p.needs ?? []).filter((n) => source(n) === 'reply')
   const by = (message.author.kind === 'agent' && agentOf(message.author.id)?.name) || 'Tuca'
   const grantList = (g: Record<string, string>): string =>
-    Object.entries(g).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('conector', 'connector')} (${level === 'read_write' ? L('leitura e escrita', 'read and write') : L('leitura', 'read')})`).join(', ') || L('nenhum', 'none')
+    Object.entries(g).map(([id, level]) => `${connectors.find((c) => c.id === id)?.name ?? L('ui.tuca.connector')} (${level === 'read_write' ? L('ui.tuca.readAndWrite') : L('ui.tuca.read')})`).join(', ') || L('ui.tuca.none')
   // "mac" is right on the machine the app runs on: this Mac, this computer, or the server (Tucano Pro), as the agent page names it.
   const here: 'mac' | 'computer' | 'server' = server ? 'server' : platform === 'mac' ? 'mac' : 'computer'
-  const directly = here === 'server' ? L('direto no servidor', 'right on the server') : here === 'mac' ? L('este Mac (roda como você)', 'this Mac (runs as you)') : L('este computador (roda como você)', 'this computer (runs as you)')
-  const computerText = (on: boolean | undefined, kind: Agent['computerKind']): string => (!on ? L('nenhum', 'none') : kind === 'mac' ? directly : L('Linux isolado', 'isolated Linux'))
-  const folderList = (fs: LentFolder[]): string => fs.map((f) => `${f.path.replace(/^\/(Users|home)\/[^/]+/, '~')} (${f.readOnly ? L('leitura', 'read') : L('leitura e escrita', 'read and write')})`).join(', ') || L('nenhuma', 'none')
+  const directly = here === 'server' ? L('ui.tuca.rightOnTheServer') : here === 'mac' ? L('ui.tuca.thisMacRunsAsYou') : L('ui.tuca.thisComputerRunsAsYou')
+  const computerText = (on: boolean | undefined, kind: Agent['computerKind']): string => (!on ? L('ui.tuca.none') : kind === 'mac' ? directly : L('ui.tuca.isolatedLinux'))
+  const folderList = (fs: LentFolder[]): string => fs.map((f) => `${f.path.replace(/^\/(Users|home)\/[^/]+/, '~')} (${f.readOnly ? L('ui.tuca.read') : L('ui.tuca.readAndWrite')})`).join(', ') || L('ui.tuca.none2')
   const modelName = (id: string): string => {
     const m = modelInfo(id)
     return m ? `${ENGINES[m.engine].label} · ${m.label}` : id
@@ -272,7 +273,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
       await applyProposal(message.id, index)
     } catch (e) {
       const why = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
-      if (forAdmin) setSent(L('Mandei pros admins aplicarem. Você recebe um aviso quando decidirem.', 'Sent to the admins to apply. You’ll hear when they decide.'))
+      if (forAdmin) setSent(L('ui.tuca.sentToTheAdminsToApplyYoull'))
       else setError(why)
     } finally {
       setBusy(false)
@@ -288,30 +289,38 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     const c: AgentChanges = p.changes
     // As they were when proposed (once applied, the agent already has the new ones).
     const was = { ...agent, ...p.before }
-    const level = (e: Agent['effort']): string => ({ low: L('baixo', 'low'), medium: L('médio', 'medium'), high: L('alto', 'high'), xhigh: L('máximo', 'max') })[e]
+    const level = (e: Agent['effort']): string => ({ low: L('ui.tuca.low'), medium: L('ui.tuca.medium'), high: L('ui.tuca.high'), xhigh: L('ui.tuca.max') })[e]
     if (agent) {
-      if (c.name !== undefined) rows.push([L('Nome', 'Name'), was.name ?? '', c.name])
-      if (c.role !== undefined) rows.push([L('Função', 'Role'), was.role || '—', c.role])
-      if (c.modelId !== undefined) rows.push([L('Modelo', 'Model'), modelName(was.modelId ?? ''), modelName(c.modelId)])
-      if (c.effort !== undefined) rows.push([L('Esforço', 'Effort'), level(was.effort ?? agent.effort), level(c.effort)])
-      if (c.fallbackModelId !== undefined) rows.push([L('Modelo reserva', 'Reserve model'), was.fallbackModelId ? modelName(was.fallbackModelId) : L('nenhum', 'none'), c.fallbackModelId ? modelName(c.fallbackModelId) : L('nenhum', 'none')])
-      if (c.web !== undefined) rows.push(['Web', was.web !== false ? L('ligada', 'on') : L('desligada', 'off'), c.web ? L('ligada', 'on') : L('desligada', 'off')])
-      if (c.grants !== undefined) rows.push([L('Conectores', 'Connectors'), grantList(was.grants ?? {}), grantList(c.grants)])
+      if (c.name !== undefined) rows.push([L('ui.tuca.name'), was.name ?? '', c.name])
+      if (c.handle !== undefined) rows.push(['@handle', `@${was.handle ?? ''}`, `@${c.handle}`])
+      if (c.role !== undefined) rows.push([L('ui.tuca.role'), was.role || '—', c.role])
+      if (c.color !== undefined) rows.push([L('ui.tuca.color'), was.color ?? agent.color, c.color])
+      if (c.modelId !== undefined) rows.push([L('ui.tuca.model'), modelName(was.modelId ?? ''), modelName(c.modelId)])
+      if (c.effort !== undefined) rows.push([L('ui.tuca.effort'), level(was.effort ?? agent.effort), level(c.effort)])
+      if (c.fallbackModelId !== undefined) rows.push([L('ui.tuca.reserveModel'), was.fallbackModelId ? modelName(was.fallbackModelId) : L('ui.tuca.none'), c.fallbackModelId ? modelName(c.fallbackModelId) : L('ui.tuca.none')])
+      if (c.web !== undefined) rows.push(['Web', was.web !== false ? L('ui.tuca.on') : L('ui.tuca.off'), c.web ? L('ui.tuca.on') : L('ui.tuca.off')])
+      if (c.grants !== undefined) rows.push([L('ui.tuca.connectors'), grantList(was.grants ?? {}), grantList(c.grants)])
       // 0 is no limit, so the card says that instead of a figure that reads as "set it to zero".
-      if (c.limit !== undefined) rows.push([L('Limite do mês', "Month's limit"), monthlyLimitText(was.limit ?? agent.limit), monthlyLimitText(c.limit)])
+      if (c.limit !== undefined) rows.push([L('ui.tuca.monthsLimit'), monthlyLimitText(was.limit ?? agent.limit), monthlyLimitText(c.limit)])
       // A computer, a browser and folders, said plainly: what each lets the agent do.
       if (c.computer !== undefined || c.computerKind !== undefined)
-        rows.push([L('Computador', 'Computer'), computerText(was.computer ?? agent.computer, was.computerKind ?? agent.computerKind), computerText(c.computer ?? agent.computer, c.computerKind ?? agent.computerKind)])
-      if (c.browser !== undefined) rows.push([L('Navegador', 'Browser'), was.browser ? L('ligado', 'on') : L('desligado', 'off'), c.browser ? L('ligado', 'on') : L('desligado', 'off')])
-      if (c.folders !== undefined) rows.push([L('Pastas', 'Folders'), folderList(was.folders ?? []), folderList(c.folders)])
+        rows.push([L('ui.tuca.computer'), computerText(was.computer ?? agent.computer, was.computerKind ?? agent.computerKind), computerText(c.computer ?? agent.computer, c.computerKind ?? agent.computerKind)])
+      if (c.browser !== undefined) rows.push([L('ui.tuca.browser'), was.browser ? L('ui.tuca.on2') : L('ui.tuca.off2'), c.browser ? L('ui.tuca.on2') : L('ui.tuca.off2')])
+      if (c.folders !== undefined) rows.push([L('ui.tuca.folders'), folderList(was.folders ?? []), folderList(c.folders)])
+    }
+    // Skills follow/stop following, as the agent page's tick would do (one row per skill).
+    for (const sc of p.skills ?? []) {
+      const k = skillsList.find((x) => x.id === sc.skillId)
+      const name = k?.name ?? sc.skillId
+      rows.push([L('ui.tuca.skill'), sc.on ? L('ui.tuca.wasntFollowing') : name, sc.on ? name : L('ui.tuca.stopsFollowing')])
     }
     const onMac = (c.computer ?? agent?.computer) === true && (c.computerKind ?? agent?.computerKind) === 'mac' && (c.computer !== undefined || c.computerKind !== undefined)
     head = (
       <>
         {agent && <AgentAvatar agent={agent} size={40} />}
         <div className="grow">
-          <strong>{L(`Ajustar ${agent?.name ?? 'agente'}`, `Change ${agent?.name ?? 'agent'}`)}</strong>
-          <span className="muted small">{agent?.role || L('Agente', 'Agent')}</span>
+          <strong>{L('ui.tuca.changeAgent', { name: agent?.name, hasName: agent?.name != null })}</strong>
+          <span className="muted small">{agent?.role || L('ui.tuca.agent')}</span>
         </div>
       </>
     )
@@ -333,14 +342,15 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
           <p className="hint proposal__risk">
             <Icon name="shield" size={12} />{' '}
             {here === 'mac'
-              ? L('No Mac, o agente roda como você: vê e muda seus arquivos e usa os programas daqui. Se não precisar de algo que só existe neste Mac, prefira o Linux isolado.', 'On the Mac the agent runs as you: it sees and changes your files and uses the programs here. Unless it needs something only this Mac has, prefer the isolated Linux.')
-              : L('Direto no computador, o agente roda como você: vê e muda seus arquivos e usa os programas daqui. Se não precisar de algo que só existe neste computador, prefira o Linux isolado.', 'Right on the computer the agent runs as you: it sees and changes your files and uses the programs here. Unless it needs something only this computer has, prefer the isolated Linux.')}
+              ? L('ui.tuca.onTheMacTheAgentRunsAsYou')
+              : L('ui.tuca.rightOnTheComputerTheAgent')}
           </p>
         )}
+        {mentionNote(p) && <p className="hint">{mentionNote(p)}</p>}
         {c.instructions !== undefined && (
           <>
-            <span className="muted small">{L('Instruções novas', 'New instructions')}</span>
-            <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+            <span className="muted small">{L('ui.tuca.newInstructions')}</span>
+            <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.tuca.showAll')}>
               {c.instructions}
             </p>
             {instructionLengthNote(c.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(c.instructions.length)}</p>}
@@ -350,7 +360,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     )
     done = agent && (
       <button className="link" onClick={() => navigate({ kind: 'agent', id: agent.id })}>
-        {L('Ver perfil', 'See profile')}
+        {L('ui.tuca.seeProfile')}
       </button>
     )
   } else if (p.kind === 'routine') {
@@ -358,6 +368,21 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     const agent = agentOf(p.routine.agentId)
     const newName = !agent ? p.needs?.[0] : undefined
     const conv = conversations.find((c) => c.id === p.routine.conversationId)
+    const where = (id: string): string => {
+      const c = conversations.find((x) => x.id === id)
+      return c && c.kind === 'channel' ? `#${c.name}` : L('ui.tuca.inTheDm')
+    }
+    // A routine that exists, changed in place: what changes, before and after.
+    const w = p.replaces ? p.was : undefined
+    const rows: [string, string, string][] = []
+    if (w) {
+      const r = p.routine
+      if (w.name !== r.name) rows.push([L('ui.tuca.name'), w.name, r.name])
+      if (w.agentId !== r.agentId) rows.push([L('ui.tuca.agent'), agentOf(w.agentId)?.name ?? '—', agent?.name ?? '—'])
+      if (JSON.stringify(w.schedule) !== JSON.stringify(r.schedule)) rows.push([L('ui.tuca.when'), describeRoutine(w), describeRoutine(r)])
+      if (w.conversationId !== r.conversationId) rows.push([L('ui.tuca.where'), where(w.conversationId), where(r.conversationId)])
+      if (w.enabled !== r.enabled) rows.push([L('ui.tuca.state'), w.enabled ? L('ui.tuca.on') : L('ui.tuca.off'), r.enabled ? L('ui.tuca.on') : L('ui.tuca.off')])
+    }
     head = (
       <>
         <span className="proposal-icon">
@@ -365,28 +390,100 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         </span>
         <div className="grow">
           <strong>{p.routine.name}</strong>
-          <span className="muted small">{L('Rotina nova', 'New routine')}</span>
+          <span className="muted small">{w ? L('ui.tuca.changeTheRoutine') : p.routine.enabled ? L('ui.tuca.newRoutine') : L('ui.tuca.newRoutineOff')}</span>
         </div>
       </>
     )
-    body = (
+    body = w ? (
+      <>
+        {rows.length > 0 && (
+          <div className="proposal-rows small">
+            {rows.map(([label, before, after]) => (
+              <div key={label}>
+                <span className="muted">{label}</span>
+                <span>
+                  <s className="muted">{before}</s> → <b>{after}</b>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {w.prompt !== p.routine.prompt && (
+          <>
+            <span className="muted small">{L('ui.tuca.newRequest')}</span>
+            <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.tuca.showAll')}>
+              {p.routine.prompt}
+            </p>
+          </>
+        )}
+      </>
+    ) : (
       <>
         <div className="draft-card__facts small">
-          <span>{agent && <AgentAvatar agent={agent} size={14} />} {agent?.name ?? newName ?? L('agente', 'agent')}</span>
+          <span>{agent && <AgentAvatar agent={agent} size={14} />} {agent?.name ?? newName ?? L('ui.tuca.agent2')}</span>
           <span>
             <Icon name="clock" size={12} /> {describeRoutine(p.routine)}
           </span>
-          <span>{conv && conv.kind === 'channel' ? `#${conv.name}` : L('na DM', 'in the DM')}</span>
+          <span>{conv && conv.kind === 'channel' ? `#${conv.name}` : L('ui.tuca.inTheDm')}</span>
         </div>
-        <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+        <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.tuca.showAll')}>
           {p.routine.prompt}
         </p>
       </>
     )
     done = (
       <button className="link" onClick={() => navigate({ kind: 'routines' })}>
-        {L('Ver em Rotinas', 'See in Routines')}
+        {L('ui.tuca.seeInRoutines')}
       </button>
+    )
+  } else if (p.kind === 'routines') {
+    // Routines that exist, deleted or turned on or off at once: their names, as they were.
+    const title = { delete: L('ui.tuca.deleteRoutines'), enable: L('ui.tuca.turnRoutinesOn'), disable: L('ui.tuca.turnRoutinesOff') }[p.action]
+    head = (
+      <>
+        <span className="proposal-icon">
+          <Icon name="clock" size={18} />
+        </span>
+        <div className="grow">
+          <strong>{title}</strong>
+          <span className="muted small">{p.names.length === 1 ? L('ui.tuca.n1Routine') : L('ui.tuca.namescountRoutines', { namesCount: p.names.length })}</span>
+        </div>
+      </>
+    )
+    body = (
+      <ul className="small proposal-list">
+        {p.names.map((n, i) => (
+          <li key={`${p.ids[i] ?? i}`}>{n}</li>
+        ))}
+      </ul>
+    )
+    done = (
+      <button className="link" onClick={() => navigate({ kind: 'routines' })}>
+        {L('ui.tuca.seeInRoutines')}
+      </button>
+    )
+  } else if (p.kind === 'archive') {
+    const list = p.agentIds.map((id, i) => ({ id, name: agentOf(id)?.name ?? p.names[i] ?? '', agent: agentOf(id) }))
+    head = (
+      <>
+        <span className="proposal-icon">
+          <Icon name="users" size={18} />
+        </span>
+        <div className="grow">
+          <strong>{list.length === 1 ? L('ui.tuca.archiveName', { name: list[0]!.name }) : L('ui.tuca.archiveListcountAgents', { listCount: list.length })}</strong>
+          <span className="muted small">{L('ui.tuca.stopsWorkingAndItsRoutines')}</span>
+        </div>
+      </>
+    )
+    body = (
+      <div className="draft-card__facts small">
+        {list.map((a) => (
+          <span key={a.id}>
+            {a.agent && <AgentAvatar agent={a.agent} size={14} />} {a.name}
+            {a.agent ? ` @${a.agent.handle}` : ''}
+          </span>
+        ))}
+      </div>
     )
   } else if (p.kind === 'team') {
     const channel = p.appliedId ? conversations.find((c) => c.id === p.appliedId) : undefined
@@ -396,8 +493,8 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
           <Icon name="users" size={18} />
         </span>
         <div className="grow">
-          <strong>{p.channel ? `#${p.channel.name}` : L(`Um time de ${p.agents.length}`, `A team of ${p.agents.length}`)}</strong>
-          <span className="muted small">{p.channel?.topic || L(`Time de ${p.agents.length} agentes`, `Team of ${p.agents.length} agents`)}</span>
+          <strong>{p.channel ? `#${p.channel.name}` : L('ui.tuca.teamOfAgentscount', { agentsCount: p.agents.length })}</strong>
+          <span className="muted small">{p.channel?.topic || L('ui.tuca.teamOfAgentscountAgents', { agentsCount: p.agents.length })}</span>
         </div>
       </>
     )
@@ -421,7 +518,7 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
     )
     done = channel ? (
       <button className="btn btn--primary btn--sm" onClick={() => navigate({ kind: 'conversation', id: channel.id })}>
-        {L('Abrir canal', 'Open channel')}
+        {L('ui.tuca.openChannel')}
       </button>
     ) : undefined
   } else {
@@ -431,19 +528,19 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
         <span className="proposal-icon">#</span>
         <div className="grow">
           <strong>#{p.name}</strong>
-          <span className="muted small">{p.topic || L('Canal novo', 'New channel')}</span>
+          <span className="muted small">{p.topic || L('ui.tuca.newChannel')}</span>
         </div>
       </>
     )
     body = (
       <div className="draft-card__facts small">
         <span>{members.join(', ')}</span>
-        <span>{p.threads ? L('Em threads, uma por mensagem', 'In threads, one per message') : L('Na conversa, como um chat', 'In the conversation, like a chat')}</span>
+        <span>{p.threads ? L('ui.tuca.inThreadsOnePerMessage') : L('ui.tuca.inTheConversationLikeAChat')}</span>
       </div>
     )
     done = p.appliedId && (
       <button className="btn btn--primary btn--sm" onClick={() => navigate({ kind: 'conversation', id: p.appliedId! })}>
-        {L('Abrir canal', 'Open channel')}
+        {L('ui.tuca.openChannel')}
       </button>
     )
   }
@@ -451,68 +548,90 @@ function ProposalCardFull({ message, index, proposal: p }: { message: Message; i
   // What was done, in the first person, once it applied by itself: the card is its receipt.
   const receipt = (): string => {
     if (p.kind === 'agent') {
-      const FIELDS: Record<string, string> = { name: L('nome', 'name'), role: L('função', 'role'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') }
-      return L(`Mudei ${agentOf(p.agentId)?.name ?? 'o agente'}: ${Object.keys(p.changes).map((k) => FIELDS[k] ?? k).join(', ')}.`, `I changed ${agentOf(p.agentId)?.name ?? 'the agent'}: ${Object.keys(p.changes).map((k) => FIELDS[k] ?? k).join(', ')}.`)
+      const FIELDS: Record<string, string> = { name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') }
+      const what = [...Object.keys(p.changes).map((k) => FIELDS[k] ?? k), ...(p.skills?.length ? [L('ui.tuca.skills')] : [])]
+      return L('ui.tuca.iChangedTheAgentWhat', { name: agentOf(p.agentId)?.name, hasName: agentOf(p.agentId)?.name != null, what: what.join(', ') })
     }
-    if (p.kind === 'routine') return L(`Criei a rotina “${p.routine.name}”.`, `I made the routine “${p.routine.name}”.`)
-    if (p.kind === 'channel') return L(`Criei o canal #${p.name}.`, `I made the #${p.name} channel.`)
+    if (p.kind === 'routine') return p.replaces ? L('ui.tuca.iChangedTheRoutineName', { name: p.routine.name }) : L('ui.tuca.iMadeTheRoutineNameOff', { name: p.routine.name, hasEnabled: !!p.routine.enabled })
+    if (p.kind === 'routines') return routinesLine(p) + '.'
+    if (p.kind === 'archive') return L('ui.tuca.iArchivedNames', { names: p.names.join(', ') })
+    if (p.kind === 'channel') return L('ui.tuca.iMadeTheNameChannel', { name: p.name })
     const names = p.agents.map((a) => a.name).join(', ')
-    return p.channel ? L(`Criei o time: ${names}, no #${p.channel.name}.`, `I made the team: ${names}, in #${p.channel.name}.`) : L(`Criei o time: ${names}.`, `I made the team: ${names}.`)
+    return p.channel ? L('ui.tuca.iMadeTheTeamNamesInName', { names, name: p.channel.name }) : L('ui.tuca.iMadeTheTeamNames', { names })
   }
 
   return (
     <div className={`draft-card ${p.state || replaced ? 'is-settled' : ''}`}>
       <div className="draft-card__head">
         {head}
-        <span className="tag">{p.auto ? L(`feito por ${by}`, `done by ${by}`) : L(`proposta de ${by}`, `proposed by ${by}`)}</span>
+        <span className="tag">{p.auto ? L('ui.tuca.doneByBy', { by }) : L('ui.tuca.proposedByBy', { by })}</span>
       </div>
       {p.auto && p.state === 'applied' && (
         <p className="proposal-receipt small">
-          <Icon name="check" size={12} /> {receipt()} {L(`Dá pra desfazer por ${UNDO_HOURS} horas, enquanto ninguém mexer.`, `It can be undone for ${UNDO_HOURS} hours, as long as no one changes it.`)}
+          <Icon name="check" size={12} /> {receipt()} {L('ui.tuca.itCanBeUndoneForUndohours', { undoHours: UNDO_HOURS })}
         </p>
       )}
-      {accessOnly && !p.state && <p className="hint">{L('Isso dá acesso ou mexe no gasto: só vale quando você confirmar.', 'This grants access or changes spending. It takes effect only after you confirm it.')}</p>}
+      {accessOnly && !p.state && <p className="hint">{L('ui.tuca.thisGrantsAccessOrChanges')}</p>}
       {body}
       {p.reason && <p className="hint">{p.reason}</p>}
       {p.needs?.length && !p.state ? (
         <p className="hint proposal__needs">
           <Icon name="layers" size={12} />{' '}
           {missing.length
-            ? L(`Depende de ${missing.join(', ')}, que não está em nenhum card desta resposta: crie antes (peça ao Tuca) e aplique esta depois.`, `Depends on ${missing.join(', ')}, which isn't in any card of this reply: create it first (ask Tuca), then apply this one.`)
+            ? L('ui.tuca.dependsOnMissingWhichIsnt', { missing: missing.join(', ') })
             : fromReply.length
-              ? L(`Depende de ${fromReply.join(', ')}, proposto nesta mesma resposta: é criado antes.`, `Depends on ${fromReply.join(', ')}, proposed in this same reply: it's made first.`)
-              : L(`É de ${p.needs.join(', ')}, que já está no time.`, `It's for ${p.needs.join(', ')}, already on the team.`)}
+              ? L('ui.tuca.dependsOnFromreplyProposed', { fromReply: fromReply.join(', ') })
+              : L('ui.tuca.itsForNeedsAlreadyOnTheTeam', { needs: p.needs.join(', ') })}
         </p>
       ) : null}
       {(error || (!p.state && p.error)) && <p className="note note--error">{error || p.error}</p>}
       <div className="draft-card__actions">
         {p.state === 'applied' ? (
           <>
-            <span className="tag tag--ok">{p.auto ? L('feito', 'done') : L('aplicado', 'applied')}</span>
+            <span className="tag tag--ok">{p.auto ? L('ui.tuca.done') : L('ui.tuca.applied')}</span>
             {done}
             {!forAdmin && undoable(p.undo) && <UndoButton run={() => undoProposal(message.id, index)} />}
           </>
         ) : p.state === 'undone' ? (
-          <span className="tag">{L('desfeito', 'undone')}</span>
+          <span className="tag">{L('ui.tuca.undone')}</span>
         ) : p.state === 'dismissed' ? (
-          <span className="tag">{L('descartado', 'discarded')}</span>
+          <span className="tag">{L('ui.tuca.discarded')}</span>
         ) : replaced ? (
-          <span className="muted small">{L('Trocada por uma proposta mais nova.', 'Replaced by a newer proposal.')}</span>
+          <span className="muted small">{L('ui.tuca.replacedByANewerProposal')}</span>
         ) : sent ? (
           <span className="muted small">{sent}</span>
         ) : (
           <>
             <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void apply()}>
-              {forAdmin ? L('Pedir a um admin', 'Ask an admin') : p.kind === 'team' ? L('Criar time', 'Create team') : L('Aplicar', 'Apply')}
+              {forAdmin ? L('ui.tuca.askAnAdmin') : p.kind === 'team' ? L('ui.tuca.createTeam') : L('ui.tuca.apply')}
             </button>
             <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => dismissProposal(message.id, index)}>
-              {L('Descartar', 'Discard')}
+              {L('ui.tuca.discard')}
             </button>
           </>
         )}
       </div>
     </div>
   )
+}
+
+// Routines deleted or turned on or off at once, in one line: as a receipt ("Apaguei …") or as what a click does ("Apagar …").
+function routinesLine(p: Extract<Proposal, { kind: 'routines' }>, todo = false): string {
+  const names = p.names.map((n) => `“${n}”`).join(', ')
+  const one = p.names.length === 1
+  if (todo) return { delete: L('ui.tuca.deleteTheRoutinesNames', { hasOne: !!one, names }), enable: L('ui.tuca.turnOnTheRoutinesNames', { hasOne: !!one, names }), disable: L('ui.tuca.turnOffTheRoutinesNames', { hasOne: !!one, names }) }[p.action]
+  return { delete: L('ui.tuca.iDeletedTheRoutinesNames', { hasOne: !!one, names }), enable: L('ui.tuca.iTurnedOnTheRoutinesNames', { hasOne: !!one, names }), disable: L('ui.tuca.iTurnedOffTheRoutinesNames', { hasOne: !!one, names }) }[p.action]
+}
+
+// What a new @handle rewrote elsewhere, once applied: the routine requests and instructions that called the old one.
+function mentionNote(p: Extract<Proposal, { kind: 'agent' }>): string {
+  const m = p.undo?.mentions
+  if (!m || p.state !== 'applied') return ''
+  const r = Object.keys(m.routines).length
+  const a = Object.keys(m.agents).length
+  if (!r && !a) return ''
+  const parts = [r && L('ui.tuca.rRoutines', { r }), a && L('ui.tuca.agentsInstructions', { a })].filter(Boolean)
+  return L('ui.tuca.newAlsoTookTheOldOnesPlace', { parts: parts.join(' e '), parts2: parts.join(' and ') })
 }
 
 // A newer card about the same thing (a later reply in the conversation) replaces this one.
@@ -574,7 +693,7 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
   // What "Desfazer tudo" would take back: the applied cards still in their time (agents', for admins).
   // The new-agent card goes too, even where it's shown apart (the builder).
   const undoables =
-    items.filter((it) => !it.draft && list[it.index]!.state === 'applied' && undoable(list[it.index]!.undo) && (admin || (list[it.index]!.kind !== 'agent' && list[it.index]!.kind !== 'team'))).length +
+    items.filter((it) => !it.draft && list[it.index]!.state === 'applied' && undoable(list[it.index]!.undo) && (admin || !['agent', 'team', 'archive'].includes(list[it.index]!.kind))).length +
     (draft?.state === 'created' && admin && undoable(draft.undo) ? 1 : 0)
   const [undoing, setUndoing] = useState(false)
   async function undoAll(): Promise<void> {
@@ -583,24 +702,30 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     try {
       const r = await undoProposals(message.id)
       const refused = r.failed.length + (r.draft?.error ? 1 : 0)
-      if (refused) setError(L(`${refused === 1 ? 'Uma não foi desfeita' : `${refused} não foram desfeitas`}: ${[...(r.draft?.error ? [r.draft.error] : []), ...r.failed.map((f) => f.error)].join(' ')}`, `${refused === 1 ? 'One was not undone' : `${refused} were not undone`}: ${[...(r.draft?.error ? [r.draft.error] : []), ...r.failed.map((f) => f.error)].join(' ')}`))
+      if (refused) setError(L('ui.tuca.refusedWereNotUndoneValue', { refused, value: [...(r.draft?.error ? [r.draft.error] : []), ...r.failed.map((f) => f.error)].join(' ') }))
     } catch (e) {
       setError(reason(e))
     } finally {
       setUndoing(false)
     }
   }
-  const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('um agente', 'an agent')
-  const FIELDS = (): Record<string, string> => ({ name: L('nome', 'name'), role: L('função', 'role'), instructions: L('instruções', 'instructions'), modelId: L('modelo', 'model'), effort: L('esforço', 'effort'), web: 'web', grants: L('conectores', 'connectors'), limit: L('limite', 'limit'), computer: L('computador', 'computer'), computerKind: L('computador', 'computer'), browser: L('navegador', 'browser'), folders: L('pastas', 'folders'), fallbackModelId: L('modelo reserva', 'reserve model') })
+  const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('ui.tuca.agent3')
+  const FIELDS = (): Record<string, string> => ({ name: L('ui.tuca.name2'), handle: '@handle', role: L('ui.tuca.role2'), color: L('ui.tuca.color2'), instructions: L('ui.tuca.instructions'), modelId: L('ui.tuca.model2'), effort: L('ui.tuca.effort2'), web: 'web', grants: L('ui.tuca.connectors2'), limit: L('ui.tuca.limit'), computer: L('ui.tuca.computer2'), computerKind: L('ui.tuca.computer2'), browser: L('ui.tuca.browser2'), folders: L('ui.tuca.folders2'), fallbackModelId: L('ui.tuca.reserveModel2') })
   // One line per card, as "apply all" will do it.
   const line = (it: Item): string => {
-    if (it.draft) return L(`Criar o agente ${draft!.name}`, `Create the agent ${draft!.name}`)
+    if (it.draft) return L('ui.tuca.createTheAgentName', { name: draft!.name })
     const p = list[it.index]!
-    if (p.kind === 'agent') return L(`Ajustar ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`, `Change ${nameOf(p.agentId)}: ${Object.keys(p.changes).map((k) => FIELDS()[k] ?? k).join(', ')}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
-    if (p.kind === 'team') return L(`Criar o time ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` e #${p.channel.name}` : ''}`, `Create the team ${p.agents.map((a) => a.name).join(', ')}${p.channel ? ` and #${p.channel.name}` : ''}`) + (admin ? '' : L(' (vai pros admins)', ' (goes to the admins)'))
-    if (p.kind === 'channel') return L(`Criar o canal #${p.name}`, `Create the #${p.name} channel`)
-    const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('um agente', 'an agent'))
-    return L(`Criar a rotina “${p.routine.name}” de ${who} (${describeRoutine(p.routine)})`, `Create the routine “${p.routine.name}” for ${who} (${describeRoutine(p.routine)})`)
+    if (p.kind === 'agent') {
+      const what = [...Object.keys(p.changes).map((k) => FIELDS()[k] ?? k), ...(p.skills?.length ? [L('ui.tuca.skills')] : [])]
+      return L('ui.tuca.changeNameofWhat', { nameOf: nameOf(p.agentId), what: what.join(', ') }) + (admin ? '' : L('ui.tuca.goesToTheAdmins'))
+    }
+    if (p.kind === 'team') return L('ui.tuca.createTheTeamAgents', { agents: p.agents.map((a) => a.name).join(', '), hasChannel: !!p.channel, name: p.channel ? p.channel.name : undefined }) + (admin ? '' : L('ui.tuca.goesToTheAdmins'))
+    if (p.kind === 'channel') return L('ui.tuca.createTheNameChannel', { name: p.name })
+    if (p.kind === 'routines') return routinesLine(p, true)
+    if (p.kind === 'archive') return L('ui.tuca.archiveNames', { names: p.names.join(', ') }) + (admin ? '' : L('ui.tuca.goesToTheAdmins'))
+    const who = p.routine.agentId ? nameOf(p.routine.agentId) : (p.needs?.[0] ?? L('ui.tuca.agent3'))
+    if (p.replaces) return L('ui.tuca.changeTheRoutineNameForWho', { name: p.routine.name, who, describeRoutine: describeRoutine(p.routine) })
+    return L('ui.tuca.createTheRoutineNameForWho', { name: p.routine.name, who, describeRoutine: describeRoutine(p.routine) })
   }
 
   async function applyAll(): Promise<void> {
@@ -625,12 +750,12 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
     <div className={`proposal-group__result ${result.failed.length || result.draft?.error ? 'is-partial' : ''}`} role="status">
       <strong>
         {[
-          ok > 0 && L(`${ok} ${ok === 1 ? 'aplicada' : 'aplicadas'}`, `${ok} applied`),
-          result.failed.length + (result.draft?.error ? 1 : 0) > 0 && L(`${result.failed.length + (result.draft?.error ? 1 : 0)} não deu certo`, `${result.failed.length + (result.draft?.error ? 1 : 0)} didn't work`),
-          result.forwarded.length > 0 && L(`${result.forwarded.length} ${result.forwarded.length === 1 ? 'enviada' : 'enviadas'} aos admins`, `${result.forwarded.length} sent to the admins`)
+          ok > 0 && L('ui.tuca.okApplied', { ok }),
+          result.failed.length + (result.draft?.error ? 1 : 0) > 0 && L('ui.tuca.failedcountDidntWork', { failedCount: result.failed.length + (result.draft?.error ? 1 : 0) }),
+          result.forwarded.length > 0 && L('ui.tuca.forwardedcountSentToTheAdmins', { forwardedCount: result.forwarded.length })
         ]
           .filter(Boolean)
-          .join(' · ') || L('Nada a aplicar.', 'Nothing to apply.')}
+          .join(' · ') || L('ui.tuca.nothingToApply')}
       </strong>
       {(result.draft?.error || result.failed.length > 0) && (
         <ul>
@@ -653,11 +778,11 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
   )
 
   return (
-    <div className="proposal-group" aria-label={L(`${items.length} propostas`, `${items.length} proposals`)}>
+    <div className="proposal-group" aria-label={L('ui.tuca.itemscountProposals', { itemsCount: items.length })}>
       <div className="proposal-group__bar">
         <span className="proposal-group__count small">
-          <b>{L(`${items.length} propostas`, `${items.length} proposals`)}</b>
-          {applied > 0 && <span className="muted"> · {L(`${applied} ${applied === 1 ? 'aplicada' : 'aplicadas'}`, `${applied} applied`)}</span>}
+          <b>{L('ui.tuca.itemscountProposals', { itemsCount: items.length })}</b>
+          {applied > 0 && <span className="muted"> · {L('ui.tuca.appliedApplied', { applied })}</span>}
         </span>
         <div className="proposal-group__dots" role="tablist">
           {items.map((it, i) => (
@@ -665,11 +790,11 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
           ))}
         </div>
         <div className="proposal-group__pager">
-          <button className="icon-btn icon-btn--sm" aria-label={L('Anterior', 'Previous')} disabled={now === 0} onClick={() => setAt(now - 1)}>
+          <button className="icon-btn icon-btn--sm" aria-label={L('ui.tuca.previous')} disabled={now === 0} onClick={() => setAt(now - 1)}>
             ←
           </button>
-          <span className="small">{L(`${now + 1} de ${items.length}`, `${now + 1} of ${items.length}`)}</span>
-          <button className="icon-btn icon-btn--sm" aria-label={L('Próxima', 'Next')} disabled={now === items.length - 1} onClick={() => setAt(now + 1)}>
+          <span className="small">{L('ui.tuca.nowOfItemscount', { now: now + 1, itemsCount: items.length })}</span>
+          <button className="icon-btn icon-btn--sm" aria-label={L('ui.tuca.next')} disabled={now === items.length - 1} onClick={() => setAt(now + 1)}>
             →
           </button>
         </div>
@@ -680,20 +805,20 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
       {outcome}
       {confirming ? (
         <div className="proposal-group__confirm">
-          <strong className="small">{L(`Aplicar ${open.length === 1 ? 'a proposta que falta' : `as ${open.length} propostas que faltam`}, nesta ordem:`, `Apply the ${open.length === 1 ? 'proposal left' : `${open.length} proposals left`}, in this order:`)}</strong>
+          <strong className="small">{L('ui.tuca.applyTheOpencountProposals', { openCount: open.length })}</strong>
           <ol className="small">
             {open.map((it) => (
               <li key={it.draft ? 'draft' : it.index}>{line(it)}</li>
             ))}
           </ol>
-          <p className="hint">{L('Se uma não der certo, as outras seguem e você vê o porquê.', "If one doesn't work, the others go on and you see why.")}</p>
+          <p className="hint">{L('ui.tuca.ifOneDoesntWorkTheOthers')}</p>
           {error && <p className="note note--error">{error}</p>}
           <div className="draft-card__actions">
             <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void applyAll()}>
-              {busy ? L('Aplicando…', 'Applying…') : L('Confirmar', 'Confirm')}
+              {busy ? L('ui.tuca.applying') : L('ui.tuca.confirm')}
             </button>
             <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setConfirming(false)}>
-              {L('Cancelar', 'Cancel')}
+              {L('ui.tuca.cancel')}
             </button>
           </div>
         </div>
@@ -702,17 +827,17 @@ function ProposalGroup({ message, withDraft }: { message: Message; withDraft: bo
           {open.length > 1 && (
             <div className="draft-card__actions proposal-group__all">
               <button className="btn btn--sm" onClick={() => (setConfirming(true), setResult(null))}>
-                {L(`Aplicar todos (${open.length})`, `Apply all (${open.length})`)}
+                {L('ui.tuca.applyAllOpencount', { openCount: open.length })}
               </button>
               <button className="btn btn--ghost btn--sm" onClick={() => dismissProposals(message.id, withDraft)}>
-                {L('Descartar todos', 'Discard all')}
+                {L('ui.tuca.discardAll')}
               </button>
             </div>
           )}
           {undoables > 1 && (
             <div className="draft-card__actions proposal-group__all">
               <button className="btn btn--ghost btn--sm" disabled={undoing} onClick={() => void undoAll()}>
-                {undoing ? L('Desfazendo…', 'Undoing…') : L(`Desfazer tudo (${undoables})`, `Undo all (${undoables})`)}
+                {undoing ? L('ui.tuca.undoing') : L('ui.tuca.undoAllUndoables', { undoables })}
               </button>
             </div>
           )}

@@ -342,7 +342,7 @@ export class Arrivals {
             chat: c.chat,
             fromMe: c.fromMe,
             ...(c.sender ? { sender: c.sender } : {}),
-            text: L(`[reagiu ${emoji} a "${about}"]`, `[reacted ${emoji} to "${about}"]`),
+            text: L('core.whatsapp.inbound.reactedEmojiToAbout', { emoji, about }),
             at: c.at,
             quoted: { id: target.id, text: about, ...(target.sender ? { sender: target.sender } : {}) }
           })

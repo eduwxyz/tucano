@@ -174,7 +174,7 @@ export class QrDriver {
         // Keys that cannot be opened or read are of no use: a new link is the way forward, unless only a saved link may start.
         log(e)
         if (this.onlyLinked) {
-          this.set({ status: 'disconnected', error: L('A ligação salva deste número não pôde ser aberta. Toque em Conectar para ligar de novo.', "This number's saved link could not be opened. Press Connect to link it again.") })
+          this.set({ status: 'disconnected', error: L('core.whatsapp.qr.thisNumbersSavedLinkCould') })
           return
         }
         this.store.authClear(this.numberId)
@@ -209,7 +209,7 @@ export class QrDriver {
     } catch (e) {
       if (gen !== this.gen) return
       if (!(e instanceof UserError)) log(e)
-      await this.finish(e instanceof UserError ? e.message : L('Não consegui conectar ao WhatsApp. Confira a internet e toque em Conectar de novo.', 'I could not connect to WhatsApp. Check the internet and press Connect again.'))
+      await this.finish(e instanceof UserError ? e.message : L('core.whatsapp.qr.iCouldNotConnectToWhatsapp'))
     }
   }
 
@@ -296,7 +296,7 @@ export class QrDriver {
       this.set({ status: 'pairing', pairingCode: code, qr: undefined, error: undefined })
     } catch (e) {
       log(e)
-      await this.finish(L('O WhatsApp não aceitou esse número para gerar o código. Confira o número (com código do país) ou use o código QR.', 'WhatsApp did not accept that number for a code. Check the number (with country code) or use the QR code.'))
+      await this.finish(L('core.whatsapp.qr.whatsappDidNotAcceptThat'))
     }
   }
 
@@ -320,14 +320,14 @@ export class QrDriver {
     if (!linked) {
       await this.finish(
         code === 408
-          ? L('O código expirou antes de ser lido. Toque em Conectar para gerar outro.', 'The code expired before it was read. Press Connect to make another.')
-          : L('Não consegui conectar ao WhatsApp. Confira a internet e toque em Conectar de novo.', 'I could not connect to WhatsApp. Check the internet and press Connect again.')
+          ? L('core.whatsapp.qr.codeExpiredBeforeItWasRead')
+          : L('core.whatsapp.qr.iCouldNotConnectToWhatsapp')
       )
       return
     }
     // A linked number that lost the connection tries again on its own, slower each time.
     const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** Math.min(this.attempts++, 10)) * (0.8 + Math.random() * 0.4)
-    this.set({ status: 'connecting', error: L('A conexão caiu; tentando de novo sozinho.', 'The connection dropped; trying again on its own.') })
+    this.set({ status: 'connecting', error: L('core.whatsapp.qr.connectionDroppedTryingAgain') })
     if (this.retry) clearTimeout(this.retry)
     this.retry = setTimeout(() => {
       this.retry = undefined
@@ -437,7 +437,7 @@ export class QrDriver {
   }
 
   private fetch(sock: Sock, msg: Baileys.WAMessage, size: number | undefined): Promise<Buffer> {
-    if (this.ended || !this.b) return Promise.reject(new UserError(L('A conexão com o WhatsApp foi encerrada.', 'The connection to WhatsApp was closed.')))
+    if (this.ended || !this.b) return Promise.reject(new UserError(L('core.whatsapp.qr.connectionToWhatsappWasClosed')))
     return downloadFile(this.b, sock, msg, size)
   }
 
@@ -496,7 +496,7 @@ export class QrDriver {
       const cancel = (): void => {
         clearTimeout(t)
         this.waiting.delete(cancel)
-        reject(new UserError(L('A conexão foi encerrada antes de enviar.', 'The connection was closed before sending.')))
+        reject(new UserError(L('core.whatsapp.qr.connectionWasClosedBefore')))
       }
       const t = setTimeout(() => {
         this.waiting.delete(cancel)
@@ -508,7 +508,7 @@ export class QrDriver {
   }
 
   private live(): Sock {
-    if (!this.sock || this.view.status !== 'connected' || this.ended) throw new UserError(L('Esse número não está conectado ao WhatsApp agora. Conecte-o e tente de novo.', "That number isn't connected to WhatsApp right now. Connect it and try again."))
+    if (!this.sock || this.view.status !== 'connected' || this.ended) throw new UserError(L('core.whatsapp.qr.thatNumberIsntConnectedTo'))
     return this.sock
   }
 
@@ -531,7 +531,7 @@ export class QrDriver {
       } catch (e) {
         if (e instanceof UserError) throw e
         log(e)
-        throw new UserError(L('O WhatsApp não aceitou o pedido. Confira se o número ainda está conectado e tente de novo.', 'WhatsApp did not accept the request. Check that the number is still connected and try again.'))
+        throw new UserError(L('core.whatsapp.qr.whatsappDidNotAcceptTheRequest'))
       }
     })
     this.tail = run.catch(noop)
@@ -558,7 +558,7 @@ export class QrDriver {
     } catch (e) {
       if (e instanceof UserError) throw e
       log(e)
-      throw new UserError(L('O WhatsApp não aceitou a mensagem. Confira se o número ainda está conectado e tente de novo.', 'WhatsApp did not accept the message. Check that the number is still connected and try again.'))
+      throw new UserError(L('core.whatsapp.qr.whatsappDidNotAcceptTheMessage'))
     } finally {
       void live.sendPresenceUpdate('paused', chat).catch(noop)
     }
@@ -573,7 +573,7 @@ export class QrDriver {
     } catch (e) {
       if (e instanceof UserError) throw e
       log(e)
-      throw new UserError(L('Não consegui conferir esse número no WhatsApp agora. Tente de novo.', "I couldn't check that number on WhatsApp right now. Try again."))
+      throw new UserError(L('core.whatsapp.qr.iCouldntCheckThatNumberOn'))
     }
   }
 

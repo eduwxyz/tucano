@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { windowNow } from '../../../../shared/quota-window'
 import type { Approval } from '../../../../shared/types'
 import { amAdmin, canDecide, loadExecutions, teamMode, useStore } from '../../store'
@@ -14,6 +14,28 @@ export function useNow(every = 60_000): number {
     return () => clearInterval(t)
   }, [every])
   return now
+}
+
+// A menu that is open closes on a click outside `box` and on Escape, as the app's other menus do;
+// Escape puts the focus back on what opened it.
+export function useDismiss(open: boolean, box: RefObject<HTMLElement | null>, close: () => void, opener?: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent): void => {
+      if (!box.current?.contains(e.target as Node)) close()
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      close()
+      opener?.current?.focus()
+    }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open, box, close, opener])
 }
 
 export function useNeeds(): Need[] {

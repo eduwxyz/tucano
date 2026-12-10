@@ -132,55 +132,25 @@ export function netText(p: NetProblem, host?: string): string {
   const of = at ? ` (${at})` : "";
   switch (p.kind) {
     case "tls":
-      return L(
-        `O certificado do servidor${of} não foi aceito. Numa rede de empresa, um proxy ou antivírus que inspeciona HTTPS troca o certificado no caminho: instale no sistema o certificado raiz dele (a TI tem; o Tucano confia nos certificados do sistema) ou desligue a inspeção de HTTPS do antivírus. Fora disso, tente em outra rede.`,
-        `The server's certificate${of} wasn't accepted. On a company network, a proxy or antivirus that inspects HTTPS swaps the certificate on the way: install its root certificate in the system (IT has it; Tucano trusts the system's certificates) or turn off the antivirus's HTTPS scanning. Otherwise, try another network.`
-      );
+      return L('shared.errors.serversCertificateOfWasnt', { of });
     case "expired":
-      return L(
-        `O certificado do servidor${of} está vencido ou ainda não vale. Confira a data e a hora do computador; numa rede de empresa, um proxy ou antivírus que inspeciona HTTPS pode estar no meio.`,
-        `The server's certificate${of} has expired or isn't valid yet. Check the computer's date and time; on a company network, a proxy or antivirus that inspects HTTPS may be in the way.`
-      );
+      return L('shared.errors.serversCertificateOfHasExpired', { of });
     case "proxy":
       return p.status === 407
-        ? L(
-            "O proxy da rede pede login e recusou a conexão. Coloque o usuário e a senha no endereço do proxy (HTTPS_PROXY=http://usuário:senha@proxy:porta) ou peça à TI pra liberar o endereço.",
-            "The network's proxy asks for a sign-in and refused the connection. Put the user and password in the proxy's address (HTTPS_PROXY=http://user:password@proxy:port) or ask IT to allow the address."
-          )
-        : L(
-            "O proxy da rede recusou a conexão ou não respondeu. Confira o proxy do sistema (ou HTTPS_PROXY) com a TI.",
-            "The network's proxy refused the connection or didn't answer. Check the system's proxy (or HTTPS_PROXY) with IT."
-          );
+        ? L('shared.errors.networksProxyAsksForASign')
+        : L('shared.errors.networksProxyRefusedTheConnection');
     case "dns":
-      return L(
-        `Não achei o endereço${of} na rede (DNS). Confira se ele está certo e se há internet; numa rede de empresa ou VPN, o DNS dela pode não conhecer esse endereço.`,
-        `Couldn't find the address${of} on the network (DNS). Check that it's right and that there's internet; on a company network or VPN, its DNS may not know that address.`
-      );
+      return L('shared.errors.couldntFindTheAddressOfOn', { of });
     case "refused":
-      return L(
-        `O servidor${of} recusou a conexão. Confira o endereço; numa rede de empresa, um firewall pode estar bloqueando.`,
-        `The server${of} refused the connection. Check the address; on a company network, a firewall may be blocking it.`
-      );
+      return L('shared.errors.serverOfRefusedTheConnection', { of });
     case "reset":
-      return L(
-        `A conexão com o servidor${of} caiu no meio. Numa rede de empresa, um firewall, proxy ou antivírus pode estar cortando; tente de novo ou em outra rede.`,
-        `The connection to the server${of} dropped midway. On a company network, a firewall, proxy or antivirus may be cutting it; try again or on another network.`
-      );
+      return L('shared.errors.connectionToTheServerOfDropped', { of });
     case "offline":
-      return L(
-        "Sem conexão com a internet. Confira a rede e tente de novo.",
-        "No internet connection. Check the network and try again."
-      );
+      return L('shared.errors.noInternetConnectionCheck');
     case "timeout":
-      return L(
-        "Demorou demais pra responder. Confira a internet e tente de novo.",
-        "It took too long to answer. Check the internet and try again."
-      );
+      return L('shared.errors.itTookTooLongToAnswerCheck');
     case "inside":
-      return L(
-        "Esse endereço aponta pra rede interna desta máquina, e o Tucano não acessa ela por aqui.",
-        "That address points into this machine's internal network, and Tucano doesn't reach it from here."
-      );
+      return L('shared.errors.thatAddressPointsIntoThis');
   }
 }
 
@@ -191,7 +161,7 @@ const status = (codes: string): string =>
 const AUTH = new RegExp(
   `${status(
     "401"
-  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth token has expired|token (has )?expired|invalid authentication credentials|\\bunauthorized\\b`,
+  )}|\\b401 Unauthorized|authentication_error|invalid[ _-]?(x-)?api[ _-]?key|run \`?\\/login|not (logged|signed) in|log ?in again|oauth token has expired|token (has )?expired|invalid authentication credentials|no authentication information|authentication token validation failed|\\bunauthorized\\b`,
   "i"
 );
 // The plan ran out. The engines share it: a reserve model takes over on the same words.
@@ -244,33 +214,24 @@ export function friendly(e: unknown, ctx: FriendlyContext = {}): Friendly {
   // An endpoint has no login to sign into again: it's the key, in Settings.
   if (AUTH.test(raw) && who === "Endpoint")
     return mapped(
-      L(
-        "O endpoint recusou a chave. Confira a chave dele em Configurações › Modelos.",
-        "The endpoint rejected the key. Check the key in Settings › Models."
-      )
+      L('shared.errors.endpointRejectedTheKeyCheck')
     );
   if (AUTH.test(raw))
     return mapped(
       who
-        ? L(
-            `O ${who} saiu da sua conta. Entre de novo em Configurações › Modelos.`,
-            `${who} is signed out. Sign in again in Settings › Models.`
-          )
-        : L(
-            "O serviço recusou o login. Entre de novo e tente outra vez.",
-            "The service refused the sign-in. Sign in again and try once more."
-          )
+        ? L('shared.errors.whoIsSignedOutSignInAgain', { who })
+        : L('shared.errors.serviceRefusedTheSignInSign')
     );
   if (OUT_OF_QUOTA.test(raw)) {
     const when = RESETS.exec(raw)?.[1]?.trim();
     const plan = who
-      ? L(`Seu plano do ${who}`, `Your ${who} plan`)
-      : L("Seu plano", "Your plan");
+      ? L('shared.errors.yourWhoPlan', { who })
+      : L('shared.errors.yourPlan');
     // The time goes in the first sentence: a notification keeps only that one.
     return mapped(
-      `${L(`${plan} chegou no limite`, `${plan} hit its limit`)}${
-        when ? ` (${L("libera", "resets")}: ${when})` : ""
-      }. ${L("Tente de novo mais tarde.", "Try again later.")}`
+      `${L('shared.errors.planHitItsLimit', { plan })}${
+        when ? ` (${L('shared.errors.resets')}: ${when})` : ""
+      }. ${L('shared.errors.tryAgainLater')}`
     );
   }
   const missing = MISSING.exec(raw)?.[1];
@@ -279,19 +240,10 @@ export function friendly(e: unknown, ctx: FriendlyContext = {}): Friendly {
     const uv = /^uvx?(\.exe)?$/i.test(missing);
     return mapped(
       uv
-        ? L(
-            `O comando \`${missing}\` não foi encontrado. Instale o uv (docs.astral.sh/uv) e tente de novo.`,
-            `The \`${missing}\` command wasn't found. Install uv (docs.astral.sh/uv) and try again.`
-          )
+        ? L('shared.errors.missingCommandWasntFound', { missing })
         : node
-        ? L(
-            `O comando \`${missing}\` não foi encontrado. Instale o Node.js (nodejs.org) e tente de novo.`,
-            `The \`${missing}\` command wasn't found. Install Node.js (nodejs.org) and try again.`
-          )
-        : L(
-            `O comando \`${missing}\` não foi encontrado. Confira se ele está instalado.`,
-            `The \`${missing}\` command wasn't found. Check that it's installed.`
-          )
+        ? L('shared.errors.missingCommandWasntFound2', { missing })
+        : L('shared.errors.missingCommandWasntFound3', { missing })
     );
   }
   // The network, by what's under "fetch failed": a certificate, a proxy, the DNS… Only the
@@ -306,48 +258,27 @@ export function friendly(e: unknown, ctx: FriendlyContext = {}): Friendly {
   if (/^fetch failed$/i.test(raw))
     return {
       text: ctx.host
-        ? L(
-            `Não consegui chegar ao servidor (${ctx.host}). Confira a rede e tente de novo.`,
-            `Couldn't reach the server (${ctx.host}). Check the network and try again.`
-          )
-        : L(
-            "Não consegui chegar ao servidor. Confira a rede e tente de novo.",
-            "Couldn't reach the server. Check the network and try again."
-          ),
+        ? L('shared.errors.couldntReachTheServerHost', { host: ctx.host })
+        : L('shared.errors.couldntReachTheServerCheck'),
       detail: causeText(e) || raw,
     };
   if (OFFLINE.test(raw))
     return mapped(
-      L(
-        "Sem conexão com a internet, ou o serviço não respondeu. Confira a rede e tente de novo.",
-        "No internet connection, or the service didn't answer. Check the network and try again."
-      )
+      L('shared.errors.noInternetConnectionOrThe')
     );
   if (SLOW.test(raw))
     return mapped(
-      L(
-        "Demorou demais pra responder. Confira a internet e tente de novo.",
-        "It took too long to answer. Check the internet and try again."
-      )
+      L('shared.errors.itTookTooLongToAnswerCheck')
     );
   if (DOWN.test(raw))
     return mapped(
       who
-        ? L(
-            `O serviço do ${who} está fora do ar ou sobrecarregado agora. Tente de novo em alguns minutos.`,
-            `${who}'s service is down or overloaded right now. Try again in a few minutes.`
-          )
-        : L(
-            "O serviço está fora do ar ou sobrecarregado agora. Tente de novo em alguns minutos.",
-            "The service is down or overloaded right now. Try again in a few minutes."
-          )
+        ? L('shared.errors.whoSServiceIsDownOrOverloaded', { who })
+        : L('shared.errors.serviceIsDownOrOverloaded')
     );
   if (BUSY.test(raw))
     return mapped(
-      L(
-        "O Tucano está ocupado salvando. Tente de novo em instantes.",
-        "Tucano is busy saving. Try again in a moment."
-      )
+      L('shared.errors.tucanoIsBusySavingTryAgain')
     );
   // A file the system wouldn't open, said with the file: the generic "restart" wouldn't help.
   const code =
@@ -363,48 +294,27 @@ export function friendly(e: unknown, ctx: FriendlyContext = {}): Friendly {
   if (code === "EACCES" || code === "EPERM")
     return mapped(
       file
-        ? L(
-            `Sem permissão pra acessar ${file}. Confira as permissões e tente de novo.`,
-            `No permission to access ${file}. Check the permissions and try again.`
-          )
-        : L(
-            "Sem permissão pra acessar esse arquivo. Confira as permissões e tente de novo.",
-            "No permission to access that file. Check the permissions and try again."
-          )
+        ? L('shared.errors.noPermissionToAccessFile', { file })
+        : L('shared.errors.noPermissionToAccessThat')
     );
   if (code === "ENOENT")
     return mapped(
       file
-        ? L(
-            `Não achei ${file}. Ele pode ter sido movido ou apagado.`,
-            `Couldn't find ${file}. It may have been moved or deleted.`
-          )
-        : L(
-            "Não achei esse arquivo. Ele pode ter sido movido ou apagado.",
-            "Couldn't find that file. It may have been moved or deleted."
-          )
+        ? L('shared.errors.couldntFindFileItMayHave', { file })
+        : L('shared.errors.couldntFindThatFileItMay')
     );
   if (code === "ENOSPC")
     return mapped(
-      L(
-        "O disco está cheio. Libere espaço e tente de novo.",
-        "The disk is full. Free up some space and try again."
-      )
+      L('shared.errors.diskIsFullFreeUpSomeSpace')
     );
   if (code === "EBUSY")
     return mapped(
-      L(
-        "O arquivo está aberto em outro programa. Feche ele e tente de novo.",
-        "The file is open in another program. Close it and try again."
-      )
+      L('shared.errors.fileIsOpenInAnotherProgram')
     );
   if (unexpected(e) || !raw) {
-    const doing = ctx.doing ? L(` ao ${ctx.doing}`, ` while ${ctx.doing}`) : "";
+    const doing = ctx.doing ? L('shared.errors.whileDoing', { doing: ctx.doing }) : "";
     return {
-      text: L(
-        `Algo deu errado${doing}. Tente de novo; se continuar, reinicie o Tucano.`,
-        `Something went wrong${doing}. Try again; if it keeps happening, restart Tucano.`
-      ),
+      text: L('shared.errors.somethingWentWrongDoingTry', { doing }),
       detail: raw || undefined,
     };
   }
@@ -447,10 +357,7 @@ export function errorFor(e: unknown, owner: boolean): string {
     (e instanceof Error && e.constructor === Error && !("code" in e));
   return ours
     ? withoutPaths(f.text)
-    : L(
-        "Algo deu errado. Tente de novo; se continuar, avise quem cuida deste Tucano.",
-        "Something went wrong. Try again; if it keeps happening, tell whoever runs this Tucano."
-      );
+    : L('shared.errors.somethingWentWrongTryAgain');
 }
 
 // "/srv/tucano/x", "~/x", "C:\x": a place on the machine, said as "…".

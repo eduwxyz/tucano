@@ -1,0 +1,39 @@
+# Tucano on a server. See docs/server.md.
+#
+#   docker compose up -d          # pulls ghcr.io/eduwxyz/tucano:latest
+#   docker compose up -d --build  # or builds this clone
+#   docker compose exec tucano node out/main/server.js link   # the sign-in link
+#   docker compose exec tucano node out/main/server.js pair   # the phone
+#
+# Everything a person makes and every harness login lives in the tucano volume.
+
+services:
+  tucano:
+    image: ghcr.io/eduwxyz/tucano:latest
+    # build: .                    # uncomment to build this clone instead of pulling the release image
+    container_name: tucano
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:7337:7337'     # keep 127.0.0.1: reach it through SSH, Tailscale or a proxy
+    volumes:
+      - tucano:/home/tucano
+    environment:
+      TZ: ${TZ:-UTC}
+      # A token of your own, from a .env next to this file (never commit it), so the sign-in
+      # address is always http://127.0.0.1:7337/?token=<yours> and `link` is never needed:
+      TUCANO_TOKEN: ${TUCANO_TOKEN:-}
+      # Behind an HTTPS reverse proxy, uncomment both:
+      # TUCANO_URL: https://tucano.example.com
+      # TUCANO_TRUST_PROXY: '1'
+    # The Pro servers' hardening: no privileges, no writable system, no Docker socket
+    # (a socket would hand the agents the whole host).
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    shm_size: 256m
+    cap_drop: [ALL]
+    security_opt:
+      - 'no-new-privileges:true'
+
+volumes:
+  tucano: {}

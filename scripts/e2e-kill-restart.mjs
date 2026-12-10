@@ -144,7 +144,7 @@ const waitForWork = async (win, want) => {
 const buttons = (win) => win.evaluate(() => [...document.querySelectorAll('.retry')].map((b) => b.textContent.trim()))
 
 // A first run, only to create the database, then enough older memories that some fall past the
-// prompt's budget: `buscar_memorias` is offered only while there are, so the reply has something to
+// prompt's budget: `search_memories` is offered only while there are, so the reply has something to
 // read back as well as something to write.
 {
   const { app: first } = await launch()

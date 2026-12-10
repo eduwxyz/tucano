@@ -51,10 +51,10 @@ function LocalLink({ messageId, path, children }: { messageId: string; path: str
       type="button"
       className="local-link"
       title={
-        info.download ? (info.url ? L('Abrir aqui (botão direito: baixar)', 'Open here (right click: download)') : L('Baixar', 'Download'))
-        : info.url ? L(`Abrir aqui (botão direito: mostrar ${onMac ? 'no Finder' : 'na pasta'})`, `Open here (right click: show ${onMac ? 'in Finder' : 'in its folder'})`)
-        : info.kind === 'file' ? L(`Mostrar ${onMac ? 'no Finder' : 'na pasta'}`, `Show ${onMac ? 'in Finder' : 'in its folder'}`)
-        : L('Abrir (botão direito: mostrar onde está)', 'Open (right click: show where it is)')
+        info.download ? (info.url ? L('ui.localLink.openHereRightClickDownload') : L('ui.localLink.download'))
+        : info.url ? L('ui.localLink.openHereRightClickShowIn', { hasOnMac: !!onMac })
+        : info.kind === 'file' ? L('ui.localLink.showInItsFolder', { hasOnMac: !!onMac })
+        : L('ui.localLink.openRightClickShowWhereIt')
       }
       data-media-url={info.url}
       data-media-title={info.url ? title : undefined}

@@ -47,21 +47,21 @@ export interface CloudChange {
 export function placeholder(kind: 'image' | 'audio' | 'sticker' | 'document' | 'video' | 'location' | 'contact' | 'poll'): string {
   switch (kind) {
     case 'poll':
-      return L('[enquete]', '[poll]')
+      return L('core.whatsapp.cloud.poll')
     case 'image':
-      return L('[imagem]', '[image]')
+      return L('core.whatsapp.cloud.image')
     case 'audio':
-      return L('[áudio]', '[audio]')
+      return L('core.whatsapp.cloud.audio')
     case 'sticker':
-      return L('[figurinha]', '[sticker]')
+      return L('core.whatsapp.cloud.sticker')
     case 'document':
-      return L('[documento]', '[document]')
+      return L('core.whatsapp.cloud.document')
     case 'video':
-      return L('[vídeo]', '[video]')
+      return L('core.whatsapp.cloud.video')
     case 'location':
-      return L('[localização]', '[location]')
+      return L('core.whatsapp.cloud.location')
     case 'contact':
-      return L('[contato]', '[contact]')
+      return L('core.whatsapp.cloud.contact')
   }
 }
 
@@ -78,28 +78,28 @@ export function metaError(status: number, body: unknown): UserError {
   const sub = e?.error_subcode
   const detail = e?.error_data?.details ?? e?.error_user_msg ?? e?.message
   if (code === 190 || status === 401)
-    return new UserError(L('A chave de acesso da Meta venceu ou foi trocada. Gere uma nova no painel da Meta e cole de novo.', "Meta's access token expired or was replaced. Make a new one in Meta's panel and paste it again."))
+    return new UserError(L('core.whatsapp.cloud.metasAccessTokenExpiredOr'))
   if (code === 131047 || code === 131051)
-    return new UserError(L('Já passou 24 horas desde a última mensagem dessa pessoa: a Meta só deixa mandar um modelo aprovado. Use um modelo.', "It's been over 24 hours since that person's last message: Meta only allows an approved template now. Use a template."))
+    return new UserError(L('core.whatsapp.cloud.itsBeenOver24HoursSinceThat'))
   if (code === 131026)
-    return new UserError(L('Esse número não está no WhatsApp (ou não pode receber mensagens agora).', "That number isn't on WhatsApp (or can't receive messages right now)."))
+    return new UserError(L('core.whatsapp.cloud.thatNumberIsntOnWhatsapp'))
   if (code === 131030)
-    return new UserError(L('Esse número não está na lista de testes da Meta. Adicione-o no painel da Meta ou use um número em produção.', "That number isn't on Meta's test list. Add it in Meta's panel or use a number in production."))
+    return new UserError(L('core.whatsapp.cloud.thatNumberIsntOnMetasTest'))
   if (code === 130429 || code === 131048 || code === 131056 || code === 80007 || status === 429)
-    return new UserError(L('A Meta pediu pra ir mais devagar (limite de envios). Tente de novo daqui a pouco.', 'Meta asked to slow down (sending limit). Try again in a little while.'))
+    return new UserError(L('core.whatsapp.cloud.metaAskedToSlowDownSending'))
   if (code === 131052 || code === 131053)
-    return new UserError(L('A Meta não aceitou esse arquivo (tipo ou tamanho não permitido). Tente outro formato ou um arquivo menor.', "Meta didn't accept that file (type or size not allowed). Try another format or a smaller file."))
+    return new UserError(L('core.whatsapp.cloud.metaDidntAcceptThatFileType'))
   if (code === 132001 || sub === 2494073)
-    return new UserError(L('Esse modelo não existe, ou não existe nesse idioma. Confira o nome e o idioma na lista de modelos.', "That template doesn't exist, or not in that language. Check the name and language in the template list."))
+    return new UserError(L('core.whatsapp.cloud.thatTemplateDoesntExistOr'))
   if (code === 132000 || code === 132005 || code === 132012)
-    return new UserError(L('As variáveis não batem com o modelo. Confira quantas ele pede.', "The variables don't match the template. Check how many it asks for."))
+    return new UserError(L('core.whatsapp.cloud.variablesDontMatchTheTemplate'))
   if (code === 131042)
-    return new UserError(L('A Meta recusou por um problema de pagamento da conta. Veja o painel da Meta.', "Meta refused because of a payment problem on the account. Check Meta's panel."))
+    return new UserError(L('core.whatsapp.cloud.metaRefusedBecauseOfAPayment'))
   if (code === 100 || status === 404)
-    return new UserError(L('A Meta não achou esse número. Confira o "ID do número de telefone" e o "ID da conta do WhatsApp Business".', 'Meta could not find that number. Check the "Phone number ID" and the "WhatsApp Business Account ID".'))
+    return new UserError(L('core.whatsapp.cloud.metaCouldNotFindThatNumber'))
   if (code === 10 || code === 200 || status === 403)
-    return new UserError(L('A chave de acesso não tem permissão pra isso. Gere uma com acesso ao WhatsApp no painel da Meta.', "The access token isn't allowed to do that. Make one with WhatsApp access in Meta's panel."))
-  return new UserError(L(`A Meta recusou${detail ? `: ${detail}` : '.'}`, `Meta refused${detail ? `: ${detail}` : '.'}`))
+    return new UserError(L('core.whatsapp.cloud.accessTokenIsntAllowedTo'))
+  return new UserError(L('core.whatsapp.cloud.metaRefused', { hasDetail: !!detail, detail }))
 }
 
 // `form` is a file upload: fetch sets its own content type (with the boundary).
@@ -113,7 +113,7 @@ async function graph(path: string, token: string, init: { method?: 'GET' | 'POST
       signal: AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS)
     })
   } catch {
-    throw new UserError(L('Não consegui falar com a Meta. Confira a internet e tente de novo.', "I couldn't reach Meta. Check the internet and try again."))
+    throw new UserError(L('core.whatsapp.cloud.iCouldntReachMetaCheckThe'))
   }
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) throw metaError(res.status, body)
@@ -125,13 +125,13 @@ const idPart = (v: string): string => encodeURIComponent(v)
 // The number's display phone (as Meta shows it), proving the id and the token belong together.
 export async function check(phoneId: string, token: string): Promise<{ phone: string; name?: string }> {
   const body = (await graph(`/${idPart(phoneId)}?fields=display_phone_number,verified_name`, token)) as { display_phone_number?: string; verified_name?: string } | null
-  if (!body?.display_phone_number) throw new UserError(L('A Meta não devolveu o telefone desse número. Confira o "ID do número de telefone".', 'Meta did not return that number\'s phone. Check the "Phone number ID".'))
+  if (!body?.display_phone_number) throw new UserError(L('core.whatsapp.cloud.metaDidNotReturnThatNumbers'))
   return { phone: body.display_phone_number, ...(body.verified_name ? { name: body.verified_name } : {}) }
 }
 
 const sentId = (body: unknown): string => {
   const id = (body as { messages?: { id?: string }[] } | null)?.messages?.[0]?.id
-  if (!id) throw new UserError(L('A Meta não confirmou o envio. Veja se a mensagem chegou antes de tentar de novo.', "Meta didn't confirm the send. Check whether the message arrived before trying again."))
+  if (!id) throw new UserError(L('core.whatsapp.cloud.metaDidntConfirmTheSendCheck'))
   return id
 }
 
@@ -147,14 +147,14 @@ export async function sendText(c: CloudCreds, to: string, text: string, replyTo?
 
 // Puts a file in Meta's storage and returns its media id (what `sendMedia` sends).
 export async function upload(c: CloudCreds, data: Buffer, mime: string, name: string): Promise<string> {
-  if (data.length === 0) throw new UserError(L('Esse arquivo está vazio.', 'That file is empty.'))
-  if (data.length > MEDIA_OUT_MAX) throw new UserError(L(`O arquivo passa de ${Math.round(MEDIA_OUT_MAX / 1048576)} MB, o máximo para enviar.`, `The file is over ${Math.round(MEDIA_OUT_MAX / 1048576)} MB, the most that can be sent.`))
+  if (data.length === 0) throw new UserError(L('core.whatsapp.cloud.thatFileIsEmpty'))
+  if (data.length > MEDIA_OUT_MAX) throw new UserError(L('core.whatsapp.cloud.fileIsOverRoundMbTheMost', { round: Math.round(MEDIA_OUT_MAX / 1048576) }))
   const form = new FormData()
   form.append('messaging_product', 'whatsapp')
   form.append('type', mime)
   form.append('file', new Blob([new Uint8Array(data)], { type: mime }), name.replace(/[\r\n"]/g, '_').slice(0, 120) || 'file')
   const id = ((await graph(`/${idPart(c.phoneId)}/media`, c.token, { method: 'POST', form, timeoutMs: FILE_TIMEOUT_MS })) as { id?: string } | null)?.id
-  if (!id) throw new UserError(L('A Meta não confirmou o recebimento do arquivo. Tente de novo.', "Meta didn't confirm it received the file. Try again."))
+  if (!id) throw new UserError(L('core.whatsapp.cloud.metaDidntConfirmItReceived'))
   return id
 }
 
@@ -179,7 +179,7 @@ export async function markRead(c: CloudCreds, messageId: string): Promise<void> 
   await graph(`/${idPart(c.phoneId)}/messages`, c.token, { method: 'POST', body: { messaging_product: 'whatsapp', status: 'read', message_id: messageId } })
 }
 
-const tooBig = (): UserError => new UserError(L(`O arquivo passa de ${Math.round(MEDIA_IN_MAX / 1048576)} MB e não foi guardado.`, `The file is over ${Math.round(MEDIA_IN_MAX / 1048576)} MB and was not kept.`))
+const tooBig = (): UserError => new UserError(L('core.whatsapp.cloud.fileIsOverRoundMbAndWasNot', { round: Math.round(MEDIA_IN_MAX / 1048576) }))
 
 // A file someone sent: Meta gives an address for the media id, and the file is fetched from there with the token.
 export async function download(c: CloudCreds, mediaId: string): Promise<{ data: Buffer; mime: string }> {
@@ -189,20 +189,20 @@ export async function download(c: CloudCreds, mediaId: string): Promise<{ data: 
   try {
     url = new URL(meta?.url ?? '')
   } catch {
-    throw new UserError(L('A Meta não deu o endereço desse arquivo. Ele pode ter expirado.', "Meta didn't give that file's address. It may have expired."))
+    throw new UserError(L('core.whatsapp.cloud.metaDidntGiveThatFilesAddress'))
   }
   // Only Meta's own storage ever sees the token.
   if (url.protocol !== 'https:' || !MEDIA_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`)))
-    throw new UserError(L('A Meta apontou um endereço de arquivo desconhecido; por segurança não baixei.', 'Meta pointed to an unknown file address; for safety I did not download it.'))
+    throw new UserError(L('core.whatsapp.cloud.metaPointedToAnUnknownFile'))
   try {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${c.token}` }, signal: AbortSignal.timeout(FILE_TIMEOUT_MS) })
-    if (!res.ok) throw new UserError(L('Não consegui baixar esse arquivo da Meta. Ele pode ter expirado.', "I couldn't download that file from Meta. It may have expired."))
+    if (!res.ok) throw new UserError(L('core.whatsapp.cloud.iCouldntDownloadThatFile'))
     if (Number(res.headers.get('content-length')) > MEDIA_IN_MAX) throw tooBig()
     // Counted as it arrives: a missing or wrong length can't make a huge file land in memory.
     const parts: Buffer[] = []
     let total = 0
     const reader = res.body?.getReader()
-    if (!reader) throw new UserError(L('Não consegui baixar esse arquivo da Meta.', "I couldn't download that file from Meta."))
+    if (!reader) throw new UserError(L('core.whatsapp.cloud.iCouldntDownloadThatFile2'))
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
@@ -216,7 +216,7 @@ export async function download(c: CloudCreds, mediaId: string): Promise<{ data: 
     return { data: Buffer.concat(parts), mime: meta?.mime_type || res.headers.get('content-type') || 'application/octet-stream' }
   } catch (e) {
     if (e instanceof UserError) throw e
-    throw new UserError(L('Não consegui baixar esse arquivo da Meta. Confira a internet e tente de novo.', "I couldn't download that file from Meta. Check the internet and try again."))
+    throw new UserError(L('core.whatsapp.cloud.iCouldntDownloadThatFile3'))
   }
 }
 

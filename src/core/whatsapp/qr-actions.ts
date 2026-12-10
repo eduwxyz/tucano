@@ -33,12 +33,12 @@ export function messageOf(out: Outgoing, chat: string): { content: Baileys.AnyMe
   let content: Baileys.AnyMessageContent
   if (out.poll) {
     const values = out.poll.values.map((v) => v.trim()).filter(Boolean)
-    if (!out.poll.name.trim() || values.length < 2 || values.length > POLL_OPTIONS_MAX) throw new UserError(L(`Uma enquete precisa de uma pergunta e de 2 a ${POLL_OPTIONS_MAX} opções.`, `A poll needs a question and 2 to ${POLL_OPTIONS_MAX} options.`))
+    if (!out.poll.name.trim() || values.length < 2 || values.length > POLL_OPTIONS_MAX) throw new UserError(L('core.whatsapp.qrActions.pollNeedsAQuestionAnd2To', { pollOptionsMax: POLL_OPTIONS_MAX }))
     content = { poll: { name: out.poll.name.trim(), values, selectableCount: Math.min(values.length, Math.max(1, Math.round(out.poll.selectableCount) || 1)) }, ...mentions }
   } else if (out.file) {
     const { data, mime, name, kind } = out.file
-    if (data.length === 0) throw new UserError(L('Esse arquivo está vazio.', 'That file is empty.'))
-    if (data.length > MEDIA_OUT_MAX) throw new UserError(L(`O arquivo passa de ${Math.round(MEDIA_OUT_MAX / 1048576)} MB, o máximo para enviar.`, `The file is over ${Math.round(MEDIA_OUT_MAX / 1048576)} MB, the most that can be sent.`))
+    if (data.length === 0) throw new UserError(L('core.whatsapp.qrActions.thatFileIsEmpty'))
+    if (data.length > MEDIA_OUT_MAX) throw new UserError(L('core.whatsapp.qrActions.fileIsOverRoundMbTheMost', { round: Math.round(MEDIA_OUT_MAX / 1048576) }))
     const caption = text.trim() ? { caption: text } : {}
     if (kind === 'image') content = { image: data, mimetype: mime, ...caption, ...mentions }
     else if (kind === 'video') content = { video: data, mimetype: mime, ...caption, ...mentions }
@@ -46,8 +46,8 @@ export function messageOf(out: Outgoing, chat: string): { content: Baileys.AnyMe
     else if (kind === 'audio') content = /ogg|opus/i.test(mime) ? { audio: data, ptt: true, mimetype: 'audio/ogg; codecs=opus' } : { audio: data, mimetype: mime }
     else content = { document: data, mimetype: mime, fileName: name, ...caption }
   } else {
-    if (!text.trim()) throw new UserError(L('Não há nada para enviar.', 'There is nothing to send.'))
-    if (text.length > MAX_TEXT) throw new UserError(L('A mensagem é grande demais para o WhatsApp.', 'The message is too long for WhatsApp.'))
+    if (!text.trim()) throw new UserError(L('core.whatsapp.qrActions.thereIsNothingToSend'))
+    if (text.length > MAX_TEXT) throw new UserError(L('core.whatsapp.qrActions.messageIsTooLongForWhatsapp'))
     content = { text, ...mentions }
   }
   // The library quotes from a whole message; only the key and a line of text are needed (and the text can't be empty).
@@ -62,7 +62,7 @@ export function messageOf(out: Outgoing, chat: string): { content: Baileys.AnyMe
 // The bytes of a file that arrived. The limit is checked before the download when the size is known, and while
 // reading when it is not, so a file that lies about its size can't fill the memory. Never hangs (60 s).
 export async function downloadFile(B: typeof Baileys, sock: Baileys.WASocket, msg: Baileys.WAMessage, size: number | undefined): Promise<Buffer> {
-  const tooBig = new UserError(L(`O arquivo passa de ${Math.round(MEDIA_IN_MAX / 1048576)} MB e não foi guardado.`, `The file is over ${Math.round(MEDIA_IN_MAX / 1048576)} MB and was not kept.`))
+  const tooBig = new UserError(L('core.whatsapp.qrActions.fileIsOverRoundMbAndWasNot', { round: Math.round(MEDIA_IN_MAX / 1048576) }))
   if (size !== undefined && size > MEDIA_IN_MAX) throw tooBig
   let stream: Transform | undefined
   let finished = false // the read is over, or the time limit gave up: a stream that comes later is destroyed
@@ -98,7 +98,7 @@ export async function downloadFile(B: typeof Baileys, sock: Baileys.WASocket, ms
     // The library's own message can carry the signed address of the file: only a fixed sentence and the status are logged.
     const code = statusOf(e)
     console.error(`[whatsapp] a file could not be downloaded${code !== undefined ? ` (status ${code})` : ''}`)
-    throw new UserError(L('Não consegui baixar esse arquivo do WhatsApp. Ele pode ter expirado no celular de quem enviou.', "I couldn't download that file from WhatsApp. It may have expired on the sender's phone."))
+    throw new UserError(L('core.whatsapp.qrActions.iCouldntDownloadThatFile'))
   } finally {
     finished = true
     clearTimeout(timer)
@@ -116,8 +116,8 @@ export interface MsgKey {
 
 const waKey = (chat: string, k: MsgKey): Baileys.WAMessageKey => ({ remoteJid: chat, id: k.id, fromMe: k.fromMe, ...(k.participant && !k.fromMe ? { participant: k.participant } : {}) })
 
-const notAdmin = (): UserError => new UserError(L('Este número não é administrador desse grupo, então o WhatsApp não deixa fazer isso.', "This number isn't an admin of that group, so WhatsApp doesn't allow that."))
-const noGroup = (): UserError => new UserError(L('Não achei esse grupo. Ele pode ter sido apagado, ou este número saiu dele.', "I couldn't find that group. It may have been deleted, or this number left it."))
+const notAdmin = (): UserError => new UserError(L('core.whatsapp.qrActions.thisNumberIsntAnAdminOfThat'))
+const noGroup = (): UserError => new UserError(L('core.whatsapp.qrActions.iCouldntFindThatGroupItMay'))
 
 // The library reports a refusal as an HTTP-like status: the two that have a clear meaning get a sentence.
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -132,13 +132,13 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function groupJid(group: string): string {
-  if (!isGroup(group)) throw new UserError(L('Isso não é um grupo do WhatsApp.', "That isn't a WhatsApp group."))
+  if (!isGroup(group)) throw new UserError(L('core.whatsapp.qrActions.thatIsntAWhatsappGroup'))
   return group
 }
 
 function peopleJids(jids: readonly string[]): string[] {
   const clean = [...new Set(jids.map((j) => norm(j)).filter((j) => keep(j) && !isGroup(j)))]
-  if (clean.length === 0) throw new UserError(L('Faltou dizer quem. Informe os telefones das pessoas.', "Say who: give the people's phone numbers."))
+  if (clean.length === 0) throw new UserError(L('core.whatsapp.qrActions.sayWhoGiveThePeoplesPhone'))
   return clean
 }
 
@@ -169,13 +169,13 @@ export async function markRead(driver: QrDriver, keys: readonly (MsgKey & { chat
 
 // Only a message this number sent can be edited or taken back.
 const ours = (key: MsgKey): void => {
-  if (!key.fromMe) throw new UserError(L('Só dá para corrigir ou apagar uma mensagem que este número enviou.', 'Only a message this number sent can be corrected or deleted.'))
+  if (!key.fromMe) throw new UserError(L('core.whatsapp.qrActions.onlyAMessageThisNumberSent'))
 }
 
 export async function edit(driver: QrDriver, chat: string, key: MsgKey, text: string): Promise<void> {
   ours(key)
-  if (!text.trim()) throw new UserError(L('O texto novo está vazio.', 'The new text is empty.'))
-  if (text.length > MAX_TEXT) throw new UserError(L('A mensagem é grande demais para o WhatsApp.', 'The message is too long for WhatsApp.'))
+  if (!text.trim()) throw new UserError(L('core.whatsapp.qrActions.newTextIsEmpty'))
+  if (text.length > MAX_TEXT) throw new UserError(L('core.whatsapp.qrActions.messageIsTooLongForWhatsapp'))
   await driver.use(async (sock, B) => {
     await sock.sendMessage(chat, { text, edit: waKey(chat, key) }, { messageId: ownId(driver, sock, B) })
   })
@@ -192,7 +192,7 @@ export async function remove(driver: QrDriver, chat: string, key: MsgKey): Promi
 // Asks the phone for messages older than the anchor; they come back later through the driver's `message` hook (not live).
 // The phone decides how many it sends (at most 50).
 export async function history(driver: QrDriver, anchor: ChatAnchor & { chat: string }, count = 50): Promise<void> {
-  if (!keep(anchor.chat)) throw new UserError(L('Essa conversa não pode ser pedida ao celular.', "That conversation can't be asked for from the phone."))
+  if (!keep(anchor.chat)) throw new UserError(L('core.whatsapp.qrActions.thatConversationCantBeAsked'))
   const n = Math.min(50, Math.max(1, Math.round(count) || 50))
   await driver.use(async (sock) => {
     await sock.fetchMessageHistory(n, waKey(anchor.chat, anchor), anchor.at)
@@ -203,7 +203,7 @@ export async function history(driver: QrDriver, anchor: ChatAnchor & { chat: str
 
 export async function groupCreate(driver: QrDriver, name: string, jids: readonly string[]): Promise<{ id: string; name: string }> {
   const subject = name.trim().slice(0, 100)
-  if (!subject) throw new UserError(L('O grupo precisa de um nome.', 'The group needs a name.'))
+  if (!subject) throw new UserError(L('core.whatsapp.qrActions.groupNeedsAName'))
   const people = peopleJids(jids)
   return driver.use(async (sock) => {
     const g = await guard(() => sock.groupCreate(subject, people))
@@ -226,11 +226,11 @@ async function adminCheck(sock: Baileys.WASocket, group: string): Promise<void> 
 }
 
 const reasonOf = (action: 'add' | 'remove', status: string): string => {
-  if (status === '403') return L('A pessoa só entra por convite (configuração de privacidade dela). Mande o link do grupo.', 'That person only joins by invitation (their privacy setting). Send them the group link.')
-  if (status === '408') return L('A pessoa saiu do grupo faz pouco tempo e ainda não dá para adicionar de novo.', 'That person left the group a short while ago and cannot be added again yet.')
-  if (status === '409') return L('A pessoa já está no grupo.', 'That person is already in the group.')
-  if (status === '404') return action === 'remove' ? L('A pessoa não está no grupo.', "That person isn't in the group.") : L('Esse número não está no WhatsApp.', "That number isn't on WhatsApp.")
-  return L('O WhatsApp não aceitou.', "WhatsApp didn't accept it.")
+  if (status === '403') return L('core.whatsapp.qrActions.thatPersonOnlyJoinsByInvitation')
+  if (status === '408') return L('core.whatsapp.qrActions.thatPersonLeftTheGroupAShort')
+  if (status === '409') return L('core.whatsapp.qrActions.thatPersonIsAlreadyInThe')
+  if (status === '404') return action === 'remove' ? L('core.whatsapp.qrActions.thatPersonIsntInTheGroup') : L('core.whatsapp.qrActions.thatNumberIsntOnWhatsapp')
+  return L('core.whatsapp.qrActions.whatsappDidntAcceptIt')
 }
 
 async function change(driver: QrDriver, group: string, jids: readonly string[], action: 'add' | 'remove'): Promise<GroupOutcome[]> {
@@ -239,7 +239,7 @@ async function change(driver: QrDriver, group: string, jids: readonly string[], 
   return driver.use(async (sock) => {
     await adminCheck(sock, gid)
     const res = await guard(() => sock.groupParticipantsUpdate(gid, people, action))
-    if (res.length === 0) return people.map((jid) => ({ jid, ok: false, reason: L('O WhatsApp não respondeu sobre essa pessoa. Confira o grupo.', "WhatsApp didn't say what happened to that person. Check the group.") }))
+    if (res.length === 0) return people.map((jid) => ({ jid, ok: false, reason: L('core.whatsapp.qrActions.whatsappDidntSayWhatHappened') }))
     return res.map((r, i) => {
       const ok = r.status === '200'
       return { jid: r.jid ?? people[i] ?? '', ok, ...(ok ? {} : { reason: reasonOf(action, r.status) }) }
@@ -255,7 +255,7 @@ export async function groupInvite(driver: QrDriver, group: string): Promise<stri
   const gid = groupJid(group)
   return driver.use(async (sock) => {
     const code = await guard(() => sock.groupInviteCode(gid))
-    if (!code) throw new UserError(L('O WhatsApp não deu o link desse grupo. Só administradores conseguem.', "WhatsApp didn't give that group's link. Only admins can."))
+    if (!code) throw new UserError(L('core.whatsapp.qrActions.whatsappDidntGiveThatGroups'))
     return `https://chat.whatsapp.com/${code}`
   })
 }

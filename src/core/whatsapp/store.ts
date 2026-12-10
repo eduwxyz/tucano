@@ -108,7 +108,7 @@ export class WhatsAppStore {
       this.db.prepare('DELETE FROM events WHERE at < ?').run(Date.now() - EVENTS_KEEP_MS)
     } catch (e) {
       console.error('[whatsapp]', e)
-      throw new UserError(L('Não consegui abrir os dados do WhatsApp neste computador. Feche o app e abra de novo.', "I couldn't open the WhatsApp data on this computer. Close the app and open it again."))
+      throw new UserError(L('core.whatsapp.store.iCouldntOpenTheWhatsappData'))
     }
   }
 

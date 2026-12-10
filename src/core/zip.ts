@@ -28,7 +28,7 @@ const CENTRAL = 0x02014b50
 const LOCAL = 0x04034b50
 const MAX_ENTRIES = 100_000
 
-const broken = (): Error => new Error(L('Esse arquivo .zip está corrompido ou não é um .zip.', "That .zip file is corrupted or isn't a .zip."))
+const broken = (): Error => new Error(L('core.zip.thatZipFileIsCorruptedOr'))
 
 function open(size: number, at: At, close: () => void): Zip {
   // The end record is in the last 22 bytes, or before a comment of up to 64 KB.
@@ -40,7 +40,7 @@ function open(size: number, at: At, close: () => void): Zip {
   const count = end.readUInt16LE(e + 10)
   const dirSize = end.readUInt32LE(e + 12)
   const dirOffset = end.readUInt32LE(e + 16)
-  if (count === 0xffff || dirOffset === 0xffffffff) throw new Error(L('Esse .zip é grande demais (ZIP64), e o Tucano ainda não lê esse tipo.', "That .zip is too big (ZIP64), and Tucano doesn't read that kind yet."))
+  if (count === 0xffff || dirOffset === 0xffffffff) throw new Error(L('core.zip.thatZipIsTooBigZip64AndTucano'))
   if (count > MAX_ENTRIES || dirOffset + dirSize > size) throw broken()
   const dir = at(dirOffset, dirSize)
   const entries = new Map<string, ZipEntry>()
@@ -65,14 +65,14 @@ function open(size: number, at: At, close: () => void): Zip {
     read(name, max) {
       const z = entries.get(name)
       if (!z) return undefined
-      if (z.size > max) throw new Error(L(`"${name}" passa do tamanho que o Tucano lê.`, `"${name}" is over the size Tucano reads.`))
+      if (z.size > max) throw new Error(L('core.zip.nameIsOverTheSizeTucanoReads', { name }))
       const head = at(z.offset, 30)
       if (head.readUInt32LE(0) !== LOCAL) throw broken()
       const start = z.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28)
       if (start + z.compressed > size) throw broken()
       const raw = at(start, z.compressed)
       if (z.method === 0) return raw
-      if (z.method !== 8) throw new Error(L(`"${name}" usa uma compressão que o Tucano não lê.`, `"${name}" uses a compression Tucano doesn't read.`))
+      if (z.method !== 8) throw new Error(L('core.zip.nameUsesACompressionTucano', { name }))
       try {
         return inflateRawSync(raw, { maxOutputLength: Math.max(1, z.size) })
       } catch {
@@ -119,9 +119,9 @@ export function extractZip(zip: Zip, to: string, caps = { file: 50 * 1024 * 1024
     const name = e.name.replace(/\\/g, '/')
     if (name.endsWith('/') || name.startsWith('__MACOSX/') || /(^|\/)\.DS_Store$/.test(name)) continue
     const parts = name.split('/')
-    if (isAbsolute(name) || /^[A-Za-z]:/.test(name) || parts.some((p) => p === '..' || p === '')) throw new Error(L(`O .zip tem um caminho que não pode: ${name}`, `The .zip has a path it can't: ${name}`))
+    if (isAbsolute(name) || /^[A-Za-z]:/.test(name) || parts.some((p) => p === '..' || p === '')) throw new Error(L('core.zip.zipHasAPathItCantName', { name }))
     total += e.size
-    if (total > caps.total) throw new Error(L('O .zip é grande demais (mais de 1 GB descompactado).', 'The .zip is too big (over 1 GB unpacked).'))
+    if (total > caps.total) throw new Error(L('core.zip.zipIsTooBigOver1GbUnpacked'))
     const data = zip.read(e.name, caps.file)
     if (!data) continue
     const file = join(to, ...parts)

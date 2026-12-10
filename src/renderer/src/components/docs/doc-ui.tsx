@@ -72,20 +72,20 @@ export function DocsLoading({ label }: { label?: string }): ReactNode {
   return (
     <div className="dc-state" role="status">
       <span className="dc-spinner" />
-      <p>{label ?? L('Abrindo seus documentos…', 'Opening your documents…')}</p>
+      <p>{label ?? L('ui.docs.docUi.openingYourDocuments')}</p>
     </div>
   )
 }
 
 // No alert icon in the set: the lock stays. The raw error goes last, small and muted.
-export function DocsError({ title = L('Não consegui abrir seus documentos.', "I couldn't open your documents."), text, onRetry }: { title?: string; text: string; onRetry: () => void }): ReactNode {
+export function DocsError({ title = L('ui.docs.docUi.iCouldntOpenYourDocuments'), text, onRetry }: { title?: string; text: string; onRetry: () => void }): ReactNode {
   return (
     <div className="dc-state">
       <Icon name="lock" size={22} />
       <p className="dc-state__title">{title}</p>
       <p className="small muted">{text}</p>
       <button className="btn" onClick={onRetry}>
-        {L('Tentar de novo', 'Try again')}
+        {L('ui.docs.docUi.tryAgain')}
       </button>
     </div>
   )
@@ -101,7 +101,7 @@ export function Sending({ upload, folderId }: { upload: Pick<ReturnType<typeof u
         <div key={s.key} className="dc-send">
           <span className="dc-spinner" />
           <span className="dc-send__name">{s.name}</span>
-          <span className="dc-send__state">{L('Enviando…', 'Sending…')}</span>
+          <span className="dc-send__state">{L('ui.docs.docUi.sending')}</span>
           <span className="dc-send__bar" />
         </div>
       ))}
@@ -109,7 +109,7 @@ export function Sending({ upload, folderId }: { upload: Pick<ReturnType<typeof u
         <div key={r.key} className="dc-refused" role="alert">
           <Icon name="hand" size={14} />
           <span>{r.text}</span>
-          <button className="icon-btn icon-btn--sm" title={L('Fechar aviso', 'Close notice')} onClick={() => upload.dismiss(r.key)}>
+          <button className="icon-btn icon-btn--sm" title={L('ui.docs.docUi.closeNotice')} onClick={() => upload.dismiss(r.key)}>
             <Icon name="x" size={12} />
           </button>
         </div>
@@ -139,7 +139,7 @@ export function DocRow({ doc, folderPath, snippet, onOpen, onMenu, trailing }: {
       </button>
       {trailing}
       {onMenu && (
-        <button className="icon-btn dc-row__more" title={L('Mais opções', 'More options')} aria-label={L('Mais opções', 'More options')} onClick={onMenu}>
+        <button className="icon-btn dc-row__more" title={L('ui.docs.docUi.moreOptions')} aria-label={L('ui.docs.docUi.moreOptions')} onClick={onMenu}>
           <Icon name="more" size={16} />
         </button>
       )}
@@ -174,7 +174,7 @@ export function NameDialog({ title, label, initial = '', hint, confirm, onSubmit
         <footer className="modal__foot">
           <span className="grow" />
           <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.docs.docUi.cancel')}
           </button>
           <button type="submit" className="btn btn--primary btn--sm" disabled={busy || !name.trim()}>
             {confirm}
@@ -236,18 +236,18 @@ export function FolderPicker({ title, confirm, suggest, current, onPick, onClose
 
   return (
     <Modal title={title} onClose={onClose} className="dc-picker">
-      {loading && <DocsLoading label={L('Procurando as pastas…', 'Looking for the folders…')} />}
+      {loading && <DocsLoading label={L('ui.docs.docUi.lookingForTheFolders')} />}
       {error && <DocsError text={error} onRetry={retry} />}
       {tree && rows.length === 0 && !made.size && (
         <div className="dc-state">
           <Icon name="folder" size={22} />
-          <p className="dc-state__title">{L('Você ainda não pode guardar em nenhuma pasta', "You can't keep files in any folder yet")}</p>
-          <p>{L('Peça a quem administra o Tucano para liberar uma pasta para você.', 'Ask whoever runs Tucano to open a folder for you.')}</p>
+          <p className="dc-state__title">{L('ui.docs.docUi.youCantKeepFilesInAnyFolder')}</p>
+          <p>{L('ui.docs.docUi.askWhoeverRunsTucanoToOpen')}</p>
         </div>
       )}
       {tree && rows.length > 0 && (
         <>
-          <p className="small muted dc-picker__lead">{L('Escolha a pasta.', 'Pick the folder.')}</p>
+          <p className="small muted dc-picker__lead">{L('ui.docs.docUi.pickTheFolder')}</p>
           <div className="dc-picker__list" role="radiogroup" aria-label={title}>
             {rows.map(({ folder, depth }) => (
               <button
@@ -262,8 +262,8 @@ export function FolderPicker({ title, confirm, suggest, current, onPick, onClose
                   <Icon name={folder.privateTo ? 'lock' : 'folder'} size={14} />
                 </span>
                 <span className="dc-pick__name">{folder.name}</span>
-                {suggest === folder.id && <span className="dc-pick__hint">{L('sugerida', 'suggested')}</span>}
-                {current === folder.id && <span className="dc-pick__hint">{L('está aqui', 'is here')}</span>}
+                {suggest === folder.id && <span className="dc-pick__hint">{L('ui.docs.docUi.suggested')}</span>}
+                {current === folder.id && <span className="dc-pick__hint">{L('ui.docs.docUi.isHere')}</span>}
                 {chosen === folder.id && <Icon name="check" size={14} />}
               </button>
             ))}
@@ -272,7 +272,7 @@ export function FolderPicker({ title, confirm, suggest, current, onPick, onClose
                 <span className="dc-pick__ico">
                   <Icon name="folder" size={14} />
                 </span>
-                <span className="dc-pick__name">{L('Pasta nova', 'New folder')}</span>
+                <span className="dc-pick__name">{L('ui.docs.docUi.newFolder')}</span>
                 <Icon name="check" size={14} />
               </div>
             ))}
@@ -285,27 +285,27 @@ export function FolderPicker({ title, confirm, suggest, current, onPick, onClose
                 create()
               }}
             >
-              <input autoFocus aria-label={L('Nome da pasta nova', 'New folder name')} placeholder={L(`Nome da pasta dentro de ${tree.folders.find((f) => f.id === chosen)?.name ?? '…'}`, `Folder name inside ${tree.folders.find((f) => f.id === chosen)?.name ?? '…'}`)} value={fresh} maxLength={120} onChange={(e) => setFresh(e.target.value)} />
+              <input autoFocus aria-label={L('ui.docs.docUi.newFolderName')} placeholder={L('ui.docs.docUi.folderNameInside', { name: tree.folders.find((f) => f.id === chosen)?.name, hasName: tree.folders.find((f) => f.id === chosen)?.name != null })} value={fresh} maxLength={120} onChange={(e) => setFresh(e.target.value)} />
               <button type="submit" className="btn btn--sm" disabled={busy || !fresh.trim()}>
-                {L('Criar', 'Create')}
+                {L('ui.docs.docUi.create')}
               </button>
               <button type="button" className="btn btn--ghost btn--sm" onClick={() => setNaming(false)}>
-                {L('Agora não', 'Not now')}
+                {L('ui.docs.docUi.notNow')}
               </button>
             </form>
           ) : (
             <button className="text-btn dc-picker__add" disabled={!ok(chosen)} onClick={() => setNaming(true)}>
-              <Icon name="plus" size={13} /> {L('Nova pasta aqui', 'New folder here')}
+              <Icon name="plus" size={13} /> {L('ui.docs.docUi.newFolderHere')}
             </button>
           )}
         </>
       )}
       {problem && <p className="note note--error">{problem}</p>}
       <footer className="modal__foot">
-        <span className="muted small dc-picker__where">{name && L(`Vai para ${name}`, `Goes to ${name}`)}</span>
+        <span className="muted small dc-picker__where">{name && L('ui.docs.docUi.goesToName', { name })}</span>
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.docs.docUi.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={busy || !ok(chosen) || chosen === current} onClick={pick}>
           {confirm}

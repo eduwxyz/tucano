@@ -1,4 +1,4 @@
-// When no one on the team does what was asked, the Tuca asks leave to do it himself (fazer_eu_mesmo): a card
+// When no one on the team does what was asked, the Tuca asks leave to do it himself (do_it_myself): a card
 // with three answers. What the person allows is theirs, holds where they said, and gives him the web or a
 // connector only for the replies he works for them.
 import { leaveRows } from '../src/renderer/src/tuca-leaves'
@@ -31,20 +31,20 @@ describe('what he asks leave for', () => {
   beforeEach(() => setLang('pt'))
 
   it('reads the call: what, the kind of thing, the web and the connectors', () => {
-    expect(leaveFrom({ o_que: '  Pesquisar  o preço. ', tipo: 'Pesquisa de preços', web: true }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'Pesquisa de preços', what: 'Pesquisar o preço.', web: true })
-    expect(leaveFrom({ o_que: 'Ver as issues', tipo: 'triagem', conectores: [{ conector: 'linear' }] }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'triagem', what: 'Ver as issues', grants: { 'c-lin': 'read' } })
-    expect(leaveFrom({ o_que: 'Fechar issues', tipo: 'triagem', conectores: [{ conector: 'Linear', nivel: 'escrita' }, { conector: 'web' }] }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'triagem', what: 'Fechar issues', web: true, grants: { 'c-lin': 'read_write' } })
+    expect(leaveFrom({ what: '  Pesquisar  o preço. ', kind: 'Pesquisa de preços', web: true }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'Pesquisa de preços', what: 'Pesquisar o preço.', web: true })
+    expect(leaveFrom({ what: 'Ver as issues', kind: 'triagem', connectors: [{ connector: 'linear' }] }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'triagem', what: 'Ver as issues', grants: { 'c-lin': 'read' } })
+    expect(leaveFrom({ what: 'Fechar issues', kind: 'triagem', connectors: [{ connector: 'Linear', level: 'write' }, { connector: 'web' }] }, { connectors: [linear], admin: true }).ask).toEqual({ kind: 'triagem', what: 'Fechar issues', web: true, grants: { 'c-lin': 'read_write' } })
     // Nothing but writing is a leave too.
-    expect(leaveFrom({ o_que: 'Escrever um poema', tipo: 'poema' }, { connectors: [], admin: true }).ask).toEqual({ kind: 'poema', what: 'Escrever um poema' })
+    expect(leaveFrom({ what: 'Escrever um poema', kind: 'poema' }, { connectors: [], admin: true }).ask).toEqual({ kind: 'poema', what: 'Escrever um poema' })
   })
 
   it('says what to fix: something missing, a connector that is not there, a connector for a member', () => {
-    expect(leaveFrom({ o_que: 'x' }, { connectors: [], admin: true }).error).toContain('tipo')
-    expect(leaveFrom({ tipo: 'x' }, { connectors: [], admin: true }).error).toContain('o_que')
-    expect(leaveFrom({ o_que: 'x', tipo: '!!!' }, { connectors: [], admin: true }).error).toContain('tipo') // a kind with nothing to tell it by
-    expect(leaveFrom({ o_que: 'x', tipo: 'y', conectores: [{ conector: 'Jira' }] }, { connectors: [linear], admin: true }).error).toContain('"Jira"')
-    expect(leaveFrom({ o_que: 'x', tipo: 'y', conectores: [{ conector: 'Linear' }] }, { connectors: [linear], admin: false }).error).toContain('só um admin libera um conector')
-    expect(leaveFrom({ o_que: 'x', tipo: 'y', web: true }, { connectors: [linear], admin: false }).ask).toMatchObject({ web: true }) // the web, a member may give
+    expect(leaveFrom({ what: 'x' }, { connectors: [], admin: true }).error).toContain('tipo')
+    expect(leaveFrom({ kind: 'x' }, { connectors: [], admin: true }).error).toContain('what')
+    expect(leaveFrom({ what: 'x', kind: '!!!' }, { connectors: [], admin: true }).error).toContain('tipo') // a kind with nothing to tell it by
+    expect(leaveFrom({ what: 'x', kind: 'y', connectors: [{ connector: 'Jira' }] }, { connectors: [linear], admin: true }).error).toContain('"Jira"')
+    expect(leaveFrom({ what: 'x', kind: 'y', connectors: [{ connector: 'Linear' }] }, { connectors: [linear], admin: false }).error).toContain('só um admin libera um conector')
+    expect(leaveFrom({ what: 'x', kind: 'y', web: true }, { connectors: [linear], admin: false }).ask).toMatchObject({ web: true }) // the web, a member may give
   })
 
   it('becomes a card with three answers, the first recommended, in both languages', () => {
@@ -91,7 +91,7 @@ describe('what he asks leave for', () => {
     expect(forRole(asks, false)).toEqual([{ kind: 'triagem', what: 'x', web: true }])
     expect(kindKey('调研价格')).toBe('调研价格')
     expect(kindKey('pesquisa 价格')).not.toBe(kindKey('pesquisa 天气'))
-    expect(leaveFrom({ o_que: 'x', tipo: '调研价格', web: true }, { connectors: [], admin: true }).ask).toMatchObject({ kind: '调研价格' })
+    expect(leaveFrom({ what: 'x', kind: '调研价格', web: true }, { connectors: [], admin: true }).ask).toMatchObject({ kind: '调研价格' })
   })
 })
 
@@ -101,15 +101,15 @@ describe("asking leave in the place of a colleague who did not finish", () => {
 
   it('only in the place of one whose part did not get done, by the name the notice gave', () => {
     const ctx = { connectors: [], admin: true, unfinished: ['Theo'] }
-    expect(leaveFrom({ o_que: 'Calcular a mediana', tipo: 'contas', no_lugar_de: 'Theo' }, ctx).ask).toEqual({ kind: 'contas', what: 'Calcular a mediana', instead: 'Theo' })
-    expect(leaveFrom({ o_que: 'Calcular a mediana', tipo: 'contas', no_lugar_de: ' @theo ' }, ctx).ask).toMatchObject({ instead: 'Theo' }) // as he may write it
-    expect(leaveFrom({ o_que: 'Calcular a mediana', tipo: 'contas' }, ctx).ask).toEqual({ kind: 'contas', what: 'Calcular a mediana' }) // not said: the usual card
+    expect(leaveFrom({ what: 'Calcular a mediana', kind: 'contas', instead_of: 'Theo' }, ctx).ask).toEqual({ kind: 'contas', what: 'Calcular a mediana', instead: 'Theo' })
+    expect(leaveFrom({ what: 'Calcular a mediana', kind: 'contas', instead_of: ' @theo ' }, ctx).ask).toMatchObject({ instead: 'Theo' }) // as he may write it
+    expect(leaveFrom({ what: 'Calcular a mediana', kind: 'contas' }, ctx).ask).toEqual({ kind: 'contas', what: 'Calcular a mediana' }) // not said: the usual card
     // Someone who finished, or was never asked: team work is handed over, never taken.
-    const no = leaveFrom({ o_que: 'Escrever o aviso', tipo: 'avisos', no_lugar_de: 'Nina' }, ctx)
+    const no = leaveFrom({ what: 'Escrever o aviso', kind: 'avisos', instead_of: 'Nina' }, ctx)
     expect(no.ask).toBeUndefined()
     expect(no.error).toContain('Nina não deixou parte nenhuma sem terminar nesta conversa')
-    expect(no.error).toContain('você passa com pedir')
-    expect(leaveFrom({ o_que: 'x', tipo: 'y', no_lugar_de: 'Theo' }, { connectors: [], admin: true }).error).toContain('Theo não deixou parte nenhuma')
+    expect(no.error).toContain('você passa com delegate')
+    expect(leaveFrom({ what: 'x', kind: 'y', instead_of: 'Theo' }, { connectors: [], admin: true }).error).toContain('Theo não deixou parte nenhuma')
   })
 
   it('becomes a card with two answers: this once, or wait for them', () => {
@@ -215,7 +215,7 @@ describe('what a leave holds for', () => {
   it('tells him what the person answered, and what he sees of his leaves', () => {
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [] })).toBe('Edu deixou você fazer isto você mesmo, desta vez: "Pesquisar o preço dos concorrentes.". Você já tem o que pediu pra usar (a web). Faça agora e entregue o resultado, sem perguntar de novo.')
     expect(leaveTask(ask, 'always', { me: 'Edu', connectors: [] })).toContain('não precisa perguntar de novo pra esse tipo de coisa (pesquisa de preços)')
-    expect(leaveTask(ask, 'colleague', { me: 'Edu', connectors: [] })).toContain('Edu prefere um colega pra isso. Proponha um com propor_agente')
+    expect(leaveTask(ask, 'colleague', { me: 'Edu', connectors: [] })).toContain('Edu prefere um colega pra isso. Proponha um com propose_agent')
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [], suggest: 3 })).toContain('É a 3ª vez que Edu pede esse tipo de coisa (pesquisa de preços)')
     expect(leaveTask(ask, 'once', { me: 'Edu', connectors: [], suggest: 3 })).toContain('"Montar um colega pra pesquisa de preços"')
     const none = leaveSection([], { me: 'Edu', conversationId: 'c1', connectors: [] })
@@ -267,7 +267,7 @@ describe('the leave, in his conversations', () => {
     events = []
     called = []
     slow = 0
-    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
+    settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3, approvalTtlHours: 24 } as unknown as Settings
     // One whose web and computer were turned off: what he has without asking is only reading, so the card
     // is what these go through (a Tuca as he is born: 'what he has from birth' below).
     tuca = { ...tucaAgent('sonnet', []), web: false, computer: false }
@@ -289,7 +289,7 @@ describe('the leave, in his conversations', () => {
       run: async function* (t) {
         const tools = await listed(t.mcpUrl)
         turns.push({ ...t, tools })
-        // "chame list_issues" / "chame cancelar_pedido 7a51430a": the call is made for real, and what came back is kept.
+        // "chame list_issues" / "chame cancel_delegation 7a51430a": the call is made for real, and what came back is kept.
         const ask = /chame ([\w-]+)(?: ([0-9a-f]{6,}))?\s*$/.exec(t.prompt.trim().split('\n').at(-1) ?? '')
         const name = ask && tools.find((x) => x === ask[1] || x.endsWith(`__${ask[1]}`) || x.includes(ask[1]!))
         if (ask && t.mcpUrl) {
@@ -309,7 +309,7 @@ describe('the leave, in his conversations', () => {
         yield* fake.run(t)
       }
     }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     r = new Runner({ db, engines, settings: async () => (slow && (await new Promise((done) => setTimeout(done, slow))), settings), emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear, composio], call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) } })
     return () => gateway.stop()
   })
@@ -357,8 +357,8 @@ describe('the leave, in his conversations', () => {
     await r.idle()
     // He had no web (this one's was turned off), reads the connectors anyway, and has the tool to ask.
     expect(turns[0]!.web).toBe(false)
-    expect(turns[0]!.tools).toContain('fazer_eu_mesmo')
-    expect(turns[0]!.tools).not.toContain('pedir_acesso')
+    expect(turns[0]!.tools).toContain('do_it_myself')
+    expect(turns[0]!.tools).not.toContain('request_access')
     expect(turns[0]!.tools.some((t) => t.includes('list_issues'))).toBe(true)
     expect(`${turns[0]!.system}\n${turns[0]!.prompt}`).toContain('## O que você pode fazer você mesmo\nNada além do que você já tem')
     // The card: a question like any other, waiting on the person, in their inbox.
@@ -433,7 +433,7 @@ describe('the leave, in his conversations', () => {
     expect(db.message(asked('c1').id)!.run!.leave!.state).toBe('colleague')
     const next = turns.at(-1)!
     expect(next.web).toBe(false)
-    expect(next.prompt).toContain('Edu prefere um colega pra isso. Proponha um com propor_agente')
+    expect(next.prompt).toContain('Edu prefere um colega pra isso. Proponha um com propose_agent')
     expect(by('c1').at(-1)!.run!.agentDraft).toMatchObject({ name: 'Caio' })
   })
 
@@ -589,10 +589,10 @@ describe('the leave, in his conversations', () => {
     const told = turns.findLast((t) => t.prompt.includes('Voltou do que você pediu ao seu time'))!
     expect(told.prompt).toMatch(/Theo, DM: não terminou \(/)
     expect(told.prompt).toContain('Não faça você a parte de Theo por conta própria, nem que seja simples.')
-    expect(told.prompt).toContain('pergunte nesta mesma resposta com fazer_eu_mesmo, com no_lugar_de "Theo"')
+    expect(told.prompt).toContain('pergunte nesta mesma resposta com do_it_myself, com instead_of "Theo"')
     expect(told.prompt).toContain('Edu escolhe num card entre você fazer desta vez e esperar Theo')
     expect(told.prompt).not.toContain('Decida você o caminho')
-    expect(told.tools).toContain('fazer_eu_mesmo')
+    expect(told.tools).toContain('do_it_myself')
     // So he asks in that same reply, where the request was made: a card of its own, with two answers.
     const card = asked('c1')
     expect(card.text).toBe('Theo não terminou: deu erro.')
@@ -642,8 +642,8 @@ describe('the leave, in his conversations', () => {
     db.createConversation({ id: 'd-lia', kind: 'dm', name: 'lia', members: ['lia'] })
     await r.send('d-lia', 'oi')
     await r.idle()
-    expect(turns.at(-1)!.tools).not.toContain('fazer_eu_mesmo')
-    expect(turns.at(-1)!.tools).toContain('pedir_acesso')
+    expect(turns.at(-1)!.tools).not.toContain('do_it_myself')
+    expect(turns.at(-1)!.tools).toContain('request_access')
   })
 })
 

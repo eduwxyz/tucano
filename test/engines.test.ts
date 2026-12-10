@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,6 +11,7 @@ import { cursorArgs, cursorCleanup, cursorConfig, cursorEngine, cursorHomeEnv, c
 import { grokArgs, grokCleanup, grokConfig, grokEngine, grokLogin, grokParser, grokPrompt, grokTurnDirs, grokTurnEnv, parseGrokModels, userGrokHome } from '../src/core/engines/grok'
 import { CLINE_OFF, clineArgs, clineEngine, clineLead, clineLogins, clineMcp, clineModel, clineParser, clinePrompt, clineSettings, clineTurnDirs, clineTurnEnv, clineCleanup, clineLoginEnv, clineProvidersFile } from '../src/core/engines/cline'
 import { detectCline } from '../src/core/engines/detect'
+import { copilotArgs, copilotEngine, copilotEnv, copilotParser, copilotTurnDirs, copilotUsage, effortRefused, parseCopilotModels, sweepCopilotTurns } from '../src/core/engines/copilot'
 import { customModel, modelInfo, usable } from '../src/shared/types'
 import type { EngineEvent } from '../src/core/engines/types'
 
@@ -330,10 +332,22 @@ describe('Antigravity config', () => {
   })
 
   it("denies the CLI's own shell, files and browser, and allows the gateway's tools", () => {
-    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { permissions: { allow: string[]; deny: string[] } }
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }) as { agentMode: string; toolPermission: string; allowNonWorkspaceAccess: boolean; permissions: { allow: string[]; deny: string[] } }
+    expect(s.agentMode).toBe('')
+    expect(s.toolPermission).toBe('request-review') // never strict (ends the turn on the first denied tool) and never auto
+    expect(s.allowNonWorkspaceAccess).toBe(false)
     expect(s.permissions.allow).toEqual(['mcp(tucano/*)'])
     expect(s.permissions.deny).toEqual(['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', 'read_url(*)'])
-    expect(s).not.toHaveProperty('toolPermission') // strict ends the turn with no reply at the first denied tool
+  })
+
+  it("allows reading only the turn's own brain folder so offloaded view_image media can be opened", () => {
+    const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, '/tmp/turn/home') as { permissions: { allow: string[]; deny: string[] } }
+    expect(s.permissions.allow).toEqual(['mcp(tucano/*)', 'read_file(/tmp/turn/home/.gemini/antigravity/brain)'])
+    expect(s.permissions.deny).not.toContain('read_file(*)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/config)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/Library)')
+    expect(s.permissions.deny).toContain('write_file(*)')
   })
 
   it('lets it read pages only when the agent has the web', () => {
@@ -353,7 +367,7 @@ describe('Antigravity config', () => {
     const dirs = antigravityTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, 'mac', real)
     expect(dirs.root.startsWith(appDir)).toBe(true)
     expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: { tucano: { url: 'http://127.0.0.1:1/mcp/x' } } })
-    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }))
+    expect(JSON.parse(readFileSync(join(dirs.home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'))).toEqual(antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, dirs.home))
     expect(readFileSync(join(dirs.workspace, 'GEMINI.md'), 'utf8')).toBe('You are Iris.')
     expect(readFileSync(join(dirs.home, 'Library', 'Keychains', 'login.keychain-db'), 'utf8')).toBe('secret')
     expect(readdirSync(join(dirs.home, 'Library'))).toEqual(['Keychains'])
@@ -361,6 +375,20 @@ describe('Antigravity config', () => {
     expect(existsSync(join(linux.home, 'Library'))).toBe(false)
     expect(JSON.parse(readFileSync(join(linux.home, '.gemini', 'config', 'mcp_config.json'), 'utf8'))).toEqual({ mcpServers: {} })
     expect(linux.root).not.toBe(dirs.root)
+  })
+
+  it("on a server with no keychain, links the person's login file into the turn's home", () => {
+    const real = mkdtempSync(join(tmpdir(), 'ag-real-'))
+    const appDir = mkdtempSync(join(tmpdir(), 'ag-app-'))
+    // Not signed in: nothing to link.
+    const none = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(existsSync(join(none.home, ANTIGRAVITY_TOKEN))).toBe(false)
+    mkdirSync(join(real, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(join(real, ANTIGRAVITY_TOKEN), '{"token":"mine"}')
+    const dirs = antigravityTurnDirs(appDir, { system: 'x', mcpUrl: undefined, web: false }, 'linux', real)
+    expect(readlinkSync(join(dirs.home, ANTIGRAVITY_TOKEN))).toBe(join(real, ANTIGRAVITY_TOKEN))
+    expect(readFileSync(join(dirs.home, ANTIGRAVITY_TOKEN), 'utf8')).toBe('{"token":"mine"}')
+    expect(existsSync(join(real, '.gemini', 'antigravity-cli', 'settings.json'))).toBe(false)
   })
 
   it("runs another account's turn on its login file, with no keychain (or agy would take the person's own login)", () => {
@@ -386,12 +414,12 @@ describe('Antigravity config', () => {
     expect(antigravityPrompt({ system: 'curto', prompt: 'oi' })).toBe('oi')
   })
 
-  it('sends the agent to ver_imagem for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
+  it('sends the agent to view_image for an attached image (the CLI passes a tool\'s image on), or says it can\'t see it with no tools', () => {
     const img = join(mkdtempSync(join(tmpdir(), 'ag-img-')), 'a.png')
     writeFileSync(img, 'png')
     const withTools = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }], mcpUrl: 'http://127.0.0.1:1/mcp' })
     expect(withTools).toMatch(/^oi\n\n\(/)
-    expect(withTools).toContain('ver_imagem')
+    expect(withTools).toContain('view_image')
     expect(withTools).not.toMatch(/não conseguiu vê-la|couldn't see it/)
     const without = antigravityPrompt({ system: 's', prompt: 'oi', images: [{ block: 0, path: img, mime: 'image/png' }] })
     expect(without).toMatch(/não conseguiu vê-la|couldn't see it/)
@@ -658,6 +686,262 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"images='"$
   })
 })
 
+// Real output of GitHub Copilot CLI 1.0.105 (`--output-format json`), trimmed of
+// local paths, the attachment's bytes and the long usage checkpoint.
+describe('Copilot stream', () => {
+  const usageFile = join(import.meta.dirname, 'fixtures', 'copilot-usage.json')
+
+  it("streams the answer after a gateway tool call, and reports the usage file's tokens", () => {
+    const events = feed(copilotParser(() => copilotUsage(usageFile)), fixture('copilot-stream.jsonl'))
+    expect(text(events)).toBe('abacaxi')
+    expect(events.filter((e) => e.type === 'web')).toEqual([])
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'abacaxi', usage: { inputTokens: 8171, cacheReadTokens: 4061, outputTokens: 38 } })
+  })
+
+  it('leaves out the thinking and the tool-only messages, and reports the web reads that ran', () => {
+    const events = feed(copilotParser(), fixture('copilot-web.jsonl'))
+    const answer = '1. The title of https://example.com is **"Example Domain"**.\n2. The image, in five words: **Geometric black toucan with orange beak.**'
+    expect(text(events)).toBe(answer)
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: answer })
+    expect(events.filter((e) => e.type === 'web')).toEqual([
+      { type: 'web', action: 'fetch', detail: 'https://example.com' },
+      { type: 'web', action: 'fetch', detail: 'https://example.com' }
+    ])
+  })
+
+  it('keeps messages around tool calls as paragraphs, and takes a whole message only when no deltas came for it', () => {
+    const delta = (id: string, t: string): string => JSON.stringify({ type: 'assistant.message_delta', data: { messageId: id, deltaContent: t } })
+    const whole = (id: string, t: string): string => JSON.stringify({ type: 'assistant.message', data: { messageId: id, content: t, toolRequests: [] } })
+    const result = '{"type":"result","exitCode":0}'
+    const events = feed(copilotParser(), [delta('m1', 'Vou '), delta('m1', 'olhar.'), whole('m1', 'Vou olhar.'), whole('m2', ''), whole('m3', 'Pronto.'), result])
+    expect(text(events)).toBe('Vou olhar.\n\nPronto.')
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'Vou olhar.\n\nPronto.' })
+  })
+
+  it('keeps every message that comes with no id, and still pairs its deltas with its whole text', () => {
+    const delta = (t: string): string => JSON.stringify({ type: 'assistant.message_delta', data: { deltaContent: t } })
+    const whole = (t: string): string => JSON.stringify({ type: 'assistant.message', data: { content: t } })
+    const events = feed(copilotParser(), [delta('Vou '), delta('olhar.'), whole('Vou olhar.'), whole('Pronto.'), '{"type":"result","exitCode":0}'])
+    expect(text(events)).toBe('Vou olhar.\n\nPronto.')
+  })
+
+  it("doesn't report a web read that failed", () => {
+    const start = '{"type":"tool.execution_start","data":{"toolCallId":"t1","toolName":"web_fetch","arguments":{"url":"https://nodejs.org"}}}'
+    const failed = '{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":false}}'
+    expect(feed(copilotParser(), [start, failed, '{"type":"result","exitCode":0}']).filter((e) => e.type === 'web')).toEqual([])
+  })
+
+  it('estimates the usage when the CLI wrote none: the characters sent and received, about 4 a token, the sent part doubled', () => {
+    const lines = ['{"type":"assistant.message","data":{"messageId":"m1","content":"12345678"}}', '{"type":"result","exitCode":0}']
+    expect(feed(copilotParser(() => undefined, 400), lines).at(-1)).toMatchObject({ usage: { inputTokens: 200, cacheReadTokens: 0, outputTokens: 2 } })
+    expect(copilotUsage(join(tmpdir(), 'no-such-copilot-usage.json'))).toBeUndefined()
+  })
+
+  it('turns a failed result into an error, and an exit without a result too', () => {
+    const bad = feed(copilotParser(), ['{"type":"result","exitCode":1}'], 1, 'Error: You are not authorized to use Copilot')
+    expect(bad).toEqual([{ type: 'error', message: 'Error: You are not authorized to use Copilot' }])
+    const gone = feed(copilotParser(), [], 1, 'Error: Model "gpt-5-mini" from --model flag is not available.')
+    expect(gone).toHaveLength(1)
+    expect((gone[0] as { message: string }).message).toContain('is not available')
+  })
+
+  it("isn't a reply when the result has no exit code, or says 0 from a process that failed", () => {
+    const answer = '{"type":"assistant.message","data":{"messageId":"m1","content":"oi"}}'
+    expect(feed(copilotParser(), [answer, '{"type":"result"}'], 0)).toMatchObject([{ type: 'text' }, { type: 'error' }])
+    expect(feed(copilotParser(), [answer, '{"type":"result","exitCode":0}'], 1, 'Error: boom')).toEqual([{ type: 'text', delta: 'oi' }, { type: 'error', message: 'Error: boom' }])
+  })
+
+  it('knows when the model refused the reasoning effort', () => {
+    expect(effortRefused('Copilot exited without a reply (code 1).\nError: Model "claude-haiku-4.5" does not support reasoning effort configuration (requested: "high").')).toBe(true)
+    expect(effortRefused('Error: Model "gpt-5-mini" from --model flag is not available.')).toBe(false)
+  })
+})
+
+describe('Copilot config', () => {
+  const files = { mcpConfig: join('/t', 'mcp.json'), usage: join('/t', 'usage.json') }
+  const tools = (args: string[]): string | undefined => args.find((a) => a.startsWith('--available-tools'))
+  const after = (args: string[], flag: string): string | undefined => args[args.indexOf(flag) + 1]
+
+  it('runs headless with JSON out, every tool allowed, and only the gateway available', () => {
+    const args = copilotArgs({ model: 'claude-sonnet-5.5', effort: 'high', web: false }, files)
+    expect(tools(args)).toBe('--available-tools=tucano')
+    expect(args).toEqual(expect.arrayContaining(['--output-format', 'json', '--allow-all-tools', '--disable-builtin-mcps', '--no-ask-user', '--no-auto-update']))
+    expect(after(args, '--model')).toBe('claude-sonnet-5.5')
+    expect(after(args, '--reasoning-effort')).toBe('high')
+    expect(after(args, '--additional-mcp-config')).toBe(`@${files.mcpConfig}`)
+    expect(after(args, '--usage-output-file')).toBe(files.usage)
+    expect(args).not.toContain('--allow-all-urls')
+    expect(args).not.toContain('--yolo')
+    expect(args).not.toContain('--allow-all')
+  })
+
+  it('never leaves the tool list empty, even with no gateway and no web', () => {
+    const args = copilotArgs({ model: 'gpt-5.5', effort: 'low', web: false }, { usage: files.usage })
+    expect(tools(args)).toBe('--available-tools=tucano')
+    expect(args).not.toContain('--additional-mcp-config')
+  })
+
+  it('lets web_fetch in only when the agent has the web, and leaves the effort out when there is none', () => {
+    const args = copilotArgs({ model: 'gpt-5.5', effort: undefined, web: true }, files)
+    expect(tools(args)).toBe('--available-tools=tucano,web_fetch')
+    expect(args).toContain('--allow-all-urls')
+    expect(args).not.toContain('--reasoning-effort')
+  })
+
+  it('attaches the images that exist, once per file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-copilot-img-'))
+    const a = join(dir, 'a.png')
+    writeFileSync(a, 'x')
+    const images = [
+      { block: 0, path: a, mime: 'image/png' },
+      { block: 1, path: join(dir, 'gone.png'), mime: 'image/png' }
+    ]
+    const args = copilotArgs({ model: 'gpt-5.5', effort: 'low', web: false, images }, files)
+    expect(args.filter((x) => x === '--attachment')).toHaveLength(1)
+    expect(after(args, '--attachment')).toBe(a)
+  })
+
+  it('gives each turn its own folder: hooks off, the instructions as AGENTS.md, the gateway as the only MCP server', () => {
+    const appDir = mkdtempSync(join(tmpdir(), 'tucano-copilot-'))
+    const userHome = mkdtempSync(join(tmpdir(), 'tucano-copilot-user-'))
+    const a = copilotTurnDirs(appDir, { system: 'You are Iris.', mcpUrl: 'http://127.0.0.1:1/mcp/x' }, userHome)
+    const b = copilotTurnDirs(appDir, { system: 'You are Theo.', mcpUrl: undefined }, userHome)
+    expect(a.root).not.toBe(b.root)
+    expect(a.root.startsWith(appDir)).toBe(true)
+    expect([a.home, a.workspace, a.usage].every((p) => p.startsWith(a.root))).toBe(true)
+    expect(readFileSync(join(a.workspace, 'AGENTS.md'), 'utf8')).toBe('You are Iris.')
+    expect(JSON.parse(readFileSync(join(a.home, 'settings.json'), 'utf8'))).toMatchObject({ disableAllHooks: true })
+    expect(JSON.parse(readFileSync(a.mcpConfig!, 'utf8'))).toEqual({ mcpServers: { tucano: { type: 'http', url: 'http://127.0.0.1:1/mcp/x', tools: ['*'] } } })
+    expect(b.mcpConfig).toBeUndefined()
+    expect(existsSync(join(a.home, 'config.json'))).toBe(false)
+  })
+
+  it("brings a copy of the person's config.json in (the login is there with no credential store), which the turn can rewrite", () => {
+    const userHome = mkdtempSync(join(tmpdir(), 'tucano-copilot-user-'))
+    writeFileSync(join(userHome, 'config.json'), '{"login":"edu"}')
+    const d = copilotTurnDirs(mkdtempSync(join(tmpdir(), 'tucano-copilot-')), { system: '', mcpUrl: undefined }, userHome)
+    expect(readFileSync(join(d.home, 'config.json'), 'utf8')).toBe('{"login":"edu"}')
+    writeFileSync(join(d.home, 'config.json'), '{"login":"edu","firstLaunchAt":"now"}')
+    expect(readFileSync(join(userHome, 'config.json'), 'utf8')).toBe('{"login":"edu"}')
+  })
+
+  it("runs with the turn's home, and none of the person's variables that change what the turn is", () => {
+    const dirs = { root: join('/t'), home: join('/t', 'home') }
+    const env = copilotEnv(dirs, {
+      PATH: '/bin',
+      GH_TOKEN: 'gho_x',
+      COPILOT_HOME: '/h/.copilot',
+      COPILOT_CUSTOM_INSTRUCTIONS_DIRS: '/h/notes',
+      COPILOT_ASSISTED_APPROVAL: '1',
+      COPILOT_ALLOW_ALL: 'true',
+      COPILOT_PROVIDER_BASE_URL: 'http://gw'
+    })
+    expect(env).toEqual({ PATH: '/bin', GH_TOKEN: 'gho_x', COPILOT_HOME: dirs.home, GIT_CEILING_DIRECTORIES: dirs.root, COPILOT_PROVIDER_BASE_URL: 'http://gw' })
+  })
+
+  it("keeps git's search inside the turn's folder, even with the app's data inside a repository", () => {
+    const repo = mkdtempSync(join(tmpdir(), 'tucano-copilot-repo-'))
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    const d = copilotTurnDirs(join(repo, 'data', 'copilot'), { system: '', mcpUrl: undefined }, mkdtempSync(join(tmpdir(), 'tucano-copilot-user-')))
+    const inRepo = (env: NodeJS.ProcessEnv): boolean => spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: d.workspace, env }).status === 0
+    expect(inRepo(process.env)).toBe(true)
+    expect(inRepo(copilotEnv(d, process.env))).toBe(false)
+  })
+
+  it('reads the models from `copilot help config`', () => {
+    const help = '  `logLevel`: log level.\n\n  `model`: AI model to use for Copilot CLI; can be changed.\n    - "claude-sonnet-5.5"\n    - "gpt-5.4-mini"\n    - "gemini-3.8-flash"\n\n  `contextTier`: context window tier.\n    - "default"\n'
+    expect(parseCopilotModels(help)).toEqual(['claude-sonnet-5.5', 'gpt-5.4-mini', 'gemini-3.8-flash'])
+    expect(parseCopilotModels('nothing here')).toEqual([])
+  })
+})
+
+// The stand-in CLI is a Node script so it runs on every system.
+describe('Copilot engine', () => {
+  const fakeCopilot = (refusesEffort: boolean): string => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano-copilot-cli-'))
+    const script = join(dir, 'fake-copilot.mjs')
+    writeFileSync(
+      script,
+      [
+        "import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'",
+        "import { join } from 'node:path'",
+        'const args = process.argv.slice(2)',
+        "appendFileSync(join(import.meta.dirname, 'calls.log'), 'x')",
+        `if (${refusesEffort} && args.includes('--reasoning-effort')) {`,
+        "  process.stderr.write('Error: Model \"m\" does not support reasoning effort configuration (requested: \"medium\").\\n')",
+        '  process.exit(1)',
+        '}',
+        "const prompt = readFileSync(0, 'utf8')",
+        "writeFileSync(args[args.indexOf('--usage-output-file') + 1], JSON.stringify({ modelMetrics: { m: { usage: { inputTokens: 10, cacheReadTokens: 4, outputTokens: 2 } } } }))",
+        "const agents = existsSync('AGENTS.md') ? readFileSync('AGENTS.md', 'utf8') : 'noagents'",
+        "const said = [prompt, process.env.COPILOT_HOME ? 'home' : 'nohome', agents, args.includes('--reasoning-effort') ? 'effort' : 'noeffort'].join('|')",
+        "console.log(JSON.stringify({ type: 'assistant.message', data: { messageId: 'm1', content: said } }))",
+        "console.log(JSON.stringify({ type: 'result', exitCode: 0 }))"
+      ].join('\n')
+    )
+    const win = process.platform === 'win32'
+    const bin = join(dir, win ? 'copilot.cmd' : 'copilot')
+    writeFileSync(bin, win ? `@node "${script}" %*\r\n` : `#!/bin/sh\nexec node "${script}" "$@"\n`, { mode: 0o755 })
+    return bin
+  }
+  const reply = async (bin: string, app: string): Promise<EngineEvent[]> => {
+    const turn = { model: 'm', effort: 'medium' as const, system: 'You are Iris.', prompt: 'Oi', cwd: app, signal: new AbortController().signal }
+    const out: EngineEvent[] = []
+    for await (const ev of copilotEngine(() => bin, app).run(turn)) out.push(ev)
+    return out
+  }
+
+  it("runs the CLI in the turn's folder with the instructions and the prompt, reads the usage file, and the folder goes afterwards", async () => {
+    const app = mkdtempSync(join(tmpdir(), 'tucano copilot app-'))
+    const events = await reply(fakeCopilot(false), app)
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Oi|home|You are Iris.|effort', usage: { inputTokens: 10, cacheReadTokens: 4, outputTokens: 2 } })
+    expect(readdirSync(app)).toEqual([])
+  })
+
+  it('runs again without the effort when the model takes none, and says nothing of the refusal', async () => {
+    const events = await reply(fakeCopilot(true), mkdtempSync(join(tmpdir(), 'tucano-copilot-app-')))
+    expect(events.filter((e) => e.type === 'error')).toEqual([])
+    expect(events.at(-1)).toMatchObject({ type: 'done', text: 'Oi|home|You are Iris.|noeffort' })
+  })
+
+  it('remembers a model that takes no effort, so its next turn runs once', async () => {
+    const bin = fakeCopilot(true)
+    const engine = copilotEngine(() => bin, mkdtempSync(join(tmpdir(), 'tucano-copilot-app-')))
+    const turn = { model: 'm', effort: 'medium' as const, system: '', prompt: 'Oi', cwd: tmpdir(), signal: new AbortController().signal }
+    const calls = (): number => readFileSync(join(dirname(bin), 'calls.log'), 'utf8').length
+    for await (const _ of engine.run(turn));
+    expect(calls()).toBe(2)
+    for await (const _ of engine.run(turn));
+    expect(calls()).toBe(3)
+  })
+
+  it("leaves no folder when the person's shell can't be read", async () => {
+    const app = mkdtempSync(join(tmpdir(), 'tucano-copilot-app-'))
+    const engine = copilotEngine(() => fakeCopilot(false), app, () => Promise.reject(new Error('shell gone')))
+    const turn = { model: 'm', effort: 'low' as const, system: '', prompt: 'Oi', cwd: tmpdir(), signal: new AbortController().signal }
+    await expect((async () => { for await (const _ of engine.run(turn)); })()).rejects.toThrow('shell gone')
+    expect(readdirSync(app)).toEqual([])
+  })
+
+  it('clears the turn folders left from a day ago, and keeps the newer ones', () => {
+    const app = mkdtempSync(join(tmpdir(), 'tucano-copilot-app-'))
+    mkdirSync(join(app, 'old'))
+    mkdirSync(join(app, 'new'))
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    utimesSync(join(app, 'old'), twoDaysAgo, twoDaysAgo)
+    sweepCopilotTurns(app)
+    expect(readdirSync(app)).toEqual(['new'])
+    sweepCopilotTurns(join(app, 'missing'))
+  })
+
+  it("says so when the CLI isn't installed", async () => {
+    const out: EngineEvent[] = []
+    for await (const ev of copilotEngine(() => undefined, tmpdir()).run({ model: 'm', effort: 'low', system: '', prompt: '', cwd: tmpdir(), signal: new AbortController().signal })) out.push(ev)
+    expect(out).toHaveLength(1)
+    expect(out[0]!.type).toBe('error')
+  })
+})
+
 // The fixture is the streaming-json shape from grok 1.0.70's headless docs, not a recorded turn.
 describe('Grok stream', () => {
   it('streams the text and skips thoughts', () => {
@@ -727,7 +1011,7 @@ describe('Grok config', () => {
     expect(args[args.indexOf('--leader-socket') + 1]).toBe('/tmp/leader.sock')
     expect(args).not.toContain('-p')
     const withGateway = grokArgs({ ...base, mcpUrl: 'http://127.0.0.1:1/mcp/x' }, 'p.txt', 's.sock')
-    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__lembrar/s)
+    expect(withGateway[withGateway.indexOf('--system-prompt-override') + 1]).toMatch(/^You are Iris\.\n\n.*tucano__remember/s)
     expect(args).toContain('--no-subagents')
     expect(args).toContain('--no-plan')
     expect(args).toContain('--no-wait-for-background')
@@ -904,7 +1188,7 @@ printf '%s\\n' '{"type":"end","stopReason":"end_turn","usage":{"input_tokens":4,
 })
 
 // Recorded from cline 3.0.74 (--json) against a stand-in model and gateway: some text, a call to the
-// gateway's lembrar, then the reply, two model calls.
+// gateway's remember, then the reply, two model calls.
 describe('Cline stream', () => {
   it('streams the text of each model call as a paragraph, and ends with the whole of it', () => {
     const events = feed(clineParser(), fixture('cline-stream-recorded.jsonl'))
@@ -940,8 +1224,8 @@ describe('Cline stream', () => {
       end('b', 'web_search'),
       start('c', 'fetch_web_content', { url: 'https://down.example' }),
       end('c', 'fetch_web_content', 'fetch failed'),
-      start('d', 'tucano__lembrar', { fact: 'x' }),
-      end('d', 'tucano__lembrar')
+      start('d', 'tucano__remember', { fact: 'x' }),
+      end('d', 'tucano__remember')
     ]).filter((e) => e.type === 'web')
     expect(web).toEqual([
       { type: 'web', action: 'fetch', detail: 'https://nodejs.org' },

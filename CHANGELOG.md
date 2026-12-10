@@ -4,6 +4,199 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- **GitHub Copilot CLI.** Agents can run on [GitHub Copilot CLI](https://github.com/features/copilot/cli), on your Copilot plan, with the same governance as the other harnesses: only Tucano's tools reach the model (plus page reading when the agent has the web), so Copilot's own shell, file tools and skills stay off. Each reply runs with a `COPILOT_HOME` of its own and hooks off, so your settings, MCP servers, plugins and hooks don't load; the login stays in your system's credential store, and git's search stops at the reply's folder, so a repository around Tucano's data folder can't bring its instructions in. The card says the login isn't checked (no command does it without spending a request): a missing login shows on the first reply, as the sign-in error. The model list is the one `copilot help config` gives, and a model that takes no reasoning effort runs without one. Spend comes from the usage file Copilot writes at the end of each reply, so the per-reply budget can't pause a Copilot reply midway (Copilot's own `--max-ai-credits` caps in AI credits, which the budget's tokens don't convert to). Images attached in the chat go along with the message. Thanks [@LittleGuava](https://github.com/LittleGuava)! ([#149](https://github.com/eduwxyz/tucano/pull/149))
+- **Sign in to GitHub with a code instead of a token.** Adding GitHub from the connector store, its page and each person's own account have **Sign in with GitHub**: Tucano shows a code, you type it at github.com/login/device and allow **Tucano Agents**, Tucano's own GitHub App. The agents then reach only the repositories you install the app on, with write access to contents, pull requests and issues and read access to actions and checks. The access lasts 8 hours and Tucano renews it by itself, with no app secret on your computer (the device flow takes none); after six months without use, or if the access is taken back on GitHub, the connector says to sign in again. When the app isn't installed anywhere yet, the window says where to install it. A pasted token still works as before. (#820)
+
+### Changed
+
+- **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
+
+### Fixed
+
+- **A mouse's side buttons go back and forward on a Mac when they play the page swipe.** Logi Options+ maps an MX Master's side buttons to macOS's swipe back and forward, which reach the window as a gesture and never as a click, so they did nothing in the app. The window's swipe now takes the same step as ⌘[ / ⌘] and the side buttons that send clicks. A trackpad set to swipe between pages with three fingers moves too. Thanks [@GianCdM](https://github.com/GianCdM)! ([#818](https://github.com/eduwxyz/tucano/pull/818))
+- **Pi runs on Windows when installed with its official installer.** That installer writes `pi.cmd` as `"%node%" "%~dp0pi-launcher.js" %*`, which Tucano didn't read as a shim, so the agent's multi-line instructions went to cmd.exe and every reply failed before it began with "pi.cmd is a script that cmd.exe would run". Tucano now runs `pi-launcher.js` with Node directly, as it does for npm's shims, and with the Node the installer put in `%LOCALAPPDATA%\pi-node` when it installed one. Thanks [@Gujiassh](https://github.com/Gujiassh)! ([#817](https://github.com/eduwxyz/tucano/pull/817))
+
+## [0.3.7] - 2026-12-08
+
+> **Em português:**
+> - **Novo:** o Tuca lê as rotinas e os agentes como estão antes de mudar alguma coisa. Trocar o horário de uma rotina edita a mesma rotina, em vez de deixar cópias ligadas. Ele também apaga, liga ou desliga várias rotinas num cartão só, arquiva agentes e troca o @ de um agente, tudo com Desfazer.
+> - **Novo:** o pedido longo de uma rotina aparece inteiro com "Ver tudo", nas telas de Rotinas e no Leve.
+> - **Novo:** as respostas de uma thread aparecem num cartão alinhado com as mensagens dos agentes, com uma prévia da última resposta.
+> - **Novo:** dá pra rodar o Tucano num servidor com `docker compose` e no Kubernetes com um chart Helm.
+> - **Melhorado:** a primeira vez no app ficou mais curta. Você vê uma prévia do Leve e do Completo antes de entrar, o tour não abre sozinho (fica em "Fazer o tour", embaixo do Tuca) e a primeira mensagem pro agente se escreve e se envia sozinha.
+> - **Melhorado:** no Leve: "Nova conversa" nos pedidos ao Tuca, os últimos pedidos na barra, microfone e anexo no campo, os números com Hoje · Semana · Mês, "Precisa de você" fechado quando não tem nada e dicas ao passar o mouse nos números.
+> - **Melhorado:** no Completo: o Tuca virou o primeiro da lista de agentes, tem uma linha "Organograma", os canais ganharam "Tirar da barra", o "+" de agentes abre os modelos, a tela de criar agente cabe sem rolar e a página do agente ficou centralizada.
+> - **Melhorado:** o texto cinza mais claro ficou mais fácil de ler nos dois temas.
+> - **Corrigido:** um agente no Antigravity consegue olhar a imagem que ele mesmo pediu pra ver.
+> - **Corrigido:** no Leve, o menu "…" dos números fecha com um clique fora ou com Esc.
+
+### Added
+
+- **The Tuca reads what exists and edits it in place.** New read tools give the Tuca every routine (with its full request and rule) and an agent as it is now (instructions, model, access, connectors, skills). Changing a routine's time now edits that routine instead of adding a copy next to it, and a second routine with the same name for the same agent is refused. New cards delete, turn on or turn off several routines at once and archive agents; a handle can be changed, with mentions in routines and instructions rewritten. Every card has Undo. (#810)
+- **A long routine request shows whole.** The Routines panels and Leve's routine screens show the first lines of a long request with Show all / Show less. (#810)
+- **Thread replies in a card.** Under a message, the replies in its thread and the requests it started show in one card aligned with the agents' messages, with a preview of the latest reply or its live state. (#812)
+- **Run Tucano with Docker Compose or on Kubernetes.** A `docker-compose.yml` (hardened like the Pro servers, port bound to localhost) and a Helm chart in `charts/tucano` (one pod with its own volume, optional Gateway route and OpenTelemetry sidecar, `helm test` suites). The chart refuses more than one replica, since one Tucano is one SQLite database. (#798, #807, #811)
+
+### Changed
+
+- **A shorter first run.** The Tuca's first words are plainer, "Build from scratch" is one of the options, and the step that picks Simple or Complete shows a large preview of each one, which grows into the app after Enter. The tour no longer opens by itself: it waits behind "Take the tour" under the Tuca. The first message to the new agent types itself and is sent. (#813)
+- **Simple mode.** "New chat" in conversations with the Tuca; the latest requests under "Requests to Tuca"; dictation and attach in the composer; the numbers card switches with Today · Week · Month, keeps one height and shows zeros on empty days; "Needs you" is collapsed when empty; hints on the numbers. (#813)
+- **Complete mode.** The Tuca is the first agent in the sidebar and the back/forward arrows are gone (⌘[ and ⌘] still work). An "Org chart" row, "Remove from sidebar" on channels, and the sidebar checklist moved from the workspace menu to Settings › Appearance. The agents "+" opens the templates; that screen fits without scrolling. The agent page is centered and its monthly limit reads in millions of tokens. (#813)
+- **More readable gray text.** The lightest text color passes the WCAG AA contrast ratio in both themes. (#813)
+
+### Fixed
+
+- **An agent on Antigravity can look at an image it asked for.** The CLI saves the image to a file and asks the model to read it; that read was blocked. It's now allowed for that folder only. (#812)
+- **The numbers menu in Simple mode closes on an outside click and on Escape.** (#813)
+
+## [0.3.6] - 2026-12-07
+
+> **Em português:**
+> - **Novo:** um vídeo anexado toca direto na conversa, e um link do YouTube ganha um cartão com a capa que abre o vídeo no navegador.
+> - **Novo:** um pedido que outro agente fez aparece na DM como uma linha dobrada, no lugar em que chegou, e não conta mais como mensagem não lida.
+> - **Novo:** "Atualizar modelos" em Ajustes › Modelos dos agentes busca de novo a lista de modelos de cada programa e avisa o que entrou e o que saiu.
+> - **Corrigido:** um agente no Antigravity com a Web ligada agora lê a página, em vez de só pesquisar.
+> - **Corrigido:** num computador ligado a um servidor, o app abre no servidor em vez de voltar sempre pra tela de boas-vindas.
+> - **Corrigido:** quando uma skill não pode ser desmarcada num agente, o app diz por quê, em vez de a caixa voltar sem aviso.
+> - **Corrigido:** numa lista da resposta, um detalhe longo quebra à direita e não espreme mais o nome.
+
+### Added
+
+- **Videos play in the conversation, and YouTube links get a card.** A video attached to a message plays in an inline card (paused until you press play, Open and Save kept); in the composer a waiting video shows a play glyph. A finished message with a YouTube link (watch, youtu.be, shorts, live, embed) gets one card per video with its thumbnail, which opens the video in the browser. The message text is left as written. (#717).
+- **A request between agents is a folded line in the DM.** A request another agent made to a DM's agent shows as one line where it came in: who asked, when, its state, the start of the request, what is new in its thread and the deadline. Opened, it shows the whole request and a way into the answers. The request and its thread no longer raise the unread count; an approval asked there still does. (#519).
+- **Refresh models.** Settings › Agent models has a Refresh Models button: it rechecks the signed-in harnesses, forgets their cached model lists and says in a toast what was added or removed for each one. (#748).
+
+### Fixed
+
+- **An agent on Antigravity reads a page.** With Web on it could search and nothing else: Antigravity CLI lists a page read among its tools and hands it to no model, so asked for what a page says (a release page on GitHub) the agent searched over and over, or said it had no tool for it. It now reads the page with Tucano's own page read, which its instructions name; the search stays the CLI's. A long page comes in parts, because the CLI keeps a tool's answer over 10 KiB in a file the agent can't open. With Web off there is no page read, as before.
+- **A computer paired to a server opens on the server.** When this computer's own Tucano was never set up, leaving the server once with Back to this computer made every later launch open on the welcome screen, with the server loaded behind it. The app now opens the saved server once per run while the local introduction hasn't been done. (#803).
+- **An agent's page says why a skill can't be unticked.** Unticking a skill set for everyone, on the only agent of the team, did nothing; the box is now disabled with its tooltip. A save the server refuses shows its reason above the list instead of the box springing back. (#804).
+- **A long detail in a list wraps on the right.** In a reply's item list, a long detail no longer squeezes the item's name to one letter per line (#808).
+
+## [0.3.5] - 2026-12-06
+
+> **Em português:**
+> - **Corrigido:** no Pro ou num servidor, o Antigravity entrava mas os agentes diziam que o login não estava valendo. Agora as conversas usam o login feito.
+> - **Corrigido:** o login de um programa pelo navegador (no Pro ou num servidor) ganhou as teclas ←, → e Tab. O Antigravity mostra os termos com "Previous" e "[Done]" lado a lado antes do login, e só dava pra mexer pra cima e pra baixo. O botão de abrir a página de login também não abre mais a página de termos.
+> - **Novo:** de 1º de dezembro a 6 de janeiro o app se veste pro Natal: vermelho no lugar do laranja, gorro no Tuca e nos agentes, luzinhas e neve. Dá pra desligar em Ajustes.
+> - **Novo:** o LogBrew entrou na loja de conectores, em Desenvolvimento.
+> - **Novo:** no Linux com Omarchy, o app pode seguir as cores do tema do sistema ("Cores do Omarchy", no menu do workspace).
+> - **Corrigido:** um servidor abre numa rede lenta e não fica recarregando sem parar.
+> - **Corrigido:** um banco de dados marcado com uma versão à frente das migrações recebe as tabelas que faltam.
+
+### Added
+
+- **Christmas decoration.** From December 1 to January 6 the app turns red instead of orange, Tuca and the agents wear a hat, and lights and snow show at the top. It goes back by itself, and Settings can turn it off.
+- **Omarchy colours.** On Linux with Omarchy, the workspace menu offers "Omarchy colors": the window follows the desktop theme, light or dark, and changes with it.
+- **LogBrew in the connector store.** Errors, logs, traces and product analytics from [LogBrew](https://logbrew.co)'s official MCP server, in Development next to Sentry. It signs in through the browser with dynamic registration, so there is no app to set up first.
+
+### Fixed
+
+- **Antigravity signed in on a server works in the agents' turns.** On Linux with no Secret Service (a server, Tucano Pro) agy keeps the sign-in in a file of the home folder, which each turn's own home didn't have, so every turn said the login was not valid. The turn's home now links to it.
+- **Signing a program in from the browser reaches side-by-side choices.** The sign-in window had only ↑ ↓ Enter Esc; it now has ← → and Tab too. Antigravity CLI shows its terms with Previous and [Done] side by side before the sign-in, and [Done] was out of reach. The "Open the sign-in page" button no longer offers a terms or privacy page.
+- **A database counted past its migrations gets the tables they make.** A file whose schema number was ahead of the build ran no migration and kept missing tables for good; the tables are now created by name.
+- **A server opens on a slow network, and never reloads in a loop.** The first state a window loads carried every finished reply's steps whole, with what each step sent and got back: on a team with months of use that is most of its weight (20 MB on ours). Those steps now come in brief (what each did, how it went, how long it took), which is all the conversation and the board show until someone opens them; opening the steps, on a reply or on a board card, brings the rest. In a browser, the page waited only a minute for that first state before reloading, so on a slow network it reloaded every few seconds and never opened: it now gives it five minutes, and closes the old line before reloading.
+
+## [0.3.4] - 2026-12-05
+
+> **Em português:**
+> - **Mudou:** as respostas dos agentes ficaram mais fáceis de ler: letra maior, linhas mais curtas e mais espaço entre os parágrafos. Uma resposta antiga e comprida fica dobrada atrás de **Ler tudo**, e a última sempre aparece inteira. Os agentes também foram orientados a responder primeiro e em parágrafos curtos, sem títulos e sem listas de "**Rótulo:** texto".
+> - **Novo:** um texto pra mandar pra alguém (e-mail, WhatsApp) chega como um cartão com o destinatário, o assunto e um botão de copiar. Uma lista de coisas com situação (pronto, falhou, esperando) chega como um cartão que conta cada situação e põe os problemas primeiro.
+> - **Mudou:** no modo Completo, uma resposta trabalhando mostra uma linha só com o que o agente está fazendo, o relógio e as últimas ações. Ao terminar, diz o que ele mexeu ("14 comandos gh · 2 consultas no Supabase") em vez de contar passos. Sumiram as linhas de "Pensou" e "Respondeu", e uma aprovação vira uma marca no passo que ela liberou.
+> - **Novo:** no Leve, uma versão nova pronta aparece na barra lateral, e Ajustes mostra a versão com o botão pra atualizar. Depois de atualizar, a janela de novidades abre no Leve também, como no Completo.
+> - **Novo:** no Windows e no Linux, Alt+← e Alt+→ voltam e avançam. Os botões laterais do mouse fazem o mesmo em qualquer sistema.
+> - **Novo:** dá pra importar um arquivo **.skill** (ou um .md solto) na página de Skills.
+> - **Novo:** um conector próprio pode ter um tempo limite de 1 a 900 segundos por chamada (o padrão segue 120 s). Serve pra servidores lentos, como o MCP do Xcode num projeto grande.
+> - **Novo:** o Tuca pode propor mudar a cor de um agente e ligar ou desligar as skills dele, no mesmo cartão de ajuste.
+> - **Mudou:** ao digitar **@**, cada agente que não está na conversa aparece numa linha com o seu próprio **Abrir DM**. Numa DM, o menu avisa que só o agente dali responde.
+> - **Corrigido:** no Hermes, desligar a web não tira mais as ferramentas do Tucano, e elas continuam lá depois que o app reinicia.
+
+### Changed
+
+- **Replies that read well.** Agent replies use larger text, shorter lines and more room between paragraphs; older long replies fold behind **Read all**, and the latest stays open. Single line breaks are kept, and a numbered list that doesn't start at 1 renders as a list. The system prompt gains a short writing guide: answer first, in short paragraphs, without headings or lists of "**Label:** text" lines (#795).
+- **A quieter run in the full mode.** While it works, a reply shows one line with what the agent is doing, the clock and its last actions; when done, one line says what it touched ("14 gh commands · 2 Supabase queries") instead of a step count. No rows for thinking or for the reply itself, a retried call is one row, an approval is a mark on the step it allowed, and the channel router's line shows only when the pick isn't obvious (#792).
+- **Agents outside the conversation in the @ menu.** Each one has its own row with its own **Open DM**, and in a DM the menu says only that DM's agent replies there. Thanks to @stefanosandes (#510).
+
+### Added
+
+- **Two reply blocks.** ```` ```draft ```` is a text for someone to send, drawn as a card with who it goes to, the subject, where it goes and copy buttons. ```` ```items ```` is a list of things with a state each, drawn as a card that counts them by state and puts problems first (#795).
+- **A new version in Simple.** A downloaded version shows in the sidebar, Settings shows the version with its update button (or a Download link when the app can't update itself), and after updating the What's new window opens in Simple as it does in Full. Thanks to @stefanosandes (#786).
+- **Back and forward with Alt+← / Alt+→** on Windows and Linux, and with the mouse's side buttons everywhere. ⌘[ / Ctrl+[ keep working (#794).
+- **Import a .skill file** (or a loose .md) on the Skills page; a loose .md without a name takes the file's. Thanks to @luizcalazans16 (#778).
+- **A call timeout per custom connector**, from 1 to 900 seconds (120 by default), set when adding it or later in its details. Thanks to @Gabriel-Cervo (#780).
+- **The Tuca's adjust card can change an agent's color and its skills.** A skill is not taken off the only agent that follows it, since a skill with no one listed is everyone's. Thanks to @GianCdM (#784).
+
+### Fixed
+
+- **Hermes keeps Tucano's tools.** With web off, the gateway tools dropped out; and after a restart the gateway moved to a new port, so the daemon's cached address failed until the next reconnect. The port, the kept agents' tokens and their last tool lists now survive a restart. Thanks to @GianCdM (#774).
+
+## [0.3.3] - 2026-12-04
+
+> **Em português:**
+> - **Corrigido:** depois que o computador dorme, o Tucano num servidor volta sozinho. Antes ficava em "não respondeu" ou com a tela em branco até clicar em "Tentar de novo". Agora o app diz que está reconectando e tenta de novo sozinho, e na hora em que o computador acorda ou você volta pro app. Vale pra qualquer servidor, Pro ou seu.
+> - **Novo:** uma rotina pode rodar quando um serviço chamar: GitHub, Stripe, Zapier, n8n ou um script. Ao criar, você escolhe de onde vem a chamada, e o Tucano mostra o passo que falta lá, com o endereço e o segredo, e avisa quando a primeira chamada chega. Funciona no servidor e no seu computador.
+> - **Mudou:** com mais de uma conta no mesmo agente (dois planos do Codex, por exemplo), quando o limite de uma acaba a resposta passa pra próxima sozinha. **Uso e limites** mostra os limites de cada conta, e do plano Go do OpenCode.
+> - **Novo:** cada agente pode ter até quatro modelos reserva, tentados em ordem quando o principal está sem limite.
+
+### Added
+
+- **Routines called from outside.** A new routine can run **When a service calls**: GitHub, Stripe, Zapier, n8n or a script, or Standard Webhooks. After it's created, the same window shows the step left in that service (address and secret side by side) and confirms when the first call arrives. Every address needs a secret. On a server, calls go to `/gatilho/<id>`; on a computer, through the relay on tucano.sh (#777).
+- **Up to four reserve models per agent**, each with its own model and login, tried in order when the main model is out. **+ Outra reserva** on the agent's page adds one (#781).
+- **Every account's limits in Usage and limits.** Each added Codex and Claude Code account has its own section, and OpenCode 2 shows the Go plan's rolling, weekly and monthly meters when it's signed in through the OpenCode Console (#781).
+
+### Changed
+
+- **Account switching is on by default.** When a harness has more than one login, a reply that finds the current one out of quota moves on to the next, before the reserve models. An agent pinned to one account stays on it (#781).
+
+### Fixed
+
+- **A server comes back by itself after the computer sleeps.** Its page reloaded before the network was back and was left on "didn't answer", or blank, until a click on Try again. The app now says it's reconnecting, tries again by itself, and tries at once on wake, unlock or focus. A load with no answer in 15 s and a 5xx from the proxy in front are retried too, and a crashed page is made again in place. This works with a server of any version. An updated server also waits for an answer before reloading (#788).
+
+## [0.3.2] - 2026-12-03
+
+> **Em português:**
+> - **Mudou:** no Leve, clicar num colega (na barra lateral, em "O time agora", em Todo o time, num grupo ou em Pessoas) abre a conversa com ele. A página dele, com o que faz, rotinas e regras, fica a um clique: na foto e no nome no topo da conversa, e o "Conversa" leva de volta.
+> - **Novo:** o ⌘K acha páginas da wiki e documentos pelo título e pelo texto, e cada resultado fica numa linha só.
+> - **Novo:** um servidor aberto no navegador tem o botão **Abrir no app do Tucano**, que conecta o app desktop com um clique, sem copiar código nem link.
+> - **Corrigido:** um conector com login no navegador que ficou com erro depois de uma renovação que falhou tem de novo o botão **Autorizar no navegador**. Antes só havia "Conectar de novo", que nunca abria o navegador.
+> - **Corrigido:** com o Hermes instalado, cada abertura do Tucano montava um ambiente novo de uns 350 MB por workspace e nunca apagava o anterior. Agora ele é montado só quando um agente usa o Hermes, uma vez por versão, e os antigos são apagados.
+> - **Corrigido:** no Windows, o OpenCode funciona sem o Modo de Desenvolvedor, e o Antigravity é achado em `~/.gemini/bin` e conecta ao MCP do Tucano com um clique.
+
+### Changed
+
+- **A click on a colleague in Simple opens the conversation with them.** The sidebar's team, the home's "O time agora", the whole team, a group's colleagues and a person's "Cuida de" open the DM instead of the colleague's page. Their face and name at the top of the conversation open the page, whose way back is that conversation (#773).
+
+### Added
+
+- **⌘K finds wiki pages and documents** by title and text, up to six of each under the usual hits, and each row stays on one line. Thanks to @nicocelli (#761).
+- **Open a server in the desktop app from the browser.** A server opened in a browser has **Open in the Tucano app**, which makes a one-time code and hands it to the app through its `tucano://connect` link (#772).
+
+### Fixed
+
+- **Authorize in the browser on an OAuth connector left in error.** A failed token renewal left the connector in error with only Reconnect, which never opens the browser. Thanks to @luizcalazans16 (#765).
+- **Hermes no longer piles up ~350 MB per app start.** Its dependency environment is built on the first Hermes turn, once per root and per Hermes version, and the unused ones are removed. Thanks to @nicocelli (#752).
+- **OpenCode and Antigravity on Windows.** OpenCode's `auth.json` falls back to a hardlink, then a copy refreshed on a new login, when a symlink isn't allowed; Antigravity is found in `~/.gemini/bin`, and Settings › Harnesses connects it to Tucano's MCP in one click. Thanks to @marioluciofjr (#766, continuing #726).
+
+## [0.3.1] - 2026-12-02
+
+> **Em português:**
+> - **Novo:** um documento em Markdown aberto no painel do lado tem o botão **`</>`**, que troca entre o texto formatado e o Markdown puro, do jeito que o agente escreveu.
+> - **Corrigido:** numa pergunta de um agente, a resposta escrita em **Outra coisa** era uma linha só: um texto comprido corria pro lado e parecia sumir. Agora o campo cresce com o texto, e Shift+Enter quebra a linha.
+> - **Corrigido:** num Tucano com mais pessoas, quem vê um setor mandava mensagem direta pra um agente desse setor e não recebia resposta (só o chefe do setor respondia). Agora todos os agentes do setor respondem, e quem escreve pra um agente que não pode usar vê uma linha dizendo isso, em vez de silêncio.
+> - O README ganhou uma versão em turco.
+
+### Added
+
+- **Markdown source in the side panel.** A Markdown document opened in the side panel has a **`</>`** button that switches between the formatted text and the raw Markdown the agent wrote. Thanks to @apoapostolov (#646).
+- **The README in Turkish** (`README.tr.md`), linked from the language switcher. Thanks to @Burakceliks (#741).
+
+### Fixed
+
+- **"Something else" grows with the answer.** On an agent's question card, the answer typed under Something else was a single line, so a long one scrolled sideways out of view and looked gone. It is now a box that grows with the text; Enter still sends and Shift+Enter breaks the line (#759).
+- **A member who sees a sector now gets answers from every agent in it.** In a direct conversation with any agent of the sector, not only its head, what a member sees is read from the whole team, wherever they write. Where they write to an agent they can't use, a line says so instead of silence. Thanks to @eialanjones (#758).
+
 ## [0.3.0] - 2026-11-30
 
 > **Em português:**

@@ -1,6 +1,7 @@
 import { L } from '../../shared/lang'
 import type { CoreEvent, Method, Params, Request, Result, Wire } from '../../shared/rpc'
 import type { UpdateState } from '../../shared/types'
+import type { OmarchyState } from '../../shared/omarchy'
 import type { WorkspaceList, WorkspaceParts } from '../../shared/workspaces'
 import type { DesktopPlaces, Place } from '../../shared/servers'
 
@@ -54,6 +55,9 @@ declare global {
         os: string // the desktop's process.platform: 'darwin' keeps room for the window's buttons
       }
       onCoreDown?: (cb: () => void) => void // desktop only: a browser reloads on its own
+      // desktop, on a Mac: a mouse whose side buttons play the page swipe (Logi Options+) arrives
+      // as the window's gesture, not as a click; left is back, right is forward (nav-keys.ts)
+      onSwipe?: (cb: (direction: 'left' | 'right') => void) => () => void
       viewing: (conversationId: string | null) => void
       // Settings › General › Notifications: one sent now ('shown'), or why none can come here
       // (a browser: blocked by the person, or a page without HTTPS, where browsers show none).
@@ -63,6 +67,13 @@ declare global {
       updateState: () => Promise<UpdateState>
       onUpdate: (cb: (state: UpdateState) => void) => void
       checkUpdates: () => void
+      omarchy?: {
+        // desktop only: the Omarchy desktop's theme (null off Omarchy) and whether the window follows it
+        initial: OmarchyState | null // as main had it when the page loaded
+        state: () => Promise<OmarchyState | null>
+        set: (on: boolean) => Promise<OmarchyState | null>
+        onChanged: (cb: (state: OmarchyState | null) => void) => () => void
+      }
       installUpdate: () => void
       phone?: {
         // desktop only: the iPhone app over the home Wi-Fi (src/main/home-phone.ts)
@@ -115,7 +126,7 @@ export function connect(onEvent: (e: CoreEvent) => void): Promise<void> {
 
 // The core's process ended: nothing in flight will be answered, and nothing new goes out.
 let down = false
-const downError = (): Error => new Error(L('O Tucano parou de funcionar. Reabra pra continuar.', 'Tucano stopped working. Reopen it to go on.'))
+const downError = (): Error => new Error(L('ui.rpc.tucanoStoppedWorkingReopen'))
 export function disconnect(): void {
   down = true
   port = null
@@ -124,7 +135,7 @@ export function disconnect(): void {
 }
 
 export function call<M extends Method>(method: M, ...params: Params<M> extends undefined ? [] : [Params<M>]): Promise<Result<M>> {
-  if (!port) return Promise.reject(down ? downError() : new Error(L('O Tucano ainda está abrindo. Tente de novo em instantes.', 'Tucano is still starting. Try again in a moment.')))
+  if (!port) return Promise.reject(down ? downError() : new Error(L('ui.rpc.tucanoIsStillStartingTry')))
   const id = ++seq
   const req: Request = { id, method, params: params[0] }
   return new Promise((resolve, reject) => {

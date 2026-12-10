@@ -35,7 +35,7 @@ export function FolderWhoChip({ who, name, onAccess }: { who: FolderWho; name: s
     </>
   )
   return onAccess ? (
-    <button type="button" className="lvt-who lvt-who--go" aria-label={L(`Quem entra em ${name}: ${who.text}`, `Who gets into ${name}: ${who.text}`)} onClick={onAccess}>
+    <button type="button" className="lvt-who lvt-who--go" aria-label={L('ui.leve.team.folderCard.whoGetsIntoNameText', { name, text: who.text })} onClick={onAccess}>
       {body}
     </button>
   ) : (
@@ -43,7 +43,7 @@ export function FolderWhoChip({ who, name, onAccess }: { who: FolderWho; name: s
   )
 }
 
-const files = (n: number): string => (n === 1 ? L('1 arquivo', '1 file') : L(`${n} arquivos`, `${n} files`))
+const files = (n: number): string => (n === 1 ? L('ui.leve.team.folderCard.n1File') : L('ui.leve.team.folderCard.nFiles', { n }))
 
 export function FolderCard({ tree, folder, who, onAccess }: { tree: DocsTree; folder: DocFolder; who: FolderWho; onAccess?: () => void }): ReactNode {
   return (
@@ -58,8 +58,8 @@ export function FolderCard({ tree, folder, who, onAccess }: { tree: DocsTree; fo
         </span>
       </button>
       <FolderWhoChip who={who} name={folder.name} onAccess={onAccess} />
-      {who.own && <span className="lvt-fcard__note">{L('Nem quem cuida do Tucano vê.', 'Not even who looks after Tucano sees it.')}</span>}
-      {who.approval && <span className="lvt-fcard__note">{L('Pede aprovação: o que um colega guarda aqui espera um sim.', 'Asks for approval: what a colleague keeps here waits for a yes.')}</span>}
+      {who.own && <span className="lvt-fcard__note">{L('ui.leve.team.folderCard.notEvenWhoLooksAfterTucano')}</span>}
+      {who.approval && <span className="lvt-fcard__note">{L('ui.leve.team.folderCard.asksForApprovalWhatAColleague')}</span>}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// What an agent hands over as a person reads it: a result card at the end of the work (entregar_resultado),
+// What an agent hands over as a person reads it: a result card at the end of the work (deliver_result),
 // and on an approval, what it checked and where it got that from.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,20 +15,20 @@ import { Runner } from '../src/core/runs'
 const ready = { installed: true, loggedIn: true }
 const base = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
 const lia: Agent = { id: 'lia-0001', name: 'Lia', handle: 'lia', role: '', color: 'rose', instructions: '', modelId: 'opus', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
-const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
 
 const consulta = {
-  titulo: '  Consulta   marcada ',
-  selo: 'já está na sua agenda',
-  linhas: [
-    { rotulo: 'Quando', valor: 'quinta, 3/12, às 14h' },
-    { rotulo: 'Onde', valor: '' },
-    { rotulo: 'Com quem', valor: 'Dr. Paulo Mendes' }
+  title: '  Consulta   marcada ',
+  badge: 'já está na sua agenda',
+  rows: [
+    { label: 'Quando', value: 'quinta, 3/12, às 14h' },
+    { label: 'Onde', value: '' },
+    { label: 'Com quem', value: 'Dr. Paulo Mendes' }
   ],
-  acoes: ['Avisar minha mãe no WhatsApp', 'Trocar o horário', 'Avisar minha mãe no WhatsApp', 'Cancelar', 'Mais uma']
+  actions: ['Avisar minha mãe no WhatsApp', 'Trocar o horário', 'Avisar minha mãe no WhatsApp', 'Cancelar', 'Mais uma']
 }
 
-describe('what entregar_resultado takes', () => {
+describe('what deliver_result takes', () => {
   it('keeps the title, the badge, the lines with a value, and three actions at most, none twice', () => {
     expect(parseResult(consulta)).toEqual({
       title: 'Consulta marcada',
@@ -42,15 +42,15 @@ describe('what entregar_resultado takes', () => {
   })
 
   it('refuses a card with no title or no line', () => {
-    expect(parseResult({ linhas: [{ rotulo: 'a', valor: 'b' }] })).toMatchObject({ error: expect.any(String) })
-    expect(parseResult({ titulo: 'Pronto', linhas: [] })).toMatchObject({ error: expect.any(String) })
-    expect(parseResult({ titulo: 'Pronto', linhas: [{ rotulo: 'a' }] })).toMatchObject({ error: expect.any(String) })
+    expect(parseResult({ rows: [{ label: 'a', value: 'b' }] })).toMatchObject({ error: expect.any(String) })
+    expect(parseResult({ title: 'Pronto', rows: [] })).toMatchObject({ error: expect.any(String) })
+    expect(parseResult({ title: 'Pronto', rows: [{ label: 'a' }] })).toMatchObject({ error: expect.any(String) })
   })
 })
 
 describe('what an approval keeps beyond the call', () => {
   it('a note and named sources; a link only when it is a page or could be a document', () => {
-    expect(approvalContext({ _conferi: '  Veio 12% acima. ', _fontes: ['E-mail da Enel', { nome: 'A conta', link: 'abc123def' }, { nome: 'Site', link: 'javascript:alert(1)' }, { link: 'https://x.com' }] })).toEqual({
+    expect(approvalContext({ _checked: '  Veio 12% acima. ', _sources: ['E-mail da Enel', { name: 'A conta', link: 'abc123def' }, { name: 'Site', link: 'javascript:alert(1)' }, { link: 'https://x.com' }] })).toEqual({
       checked: 'Veio 12% acima.',
       sources: [{ name: 'E-mail da Enel' }, { name: 'A conta', link: 'abc123def' }, { name: 'Site' }]
     })
@@ -58,7 +58,7 @@ describe('what an approval keeps beyond the call', () => {
   })
 
   it('the call itself goes without them', () => {
-    expect(withoutContext({ id: 2, _motivo: 'x', _conferi: 'y', _fontes: [] }, '_motivo')).toEqual({ id: 2 })
+    expect(withoutContext({ id: 2, _reason: 'x', _checked: 'y', _sources: [] }, '_reason')).toEqual({ id: 2 })
   })
 
   it('the database keeps them', () => {
@@ -78,7 +78,7 @@ describe('the card on a reply', () => {
   const scripted = (args: Record<string, unknown>): Engine => ({
     id: 'claude',
     async *run(turn) {
-      results.push(await callTool(turn.mcpUrl!, 'entregar_resultado', args))
+      results.push(await callTool(turn.mcpUrl!, 'deliver_result', args))
       yield { type: 'done', text: 'Marquei a consulta.', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
     }
   })
@@ -115,7 +115,7 @@ describe('the card on a reply', () => {
   })
 
   it('a card it can not read is an error the agent sees, and nothing goes on the reply', async () => {
-    await run({ titulo: 'Pronto' })
+    await run({ title: 'Pronto' })
     expect(results[0]).toMatchObject({ isError: true })
     expect(reply()?.run?.result).toBeUndefined()
   })

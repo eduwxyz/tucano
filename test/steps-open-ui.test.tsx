@@ -1,6 +1,6 @@
-// A reply's steps open while the agent works, so they read as they go. With several agents working
-// at once that fills the conversation, so each person can keep them closed (#403): only the line with
-// what the agent is doing now stays, and a click on it still opens the steps.
+// A reply's steps while the agent works: one line with what it is doing now, what it last said and its
+// last few steps. With several agents at once the whole list filled the conversation (#403), so it opens
+// only for whoever turned it on, and a click opens it for anyone.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Message } from '../src/shared/types'
@@ -31,18 +31,20 @@ beforeEach(() => {
 })
 
 describe("a reply's steps while the agent works", () => {
-  it('open as it works when the setting is untouched, as before', () => {
-    const html = steps('working')
-    expect(html).toContain('steps__list')
-    expect(html).toContain('Lendo arquivo…') // the line with what it's doing now
-  })
-
-  it('stay closed when the person turned them off, keeping the line with what it does now', () => {
-    fake = { ...fake, settings: { ...fake.settings, stepsOpen: false } }
+  it('stay closed as it works when the setting is untouched, keeping the line with what it does now', () => {
     const html = steps('working')
     expect(html).not.toContain('steps__list')
-    expect(html).toContain('Lendo arquivo…')
+    expect(html).toContain('Lendo arquivo') // the line with what it's doing now
     expect(html).toContain('steps__stop')
+    fake = { ...fake, settings: { ...fake.settings, stepsOpen: false } }
+    expect(steps('working')).not.toContain('steps__list')
+  })
+
+  it('open as it works for whoever turned the setting on', () => {
+    fake = { ...fake, settings: { ...fake.settings, stepsOpen: true } }
+    const html = steps('working')
+    expect(html).toContain('steps__list')
+    expect(html).toContain('Lendo arquivo')
   })
 
   it('are closed after the reply either way', () => {

@@ -49,14 +49,14 @@ let gateway: Gateway
 beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   events = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: { ...ready, route: 'endpoint' } }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: { ...ready, route: 'endpoint' }, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   gateway = new Gateway()
   await gateway.start()
 })
 afterEach(() => gateway.stop())
 
 function runner(endpoint: Engine, web?: { search: (q: string, n: number) => Promise<{ url: string; title?: string; text?: string }[]>; read: (url: string) => Promise<string> }): Runner {
-  const engines: Record<EngineId, Engine> = { claude: fakeEngine('claude', { delayMs: 1 }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint }
+  const engines: Record<EngineId, Engine> = { claude: fakeEngine('claude', { delayMs: 1 }), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint, copilot: fakeEngine('copilot') }
   return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, ...(web ? { web } : {}) })
 }
 const reply = (): Message => db.messages().filter((m) => m.author.kind === 'agent').at(-1)!
@@ -85,7 +85,7 @@ describe('an agent on an endpoint, with no harness', () => {
     db.saveAgent(agent('clara', { reportsTo: 'orion', modelId: 'sonnet' }))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'orion', members: ['orion'] })
     db.createConversation({ id: 'clientes', kind: 'channel', name: 'clientes', members: ['clara'] })
-    const p = provider([() => call('pedir', { para: 'clara', pedido: 'responda o Fulano' }), () => ({ chunks: [{ choices: [{ delta: {} }], usage: { prompt_tokens: 120, completion_tokens: 1 } }] })])
+    const p = provider([() => call('delegate', { to: 'clara', request: 'responda o Fulano' }), () => ({ chunks: [{ choices: [{ delta: {} }], usage: { prompt_tokens: 120, completion_tokens: 1 } }] })])
     const r = runner(endpointEngine(async () => ({ baseUrl: 'http://localhost:11434/v1' }), p.f))
     await r.send('d1', 'pede pra Clara responder o Fulano')
     await r.idle()
@@ -94,7 +94,7 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(db.messages().some((m) => m.conversationId === dm.id && m.text.includes('@clara, um pedido'))).toBe(true)
     // The second call carried the tool call and its result, as OpenAI's format has them.
     const second = p.sent[1]!.body.messages
-    expect(second.at(-2)).toMatchObject({ role: 'assistant', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'pedir', arguments: JSON.stringify({ para: 'clara', pedido: 'responda o Fulano' }) } }] })
+    expect(second.at(-2)).toMatchObject({ role: 'assistant', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'delegate', arguments: JSON.stringify({ to: 'clara', request: 'responda o Fulano' }) } }] })
     expect(second.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'c1', content: expect.stringContaining('entregue a Clara') })
     // No key, no header: a local server.
     expect(p.sent[0]!.headers['authorization']).toBeUndefined()
@@ -104,7 +104,7 @@ describe('an agent on an endpoint, with no harness', () => {
     db.saveAgent(agent('lia', { web: true }))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
     const searched: string[] = []
-    const p = provider([() => call('buscar_na_web', { busca: 'preço do dólar hoje' }), () => call('ler_pagina', { url: 'https://example.com/dolar' }, 'c2'), () => words('O dólar fechou a R$ 5,40.')])
+    const p = provider([() => call('search_web', { query: 'preço do dólar hoje' }), () => call('read_web_page', { url: 'https://example.com/dolar' }, 'c2'), () => words('O dólar fechou a R$ 5,40.')])
     const r = runner(endpointEngine(async () => ({ baseUrl: 'https://openrouter.ai/api/v1', key: 'k' }), p.f), {
       search: async (q) => (searched.push(q), [{ url: 'https://example.com/dolar', title: 'Dólar hoje', text: 'O dólar fechou em alta.' }]),
       read: async (url) => `# Dólar hoje\n${url}\n\nFechou a R$ 5,40.`
@@ -112,12 +112,12 @@ describe('an agent on an endpoint, with no harness', () => {
     await r.send('d1', 'quanto tá o dólar?')
     await r.idle()
     expect(searched).toEqual(['preço do dólar hoje'])
-    expect(p.sent[0]!.body.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['buscar_na_web', 'ler_pagina']))
+    expect(p.sent[0]!.body.tools!.map((t) => t.function.name)).toEqual(expect.arrayContaining(['search_web', 'read_web_page']))
     expect(p.sent[1]!.body.messages.at(-1)).toMatchObject({ role: 'tool', content: expect.stringContaining('1. Dólar hoje\nhttps://example.com/dolar') })
     expect(p.sent[2]!.body.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'c2', content: expect.stringContaining('Fechou a R$ 5,40.') })
     expect(reply().text).toBe('O dólar fechou a R$ 5,40.')
     expect(reply().run?.steps.map((s) => s.label)).toEqual(expect.arrayContaining(['Buscou na web', 'Leu a página']))
-    expect(reply().run?.steps.flatMap((s) => (s.tool ? [[s.tool, typeof s.ms]] : []))).toEqual([['buscar_na_web', 'number'], ['ler_pagina', 'number']]) // for Execuções
+    expect(reply().run?.steps.flatMap((s) => (s.tool ? [[s.tool, typeof s.ms]] : []))).toEqual([['search_web', 'number'], ['read_web_page', 'number']]) // for Execuções
   })
 
   it('gives the web tools to no agent with Web off', async () => {
@@ -127,7 +127,7 @@ describe('an agent on an endpoint, with no harness', () => {
     const r = runner(endpointEngine(async () => ({ baseUrl: 'https://x.test/v1' }), p.f))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(p.sent[0]!.body.tools!.map((t) => t.function.name)).not.toContain('buscar_na_web')
+    expect(p.sent[0]!.body.tools!.map((t) => t.function.name)).not.toContain('search_web')
   })
 
   it('says why when the endpoint refuses, in its own words', async () => {

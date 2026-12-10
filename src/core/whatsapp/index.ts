@@ -55,14 +55,14 @@ export interface WhatsAppDeps {
   log?(text: string): void
 }
 
-const gone = (): UserError => new UserError(L('Esse número de WhatsApp não existe mais.', 'That WhatsApp number no longer exists.'))
+const gone = (): UserError => new UserError(L('core.whatsapp.index.thatWhatsappNumberNoLonger'))
 
 // A field the screen sends, checked: text, trimmed, within its size.
 function field(v: unknown, label: string, max: number, required: boolean): string {
-  if (v !== undefined && typeof v !== 'string') throw new UserError(L(`${label} precisa ser um texto.`, `${label} must be text.`))
+  if (v !== undefined && typeof v !== 'string') throw new UserError(L('core.whatsapp.index.labelMustBeText', { label }))
   const t = (v ?? '').trim()
-  if (required && !t) throw new UserError(L(`Escreva ${label.toLowerCase()}.`, `Write ${label.toLowerCase()}.`))
-  if (t.length > max) throw new UserError(L(`${label} passa de ${max} caracteres. Encurte um pouco.`, `${label} is over ${max} characters. Shorten it a little.`))
+  if (required && !t) throw new UserError(L('core.whatsapp.index.writeLabel', { label: label.toLowerCase() }))
+  if (t.length > max) throw new UserError(L('core.whatsapp.index.labelIsOverMaxCharacters', { label, max }))
   return t
 }
 
@@ -109,7 +109,7 @@ export class WhatsApp {
   }
 
   private get store(): WhatsAppStore {
-    if (this.closed) throw new UserError(L('O WhatsApp está desligado agora.', 'WhatsApp is off right now.'))
+    if (this.closed) throw new UserError(L('core.whatsapp.index.whatsappIsOffRightNow'))
     return (this.db ??= new WhatsAppStore(this.deps.dir, this.deps.cipher))
   }
 
@@ -222,7 +222,7 @@ export class WhatsApp {
     try {
       r.view = s
       if (s.phone) this.store.updateNumber(id, { phone: s.phone })
-      if (s.status === 'disconnected' && s.error) this.deps.log?.(L(`WhatsApp: um número desconectou. ${s.error}`, `WhatsApp: a number disconnected. ${s.error}`))
+      if (s.status === 'disconnected' && s.error) this.deps.log?.(L('core.whatsapp.index.whatsappANumberDisconnected', { error: s.error }))
     } catch (e) {
       this.fail(e)
     }
@@ -241,7 +241,7 @@ export class WhatsApp {
     if (n.kind === 'cloud') {
       const ok = this.cloudOk && this.keys.has(n.id)
       status = ok ? 'connected' : 'disconnected'
-      error = !this.cloudOk ? this.cloudWhy() : !this.keys.has(n.id) ? L('Não consegui abrir as chaves deste número. Remova-o e adicione de novo.', "I couldn't open this number's keys. Remove it and add it again.") : r.error
+      error = !this.cloudOk ? this.cloudWhy() : !this.keys.has(n.id) ? L('core.whatsapp.index.iCouldntOpenThisNumbersKeys') : r.error
     }
     const phone = r.view.phone ?? n.phone
     return {
@@ -273,7 +273,7 @@ export class WhatsApp {
   }
 
   private cloudWhy(): string {
-    return L('A API oficial da Meta precisa que o Tucano rode num servidor com endereço https, para a Meta conseguir avisar quando chega uma mensagem.', "Meta's official API needs Tucano to run on a server with an https address, so Meta can tell it when a message arrives.")
+    return L('core.whatsapp.index.metasOfficialApiNeedsTucano')
   }
 
   private verifyToken(): Promise<string> {
@@ -299,7 +299,7 @@ export class WhatsApp {
       return { numbers, cloud: { available: true, webhookUrl: `${base}/whatsapp/webhook`, verifyToken: await this.verifyToken() } }
     } catch (e) {
       this.fail(e)
-      return { numbers, cloud: { available: false, why: L('Não consegui abrir a chave de verificação da Meta neste computador.', "I couldn't open Meta's verification key on this computer.") } }
+      return { numbers, cloud: { available: false, why: L('core.whatsapp.index.iCouldntOpenMetasVerification') } }
     }
   }
 
@@ -310,10 +310,10 @@ export class WhatsApp {
   // ---------- numbers ----------
 
   async add(input: WhatsAppNumberInput): Promise<WhatsAppNumber> {
-    if (!input || typeof input !== 'object') throw new UserError(L('Faltam os dados do número.', "The number's details are missing."))
-    const name = field(input.name, L('O nome', 'The name'), NAME_MAX, true)
-    const description = field(input.description, L('A descrição', 'The description'), DESCRIPTION_MAX, false)
-    if (input.kind !== 'qr' && input.kind !== 'cloud') throw new UserError(L('Escolha como ligar o número: código QR ou API oficial.', 'Choose how to link the number: QR code or the official API.'))
+    if (!input || typeof input !== 'object') throw new UserError(L('core.whatsapp.index.numbersDetailsAreMissing'))
+    const name = field(input.name, L('core.whatsapp.index.name'), NAME_MAX, true)
+    const description = field(input.description, L('core.whatsapp.index.description'), DESCRIPTION_MAX, false)
+    if (input.kind !== 'qr' && input.kind !== 'cloud') throw new UserError(L('core.whatsapp.index.chooseHowToLinkTheNumber'))
     const row: NumberRow = { id: randomUUID(), name, description, kind: input.kind, settings: defaultSettings(input.kind), createdAt: Date.now() }
     if (input.kind === 'qr') {
       this.store.addNumber(row)
@@ -326,13 +326,13 @@ export class WhatsApp {
     if (!this.cloudOk) throw new UserError(this.cloudWhy())
     const c = input.cloud
     const keys = {
-      phoneId: field(c?.phoneId, L('O ID do número de telefone', 'The phone number ID'), 40, true),
-      wabaId: field(c?.wabaId, L('O ID da conta do WhatsApp Business', 'The WhatsApp Business account ID'), 40, true),
-      token: field(c?.token, L('A chave de acesso', 'The access token'), 1000, true),
-      appSecret: field(c?.appSecret, L('A chave secreta do app', 'The app secret'), 200, true)
+      phoneId: field(c?.phoneId, L('core.whatsapp.index.phoneNumberId'), 40, true),
+      wabaId: field(c?.wabaId, L('core.whatsapp.index.whatsappBusinessAccountId'), 40, true),
+      token: field(c?.token, L('core.whatsapp.index.accessToken'), 1000, true),
+      appSecret: field(c?.appSecret, L('core.whatsapp.index.appSecret'), 200, true)
     }
-    if (!/^\d+$/.test(keys.phoneId) || !/^\d+$/.test(keys.wabaId)) throw new UserError(L('Os IDs da Meta são só números. Copie de novo do painel da Meta.', "Meta's IDs are numbers only. Copy them again from Meta's panel."))
-    if ([...this.keys.values()].some((k) => k.phoneId === keys.phoneId)) throw new UserError(L('Esse número da Meta já foi adicionado.', 'That Meta number was already added.'))
+    if (!/^\d+$/.test(keys.phoneId) || !/^\d+$/.test(keys.wabaId)) throw new UserError(L('core.whatsapp.index.metasIdsAreNumbersOnlyCopy'))
+    if ([...this.keys.values()].some((k) => k.phoneId === keys.phoneId)) throw new UserError(L('core.whatsapp.index.thatMetaNumberWasAlready'))
     const checked = await cloud.check(keys.phoneId, keys.token)
     const phone = phoneDigits(checked.phone)
     this.store.addNumber({ ...row, ...(phone ? { phone } : {}) })
@@ -350,8 +350,8 @@ export class WhatsApp {
   async update(id: string, patch: { name?: string; description?: string; settings?: Partial<WhatsAppSettings> }): Promise<WhatsAppNumber> {
     const n = this.need(id)
     const p = patch ?? {}
-    const name = p.name === undefined ? undefined : field(p.name, L('O nome', 'The name'), NAME_MAX, true)
-    const description = p.description === undefined ? undefined : field(p.description, L('A descrição', 'The description'), DESCRIPTION_MAX, false)
+    const name = p.name === undefined ? undefined : field(p.name, L('core.whatsapp.index.name'), NAME_MAX, true)
+    const description = p.description === undefined ? undefined : field(p.description, L('core.whatsapp.index.description'), DESCRIPTION_MAX, false)
     const settings = p.settings && typeof p.settings === 'object' ? clampSettings(n.kind, { ...n.settings, ...p.settings }) : undefined
     this.store.updateNumber(id, { ...(name !== undefined ? { name } : {}), ...(description !== undefined ? { description } : {}), ...(settings ? { settings } : {}) })
     this.changed()
@@ -386,7 +386,7 @@ export class WhatsApp {
       const r = this.rt(id)
       try {
         const keys = this.keys.get(id) ?? (await this.openKeys(id))
-        if (!keys) throw new UserError(L('Não consegui abrir as chaves deste número. Remova-o e adicione de novo.', "I couldn't open this number's keys. Remove it and add it again."))
+        if (!keys) throw new UserError(L('core.whatsapp.index.iCouldntOpenThisNumbersKeys'))
         await cloud.check(keys.phoneId, keys.token)
         r.error = undefined
       } catch (e) {
@@ -400,7 +400,7 @@ export class WhatsApp {
     let digits: string | undefined
     if (typeof phone === 'string' && phone.trim()) {
       digits = phoneDigits(phone)
-      if (!digits) throw new UserError(L('Esse telefone não parece válido. Use o número com código do país, ex.: +55 11 90000-0000.', 'That phone does not look valid. Use the number with country code, e.g. +55 11 90000-0000.'))
+      if (!digits) throw new UserError(L('core.whatsapp.index.thatPhoneDoesNotLookValid'))
     }
     if (this.rt(id).view.status === 'connected' && !digits) return
     await this.link(id, digits)
@@ -409,7 +409,7 @@ export class WhatsApp {
   // Unlinks the number: it leaves the phone's linked devices and its keys are erased here.
   async disconnect(id: string): Promise<void> {
     const n = this.need(id)
-    if (n.kind === 'cloud') throw new UserError(L('O número da API oficial fica sempre ligado. Para parar de usar, tire o acesso dos agentes ou remova o número.', 'An official-API number is always on. To stop using it, take the agents\' access away or remove the number.'))
+    if (n.kind === 'cloud') throw new UserError(L('core.whatsapp.index.officialApiNumberIsAlways'))
     const r = this.rt(id)
     const driver = r.driver
     r.driver = undefined
@@ -440,7 +440,7 @@ export class WhatsApp {
 
   async setAccess(id: string, access: WhatsAppAccess[]): Promise<WhatsAppNumber> {
     const n = this.need(id)
-    if (!Array.isArray(access)) throw new UserError(L('Faltam as permissões a salvar.', 'The permissions to save are missing.'))
+    if (!Array.isArray(access)) throw new UserError(L('core.whatsapp.index.permissionsToSaveAreMissing'))
     const ids = new Set(this.deps.agents().filter((a) => !a.archived).map((a) => a.id))
     let rows = cleanAccess(access, ids)
     // The official API has no groups.
@@ -453,9 +453,9 @@ export class WhatsApp {
 
   async templates(id: string): Promise<WhatsAppTemplate[]> {
     const n = this.need(id)
-    if (n.kind !== 'cloud') throw new UserError(L('Modelos só existem no número da API oficial.', 'Templates only exist on an official-API number.'))
+    if (n.kind !== 'cloud') throw new UserError(L('core.whatsapp.index.templatesOnlyExistOnAnOfficial'))
     const keys = this.keys.get(id) ?? (await this.openKeys(id))
-    if (!keys) throw new UserError(L('Não consegui abrir as chaves deste número. Remova-o e adicione de novo.', "I couldn't open this number's keys. Remove it and add it again."))
+    if (!keys) throw new UserError(L('core.whatsapp.index.iCouldntOpenThisNumbersKeys'))
     return cloud.templates(keys)
   }
 

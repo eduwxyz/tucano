@@ -96,9 +96,9 @@ export class DocsFiling extends DocsStatus {
   // Saved in the person's personal folder, waiting to be put away.
   async addInbox(person: Person, p: { name: string; data: Buffer }): Promise<Doc> {
     this.need()
-    if (this.index.docs().filter((d) => d.filing?.state === 'pending' && d.filing.by === person.id).length >= 20) throw new UserError(L('Espere o Tuca guardar os arquivos anteriores antes de mandar mais.', 'Wait for Tuca to file the earlier ones before sending more.'))
+    if (this.index.docs().filter((d) => d.filing?.state === 'pending' && d.filing.by === person.id).length >= 20) throw new UserError(L('core.docsFiling.waitForTucaToFileTheEarlier'))
     let root = this.personalRoot(this.index.folders(), person.id)
-    root ??= this.createFolder({ parentId: null, name: L('Só meus', 'Only mine'), rule: L('Seus arquivos pessoais. Só você vê.', 'Your personal files. Only you can see them.'), access: null, privateTo: person.id, by: actorOfPerson(person.id) })
+    root ??= this.createFolder({ parentId: null, name: L('core.docsFiling.onlyMine'), rule: L('core.docsFiling.yourPersonalFilesOnlyYou'), access: null, privateTo: person.id, by: actorOfPerson(person.id) })
     const doc = await this.create({ folderId: root.id, name: p.name, data: p.data, by: actorOfPerson(person.id), filing: { state: 'pending', by: person.id, at: Date.now() } })
     this.deps.emit()
     return doc
@@ -115,10 +115,10 @@ export class DocsFiling extends DocsStatus {
   fileInto(docId: string, folderId: string, name: string | undefined, by: string): Doc {
     this.need()
     const d = this.index.doc(docId)
-    if (!d || d.trashedAt || d.filing?.state !== 'pending') throw new UserError(L('Esse arquivo não está esperando para ser guardado.', "This file isn't waiting to be put away."))
+    if (!d || d.trashedAt || d.filing?.state !== 'pending') throw new UserError(L('core.docsFiling.thisFileIsntWaitingToBePut'))
     const folders = this.index.folders()
     const { privateTo } = effectiveAccess(folders, folderId)
-    if (privateTo && privateTo !== d.filing.by) throw new UserError(L('Essa pasta é de outra pessoa.', "That folder is someone else's."))
+    if (privateTo && privateTo !== d.filing.by) throw new UserError(L('core.docsFiling.thatFolderIsSomeoneElses'))
     const moved = this.moveDoc(d, folderId, name, by)
     const next: Doc = { ...moved, filing: { ...d.filing, state: 'filed' } }
     this.index.putDoc(next)
@@ -141,7 +141,7 @@ export class DocsFiling extends DocsStatus {
   unfile(person: Person, docId: string): Doc {
     this.need()
     const d = this.docFor(person, docId, 'edit')
-    if (d.trashedAt || d.filing?.by !== person.id || d.filing.state !== 'filed') throw new UserError(L('Esse arquivo não foi guardado para você.', "This file wasn't put away for you."))
+    if (d.trashedAt || d.filing?.by !== person.id || d.filing.state !== 'filed') throw new UserError(L('core.docsFiling.thisFileWasntPutAwayForYou'))
     const root = this.personalRoot(this.index.folders(), person.id)
     if (!root) throw readOnly()
     const by = actorOfPerson(person.id)

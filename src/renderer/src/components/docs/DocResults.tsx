@@ -31,19 +31,19 @@ export function DocResults({ tree, query, folderId }: { tree: DocsTree; query: s
   }, [query, rev, again, folderId])
   useEffect(() => setHits(null), [query])
 
-  if (error) return <DocsError title={L('Não consegui procurar agora.', "I couldn't search right now.")} text={error} onRetry={() => (setError(''), setAgain((n) => n + 1))} />
-  if (!hits) return <DocsLoading label={L('Procurando…', 'Searching…')} />
+  if (error) return <DocsError title={L('ui.docs.docResults.iCouldntSearchRightNow')} text={error} onRetry={() => (setError(''), setAgain((n) => n + 1))} />
+  if (!hits) return <DocsLoading label={L('ui.docs.docResults.searching')} />
   if (!hits.length)
     return (
       <div className="dc-state">
         <Icon name="search" size={22} />
-        <p className="dc-state__title">{L(`Não achei nenhum arquivo com “${query}”`, `I found no file with “${query}”`)}</p>
-        <p>{L('Tente outra palavra, ou uma parte do nome do arquivo.', 'Try another word, or part of the file name.')}</p>
+        <p className="dc-state__title">{L('ui.docs.docResults.iFoundNoFileWithQuery', { query })}</p>
+        <p>{L('ui.docs.docResults.tryAnotherWordOrPartOfThe')}</p>
       </div>
     )
   return (
     <>
-      <h2 className="dc-eyebrow">{hits.length === 1 ? L('1 arquivo', '1 file') : L(`${hits.length} arquivos`, `${hits.length} files`)}</h2>
+      <h2 className="dc-eyebrow">{hits.length === 1 ? L('ui.docs.docResults.n1File') : L('ui.docs.docResults.hitscountFiles', { hitsCount: hits.length })}</h2>
       <div className="dc-list">
         {hits.map(({ doc, snippet }) => (
           <DocRow key={doc.id} doc={doc} snippet={snippet} folderPath={pathText(tree, doc.folderId)} onOpen={() => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id })} onMenu={(e) => setMenu(menuAt(e, actions.items(doc, tree.can[doc.folderId] === 'edit', () => navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id }))))} />

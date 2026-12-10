@@ -50,7 +50,7 @@ export class Browsers {
 
   // "{page} — Lia's browser · close the window to hand it back".
   private titled(agentId: string, page: string): string {
-    const own = this.titles.get(agentId) ?? L('Navegador', 'Browser')
+    const own = this.titles.get(agentId) ?? L('main.browser.browser')
     return page ? `${page} — ${own}` : own
   }
 
@@ -82,7 +82,7 @@ export class Browsers {
       width: W,
       height: H,
       useContentSize: true,
-      title: L('Navegador', 'Browser'),
+      title: L('main.browser.browser'),
       webPreferences: { partition: this.partition(agentId), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     })
     // The page's own title would hide whose browser this is and how to hand it back: it goes in front.
@@ -180,7 +180,7 @@ export class Browsers {
         return { ...here(), headful: false }
       case 'open': {
         const url = String(args['url'] ?? '')
-        if (!/^https?:\/\//.test(url)) throw new Error(L('Só endereços http e https.', 'Only http and https addresses.'))
+        if (!/^https?:\/\//.test(url)) throw new Error(L('main.browser.onlyHttpAndHttpsAddresses'))
         await Promise.race([
           wc.loadURL(url).catch((e: Error) => {
             // A redirect or a page that changes itself aborts the first load; the page still comes.
@@ -195,7 +195,7 @@ export class Browsers {
         return { ...(await iso<Reply>(SNAPSHOT)), shown: win.isVisible() }
       case 'click': {
         const at = typeof args['ref'] === 'number' ? await iso<{ x: number; y: number } | null>(POINT(args['ref'], false)) : { x: Number(args['x']), y: Number(args['y']) }
-        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('Esse elemento não está mais na página. Leia a página de novo.', "That element isn't on the page anymore. Read the page again."))
+        if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) throw new Error(L('main.browser.thatElementIsntOnThePage'))
         await wait(80) // after scrolling it into view
         this.click(wc, at.x, at.y)
         await this.settle(wc)
@@ -205,10 +205,10 @@ export class Browsers {
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
         const at = await iso<{ x: number; y: number; select: boolean } | null>(POINT(ref, false))
-        if (!at) throw new Error(L('Esse campo não está mais na página. Leia a página de novo.', "That field isn't on the page anymore. Read the page again."))
+        if (!at) throw new Error(L('main.browser.thatFieldIsntOnThePageAnymore'))
         if (at.select) {
           const r = await iso<true | string[]>(PICK(ref, text))
-          if (r !== true) throw new Error(L(`Essa lista não tem "${text}". As opções são: ${r.join(', ')}.`, `That list has no "${text}". The options are: ${r.join(', ')}.`))
+          if (r !== true) throw new Error(L('main.browser.thatListHasNoTextTheOptions', { text, r: r.join(', ') }))
         } else {
           await wait(80)
           this.click(wc, at.x, at.y)
@@ -222,7 +222,7 @@ export class Browsers {
         return { ...here(), point: point(at), frame: await this.frame(win) }
       }
       case 'fill': {
-        // A saved login (navegador_login): checked in the page right before typing, on that exact origin
+        // A saved login (browser_login): checked in the page right before typing, on that exact origin
         // and, for a password, in a password field. Errors never carry the text: it may be the password.
         const ref = Number(args['ref'])
         const text = String(args['text'] ?? '')
@@ -242,7 +242,7 @@ export class Browsers {
       }
       case 'key': {
         const key = String(args['key'] ?? '').toLowerCase().replace(/[^a-z]/g, '')
-        if (!KEYS[key]) throw new Error(L(`Tecla desconhecida. Use uma destas: ${Object.keys(KEYS).join(', ')}.`, `Unknown key. Use one of these: ${Object.keys(KEYS).join(', ')}.`))
+        if (!KEYS[key]) throw new Error(L('main.browser.unknownKeyUseOneOfTheseKeys', { keys: Object.keys(KEYS).join(', ') }))
         this.key(wc, key)
         await this.settle(wc)
         return { ...here(), frame: await this.frame(win) }

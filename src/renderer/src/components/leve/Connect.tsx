@@ -1,4 +1,4 @@
-// A colleague asking the person to link their own account on a service that is each person's (pedir_conta), as
+// A colleague asking the person to link their own account on a service that is each person's (request_account), as
 // Leve shows it: a card in the conversation, and a page of its own that says what the colleagues get to do with
 // it and that it is only theirs. No one says yes to it: it settles by itself when the account links, and
 // "Agora não" puts it off. Only that person gets it.
@@ -27,9 +27,9 @@ function useRequest(approval: Approval): { name: string; mine: boolean; whose: s
 
 // How it ended, in one line: linked, left for later, or it ran out of time.
 function settledWords(approval: Approval, name: string, mine: boolean, whose: string): string {
-  if (approval.state === 'approved') return mine ? L(`Você ligou ${ownService(name, 'the')}`, `You linked ${ownService(name, 'the')}`) : L(`${whose} ligou a conta`, `${whose} linked the account`)
-  if (approval.state === 'expired') return L(`O pedido pra ligar ${mine ? ownService(name, 'the') : `a conta de ${whose}`} venceu`, `The request to link ${mine ? ownService(name, 'the') : `${whose}’s account`} ran out`)
-  return mine ? L(`Você deixou pra depois: ligar ${ownService(name, 'the')}`, `You left it for later: linking ${ownService(name, 'the')}`) : L(`${whose} deixou pra depois`, `${whose} left it for later`)
+  if (approval.state === 'approved') return mine ? L('ui.leve.connect.youLinkedOwnservice', { ownService: ownService(name, 'the') }) : L('ui.leve.connect.whoseLinkedTheAccount', { whose })
+  if (approval.state === 'expired') return L('ui.leve.connect.requestToLinkWhoseSAccount', { hasMine: !!mine, ownService: mine ? ownService(name, 'the') : undefined, whose })
+  return mine ? L('ui.leve.connect.youLeftItForLaterLinking', { ownService: ownService(name, 'the') }) : L('ui.leve.connect.whoseLeftItForLater', { whose })
 }
 
 // In the conversation, where the colleague stopped: who needs which account and why, and the way to link it.
@@ -41,7 +41,7 @@ export function LeveConnect({ approval, agent }: { approval: Approval; agent?: A
   })
   const { busy, error, connect } = useMyAccount(approval.connectorId, approval.id)
   const [started, setStarted] = useState(false) // the sign-in is open in the browser: the card settles when it ends
-  const who = agent?.name ?? L('Alguém do time', 'Someone on the team')
+  const who = agent?.name ?? L('ui.leve.connect.someoneOnTheTeam')
   const see = (): void => navigate({ kind: 'decide', id: approval.id })
   if (approval.state !== 'pending')
     return (
@@ -49,14 +49,14 @@ export function LeveConnect({ approval, agent }: { approval: Approval; agent?: A
         <Icon name={approval.state === 'approved' ? 'check' : 'x'} size={13} /> {settledWords(approval, name, mine, whose)}
       </p>
     )
-  const kicker = <span className="lvq__kicker">{L(`${who} parou antes de continuar`, `${who} stopped before going on`)}</span>
+  const kicker = <span className="lvq__kicker">{L('ui.leve.connect.whoStoppedBeforeGoingOn', { who })}</span>
   if (!mine)
     return (
       <div className="lvq lvq--connect">
         <div className="lvq__text">
           {kicker}
-          <strong>{L(`${who} precisa da conta de ${whose}.`, `${who} needs ${whose}’s account.`)}</strong>
-          <span className="lvq__why">{L(`Só ${whose} liga a própria conta.`, `Only ${whose} links their own account.`)}</span>
+          <strong>{L('ui.leve.connect.whoNeedsWhoseSAccount', { who, whose })}</strong>
+          <span className="lvq__why">{L('ui.leve.connect.onlyWhoseLinksTheirOwnAccount', { whose })}</span>
         </div>
       </div>
     )
@@ -64,25 +64,25 @@ export function LeveConnect({ approval, agent }: { approval: Approval; agent?: A
     <div className="lvq lvq--connect" data-approval={approval.id}>
       <div className="lvq__text">
         {kicker}
-        <strong>{L(`${who} precisa ${ownService(name, 'of')}.`, `${who} needs ${ownService(name, 'your')}.`)}</strong>
+        <strong>{L('ui.leve.connect.whoNeedsOwnservice2', { who, ownService: ownService(name, 'of'), ownService2: ownService(name, 'your') })}</strong>
         {approval.why && <span className="lvq__why">{approval.why}</span>}
         <span className="lv-lock">
-          <Icon name="lock" size={12} /> {L('É só sua: os colegas usam nos seus pedidos, nas suas conversas privadas.', 'It is only yours: the colleagues use it in your requests, in your private conversations.')}
+          <Icon name="lock" size={12} /> {L('ui.leve.connect.itIsOnlyYoursTheColleagues')}
         </span>
       </div>
       <div className="lvq__actions">
         {/* A token is pasted on the page; a sign-in opens the browser from here. */}
         <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => (byToken ? see() : void connect().then((ok) => setStarted(ok)))}>
-          {busy ? L('Ligando…', 'Connecting…') : L(`Ligar ${ownService(name, 'my')}`, `Connect ${ownService(name, 'my')}`)}
+          {busy ? L('ui.leve.connect.connecting') : L('ui.leve.connect.connectOwnservice', { ownService: ownService(name, 'my') })}
         </button>
         <button className="lv-btn" onClick={see}>
-          {L('Ver', 'See')}
+          {L('ui.leve.connect.see')}
         </button>
         <button className="lv-btn" disabled={busy} onClick={() => void decideApproval(approval.id, 'refused')}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.connect.notNow')}
         </button>
       </div>
-      {started && <span className="lvt-h-quiet">{L('Termine de entrar no navegador: aqui fecha sozinho quando a conta ligar.', 'Finish signing in in the browser: this settles by itself once the account links.')}</span>}
+      {started && <span className="lvt-h-quiet">{L('ui.leve.connect.finishSigningInInTheBrowser')}</span>}
       {error && <p className="lv-draft__error">{error}</p>}
     </div>
   )
@@ -92,7 +92,7 @@ export function LeveConnect({ approval, agent }: { approval: Approval; agent?: A
 // colleagues get to do, that it is only theirs, and one button that links it.
 export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
   const { name, mine, whose } = useRequest(approval)
-  const who = useStore((s) => s.agents.find((a) => a.id === approval.agentId)?.name ?? L('O colega', 'The colleague'))
+  const who = useStore((s) => s.agents.find((a) => a.id === approval.agentId)?.name ?? L('ui.leve.connect.colleague'))
   const c = useStore((s) => s.connectors.find((x) => x.id === approval.connectorId))
   const { busy, error, connect, saveToken } = useMyAccount(approval.connectorId, approval.id)
   const [token, setToken] = useState('')
@@ -104,7 +104,7 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
     const linked = approval.state === 'approved'
     return (
       <div className="lv-solo">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.connect.home')} />
         <div className="lv-solo__col">
           <header className="lv-decide__who">
             {approval.state === 'pending' ? (
@@ -115,23 +115,23 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
               </span>
             )}
             <div className="grow">
-              <h1 className="lv-decide__h1">{approval.state === 'pending' ? L(`${who} precisa da conta de ${whose}.`, `${who} needs ${whose}’s account.`) : `${settledWords(approval, name, mine, whose)}.`}</h1>
+              <h1 className="lv-decide__h1">{approval.state === 'pending' ? L('ui.leve.connect.whoNeedsWhoseSAccount', { who, whose }) : `${settledWords(approval, name, mine, whose)}.`}</h1>
               <p className="lv-decide__lead">
                 {approval.state === 'pending'
-                  ? L(`Só ${whose} liga a própria conta.`, `Only ${whose} links their own account.`)
+                  ? L('ui.leve.connect.onlyWhoseLinksTheirOwnAccount', { whose })
                   : linked
-                    ? L(`${who} segue com ela, nos seus pedidos.`, `${who} goes on with it, in your requests.`)
-                    : L(`${who} segue sem a sua conta. Dá pra ligar quando quiser, em Ajustes › Suas contas.`, `${who} goes on without your account. You can link it whenever you want, in Settings › Your accounts.`)}
+                    ? L('ui.leve.connect.whoGoesOnWithItInYourRequests', { who })
+                    : L('ui.leve.connect.whoGoesOnWithoutYourAccount', { who })}
               </p>
             </div>
           </header>
           <div className="lv-decide__actions">
             <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => navigate({ kind: 'home' })}>
-              {L('Voltar pro Início', 'Back to Home')}
+              {L('ui.leve.connect.backToHome')}
             </button>
             {mine && (
               <button className="lv-btn lv-btn--tall lv-btn--no" onClick={toTalk}>
-                {L('Ver na conversa', 'See in the conversation')}
+                {L('ui.leve.connect.seeInTheConversation')}
               </button>
             )}
           </div>
@@ -147,7 +147,7 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
   const partner = c ? partnerWords(c) : undefined
   return (
     <div className="lv-solo">
-      <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+      <Back to={{ kind: 'home' }} label={L('ui.leve.connect.home')} />
       <form
         className="lv-solo__col"
         onSubmit={(e) => {
@@ -158,16 +158,16 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
         <header className="lv-decide__who">
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
-            <h1 className="lv-decide__h1">{L(`${who} precisa ${ownService(name, 'of')}.`, `${who} needs ${ownService(name, 'your')}.`)}</h1>
+            <h1 className="lv-decide__h1">{L('ui.leve.connect.whoNeedsOwnservice2', { who, ownService: ownService(name, 'of'), ownService2: ownService(name, 'your') })}</h1>
             <p className="lv-decide__lead">
-              {approval.why} {L('Aqui, cada pessoa liga a sua.', 'Here, each person links their own.')}
+              {approval.why} {L('ui.leve.connect.hereEachPersonLinksTheir')}
             </p>
           </div>
         </header>
         {c && (
           <section className="lv-set" aria-labelledby="lv-con-what">
             <h2 id="lv-con-what" className="lv-set__head">
-              {L('O que os colegas vão poder fazer por você', 'What the colleagues will be able to do for you')}
+              {L('ui.leve.connect.whatTheColleaguesWillBeAble')}
             </h2>
             <div className="lv-card lv-set__card">
               {serviceParts(c).map((r) => (
@@ -182,15 +182,15 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
           </section>
         )}
         <p className="lv-why">
-          <strong>{L('É só sua.', 'It is only yours.')}</strong>{' '}
-          {L('Os colegas usam nos seus pedidos, nas suas conversas privadas. Ninguém mais do time usa nem vê, nem quem cuida do Tucano.', 'The colleagues use it in your requests, in your private conversations. No one else on the team uses or sees it, not even whoever looks after Tucano.')}
+          <strong>{L('ui.leve.connect.itIsOnlyYours')}</strong>{' '}
+          {L('ui.leve.connect.colleaguesUseItInYourRequests')}
         </p>
         {partner && <p className="lvt-h-quiet">{partner}</p>}
-        {byToken && <input className="lv-mine__token" type="password" autoComplete="new-password" spellCheck={false} aria-label={L(`Seu token de ${name}`, `Your ${name} token`)} value={token} placeholder={L('Cole o seu token', 'Paste your token')} onChange={(e) => setToken(e.target.value)} />}
+        {byToken && <input className="lv-mine__token" type="password" autoComplete="new-password" spellCheck={false} aria-label={L('ui.leve.connect.yourNameToken', { name })} value={token} placeholder={L('ui.leve.connect.pasteYourToken')} onChange={(e) => setToken(e.target.value)} />}
         {error && <p className="lv-draft__error">{error}</p>}
         <div className="lv-decide__actions">
           <button type="submit" className="lv-btn lv-btn--go lv-btn--tall lv-btn--yes" disabled={busy || (byToken && !token.trim())}>
-            {busy ? L('Ligando…', 'Connecting…') : L(`Ligar ${ownService(name, 'my')}`, `Connect ${ownService(name, 'my')}`)}
+            {busy ? L('ui.leve.connect.connecting') : L('ui.leve.connect.connectOwnservice', { ownService: ownService(name, 'my') })}
           </button>
           <button
             type="button"
@@ -198,13 +198,13 @@ export function ConnectPage({ approval }: { approval: Approval }): ReactNode {
             disabled={busy}
             onClick={() => void decideApproval(approval.id, 'refused').then((ok) => ok && navigate({ kind: 'home' }))}
           >
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.connect.notNow')}
           </button>
         </div>
         <span className="lvt-h-quiet">
           {started
-            ? L('Termine de entrar no navegador: esta página fecha sozinha quando a conta ligar.', 'Finish signing in in the browser: this page settles by itself once the account links.')
-            : L('Dá pra desligar quando quiser, em Ajustes › Suas contas.', 'You can disconnect it whenever you want, in Settings › Your accounts.')}
+            ? L('ui.leve.connect.finishSigningInInTheBrowser2')
+            : L('ui.leve.connect.youCanDisconnectItWhenever')}
         </span>
       </form>
     </div>

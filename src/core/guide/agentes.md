@@ -6,7 +6,7 @@
 - À mão: **Novo agente (formulário)** no ⌘K (Ctrl+K). Preencha e **Criar agente**.
 
 ## O que o Tuca faz na hora
-Agentes, times, canais e rotinas novos, e mudanças de nome, função, instruções, modelo, esforço e web entram quando o Tuca termina de responder. O card vira um recibo com **Desfazer** (por 24 horas): apaga o que foi criado e volta o que mudou. Se o agente já trabalhou, alguém mexeu depois ou o canal tem conversa, ele diz por que não desfaz.
+O que o Tuca cria ou muda no app (agentes, times, canais, rotinas, skills, o @, arquivar) entra quando ele termina de responder. O card vira um recibo com **Desfazer** (por 24 horas): apaga o que foi criado e volta o que mudou. Se o agente já trabalhou, alguém mexeu depois ou o canal tem conversa, ele diz por que não desfaz.
 - Conectores e limite do mês ficam num card à parte: só valem quando você clica **Aplicar**.
 - Membro de um time: agentes esperam um admin.
 - Desligar: **Configurações › Agentes** › **Aplicar mudanças do Tuca na hora, com Desfazer**. Desligado, tudo espera **Aplicar** (ou **Criar**).
@@ -24,7 +24,7 @@ Clique no agente na barra lateral (ou **Ver perfil** na conversa). Ela tem quatr
 
 **Ferramentas** (Tools), muda na hora, sem salvar:
 - **Ferramentas e acesso**: um nível por conector, **Sem acesso**, **Ler** ou **Ler e escrever**. O que fica de fora nem aparece pro modelo. Ferramentas sensíveis viram pedido de aprovação (veja **aprovacoes**).
-- **Web**: pesquisa e lê páginas com a ferramenta do próprio Claude Code ou Codex.
+- **Web**: pesquisa e lê páginas com ferramentas do harness ou, onde faltam, do Tucano.
 - **Navegador**: um Chrome só dele, com logins separados dos seus (entre pelo **Assumir**). Num time, um perfil por pessoa e o do time (veja **time**).
 - **Computador**: **Nenhum**, **Linux isolado** (Docker) ou **Este computador**, mais as pastas emprestadas (veja **computadores**).
 - **Apps do computador**: Notas, Calendário, Mail… que ele usa como uma pessoa, com **Só ler** ou **Ler e mexer**. Precisa da permissão de Acessibilidade no Mac.

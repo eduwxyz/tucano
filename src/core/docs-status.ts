@@ -24,9 +24,9 @@ export class DocsStatus extends DocsCore {
     const d = this.docFor(person, docId)
     if (d.trashedAt) throw trashedError()
     const folders = this.index.folders()
-    if (!mayApprove(person, folders, d.folderId)) throw new UserError(L('Só quem cuida dessa pasta pode aprovar.', 'Only whoever looks after this folder can approve.'))
-    if (d.status !== 'review') throw new UserError(L('Esse documento não está esperando aprovação.', "This document isn't waiting for approval."))
-    if (typeof seenVersion === 'number' && seenVersion !== d.version) throw new Error(L('Chegou uma versão nova deste arquivo. Abra de novo antes de decidir.', 'A new version of this file arrived. Open it again before deciding.'))
+    if (!mayApprove(person, folders, d.folderId)) throw new UserError(L('core.docsStatus.onlyWhoeverLooksAfterThis'))
+    if (d.status !== 'review') throw new UserError(L('core.docsStatus.thisDocumentIsntWaitingFor'))
+    if (typeof seenVersion === 'number' && seenVersion !== d.version) throw new Error(L('core.docsStatus.newVersionOfThisFileArrived'))
     const by = actorOfPerson(person.id)
     const at = Date.now()
     if (ok) {
@@ -37,7 +37,7 @@ export class DocsStatus extends DocsCore {
       return { doc: next }
     }
     const why = (note ?? '').trim().slice(0, 2000)
-    if (!why) throw new UserError(L('Diga o que precisa mudar.', 'Say what needs to change.'))
+    if (!why) throw new UserError(L('core.docsStatus.sayWhatNeedsToChange'))
     const next: Doc = { ...d, status: 'draft', statusBy: by, statusAt: at, statusNote: why }
     this.index.putDoc(next)
     this.index.addEvent({ docId: d.id, at, by, action: 'changes-asked', detail: why })
@@ -48,7 +48,7 @@ export class DocsStatus extends DocsCore {
     // The name and the path are a file's words: cleaned, and only the folders this person may view are named.
     const where = plain(folderPathWithin(folders, d.folderId, visibleFolderIds(person, folders)).join(' › '), 160)
     const name = plain(d.name, 80)
-    return { doc: next, tell: { conversationId, ...(threadId ? { threadId } : {}), agentId: agent.id, text: L(`@${agent.handle} sobre "${name}" em ${where}: ${why}`, `@${agent.handle} about "${name}" in ${where}: ${why}`) } }
+    return { doc: next, tell: { conversationId, ...(threadId ? { threadId } : {}), agentId: agent.id, text: L('core.docsStatus.handleAboutNameInWhereWhy', { handle: agent.handle, name, where, why }) } }
   }
 
   // A draft, or one waiting, that someone decides is fine as it is: official where approval is asked, simply a normal document elsewhere.
@@ -56,10 +56,10 @@ export class DocsStatus extends DocsCore {
     this.need()
     const d = this.docFor(person, docId)
     if (d.trashedAt) throw trashedError()
-    if (d.status !== 'draft' && d.status !== 'review') throw new UserError(L('Esse documento já vale como está.', 'This document already counts as it is.'))
+    if (d.status !== 'draft' && d.status !== 'review') throw new UserError(L('core.docsStatus.thisDocumentAlreadyCounts'))
     const folders = this.index.folders()
     const asked = approvalNeeded(folders, d.folderId)
-    if (asked ? !mayApprove(person, folders, d.folderId) : !personMay(person, folders, d.folderId, 'edit')) throw new UserError(L('Você não pode dar isso como oficial.', "You can't make this official."))
+    if (asked ? !mayApprove(person, folders, d.folderId) : !personMay(person, folders, d.folderId, 'edit')) throw new UserError(L('core.docsStatus.youCantMakeThisOfficial'))
     const by = actorOfPerson(person.id)
     const at = Date.now()
     const next: Doc = { ...d, ...(asked ? { status: 'official' as const, officialVersion: d.version, statusBy: by, statusAt: at, statusNote: '' } : NO_STATUS) }

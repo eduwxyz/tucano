@@ -10,17 +10,18 @@ import { Icon, ownColor, type IconName } from './ui'
 import { PanelResize } from './SidebarResize'
 import { bytes, FileViewer, parseCsv } from './FileViewer'
 import { SaveToDocs } from './docs/SaveToDocs'
+import { VideoAttachmentCard } from './VideoPreview'
 import { pathText, useDocs, useSavedArtifacts } from './docs/useDocs'
 
 const KIND_LABEL = (): Record<Artifact['kind'], string> => ({
-  image: L('Imagem', 'Image'),
-  video: L('Vídeo', 'Video'),
-  markdown: L('Documento', 'Document'),
-  html: L('Página', 'Page'),
+  image: L('ui.panel.image'),
+  video: L('ui.panel.video'),
+  markdown: L('ui.panel.document'),
+  html: L('ui.panel.page'),
   pdf: 'PDF',
-  csv: L('Planilha', 'Spreadsheet'),
-  text: L('Texto', 'Text'),
-  file: L('Arquivo', 'File')
+  csv: L('ui.panel.spreadsheet'),
+  text: L('ui.panel.text'),
+  file: L('ui.panel.file')
 })
 
 export { bytes, parseCsv }
@@ -88,17 +89,19 @@ export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolea
     <>
       {!onlySave && (
         <button className="artifact-card__open" onClick={show}>
-          {L('Abrir', 'Open')}
+          {L('ui.panel.open')}
         </button>
       )}
       {save}
     </>
   )
+  if (a.kind === 'video')
+    return <VideoAttachmentCard src={artifactUrl(a)} title={a.title} name={a.name} sizeLabel={bytes(a.size)} actions={actions} />
   return (
     <div className={`artifact-card ${plain ? 'artifact-card--plain' : ''} ${open ? 'is-open' : ''}${stacked ? ' is-stacked' : ''}`}>
       <button className="artifact-card__main" onClick={show}>
         <span className="artifact-card__icon">
-          <Icon name={a.kind === 'html' ? 'globe' : a.kind === 'video' ? 'play' : plain ? 'doc' : 'edit'} size={16} />
+          <Icon name={a.kind === 'html' ? 'globe' : plain ? 'doc' : 'edit'} size={16} />
         </span>
         <span className="artifact-card__text" ref={textRef}>
           <strong>{a.title}</strong>
@@ -108,7 +111,7 @@ export function ArtifactCard({ id, plain = false }: { id: string; plain?: boolea
           {kept && (
             // On its own line: at the end of the line above it was the first thing a narrow chat cut off.
             <span className="small artifact-card__kept">
-              <Icon name="check" size={12} /> {L('Guardado em', 'Kept in')} {(tree && pathText(tree, kept.folderId)) || 'Documentos'}
+              <Icon name="check" size={12} /> {L('ui.panel.keptIn')} {(tree && pathText(tree, kept.folderId)) || 'Documentos'}
             </span>
           )}
         </span>
@@ -131,7 +134,7 @@ export function ArtifactGallery({ ids }: { ids: string[] }): ReactNode {
       {cells.length === 0 ? (
         images.map((a) => <ArtifactCard key={a.id} id={a.id} />)
       ) : (
-        <div className="artifacts-gallery" role="group" aria-label={L('As imagens desta resposta', 'The images in this reply')}>
+        <div className="artifacts-gallery" role="group" aria-label={L('ui.panel.imagesInThisReply')}>
           {cells.map((c) => {
             const a = images[c.index]!
             return (
@@ -140,8 +143,8 @@ export function ArtifactGallery({ ids }: { ids: string[] }): ReactNode {
                 className={`artifact-image gallery__cell${c.hero ? ' gallery__cell--hero' : ''}`}
                 style={{ gridRow: `span ${c.rowSpan}` }}
                 onClick={() => showImages(a)}
-                title={c.more ? L(`${a.title} — e mais ${c.more}`, `${a.title} — and ${c.more} more`) : a.title}
-                aria-label={c.more ? L(`${a.title} — e mais ${c.more}`, `${a.title} — and ${c.more} more`) : a.title}
+                title={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
+                aria-label={c.more ? L('ui.panel.titleAndMoreMore', { title: a.title, more: c.more }) : a.title}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   openImageMenu({ url: artifactUrl(a), title: a.title, surface: 'reply', conversationId: a.conversationId }, { x: e.clientX, y: e.clientY })
@@ -180,17 +183,17 @@ export function ServiceCard({ agentId, name }: { agentId: string; name: string }
       <span className="artifact-card__text">
         <strong>{svc.name}</strong>
         <span className="muted small">
-          {svc.running ? L('no ar', 'live') : L('parado', 'stopped')} · {L('porta', 'port')} {svc.port} · <code>{svc.command}</code>
+          {svc.running ? L('ui.panel.live') : L('ui.panel.stopped')} · {L('ui.panel.port')} {svc.port} · <code>{svc.command}</code>
         </span>
       </span>
       {svc.running && svc.url && (
         <>
           <button className="btn btn--sm btn--primary" onClick={() => openPanel({ kind: 'service', agentId, name })}>
-            {L('Abrir', 'Open')}
+            {L('ui.panel.open')}
           </button>
           {admin && (
             <button className="btn btn--sm btn--ghost" onClick={() => stopService(agentId, name)}>
-              {L('Parar', 'Stop')}
+              {L('ui.panel.stop')}
             </button>
           )}
         </>
@@ -254,7 +257,7 @@ function LiveBadge(where: Where): ReactNode {
   return useLive(where) ? (
     <span className="live-badge">
       <i />
-      {L('ao vivo', 'live')}
+      {L('ui.panel.live2')}
     </span>
   ) : null
 }
@@ -268,23 +271,23 @@ function ProfileTag(where: Where): ReactNode {
   return profile === 'mine' ? (
     <span
       className="tag tag--agent browser-profile"
-      title={leve ? L('É só desta conversa. Onde você entra aqui não abre pra mais ninguém do time.', 'It is only this conversation’s. Where you sign in here opens for no one else on the team.') : L('Só você vê e usa este perfil, nas suas conversas diretas', 'Only you see and use this profile, in your direct conversations')}
+      title={leve ? L('ui.panel.itIsOnlyThisConversations') : L('ui.panel.onlyYouSeeAndUseThisProfile')}
     >
-      {leve ? L('Seu', 'Yours') : L('seu perfil', 'your profile')}
+      {leve ? L('ui.panel.yours') : L('ui.panel.yourProfile')}
     </span>
   ) : (
     <span
       className="tag browser-profile"
-      title={leve ? L('É o dos grupos. Entra só com logins da empresa, e quem está no grupo pode ver.', 'It is the one groups use. It signs in only with the company’s logins, and whoever is in the group can watch.') : L('O perfil dos canais: entra só com logins do time', 'The profile channels use: it signs in only with the team’s logins')}
+      title={leve ? L('ui.panel.itIsTheOneGroupsUseItSigns') : L('ui.panel.profileChannelsUseItSigns')}
     >
-      {leve ? L('Da empresa', 'The company’s') : L('perfil do time', 'the team’s profile')}
+      {leve ? L('ui.panel.companys') : L('ui.panel.teamsProfile')}
     </span>
   )
 }
 
 // Who is in control of the team's profile while it is taken over, for whoever may not take it: an admin
 // (in Leve, whoever looks after the Tucano).
-const adminInControl = (leve: boolean): string => (leve ? L('Quem cuida do Tucano está no controle', 'Whoever looks after Tucano is in control') : L('Um admin está no controle', 'An admin is in control'))
+const adminInControl = (leve: boolean): string => (leve ? L('ui.panel.whoeverLooksAfterTucanoIs') : L('ui.panel.adminIsInControl'))
 
 // Where the button would be, for whoever may not take the team's profile over.
 function AdminsTakeOver(where: Where): ReactNode {
@@ -292,7 +295,7 @@ function AdminsTakeOver(where: Where): ReactNode {
   const may = useMayTake(where)
   const leve = useStore(isLeve)
   if (may || !view?.url) return null
-  return <p className="browser-admins muted small">{leve ? L('Só quem cuida do Tucano assume o navegador da empresa.', 'Only who looks after Tucano takes over the company’s browser.') : L('Só um admin assume o navegador do time.', 'Only an admin takes over the team’s browser.')}</p>
+  return <p className="browser-admins muted small">{leve ? L('ui.panel.onlyWhoLooksAfterTucanoTakes') : L('ui.panel.onlyAnAdminTakesOverTheTeams')}</p>
 }
 
 // The address as a browser shows it: the site in bold, the rest muted.
@@ -310,7 +313,7 @@ function UrlBar({ url }: { url: string }): ReactNode {
     <span className="url-bar" title={url}>
       <Icon name={secure ? 'lock' : 'globe'} size={11} />
       <span className="url-bar__text">
-        <strong>{host || L('Nenhuma página', 'No page')}</strong>
+        <strong>{host || L('ui.panel.noPage')}</strong>
         {rest && <span>{rest}</span>}
       </span>
     </span>
@@ -332,7 +335,7 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
     return (
       <div className="screen screen--empty">
         <Icon name="globe" size={22} />
-        <span>{view?.doing ? `${view.doing.label}…` : L('Nenhuma página aberta ainda', 'No page open yet')}</span>
+        <span>{view?.doing ? `${view.doing.label}…` : L('ui.panel.noPageOpenYet')}</span>
       </div>
     )
   const c = view.cursor
@@ -362,7 +365,7 @@ function BrowserScreen({ agentId, conversationId, onOpen }: Where & { onOpen?: (
       {view.shown && (
         <span className="screen__status screen__status--you">
           <Icon name="hand" size={13} />
-          {me ? L('Você está no controle. Feche a janela do Chrome ou clique em Devolver.', 'You’re in control. Close the Chrome window or click Hand back.') : `${adminInControl(leve)}.`}
+          {me ? L('ui.panel.youreInControlCloseTheChrome') : `${adminInControl(leve)}.`}
         </span>
       )}
     </div>
@@ -398,7 +401,7 @@ function DrivenScreen({ agentId, whose, frame, title }: { agentId: string; whose
       <img className="screen__frame" src={frame} alt={title} draggable={false} />
       <span className="screen__status screen__status--you">
         <Icon name="hand" size={13} />
-        {L('Você está no controle: clique e digite na tela. Clique em Devolver ao terminar.', 'You’re in control: click and type on the screen. Click Hand back when you’re done.')}
+        {L('ui.panel.youreInControlClickAndType')}
       </span>
     </div>
   )
@@ -419,7 +422,7 @@ function BrowserLog({ agentId, conversationId, max }: Where & { max?: number }):
             {view.doing.label}
             {view.doing.detail && <span className="muted"> {view.doing.detail}</span>}
           </span>
-          <time>{L('agora', 'now')}</time>
+          <time>{L('ui.panel.now')}</time>
         </li>
       )}
       {log.map((l, i) => (
@@ -434,7 +437,7 @@ function BrowserLog({ agentId, conversationId, max }: Where & { max?: number }):
           <time>{clock(l.at)}</time>
         </li>
       ))}
-      {!view.doing && log.length === 0 && <li className="muted">{L('Nada ainda.', 'Nothing yet.')}</li>}
+      {!view.doing && log.length === 0 && <li className="muted">{L('ui.panel.nothingYet')}</li>}
     </ol>
   )
 }
@@ -449,14 +452,14 @@ function TakeOver(where: Where): ReactNode {
   return (
     <button
       className={`btn btn--sm ${view.shown ? 'btn--primary' : 'btn--ghost'}`}
-      title={view.shown ? (leve ? L('Devolve o navegador ao colega', 'Hands the browser back to the colleague') : L('Devolve o navegador ao agente', 'Hands the browser back to the agent')) : windowless() ? L('Você usa o navegador aqui mesmo, na tela (login, código, captcha)', 'You use the browser right here, on the screen (login, code, captcha)') : L('Abre o navegador numa janela pra você usar (login, código, captcha)', 'Opens the browser in a window for you to use (login, code, captcha)')}
+      title={view.shown ? (leve ? L('ui.panel.handsTheBrowserBackToThe') : L('ui.panel.handsTheBrowserBackToThe2')) : windowless() ? L('ui.panel.youUseTheBrowserRightHere') : L('ui.panel.opensTheBrowserInAWindow')}
       onClick={(e) => {
         e.stopPropagation()
         browserAction(agentId, view.shown ? 'hide' : 'show', whose)
       }}
     >
       <Icon name="hand" size={13} />
-      {view.shown ? L('Devolver', 'Hand back') : L('Assumir', 'Take over')}
+      {view.shown ? L('ui.panel.handBack') : L('ui.panel.takeOver')}
     </button>
   )
 }
@@ -469,12 +472,12 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
   const view = useBrowser(where)
   const frame = useFrame(view?.lane ?? agentId)
   const leve = useStore(isLeve) // Leve says the same in its own words: a colleague, the company's, whoever looks after the Tucano
-  const name = useStore((s) => agentById(s, agentId)?.name ?? (leve ? L('colega', 'colleague') : L('agente', 'agent')))
+  const name = useStore((s) => agentById(s, agentId)?.name ?? (leve ? L('ui.panel.colleague') : L('ui.panel.agent')))
   const open = useStore((s) => s.panel?.kind === 'browser' && s.panel.agentId === agentId)
   const me = useMayTake(where) // who is in control while it is taken over: me, or (the team's, and I am no admin) an admin
   const show = (): void => openPanel({ kind: 'browser', agentId })
-  const inControl = me ? L('Você está no controle', 'You’re in control') : adminInControl(leve)
-  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('em espera', 'idle')
+  const inControl = me ? L('ui.panel.youreInControl') : adminInControl(leve)
+  const status = view?.shown ? inControl.toLowerCase() : view?.doing ? `${view.doing.label.toLowerCase()}${view.doing.detail ? ` ${view.doing.detail}` : ''}` : view?.log.at(-1)?.label.toLowerCase() ?? L('ui.panel.idle')
 
   if (big)
     return (
@@ -482,14 +485,14 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
         <header className="browser-live__head">
           <Icon name="globe" size={14} />
           <span className="browser-live__title">
-            <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
+            <strong>{L('ui.panel.nameSBrowser', { name })}</strong>
             <span className="muted"> · {status}</span>
           </span>
           <ProfileTag {...where} />
           <LiveBadge {...where} />
           <span className="grow" />
           <TakeOver {...where} />
-          <button className="icon-btn" title={L('Abrir ao lado', 'Open on the side')} onClick={show}>
+          <button className="icon-btn" title={L('ui.panel.openOnTheSide')} onClick={show}>
             <Icon name="expand" size={14} />
           </button>
         </header>
@@ -514,11 +517,11 @@ export function BrowserCard({ agentId, big, conversationId }: { agentId: string;
         </span>
       )}
       <span className="artifact-card__text">
-        <strong>{L(`Navegador de ${name}`, `${name}'s browser`)}</strong>
-        <span className="muted small">{view?.shown ? inControl : view?.title || view?.url || L('Nenhuma página aberta', 'No page open')}</span>
+        <strong>{L('ui.panel.nameSBrowser', { name })}</strong>
+        <span className="muted small">{view?.shown ? inControl : view?.title || view?.url || L('ui.panel.noPageOpen')}</span>
       </span>
       <ProfileTag {...where} />
-      <span className="artifact-card__open">{L('Ver', 'See')}</span>
+      <span className="artifact-card__open">{L('ui.panel.see')}</span>
     </button>
   )
 }
@@ -527,7 +530,7 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
   const where = { agentId }
   const view = useBrowser(where)
   const profile = useProfile(where)
-  const name = useStore((s) => agentById(s, agentId)?.name ?? L('o agente', 'the agent'))
+  const name = useStore((s) => agentById(s, agentId)?.name ?? L('ui.panel.agent2'))
   return (
     <div className="browser-view">
       <div className="browser-window">
@@ -542,7 +545,7 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
         <BrowserScreen agentId={agentId} />
       </div>
       <section className="browser-activity">
-        <h4>{L('O que fez', 'What it did')}</h4>
+        <h4>{L('ui.panel.whatItDid')}</h4>
         <BrowserLog agentId={agentId} />
       </section>
       {profile && (
@@ -551,21 +554,15 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
           <AdminsTakeOver {...where} />
           {profile === 'mine' ? (
             <p>
-              {L(
-                `Cada pessoa tem o seu perfil neste navegador, usado só nas conversas dela. Num canal ${name} abre o perfil do time, que entra só com logins do time. As sessões abertas ficam em `,
-                `Each person has their own profile in this browser, used only in their own conversations. In a channel ${name} opens the team’s profile, which signs in only with the team’s logins. The open sessions are in `
-              )}
+              {L('ui.panel.eachPersonHasTheirOwnProfile', { name })}
               <button type="button" className="link" onClick={() => navigate({ kind: 'vault', tab: 'sessions' })}>
-                {L('Cofre › Sessões', 'Vault › Sessions')}
+                {L('ui.panel.vaultSessions')}
               </button>
               .
             </p>
           ) : (
             <p>
-              {L(
-                `Este é o perfil do time, o dos canais: entra só com logins do time, e quem está na conversa pode ver. O que cada pessoa entra na conversa direta com ${name} fica no perfil dela.`,
-                `This is the team’s profile, the one channels use: it signs in only with the team’s logins, and whoever is in the conversation can watch. What each person signs in to in their direct conversation with ${name} stays in their own profile.`
-              )}
+              {L('ui.panel.thisIsTheTeamsProfileThe', { name })}
             </p>
           )}
         </footer>
@@ -577,7 +574,7 @@ function BrowserPanel({ agentId }: { agentId: string }): ReactNode {
 // The panel over the whole page, for reading or working in it at full size, and back beside the conversation.
 export function WidenButton(): ReactNode {
   const wide = useStore((s) => s.panelWide)
-  const label = wide ? L('Voltar pro lado da conversa', 'Back beside the conversation') : L('Expandir', 'Expand')
+  const label = wide ? L('ui.panel.backBesideTheConversation') : L('ui.panel.expand')
   return (
     <button className={`icon-btn ${wide ? 'is-active' : ''}`} title={label} aria-label={label} aria-pressed={wide} onClick={() => widenPanel(!wide)}>
       <Icon name={wide ? 'shrink' : 'expand'} size={14} />
@@ -602,9 +599,9 @@ export function CopyArtifact({ id }: { id: string }): ReactNode {
         if (timer.current) window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => setCopied(false), 1600)
       })
-      .catch(() => toast(L('Não deu pra copiar o arquivo.', 'Could not copy the file.')))
+      .catch(() => toast(L('ui.panel.couldNotCopyTheFile')))
   }
-  const label = copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')
+  const label = copied ? L('ui.panel.copied') : L('ui.panel.copy')
   return (
     <button type="button" className={copied ? 'btn btn--sm btn--ghost is-copied' : 'icon-btn'} title={label} aria-label={label} onClick={copy}>
       <Icon name={copied ? 'check' : 'copy'} size={14} />
@@ -623,11 +620,13 @@ export function SidePanel(): ReactNode {
   const browserName = useStore((s) => (s.panel?.kind === 'browser' ? agentById(s, s.panel.agentId)?.name : undefined))
   const canSave = useStore(canSaveArtifact)
   const [reload, setReload] = useState(0)
+  const [rawMd, setRawMd] = useState(false)
   const wide = useStore((s) => s.panelWide)
   const under = useStore((s) => !!s.panelUnder)
+  useEffect(() => setRawMd(false), [artifact?.id])
   if (!panel || panel.kind === 'thread') return null // a thread is drawn by its conversation
 
-  const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L(`Navegador de ${browserName ?? 'agente'}`, `${browserName ?? 'Agent'}'s browser`) : '')
+  const title = artifact?.title ?? service?.name ?? (panel.kind === 'browser' ? L('ui.panel.agentsBrowser', { browserName, hasBrowserName: browserName != null }) : '')
   return (
     <aside className={`side-panel side-panel--${panel.kind} ${wide ? 'is-wide' : ''}`}>
       {!wide && <PanelResize />}
@@ -648,36 +647,47 @@ export function SidePanel(): ReactNode {
         {artifact && (artifact.kind === 'markdown' || artifact.kind === 'text' || artifact.kind === 'csv') && <CopyArtifact id={artifact.id} />}
         {service?.url && (
           <>
-            <button className="icon-btn" title={L('Recarregar', 'Reload')} onClick={() => setReload((n) => n + 1)}>
+            <button className="icon-btn" title={L('ui.panel.reload')} onClick={() => setReload((n) => n + 1)}>
               <Icon name="clock" size={14} />
             </button>
             <button className="btn btn--sm btn--ghost" onClick={() => openExternal(reachable(service.url!))}>
-              {L('Abrir no navegador', 'Open in the browser')}
+              {L('ui.panel.openInTheBrowser')}
             </button>
           </>
         )}
+        {artifact?.kind === 'markdown' && (
+          <button
+            className={`icon-btn ${rawMd ? 'is-active' : ''}`}
+            title={rawMd ? L('ui.panel.viewPreview') : L('ui.panel.viewMarkdownSource')}
+            aria-label={rawMd ? L('ui.panel.viewPreview') : L('ui.panel.viewMarkdownSource')}
+            aria-pressed={rawMd}
+            onClick={() => setRawMd((v) => !v)}
+          >
+            <Icon name="code" size={14} />
+          </button>
+        )}
         <WidenButton />
-        <button className="icon-btn" title={under ? L('Voltar para a thread', 'Back to the thread') : L('Fechar', 'Close')} onClick={closePanel}>
+        <button className="icon-btn" title={under ? L('ui.panel.backToTheThread') : L('ui.panel.close')} onClick={closePanel}>
           <Icon name="x" size={14} />
         </button>
       </header>
       <div className="side-panel__body">
-        {artifact && <ArtifactView artifact={artifact} />}
+        {artifact && <ArtifactView artifact={artifact} rawMd={rawMd} />}
         {panel.kind === 'service' &&
           (service?.running && service.url ? (
             // Same origin is the service's own (127.0.0.1:port), not the app's.
             <iframe key={reload} src={reachable(service.url)} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" title={service.name} />
           ) : (
-            <p className="empty">{L('Esse serviço parou. Peça pro agente subir de novo na conversa.', 'This service stopped. Ask the agent in the conversation to start it again.')}</p>
+            <p className="empty">{L('ui.panel.thisServiceStoppedAskThe')}</p>
           ))}
-        {panel.kind === 'artifact' && !artifact && <p className="empty">{L('Esse arquivo não existe mais. Peça pro agente gerar de novo.', 'This file no longer exists. Ask the agent to make it again.')}</p>}
+        {panel.kind === 'artifact' && !artifact && <p className="empty">{L('ui.panel.thisFileNoLongerExistsAsk')}</p>}
         {panel.kind === 'browser' && <BrowserPanel agentId={panel.agentId} />}
       </div>
     </aside>
   )
 }
 
-function ArtifactView({ artifact }: { artifact: Artifact }): ReactNode {
+function ArtifactView({ artifact, rawMd }: { artifact: Artifact; rawMd: boolean }): ReactNode {
   return (
     <FileViewer
       url={artifactUrl(artifact)}
@@ -685,12 +695,13 @@ function ArtifactView({ artifact }: { artifact: Artifact }): ReactNode {
       name={artifact.name}
       title={artifact.title}
       size={artifact.size}
+      raw={rawMd}
       loadText={() => call('artifactText', { id: artifact.id })}
       fallback={
         // On a server the file isn't on this computer: it comes down instead of showing in a folder.
         windowless() ? (
           <button className="btn btn--sm btn--primary side-panel__reveal" onClick={() => saveArtifact(artifact)}>
-            <Icon name="down" size={14} /> {L('Baixar', 'Download')}
+            <Icon name="down" size={14} /> {L('ui.panel.download')}
           </button>
         ) : (
           <RevealArtifact artifactId={artifact.id} />
@@ -707,10 +718,10 @@ function RevealArtifact({ artifactId }: { artifactId: string }): ReactNode {
   if (!local) return null
   const label =
     platform === 'mac'
-      ? L('Mostrar no Finder', 'Show in Finder')
+      ? L('ui.panel.showInFinder')
       : platform === 'windows'
-        ? L('Mostrar no Explorador', 'Show in Explorer')
-        : L('Mostrar na pasta', 'Show in folder')
+        ? L('ui.panel.showInExplorer')
+        : L('ui.panel.showInFolder')
   return (
     <button className="btn btn--sm side-panel__reveal" onClick={() => revealArtifact(artifactId)}>
       <Icon name="folder" size={14} /> {label}

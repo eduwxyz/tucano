@@ -86,7 +86,7 @@ export class AppServer {
     const exit = (code: number | null): void => {
       if (this.code !== undefined) return
       this.code = code
-      const err = new RpcError(L(`O Codex saiu (código ${code ?? '?'}).`, `Codex exited (code ${code ?? '?'}).`) + (lastLines(this.stderr) ? `\n${lastLines(this.stderr)}` : ''))
+      const err = new RpcError(L('core.engines.codexApp.codexExitedCode', { code, hasCode: code != null }) + (lastLines(this.stderr) ? `\n${lastLines(this.stderr)}` : ''))
       for (const [, p] of this.pending) {
         clearTimeout(p.timer)
         p.reject(err)
@@ -129,12 +129,12 @@ export class AppServer {
   }
 
   request<T = unknown>(method: string, params: unknown, timeoutMs = REQUEST_MS): Promise<T> {
-    if (!this.alive) return Promise.reject(new RpcError(L('O Codex já tinha saído.', 'Codex had already exited.')))
+    if (!this.alive) return Promise.reject(new RpcError(L('core.engines.codexApp.codexHadAlreadyExited')))
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new RpcError(L(`O Codex não respondeu a ${method}.`, `Codex didn't answer ${method}.`)))
+        reject(new RpcError(L('core.engines.codexApp.codexDidntAnswerMethod', { method })))
       }, timeoutMs)
       timer.unref()
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
@@ -299,7 +299,7 @@ export function codexAppParser(): Parser & { message(m: RpcMessage): EngineEvent
       if (finished) return []
       finished = true
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Codex saiu sem resposta (código ${code ?? '?'}).`, `Codex exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.codexApp.codexExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     },
     get finished() {
       return finished
@@ -309,7 +309,7 @@ export function codexAppParser(): Parser & { message(m: RpcMessage): EngineEvent
 
 function errorText(e: unknown): string {
   const err = (e ?? {}) as Record<string, unknown>
-  const message = typeof err['message'] === 'string' && err['message'] ? err['message'] : L('O Codex terminou com erro.', 'Codex ended with an error.')
+  const message = typeof err['message'] === 'string' && err['message'] ? err['message'] : L('core.engines.codexApp.codexEndedWithAnError')
   const details = typeof err['additionalDetails'] === 'string' && err['additionalDetails'] ? err['additionalDetails'] : ''
   return details && !message.includes(details) ? `${message}\n${details}` : message
 }
@@ -610,7 +610,7 @@ export class CodexApp {
     let k = this.kept.get(session.id)
     if (!session.resume || !k) {
       if (session.resume) {
-        yield { type: 'error', message: L('O Codex não tem mais essa conversa; ela recomeça na próxima resposta.', "Codex no longer has this conversation; it starts over on the next reply.") }
+        yield { type: 'error', message: L('core.engines.codexApp.codexNoLongerHasThisConversation') }
         return
       }
       if (k) this.release(bin, session.id, async () => l)
@@ -621,7 +621,7 @@ export class CodexApp {
     } else {
       await k.busy // a rewarm resuming it, or a stopped turn still ending
       if (this.kept.get(session.id) !== k) {
-        yield { type: 'error', message: L('O Codex não tem mais essa conversa; ela recomeça na próxima resposta.', "Codex no longer has this conversation; it starts over on the next reply.") }
+        yield { type: 'error', message: L('core.engines.codexApp.codexNoLongerHasThisConversation') }
         return
       }
       k.shape = shape
@@ -752,7 +752,7 @@ export class CodexApp {
     }
     try {
       const host = await this.host(bin, l)
-      if (!k.shape) return L('O Codex ainda não sabe como seguir essa conversa.', "Codex doesn't know yet how to go on with this conversation.")
+      if (!k.shape) return L('core.engines.codexApp.codexDoesntKnowYetHowToGo')
       await host.server.request('thread/resume', { threadId: k.threadId, ...this.setup.thread(k.shape) })
       host.loaded.add(k.threadId)
       k.host = host

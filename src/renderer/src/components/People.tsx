@@ -62,21 +62,21 @@ export function NameModal(): ReactNode {
   const [error, setError] = useState('')
   if (!show) return null
   const save = (): void => {
-    if (!name.trim()) return setError(L('Diga seu nome.', 'Tell us your name.'))
+    if (!name.trim()) return setError(L('ui.people.tellUsYourName'))
     setMyName(name.trim()).then(doneNaming, (e: unknown) => setError(message(e)))
   }
   return (
-    <Modal title={L('Como os agentes te chamam?', 'What should the agents call you?')} onClose={doneNaming}>
-      <p className="small modal__lead">{L('É o nome que os agentes usam com você e que as outras pessoas do Tucano veem.', 'It’s the name the agents use with you, and the one the other people in this Tucano see.')}</p>
+    <Modal title={L('ui.people.whatShouldTheAgentsCallYou')} onClose={doneNaming}>
+      <p className="small modal__lead">{L('ui.people.itsTheNameTheAgentsUseWith')}</p>
       <label className="field">
-        <span className="field__label">{L('Seu nome', 'Your name')}</span>
+        <span className="field__label">{L('ui.people.yourName')}</span>
         <input autoFocus value={name} maxLength={60} onChange={(e) => (setName(e.target.value), setError(''))} onKeyDown={(e) => e.key === 'Enter' && save()} />
       </label>
       {error && <p className="note note--error">{error}</p>}
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--primary btn--sm" onClick={save}>
-          {L('Salvar', 'Save')}
+          {L('ui.people.save')}
         </button>
       </footer>
     </Modal>
@@ -87,8 +87,8 @@ export function NameModal(): ReactNode {
 
 const seenLine = (p: Person): string => {
   const parts: string[] = []
-  if (p.seenAt) parts.push(L(`visto ${ago(p.seenAt)}`, `seen ${ago(p.seenAt)}`))
-  if (p.devices) parts.push(L(`${p.devices} aparelho${p.devices > 1 ? 's' : ''}`, `${p.devices} device${p.devices > 1 ? 's' : ''}`))
+  if (p.seenAt) parts.push(L('ui.people.seenAgo', { ago: ago(p.seenAt) }))
+  if (p.devices) parts.push(L('ui.people.devicesDevices', { devices: p.devices }))
   return parts.join(' · ')
 }
 
@@ -125,9 +125,9 @@ export function PeoplePane(): ReactNode {
 
   const remove = (p: Person): void =>
     void confirmDialog({
-      title: L(`Remover ${p.name}?`, `Remove ${p.name}?`),
+      title: L('ui.people.removeName', { name: p.name }),
       body: removalText(p.name),
-      confirm: L(`Remover ${p.name}`, `Remove ${p.name}`),
+      confirm: L('ui.people.removeName2', { name: p.name }),
       danger: true
     }).then((ok) => {
       if (ok) void removePerson(p.id).then(reload, (e: unknown) => toast(message(e)))
@@ -139,12 +139,12 @@ export function PeoplePane(): ReactNode {
       {windowless() && <PhoneCard />}
 
       <Card
-        title={L(`Pessoas ${team ? `de ${team}` : 'do Tucano'}`, `People ${team ? `of ${team}` : 'in this Tucano'}`)}
-        lead={L('Quem tem acesso a este Tucano e o que cada um pode fazer. As DMs de cada pessoa são só dela.', "Who has access to this Tucano and what each person can do. Each person’s DMs stay private.")}
+        title={L('ui.people.peopleInThisTucano', { hasTeam: !!team, team })}
+        lead={L('ui.people.whoHasAccessToThisTucano')}
         action={
           admin && !inviting ? (
             <button className="btn btn--primary btn--sm" onClick={() => setInviting(true)}>
-              <Icon name="plus" size={14} /> {L('Convidar', 'Invite')}
+              <Icon name="plus" size={14} /> {L('ui.people.invite')}
             </button>
           ) : undefined
         }
@@ -158,11 +158,11 @@ export function PeoplePane(): ReactNode {
                 <div className="grow person-row__who">
                   <span>
                     <strong>{p.name}</strong>
-                    {p.id === me?.id && <span className="muted"> {L('(você)', '(you)')}</span>}
+                    {p.id === me?.id && <span className="muted"> {L('ui.people.you')}</span>}
                     {p.about && <span className="muted"> · {p.about}</span>}
                   </span>
                   <span className="muted small">
-                    {[seenLine(p), owned.length ? L(`dono de ${owned.join(', ')}`, `owns ${owned.join(', ')}`) : '', p.delegateTo && covers(p, personById({ people }, p.delegateTo)) ? L(`coberto por ${personById({ people }, p.delegateTo)?.name ?? '…'}`, `covered by ${personById({ people }, p.delegateTo)?.name ?? '…'}`) : '']
+                    {[seenLine(p), owned.length ? L('ui.people.ownsOwned', { owned: owned.join(', ') }) : '', p.delegateTo && covers(p, personById({ people }, p.delegateTo)) ? L('ui.people.coveredBy', { name: personById({ people }, p.delegateTo)?.name, hasName: personById({ people }, p.delegateTo)?.name != null }) : '']
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
@@ -171,11 +171,11 @@ export function PeoplePane(): ReactNode {
                 {(admin || p.id === me?.id) && <span className={`access-chip ${restricted(p) ? '' : 'access-chip--all'}`}>{accessSummary(p, agents, conversations.filter((c) => c.kind === 'channel'))}</span>}
                 {manages(me, p) && p.role === 'member' && (
                   <button className="btn btn--sm" onClick={() => setEditing(p)}>
-                    {L('Editar acesso', 'Edit access')}
+                    {L('ui.people.editAccess')}
                   </button>
                 )}
                 {manages(me, p) ? (
-                  <select className="person-row__role" aria-label={L(`Papel de ${p.name}`, `${p.name}'s role`)} value={p.role} onChange={(e) => void setRole(p.id, e.target.value as 'admin' | 'member').catch((err: unknown) => toast(message(err)))}>
+                  <select className="person-row__role" aria-label={L('ui.people.nameSRole', { name: p.name })} value={p.role} onChange={(e) => void setRole(p.id, e.target.value as 'admin' | 'member').catch((err: unknown) => toast(message(err)))}>
                     <option value="member">{roleLabel('member')}</option>
                     {/* Only the owner makes an admin. */}
                     {(owner || p.role === 'admin') && <option value="admin">{roleLabel('admin')}</option>}
@@ -185,14 +185,14 @@ export function PeoplePane(): ReactNode {
                 )}
                 {manages(me, p) && (
                   <button className="btn btn--ghost btn--sm" onClick={() => remove(p)}>
-                    {L('Remover', 'Remove')}
+                    {L('ui.people.remove')}
                   </button>
                 )}
               </div>
             )
           })}
         </div>
-        {!admin && <AdminOnly>{L('Só um admin convida, muda o papel ou remove alguém.', 'Only an admin invites, changes roles or removes someone.')}</AdminOnly>}
+        {!admin && <AdminOnly>{L('ui.people.onlyAnAdminInvitesChanges')}</AdminOnly>}
       </Card>
 
       {editing && <PersonAccessDialog key={editing.id} person={people.find((x) => x.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
@@ -200,7 +200,7 @@ export function PeoplePane(): ReactNode {
       {admin && inviting && <InviteCard onClose={() => (setInviting(false), reload())} owner={owner} />}
 
       {admin && pending.length > 0 && (
-        <Card title={L('Convites pendentes', 'Pending invites')}>
+        <Card title={L('ui.people.pendingInvites')}>
           <div className="table">
             {pending.map((i) => {
               const days = Math.max(1, Math.ceil((i.expiresAt - now) / 86_400_000))
@@ -208,15 +208,15 @@ export function PeoplePane(): ReactNode {
               return (
                 <div key={i.id} className="table__row">
                   <div className="grow person-row__who">
-                    <strong>{back ? L(`Convite pra ${back} voltar`, `Invite for ${back} to come back`) : i.role === 'admin' ? L('Convite de admin', 'Admin invite') : L('Convite de membro', 'Member invite')}{i.about ? <span className="muted"> · {i.about}</span> : null}</strong>
+                    <strong>{back ? L('ui.people.inviteForBackToComeBack', { back }) : i.role === 'admin' ? L('ui.people.adminInvite') : L('ui.people.memberInvite')}{i.about ? <span className="muted"> · {i.about}</span> : null}</strong>
                     <span className="muted small">
-                      {L(`criado por ${personById({ people }, i.createdBy)?.name ?? '…'} · expira em ${days} dia${days > 1 ? 's' : ''}`, `created by ${personById({ people }, i.createdBy)?.name ?? '…'} · expires in ${days} day${days > 1 ? 's' : ''}`)}
+                      {L('ui.people.createdByExpiresInDaysDays', { name: personById({ people }, i.createdBy)?.name, hasName: personById({ people }, i.createdBy)?.name != null, days })}
                     </span>
                   </div>
                   <span className="tag">{roleLabel(i.role)}</span>
                   {canRevoke(i, me) && (
                     <button className="btn btn--ghost btn--sm" onClick={() => void revokeInvite(i.id).then(reload, (e: unknown) => toast(message(e)))}>
-                      {L('Revogar', 'Revoke')}
+                      {L('ui.people.revoke')}
                     </button>
                   )}
                 </div>
@@ -227,7 +227,7 @@ export function PeoplePane(): ReactNode {
       )}
 
       {admin && removed.length > 0 && (
-        <Card title={L('Removidos', 'Removed')} lead={L('As DMs e as memórias de quem saiu ficam 30 dias, caso a pessoa volte. Depois são apagadas.', 'The DMs and memories of who left are kept 30 days, in case they come back. Then they’re deleted.')}>
+        <Card title={L('ui.people.removed')} lead={L('ui.people.dmsAndMemoriesOfWhoLeftAre')}>
           <div className="table">
             {removed.map((p) => {
               const left = Math.max(0, 30 - Math.floor((now - p.removedAt) / 86_400_000))
@@ -236,7 +236,7 @@ export function PeoplePane(): ReactNode {
                   <MeAvatar initials={initials(p.name)} picture={p.picture} size={26} />
                   <div className="grow person-row__who">
                     <strong>{p.name}</strong>
-                    <span className="muted small">{L(`removido ${ago(p.removedAt)} · apagado em ${left} dia${left === 1 ? '' : 's'}`, `removed ${ago(p.removedAt)} · deleted in ${left} day${left === 1 ? '' : 's'}`)}</span>
+                    <span className="muted small">{L('ui.people.removedAgoDeletedInLeftDays', { ago: ago(p.removedAt), left })}</span>
                   </div>
                   <InviteBack person={p} owner={owner} onDone={reload} />
                   {owner && (
@@ -244,16 +244,16 @@ export function PeoplePane(): ReactNode {
                       className="btn btn--ghost btn--sm"
                       onClick={() =>
                         void confirmDialog({
-                          title: L(`Apagar os dados de ${p.name} agora?`, `Delete ${p.name}'s data now?`),
-                          body: L(`As DMs e as memórias de ${p.name} somem agora, sem esperar os 30 dias. O que ${p.name} disse nos canais fica, com o nome. Não dá pra desfazer.`, `${p.name}'s DMs and memories go now, without waiting the 30 days. What ${p.name} said in channels stays, with their name. This can't be undone.`),
-                          confirm: L('Apagar agora', 'Delete now'),
+                          title: L('ui.people.deleteNameSDataNow', { name: p.name }),
+                          body: L('ui.people.nameSDmsAndMemoriesGoNow', { name: p.name }),
+                          confirm: L('ui.people.deleteNow'),
                           danger: true
                         }).then((ok) => {
                           if (ok) void purgePerson(p.id).then(reload, (e: unknown) => toast(message(e)))
                         })
                       }
                     >
-                      {L('Apagar agora', 'Delete now')}
+                      {L('ui.people.deleteNow')}
                     </button>
                   )}
                 </div>
@@ -281,7 +281,7 @@ function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean;
         )
       }
     >
-      {L('Convidar de volta', 'Invite back')}
+      {L('ui.people.inviteBack')}
     </button>
   )
 }
@@ -290,12 +290,39 @@ function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean;
 
 type PairCode = { code: string; link: string; browser: string; expiresAt: number }
 
+// A server's page in a browser, not in the desktop app (which has its own way back, openLending).
+export const inBrowser = (): boolean => windowless() && !window.tucano?.openLending
+
+// From a browser to this computer's Tucano app in one click: a one-time code of my own, as the
+// tucano://connect link the system hands to the app (Mac, Windows, Linux), which asks before connecting.
+// Without the app installed the browser does nothing, so the way by hand is said too.
+export function openInApp(): void {
+  void fetch('./pair/new', { method: 'POST' })
+    .then((r) => (r.ok ? (r.json() as Promise<PairCode>) : Promise.reject(new Error(String(r.status)))))
+    .then((c) => {
+      location.href = c.link
+      toast(
+        L('ui.people.openingInTheTucanoAppIfIt')
+      )
+    })
+    .catch(() => toast(L('ui.people.iCouldntMakeTheLinkForThe')))
+}
+
+export function OpenInAppButton({ primary }: { primary?: boolean }): ReactNode {
+  if (!inBrowser()) return null
+  return (
+    <button className={`btn btn--sm${primary ? ' btn--primary' : ''}`} onClick={openInApp}>
+      <Icon name="laptop" size={13} /> {L('ui.people.openInTheTucanoApp')}
+    </button>
+  )
+}
+
 // The link as a QR code, drawn here: nothing about it leaves the page.
 export function Qr({ text }: { text: string }): ReactNode {
   const q = qrcode(0, 'M')
   q.addData(text)
   q.make()
-  return <div className="device-qr" role="img" aria-label={L('QR code de conexão', 'Connection QR code')} dangerouslySetInnerHTML={{ __html: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }} />
+  return <div className="device-qr" role="img" aria-label={L('ui.people.connectionQrCode')} dangerouslySetInnerHTML={{ __html: q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) }} />
 }
 
 // On a server: the Tucano app on a phone signs in as me with a one-time code (src/server/pair-codes.ts).
@@ -322,22 +349,22 @@ function PhoneCard(): ReactNode {
     void fetch('./pair/new', { method: 'POST' })
       .then((r) => (r.ok ? (r.json() as Promise<PairCode>) : Promise.reject(new Error(String(r.status)))))
       .then((c) => (setCode(c), setNow(Date.now())))
-      .catch(() => setError(L('Não consegui gerar o código. Tente de novo.', "I couldn't make the code. Try again.")))
+      .catch(() => setError(L('ui.people.iCouldntMakeTheCodeTryAgain')))
   }
   const left = code ? Math.max(0, Math.ceil((code.expiresAt - now) / 1000)) : 0
   const copy = (text: string): void =>
     void navigator.clipboard.writeText(text).then(
-      () => toast(L('Copiado', 'Copied')),
-      () => toast(L('Não consegui copiar.', "I couldn't copy."))
+      () => toast(L('ui.people.copied')),
+      () => toast(L('ui.people.iCouldntCopy'))
     )
   return (
     <Card
-      title={L('Conectar um celular', 'Connect a phone')}
-      lead={L('Use o Tucano no iPhone com a sua conta daqui: suas DMs, suas aprovações e as perguntas que os agentes fazem pra você.', 'Use Tucano on an iPhone with your account here: your DMs, your approvals and the questions agents ask you.')}
+      title={L('ui.people.connectAPhone')}
+      lead={L('ui.people.useTucanoOnAnIphoneWithYour')}
       action={
         !code ? (
           <button className="btn btn--primary btn--sm" onClick={make}>
-            <Icon name="plus" size={14} /> {L('Gerar código', 'Make a code')}
+            <Icon name="plus" size={14} /> {L('ui.people.makeACode')}
           </button>
         ) : undefined
       }
@@ -345,9 +372,9 @@ function PhoneCard(): ReactNode {
       {code &&
         (left === 0 ? (
           <div className="row">
-            <span className="small grow">{L('Esse código passou do prazo.', 'This code has expired.')}</span>
+            <span className="small grow">{L('ui.people.thisCodeHasExpired')}</span>
             <button className="btn btn--sm btn--primary" onClick={make}>
-              {L('Gerar outro', 'Make another')}
+              {L('ui.people.makeAnother')}
             </button>
           </div>
         ) : (
@@ -355,21 +382,21 @@ function PhoneCard(): ReactNode {
             <Qr text={code.link} />
             <div className="device-pair__text">
               <ol className="small steps-list">
-                <li>{L('No iPhone, abra a Câmera ou o app do Tucano e aponte pro código.', 'On the iPhone, open the Camera or the Tucano app and point it at the code.')}</li>
-                <li>{L('Toque em Abrir no Tucano e confirme.', 'Tap Open in Tucano and confirm.')}</li>
+                <li>{L('ui.people.onTheIphoneOpenTheCamera')}</li>
+                <li>{L('ui.people.tapOpenInTucanoAndConfirm')}</li>
               </ol>
               <p className="muted small">
-                {L('Vale uma vez, por mais', 'Good once, for')} {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.
+                {L('ui.people.goodOnceFor')} {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}.
               </p>
               <div className="device-pair__actions">
                 <button className="btn btn--sm btn--ghost" onClick={() => copy(code.link)}>
-                  <Icon name="copy" size={13} /> {L('Copiar link do app', 'Copy the app link')}
+                  <Icon name="copy" size={13} /> {L('ui.people.copyTheAppLink')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => copy(code.browser)}>
-                  <Icon name="globe" size={13} /> {L('Copiar link do navegador', 'Copy the browser link')}
+                  <Icon name="globe" size={13} /> {L('ui.people.copyTheBrowserLink')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => setCode(null)}>
-                  {L('Cancelar', 'Cancel')}
+                  {L('ui.people.cancel')}
                 </button>
               </div>
             </div>
@@ -393,30 +420,30 @@ export function MyDevices({ count, lead, refresh }: { count: number; lead?: stri
     const go = (): void => void removeDevice(d.id).then(reload, (e: unknown) => toast(message(e)))
     if (!d.current) return go()
     void confirmDialog({
-      title: L('Desconectar este navegador?', 'Disconnect this browser?'),
-      body: L('Ele sai da sua conta agora. Pra voltar, gere um código em outro aparelho conectado ou peça um novo convite.', "It signs out of your account now. To come back, make a code on another connected device or ask for a new invite."),
-      confirm: L('Desconectar', 'Disconnect'),
+      title: L('ui.people.disconnectThisBrowser'),
+      body: L('ui.people.itSignsOutOfYourAccountNow'),
+      confirm: L('ui.people.disconnect'),
       danger: true
     }).then((ok) => ok && go())
   }
   return (
     <>
-      <p className="muted small">{lead ?? L(`Você está conectado em ${count} aparelho${count > 1 ? 's' : ''}.`, `You're signed in on ${count} device${count > 1 ? 's' : ''}.`)}</p>
+      <p className="muted small">{lead ?? L('ui.people.youreSignedInOnCountDevices', { count })}</p>
       {list.length > 0 && (
         <div className="table">
           {list.map((d) => (
             <div key={d.id} className="table__row">
               <div className="grow person-row__who">
                 <span>
-                  <strong>{d.label === 'convite' ? L('Navegador do convite', 'Browser from the invite') : d.label}</strong>
-                  {d.current && <span className="muted"> {L('(este)', '(this one)')}</span>}
+                  <strong>{d.label === 'convite' ? L('ui.people.browserFromTheInvite') : d.label}</strong>
+                  {d.current && <span className="muted"> {L('ui.people.thisOne')}</span>}
                 </span>
                 <span className="muted small">
-                  {[L(`adicionado ${ago(d.createdAt)}`, `added ${ago(d.createdAt)}`), d.seenAt ? L(`visto ${ago(d.seenAt)}`, `seen ${ago(d.seenAt)}`) : L('nunca usado', 'never used')].join(' · ')}
+                  {[L('ui.people.addedAgo', { ago: ago(d.createdAt) }), d.seenAt ? L('ui.people.seenAgo', { ago: ago(d.seenAt) }) : L('ui.people.neverUsed')].join(' · ')}
                 </span>
               </div>
               <button className="btn btn--ghost btn--sm" onClick={() => disconnect(d)}>
-                {L('Desconectar', 'Disconnect')}
+                {L('ui.people.disconnect')}
               </button>
             </div>
           ))}
@@ -456,70 +483,70 @@ function MeCard(): ReactNode {
     void setDelegation(to, end).catch((e: unknown) => toast(message(e)))
   }
   return (
-    <Card title={L('Você', 'You')}>
+    <Card title={L('ui.people.you2')}>
       <div className="row row--center me-photo">
         <MeAvatar initials={initials(me.name)} picture={me.picture} size={52} />
         <div className="grow">
-          <strong>{L('Sua foto', 'Your picture')}</strong>
-          <p className="muted small">{L('Aparece no lugar das suas iniciais: num círculo, onde um agente é um quadrado com olhos.', 'Shows in place of your initials: in a circle, where an agent is a square with eyes.')}</p>
+          <strong>{L('ui.people.yourPicture')}</strong>
+          <p className="muted small">{L('ui.people.showsInPlaceOfYourInitials')}</p>
         </div>
         <button className="btn btn--sm" onClick={photo.pick}>
-          {me.picture ? L('Trocar', 'Change') : L('Escolher uma foto', 'Pick a picture')}
+          {me.picture ? L('ui.people.change') : L('ui.people.pickAPicture')}
         </button>
         {me.picture && (
           <button className="btn btn--sm btn--ghost" onClick={photo.clear}>
-            {L('Tirar', 'Remove')}
+            {L('ui.people.remove2')}
           </button>
         )}
         {photo.field}
       </div>
       <div className="grid2">
-        <Field label={L('Como os agentes te chamam', 'What the agents call you')}>
+        <Field label={L('ui.people.whatTheAgentsCallYou')}>
           <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label={L('O que você faz', 'What you do')} hint={L('Os agentes leem isso pra saber com quem falam.', 'The agents read this to know who they talk to.')}>
-          <input value={about} maxLength={200} placeholder={L('Ex.: cuida do financeiro', 'E.g. handles finance')} onChange={(e) => setAbout(e.target.value)} />
+        <Field label={L('ui.people.whatYouDo')} hint={L('ui.people.agentsReadThisToKnowWhoThey')}>
+          <input value={about} maxLength={200} placeholder={L('ui.people.eGHandlesFinance')} onChange={(e) => setAbout(e.target.value)} />
         </Field>
       </div>
       <div className="row row--end">
         {error && <span className="note note--error">{error}</span>}
-        {saved && <span className="note note--ok">{L('Salvo', 'Saved')}</span>}
+        {saved && <span className="note note--ok">{L('ui.people.saved')}</span>}
         <button className="btn btn--sm" disabled={!dirty || !name.trim()} onClick={save}>
-          {L('Salvar', 'Save')}
+          {L('ui.people.save')}
         </button>
       </div>
       {others.length > 0 && (
         <div className="key-row">
           <Icon name="users" />
           <div className="grow">
-            <strong>{L('Quem me cobre', 'Who covers for me')}</strong>
+            <strong>{L('ui.people.whoCoversForMe')}</strong>
             <p className="muted small">
               {covering
-                ? L(`${covering.name} responde e aprova por você até ${time(me.delegateUntil!)}.`, `${covering.name} answers and approves for you until ${time(me.delegateUntil!)}.`)
-                : L('Enquanto você estiver fora, alguém responde às perguntas e decide as aprovações que seriam suas.', "Choose who handles your questions and approvals while you are away.")}
+                ? L('ui.people.nameAnswersAndApprovesFor', { name: covering.name, time: time(me.delegateUntil!) })
+                : L('ui.people.chooseWhoHandlesYourQuestions')}
             </p>
-            {!covering && left && <p className="access-cover-hint small">{L('Quem não vê todo o time não aparece aqui: cobrir você é decidir aprovações de qualquer agente.', 'Only people who can see the whole team are listed; they may need to approve actions from any agent.')}</p>}
+            {!covering && left && <p className="access-cover-hint small">{L('ui.people.onlyPeopleWhoCanSeeTheWhole')}</p>}
             {!covering && (
               <div className="row row--center cover-row">
-                <select value={to} aria-label={L('Quem', 'Who')} onChange={(e) => setTo(e.target.value)}>
+                <select value={to} aria-label={L('ui.people.who')} onChange={(e) => setTo(e.target.value)}>
                   {others.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
                 </select>
-                <span className="small muted">{L('até', 'until')}</span>
+                <span className="small muted">{L('ui.people.until')}</span>
                 <input type="date" value={until} min={dateInput(Date.now())} onChange={(e) => setUntil(e.target.value)} />
               </div>
             )}
           </div>
           {covering ? (
             <button className="btn btn--sm" onClick={() => void setDelegation(null).catch((e: unknown) => toast(message(e)))}>
-              {L('Voltei', 'I’m back')}
+              {L('ui.people.imBack')}
             </button>
           ) : (
             <button className="btn btn--sm" disabled={!to || !until} onClick={cover}>
-              {L('Combinar', 'Set')}
+              {L('ui.people.set')}
             </button>
           )}
         </div>
@@ -531,26 +558,23 @@ function MeCard(): ReactNode {
 // ---------- Settings › Atividade ----------
 
 const KINDS = (): [string, string][] => [
-  ['', L('Tudo', 'Everything')],
-  ['person', L('Pessoas', 'People')],
-  ['invite', L('Convites', 'Invites')],
-  ['approval', L('Aprovações', 'Approvals')],
-  ['agent', L('Agentes', 'Agents')],
-  ['connector', L('Conectores', 'Connectors')],
+  ['', L('ui.people.everything')],
+  ['person', L('ui.people.people')],
+  ['invite', L('ui.people.invites')],
+  ['approval', L('ui.people.approvals')],
+  ['agent', L('ui.people.agents')],
+  ['connector', L('ui.people.connectors')],
   ['skill', 'Skills'],
-  ['routine', L('Rotinas', 'Routines')],
-  ['channel', L('Canais', 'Channels')],
-  ['document', L('Documentos', 'Documents')],
-  ['proposal', L('Propostas', 'Proposals')]
+  ['routine', L('ui.people.routines')],
+  ['channel', L('ui.people.channels')],
+  ['document', L('ui.people.documents')],
+  ['proposal', L('ui.people.proposals')]
 ]
 
 // What removing someone does, said before it's done. A DM's routines stay with its person (off) for
 // the 30 days, like the DM; the others go to the owner (db.handOver).
 export const removalText = (name: string): string =>
-  L(
-    `O acesso de ${name} acaba agora, em todos os aparelhos. Os agentes e as rotinas fora das DMs passam pro dono do Tucano; as aprovações pendentes ficam com os admins.\n\nAs DMs de ${name} (com as rotinas que estão nelas, paradas) e as memórias ficam guardadas por 30 dias: um novo convite que traz a pessoa de volta devolve tudo. Depois disso, são apagadas.`,
-    `${name}'s access ends now, on every device. Their agents and the routines outside DMs go to the Tucano's owner; pending approvals go to the admins.\n\n${name}'s DMs (with the routines in them, stopped) and memories are kept for 30 days: an invite that brings them back restores everything. After that, they're deleted.`
-  )
+  L('ui.people.nameSAccessEndsNowOnEvery', { name })
 
 // "Ana aprovou um pedido de Leo", in words, from what the log kept. Tools as the approval card says them.
 // Only the owner manages admins: an admin's invite is theirs to revoke.
@@ -558,63 +582,63 @@ export const canRevoke = (invite: Pick<Invite, 'role'>, me: Pick<Person, 'role'>
 
 export function activityText(e: ActivityEntry, s: Pick<State, 'people' | 'agents'>, removed: Map<string, string>): string {
   const d = e.detail ?? {}
-  const who = (id: unknown): string => (typeof id === 'string' ? (personById(s, id)?.name ?? removed.get(id) ?? L('alguém', 'someone')) : L('alguém', 'someone'))
-  const agent = (id: unknown): string => (typeof id === 'string' ? (s.agents.find((a) => a.id === id)?.name ?? L('um agente', 'an agent')) : L('um agente', 'an agent'))
+  const who = (id: unknown): string => (typeof id === 'string' ? (personById(s, id)?.name ?? removed.get(id) ?? L('ui.people.someone')) : L('ui.people.someone'))
+  const agent = (id: unknown): string => (typeof id === 'string' ? (s.agents.find((a) => a.id === id)?.name ?? L('ui.people.agent')) : L('ui.people.agent'))
   const named = typeof d['name'] === 'string' ? (d['name'] as string) : ''
   const role = (r: unknown): string => (r === 'admin' || r === 'member' || r === 'owner' ? roleLabel(r).toLowerCase() : String(r))
   const tool = toolWords(String(d['tool'] ?? ''))
   switch (e.kind) {
     case 'person.joined':
-      return L(`entrou como ${role(d['role'])}`, `joined as ${role(d['role'])}`)
+      return L('ui.people.joinedAsRole', { role: role(d['role']) })
     case 'person.restored':
-      return L('voltou ao Tucano', 'came back')
+      return L('ui.people.cameBack')
     case 'person.removed':
-      return L(`removeu ${named || who(e.target)}`, `removed ${named || who(e.target)}`)
+      return L('ui.people.removedNamed', { named: named || who(e.target) })
     case 'person.role':
-      return L(`mudou o papel de ${who(e.target)} pra ${role(d['to'])}`, `changed ${who(e.target)}'s role to ${role(d['to'])}`)
+      return L('ui.people.changedWhoSRoleToRole', { who: who(e.target), role: role(d['to']) })
     case 'person.access':
-      return L(`mudou o que ${who(e.target)} vê`, `changed what ${who(e.target)} sees`)
+      return L('ui.people.changedWhatWhoSees', { who: who(e.target) })
     case 'person.delegation':
-      return d['to'] ? L(`pediu pra ${who(d['to'])} cobrir até ${typeof d['until'] === 'number' ? time(d['until']) : '…'}`, `asked ${who(d['to'])} to cover until ${typeof d['until'] === 'number' ? time(d['until']) : '…'}`) : L('voltou a responder por si', 'is answering for themselves again')
+      return d['to'] ? L('ui.people.askedWhoToCoverUntil', { who: who(d['to']), until: typeof d['until'], time: (typeof d['until'] === 'number') ? time(d['until']) : undefined }) : L('ui.people.isAnsweringForThemselves')
     case 'person.purged':
-      return L(`apagou os dados de ${named || who(e.target)}`, `deleted ${named || who(e.target)}'s data`)
+      return L('ui.people.deletedNamedSData', { named: named || who(e.target) })
     case 'invite.created':
-      return d['restore'] ? L(`convidou ${who(d['restore'])} de volta`, `invited ${who(d['restore'])} back`) : L(`criou um convite de ${role(d['role'])}`, `created a ${role(d['role'])} invite`)
+      return d['restore'] ? L('ui.people.invitedWhoBack', { who: who(d['restore']) }) : L('ui.people.createdARoleInvite', { role: role(d['role']) })
     case 'invite.revoked':
-      return L('revogou um convite', 'revoked an invite')
+      return L('ui.people.revokedAnInvite')
     case 'approval.decided':
-      return L(`${d['decision'] === 'approved' ? 'aprovou' : 'recusou'} ${agent(d['agentId'])} usar ${tool} no ${String(d['connector'] ?? '')}`, `${d['decision'] === 'approved' ? 'approved' : 'refused'} ${agent(d['agentId'])} using ${tool} in ${String(d['connector'] ?? '')}`)
+      return L('ui.people.refusedAgentUsingToolInConnector', { decision: d['decision'], agent: agent(d['agentId']), tool, connector: String(d['connector'] ?? '') })
     case 'approval.always':
-      return L(`deixou usar ${tool} no ${String(d['connector'] ?? '')} sem pedir`, `allowed ${tool} in ${String(d['connector'] ?? '')} without asking`)
+      return L('ui.people.allowedToolInConnectorWithout', { tool, connector: String(d['connector'] ?? '') })
     case 'proposal.forwarded':
-      return L('pediu a um admin pra aplicar uma proposta do Tuca', 'asked an admin to apply a Tuca proposal')
+      return L('ui.people.askedAnAdminToApplyATuca')
     case 'team.imported':
-      return L('importou um time', 'imported a team')
+      return L('ui.people.importedATeam')
     case 'wiki.source_removed':
-      return typeof d['title'] === 'string' ? L(`apagou a fonte “${d['title']}” da wiki`, `deleted the source “${d['title']}” from the wiki`) : d['private'] ? L('apagou uma fonte da wiki que veio de uma conversa privada', 'deleted a wiki source that came from a private conversation') : L('apagou uma fonte da wiki', 'deleted a wiki source')
+      return typeof d['title'] === 'string' ? L('ui.people.deletedTheSourceTitleFrom', { title: d['title'] }) : d['private'] ? L('ui.people.deletedAWikiSourceThatCame') : L('ui.people.deletedAWikiSource')
     case 'channel.deleted':
-      return named ? L(`excluiu o canal #${named}`, `deleted the #${named} channel`) : d['closed'] ? L('excluiu um grupo fechado', 'deleted a closed group') : L('excluiu um canal', 'deleted a channel')
+      return named ? L('ui.people.deletedTheNamedChannel', { named }) : d['closed'] ? L('ui.people.deletedAClosedGroup') : L('ui.people.deletedAChannel')
     case 'channel.created':
-      if (d['closed']) return L('criou um grupo fechado', 'made a closed group')
+      if (d['closed']) return L('ui.people.madeAClosedGroup')
       break
     case 'agent.owner':
-      return L(`pôs ${String(d['to'] ?? 'outra pessoa')} pra cuidar de ${named || 'um agente'}`, `put ${String(d['to'] ?? 'someone else')} to look after ${named || 'an agent'}`)
+      return L('ui.people.putTo2ToLookAfterAnAgent', { to: String(d['to'] ?? 'outra pessoa'), named, hasNamed: !!named, to2: String(d['to'] ?? 'someone else') })
     case 'document.to_personal':
-      return named ? L(`levou o documento “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, de ${d['folder']},` : ''} para a pasta pessoal`, `took the document “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, from ${d['folder']},` : ''} to their personal folder`) : L('levou um documento para a pasta pessoal', 'took a document to their personal folder')
+      return named ? L('ui.people.tookTheDocumentNamedToTheir', { named, hasFolder: !!(typeof d['folder'] === 'string' && d['folder']), folder: (typeof d['folder'] === 'string' && d['folder']) ? d['folder'] : undefined }) : L('ui.people.tookADocumentToTheirPersonal')
     case 'document.folder_access':
-      return named ? L(`mudou quem vê a pasta “${named}” em Documentos`, `changed who sees the folder “${named}” in Documents`) : L('mudou quem vê uma pasta em Documentos', 'changed who sees a folder in Documents')
+      return named ? L('ui.people.changedWhoSeesTheFolderNamed', { named }) : L('ui.people.changedWhoSeesAFolderInDocuments')
     case 'dm.deleted':
-      return L('apagou uma conversa privada', 'deleted a private conversation')
+      return L('ui.people.deletedAPrivateConversation')
     case 'vault_key.imported':
-      return L(`importou ${String(d['count'] ?? '')} chaves pro Cofre`, `imported ${String(d['count'] ?? '')} keys into the Vault`)
+      return L('ui.people.importedCountKeysIntoThe', { count: String(d['count'] ?? '') })
     case 'document.deleted':
-      return named ? L(`apagou de vez o documento “${named}”${typeof d['folder'] === 'string' && d['folder'] ? `, de ${d['folder']}` : ''}`, `deleted the document “${named}” for good${typeof d['folder'] === 'string' && d['folder'] ? `, from ${d['folder']}` : ''}`) : L('apagou um documento de vez', 'deleted a document for good')
+      return named ? L('ui.people.deletedTheDocumentNamedFor', { named, hasFolder: !!(typeof d['folder'] === 'string' && d['folder']), folder: (typeof d['folder'] === 'string' && d['folder']) ? d['folder'] : undefined }) : L('ui.people.deletedADocumentForGood')
     case 'channel.summary_edited':
-      return L('editou o resumo de um canal', "edited a channel's summary")
+      return L('ui.people.editedAChannelsSummary')
   }
   const [thing, verb] = e.kind.split('.')
-  const noun = ({ vault_key: L('a chave do Cofre', 'Vault key'), vault_login: L('o login do Cofre', 'Vault login'), agent: L('o agente', 'agent'), connector: L('o conector', 'connector'), skill: L('a skill', 'skill'), routine: L('a rotina', 'routine'), channel: L('o canal', 'channel') } as Record<string, string>)[thing ?? ''] ?? thing
-  const did = ({ created: L('criou', 'created'), updated: L('mudou', 'changed'), removed: L('removeu', 'removed'), archived: L('arquivou', 'archived'), deleted: L('excluiu', 'deleted'), restored: L('reativou', 'restored'), decided: L('decidiu', 'decided') } as Record<string, string>)[verb ?? ''] ?? verb
+  const noun = ({ vault_key: L('ui.people.vaultKey'), vault_login: L('ui.people.vaultLogin'), agent: L('ui.people.agent2'), connector: L('ui.people.connector'), skill: L('ui.people.skill'), routine: L('ui.people.routine'), channel: L('ui.people.channel') } as Record<string, string>)[thing ?? ''] ?? thing
+  const did = ({ created: L('ui.people.created'), updated: L('ui.people.changed'), removed: L('ui.people.removed2'), archived: L('ui.people.archived'), deleted: L('ui.people.deleted'), restored: L('ui.people.restored'), decided: L('ui.people.decided') } as Record<string, string>)[verb ?? ''] ?? verb
   return `${did} ${noun}${named ? ` ${thing === 'channel' ? '#' : ''}${named}` : ''}`
 }
 
@@ -636,19 +660,19 @@ export function ActivityPane(): ReactNode {
     )
   useEffect(() => load(), [personId, kind])
   useEffect(() => void removedPeople().then((r) => setRemoved(new Map(r.map((p) => [p.id, p.name]))), () => {}), [])
-  const name = (id?: string): string => (id ? (personById(s, id)?.name ?? removed.get(id) ?? L('Alguém', 'Someone')) : 'Tucano')
+  const name = (id?: string): string => (id ? (personById(s, id)?.name ?? removed.get(id) ?? L('ui.people.someone2')) : 'Tucano')
   return (
-    <Card title={L('Atividade', 'Activity')} lead={L('Quem fez o quê no Tucano. O que se diz nas DMs nunca aparece aqui.', "Who did what in this Tucano. What’s said in DMs never shows here.")}>
+    <Card title={L('ui.people.activity')} lead={L('ui.people.whoDidWhatInThisTucanoWhats')}>
       <div className="row activity-filters">
-        <select value={personId} aria-label={L('Pessoa', 'Person')} onChange={(e) => setPersonId(e.target.value)}>
-          <option value="">{L('Todas as pessoas', 'Everyone')}</option>
+        <select value={personId} aria-label={L('ui.people.person')} onChange={(e) => setPersonId(e.target.value)}>
+          <option value="">{L('ui.people.everyone')}</option>
           {s.people.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
-        <select value={kind} aria-label={L('Tipo', 'Kind')} onChange={(e) => setKind(e.target.value)}>
+        <select value={kind} aria-label={L('ui.people.kind')} onChange={(e) => setKind(e.target.value)}>
           {KINDS().map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -657,7 +681,7 @@ export function ActivityPane(): ReactNode {
         </select>
       </div>
       {entries.length === 0 ? (
-        <p className="muted small">{L('Nada por aqui ainda.', 'Nothing here yet.')}</p>
+        <p className="muted small">{L('ui.people.nothingHereYet')}</p>
       ) : (
         <div className="table activity-list">
           {entries.map((e) => (
@@ -674,7 +698,7 @@ export function ActivityPane(): ReactNode {
       {more && (
         <div className="row row--center">
           <button className="btn btn--ghost btn--sm" onClick={() => load(entries.at(-1)?.at)}>
-            {L('Mais antigos', 'Older')}
+            {L('ui.people.older')}
           </button>
         </div>
       )}

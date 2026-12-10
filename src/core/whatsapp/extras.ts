@@ -31,11 +31,11 @@ export interface Shared {
   usable(n: NumberRow, agentId: string): WhatsAppChat[]
 }
 
-export const notConnected = (): UserError => new UserError(L('Esse número não está conectado ao WhatsApp agora. Conecte-o e tente de novo.', "That number isn't connected to WhatsApp right now. Connect it and try again."))
+export const notConnected = (): UserError => new UserError(L('core.whatsapp.extras.thatNumberIsntConnectedTo'))
 
 // The link of a number made by QR code, connected; the official API has none of what needs it.
 export function driverOf(h: Host, n: NumberRow): QrDriver {
-  if (n.kind !== 'qr') throw new UserError(L('Isso só existe no número ligado por QR code, não na API oficial.', 'That only exists on a QR-code number, not on the official API.'))
+  if (n.kind !== 'qr') throw new UserError(L('core.whatsapp.extras.thatOnlyExistsOnAQrCodeNumber'))
   const r = h.rt(n.id)
   if (!r.driver || r.view.status !== 'connected') throw notConnected()
   return r.driver
@@ -91,7 +91,7 @@ export class Extras {
   ) {}
 
   private chatFor(n: NumberRow, agentId: string, query: string): WhatsAppChat {
-    if (!query) throw new UserError(L('Diga qual conversa (conversa). Veja whatsapp_conversas.', 'Say which conversation (conversa). See whatsapp_conversas.'))
+    if (!query) throw new UserError(L('core.whatsapp.extras.sayWhichConversationConversa'))
     return pick(this.s.usable(n, agentId), query, 'chat')
   }
 
@@ -103,7 +103,7 @@ export class Extras {
   // A message of that conversation by the short id of whatsapp_ler (or the full one): none or several is told to read again.
   private message(n: NumberRow, chat: WhatsAppChat, ref: string): StoredMessage {
     const m = this.stored(n.id, chat.id, ref)
-    if (!m) throw new UserError(L(`Não achei essa mensagem em "${chat.name}", ou o id combina com mais de uma. Leia a conversa de novo com whatsapp_ler e use o id curto que aparece em (#...).`, `I couldn't find that message in "${chat.name}", or the id matches more than one. Read the conversation again with whatsapp_ler and use the short id shown in (#...).`))
+    if (!m) throw new UserError(L('core.whatsapp.extras.iCouldntFindThatMessageIn', { name: chat.name }))
     return m
   }
 
@@ -127,35 +127,35 @@ export class Extras {
     const m = this.message(n, chat, str(args['mensagem']))
     const step = { label, detail: `${n.name} · ${chat.name}` }
     const done = (text: string, extra: Partial<ToolOutcome> = {}): ToolOutcome => ({ text, outside: true, step, ...extra })
-    if (m.deleted) return done(L('Essa mensagem foi apagada por quem a enviou.', 'That message was deleted by whoever sent it.'))
-    if (!m.media) return done(L(`Essa mensagem não tem arquivo. O texto dela é: "${m.text}"`, `That message has no file. Its text is: "${m.text}"`))
-    const kinds = { image: L('imagem', 'image'), audio: L('áudio', 'audio'), video: L('vídeo', 'video'), document: L('documento', 'document'), sticker: L('figurinha', 'sticker') }
+    if (m.deleted) return done(L('core.whatsapp.extras.thatMessageWasDeletedByWhoever'))
+    if (!m.media) return done(L('core.whatsapp.extras.thatMessageHasNoFileItsText', { text: m.text }))
+    const kinds = { image: L('core.whatsapp.extras.image'), audio: L('core.whatsapp.extras.audio'), video: L('core.whatsapp.extras.video'), document: L('core.whatsapp.extras.document'), sticker: L('core.whatsapp.extras.sticker') }
     const name = m.fileName ?? (m.file ? m.file.split('/').pop() : undefined) ?? kinds[m.media]
     const about = `${kinds[m.media]} "${name}"${m.size !== undefined ? ` (${megabytes(m.size)})` : ''}`
     if (!m.file) {
-      if (m.agentId) return done(L(`Essa ${kinds[m.media]} foi enviada por você mesmo: ela está entre os seus arquivos.`, `That ${kinds[m.media]} was sent by you: it is among your own files.`))
-      return done(L(`O arquivo (${about}) não foi guardado: era grande demais, ou não deu para baixar do WhatsApp (ele pode ter expirado no celular de quem enviou).`, `The file (${about}) was not kept: it was too big, or it couldn't be downloaded from WhatsApp (it may have expired on the sender's phone).`))
+      if (m.agentId) return done(L('core.whatsapp.extras.thatKindsWasSentByYouItIs', { kinds: kinds[m.media] }))
+      return done(L('core.whatsapp.extras.fileAboutWasNotKeptItWas', { about }))
     }
     const data = await this.h.media.read(m.file)
     if (m.media === 'image') {
       // The bytes say what the picture is: the type the sender's phone gave may be wrong.
       const type = sniffImage(data)
-      if (!type || data.length > MAX_IMAGE_BYTES) return done(L(`Não consigo mostrar essa ${about} aqui: só png, jpg, gif e webp de até ${megabytes(MAX_IMAGE_BYTES)}.`, `I can't show that ${about} here: only png, jpg, gif and webp up to ${megabytes(MAX_IMAGE_BYTES)}.`))
-      return done(L(`Imagem de ${m.sender ?? chat.name}: ${m.text}`, `Image from ${m.sender ?? chat.name}: ${m.text}`), { image: { data: data.toString('base64'), mimeType: type } })
+      if (!type || data.length > MAX_IMAGE_BYTES) return done(L('core.whatsapp.extras.iCantShowThatAboutHereOnly', { about, megabytes: megabytes(MAX_IMAGE_BYTES) }))
+      return done(L('core.whatsapp.extras.imageFromSenderText', { sender: m.sender ?? chat.name, text: m.text }), { image: { data: data.toString('base64'), mimeType: type } })
     }
     if (m.media === 'document') {
       // extractFile reads up to MAX_WIKI_FILE: a bigger file is said to be too large, not that its kind can't be read.
-      if (data.length > MAX_WIKI_FILE) return done(L(`O arquivo "${name}" (${megabytes(data.length)}) é grande demais para eu ler: o limite é ${megabytes(MAX_WIKI_FILE)}.`, `The file "${name}" (${megabytes(data.length)}) is too large for me to read: the limit is ${megabytes(MAX_WIKI_FILE)}.`))
+      if (data.length > MAX_WIKI_FILE) return done(L('core.whatsapp.extras.fileNameMegabytesIsTooLarge', { name, megabytes: megabytes(data.length), megabytes2: megabytes(MAX_WIKI_FILE) }))
       // The extension decides how it is read: the name the sender gave may have none.
       const named = m.fileName && extname(m.fileName) ? m.fileName : `${m.fileName ?? 'arquivo'}${extname(m.file)}`
       let text: string
       try {
         text = await extractFile(named, data)
       } catch {
-        return done(L(`Não consegui ler esse tipo de arquivo (${about}). Dá para ler PDF, Word, planilha (.xlsx, .csv) e texto.`, `I couldn't read this kind of file (${about}). PDF, Word, spreadsheets (.xlsx, .csv) and text can be read.`))
+        return done(L('core.whatsapp.extras.iCouldntReadThisKindOfFile', { about }))
       }
       const cut = text.length > DOCUMENT_CHARS
-      return done(L(`Texto do ${about}${cut ? ` (só os primeiros ${DOCUMENT_CHARS} caracteres)` : ''}:\n\n${text.slice(0, DOCUMENT_CHARS)}`, `Text of the ${about}${cut ? ` (only the first ${DOCUMENT_CHARS} characters)` : ''}:\n\n${text.slice(0, DOCUMENT_CHARS)}`))
+      return done(L('core.whatsapp.extras.textOfTheAboutText', { about, hasCut: !!cut, documentChars: DOCUMENT_CHARS, text: text.slice(0, DOCUMENT_CHARS) }))
     }
     if (m.media === 'audio') {
       if (m.text.includes('"')) return done(m.text) // the words were written down when it arrived
@@ -171,9 +171,9 @@ export class Extras {
           return done(`${m.text} "${said}"`)
         }
       }
-      return done(L(`Não consegui transcrever esse ${about}. Para ler áudios, o Tucano precisa do ditado ativado (Configurações › Geral) e do ffmpeg instalado neste computador.`, `I couldn't transcribe this ${about}. To read audio, Tucano needs dictation turned on (Settings › General) and ffmpeg installed on this computer.`))
+      return done(L('core.whatsapp.extras.iCouldntTranscribeThisAbout', { about }))
     }
-    return done(L(`É ${about}, um tipo que não consigo abrir aqui.`, `It is ${about}, a kind I can't open here.`))
+    return done(L('core.whatsapp.extras.itIsAboutAKindICantOpenHere', { about }))
   }
 
   // ---------- reacting ----------
@@ -184,19 +184,19 @@ export class Extras {
     const step = { label, detail: `${n.name} · ${chat.name}` }
     this.needReply(n, agentId, chat)
     const emoji = typeof args['emoji'] === 'string' ? args['emoji'].trim() : ''
-    if (args['emoji'] !== undefined && typeof args['emoji'] !== 'string') throw new UserError(L('O emoji precisa ser um texto, ex.: 👍. Para tirar a reação, deixe vazio.', 'The emoji must be text, e.g. 👍. To remove the reaction, leave it empty.'))
-    if (emoji && (/[\p{L}\p{N}]/u.test(emoji) || [...emoji].length > 12)) throw new UserError(L('Use um único emoji, ex.: 👍. Para tirar a reação, deixe vazio.', 'Use a single emoji, e.g. 👍. To remove the reaction, leave it empty.'))
+    if (args['emoji'] !== undefined && typeof args['emoji'] !== 'string') throw new UserError(L('core.whatsapp.extras.emojiMustBeTextEGToRemove'))
+    if (emoji && (/[\p{L}\p{N}]/u.test(emoji) || [...emoji].length > 12)) throw new UserError(L('core.whatsapp.extras.useASingleEmojiEGToRemove'))
     const m = this.message(n, chat, str(args['mensagem']))
-    if (m.deleted) throw new UserError(L('Essa mensagem foi apagada: não dá para reagir a ela.', 'That message was deleted: you cannot react to it.'))
+    if (m.deleted) throw new UserError(L('core.whatsapp.extras.thatMessageWasDeletedYou'))
     if (this.paused(n, chat.id)) throw new UserError(refusalText('paused', { chat: chat.name, number: n.name, daily: 0, newChats: 0 }))
-    if (this.h.store().reactionsToday(n.id, dayStart(Date.now())) >= REACTIONS_PER_DAY) throw new UserError(L(`O número "${n.name}" já reagiu ${REACTIONS_PER_DAY} vezes hoje, que é o limite. Não tente de novo hoje.`, `The number "${n.name}" already reacted ${REACTIONS_PER_DAY} times today, which is the limit. Don't try again today.`))
+    if (this.h.store().reactionsToday(n.id, dayStart(Date.now())) >= REACTIONS_PER_DAY) throw new UserError(L('core.whatsapp.extras.numberNameAlreadyReacted', { name: n.name, reactionsPerDay: REACTIONS_PER_DAY }))
     // Everything that can refuse is settled before the slot is taken, so a refusal does not use up one of the day's reactions.
     let act: () => Promise<unknown>
     if (n.kind === 'qr') {
       const driver = driverOf(this.h, n)
       act = () => qrReact(driver, chat.id, keyOf(m), emoji)
     } else {
-      if (m.fromMe) throw new UserError(L('Na API oficial só dá para reagir ao que a pessoa escreveu.', 'On the official API you can only react to what the person wrote.'))
+      if (m.fromMe) throw new UserError(L('core.whatsapp.extras.onTheOfficialApiYouCanOnly'))
       const keys = keysOf(this.h, n)
       act = () => cloud.react(keys, chat.id, m.id, emoji)
     }
@@ -208,23 +208,23 @@ export class Extras {
       this.h.fail(e) // the reaction still goes; only its count may be lost
     }
     await act()
-    return { text: emoji ? L(`Reagi com ${emoji}.`, `Reacted with ${emoji}.`) : L('Tirei a reação.', 'Removed the reaction.'), step }
+    return { text: emoji ? L('core.whatsapp.extras.reactedWithEmoji', { emoji }) : L('core.whatsapp.extras.removedTheReaction'), step }
   }
 
   // ---------- fixing or deleting what the agent sent ----------
 
   private mine(m: StoredMessage, agentId: string): void {
-    if (m.agentId !== agentId) throw new UserError(L('Só dá para corrigir ou apagar uma mensagem que você mesmo enviou por aqui.', 'You can only fix or delete a message you sent from here yourself.'))
-    if (m.deleted) throw new UserError(L('Essa mensagem já foi apagada.', 'That message was already deleted.'))
+    if (m.agentId !== agentId) throw new UserError(L('core.whatsapp.extras.youCanOnlyFixOrDeleteAMessage'))
+    if (m.deleted) throw new UserError(L('core.whatsapp.extras.thatMessageWasAlreadyDeleted'))
   }
 
   // Only the words of a text message can be changed, shortly after it was sent.
   private editable(m: StoredMessage, text: string): void {
-    if (m.media || m.text.startsWith(cloud.placeholder('poll'))) throw new UserError(L('Só dá para corrigir mensagens de texto. Para trocar um arquivo ou uma enquete, apague (sem texto) e envie de novo.', 'Only text messages can be fixed. To change a file or a poll, delete it (without texto) and send again.'))
-    if (Date.now() - m.at > EDIT_LIMIT_MS) throw new UserError(L(`Já passou de ${EDIT_LIMIT_MS / 60_000} minutos desde o envio: o WhatsApp não deixa mais corrigir. Apague a mensagem (sem texto) ou envie uma nova.`, `It has been over ${EDIT_LIMIT_MS / 60_000} minutes since it was sent: WhatsApp no longer lets it be fixed. Delete the message (without texto) or send a new one.`))
-    if (!text.trim()) throw new UserError(L('O texto novo está vazio. Para apagar a mensagem, deixe "texto" de fora.', 'The new text is empty. To delete the message, leave "texto" out.'))
-    if (text.length > MAX_TEXT) throw new UserError(L(`O texto novo passa de ${MAX_TEXT} caracteres. Encurte.`, `The new text is over ${MAX_TEXT} characters. Shorten it.`))
-    if (text.trim() === m.text.trim()) throw new UserError(L('O texto novo é igual ao que já está na mensagem.', 'The new text is the same as what the message already says.'))
+    if (m.media || m.text.startsWith(cloud.placeholder('poll'))) throw new UserError(L('core.whatsapp.extras.onlyTextMessagesCanBeFixed'))
+    if (Date.now() - m.at > EDIT_LIMIT_MS) throw new UserError(L('core.whatsapp.extras.itHasBeenOverEditlimitms', { editLimitMs: EDIT_LIMIT_MS / 60_000 }))
+    if (!text.trim()) throw new UserError(L('core.whatsapp.extras.newTextIsEmptyToDeleteThe'))
+    if (text.length > MAX_TEXT) throw new UserError(L('core.whatsapp.extras.newTextIsOverMaxtextCharacters', { maxText: MAX_TEXT }))
+    if (text.trim() === m.text.trim()) throw new UserError(L('core.whatsapp.extras.newTextIsTheSameAsWhatThe'))
   }
 
   async correct(agentId: string, args: Record<string, unknown>, label: string): Promise<ToolOutcome> {
@@ -245,22 +245,22 @@ export class Extras {
       } catch (e) {
         this.h.fail(e) // it is gone on WhatsApp either way
       }
-      return { text: L('Apaguei a mensagem para todos.', 'Deleted the message for everyone.'), step }
+      return { text: L('core.whatsapp.extras.deletedTheMessageForEveryone'), step }
     }
     // An empty text must not turn into a delete by accident.
-    if (typeof raw !== 'string') throw new UserError(L('O texto novo precisa ser um texto. Para apagar a mensagem, deixe "texto" de fora.', 'The new text must be text. To delete the message, leave "texto" out.'))
+    if (typeof raw !== 'string') throw new UserError(L('core.whatsapp.extras.newTextMustBeTextToDelete'))
     this.editable(m, raw)
     // Someone who never wrote to this number looks at it first, whatever the rule; so does a conversation a person took over.
     const ask = access.send !== 'auto' || this.paused(n, chat.id) || this.h.store().chat(n.id, chat.id)?.inboundAt === undefined
     if (ask) {
       return {
-        text: L('Essa correção espera a aprovação de uma pessoa. Nada mudou ainda; você será avisado da decisão.', 'This fix waits for a person to approve it. Nothing changed yet; you will be told the decision.'),
+        text: L('core.whatsapp.extras.thisFixWaitsForAPersonTo'),
         step,
-        approval: { args: { numero_id: n.id, numero: n.name, conversa_id: chat.id, conversa: chat.name, mensagem_id: m.id, texto_antigo: m.text, texto: raw }, why: L(`Corrigir uma mensagem em ${chat.name}, pelo número ${n.name}.`, `Fix a message in ${chat.name}, from the number ${n.name}.`), detail: raw }
+        approval: { args: { numero_id: n.id, numero: n.name, conversa_id: chat.id, conversa: chat.name, mensagem_id: m.id, texto_antigo: m.text, texto: raw }, why: L('core.whatsapp.extras.fixAMessageInNameFromThe', { name: chat.name, name2: n.name }), detail: raw }
       }
     }
     await this.applyEdit(n, chat.id, m, raw)
-    return { text: L('Corrigi a mensagem.', 'Fixed the message.'), step }
+    return { text: L('core.whatsapp.extras.fixedTheMessage'), step }
   }
 
   private async applyEdit(n: NumberRow, chatId: string, m: StoredMessage, text: string): Promise<void> {
@@ -276,18 +276,18 @@ export class Extras {
   // The fix a person approved, checked again now: the access, the message and the time limit.
   async approvedEdit(agentId: string, args: Record<string, unknown>): Promise<string> {
     const n = this.h.store().number(str(args['numero_id']))
-    if (!n) throw new UserError(L('Esse número de WhatsApp não existe mais. Nada mudou.', 'That WhatsApp number no longer exists. Nothing changed.'))
+    if (!n) throw new UserError(L('core.whatsapp.extras.thatWhatsappNumberNoLonger'))
     const chatId = str(args['conversa_id'])
     const name = this.h.store().chat(n.id, chatId)?.name ?? (str(args['conversa']) || chatId)
     const access = accessFor(this.h.store().access(n.id), agentId, chatId)
     if (access?.level !== 'reply') throw new UserError(refusalText(access ? 'read_only' : 'no_access', { chat: name, number: n.name, daily: 0, newChats: 0 }))
     const m = chatId ? this.stored(n.id, chatId, str(args['mensagem_id'])) : undefined
-    if (!m) throw new UserError(L('A mensagem não está mais guardada. Nada mudou.', 'The message is no longer kept. Nothing changed.'))
+    if (!m) throw new UserError(L('core.whatsapp.extras.messageIsNoLongerKeptNothing'))
     const text = typeof args['texto'] === 'string' ? args['texto'] : ''
     this.mine(m, agentId)
     this.editable(m, text)
     await this.applyEdit(n, chatId, m, text)
-    return L('Corrigi a mensagem.', 'Fixed the message.')
+    return L('core.whatsapp.extras.fixedTheMessage')
   }
 
   // ---------- earlier messages ----------
@@ -295,12 +295,12 @@ export class Extras {
   // Asks the phone for older messages of a conversation (the screen's button): they arrive on their own.
   async history(n: NumberRow, chatId: unknown): Promise<void> {
     const chat = typeof chatId === 'string' ? chatId.trim() : ''
-    if (!chat) throw new UserError(L('Diga de qual conversa trazer as mensagens.', 'Say which conversation to bring the messages from.'))
+    if (!chat) throw new UserError(L('core.whatsapp.extras.sayWhichConversationToBring'))
     const driver = driverOf(this.h, n)
     const store = this.h.store()
-    if (!store.readable(n.id, chat)) throw new UserError(L('Nenhum agente lê essa conversa ainda, então o Tucano não guarda as mensagens dela. Libere a conversa para um agente e tente de novo.', "No agent reads that conversation yet, so Tucano doesn't keep its messages. Open the conversation to an agent and try again."))
+    if (!store.readable(n.id, chat)) throw new UserError(L('core.whatsapp.extras.noAgentReadsThatConversation'))
     const anchor = store.anchor(n.id, chat)
-    if (!anchor) throw new UserError(L('Ainda não chegou nenhuma mensagem nessa conversa para servir de ponto de partida. Espere uma mensagem nova e tente de novo.', 'No message has arrived in that conversation yet to start from. Wait for a new message and try again.'))
+    if (!anchor) throw new UserError(L('core.whatsapp.extras.noMessageHasArrivedInThat'))
     await history(driver, { ...anchor, chat }, 50)
   }
 
@@ -349,19 +349,19 @@ export class Extras {
     const label = (p: { name?: string; phone?: string; id: string }): string => (p.name && p.phone ? `${p.name} (${p.phone})` : (p.name ?? p.phone ?? p.id.split('@')[0]!))
     if (hits.length === 1) return { jid: hits[0]!.id, phone: hits[0]!.phone ?? hits[0]!.id.split('@')[0]!, ...(hits[0]!.name ? { name: hits[0]!.name } : {}) }
     const who = people.slice(0, 40).map(label).join(', ')
-    if (hits.length > 1) throw new UserError(L(`Mais de uma pessoa combina com "${query}": ${hits.slice(0, 10).map(label).join(', ')}. Use o telefone.`, `More than one person matches "${query}": ${hits.slice(0, 10).map(label).join(', ')}. Use the phone.`))
-    throw new UserError(L(`Não achei "${query}" nesse grupo. Quem está nele: ${who}.`, `I couldn't find "${query}" in that group. Who is in it: ${who}.`))
+    if (hits.length > 1) throw new UserError(L('core.whatsapp.extras.moreThanOnePersonMatches', { query, hits: hits.slice(0, 10).map(label).join(', ') }))
+    throw new UserError(L('core.whatsapp.extras.iCouldntFindQueryInThatGroup', { query, who }))
   }
 
   // Checks everything a send carries and resolves it; throws the sentence of the first thing that is wrong.
   async plan(n: NumberRow, target: { id: string; name: string; kind: 'contact' | 'group' }, spec: Spec): Promise<Plan> {
     const mixed = [spec.tpl ? 'modelo' : '', spec.file ? 'arquivo' : '', spec.poll ? 'enquete' : ''].filter(Boolean)
-    if (mixed.length > 1) throw new UserError(L(`Envie uma coisa só por vez: ${mixed.join(' e ')} não vão juntos. Faça um envio para cada.`, `Send one thing at a time: ${mixed.join(' and ')} don't go together. Make one send for each.`))
-    if (spec.tpl && spec.text.trim()) throw new UserError(L('Com "modelo", deixe "texto" de fora: o modelo já é a mensagem.', 'With "modelo", leave "texto" out: the template is the message.'))
-    if (spec.poll && spec.text.trim()) throw new UserError(L('Com "enquete", a pergunta vai em enquete.pergunta: deixe "texto" de fora.', 'With "enquete", the question goes in enquete.pergunta: leave "texto" out.'))
-    if (spec.poll && n.kind !== 'qr') throw new UserError(L('Enquete só existe no número ligado por QR code.', 'Polls only exist on a QR-code number.'))
-    if (spec.mention.length && (n.kind !== 'qr' || target.kind !== 'group')) throw new UserError(L('Mencionar pessoas só dá em grupo, no número ligado por QR code.', 'Mentioning people only works in a group, on a QR-code number.'))
-    if (spec.mention.length && (spec.tpl || spec.poll)) throw new UserError(L('Mencionar só vai junto de um texto ou da legenda de uma imagem ou vídeo.', 'Mentions only go with a text or the caption of an image or video.'))
+    if (mixed.length > 1) throw new UserError(L('core.whatsapp.extras.sendOneThingAtATimeMixed2', { mixed: mixed.join(' e '), mixed2: mixed.join(' and ') }))
+    if (spec.tpl && spec.text.trim()) throw new UserError(L('core.whatsapp.extras.withModeloLeaveTextoOutThe'))
+    if (spec.poll && spec.text.trim()) throw new UserError(L('core.whatsapp.extras.withEnqueteTheQuestionGoes'))
+    if (spec.poll && n.kind !== 'qr') throw new UserError(L('core.whatsapp.extras.pollsOnlyExistOnAQrCodeNumber'))
+    if (spec.mention.length && (n.kind !== 'qr' || target.kind !== 'group')) throw new UserError(L('core.whatsapp.extras.mentioningPeopleOnlyWorks'))
+    if (spec.mention.length && (spec.tpl || spec.poll)) throw new UserError(L('core.whatsapp.extras.mentionsOnlyGoWithATextOr'))
 
     let file: Plan['file']
     if (spec.file) {
@@ -369,21 +369,21 @@ export class Extras {
       try {
         size = statSync(spec.file.path).size
       } catch {
-        throw new UserError(L(`Não consegui abrir o arquivo "${spec.file.name}": ele pode ter sido apagado. Nada foi enviado.`, `I couldn't open the file "${spec.file.name}": it may have been deleted. Nothing was sent.`))
+        throw new UserError(L('core.whatsapp.extras.iCouldntOpenTheFileNameIt', { name: spec.file.name }))
       }
-      if (size === 0) throw new UserError(L(`O arquivo "${spec.file.name}" está vazio.`, `The file "${spec.file.name}" is empty.`))
-      if (size > MEDIA_OUT_MAX) throw new UserError(L(`O arquivo "${spec.file.name}" tem ${megabytes(size)}, e o máximo para enviar é ${megabytes(MEDIA_OUT_MAX)}.`, `The file "${spec.file.name}" is ${megabytes(size)}, and the most that can be sent is ${megabytes(MEDIA_OUT_MAX)}.`))
+      if (size === 0) throw new UserError(L('core.whatsapp.extras.fileNameIsEmpty', { name: spec.file.name }))
+      if (size > MEDIA_OUT_MAX) throw new UserError(L('core.whatsapp.extras.fileNameIsMegabytesAndThe', { name: spec.file.name, megabytes: megabytes(size), megabytes2: megabytes(MEDIA_OUT_MAX) }))
       const mime = mimeOfFile(spec.file.name)
       file = { ...spec.file, size, mime, kind: kindOf(mime) }
-      if (file.kind === 'audio' && spec.text.trim()) throw new UserError(L('Um áudio não leva legenda. Envie o texto numa mensagem separada.', 'An audio has no caption. Send the text as a separate message.'))
-      if (spec.mention.length && file.kind !== 'image' && file.kind !== 'video') throw new UserError(L('Mencionar só vai na legenda de uma imagem ou vídeo, ou num texto.', 'Mentions only go in the caption of an image or video, or in a text.'))
-      if (spec.text.length > CAPTION_MAX) throw new UserError(L(`A legenda de um arquivo tem no máximo ${CAPTION_MAX} caracteres.`, `A file's caption is at most ${CAPTION_MAX} characters.`))
+      if (file.kind === 'audio' && spec.text.trim()) throw new UserError(L('core.whatsapp.extras.audioHasNoCaptionSendThe'))
+      if (spec.mention.length && file.kind !== 'image' && file.kind !== 'video') throw new UserError(L('core.whatsapp.extras.mentionsOnlyGoInTheCaption'))
+      if (spec.text.length > CAPTION_MAX) throw new UserError(L('core.whatsapp.extras.filesCaptionIsAtMostCaptionmax', { captionMax: CAPTION_MAX }))
     }
 
     let reply: StoredMessage | undefined
     if (spec.replyId) {
       reply = this.stored(n.id, target.id, spec.replyId)
-      if (!reply || reply.deleted) throw new UserError(L(`Não achei a mensagem a que responder em "${target.name}", ou o id combina com mais de uma. Leia a conversa de novo com whatsapp_ler e use o id curto (#...). Nada foi enviado.`, `I couldn't find the message to answer in "${target.name}", or the id matches more than one. Read the conversation again with whatsapp_ler and use the short id (#...). Nothing was sent.`))
+      if (!reply || reply.deleted) throw new UserError(L('core.whatsapp.extras.iCouldntFindTheMessageTo', { name: target.name }))
     }
 
     let mentions: Plan['mentions'] = []

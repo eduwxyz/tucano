@@ -1,0 +1,94 @@
+{{- if eq (int .Values.replicaCount) 1 }}
+{{- /* Every object the chart renders exists and is where it should be. */}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tucano.fullname" . }}-test-objects
+  labels:
+    {{- include "tucano.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: hook-succeeded
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "tucano.fullname" . }}-test
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: kubectl
+      image: alpine/k8s:1.31.5
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      env:
+        - name: NS
+          value: {{ .Release.Namespace | quote }}
+        - name: NAME
+          value: {{ include "tucano.fullname" . | quote }}
+        - name: SECRET
+          value: {{ include "tucano.secretName" . | quote }}
+        - name: PORT
+          value: {{ include "tucano.port" . | quote }}
+        - name: SERVICE_PORT
+          value: {{ .Values.service.port | quote }}
+        - name: SANAME
+          value: {{ include "tucano.serviceAccountName" . | quote }}
+        - name: PVC
+          value: {{ printf "%s-%s-0" (include "tucano.dataVolumeName" .) (include "tucano.fullname" .) | quote }}
+        - name: EXPECT_GATEWAY
+          value: {{ .Values.gateway.enabled | quote }}
+        - name: EXPECT_OTEL
+          value: {{ .Values.otel.sidecar.enabled | quote }}
+        - name: EXPECT_OTEL_SECRET
+          value: {{ include "tucano.otelSidecarHeaders" . | default "false" | quote }}
+        - name: HOME
+          value: /tmp
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      command:
+        - /bin/sh
+        - -c
+        - |-
+          set -eu
+          k() { kubectl -n "$NS" "$@"; }
+          fail() { echo "FAIL: $1"; exit 1; }
+          eq() { [ "$2" = "$3" ] || fail "$1 (expected '$3', got '$2')"; }
+          slices() { k get endpointslices -l "kubernetes.io/service-name=$1" -o jsonpath='{.items[0].endpoints[0].addresses[0]}'; }
+
+          k get statefulset "$NAME" >/dev/null || fail "statefulset missing"
+          eq "ready replicas" "$(k get statefulset "$NAME" -o jsonpath='{.status.readyReplicas}')" 1
+          [ -n "$(slices "$NAME")" ] || fail "service has no endpoints"
+          [ -n "$(slices "$NAME-headless")" ] || fail "headless service has no endpoints"
+          eq "TUCANO_PORT in the configmap" "$(k get configmap "$NAME" -o jsonpath='{.data.TUCANO_PORT}')" "$PORT"
+          eq "service port" "$(k get service "$NAME" -o jsonpath='{.spec.ports[?(@.name=="http")].port}')" "$SERVICE_PORT"
+          [ -n "$(k get secret "$SECRET" -o jsonpath='{.data.token}')" ] || fail "secret $SECRET has no token"
+          k get serviceaccount "$SANAME" >/dev/null || fail "serviceaccount missing"
+          eq "PVC phase" "$(k get pvc "$PVC" -o jsonpath='{.status.phase}')" Bound
+          if [ "$EXPECT_GATEWAY" = "true" ]; then
+            k get httproute "$NAME" >/dev/null || fail "httproute missing"
+            eq "httproute accepted" "$(k get httproute "$NAME" -o jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}')" True
+          fi
+          if [ "$EXPECT_OTEL" = "true" ]; then
+            k get configmap "$NAME-otel" >/dev/null || fail "otel configmap missing"
+            eq "OTEL_EXPORTER_OTLP_ENDPOINT" \
+              "$(k get statefulset "$NAME" -o jsonpath='{.spec.template.spec.containers[?(@.name=="tucano")].env[?(@.name=="OTEL_EXPORTER_OTLP_ENDPOINT")].value}')" \
+              http://127.0.0.1:4318
+            [ "$(k get statefulset "$NAME" -o jsonpath='{.spec.template.spec.containers[?(@.name=="otel-collector")].name}')" = otel-collector ] \
+              || fail "otel sidecar missing"
+            if [ "$EXPECT_OTEL_SECRET" = "true" ]; then
+              [ -n "$(k get secret "$NAME-otel" -o jsonpath='{.data.header-0}')" ] || fail "otel secret missing or empty"
+            fi
+          fi
+          echo "OK: statefulset, services, configmap, secret, serviceaccount, pvc, gateway=$EXPECT_GATEWAY, otel=$EXPECT_OTEL"
+  volumes:
+    - name: tmp
+      emptyDir: {}
+{{- end }}

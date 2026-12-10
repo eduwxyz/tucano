@@ -1,6 +1,6 @@
 // A person's own account in the middle of the work: the agent asks them to connect it in a card of their DM
-// (pedir_conta) and goes on by itself once it is; and what was asked in a channel and needs that account goes
-// on in the agent's DM with whoever asked (seguir_na_dm), with only a fixed line coming back. Through the real
+// (request_account) and goes on by itself once it is; and what was asked in a channel and needs that account goes
+// on in the agent's DM with whoever asked (continue_in_dm), with only a fixed line coming back. Through the real
 // pieces, as test/personal-connections.test.ts: only the model is fake.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
-import { LIGAR_CONTA, type Agent, type Message, type Routine, type Settings } from '../src/shared/types'
+import { CONNECT_ACCOUNT, type Agent, type Message, type Routine, type Settings } from '../src/shared/types'
 import { ConnectorManager } from '../src/core/connectors'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -75,7 +75,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
 const runner = (plan: (turn: Turn, tools: string[], n: number) => Act): Runner =>
   new Runner({
     db,
-    engines: { claude: scripted(plan), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: (e) => events.push(e),
     workDir: join(dir, 'work'),
@@ -95,7 +95,7 @@ beforeEach(async () => {
   db.addPerson({ id: 'ana', name: 'Ana', role: 'member', about: '' })
   db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
   db.addPerson({ id: 'carla', name: 'Carla', role: 'admin', about: '' })
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'off', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   personalId = await connectors.add({ name: 'Contas', kind: 'remote', url: server.url, auth: 'token' }, false, 'person')
@@ -117,28 +117,28 @@ afterEach(async () => {
   db.close()
 })
 
-describe('asking a person to connect their account (pedir_conta)', () => {
+describe('asking a person to connect their account (request_account)', () => {
   // Asks for the account while it has none of the connector's tools; with them, uses it.
   const needsAccount = (_: Turn, tools: string[]): Act =>
-    tools.includes('contas__whoami') ? { calls: [{ tool: 'contas__whoami', args: {} }], say: 'Li a sua conta.' } : tools.includes('pedir_conta') ? { calls: [{ tool: 'pedir_conta', args: { conector: 'Contas', motivo: 'pra ler o seu e-mail' } }], say: 'Pedi pra você ligar a conta.' } : { say: 'Sem a conta.' }
+    tools.includes('contas__whoami') ? { calls: [{ tool: 'contas__whoami', args: {} }], say: 'Li a sua conta.' } : tools.includes('request_account') ? { calls: [{ tool: 'request_account', args: { connector: 'Contas', reason: 'pra ler o seu e-mail' } }], say: 'Pedi pra você ligar a conta.' } : { say: 'Sem a conta.' }
 
   it('is offered only to someone who has not connected, and leaves one request that is theirs alone', async () => {
     const r = runner(needsAccount)
     await r.send('dm-ana', 'veja meu e-mail', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[0]).not.toContain('pedir_conta')
+    expect(seen.tools[0]).not.toContain('request_account')
     expect(db.approvals()).toEqual([])
 
     await r.send('dm-carla', 'veja meu e-mail', [], undefined, 'carla')
     await r.idle()
-    expect(seen.tools[1]).toContain('pedir_conta')
+    expect(seen.tools[1]).toContain('request_account')
     expect(has(seen.tools[1]!, 'contas__')).toBe(false)
     // The agent is told to use it, and still never to ask for a password.
-    expect(promptOf(seen.turns[1]!)).toMatch(/pedir_conta/)
+    expect(promptOf(seen.turns[1]!)).toMatch(/request_account/)
     expect(promptOf(seen.turns[1]!)).toMatch(/senha/)
     const [ap] = db.approvals()
     expect(db.approvals()).toHaveLength(1)
-    expect(ap).toMatchObject({ state: 'pending', connectorId: personalId, connectorName: 'Contas', tool: LIGAR_CONTA, account: 'carla', requestedBy: 'carla', conversationId: 'dm-carla', why: 'pra ler o seu e-mail' })
+    expect(ap).toMatchObject({ state: 'pending', connectorId: personalId, connectorName: 'Contas', tool: CONNECT_ACCOUNT, account: 'carla', requestedBy: 'carla', conversationId: 'dm-carla', why: 'pra ler o seu e-mail' })
     expect(replies('dm-carla')[0]!.run).toMatchObject({ status: 'waiting_approval', approvalId: ap!.id })
     // Hers alone to see and to answer, in her inbox like any approval, and only she is told.
     const people = new People(db)
@@ -180,7 +180,7 @@ describe('asking a person to connect their account (pedir_conta)', () => {
     expect(seen.turns).toHaveLength(2)
     expect(seen.turns[1]!.prompt).toMatch(/Carla ligou a conta/)
     expect(seen.tools[1]).toEqual(expect.arrayContaining(['contas__whoami', 'contas__add_note']))
-    expect(seen.tools[1]).not.toContain('pedir_conta')
+    expect(seen.tools[1]).not.toContain('request_account')
     expect(textOf(seen.results[1])).toBe('conta de carla')
     expect(server.calls).toEqual([{ user: 'carla', tool: 'whoami', args: {} }])
     expect(replies('dm-carla').map((m) => m.run!.status)).toEqual(['done', 'done'])
@@ -239,11 +239,11 @@ describe('asking a person to connect their account (pedir_conta)', () => {
   })
 })
 
-describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
+describe('from a channel to the DM of whoever asked (continue_in_dm)', () => {
   const SECRET = 'SEGREDO: o saldo da Ana é 42'
   // In the channel it hands the work to its DM with whoever asked; there, it uses their account.
   const handsOff = (inDm: (turn: Turn, tools: string[]) => Act) => (turn: Turn, tools: string[]): Act =>
-    tools.includes('seguir_na_dm') ? { calls: [{ tool: 'seguir_na_dm', args: { pedido: 'ler a caixa de entrada e resumir' } }], say: 'Sigo com você na nossa conversa.' } : has(tools, 'contas__') || tools.includes('pedir_conta') ? inDm(turn, tools) : { say: 'Aqui não uso a conta de ninguém.' }
+    tools.includes('continue_in_dm') ? { calls: [{ tool: 'continue_in_dm', args: { request: 'ler a caixa de entrada e resumir' } }], say: 'Sigo com você na nossa conversa.' } : has(tools, 'contas__') || tools.includes('request_account') ? inDm(turn, tools) : { say: 'Aqui não uso a conta de ninguém.' }
   const reads = (): Act => ({ calls: [{ tool: 'contas__whoami', args: {} }], say: SECRET })
   const delegation = () => db.liveDelegations(0)[0]
 
@@ -251,26 +251,26 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
     const r = runner(() => ({ say: 'ok' }))
     await r.send('geral', '@lia veja meu e-mail', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[0]).toContain('seguir_na_dm')
-    expect(seen.tools[0]).not.toContain('pedir_conta')
+    expect(seen.tools[0]).toContain('continue_in_dm')
+    expect(seen.tools[0]).not.toContain('request_account')
     // The channel's note says whose those connectors are, that they stay out of here, and how to go on.
     expect(promptOf(seen.turns[0]!)).toMatch(/de cada pessoa/)
-    expect(promptOf(seen.turns[0]!)).toMatch(/seguir_na_dm/)
+    expect(promptOf(seen.turns[0]!)).toMatch(/continue_in_dm/)
     // In the person's own DM there is nowhere to go.
     await r.send('dm-ana', 'veja meu e-mail', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[1]).not.toContain('seguir_na_dm')
+    expect(seen.tools[1]).not.toContain('continue_in_dm')
     // A routine of the team's works for no one: no one's DM to carry on in.
     const teams: Routine = { id: 'rt1', name: 'Resumo', agentId: 'a1', conversationId: 'geral', prompt: 'resuma os e-mails', schedule: { days: [1], time: '09:00' }, enabled: true, createdAt: 1, owner: 'ana', scope: 'channel' }
     db.saveRoutine(teams)
     await r.runRoutine(teams, { scheduledAt: 1, late: false })
     await r.idle()
-    expect(seen.tools[2]).not.toContain('seguir_na_dm')
+    expect(seen.tools[2]).not.toContain('continue_in_dm')
     // Without the connector granted there is nothing a DM would add.
     db.saveAgent(agent({ grants: { [teamId]: 'read_write' } }))
     await r.send('geral', '@lia e agora?', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[3]).not.toContain('seguir_na_dm')
+    expect(seen.tools[3]).not.toContain('continue_in_dm')
   })
 
   it('does the work in its DM with whoever asked, on their account, and only a fixed line comes back', async () => {
@@ -284,7 +284,7 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
     // The work, and what it found, are in the DM, on Ana's account.
     expect(server.calls).toEqual([{ user: 'ana', tool: 'whoami', args: {} }])
     expect(seen.tools[1]).toEqual(expect.arrayContaining(['contas__whoami']))
-    expect(seen.tools[1]).not.toContain('seguir_na_dm')
+    expect(seen.tools[1]).not.toContain('continue_in_dm')
     expect(replies('dm-ana').at(-1)).toMatchObject({ text: SECRET, threadId: d.rootId })
     expect(seen.turns[1]!.prompt).toMatch(/ler a caixa de entrada e resumir/)
     // The channel: the reply that handed it off (with its line), then the fixed one. The asker never ran again.
@@ -306,7 +306,7 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
   })
 
   it('an approval raised there is theirs alone, and the channel hears nothing until it is over', async () => {
-    const r = runner(handsOff((turn) => (turn.prompt.includes('aprovou') ? { say: SECRET } : { calls: [{ tool: 'contas__delete_note', args: { id: 2, _motivo: 'duplicada' } }], say: 'Pedi pra apagar.' })))
+    const r = runner(handsOff((turn) => (turn.prompt.includes('aprovou') ? { say: SECRET } : { calls: [{ tool: 'contas__delete_note', args: { id: 2, _reason: 'duplicada' } }], say: 'Pedi pra apagar.' })))
     await r.send('geral', '@lia apaga a nota 2 da minha conta', [], undefined, 'ana')
     await r.idle()
     const [ap] = db.approvals()
@@ -330,7 +330,7 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
   })
 
   it('whoever reads the channel and not that DM is sent only who works for whom and how it stands: nothing asked or said there', async () => {
-    const r = runner(handsOff((turn) => (turn.prompt.includes('aprovou') ? { say: SECRET } : { calls: [{ tool: 'contas__delete_note', args: { id: 2, _motivo: 'duplicada' } }], say: 'Pedi pra apagar.' })))
+    const r = runner(handsOff((turn) => (turn.prompt.includes('aprovou') ? { say: SECRET } : { calls: [{ tool: 'contas__delete_note', args: { id: 2, _reason: 'duplicada' } }], say: 'Pedi pra apagar.' })))
     db.createConversation({ id: 'fechado', kind: 'channel', name: 'fechado', members: ['a1'], people: [{ id: 'ana', since: 1 }, { id: 'carla', since: 1 }], createdBy: 'carla' })
     await r.send('fechado', '@lia apaga a nota 2 da minha conta', [], undefined, 'ana')
     await r.idle()
@@ -374,12 +374,12 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
 
   it('whoever asked connects their account there, in a card, and the work goes on', async () => {
     // Bia never connected: in her DM the agent asks her to, and goes on when she does.
-    const r = runner(handsOff((_, tools) => (tools.includes('pedir_conta') ? { calls: [{ tool: 'pedir_conta', args: { conector: 'Contas', motivo: 'pra ler' } }], say: 'Pedi pra você ligar.' } : reads())))
+    const r = runner(handsOff((_, tools) => (tools.includes('request_account') ? { calls: [{ tool: 'request_account', args: { connector: 'Contas', reason: 'pra ler' } }], say: 'Pedi pra você ligar.' } : reads())))
     await r.send('geral', '@lia veja meu e-mail', [], undefined, 'bia')
     await r.idle()
     const dm = db.conversations().find((c) => c.kind === 'dm' && c.owner === 'bia')!
     expect(dm).toMatchObject({ name: 'a1', members: ['a1'] })
-    expect(db.approvals()).toMatchObject([{ state: 'pending', tool: LIGAR_CONTA, account: 'bia', conversationId: dm.id }])
+    expect(db.approvals()).toMatchObject([{ state: 'pending', tool: CONNECT_ACCOUNT, account: 'bia', conversationId: dm.id }])
     expect(replies('geral')).toHaveLength(1)
     await connectors.setToken(personalId, 'at-bia', 'bia')
     await r.idle()
@@ -404,7 +404,7 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
     const r = runner(handsOff(reads))
     await r.send('par', '@lia veja meu e-mail', [], undefined, 'ana')
     await r.idle()
-    expect(seen.tools[0]).toContain('seguir_na_dm')
+    expect(seen.tools[0]).toContain('continue_in_dm')
     expect(delegation()).toMatchObject({ conversationId: 'dm-ana', originConversationId: 'par', private: true, state: 'done' })
     expect(server.calls.map((c) => c.user)).toEqual(['ana'])
     expect(replies('par').map((m) => m.text)).toEqual(['Sigo com você na nossa conversa.', 'Pronto. O resultado está na minha conversa com Ana.'])
@@ -413,22 +413,22 @@ describe('from a channel to the DM of whoever asked (seguir_na_dm)', () => {
 
   it('cannot hand off again from there, nor twice from the same place', async () => {
     const r = runner((turn, tools) =>
-      tools.includes('seguir_na_dm')
-        ? { calls: [{ tool: 'seguir_na_dm', args: { pedido: 'ler a caixa' } }, { tool: 'seguir_na_dm', args: { pedido: 'ler a caixa de novo' } }], say: 'Sigo com você na nossa conversa.' }
-        : { calls: [{ tool: 'seguir_na_dm', args: { pedido: 'e de novo' } }], say: SECRET }
+      tools.includes('continue_in_dm')
+        ? { calls: [{ tool: 'continue_in_dm', args: { request: 'ler a caixa' } }, { tool: 'continue_in_dm', args: { request: 'ler a caixa de novo' } }], say: 'Sigo com você na nossa conversa.' }
+        : { calls: [{ tool: 'continue_in_dm', args: { request: 'e de novo' } }], say: SECRET }
     )
     await r.send('geral', '@lia veja meu e-mail', [], undefined, 'ana')
     await r.idle()
     // One went through; the second from the channel found it already going, and the DM's own turn has no such tool.
     expect(seen.results.map(failed).sort()).toEqual([false, true, true])
     expect(seen.results.map(textOf).join('\n')).toMatch(/já está seguindo/i)
-    expect(seen.tools[1]).not.toContain('seguir_na_dm')
+    expect(seen.tools[1]).not.toContain('continue_in_dm')
     expect(db.liveDelegations(0)).toHaveLength(1)
   })
 
   it('refuses someone who cannot see the agent', async () => {
     // Bia stops seeing the agent while it works on what she asked.
-    const r = runner((_, tools) => (tools.includes('seguir_na_dm') ? { before: () => db.setPersonAccess('bia', { mode: 'picked', sectors: [], agents: [], channels: ['geral'] }), calls: [{ tool: 'seguir_na_dm', args: { pedido: 'ler a caixa' } }], say: 'Não deu.' } : { say: 'ok' }))
+    const r = runner((_, tools) => (tools.includes('continue_in_dm') ? { before: () => db.setPersonAccess('bia', { mode: 'picked', sectors: [], agents: [], channels: ['geral'] }), calls: [{ tool: 'continue_in_dm', args: { request: 'ler a caixa' } }], say: 'Não deu.' } : { say: 'ok' }))
     await r.send('geral', '@lia veja meu e-mail', [], undefined, 'bia')
     await r.idle()
     expect(failed(seen.results[0])).toBe(true)

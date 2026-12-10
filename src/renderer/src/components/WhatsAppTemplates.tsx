@@ -40,26 +40,26 @@ export function Templates({ numberId, status }: { numberId: string; status: What
       <div className="wa-templates__head">
         <div className="grow">
           <strong>
-            {L('Mensagens modelo aprovadas', 'Approved templates')}
+            {L('ui.whatsAppTemplates.approvedTemplates')}
             {all.length > 0 && <span className="tag wa-templates__count">{all.length}</span>}
           </strong>
-          <p className="muted small">{L('Com elas um agente começa uma conversa, ou escreve depois de um dia sem resposta.', 'With them an agent starts a conversation, or writes after a day with no answer.')}</p>
+          <p className="muted small">{L('ui.whatsAppTemplates.withThemAnAgentStartsAConversation')}</p>
         </div>
         {all.length >= SEARCH_FROM && (
-          <input className="wa-templates__search" type="search" value={q} placeholder={L('Buscar modelo', 'Search a template')} aria-label={L('Buscar modelo', 'Search a template')} onChange={(e) => setQ(e.target.value)} />
+          <input className="wa-templates__search" type="search" value={q} placeholder={L('ui.whatsAppTemplates.searchATemplate')} aria-label={L('ui.whatsAppTemplates.searchATemplate')} onChange={(e) => setQ(e.target.value)} />
         )}
       </div>
       {error ? (
         <div className="note note--error">
           <p>{error}</p>
-          <button className="btn btn--sm" onClick={() => void load()}>{L('Tentar de novo', 'Try again')}</button>
+          <button className="btn btn--sm" onClick={() => void load()}>{L('ui.whatsAppTemplates.tryAgain')}</button>
         </div>
       ) : templates === null ? (
-        <p className="muted small"><span className="spinner wa-inline-spinner" />{L('Buscando na Meta…', 'Fetching from Meta…')}</p>
+        <p className="muted small"><span className="spinner wa-inline-spinner" />{L('ui.whatsAppTemplates.fetchingFromMeta')}</p>
       ) : all.length === 0 ? (
-        <p className="muted small">{L('Nenhum modelo aprovado ainda. Crie um no painel da Meta.', 'No approved template yet. Create one in Meta’s panel.')}</p>
+        <p className="muted small">{L('ui.whatsAppTemplates.noApprovedTemplateYetCreate')}</p>
       ) : shown.length === 0 ? (
-        <p className="muted small">{L(`Nenhum modelo com “${q.trim()}”.`, `No template with “${q.trim()}”.`)}</p>
+        <p className="muted small">{L('ui.whatsAppTemplates.noTemplateWithQ', { q: q.trim() })}</p>
       ) : (
         <div className="table wa-templates__list">
           {shown.map((t) => {
@@ -72,9 +72,9 @@ export function Templates({ numberId, status }: { numberId: string; status: What
                   <strong className="mono wa-template__name">{t.name}</strong>
                   <span className="muted small wa-template__preview">{on ? '' : t.body.replace(/\s+/g, ' ').trim()}</span>
                   <span className="tag">{t.language}</span>
-                  {t.variables > 0 && <span className="tag">{t.variables === 1 ? L('1 variável', '1 variable') : L(`${t.variables} variáveis`, `${t.variables} variables`)}</span>}
+                  {t.variables > 0 && <span className="tag">{t.variables === 1 ? L('ui.whatsAppTemplates.n1Variable') : L('ui.whatsAppTemplates.variablesVariables', { variables: t.variables })}</span>}
                 </button>
-                {on && <div className="small wa-template__body">{t.body || L('Este modelo não tem texto.', 'This template has no text.')}</div>}
+                {on && <div className="small wa-template__body">{t.body || L('ui.whatsAppTemplates.thisTemplateHasNoText')}</div>}
               </div>
             )
           })}

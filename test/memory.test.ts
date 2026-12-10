@@ -27,7 +27,7 @@ let runner: Runner
 function setup(sessions = false): void {
   const base = fakeEngine('claude', { delayMs: 1, sessions })
   const claude: Engine = { ...base, run: (t) => (turns.push(t), base.run(t)) }
-  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   const emit = (_: CoreEvent): void => {}
   const workDir = mkdtempSync(join(tmpdir(), 'ad-work-'))
   memory = new Memories({ db, engines, settings: async () => settings, emit, workDir })
@@ -52,7 +52,7 @@ const active = (scope = personScope(db.ownerId())): string[] => db.memories({ sc
 beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
   turns = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent(agent('a1', 'lia'))
   db.saveAgent(agent('a2', 'theo'))
   db.createConversation({ id: 'd1', kind: 'dm', name: 'a1', members: ['a1'] })
@@ -185,7 +185,7 @@ describe('a thread\'s own summary', () => {
   })
 })
 
-describe('lembrar (long term)', () => {
+describe('remember (long term)', () => {
   it('a memory saved in a DM reaches another agent in a channel', async () => {
     await runner.send('d1', 'lembra que eu prefiro PR pequeno')
     await settle()
@@ -252,7 +252,7 @@ describe('lembrar (long term)', () => {
     await runner.send('d1', 'lembra que eu uso o projeto Checkout no Linear')
     await settle()
     const [old] = db.memories({ state: 'active' })
-    const r = memory.remember(db.agent('a1')!, db.conversation('d1')!, { texto: 'usa o projeto Pagamentos no Linear', sobre: 'usuario', substitui: old!.id })
+    const r = memory.remember(db.agent('a1')!, db.conversation('d1')!, { text: 'usa o projeto Pagamentos no Linear', about: 'user', replaces: old!.id })
     expect(r.memory?.state).toBe('active')
     expect(db.memory(old!.id)?.state).toBe('archived')
     expect(active()).toEqual(['usa o projeto Pagamentos no Linear'])
@@ -291,7 +291,7 @@ describe('extraction', () => {
     expect(active()).toEqual([])
     expect(db.memories({ state: 'forgotten' })).toHaveLength(1)
 
-    const r = memory.remember(db.agent('a1')!, db.conversation('c1')!, { texto: 'prefere café sem açúcar!', sobre: 'usuario' })
+    const r = memory.remember(db.agent('a1')!, db.conversation('c1')!, { text: 'prefere café sem açúcar!', about: 'user' })
     expect(r.memory).toBeUndefined()
     expect(active()).toEqual([])
 

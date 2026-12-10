@@ -55,12 +55,12 @@ export function WhatsAppPane({ onOpen }: { onOpen?: (open: boolean) => void }): 
   }, [isOpen, onOpen])
   if (!state)
     return error ? (
-      <Card title={L('Números de WhatsApp', 'WhatsApp numbers')}>
+      <Card title={L('ui.whatsApp.whatsappNumbers')}>
         <p className="note note--error" role="alert">{error}</p>
-        <button className="btn" onClick={() => void load()}>{L('Tentar de novo', 'Try again')}</button>
+        <button className="btn" onClick={() => void load()}>{L('ui.whatsApp.tryAgain')}</button>
       </Card>
     ) : (
-      <Card title={L('Números de WhatsApp', 'WhatsApp numbers')} lead={L('Carregando os seus números…', 'Loading your numbers…')}>
+      <Card title={L('ui.whatsApp.whatsappNumbers')} lead={L('ui.whatsApp.loadingYourNumbers')}>
         <div className="wa-skeleton" aria-hidden />
         <div className="wa-skeleton" aria-hidden />
       </Card>
@@ -71,7 +71,7 @@ export function WhatsAppPane({ onOpen }: { onOpen?: (open: boolean) => void }): 
   const add = (
     <button className="btn btn--primary btn--sm" onClick={() => setAdding(true)}>
       <Icon name="plus" size={14} />
-      {L('Adicionar número', 'Add a number')}
+      {L('ui.whatsApp.addANumber')}
     </button>
   )
   return (
@@ -79,15 +79,15 @@ export function WhatsAppPane({ onOpen }: { onOpen?: (open: boolean) => void }): 
       {error && (
         <div className="note note--error" role="alert">
           <p>{error}</p>
-          <button className="btn btn--sm" onClick={() => void load()}>{L('Tentar de novo', 'Try again')}</button>
+          <button className="btn btn--sm" onClick={() => void load()}>{L('ui.whatsApp.tryAgain')}</button>
         </div>
       )}
-      <Card title={L('Números de WhatsApp', 'WhatsApp numbers')} lead={L('Dê um número aos seus agentes. Cada agente só vê as conversas que você liberar.', 'Give your agents a number. Each agent only sees the conversations you allow.')} action={state.numbers.length > 0 ? add : undefined}>
+      <Card title={L('ui.whatsApp.whatsappNumbers')} lead={L('ui.whatsApp.giveYourAgentsANumberEach')} action={state.numbers.length > 0 ? add : undefined}>
         {state.numbers.length === 0 ? (
           <div className="empty empty--card wa-empty">
             <span className="wa-mark"><WaIcon size={22} /></span>
-            <p><strong>{L('Nenhum número ainda', 'No number yet')}</strong></p>
-            <p className="muted">{L('Seus agentes podem ler e responder no WhatsApp. Você escolhe o número, as conversas e se cada resposta pede a sua aprovação.', 'Your agents can read and answer on WhatsApp. You choose the number, the conversations, and whether each answer asks for your approval.')}</p>
+            <p><strong>{L('ui.whatsApp.noNumberYet')}</strong></p>
+            <p className="muted">{L('ui.whatsApp.yourAgentsCanReadAndAnswer')}</p>
             <div className="wa-empty__go">{add}</div>
           </div>
         ) : (
@@ -99,7 +99,7 @@ export function WhatsAppPane({ onOpen }: { onOpen?: (open: boolean) => void }): 
         )}
         <p className="hint">
           <Icon name="shield" size={13} />
-          {L('As mensagens ficam guardadas no Tucano, só das conversas que você liberou.', 'Messages are kept in Tucano, only for the conversations you allowed.')}
+          {L('ui.whatsApp.messagesAreKeptInTucanoOnly')}
         </p>
       </Card>
       {adding && (
@@ -128,10 +128,10 @@ function NumberRow({ n, agents, onOpen, onChanged }: { n: WhatsAppNumber; agents
   const chatCount = new Set(n.access.filter((a) => a.chat !== ALL_CHATS).map((a) => a.chat)).size
   const who = [...new Set(n.access.map((a) => a.agentId))].flatMap((id) => agents.filter((a) => a.id === id))
   const usage = everyone
-    ? L('quem escrever para o número', 'whoever writes to the number')
+    ? L('ui.whatsApp.whoeverWritesToTheNumber')
     : chatCount > 0
-      ? L(`${chatCount} ${chatCount === 1 ? 'conversa liberada' : 'conversas liberadas'}`, `${chatCount} ${chatCount === 1 ? 'conversation allowed' : 'conversations allowed'}`)
-      : L('nenhuma conversa liberada ainda', 'no conversation allowed yet')
+      ? L('ui.whatsApp.chatcountConversationsAllowed', { chatCount })
+      : L('ui.whatsApp.noConversationAllowedYet')
   const reconnect = async (): Promise<void> => {
     setBusy(true)
     setError('')
@@ -176,7 +176,7 @@ function NumberRow({ n, agents, onOpen, onChanged }: { n: WhatsAppNumber; agents
       )}
       {off && (
         <button className="btn btn--sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void reconnect() }}>
-          {busy ? L('Conectando…', 'Connecting…') : L('Reconectar', 'Reconnect')}
+          {busy ? L('ui.whatsApp.connecting') : L('ui.whatsApp.reconnect')}
         </button>
       )}
       <Icon name="chevron" size={16} />
@@ -284,9 +284,9 @@ function NumberScreen({ n, agents, cloud, replace, reload, loadError, onBack }: 
 
   const remove = async (): Promise<void> => {
     const ok = await confirmDialog({
-      title: L(`Remover ${n.name}?`, `Remove ${n.name}?`),
-      body: L('O celular é desconectado e o Tucano esquece as conversas guardadas e as regras deste número. Não dá para desfazer.', 'The phone is disconnected and Tucano forgets the saved conversations and the rules of this number. This can’t be undone.'),
-      confirm: L('Remover número', 'Remove number'),
+      title: L('ui.whatsApp.removeName', { name: n.name }),
+      body: L('ui.whatsApp.phoneIsDisconnectedAndTucano'),
+      confirm: L('ui.whatsApp.removeNumber'),
       danger: true
     })
     if (ok) await act('remove', async () => { await call('whatsappRemove', { id: n.id }); onBack() })
@@ -295,9 +295,9 @@ function NumberScreen({ n, agents, cloud, replace, reload, loadError, onBack }: 
   const disconnect = async (ask: boolean): Promise<void> => {
     if (ask) {
       const ok = await confirmDialog({
-        title: L('Desconectar este número?', 'Disconnect this number?'),
-        body: L('Os agentes param de ler e de enviar por este número. Para voltar a usar, você vai precisar ler o código de novo com o celular.', 'Agents stop reading and sending through this number. To use it again, you will need to scan the code again with the phone.'),
-        confirm: L('Desconectar', 'Disconnect')
+        title: L('ui.whatsApp.disconnectThisNumber'),
+        body: L('ui.whatsApp.agentsStopReadingAndSending'),
+        confirm: L('ui.whatsApp.disconnect')
       })
       if (!ok) return
     }
@@ -310,27 +310,27 @@ function NumberScreen({ n, agents, cloud, replace, reload, loadError, onBack }: 
       <div className="wa-top">
         <button className="btn btn--ghost btn--sm" onClick={onBack}>
           <Icon name="back" size={14} />
-          {L('Números', 'Numbers')}
+          {L('ui.whatsApp.numbers')}
         </button>
         <span className="grow" />
-        {saved && <span className="tag tag--ok wa-saved" role="status"><Icon name="check" size={11} />{L('Salvo', 'Saved')}</span>}
+        {saved && <span className="tag tag--ok wa-saved" role="status"><Icon name="check" size={11} />{L('ui.whatsApp.saved')}</span>}
       </div>
       {loadError && (
         <div className="note note--error" role="alert">
           <p>{loadError}</p>
-          <button className="btn btn--sm" onClick={() => void reload()}>{L('Tentar de novo', 'Try again')}</button>
+          <button className="btn btn--sm" onClick={() => void reload()}>{L('ui.whatsApp.tryAgain')}</button>
         </div>
       )}
       {error && <p className="note note--error" role="alert">{error}</p>}
 
-      <Card title={L('Sobre o número', 'About the number')}>
+      <Card title={L('ui.whatsApp.aboutTheNumber')}>
         <label className="field">
-          <span className="field__label">{L('Nome', 'Name')}</span>
-          <DraftText label={L('Nome', 'Name')} value={n.name} maxLength={60} required onCommit={rename} />
+          <span className="field__label">{L('ui.whatsApp.name')}</span>
+          <DraftText label={L('ui.whatsApp.name')} value={n.name} maxLength={60} required onCommit={rename} />
         </label>
         <label className="field">
-          <span className="field__label">{L('Para que serve (os agentes leem isto)', 'What it’s for (the agents read this)')}</span>
-          <DraftText label={L('Para que serve', 'What it’s for')} multiline value={n.description} maxLength={300} placeholder={L('Ex.: Suporte aos alunos e grupos das turmas.', 'E.g. Support for students and class groups.')} onCommit={describe} />
+          <span className="field__label">{L('ui.whatsApp.whatItsForTheAgentsReadThis')}</span>
+          <DraftText label={L('ui.whatsApp.whatItsFor')} multiline value={n.description} maxLength={300} placeholder={L('ui.whatsApp.eGSupportForStudentsAndClass')} onCommit={describe} />
         </label>
       </Card>
 
@@ -341,9 +341,9 @@ function NumberScreen({ n, agents, cloud, replace, reload, loadError, onBack }: 
       <LimitsCard n={n} onSettings={settings} />
       {n.kind === 'cloud' && <CloudCard n={n} webhookUrl={cloud.webhookUrl} verifyToken={cloud.verifyToken} />}
 
-      <Card title={L('Remover número', 'Remove number')} lead={L('Desconecta o celular e apaga as conversas guardadas e as regras deste número.', 'Disconnects the phone and deletes the saved conversations and the rules of this number.')}>
+      <Card title={L('ui.whatsApp.removeNumber')} lead={L('ui.whatsApp.disconnectsThePhoneAndDeletes')}>
         <button className="btn btn--danger" disabled={busy === 'remove'} onClick={() => void remove()}>
-          {busy === 'remove' ? L('Removendo…', 'Removing…') : L('Remover número', 'Remove number')}
+          {busy === 'remove' ? L('ui.whatsApp.removing') : L('ui.whatsApp.removeNumber')}
         </button>
       </Card>
 
@@ -362,50 +362,50 @@ function ConnectionCard({ n, busy, onConnect, onDisconnect }: { n: WhatsAppNumbe
   const phoneForm = byPhone && (
     <div className="wa-phone">
       <label className="field">
-        <span className="field__label">{L('Número do celular, com código do país e DDD', 'Phone number, with country and area code')}</span>
+        <span className="field__label">{L('ui.whatsApp.phoneNumberWithCountryAnd')}</span>
         <div className="row">
           <input className="grow" inputMode="tel" autoComplete="off" value={phone} placeholder="5511999990000" onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))} onKeyDown={(e) => e.key === 'Enter' && digits && onConnect(digits)} />
           <button className="btn" disabled={!digits || working} onClick={() => digits && onConnect(digits)}>
-            {working ? L('Gerando…', 'Making it…') : L('Gerar código', 'Get code')}
+            {working ? L('ui.whatsApp.makingIt') : L('ui.whatsApp.getCode')}
           </button>
         </div>
-        <span className="hint">{L('Só números. Aparece um código de 8 caracteres para digitar no celular.', 'Digits only. An 8-character code shows up to type on the phone.')}</span>
+        <span className="hint">{L('ui.whatsApp.digitsOnlyAn8CharacterCode')}</span>
       </label>
     </div>
   )
   const phoneLink = n.kind === 'qr' && (
     <button className="btn btn--sm btn--ghost wa-link" onClick={() => setByPhone((v) => !v)}>
-      {byPhone ? L('Voltar ao QR code', 'Back to the QR code') : L('Conectar com código de 8 caracteres', 'Connect with an 8-character code')}
+      {byPhone ? L('ui.whatsApp.backToTheQrCode') : L('ui.whatsApp.connectWithAn8CharacterCode')}
     </button>
   )
   return (
-    <Card title={L('Conexão', 'Connection')}>
+    <Card title={L('ui.whatsApp.connection')}>
       <div className="row wa-wrap wa-conn">
         <StatusTag n={n} />
         {n.phone && <span className="num mono muted small">{phoneText(n.phone)}</span>}
         <span className="grow" />
         {n.status === 'connected' && n.kind === 'qr' && (
           <button className="btn btn--sm" disabled={working} onClick={() => onDisconnect(true)}>
-            {busy === 'disconnect' ? L('Desconectando…', 'Disconnecting…') : L('Desconectar', 'Disconnect')}
+            {busy === 'disconnect' ? L('ui.whatsApp.disconnecting') : L('ui.whatsApp.disconnect')}
           </button>
         )}
         {n.status === 'pairing' && (
-          <button className="btn btn--sm btn--ghost" disabled={working} onClick={() => onDisconnect(false)}>{L('Cancelar', 'Cancel')}</button>
+          <button className="btn btn--sm btn--ghost" disabled={working} onClick={() => onDisconnect(false)}>{L('ui.whatsApp.cancel')}</button>
         )}
         {n.status === 'disconnected' && (
           <button className="btn btn--primary btn--sm" disabled={working} onClick={() => onConnect()}>
-            {busy === 'connect' ? L('Conectando…', 'Connecting…') : n.error || n.phone ? L('Reconectar', 'Reconnect') : L('Conectar', 'Connect')}
+            {busy === 'connect' ? L('ui.whatsApp.connecting') : n.error || n.phone ? L('ui.whatsApp.reconnect') : L('ui.whatsApp.connect')}
           </button>
         )}
       </div>
-      {n.status === 'connected' && <p className="muted small wa-conn__text">{L('Tudo certo: os agentes liberados já podem usar este número.', 'All good: the allowed agents can already use this number.')}</p>}
+      {n.status === 'connected' && <p className="muted small wa-conn__text">{L('ui.whatsApp.allGoodTheAllowedAgentsCan')}</p>}
       {n.status === 'connected' && n.kind === 'cloud' && (
-        <p className="muted small wa-conn__text">{L('Este número fica sempre ligado pela Meta. Para parar de usar, tire o acesso dos agentes ou remova o número.', 'This number is always on through Meta. To stop using it, take the agents’ access away or remove the number.')}</p>
+        <p className="muted small wa-conn__text">{L('ui.whatsApp.thisNumberIsAlwaysOnThrough')}</p>
       )}
-      {n.status === 'connecting' && <p className="muted small wa-conn__text"><span className="spinner wa-inline-spinner" />{L('Conectando ao WhatsApp. Costuma levar alguns segundos.', 'Connecting to WhatsApp. It usually takes a few seconds.')}</p>}
+      {n.status === 'connecting' && <p className="muted small wa-conn__text"><span className="spinner wa-inline-spinner" />{L('ui.whatsApp.connectingToWhatsappItUsually')}</p>}
       {n.status === 'disconnected' && (
         <>
-          {n.error ? <p className="note note--error">{n.error}</p> : <p className="muted small wa-conn__text">{n.kind === 'qr' ? L('Este número ainda não está ligado a um celular. Toque em Conectar para ver o código.', 'This number isn’t linked to a phone yet. Press Connect to see the code.') : L('Este número está desconectado. Os agentes não leem nem enviam por ele.', 'This number is disconnected. The agents neither read nor send through it.')}</p>}
+          {n.error ? <p className="note note--error">{n.error}</p> : <p className="muted small wa-conn__text">{n.kind === 'qr' ? L('ui.whatsApp.thisNumberIsntLinkedToAPhone') : L('ui.whatsApp.thisNumberIsDisconnected')}</p>}
           {phoneLink}
           {phoneForm}
         </>
@@ -419,11 +419,11 @@ function ConnectionCard({ n, busy, onConnect, onDisconnect }: { n: WhatsAppNumbe
               <code className="phone-code wa-code">{n.pairingCode}</code>
               <div className="grow">
                 <ol className="small steps-list">
-                  <li>{L('No celular, abra o', 'On the phone, open')} <strong>WhatsApp</strong>.</li>
-                  <li>{L('Toque em', 'Tap')} <strong>{L('Aparelhos conectados', 'Linked devices')}</strong> › <strong>{L('Conectar aparelho', 'Link a device')}</strong>.</li>
-                  <li>{L('Escolha “Conectar com número de telefone” e digite o código.', 'Choose “Link with phone number instead” and type the code.')}</li>
+                  <li>{L('ui.whatsApp.onThePhoneOpen')} <strong>WhatsApp</strong>.</li>
+                  <li>{L('ui.whatsApp.tap')} <strong>{L('ui.whatsApp.linkedDevices')}</strong> › <strong>{L('ui.whatsApp.linkADevice')}</strong>.</li>
+                  <li>{L('ui.whatsApp.chooseLinkWithPhoneNumber')}</li>
                 </ol>
-                <p className="small muted"><span className="pulse wa-pulse" />{L('Esperando você digitar o código…', 'Waiting for you to type the code…')}</p>
+                <p className="small muted"><span className="pulse wa-pulse" />{L('ui.whatsApp.waitingForYouToTypeTheCode')}</p>
               </div>
             </div>
           ) : n.qr ? (
@@ -431,15 +431,15 @@ function ConnectionCard({ n, busy, onConnect, onDisconnect }: { n: WhatsAppNumbe
               <Qr text={n.qr} />
               <div className="grow">
                 <ol className="small steps-list">
-                  <li>{L('No celular, abra o', 'On the phone, open')} <strong>WhatsApp</strong>.</li>
-                  <li>{L('Toque em', 'Tap')} <strong>{L('Aparelhos conectados', 'Linked devices')}</strong> › <strong>{L('Conectar aparelho', 'Link a device')}</strong>.</li>
-                  <li>{L('Aponte a câmera para este código.', 'Point the camera at this code.')}</li>
+                  <li>{L('ui.whatsApp.onThePhoneOpen')} <strong>WhatsApp</strong>.</li>
+                  <li>{L('ui.whatsApp.tap')} <strong>{L('ui.whatsApp.linkedDevices')}</strong> › <strong>{L('ui.whatsApp.linkADevice')}</strong>.</li>
+                  <li>{L('ui.whatsApp.pointTheCameraAtThisCode')}</li>
                 </ol>
-                <p className="small muted"><span className="pulse wa-pulse" />{L('Esperando você escanear… o código se renova sozinho.', 'Waiting for you to scan… the code renews itself.')}</p>
+                <p className="small muted"><span className="pulse wa-pulse" />{L('ui.whatsApp.waitingForYouToScanTheCode')}</p>
               </div>
             </div>
           ) : (
-            <p className="muted small wa-conn__text"><span className="spinner wa-inline-spinner" />{L('Preparando o código…', 'Getting the code ready…')}</p>
+            <p className="muted small wa-conn__text"><span className="spinner wa-inline-spinner" />{L('ui.whatsApp.gettingTheCodeReady')}</p>
           )}
           {!n.pairingCode && phoneLink}
         </>

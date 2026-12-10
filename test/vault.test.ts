@@ -208,21 +208,21 @@ describe('a site’s login', () => {
   })
 })
 
-describe('pedir_chave’s card', () => {
+describe('request_key’s card', () => {
   it('a key pasted goes to the person’s own and to the agent; an admin may keep it for the team', async () => {
     const { vault } = setup()
-    const own = await vault.answer(ana, 'fin', { nome: 'STRIPE_KEY' }, { value: 'sk_live_ana_123' })
+    const own = await vault.answer(ana, 'fin', { name: 'STRIPE_KEY' }, { value: 'sk_live_ana_123' })
     expect(own).toMatchObject({ kind: 'key', created: true, item: { name: 'STRIPE_KEY', owner: 'ana', agents: ['fin'] } })
-    const team = await vault.answer(admin, 'fin', { nome: 'STRIPE_KEY' }, { value: 'sk_live_team_123', team: true })
+    const team = await vault.answer(admin, 'fin', { name: 'STRIPE_KEY' }, { value: 'sk_live_team_123', team: true })
     expect(team.item.owner).toBeUndefined()
-    const notTeam = await vault.answer(ana, 'mkt', { nome: 'OTHER_KEY' }, { value: 'value-123456', team: true }) // a member can't say "the team's"
+    const notTeam = await vault.answer(ana, 'mkt', { name: 'OTHER_KEY' }, { value: 'value-123456', team: true }) // a member can't say "the team's"
     expect(notTeam.item.owner).toBe('ana')
   })
 
   it('a key already there by that name gets the new value and the agent', async () => {
     const { vault } = setup()
     const k = await vault.save(admin, { name: 'STRIPE_KEY', value: 'sk_live_old_1234', agents: ['mkt'], approve: true })
-    const r = await vault.answer(admin, 'fin', { nome: 'STRIPE_KEY' }, { value: 'sk_live_new_5678', team: true })
+    const r = await vault.answer(admin, 'fin', { name: 'STRIPE_KEY' }, { value: 'sk_live_new_5678', team: true })
     expect(r).toMatchObject({ created: false, item: { id: k.id, hint: '••••5678', approve: true } })
     expect(r.item.agents.sort()).toEqual(['fin', 'mkt'])
   })
@@ -230,8 +230,8 @@ describe('pedir_chave’s card', () => {
   it('one already in the Cofre is given: the team’s only by an admin', async () => {
     const { vault } = setup()
     const k = await vault.save(admin, { name: 'STRIPE_KEY', value: 'sk_live_team_123', agents: [], approve: false })
-    await expect(vault.answer(ana, 'fin', { nome: 'STRIPE_KEY' }, { existing: k.id })).rejects.toThrow()
-    expect((await vault.answer(admin, 'fin', { nome: 'STRIPE_KEY' }, { existing: k.id })).item.agents).toEqual(['fin'])
+    await expect(vault.answer(ana, 'fin', { name: 'STRIPE_KEY' }, { existing: k.id })).rejects.toThrow()
+    expect((await vault.answer(admin, 'fin', { name: 'STRIPE_KEY' }, { existing: k.id })).item.agents).toEqual(['fin'])
   })
 
   it('a login pasted needs the username and the password', async () => {

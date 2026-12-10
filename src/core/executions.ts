@@ -1,6 +1,7 @@
 // Uso e limites › Execuções: the agents' finished replies, as a list someone can investigate.
 import { firstLine } from '../shared/titles'
 import { countedTokens, OK_STATUSES, type ExecutionFilter, type ExecutionPage, type ExecutionQuery, type ExecutionRow, type ExecutionStep, type Message, type RunStatus, type ToolStat } from '../shared/types'
+import { toolName } from '../shared/tool-aliases'
 import type { Db } from './db'
 
 const DAY = 86_400_000
@@ -62,11 +63,12 @@ export function toolStats(replies: Pick<Message, 'run'>[]): ToolStat[] {
   for (const r of replies) {
     for (const s of r.run?.steps ?? []) {
       if (!s.tool) continue
-      const t = byTool.get(s.tool) ?? { uses: 0, failed: 0, times: [] }
+      const name = toolName(s.tool) // a step from before the tools moved to English counts with today's name
+      const t = byTool.get(name) ?? { uses: 0, failed: 0, times: [] }
       t.uses++
       if (s.status === 'error' && s.ms !== undefined) t.failed++ // a call that never came back (the reply ended under it) isn't the tool failing
       if (s.ms !== undefined) t.times.push(s.ms)
-      byTool.set(s.tool, t)
+      byTool.set(name, t)
     }
   }
   return [...byTool].map(([tool, t]) => ({ tool, uses: t.uses, p95: percentile(t.times, 0.95), errorRate: t.failed / t.uses })).sort((a, b) => (b.p95 ?? -1) - (a.p95 ?? -1))

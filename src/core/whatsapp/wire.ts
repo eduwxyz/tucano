@@ -205,10 +205,10 @@ export function groupPatchOf(g: Partial<Baileys.GroupMetadata>): ChatPatch | und
 // WhatsApp itself ended the link (401 signed out, 411 invalid) or refused it (440 opened elsewhere, 403): said in words,
 // and whether the saved keys are no use any more. Other codes are often a server hiccup: the link stays.
 export function endOfLink(code: number | undefined): { error: string; wipe: boolean } | undefined {
-  if (code === 401) return { wipe: true, error: L('O WhatsApp saiu deste número (foi desconectado pelo celular). Conecte de novo para ler o código.', 'WhatsApp signed out of this number (it was unlinked from the phone). Connect again to read the code.') }
-  if (code === 411) return { wipe: true, error: L('A ligação com o WhatsApp ficou inválida. Conecte de novo para refazer.', 'The link with WhatsApp became invalid. Connect again to redo it.') }
-  if (code === 440) return { wipe: false, error: L('Este número foi aberto em outro lugar e o WhatsApp encerrou esta conexão. Conecte de novo quando quiser.', 'This number was opened somewhere else and WhatsApp ended this connection. Connect again when you want.') }
-  if (code === 403) return { wipe: false, error: L('O WhatsApp recusou a conexão deste número. Veja no celular se ele está com algum aviso.', "WhatsApp refused this number's connection. Check the phone for a warning.") }
+  if (code === 401) return { wipe: true, error: L('core.whatsapp.wire.whatsappSignedOutOfThisNumber') }
+  if (code === 411) return { wipe: true, error: L('core.whatsapp.wire.linkWithWhatsappBecameInvalid') }
+  if (code === 440) return { wipe: false, error: L('core.whatsapp.wire.thisNumberWasOpenedSomewhere') }
+  if (code === 403) return { wipe: false, error: L('core.whatsapp.wire.whatsappRefusedThisNumbers') }
   return undefined
 }
 
@@ -233,7 +233,7 @@ export const log = (e: unknown): void => console.error('[whatsapp]', e instanceo
 
 export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => Error): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(onTimeout?.() ?? new UserError(L('O WhatsApp demorou demais para responder. Tente de novo.', 'WhatsApp took too long to answer. Try again.'))), ms)
+    const t = setTimeout(() => reject(onTimeout?.() ?? new UserError(L('core.whatsapp.wire.whatsappTookTooLongToAnswer'))), ms)
     t.unref()
     p.then(resolve, reject).finally(() => clearTimeout(t))
   })
@@ -242,7 +242,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => Erro
 // The message was handed to WhatsApp but no confirmation came back in time: it may have been delivered.
 export class Unconfirmed extends UserError {
   constructor(readonly id: string) {
-    super(L('O WhatsApp não confirmou o envio a tempo. A mensagem pode ter sido entregue: não envie de novo sem conferir a conversa.', 'WhatsApp did not confirm the send in time. The message may have been delivered: do not send it again without checking the conversation.'))
+    super(L('core.whatsapp.wire.whatsappDidNotConfirmThe'))
   }
 }
 

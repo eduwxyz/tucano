@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Account, Agent, EngineId, Message, Settings } from '../src/shared/types'
+import type { Account, Agent, EngineId, Message, Quota, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
 import { accountDir } from '../src/core/engines/detect'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -36,10 +36,12 @@ let settings: Settings
 const work: Account = { id: 'w1', engine: 'claude', name: 'Trabalho', loggedIn: true }
 const personal: Account = { id: 'p1', engine: 'claude', name: 'Pessoal', loggedIn: true }
 
+let quotas: [Quota, string | undefined][]
 function runner(claude: Engine): Runner {
+  quotas = []
   const codex = fakeEngine('codex', { delayMs: 1 })
   const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity') } as Record<EngineId, Engine>
-  return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'pa-work-')), dataDir: data })
+  return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'pa-work-')), dataDir: data, onQuota: (q, id) => void quotas.push([q, id]) })
 }
 const reply = (): Message => db.messages().filter((m) => m.author.kind === 'agent').at(-1)!
 
@@ -94,7 +96,27 @@ describe('the primary login runs the reply', () => {
     expect(claude.turns.map((t) => t.account)).toEqual([accountDir(data, 'p1'), undefined, accountDir(data, 'w1')])
   })
 
-  it('does nothing new when no primary is set: the usual login, as before', async () => {
+  it('with no primary set, starts on the usual login and moves on to the accounts when it is out', async () => {
+    const claude = claudeOutOn([undefined])
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.status).toBe('done')
+    expect(claude.turns.map((t) => t.account)).toEqual([undefined, accountDir(data, 'w1')])
+    expect(reply().run?.steps.find((s) => s.label === 'Trocou de conta')?.detail).toContain('(Trabalho)')
+  })
+
+  it('with no primary set, the usual login runs the reply while it has room', async () => {
+    const claude = claudeOutOn([])
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(reply().run?.status).toBe('done')
+    expect(claude.turns.map((t) => t.account)).toEqual([undefined])
+  })
+
+  it('does nothing new for a harness with no other login: the usual one, as before', async () => {
+    settings = { ...settings, accounts: [] }
     const claude = claudeOutOn([undefined])
     const r = runner(claude)
     await r.send('d1', 'oi')
@@ -112,6 +134,20 @@ describe('the primary login runs the reply', () => {
     await r.idle()
     expect(reply().run?.status).toBe('failed')
     expect(claude.turns.map((t) => t.account)).toEqual([accountDir(data, 'w1')])
+  })
+})
+
+describe("each login's subscription windows", () => {
+  it('are reported with the login the reply ran on, the usual one with none', async () => {
+    const claude = claudeOutOn([undefined])
+    const r = runner(claude)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(quotas.map(([, id]) => id)).toEqual(['w1'])
+    const usual = runner(claudeOutOn([]))
+    await usual.send('d1', 'de novo')
+    await usual.idle()
+    expect(quotas.map(([, id]) => id)).toEqual([undefined])
   })
 })
 

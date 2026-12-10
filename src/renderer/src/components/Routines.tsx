@@ -34,65 +34,78 @@ import {
   type RunStatus,
   type Schedule,
   type Trigger,
+  type HookOutside,
   isTeam,
   amAdmin,
   personById,
   teamMode,
-  watchRoutine
+  watchRoutine,
+  windowless
 } from '../store'
 import { AdminOnly } from './People'
+import { applySource, OutsideSetup, RoutineOutside, sourceHint, sourceOf, SourcePicker, type Source } from './RoutineOutside'
 import { Card, Field, Sheet, Toggle } from './Pages'
 import { AgentAvatar, Icon, ownColor, shiftWeek, startOfWeek, weekRange } from './ui'
 import { Modal } from './Modal'
 import { Select } from './Select'
-import { FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { calledWords, FAILED, failedWords, finished, firstLine, isOff, listSections, markOf, nextWords, routineWords, waitWords, WAITS, type Need, type Occ } from './routines-view'
+import { RoutinePrompt } from './RoutinePrompt'
 
-const DAYS = (): string[] => (lang() === 'en' ? ['S', 'M', 'T', 'W', 'T', 'F', 'S'] : ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'])
-const DAY_NAMES = (): string[] => (lang() === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
+// Sunday first, seven separated by commas in each catalog.
+const DAYS = (): string[] => L('ui.routines.dayInitials').split(',')
+const DAY_NAMES = (): string[] => L('ui.routines.dayNames').split(',')
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 
 type Example = { name: string; prompt: string; days: number[]; time: string }
 const EXAMPLES = (): Example[] => [
   {
-    name: L('Bom dia', 'Good morning'),
-    prompt: L('Me dá um resumo do que está aberto no Linear pra mim: o que venceu, o que vence hoje e o que está parado há mais de uma semana.', 'Give me a summary of what’s open for me in Linear: what’s overdue, what’s due today and what’s been stuck for over a week.'),
+    name: L('ui.routines.goodMorning'),
+    prompt: L('ui.routines.giveMeASummaryOfWhatsOpen'),
     days: WEEKDAYS,
     time: '09:00'
   },
   {
-    name: L('Fechamento da semana', 'Week wrap-up'),
-    prompt: L('Resume o que a gente fez nesta semana nesta conversa: decisões, o que ficou pendente e o que eu deveria olhar segunda.', 'Sum up what we did this week in this conversation: decisions, what’s still pending and what I should look at on Monday.'),
+    name: L('ui.routines.weekWrapUp'),
+    prompt: L('ui.routines.sumUpWhatWeDidThisWeekIn'),
     days: [5],
     time: '17:00'
   },
   {
-    name: L('Notícias de IA', 'AI news'),
-    prompt: L('Tira um print da página inicial do news.ycombinator.com e me diz as 5 notícias sobre IA ou agentes que valem meu tempo, com o porquê em uma linha.', 'Take a screenshot of the news.ycombinator.com front page and tell me the 5 stories about AI or agents worth my time, with why in one line.'),
+    name: L('ui.routines.aiNews'),
+    prompt: L('ui.routines.takeAScreenshotOfTheNews'),
     days: EVERY_DAY,
     time: '08:30'
   }
 ]
 
 const LAST = (): Partial<Record<RunStatus, { label: string; tone: string }>> => ({
-  working: { label: L('rodando agora', 'running now'), tone: 'is-live' },
-  done: { label: L('respondeu', 'replied'), tone: 'is-ok' },
-  waiting_approval: { label: L('esperando aprovação', 'waiting for approval'), tone: 'is-warn' },
-  waiting_input: { label: L('fez uma pergunta', 'asked a question'), tone: 'is-warn' },
-  limit_reached: { label: L('parou no limite', 'stopped at the limit'), tone: 'is-danger' },
-  failed: { label: L('falhou', 'failed'), tone: 'is-danger' },
-  stopped: { label: L('interrompida', 'interrupted'), tone: '' },
-  interrupted: { label: L('interrompida', 'interrupted'), tone: '' }
+  working: { label: L('ui.routines.runningNow'), tone: 'is-live' },
+  done: { label: L('ui.routines.replied'), tone: 'is-ok' },
+  waiting_approval: { label: L('ui.routines.waitingForApproval'), tone: 'is-warn' },
+  waiting_input: { label: L('ui.routines.askedAQuestion'), tone: 'is-warn' },
+  limit_reached: { label: L('ui.routines.stoppedAtTheLimit'), tone: 'is-danger' },
+  failed: { label: L('ui.routines.failed'), tone: 'is-danger' },
+  stopped: { label: L('ui.routines.interrupted'), tone: '' },
+  interrupted: { label: L('ui.routines.interrupted'), tone: '' }
 })
 
 export const webhookUrl = (token: string, port = WEBHOOK_PORT): string => `http://127.0.0.1:${port}/gatilho/${token}`
+
+// A routine started by a call: from the machine Tucano runs on (this computer, or the server in a
+// browser), or by a service on the internet ("quando o GitHub chamar").
+export function webhookWhen(outside?: HookOutside, server = windowless()): string {
+  if (outside) return capital(calledWords(outside))
+  return server ? L('ui.routines.whenCalledOnTheServer') : L('ui.routines.whenCalledOnThisComputer')
+}
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 // "Todo dia às 9h", "A cada 5 min, quando aparecer algo novo em Linear · list_issues"
 export function describeRoutine(r: Pick<Routine, 'schedule' | 'trigger'>, connectorName?: string): string {
   const t = r.trigger
   if (!t) return describeSchedule(r.schedule)
-  if (t.kind === 'webhook') return L('Quando chamada neste computador', 'When called on this computer')
-  return L(`A cada ${t.everyMinutes} min, quando aparecer algo novo em ${connectorName ?? 'um conector'} · ${t.tool}`, `Every ${t.everyMinutes} min, when something new shows up in ${connectorName ?? 'a connector'} · ${t.tool}`)
+  if (t.kind === 'webhook') return webhookWhen(t.outside)
+  return L('ui.routines.everyEveryminutesMinWhen', { everyMinutes: t.everyMinutes, connectorName, hasConnectorName: connectorName != null, tool: t.tool })
 }
 
 // "hoje 9:00", "amanhã 9:00", "seg, 20/10 9:00"
@@ -100,9 +113,9 @@ export function when(at: number): string {
   const d = new Date(at)
   const hm = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toDateString()
-  if (d.toDateString() === day(0)) return L(`hoje ${hm}`, `today ${hm}`)
-  if (d.toDateString() === day(1)) return L(`amanhã ${hm}`, `tomorrow ${hm}`)
-  if (d.toDateString() === day(-1)) return L(`ontem ${hm}`, `yesterday ${hm}`)
+  if (d.toDateString() === day(0)) return L('ui.routines.todayHm', { hm })
+  if (d.toDateString() === day(1)) return L('ui.routines.tomorrowHm', { hm })
+  if (d.toDateString() === day(-1)) return L('ui.routines.yesterdayHm', { hm })
   return `${d.toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} ${hm}`
 }
 
@@ -114,7 +127,7 @@ type Draft = RoutineInput & { conversationId: string } // '' while the agent's D
 // It starts off, so it doesn't run next to the original until it's turned on; a webhook gets its own address on save.
 export function duplicateDraft(r: Routine): Draft {
   return {
-    name: `${r.name} ${L('(cópia)', '(copy)')}`,
+    name: `${r.name} ${L('ui.routines.copy')}`,
     prompt: r.prompt,
     agentId: r.agentId,
     conversationId: r.conversationId,
@@ -213,19 +226,19 @@ export function RoutinesPage(): ReactNode {
   return (
     <Sheet
       fill
-      title={L('Rotinas', 'Routines')}
+      title={L('ui.routines.routines')}
       actions={
-        <button className="btn btn--primary btn--sm" disabled={agents.length === 0} title={L('Nova rotina (N)', 'New routine (N)')} onClick={() => create()}>
-          <Icon name="plus" size={14} /> {L('Nova rotina', 'New routine')}
+        <button className="btn btn--primary btn--sm" disabled={agents.length === 0} title={L('ui.routines.newRoutineN')} onClick={() => create()}>
+          <Icon name="plus" size={14} /> {L('ui.routines.newRoutine')}
         </button>
       }
     >
       <div className="rt-bar">
-        <div className="segmented rt-bar__views" role="radiogroup" aria-label={L('Como ver', 'How to see them')}>
+        <div className="segmented rt-bar__views" role="radiogroup" aria-label={L('ui.routines.howToSeeThem')}>
           {(
             [
-              ['week', L('Semana', 'Week')],
-              ['list', L('Lista', 'List')]
+              ['week', L('ui.routines.week')],
+              ['list', L('ui.routines.list')]
             ] as const
           ).map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={view === k} className={view === k ? 'is-active' : ''} onClick={() => show(k)}>
@@ -237,13 +250,13 @@ export function RoutinesPage(): ReactNode {
           <>
             <span className="rt-bar__range">{weekRange(week)}</span>
             <div className="cal-nav">
-              <button title={L('Semana anterior (←)', 'Previous week (←)')} onClick={() => setWeek(shiftWeek(week, -1))}>
+              <button title={L('ui.routines.previousWeek')} onClick={() => setWeek(shiftWeek(week, -1))}>
                 <Icon name="back" size={14} />
               </button>
-              <button title={L('Esta semana (T)', 'This week (T)')} onClick={() => setWeek(startOfWeek(Date.now()))}>
-                {L('Hoje', 'Today')}
+              <button title={L('ui.routines.thisWeekT')} onClick={() => setWeek(startOfWeek(Date.now()))}>
+                {L('ui.routines.today')}
               </button>
-              <button title={L('Próxima semana (→)', 'Next week (→)')} onClick={() => setWeek(shiftWeek(week, 1))}>
+              <button title={L('ui.routines.nextWeek')} onClick={() => setWeek(shiftWeek(week, 1))}>
                 <Icon name="back" size={14} />
               </button>
             </div>
@@ -254,21 +267,21 @@ export function RoutinesPage(): ReactNode {
           <button
             className={`rt-failed ${onlyProblems ? 'is-on' : ''}`}
             aria-pressed={onlyProblems}
-            title={onlyProblems ? L('Mostrar todas', 'Show all') : L('Destacar só as que falharam', 'Highlight only the ones that failed')}
+            title={onlyProblems ? L('ui.routines.showAll') : L('ui.routines.highlightOnlyTheOnesThat')}
             onClick={() => setProblems(!onlyProblems)}
           >
             <i />
-            {failedHere === 1 ? L('1 falhou', '1 failed') : L(`${failedHere} falharam`, `${failedHere} failed`)}
+            {failedHere === 1 ? L('ui.routines.n1Failed') : L('ui.routines.failedhereFailed', { failedHere })}
             {onlyProblems && <Icon name="x" size={11} />}
           </button>
         )}
         {people.length > 1 && (
           <div className="rt-agent">
             <Select
-              aria-label={L('Mostrar só as de um agente', "Filter routines by agent")}
+              aria-label={L('ui.routines.filterRoutinesByAgent')}
               value={only ?? ''}
               onChange={(v) => setOnly(v || null)}
-              options={[{ value: '', label: L('Todos os agentes', 'All agents') }, ...people.map((a) => ({ value: a.id, label: a.name }))]}
+              options={[{ value: '', label: L('ui.routines.allAgents') }, ...people.map((a) => ({ value: a.id, label: a.name }))]}
             />
           </div>
         )}
@@ -278,7 +291,7 @@ export function RoutinesPage(): ReactNode {
         <>
           {watching.length > 0 && (
             <div className="cal-watch">
-              <span className="cal-watch__label">{L('De olho, sem horário', "Event-triggered routines")}</span>
+              <span className="cal-watch__label">{L('ui.routines.eventTriggeredRoutines')}</span>
               {watching.map((r) => {
                 const a = agents.find((x) => x.id === r.agentId)
                 return (
@@ -313,7 +326,7 @@ export function RoutinesPage(): ReactNode {
           {off.length > 0 && (
             <footer className="cal-foot">
               <button className="text-btn" onClick={() => setShowOff(!showOff)}>
-                {off.length === 1 ? L('1 rotina desligada', '1 routine off') : L(`${off.length} rotinas desligadas`, `${off.length} routines off`)} {showOff ? '▾' : '▸'}
+                {off.length === 1 ? L('ui.routines.n1RoutineOff') : L('ui.routines.offcountRoutinesOff', { offCount: off.length })} {showOff ? '▾' : '▸'}
               </button>
             </footer>
           )}
@@ -328,7 +341,7 @@ export function RoutinesPage(): ReactNode {
                     <span className="muted small truncate">{describeRoutine(r)}</span>
                     <span className="grow" />
                     <button className="text-btn" onClick={() => setDraft({ ...r })}>
-                      {L('Editar', 'Edit')}
+                      {L('ui.routines.edit')}
                     </button>
                     <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />
                   </div>
@@ -344,7 +357,7 @@ export function RoutinesPage(): ReactNode {
       {open && <Popover occ={open.occ} rect={open.rect} now={now} onClose={() => setOpen(null)} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onDuplicate={(r) => (setOpen(null), setDraft(duplicateDraft(r)))} />}
 
       {draft && (
-        <Modal title={draft.id ? L('Editar rotina', 'Edit routine') : L('Nova rotina', 'New routine')} variant="form" onClose={() => setDraft(null)}>
+        <Modal title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')} variant="form" onClose={() => setDraft(null)}>
           <RoutineForm key={draft.id ?? 'new'} draft={draft} onChange={setDraft} onClose={() => setDraft(null)} />
         </Modal>
       )}
@@ -402,7 +415,7 @@ function runsOf(messages: Message[], routines: Routine[]): Occ[] {
     }
     const agentId = r?.agentId ?? (reply?.author.kind === 'agent' ? reply.author.id : undefined)
     if (!agentId) return
-    out.push({ key: ask.id, routine: r, name: r?.name ?? ask.routine?.name ?? L('Rotina', 'Routine'), agentId, at: ask.at, conversationId: ask.conversationId, status: reply?.run?.status, replyId: reply?.id, reply })
+    out.push({ key: ask.id, routine: r, name: r?.name ?? ask.routine?.name ?? L('ui.routines.routine'), agentId, at: ask.at, conversationId: ask.conversationId, status: reply?.run?.status, replyId: reply?.id, reply })
   })
   return out
 }
@@ -427,7 +440,7 @@ function planned(routines: Routine[], week: number, now: number): Occ[] {
 }
 
 // A run's state in words, for a tick's or a block's tooltip.
-const statusWords = (o: Occ): string => (o.upcoming ? (isOff(o) ? L('desligada', 'off') : L('vai rodar', 'will run')) : (o.status && LAST()[o.status]?.label) || '')
+const statusWords = (o: Occ): string => (o.upcoming ? (isOff(o) ? L('ui.routines.off') : L('ui.routines.willRun')) : (o.status && LAST()[o.status]?.label) || '')
 
 function Calendar({
   days,
@@ -595,8 +608,8 @@ function Calendar({
         </div>
         {empty && (
           <div className="cal__empty">
-            <strong>{L('Clique num horário pra criar uma rotina.', 'Click a time slot to create a routine.')}</strong>
-            <span>{L('Ou comece por um destes:', 'Or start from one of these:')}</span>
+            <strong>{L('ui.routines.clickATimeSlotToCreateARoutine')}</strong>
+            <span>{L('ui.routines.orStartFromOneOfThese')}</span>
             <Examples onExample={onExample} />
           </div>
         )}
@@ -658,7 +671,7 @@ function RoutineList({
   const [showOff, setShowOff] = useState(false)
 
   const agentOf = (r: Routine): Agent | undefined => agents.find((a) => a.id === r.agentId)
-  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined)
+  const words = (r: Routine): string => routineWords(r, r.trigger?.kind === 'poll' ? connectors.find((c) => c.id === (r.trigger as { connectorId: string }).connectorId)?.name : undefined, windowless())
   const who = (r: Routine): ReactNode => {
     const a = agentOf(r)
     return (
@@ -677,8 +690,8 @@ function RoutineList({
     return (
       <div className="rt-list">
         <div className="rt-empty">
-          <strong>{L('Nenhuma rotina ainda.', 'No routines yet.')}</strong>
-          <span>{L('Crie uma em “Nova rotina”, ou comece por um destes:', 'Create a routine with “New routine”, or start from one of these:')}</span>
+          <strong>{L('ui.routines.noRoutinesYet')}</strong>
+          <span>{L('ui.routines.createARoutineWithNewRoutine')}</span>
           <Examples onExample={onExample} />
         </div>
       </div>
@@ -690,7 +703,7 @@ function RoutineList({
         {needs.length > 0 && (
           <section className="rt-sec">
             <h2 className="rt-sec__title">
-              {L('Precisa de você', 'Needs you')} · {needs.length}
+              {L('ui.routines.needsYou')} · {needs.length}
             </h2>
             {needs.map((n) => (
               <NeedRow key={n.routine.id} need={n} now={now} open={expanded === n.routine.id} mayChange={mayChange(n.routine)} who={who(n.routine)} onToggle={() => setPicked(expanded === n.routine.id ? null : n.routine.id)} onPick={onPick} />
@@ -700,28 +713,28 @@ function RoutineList({
 
         {(next.length > 0 || off.length > 0) && (
           <section className="rt-sec">
-            {next.length > 0 && <h2 className="rt-sec__title">{L('Próximas', 'Coming up')}</h2>}
+            {next.length > 0 && <h2 className="rt-sec__title">{L('ui.routines.comingUp')}</h2>}
             {next.map(({ routine: r, next: at, last }) => {
               const live = last?.status === 'working'
               return (
                 <div key={r.id} className="rt-row">
                   <button className="rt-row__open rt-open" onClick={(e) => onPick(occOf(r, last, at), nameRect(e))}>
                     {who(r)}
-                    <span className="rt-row__last">{live ? L('rodando agora…', 'running now…') : last ? (last.reply?.text ? firstLine(last.reply.text) : statusWords(last)) : L('ainda não rodou', 'hasn’t run yet')}</span>
+                    <span className="rt-row__last">{live ? L('ui.routines.runningNow2') : last ? (last.reply?.text ? firstLine(last.reply.text) : statusWords(last)) : L('ui.routines.hasntRunYet')}</span>
                   </button>
                   <span className="rt-row__acts">
                     {mayChange(r) && (
                       <button className="text-btn" disabled={live} onClick={() => runRoutine(r.id)}>
-                        {L('Rodar agora', 'Run now')}
+                        {L('ui.routines.runNow')}
                       </button>
                     )}
-                    <Toggle on={r.enabled} label={L(`Ligar ou desligar ${r.name}`, `Turn ${r.name} on or off`)} onChange={(enabled) => turn(r, enabled)} />
+                    <Toggle on={r.enabled} label={L('ui.routines.turnNameOnOrOff', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />
                   </span>
                   <span className={`rt-row__next ${r.trigger ? 'is-watch' : ''}`}>
                     {r.trigger ? (
                       <>
                         <i />
-                        {L('de olho', 'watching')}
+                        {L('ui.routines.watching')}
                       </>
                     ) : at ? (
                       nextWords(at, now)
@@ -734,7 +747,7 @@ function RoutineList({
             })}
             {off.length > 0 && (
               <button className="text-btn rt-offbtn" aria-expanded={showOff} onClick={() => setShowOff(!showOff)}>
-                {off.length === 1 ? L('1 desligada', '1 off') : L(`${off.length} desligadas`, `${off.length} off`)} <span className={showOff ? 'is-open' : ''}>›</span>
+                {off.length === 1 ? L('ui.routines.n1Off') : L('ui.routines.offcountOff', { offCount: off.length })} <span className={showOff ? 'is-open' : ''}>›</span>
               </button>
             )}
             {showOff &&
@@ -746,9 +759,9 @@ function RoutineList({
                   </button>
                   <span className="rt-row__acts is-shown">
                     <button className="text-btn" onClick={() => onEdit(r)}>
-                      {L('Editar', 'Edit')}
+                      {L('ui.routines.edit')}
                     </button>
-                    {finished(r) ? <span className="rt-row__done">{L(`rodou ${when(r.lastAt!)}`, `ran ${when(r.lastAt!)}`)}</span> : <Toggle on={r.enabled} label={L(`Ligar ${r.name}`, `Turn ${r.name} on`)} onChange={(enabled) => turn(r, enabled)} />}
+                    {finished(r) ? <span className="rt-row__done">{L('ui.routines.ranWhen', { when: when(r.lastAt!) })}</span> : <Toggle on={r.enabled} label={L('ui.routines.turnNameOn', { name: r.name })} onChange={(enabled) => turn(r, enabled)} />}
                   </span>
                 </div>
               ))}
@@ -763,12 +776,12 @@ function RoutineList({
 function NeedRow({ need, now, open, mayChange, who, onToggle, onPick }: { need: Need; now: number; open: boolean; mayChange: boolean; who: ReactNode; onToggle: () => void; onPick: (occ: Occ, rect: DOMRect) => void }): ReactNode {
   const { routine: r, occ, kind, okSince } = need
   const failed = kind === 'failed'
-  const later = okSince === 0 ? '' : okSince === 1 ? L(' Depois, rodou 1 vez normalmente.', ' After that, it ran once as usual.') : L(` Depois, rodou ${okSince} vezes normalmente.`, ` After that, it ran ${okSince} times as usual.`)
+  const later = okSince === 0 ? '' : okSince === 1 ? L('ui.routines.afterThatItRanOnceAsUsual') : L('ui.routines.afterThatItRanOksinceTimes', { okSince })
   const why = failed
-    ? `${occ.reply?.run?.error ?? (occ.status === 'limit_reached' ? L('Parou no limite de uso do agente.', 'It stopped at the agent’s usage limit.') : L('Não deu certo, e não ficou dito por quê.', 'The run failed without reporting a reason.'))}${later}`
+    ? `${occ.reply?.run?.error ?? (occ.status === 'limit_reached' ? L('ui.routines.itStoppedAtTheAgentsUsage') : L('ui.routines.runFailedWithoutReporting'))}${later}`
     : occ.status === 'waiting_input'
-      ? L('Ela fez uma pergunta na conversa e está esperando a resposta.', 'It asked a question in the conversation and is waiting for the answer.')
-      : L('Ela parou num passo que precisa da sua aprovação.', 'It stopped at a step that needs your approval.')
+      ? L('ui.routines.itAskedAQuestionInTheConversation')
+      : L('ui.routines.itStoppedAtAStepThatNeeds')
   const go = (): void => navigate({ kind: 'conversation', id: occ.conversationId, message: occ.replyId })
   return (
     <div className={`rt-need ${open ? 'is-open' : ''}`}>
@@ -786,13 +799,13 @@ function NeedRow({ need, now, open, mayChange, who, onToggle, onPick }: { need: 
           <div className="rt-need__acts">
             {failed && mayChange && (
               <button className="btn btn--sm btn--primary" onClick={() => runRoutine(r.id)}>
-                <Icon name="play" size={12} /> {L('Rodar agora', 'Run now')}
+                <Icon name="play" size={12} /> {L('ui.routines.runNow')}
               </button>
             )}
             <button className={`btn btn--sm ${failed ? '' : 'btn--primary'}`} onClick={go}>
-              {L('Abrir conversa', 'Open the conversation')}
+              {L('ui.routines.openTheConversation')}
             </button>
-            <button className="icon-btn rt-more" title={L('Mais', 'More')} aria-label={L('Mais', 'More')} onClick={(e) => onPick(occ, e.currentTarget.getBoundingClientRect())}>
+            <button className="icon-btn rt-more" title={L('ui.routines.more')} aria-label={L('ui.routines.more')} onClick={(e) => onPick(occ, e.currentTarget.getBoundingClientRect())}>
               •••
             </button>
           </div>
@@ -806,12 +819,12 @@ function NeedRow({ need, now, open, mayChange, who, onToggle, onPick }: { need: 
 function Hook({ token }: { token: string }): ReactNode {
   const [copied, setCopied] = useState(false)
   const port = useStore((s) => s.webhookPort)
-  const cmd = `curl -d "${L('o que aconteceu', 'what happened')}" ${webhookUrl(token, port)}`
+  const cmd = `curl -d "${L('ui.routines.whatHappened')}" ${webhookUrl(token, port)}`
   return (
     <div className="row row--center routine__hook">
       <code className="small grow truncate">{cmd}</code>
       <button className="btn btn--xs" onClick={() => void navigator.clipboard.writeText(cmd).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-        {copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')}
+        {copied ? L('ui.routines.copied') : L('ui.routines.copy2')}
       </button>
     </div>
   )
@@ -829,6 +842,9 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
   const mayChange = useStore((s) => !r || amAdmin(s) || (r.scope !== 'channel' && (!r.owner || r.owner === s.you)))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  // A long request opened whole: the panel grows, and places itself again to stay inside the window.
+  const [whole, setWhole] = useState(false)
+  useEffect(() => setWhole(false), [occ.key])
 
   // Beside the block, inside the window; closes on a click elsewhere.
   useLayoutEffect(() => {
@@ -839,10 +855,10 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
     const left = rect.right + 10 + w < window.innerWidth - 12 ? rect.right + 10 : Math.max(12, rect.left - 10 - w)
     const top = Math.min(Math.max(12, rect.top - 12), window.innerHeight - h - 12)
     setPos({ left, top })
-  }, [rect, occ.key])
+  }, [rect, occ.key, whole])
   useEffect(() => {
     const away = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.cal__ev, .cal-watch__chip, .rt-open, .rt-more')) onClose()
+      if (!ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('.cal__ev, .cal-watch__chip, .rt-open, .rt-more, .modal')) onClose()
     }
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
@@ -859,11 +875,11 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
       <div className="cal-pop__top">
         {agent && <AgentAvatar agent={agent} size={18} busy={live} />}
         <span className="truncate">
-          {agent?.name ?? L('Agente', 'Agent')} · {where}
+          {agent?.name ?? L('ui.routines.agent')} · {where}
         </span>
         <span className="grow" />
         {r && !(r.schedule.once && !r.enabled && r.lastAt) && <Toggle on={r.enabled} onChange={(enabled) => turn(r, enabled)} />}
-        <button className="icon-btn" title={L('Fechar (Esc)', 'Close (Esc)')} onClick={onClose}>
+        <button className="icon-btn" title={L('ui.routines.closeEsc')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </div>
@@ -871,20 +887,21 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
       <p className="cal-pop__when">
         {happened ? (
           <span>
-            {L('Rodou', 'Ran')} {when(occ.at)}
+            {L('ui.routines.ran')} {when(occ.at)}
             {status && <span className={`cal-pop__status ${status.tone}`}> · {status.label}</span>}
           </span>
         ) : occ.upcoming ? (
-          <span>{isOff(occ) ? L('Desligada · rodaria', 'Off · would run') : L('Vai rodar', 'Will run')} {when(occ.at)}</span>
+          <span>{isOff(occ) ? L('ui.routines.offWouldRun') : L('ui.routines.willRun2')} {when(occ.at)}</span>
         ) : null}
         {r && <span className="cal-pop__rule">{describeRoutine(r, connector?.name)}</span>}
-        {!r && <span className="cal-pop__rule">{L('Esta rotina foi apagada.', 'This routine was deleted.')}</span>}
+        {!r && <span className="cal-pop__rule">{L('ui.routines.thisRoutineWasDeleted')}</span>}
       </p>
-      {r && <p className="cal-pop__prompt">{r.prompt}</p>}
-      {r?.trigger?.kind === 'webhook' && <Hook token={r.trigger.token} />}
+      {r && <RoutinePrompt text={r.prompt} className="cal-pop__prompt" lines={5} perLine={52} open={whole} onOpen={setWhole} />}
+      {r?.trigger?.kind === 'webhook' && !r.trigger.outside && <Hook token={r.trigger.token} />}
+      {r?.trigger?.kind === 'webhook' && <RoutineOutside r={r} mayChange={mayChange} />}
       {r?.trigger?.kind === 'poll' && r.trigger.error && (
         <p className="cal-pop__error" title={r.trigger.error}>
-          {L(`Não deu pra ler o ${connector?.name ?? 'conector'}: confira se ele está conectado em Conectores.`, `Couldn’t read ${connector?.name ?? 'the connector'}: check that it’s connected in Connectors.`)}
+          {L('ui.routines.couldntReadTheConnectorCheck', { name: connector?.name, hasName: connector?.name != null })}
           <span className="muted small"> ({r.trigger.error})</span>
         </p>
       )}
@@ -898,44 +915,44 @@ function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; r
               onClick={() => go(h)}
             />
           ))}
-          <span>{history.length === 1 ? L('rodou 1 vez', 'ran once') : L(`rodou ${history.length} vezes`, `ran ${history.length} times`)}</span>
+          <span>{history.length === 1 ? L('ui.routines.ranOnce') : L('ui.routines.ranHistorycountTimes', { historyCount: history.length })}</span>
         </div>
       )}
       <div className="cal-pop__acts">
         {confirm ? (
           <>
-            <span className="small">{L(`Apagar “${occ.name}”? As respostas que ela já gerou ficam nas conversas.`, `Delete “${occ.name}”? The replies it already produced stay in the conversations.`)}</span>
+            <span className="small">{L('ui.routines.deleteNameTheRepliesItAlready', { name: occ.name })}</span>
             <span className="grow" />
             <button className="btn btn--sm btn--ghost" onClick={() => setConfirm(false)}>
-              {L('Cancelar', 'Cancel')}
+              {L('ui.routines.cancel')}
             </button>
             <button className="btn btn--sm btn--danger" onClick={() => (r && removeRoutine(r.id), onClose())}>
-              {L('Apagar', 'Delete')}
+              {L('ui.routines.delete')}
             </button>
           </>
         ) : (
           <>
             {r && mayChange && (
               <button className="btn btn--sm btn--primary" disabled={live} onClick={() => runRoutine(r.id)}>
-                <Icon name="play" size={12} /> {L('Rodar agora', 'Run now')}
+                <Icon name="play" size={12} /> {L('ui.routines.runNow')}
               </button>
             )}
             {(happened || history.length > 0) && (
               <button className="btn btn--sm" onClick={() => go(happened ? occ : history.at(-1)!)}>
-                {happened ? L('Ver a resposta', 'See the reply') : L('Ver a última', 'See the last one')}
+                {happened ? L('ui.routines.seeTheReply') : L('ui.routines.seeTheLastOne')}
               </button>
             )}
             <span className="grow" />
             {r && (
               <>
-                <button className="icon-btn" title={L('Duplicar', 'Duplicate')} onClick={() => onDuplicate(r)}>
+                <button className="icon-btn" title={L('ui.routines.duplicate')} onClick={() => onDuplicate(r)}>
                   <Icon name="copy" size={14} />
                 </button>
-                <button className="icon-btn" title={L('Editar', 'Edit')} onClick={() => onEdit(r)}>
+                <button className="icon-btn" title={L('ui.routines.edit')} onClick={() => onEdit(r)}>
                   <Icon name="edit" size={14} />
                 </button>
                 {mayChange && (
-                  <button className="icon-btn" title={L('Apagar', 'Delete')} onClick={() => setConfirm(true)}>
+                  <button className="icon-btn" title={L('ui.routines.delete')} onClick={() => setConfirm(true)}>
                     <Icon name="trash" size={14} />
                   </button>
                 )}
@@ -1008,10 +1025,10 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
   const repeated = times.filter((x, i) => times.indexOf(x) !== i)
   const timeError = !times.every(validTime)
     ? times.length > 1
-      ? L('Preencha cada horário, ou tire o que sobrou.', 'Fill in each time, or remove the extra one.')
-      : L('Escolha um horário.', 'Pick a time.')
+      ? L('ui.routines.fillInEachTimeOrRemoveThe')
+      : L('ui.routines.pickATime')
     : repeated.length
-      ? L('Esse horário já está na lista.', 'That time is already on the list.')
+      ? L('ui.routines.thatTimeIsAlreadyOnTheList')
       : null
   const noDays = (mode === 'week' || mode === 'once') && days.length === 0
   const perWeek = days.length * times.length
@@ -1032,22 +1049,26 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
   let argsError = ''
   try {
     const parsed: unknown = JSON.parse(argsText || '{}')
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) argsError = L('Use um objeto JSON, ex.: {"label": "agente"}', 'Use a JSON object, e.g. {"label": "agent"}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) argsError = L('ui.routines.useAJsonObjectEGLabelAgent')
   } catch {
-    argsError = L('JSON inválido', 'Invalid JSON')
+    argsError = L('ui.routines.invalidJson')
   }
   const withArgs = (x: Trigger | undefined): Trigger | undefined => (x?.kind === 'poll' && !argsError ? { ...x, args: JSON.parse(argsText || '{}') as Record<string, unknown> } : x)
   const test = (): void => {
     const x = withArgs(t)
     if (!x) return
-    setPreview(L('Olhando…', 'Checking…'))
+    setPreview(L('ui.routines.checking'))
     const name = x.kind === 'poll' ? connectors.find((c) => c.id === x.connectorId)?.name : undefined
     checkTrigger(x).then(setPreview, (e: unknown) =>
       setPreview(
-        `${L(`Não deu pra ler o ${name ?? 'conector'}: confira se ele está conectado em Conectores.`, `Couldn’t read ${name ?? 'the connector'}: check that it’s connected in Connectors.`)} (${e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e)})`
+        `${L('ui.routines.couldntReadTheConnectorCheck', { name, hasName: name != null })} (${e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e)})`
       )
     )
   }
+
+  // Who calls a routine started by a call: a service on the internet, or only this machine.
+  const [source, setSource] = useState<Source | null>(() => (saved?.trigger?.kind === 'webhook' ? sourceOf(saved) : null))
+  const [setup, setSetup] = useState<{ id: string; made?: string } | null>(null)
 
   const save = async (): Promise<void> => {
     setSaving(true)
@@ -1058,6 +1079,11 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
       const schedule = draft.trigger ? draft.schedule : { ...draft.schedule, times: cleanTimes(timesOf(draft.schedule)) }
       const r = await saveRoutine({ ...draft, schedule, trigger: withArgs(draft.trigger), conversationId })
       if (team && r.scope === 'channel' && watch !== !!r.watchers?.includes(you)) watchRoutine(r.id, watch)
+      // Called from the internet: its address, and the step left in the service, here before closing.
+      if (r.trigger?.kind === 'webhook' && source) {
+        const left = await applySource(r, source)
+        if (left) return setSetup({ id: r.id, made: left.made })
+      }
       onClose()
     } catch (e) {
       setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
@@ -1066,32 +1092,39 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
     }
   }
 
+  if (setup)
+    return (
+      <div className="agent-form routine-form">
+        <OutsideSetup id={setup.id} made={setup.made} created={!draft.id} onDone={onClose} />
+      </div>
+    )
+
   return (
     <div className="agent-form routine-form">
-      <Card title={draft.id ? L('Editar rotina', 'Edit routine') : L('Nova rotina', 'New routine')}>
+      <Card title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')}>
         <div className="grid2">
-          <Field label={L('Nome', 'Name')}>
-            <input autoFocus value={draft.name} placeholder={L('Bom dia', 'Good morning')} onChange={(e) => set({ name: e.target.value })} />
+          <Field label={L('ui.routines.name')}>
+            <input autoFocus value={draft.name} placeholder={L('ui.routines.goodMorning')} onChange={(e) => set({ name: e.target.value })} />
           </Field>
-          <Field label={L('Agente', 'Agent')}>
+          <Field label={L('ui.routines.agent')}>
             <Select
               value={draft.agentId ?? null}
               onChange={(v) => { if (v) set({ agentId: v, conversationId: '' }) }}
               options={agents.map((a) => ({ value: a.id, label: a.name + (a.role ? ` · ${a.role}` : '') }))}
-              placeholder={L('Escolha um agente', 'Pick an agent')}
+              placeholder={L('ui.routines.pickAnAgent')}
             />
           </Field>
         </div>
-        <Field label={L('O que fazer', 'What to do')} hint={L('Como você escreveria numa mensagem. Ele usa as ferramentas, os conectores e o computador que já tem.', 'As you’d write it in a message. It uses the tools, connectors and computer it already has.')}>
-          <textarea rows={4} value={draft.prompt} placeholder={L('Ex.: Me dá um resumo do que está aberto no Linear pra mim.', 'E.g. Give me a summary of what’s open for me in Linear.')} onChange={(e) => set({ prompt: e.target.value })} />
+        <Field label={L('ui.routines.whatToDo')} hint={L('ui.routines.asYoudWriteItInAMessageIt')}>
+          <textarea rows={4} value={draft.prompt} placeholder={L('ui.routines.eGGiveMeASummaryOfWhatsOpen')} onChange={(e) => set({ prompt: e.target.value })} />
         </Field>
-        <Field group label={L('Quando roda', 'When it runs')}>
-          <div className="segmented segmented--wide" role="radiogroup" aria-label={L('Quando roda', 'When it runs')}>
+        <Field group label={L('ui.routines.whenItRuns')}>
+          <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.routines.whenItRuns')}>
             {(
               [
-                ['clock', L('Num horário', 'At a time')],
-                ['poll', L('Quando aparece algo novo', 'When something new shows up')],
-                ['webhook', L('Quando chamada neste computador', 'When called on this computer')]
+                ['clock', L('ui.routines.atATime')],
+                ['poll', L('ui.routines.whenSomethingNewShowsUp')],
+                ['webhook', L('ui.routines.whenAServiceCalls')]
               ] as const
             ).map(([k, label]) => (
               <button
@@ -1109,65 +1142,75 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
         </Field>
         {t?.kind === 'poll' &&
           (connectors.length === 0 ? (
-            <p className="hint">{L('Conecte um conector (Linear, GitHub, Gmail…) primeiro: a rotina olha uma ferramenta de leitura dele.', 'Connect a connector (Linear, GitHub, Gmail…) first: the routine checks one of its read tools.')}</p>
+            <p className="hint">{L('ui.routines.connectAConnectorLinearGithub')}</p>
           ) : (
             <>
               <div className="grid2">
-                <Field label={L('Conector', 'Connector')}>
+                <Field label={L('ui.routines.connector')}>
                   <Select
                     value={t.connectorId ?? null}
                     onChange={(v) => { if (v) { setPreview(null); set({ trigger: pollTrigger({ connectorId: v }) }) } }}
                     options={connectors.map((c) => ({ value: c.id, label: c.name }))}
-                    placeholder={L('Escolha um conector', 'Pick a connector')}
+                    placeholder={L('ui.routines.pickAConnector')}
                   />
                 </Field>
-                <Field label={L('Ferramenta de leitura', 'Read tool')}>
+                <Field label={L('ui.routines.readTool')}>
                   <Select
                     value={t.tool ?? null}
                     onChange={(v) => { if (v) { setPreview(null); set({ trigger: pollTrigger({ tool: v }) }) } }}
                     options={connectors.find((c) => c.id === t.connectorId)?.tools.filter((x) => x.cls === 'read' && x.enabled).map((x) => ({ value: x.name, label: x.name }))}
-                    placeholder={L('Escolha uma ferramenta', 'Pick a tool')}
+                    placeholder={L('ui.routines.pickATool')}
                   />
                 </Field>
               </div>
               <div className="grid2">
-                <Field label={L('Argumentos (JSON)', 'Arguments (JSON)')} hint={argsError || L('O filtro da busca, ex.: {"label": "agente", "state": "Todo"}.', 'The search filter, e.g. {"label": "agent", "state": "Todo"}.')}>
+                <Field label={L('ui.routines.argumentsJson')} hint={argsError || L('ui.routines.searchFilterEGLabelAgent')}>
                   <textarea rows={2} className="mono" value={argsText} onChange={(e) => (setPreview(null), setArgsText(e.target.value))} />
                 </Field>
-                <Field label={L('Olhar a cada', 'Check every')}>
+                <Field label={L('ui.routines.checkEvery')}>
                   <Select
                     value={String(t.everyMinutes)}
                     onChange={(v) => { if (v) set({ trigger: pollTrigger({ everyMinutes: Number(v) }) }) }}
-                    options={POLL_MINUTES.map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : L('1 hora', '1 hour') }))}
-                    placeholder={L('Escolha um intervalo', 'Pick an interval')}
+                    options={POLL_MINUTES.map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : L('ui.routines.n1Hour') }))}
+                    placeholder={L('ui.routines.pickAnInterval')}
                   />
                 </Field>
               </div>
               <div className="row row--center routine-test">
                 <button type="button" className="btn btn--sm" disabled={!!argsError || !t.tool} onClick={test}>
-                  {L('Testar agora', 'Test now')}
+                  {L('ui.routines.testNow')}
                 </button>
                 {preview && <span className="small muted grow">{preview}</span>}
               </div>
             </>
           ))}
         {t?.kind === 'webhook' && (
-          <p className="hint hint--text">
-            {L('Depois de salvar, a rotina ganha um endereço neste computador (só ele mesmo acessa). Um script, um hook do git ou uma fase de build do Xcode chama com', 'Once saved, the routine gets an address on this computer (only the computer itself can reach it). A script, a git hook or an Xcode build phase calls it with')}{' '}
-            <code>curl -d "{L('o que aconteceu', 'what happened')}" …</code>{L(', e o texto enviado chega pro agente.', ', and the text sent reaches the agent.')}
-          </p>
+          <Field group label={L('ui.routines.whereDoesTheCallComeFrom')}>
+            <SourcePicker value={source} onChange={setSource} disabled={locked} />
+            {source === 'local' ? (
+              <p className="hint hint--text">
+                {windowless()
+                  ? L('ui.routines.routineGetsAnAddressOnThe')
+                  : L('ui.routines.routineGetsAnAddressOnThis')}{' '}
+                <code>curl -d "{L('ui.routines.whatHappened')}" …</code>
+                {L('ui.routines.andTheTextSentReachesThe')}
+              </p>
+            ) : (
+              source && <p className="hint hint--text">{sourceHint(source, !draft.id)}</p>
+            )}
+          </Field>
         )}
         {!t && (
           <div className="routine-when">
             <div className="routine-when__row">
-              <span className="routine-when__k">{L('Repete', 'Repeats')}</span>
-              <div className="segmented" role="radiogroup" aria-label={L('Repetição', 'Repeat')}>
+              <span className="routine-when__k">{L('ui.routines.repeats')}</span>
+              <div className="segmented" role="radiogroup" aria-label={L('ui.routines.repeat')}>
                 {(
                   [
-                    ['week', L('Toda semana', 'Every week')],
-                    ['month', L('Todo mês', 'Monthly')],
-                    ['once', L('Uma vez', 'Once')],
-                    ['date', L('Numa data', 'On a date')]
+                    ['week', L('ui.routines.everyWeek')],
+                    ['month', L('ui.routines.monthly')],
+                    ['once', L('ui.routines.once')],
+                    ['date', L('ui.routines.onADate')]
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} type="button" role="radio" aria-checked={mode === k} className={mode === k ? 'is-active' : ''} onClick={() => repeat(k)}>
@@ -1177,11 +1220,11 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
               </div>
             </div>
             <div className="routine-when__row">
-              <span className="routine-when__k">{mode === 'date' ? L('Data', 'Date') : mode === 'month' ? L('Dia', 'Day') : L('Dias', 'Days')}</span>
+              <span className="routine-when__k">{mode === 'date' ? L('ui.routines.date') : mode === 'month' ? L('ui.routines.day') : L('ui.routines.days')}</span>
               {mode === 'date' ? (
                 <input
                   type="date"
-                  aria-label={L('Data', 'Date')}
+                  aria-label={L('ui.routines.date')}
                   min={isoDay(Date.now())}
                   value={draft.schedule.date ?? ''}
                   onChange={(e) => e.target.value && set({ schedule: { ...draft.schedule, date: e.target.value, days: [new Date(dateAt(e.target.value, '12:00')).getDay()] } })}
@@ -1191,13 +1234,13 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
                   <Select
                     value={String(draft.schedule.monthDay ?? 1)}
                     onChange={(v) => { if (v) set({ schedule: { ...draft.schedule, monthDay: Number(v) } }) }}
-                    options={Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: L(`Dia ${i + 1}`, `Day ${i + 1}`) }))}
-                    placeholder={L('Escolha um dia', 'Pick a day')}
+                    options={Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: L('ui.routines.dayI', { i: i + 1 }) }))}
+                    placeholder={L('ui.routines.pickADay')}
                   />
                 </div>
               ) : (
                 <>
-                  <div className="days" role="group" aria-label={L('Dias da semana', 'Days of the week')}>
+                  <div className="days" role="group" aria-label={L('ui.routines.daysOfTheWeek')}>
                     {DAYS().map((label, d) => (
                       <button key={d} type="button" title={DAY_NAMES()[d]} aria-pressed={days.includes(d)} className={days.includes(d) ? 'is-on' : ''} onClick={() => toggleDay(d)}>
                         {label}
@@ -1205,29 +1248,29 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
                     ))}
                   </div>
                   <button type="button" className="link small" onClick={() => set({ schedule: { ...draft.schedule, days: WEEKDAYS } })}>
-                    {L('seg a sex', 'Mon–Fri')}
+                    {L('ui.routines.monFri')}
                   </button>
                   <button type="button" className="link small" onClick={() => set({ schedule: { ...draft.schedule, days: EVERY_DAY } })}>
-                    {L('todo dia', 'every day')}
+                    {L('ui.routines.everyDay')}
                   </button>
                 </>
               )}
             </div>
             <div className="routine-when__row">
-              <span className="routine-when__k">{L('Às', 'At')}</span>
-              <div className="time-pills" role="group" aria-label={times.length > 1 ? L('Horários', 'Times') : L('Horário', 'Time')}>
+              <span className="routine-when__k">{L('ui.routines.at')}</span>
+              <div className="time-pills" role="group" aria-label={times.length > 1 ? L('ui.routines.times') : L('ui.routines.time')}>
                 {times.map((time, i) => (
                   <span key={i} className={`time-pill ${!validTime(time) || repeated.includes(time) ? 'is-bad' : ''}`}>
                     <input
                       type="time"
                       required
-                      aria-label={times.length > 1 ? L(`Horário ${i + 1}`, `Time ${i + 1}`) : L('Horário', 'Time')}
+                      aria-label={times.length > 1 ? L('ui.routines.timeI', { i: i + 1 }) : L('ui.routines.time')}
                       value={time}
                       onChange={(e) => setTimes(times.map((x, j) => (j === i ? e.target.value : x)))}
                       onBlur={tidyTimes}
                     />
                     {times.length > 1 && (
-                      <button type="button" className="time-pill__x" title={L('Tirar este horário', 'Remove this time')} aria-label={L(`Tirar ${time}`, `Remove ${time}`)} onClick={() => setTimes(times.filter((_, j) => j !== i))}>
+                      <button type="button" className="time-pill__x" title={L('ui.routines.removeThisTime')} aria-label={L('ui.routines.removeTime', { time })} onClick={() => setTimes(times.filter((_, j) => j !== i))}>
                         <Icon name="x" size={12} />
                       </button>
                     )}
@@ -1235,7 +1278,7 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
                 ))}
                 {several && times.length < MAX_TIMES && (
                   <button type="button" className="time-pills__add" onClick={addTime}>
-                    {L('+ horário', '+ time')}
+                    {L('ui.routines.time2')}
                   </button>
                 )}
               </div>
@@ -1244,77 +1287,77 @@ function RoutineForm({ draft, onChange, onClose }: { draft: Draft; onChange: (d:
               {timeError ? (
                 timeError
               ) : past ? (
-                L('Essa data já passou: escolha um dia e horário que ainda vão chegar.', 'That date has already passed: pick a day and time still to come.')
+                L('ui.routines.thatDateHasAlreadyPassed')
               ) : noDays ? (
-                L('Escolha pelo menos um dia.', 'Pick at least one day.')
+                L('ui.routines.pickAtLeastOneDay')
               ) : (
                 <>
                   <b>{describeSchedule(draft.schedule)}</b>
                   {' · '}
                   {mode === 'week' && perWeek > 1
-                    ? L(`${perWeek} vezes por semana, na hora do seu computador.`, `${perWeek} times a week, on your computer’s clock.`)
+                    ? L('ui.routines.perweekTimesAWeekOnYourComputers', { perWeek })
                     : mode === 'once'
-                      ? L('No próximo dia marcado em que o horário ainda não passou. Depois, desliga sozinha.', 'Runs once at the next scheduled time on a selected day, then turns itself off.')
+                      ? L('ui.routines.runsOnceAtTheNextScheduled')
                       : mode === 'date'
-                        ? L('Roda uma vez e desliga sozinha.', 'Runs once, then turns itself off.')
+                        ? L('ui.routines.runsOnceThenTurnsItselfOff')
                         : mode === 'month'
-                          ? L('Num mês sem esse dia, roda no último.', 'In shorter months, runs on the last day of the month.')
-                          : L('Na hora do seu computador.', 'On your computer’s clock.')}
+                          ? L('ui.routines.inShorterMonthsRunsOnThe')
+                          : L('ui.routines.onYourComputersClock')}
                 </>
               )}
             </p>
           </div>
         )}
         {team && (
-          <Field group label={L('De quem é', 'Whose it is')} hint={scope === 'channel' ? L('Do time: posta no canal e não avisa ninguém, a não ser quem pedir “me avise”.', 'The team’s: it posts in the channel and tells no one, except who asks “let me know”.') : L(`Sua: roda em seu nome${saved?.owner && saved.owner !== you && ownerName ? ` (de ${ownerName})` : ''} e avisa só você. As aprovações dizem “rotina de quem”.`, `Yours: it runs on your behalf${saved?.owner && saved.owner !== you && ownerName ? ` (${ownerName}'s)` : ''} and tells only you. Approvals say whose routine it is.`)}>
-            <div className="segmented segmented--wide" role="radiogroup" aria-label={L('De quem é', 'Whose it is')}>
+          <Field group label={L('ui.routines.whoseItIs')} hint={scope === 'channel' ? L('ui.routines.teamsItPostsInTheChannel') : L('ui.routines.yoursItRunsOnYourBehalfAnd', { hasOwner: !!(saved?.owner && saved.owner !== you && ownerName), ownerName })}>
+            <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.routines.whoseItIs')}>
               <button type="button" role="radio" aria-checked={scope === 'me'} className={scope === 'me' ? 'is-active' : ''} disabled={locked} onClick={() => set({ scope: 'me' })}>
-                {saved?.owner && saved.owner !== you && ownerName ? L(`Só pra ${ownerName}`, `Only for ${ownerName}`) : L('Só pra mim', 'Just for me')}
+                {saved?.owner && saved.owner !== you && ownerName ? L('ui.routines.onlyForOwnername', { ownerName }) : L('ui.routines.justForMe')}
               </button>
               <button type="button" role="radio" aria-checked={scope === 'channel'} className={scope === 'channel' ? 'is-active' : ''} disabled={!admin || locked} onClick={() => set({ scope: 'channel', conversationId: target || channels[0]?.id || '' })}>
-                {L('Do canal', 'The channel’s')}
+                {L('ui.routines.channels')}
               </button>
             </div>
           </Field>
         )}
-        {team && !admin && !locked && <AdminOnly>{L('Só um admin cria rotinas do canal.', 'Only an admin creates channel routines.')}</AdminOnly>}
-        <Field label={L('Onde postar', 'Where to post')}>
+        {team && !admin && !locked && <AdminOnly>{L('ui.routines.onlyAnAdminCreatesChannel')}</AdminOnly>}
+        <Field label={L('ui.routines.whereToPost')}>
           <Select
             value={target ?? null}
             onChange={(v) => set({ conversationId: v ?? '' })}
             options={[
-              ...(team && scope === 'channel' ? [] : [{ value: '', label: L(`DM com ${agent?.name ?? 'o agente'}`, `DM with ${agent?.name ?? 'the agent'}`) }]),
+              ...(team && scope === 'channel' ? [] : [{ value: '', label: L('ui.routines.dmWithTheAgent', { name: agent?.name, hasName: agent?.name != null }) }]),
               ...channels.map((c) => ({ value: c.id, label: `#${c.name}` }))
             ]}
-            placeholder={team && scope === 'channel' ? L('Escolha um canal', 'Pick a channel') : L(`DM com ${agent?.name ?? 'o agente'}`, `DM with ${agent?.name ?? 'the agent'}`)}
+            placeholder={team && scope === 'channel' ? L('ui.routines.pickAChannel') : L('ui.routines.dmWithTheAgent', { name: agent?.name, hasName: agent?.name != null })}
           />
         </Field>
         {team && scope === 'channel' && (
           <div className="key-row">
             <Icon name="volume" />
             <div className="grow">
-              <strong>{L('Me avise', 'Let me know')}</strong>
-              <p className="muted small">{L('Você recebe um aviso quando ela rodar. Só muda pra você.', 'You get a notice when it runs. It changes only for you.')}</p>
+              <strong>{L('ui.routines.letMeKnow')}</strong>
+              <p className="muted small">{L('ui.routines.youGetANoticeWhenItRunsIt')}</p>
             </div>
             <Toggle on={watch} onChange={(v) => (setWatch(v), saved?.id && watchRoutine(saved.id, v))} />
           </div>
         )}
-        {locked && <AdminOnly>{scope === 'channel' ? L('Só um admin muda as rotinas do canal. O que você muda aqui é só o “Me avise”, que vale só pra você.', 'Only an admin changes channel routines. All you can change here is “Let me know”, which is only for you.') : L(`Esta rotina é de ${ownerName ?? 'outra pessoa'}: só ela ou um admin muda.`, `This routine is ${ownerName ?? 'someone else'}'s: only they or an admin change it.`)}</AdminOnly>}
+        {locked && <AdminOnly>{scope === 'channel' ? L('ui.routines.onlyAnAdminChangesChannel') : L('ui.routines.thisRoutineIsSomeoneElses', { ownerName, hasOwnerName: ownerName != null })}</AdminOnly>}
         <div className="row row--between">
           <span className="hint">
             {t?.kind === 'poll'
-              ? L('O que já existe agora não dispara: ela roda uma vez pra cada item novo, um de cada vez. O agente recebe o item, marcado como vindo de fora.', 'What exists now doesn’t trigger it: it runs once per new item, one at a time. The agent gets the item, marked as coming from outside.')
+              ? L('ui.routines.whatExistsNowDoesntTrigger')
               : t?.kind === 'webhook'
-                ? L('Roda uma vez por chamada; se ainda estiver rodando, a chamada é recusada.', 'Runs once per call; if it’s still running, the call is refused.')
-                : L('Se o app estiver fechado no horário, roda quando abrir (até 12 h depois).', 'If the app is closed at that time, it runs when it opens (up to 12 h later).')}
+                ? L('ui.routines.runsOncePerCallIfItsStill')
+                : L('ui.routines.ifTheAppIsClosedAtThatTime')}
           </span>
           <div className="row">
             {error && <span className="field__error">{error}</span>}
             <button className="btn btn--sm btn--ghost" onClick={onClose}>
-              {L('Cancelar', 'Cancel')}
+              {L('ui.routines.cancel')}
             </button>
-            <button className="btn btn--sm btn--primary" disabled={locked || saving || !draft.name.trim() || !draft.prompt.trim() || (!t && (noDays || !!timeError)) || (!t && past && draft.enabled) || (t?.kind === 'poll' && (!!argsError || !t.tool))} onClick={() => void save()}>
-              {draft.id ? L('Salvar', 'Save') : L('Criar rotina', 'Create routine')}
+            <button className="btn btn--sm btn--primary" disabled={locked || saving || !draft.name.trim() || !draft.prompt.trim() || (!t && (noDays || !!timeError)) || (!t && past && draft.enabled) || (t?.kind === 'poll' && (!!argsError || !t.tool)) || (t?.kind === 'webhook' && !source)} onClick={() => void save()}>
+              {draft.id ? L('ui.routines.save') : L('ui.routines.createRoutine')}
             </button>
           </div>
         </div>

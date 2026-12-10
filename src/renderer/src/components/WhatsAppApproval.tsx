@@ -35,7 +35,7 @@ function peopleOf(v: unknown): Person[] {
   })
 }
 
-const countText = (n: number): string => (n === 1 ? L('1 pessoa', '1 person') : L(`${n} pessoas`, `${n} people`))
+const countText = (n: number): string => (n === 1 ? L('ui.whatsAppApproval.n1Person') : L('ui.whatsAppApproval.nPeople', { n }))
 
 // ---------- the title ----------
 
@@ -49,7 +49,7 @@ export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: 
   if (approval.tool === 'whatsapp_corrigir') {
     return (
       <>
-        {agent} {L('quer corrigir uma mensagem', 'wants to correct a message')} {who ? <>{L('em', 'in')} {who}</> : L('no WhatsApp', 'on WhatsApp')}
+        {agent} {L('ui.whatsAppApproval.wantsToCorrectAMessage')} {who ? <>{L('ui.whatsAppApproval.in')} {who}</> : L('ui.whatsAppApproval.onWhatsapp')}
         {where}
       </>
     )
@@ -60,13 +60,13 @@ export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: 
     const group = str(a['grupo'])
     const name = str(a['nome'])
     const count = peopleOf(a['pessoas']).length
-    const groupTag = group ? <strong>{group}</strong> : L('um grupo', 'a group')
+    const groupTag = group ? <strong>{group}</strong> : L('ui.whatsAppApproval.group')
     let sentence: ReactNode
-    if (action === 'criar') sentence = name ? <>{L('quer criar o grupo', 'wants to create the group')} <strong>{name}</strong></> : L('quer criar um grupo', 'wants to create a group')
-    else if (action === 'adicionar') sentence = <>{count ? L(`quer adicionar ${countText(count)} a`, `wants to add ${countText(count)} to`) : L('quer adicionar pessoas a', 'wants to add people to')} {groupTag}</>
-    else if (action === 'remover') sentence = <>{count ? L(`quer remover ${countText(count)} de`, `wants to remove ${countText(count)} from`) : L('quer remover pessoas de', 'wants to remove people from')} {groupTag}</>
-    else if (action === 'convite') sentence = <>{L('quer gerar o link de convite de', 'wants to make the invite link of')} {groupTag}</>
-    else sentence = L('quer mudar um grupo no WhatsApp', 'wants to change a group on WhatsApp')
+    if (action === 'criar') sentence = name ? <>{L('ui.whatsAppApproval.wantsToCreateTheGroup')} <strong>{name}</strong></> : L('ui.whatsAppApproval.wantsToCreateAGroup')
+    else if (action === 'adicionar') sentence = <>{count ? L('ui.whatsAppApproval.wantsToAddCounttextTo', { countText: countText(count) }) : L('ui.whatsAppApproval.wantsToAddPeopleTo')} {groupTag}</>
+    else if (action === 'remover') sentence = <>{count ? L('ui.whatsAppApproval.wantsToRemoveCounttextFrom', { countText: countText(count) }) : L('ui.whatsAppApproval.wantsToRemovePeopleFrom')} {groupTag}</>
+    else if (action === 'convite') sentence = <>{L('ui.whatsAppApproval.wantsToMakeTheInviteLink')} {groupTag}</>
+    else sentence = L('ui.whatsAppApproval.wantsToChangeAGroupOnWhatsapp')
     return (
       <>
         {agent} {sentence}
@@ -90,20 +90,20 @@ export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: 
       <>
         {agent}{' '}
         {kind === 'poll'
-          ? target(L('quer enviar uma enquete no WhatsApp para', 'wants to send a poll on WhatsApp to'), L('quer enviar uma enquete no WhatsApp', 'wants to send a poll on WhatsApp'))
+          ? target(L('ui.whatsAppApproval.wantsToSendAPollOnWhatsapp'), L('ui.whatsAppApproval.wantsToSendAPollOnWhatsapp2'))
           : kind === 'file'
-            ? target(L('quer enviar um arquivo no WhatsApp para', 'wants to send a file on WhatsApp to'), L('quer enviar um arquivo no WhatsApp', 'wants to send a file on WhatsApp'))
+            ? target(L('ui.whatsAppApproval.wantsToSendAFileOnWhatsapp'), L('ui.whatsAppApproval.wantsToSendAFileOnWhatsapp2'))
             : kind === 'reply'
-              ? target(L('quer responder a uma mensagem no WhatsApp, em', 'wants to answer a message on WhatsApp, in'), L('quer responder a uma mensagem no WhatsApp', 'wants to answer a message on WhatsApp'))
-              : target(L('quer enviar no WhatsApp para', 'wants to send on WhatsApp to'), L('quer enviar uma mensagem no WhatsApp', 'wants to send a message on WhatsApp'))}
+              ? target(L('ui.whatsAppApproval.wantsToAnswerAMessageOnWhatsapp'), L('ui.whatsAppApproval.wantsToAnswerAMessageOnWhatsapp2'))
+              : target(L('ui.whatsAppApproval.wantsToSendOnWhatsappTo'), L('ui.whatsAppApproval.wantsToSendAMessageOnWhatsapp'))}
       </>
     )
   }
 
   return (
     <>
-      {agent} {L('quer fazer algo no WhatsApp', 'wants to do something on WhatsApp')}
-      {who ? <> {L('em', 'in')} {who}</> : null}
+      {agent} {L('ui.whatsAppApproval.wantsToDoSomethingOnWhatsapp')}
+      {who ? <> {L('ui.whatsAppApproval.in')} {who}</> : null}
       {where}
     </>
   )
@@ -112,7 +112,7 @@ export function WhatsAppTitle({ approval, agent }: { approval: Approval; agent: 
 // ---------- the body ----------
 
 function Plain(): ReactNode {
-  return <p className="muted small wa-plain">{L('Não consegui mostrar os detalhes aqui. Confira o que o agente pediu antes de aprovar.', 'I couldn’t show the details here. Check what the agent asked before approving.')}</p>
+  return <p className="muted small wa-plain">{L('ui.whatsAppApproval.iCouldntShowTheDetailsHere')}</p>
 }
 
 function SendBody({ a }: { a: Args }): ReactNode {
@@ -133,27 +133,27 @@ function SendBody({ a }: { a: Args }): ReactNode {
     <div className="wa-send">
       {first && (
         <p className="wa-send__first">
-          <span className="tag tag--warn">{L('Primeiro contato', 'First contact')}</span>
-          <span className="muted small">{L('Essa pessoa nunca escreveu para este número.', 'This person has never written to this number.')}</span>
+          <span className="tag tag--warn">{L('ui.whatsAppApproval.firstContact')}</span>
+          <span className="muted small">{L('ui.whatsAppApproval.thisPersonHasNeverWritten')}</span>
         </p>
       )}
       {replying && (
         <div className="wa-quote">
-          <span className="wa-quote__label">{L('Em resposta a', 'Answering')}</span>
-          <span className="wa-quote__text">{quote || L('uma mensagem da conversa', 'a message in the conversation')}</span>
+          <span className="wa-quote__label">{L('ui.whatsAppApproval.answering')}</span>
+          <span className="wa-quote__text">{quote || L('ui.whatsAppApproval.messageInTheConversation')}</span>
         </div>
       )}
       {hasBody ? (
         <div className="wa-bubble">
           {model ? (
             <>
-              <strong>{L('Mensagem modelo', 'Template message')} “{str(model['nome'])}”</strong>
+              <strong>{L('ui.whatsAppApproval.templateMessage')} “{str(model['nome'])}”</strong>
               {values && <div>{values}</div>}
             </>
           ) : poll ? (
             <>
-              <span className="wa-poll__label"><Icon name="chart" size={13} />{poll['multipla'] === true ? L('Enquete · várias respostas', 'Poll · several answers') : L('Enquete · uma resposta', 'Poll · one answer')}</span>
-              <strong className="wa-poll__q">{question || L('Enquete sem pergunta', 'Poll without a question')}</strong>
+              <span className="wa-poll__label"><Icon name="chart" size={13} />{poll['multipla'] === true ? L('ui.whatsAppApproval.pollSeveralAnswers') : L('ui.whatsAppApproval.pollOneAnswer')}</span>
+              <strong className="wa-poll__q">{question || L('ui.whatsAppApproval.pollWithoutAQuestion')}</strong>
               {options.length > 0 && (
                 <ul className="wa-poll__opts">
                   {options.map((o, i) => (
@@ -167,7 +167,7 @@ function SendBody({ a }: { a: Args }): ReactNode {
               {file && (
                 <span className="wa-file">
                   <Icon name="clip" size={14} />
-                  <span className="wa-file__name">{fileName || L('Arquivo', 'File')}</span>
+                  <span className="wa-file__name">{fileName || L('ui.whatsAppApproval.file')}</span>
                 </span>
               )}
               {text}
@@ -179,7 +179,7 @@ function SendBody({ a }: { a: Args }): ReactNode {
       )}
       {mentions.length > 0 && (
         <p className="wa-mentions">
-          <span className="muted small">{L('Marca:', 'Tags:')}</span>
+          <span className="muted small">{L('ui.whatsAppApproval.tags')}</span>
           {mentions.map((m, i) => (
             <span className="tag" key={i}>@{m.replace(/^@/, '')}</span>
           ))}
@@ -197,11 +197,11 @@ function EditBody({ a }: { a: Args }): ReactNode {
     <div className="wa-send wa-edit">
       {before && (
         <>
-          <span className="wa-edit__label">{L('Estava assim', 'It said')}</span>
+          <span className="wa-edit__label">{L('ui.whatsAppApproval.itSaid')}</span>
           <div className="wa-bubble wa-bubble--old">{before}</div>
         </>
       )}
-      <span className="wa-edit__label">{L('Vai ficar assim', 'It will say')}</span>
+      <span className="wa-edit__label">{L('ui.whatsAppApproval.itWillSay')}</span>
       <div className="wa-bubble">{after}</div>
     </div>
   )
@@ -214,11 +214,11 @@ function GroupBody({ a }: { a: Args }): ReactNode {
   if (!['criar', 'adicionar', 'remover', 'convite'].includes(action)) return <Plain />
   return (
     <div className="wa-send wa-group">
-      {action === 'criar' && name && <p className="wa-group__line"><span className="muted small">{L('Nome do grupo', 'Group name')}</span> <strong>{name}</strong></p>}
-      {action === 'convite' && <p className="muted small wa-group__line">{L('Quem receber o link consegue entrar no grupo.', 'Anyone who gets the link can join the group.')}</p>}
+      {action === 'criar' && name && <p className="wa-group__line"><span className="muted small">{L('ui.whatsAppApproval.groupName')}</span> <strong>{name}</strong></p>}
+      {action === 'convite' && <p className="muted small wa-group__line">{L('ui.whatsAppApproval.anyoneWhoGetsTheLinkCanJoin')}</p>}
       {action !== 'convite' && people.length > 0 && (
         <>
-          <span className="wa-edit__label">{action === 'remover' ? L('Quem sai', 'Who leaves') : action === 'adicionar' ? L('Quem entra', 'Who joins') : L('Quem participa', 'Who is in')}</span>
+          <span className="wa-edit__label">{action === 'remover' ? L('ui.whatsAppApproval.whoLeaves') : action === 'adicionar' ? L('ui.whatsAppApproval.whoJoins') : L('ui.whatsAppApproval.whoIsIn')}</span>
           <ul className="wa-people">
             {people.map((p, i) => (
               <li key={i}>

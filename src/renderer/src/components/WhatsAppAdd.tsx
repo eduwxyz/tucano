@@ -40,42 +40,42 @@ export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['c
   }
 
   const fields: { k: keyof WhatsAppCloudInput; label: string; where: string; secret?: boolean }[] = [
-    { k: 'phoneId', label: L('ID do número de telefone', 'Phone number ID'), where: L('No painel do seu app na Meta: WhatsApp › Configuração da API, logo abaixo do número.', 'In your app’s panel at Meta: WhatsApp › API Setup, right under the number.') },
-    { k: 'wabaId', label: L('ID da conta do WhatsApp Business', 'WhatsApp Business account ID'), where: L('Na mesma página, em “ID da conta do WhatsApp Business”. É de lá que vêm os modelos de mensagem.', 'On the same page, under “WhatsApp Business Account ID”. The message templates come from there.') },
-    { k: 'token', label: L('Token de acesso', 'Access token'), where: L('Em Configurações do negócio › Usuários do sistema, gere um token que não expira.', 'In Business settings › System users, generate a token that doesn’t expire.'), secret: true },
-    { k: 'appSecret', label: L('Chave secreta do app', 'App secret'), where: L('No painel do app: Configurações › Básico › Chave secreta do app.', 'In the app’s panel: Settings › Basic › App secret.'), secret: true }
+    { k: 'phoneId', label: L('ui.whatsAppAdd.phoneNumberId'), where: L('ui.whatsAppAdd.inYourAppsPanelAtMetaWhatsapp') },
+    { k: 'wabaId', label: L('ui.whatsAppAdd.whatsappBusinessAccountId'), where: L('ui.whatsAppAdd.onTheSamePageUnderWhatsapp') },
+    { k: 'token', label: L('ui.whatsAppAdd.accessToken'), where: L('ui.whatsAppAdd.inBusinessSettingsSystem'), secret: true },
+    { k: 'appSecret', label: L('ui.whatsAppAdd.appSecret'), where: L('ui.whatsAppAdd.inTheAppsPanelSettingsBasic'), secret: true }
   ]
 
   return (
-    <Modal title={L('Adicionar número', 'Add a number')} onClose={busy ? () => undefined : onClose} className="wa-modal">
+    <Modal title={L('ui.whatsAppAdd.addANumber')} onClose={busy ? () => undefined : onClose} className="wa-modal">
       <form className="wa-modal__body" onSubmit={(e) => void submit(e)}>
         <label className="field">
-          <span className="field__label">{L('Nome', 'Name')}</span>
-          <input autoFocus value={name} maxLength={NAME_MAX} placeholder={L('Ex.: Atendimento', 'E.g. Support')} onChange={(e) => setName(e.target.value)} />
+          <span className="field__label">{L('ui.whatsAppAdd.name')}</span>
+          <input autoFocus value={name} maxLength={NAME_MAX} placeholder={L('ui.whatsAppAdd.eGSupport')} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="field">
-          <span className="field__label">{L('Para que serve (os agentes leem isto)', 'What it’s for (the agents read this)')}</span>
-          <textarea rows={2} value={description} maxLength={DESCRIPTION_MAX} placeholder={L('Ex.: Suporte aos alunos e grupos das turmas.', 'E.g. Support for students and class groups.')} onChange={(e) => setDescription(e.target.value)} />
+          <span className="field__label">{L('ui.whatsAppAdd.whatItsForTheAgentsReadThis')}</span>
+          <textarea rows={2} value={description} maxLength={DESCRIPTION_MAX} placeholder={L('ui.whatsAppAdd.eGSupportForStudentsAndClass')} onChange={(e) => setDescription(e.target.value)} />
         </label>
 
-        <span className="field__label wa-modal__label">{L('Como conectar', 'How to connect')}</span>
-        <div className="wa-opts" role="radiogroup" aria-label={L('Como conectar', 'How to connect')}>
+        <span className="field__label wa-modal__label">{L('ui.whatsAppAdd.howToConnect')}</span>
+        <div className="wa-opts" role="radiogroup" aria-label={L('ui.whatsAppAdd.howToConnect')}>
           <button type="button" role="radio" aria-checked={kind === 'qr'} className={`wa-opt ${kind === 'qr' ? 'is-on' : ''}`} onClick={() => setKind('qr')}>
-            <strong>{L('Escanear QR code', 'Scan a QR code')} <span className="tag tag--ok">{L('Pronto em 1 minuto', 'Ready in 1 minute')}</span></strong>
+            <strong>{L('ui.whatsAppAdd.scanAQrCode')} <span className="tag tag--ok">{L('ui.whatsAppAdd.readyIn1Minute')}</span></strong>
             <ul>
-              <li><b className="wa-yes">✓</b>{L('Usa um WhatsApp que você já tem', 'Uses a WhatsApp you already have')}</li>
-              <li><b className="wa-yes">✓</b>{L('Contatos e grupos', 'Contacts and groups')}</li>
-              <li><b className="wa-no">!</b>{L('Não é oficial: sem envio em massa, ou o número pode ser bloqueado', 'Not official: no bulk sending, or the number may get blocked')}</li>
+              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.usesAWhatsappYouAlreadyHave')}</li>
+              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.contactsAndGroups')}</li>
+              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.notOfficialNoBulkSending')}</li>
             </ul>
           </button>
           <button type="button" role="radio" aria-checked={kind === 'cloud'} disabled={!cloud.available} className={`wa-opt ${kind === 'cloud' ? 'is-on' : ''}`} onClick={() => setKind('cloud')}>
-            <strong>{L('API oficial da Meta', 'Meta’s official API')} <span className="tag">{L('Para volume', 'For volume')}</span></strong>
+            <strong>{L('ui.whatsAppAdd.metasOfficialApi')} <span className="tag">{L('ui.whatsAppAdd.forVolume')}</span></strong>
             <ul>
-              <li><b className="wa-yes">✓</b>{L('Oficial, sem risco de bloqueio', 'Official, no risk of a block')}</li>
-              <li><b className="wa-no">!</b>{L('Só contatos, sem grupos', 'Contacts only, no groups')}</li>
-              <li><b className="wa-no">!</b>{L('Pede conta Meta Business e o Tucano num servidor', 'Needs a Meta Business account and Tucano on a server')}</li>
+              <li><b className="wa-yes">✓</b>{L('ui.whatsAppAdd.officialNoRiskOfABlock')}</li>
+              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.contactsOnlyNoGroups')}</li>
+              <li><b className="wa-no">!</b>{L('ui.whatsAppAdd.needsAMetaBusinessAccount')}</li>
             </ul>
-            {!cloud.available && <span className="wa-opt__why">{cloud.why || L('Só funciona com o Tucano num servidor com https.', 'Only works with Tucano on a server with https.')}</span>}
+            {!cloud.available && <span className="wa-opt__why">{cloud.why || L('ui.whatsAppAdd.onlyWorksWithTucanoOnAServer')}</span>}
           </button>
         </div>
 
@@ -92,15 +92,15 @@ export function AddNumber({ cloud, onClose, onAdded }: { cloud: WhatsAppState['c
         ) : (
           <p className="hint">
             <Icon name="shield" size={13} />
-            {L('Depois de adicionar, aparece um código para escanear com o celular. Nenhum agente vê nada até você liberar as conversas.', 'After adding, a code shows up to scan with the phone. No agent sees anything until you allow conversations.')}
+            {L('ui.whatsAppAdd.afterAddingACodeShowsUpTo')}
           </p>
         )}
 
         {error && <p className="note note--error" role="alert">{error}</p>}
         <div className="row wa-modal__foot">
-          <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>{L('Cancelar', 'Cancel')}</button>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={onClose}>{L('ui.whatsAppAdd.cancel')}</button>
           <button type="submit" className="btn btn--primary" disabled={!ready || busy}>
-            {busy ? (kind === 'cloud' ? L('Conferindo com a Meta…', 'Checking with Meta…') : L('Adicionando…', 'Adding…')) : L('Adicionar número', 'Add number')}
+            {busy ? (kind === 'cloud' ? L('ui.whatsAppAdd.checkingWithMeta') : L('ui.whatsAppAdd.adding')) : L('ui.whatsAppAdd.addNumber')}
           </button>
         </div>
       </form>
@@ -183,26 +183,26 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
 
   const count = picked.size
   const emptyText = (): string => {
-    if (query) return L('Nada com esse nome. Tente outra parte do nome.', 'Nothing with that name. Try another part of the name.')
-    if (n.status !== 'connected' && n.kind === 'qr') return L('Este número ainda não está conectado. Conecte o celular para ver as conversas.', 'This number isn’t connected yet. Connect the phone to see its conversations.')
-    if (n.kind === 'cloud') return L('Com a API oficial, a conversa aparece aqui depois que a pessoa escrever para o número.', 'With the official API, a conversation shows up here once the person writes to the number.')
-    if (chats && chats.length > 0) return L('Não sobrou nada neste filtro. As outras conversas já estão liberadas ou estão em outra aba.', 'Nothing left in this filter. The other conversations are already allowed or in another tab.')
-    return L('Ainda não apareceu nenhuma conversa. Assim que alguém escrever, ela aparece aqui.', 'No conversation has shown up yet. As soon as someone writes, it will appear here.')
+    if (query) return L('ui.whatsAppAdd.nothingWithThatNameTryAnother')
+    if (n.status !== 'connected' && n.kind === 'qr') return L('ui.whatsAppAdd.thisNumberIsntConnectedYet')
+    if (n.kind === 'cloud') return L('ui.whatsAppAdd.withTheOfficialApiAConversation')
+    if (chats && chats.length > 0) return L('ui.whatsAppAdd.nothingLeftInThisFilterThe')
+    return L('ui.whatsAppAdd.noConversationHasShownUp')
   }
 
   return (
-    <Modal title={L(`Liberar conversas para ${agent.name}`, `Allow conversations for ${agent.name}`)} onClose={busy ? () => undefined : onClose} className="wa-modal">
+    <Modal title={L('ui.whatsAppAdd.allowConversationsForName', { name: agent.name })} onClose={busy ? () => undefined : onClose} className="wa-modal">
       <div className="wa-modal__body wa-picker">
         <div className="wa-picker__agent">
           <AgentAvatar agent={agent} size={24} still />
-          <span className="muted small">{L(`${agent.name} só vai ver o que você marcar aqui.`, `${agent.name} will only see what you tick here.`)}</span>
+          <span className="muted small">{L('ui.whatsAppAdd.nameWillOnlySeeWhatYouTick', { name: agent.name })}</span>
         </div>
-        <input autoFocus type="search" value={q} placeholder={L('Buscar contato ou grupo', 'Search a contact or group')} aria-label={L('Buscar contato ou grupo', 'Search a contact or group')} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus type="search" value={q} placeholder={L('ui.whatsAppAdd.searchAContactOrGroup')} aria-label={L('ui.whatsAppAdd.searchAContactOrGroup')} onChange={(e) => setQ(e.target.value)} />
         {n.kind === 'qr' && (
-          <div className="wa-chips" role="radiogroup" aria-label={L('Tipo de conversa', 'Kind of conversation')}>
+          <div className="wa-chips" role="radiogroup" aria-label={L('ui.whatsAppAdd.kindOfConversation')}>
             {(['all', 'contact', 'group'] as const).map((f) => (
               <button key={f} type="button" role="radio" aria-checked={filter === f} className={`chip ${filter === f ? 'is-on' : ''}`} onClick={() => setFilter(f)}>
-                {f === 'all' ? L('Todos', 'All') : f === 'contact' ? L('Contatos', 'Contacts') : L('Grupos', 'Groups')}
+                {f === 'all' ? L('ui.whatsAppAdd.all') : f === 'contact' ? L('ui.whatsAppAdd.contacts') : L('ui.whatsAppAdd.groups')}
               </button>
             ))}
           </div>
@@ -214,8 +214,8 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
               <span className="member__check">{picked.has(ALL_CHATS) && <Icon name="check" size={12} />}</span>
               <ChatWho all />
               <span className="member__text grow">
-                <strong>{L('Todas as conversas', 'Every conversation')}</strong>
-                <span className="muted small">{L('Quem escrever para o número, inclusive gente nova', 'Whoever writes to the number, including new people')}</span>
+                <strong>{L('ui.whatsAppAdd.everyConversation')}</strong>
+                <span className="muted small">{L('ui.whatsAppAdd.whoeverWritesToTheNumber')}</span>
               </span>
             </button>
           )}
@@ -226,19 +226,19 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
               <span className="member__text grow">
                 <strong className="wa-chat__name">{c.name}</strong>
                 <span className="muted small">
-                  {c.kind === 'group' ? (c.size ? L(`Grupo · ${c.size} pessoas`, `Group · ${c.size} people`) : L('Grupo', 'Group')) : L('Contato', 'Contact')}
+                  {c.kind === 'group' ? (c.size ? L('ui.whatsAppAdd.groupSizePeople', { size: c.size }) : L('ui.whatsAppAdd.group')) : L('ui.whatsAppAdd.contact')}
                   {c.lastAt ? ` · ${ago(c.lastAt)}` : ''}
                 </span>
               </span>
             </button>
           ))}
           {chats === null && !loadError && (
-            <p className="wa-picker__note muted small"><span className="spinner wa-inline-spinner" />{L('Buscando as conversas…', 'Looking for the conversations…')}</p>
+            <p className="wa-picker__note muted small"><span className="spinner wa-inline-spinner" />{L('ui.whatsAppAdd.lookingForTheConversations')}</p>
           )}
           {loadError && (
             <div className="wa-picker__note note note--error">
               <p>{loadError}</p>
-              <button className="btn btn--sm" onClick={() => setAttempt((a) => a + 1)}>{L('Tentar de novo', 'Try again')}</button>
+              <button className="btn btn--sm" onClick={() => setAttempt((a) => a + 1)}>{L('ui.whatsAppAdd.tryAgain')}</button>
             </div>
           )}
           {chats !== null && !loadError && shown.length === 0 && !showAll && <p className="wa-picker__note muted small">{emptyText()}</p>}
@@ -247,20 +247,20 @@ export function ChatPicker({ n, agent, onClose, onSubmit }: {
         {picked.has(ALL_CHATS) && (
           <p className="hint hint--warn">
             <Icon name="shield" size={13} />
-            {L(`Com “Todas as conversas”, ${agent.name} lê tudo o que chegar neste número. Prefira marcar só o que ele precisa.`, `With “Every conversation”, ${agent.name} reads everything that reaches this number. Prefer ticking only what it needs.`)}
+            {L('ui.whatsAppAdd.withEveryConversationName', { name: agent.name })}
           </p>
         )}
         {error && <p className="note note--error" role="alert">{error}</p>}
         <div className="row row--between wa-wrap wa-modal__foot">
-          <div className="segmented" role="radiogroup" aria-label={L('O que o agente pode fazer', 'What the agent may do')}>
-            <button type="button" role="radio" aria-checked={level === 'read'} className={level === 'read' ? 'is-active' : ''} onClick={() => setLevel('read')}>{L('Só ler', 'Read only')}</button>
-            <button type="button" role="radio" aria-checked={level === 'reply'} className={level === 'reply' ? 'is-active' : ''} onClick={() => setLevel('reply')}>{L('Ler e responder', 'Read and reply')}</button>
+          <div className="segmented" role="radiogroup" aria-label={L('ui.whatsAppAdd.whatTheAgentMayDo')}>
+            <button type="button" role="radio" aria-checked={level === 'read'} className={level === 'read' ? 'is-active' : ''} onClick={() => setLevel('read')}>{L('ui.whatsAppAdd.readOnly')}</button>
+            <button type="button" role="radio" aria-checked={level === 'reply'} className={level === 'reply' ? 'is-active' : ''} onClick={() => setLevel('reply')}>{L('ui.whatsAppAdd.readAndReply')}</button>
           </div>
           <button className="btn btn--primary" disabled={count === 0 || busy} onClick={() => void submit()}>
-            {busy ? L('Liberando…', 'Allowing…') : count === 0 ? L('Marque uma conversa', 'Tick a conversation') : L(`Liberar ${count} ${count === 1 ? 'conversa' : 'conversas'}`, `Allow ${count} ${count === 1 ? 'conversation' : 'conversations'}`)}
+            {busy ? L('ui.whatsAppAdd.allowing') : count === 0 ? L('ui.whatsAppAdd.tickAConversation') : L('ui.whatsAppAdd.allowCountConversations', { count })}
           </button>
         </div>
-        {level === 'reply' && <p className="hint">{L('As respostas começam pedindo a sua aprovação. Você muda isso em cada conversa depois.', 'Answers start by asking for your approval. You change that per conversation later.')}</p>}
+        {level === 'reply' && <p className="hint">{L('ui.whatsAppAdd.answersStartByAskingForYour')}</p>}
       </div>
     </Modal>
   )

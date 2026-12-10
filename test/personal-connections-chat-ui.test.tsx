@@ -6,7 +6,7 @@ import { parseHTML } from 'linkedom'
 import { act, type ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LIGAR_CONTA, type Agent, type Approval, type Connector, type Conversation, type Delegation, type DelegationRef, type Message, type Person, type Settings } from '../src/shared/types'
+import { CONNECT_ACCOUNT, type Agent, type Approval, type Connector, type Conversation, type Delegation, type DelegationRef, type Message, type Person, type Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 
@@ -46,12 +46,12 @@ const approval = (extra: Partial<Approval> = {}): Approval => ({
   args: { to: 'otavio@mercado.example' }, why: 'Você pediu pra enviar.', highRisk: false, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', ...extra
 })
 const request = (extra: Partial<Approval> = {}): Approval =>
-  approval({ connectorId: 'c1', connectorName: 'Agenda', tool: LIGAR_CONTA, args: {}, why: 'Pra remarcar a sua reunião eu preciso da sua agenda.', account: 'julia', ...extra })
+  approval({ connectorId: 'c1', connectorName: 'Agenda', tool: CONNECT_ACCOUNT, args: {}, why: 'Pra remarcar a sua reunião eu preciso da sua agenda.', account: 'julia', ...extra })
 
 let root: Root
 const as = (you: string, s: Partial<State> = {}): void => {
   const me = [renata, julia, marcos].find((p) => p.id === you)!.name // as the store keeps it: this window's own name
-  fake = { ...real.getState(), ready: true, people: [renata, julia, marcos], you, me: { name: me, initials: real.initials(me) }, agents: [ana], conversations: [channel, dm], connectors: [agenda, notes], messages: {}, approvals: [], delegations: [], inbox: { approvals: [], questions: [] }, settings: { ...real.getState().settings, sidebarParts: undefined } as Settings, ...s } as State
+  fake = { ...real.getState(), ready: true, people: [renata, julia, marcos], you, me: { name: me, initials: real.initials(me) }, agents: [ana], conversations: [channel, dm], connectors: [agenda, notes], messages: {}, approvals: [], delegations: [], inbox: { approvals: [], questions: [] }, settings: { ...real.getState().settings, sidebarParts: undefined, stepsOpen: true } as Settings, ...s } as State // every step open while it works, the account each ran on in its row
 }
 const render = async (node: ReactNode): Promise<void> => {
   await act(async () => root.render(node))

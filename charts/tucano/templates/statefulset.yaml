@@ -1,0 +1,181 @@
+{{- /* Each replica gets its own volume (volumeClaimTemplates), so a second pod is a second
+Tucano with its own database behind the same Service: no scaling out (docs/server.md). */}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail (printf "replicaCount is %v: Tucano runs as one pod (0 stops it). Each replica would get its own volume and database, an independent Tucano behind the same Service. Scale up (resources) instead." .Values.replicaCount) }}
+{{- end }}
+{{- $vol := include "tucano.dataVolumeName" . }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "tucano.fullname" . }}
+  labels:
+    {{- include "tucano.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  serviceName: {{ include "tucano.headlessName" . }}
+  selector:
+    matchLabels:
+      {{- include "tucano.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tucano.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/secret: {{ include "tucano.secretChecksum" . }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if .Values.otel.sidecar.enabled }}
+        checksum/otel: {{ include (print $.Template.BasePath "/otel-configmap.yaml") . | sha256sum }}
+        checksum/otel-secret: {{ include (print $.Template.BasePath "/otel-secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "tucano.serviceAccountName" . }}
+      # The app needs no Kubernetes API; this holds even on the namespace's "default".
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: tucano
+          image: {{ include "tucano.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ include "tucano.port" . }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "tucano.fullname" . }}
+          env:
+            - name: TUCANO_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tucano.secretName" . }}
+                  key: token
+            {{- if .Values.otel.sidecar.enabled }}
+            # The sidecar is in this pod: the app talks to its own loopback.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://127.0.0.1:4318
+            {{- else if .Values.otel.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.otel.endpoint | quote }}
+            {{- end }}
+            {{- with .Values.otel.serviceName }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- /* With the sidecar, the headers stay in the collector: the app sends to it without them. */}}
+            {{- if and (not .Values.otel.sidecar.enabled) .Values.otel.headers }}
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              value: {{ .Values.otel.headers | quote }}
+            {{- end }}
+          {{- with .Values.readinessProbe }}
+          {{- if .enabled }}
+          readinessProbe:
+            exec:
+              command: {{ include "tucano.healthcheck" $ }}
+            initialDelaySeconds: {{ .initialDelaySeconds }}    # the server boots its database first
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          {{- if .enabled }}
+          livenessProbe:
+            exec:
+              command: {{ include "tucano.healthcheck" $ }}
+            initialDelaySeconds: {{ .initialDelaySeconds }}
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: {{ $vol }}
+              mountPath: /home/tucano
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+        {{- if .Values.otel.sidecar.enabled }}
+        - name: otel-collector
+          image: {{ .Values.otel.sidecar.image }}
+          args: ["--config=/etc/otel/config.yaml"]
+          {{- if include "tucano.otelSidecarHeaders" . }}
+          env:
+            {{- range $i, $k := keys (include "tucano.otelHeaders" . | fromJson) | sortAlpha }}
+            - name: OTEL_HEADER_{{ $i }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tucano.fullname" $ }}-otel
+                  key: header-{{ $i }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 8889
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: otel-config
+              mountPath: /etc/otel
+          {{- with .Values.otel.sidecar.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
+      volumes:
+        {{- if .Values.otel.sidecar.enabled }}
+        - name: otel-config
+          configMap:
+            name: {{ include "tucano.fullname" . }}-otel
+        {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: {{ $vol }}
+        {{- with .Values.persistence.metadata.labels }}
+        labels:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.persistence.metadata.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.persistence.spec.accessModes | nindent 10 }}
+        {{- with .Values.persistence.spec.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.persistence.spec.resources | nindent 10 }}

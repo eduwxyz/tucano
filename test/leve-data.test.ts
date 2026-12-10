@@ -63,7 +63,7 @@ describe('what an approval carries, in lines', () => {
 
 describe('a colleague asking for a service', () => {
   it('shows no raw line for the level: the title says it', () => {
-    expect(leveArgs(approval('a', { tool: 'pedir_acesso', args: { nivel: 'read_write' } }))).toEqual({})
+    expect(leveArgs(approval('a', { tool: 'request_access', args: { nivel: 'read_write' } }))).toEqual({})
     expect(leveArgs(approval('b', { tool: 'send', args: { to: 'x@y.z' } }))).toEqual({ to: 'x@y.z' })
   })
 })
@@ -74,7 +74,7 @@ describe('an ok that has no way back', () => {
     expect(noWayBack(approval('b', { tool: 'pay_invoice' }))).toBe(true)
     expect(noWayBack(approval('c', { tool: 'create_event' }))).toBe(false)
     expect(noWayBack(approval('d', { tool: 'create_event', highRisk: true }))).toBe(true)
-    expect(asksKey(approval('e', { connectorId: 'cofre', tool: 'pedir_chave' }))).toBe(true)
+    expect(asksKey(approval('e', { connectorId: 'cofre', tool: 'request_key' }))).toBe(true)
   })
 })
 

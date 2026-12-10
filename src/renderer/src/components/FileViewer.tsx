@@ -21,11 +21,12 @@ export interface ViewerFile {
   missing?: string // said when the text can't be read
   fallback?: ReactNode // under "no preview", for a kind that has none (a button to show it in the Finder)
   note?: ReactNode // above the text of a Word or Excel file: it is a reading, not the file itself
+  raw?: boolean // a markdown file as its source, not rendered
 }
 
-const GONE = (): string => L('(o arquivo não abriu: pode ter sido movido ou apagado. Peça pro agente gerar de novo.)', '(the file didn’t open: it may have been moved or deleted. Ask the agent to make it again.)')
+const GONE = (): string => L('ui.fileViewer.fileDidntOpenItMayHaveBeen')
 
-export function FileViewer({ url, kind, name, title, size, loadText, missing, fallback, note }: ViewerFile): ReactNode {
+export function FileViewer({ url, kind, name, title, size, loadText, missing, fallback, note, raw }: ViewerFile): ReactNode {
   const [text, setText] = useState<string | null>(null)
   const textual = kind === 'markdown' || kind === 'csv' || kind === 'text' || kind === 'docx' || kind === 'xlsx'
   useEffect(() => {
@@ -34,7 +35,7 @@ export function FileViewer({ url, kind, name, title, size, loadText, missing, fa
     let alive = true
     loadText().then(
       (t) => alive && setText(t ?? missing ?? GONE()),
-      () => alive && setText(missing ?? L('Não consegui abrir este arquivo.', "I couldn't open this file."))
+      () => alive && setText(missing ?? L('ui.fileViewer.iCouldntOpenThisFile'))
     )
     return () => {
       alive = false
@@ -47,7 +48,7 @@ export function FileViewer({ url, kind, name, title, size, loadText, missing, fa
     return (
       <div className="dc-state" role="status">
         <span className="dc-spinner" />
-        <p>{L('Abrindo o arquivo…', 'Opening the file…')}</p>
+        <p>{L('ui.fileViewer.openingTheFile')}</p>
       </div>
     )
 
@@ -71,6 +72,7 @@ export function FileViewer({ url, kind, name, title, size, loadText, missing, fa
       // hide the strip and fit the page to the width. A url that already has a fragment keeps it.
       return <iframe src={url.includes('#') ? url : `${url}#navpanes=0&view=FitH`} title={title} />
     case 'markdown':
+      if (raw) return <pre className="side-panel__text">{text}</pre>
       return <div className="side-panel__doc md">{text !== null && <Markdown urlTransform={safeUrl} remarkPlugins={[remarkGfm]}>{text}</Markdown>}</div>
     case 'csv':
       return <div className="side-panel__doc">{text !== null && <CsvTable text={text} tab={name.endsWith('.tsv')} />}</div>
@@ -89,7 +91,7 @@ export function FileViewer({ url, kind, name, title, size, loadText, missing, fa
         <div className="side-panel__empty">
           <div className="empty">
             <Icon name="clip" size={22} />
-            <p>{L('Sem visualização pra esse tipo de arquivo', 'No preview for this kind of file')}</p>
+            <p>{L('ui.fileViewer.noPreviewForThisKindOfFile')}</p>
             <p className="muted">
               {name} · {bytes(size)}
             </p>

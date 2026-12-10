@@ -14,7 +14,8 @@ import { parseAntigravityModels } from './antigravity'
 import { cursorSignedIn, parseCursorModels } from './cursor'
 import { grokLogin, parseGrokModels } from './grok'
 import { readClineLogins } from './cline'
-import { hermesAppDir, userHermesProviders, warmHermes } from './hermes'
+import { userHermesProviders } from './hermes'
+import { parseCopilotModels } from './copilot'
 
 // The app waits for these answers before anything can run, so the limit has to hold whatever the
 // command does. execFile's own timeout only sends SIGTERM, which an interactive zsh ignores, and it
@@ -102,19 +103,19 @@ export async function detectClaude(): Promise<EngineStatus> {
   const subscription = typeof status['subscriptionType'] === 'string' ? status['subscriptionType'] : undefined
   const viaSubscription = status['authMethod'] === 'claude.ai'
   const gateway = gatewayHost(userProvider().env['ANTHROPIC_BASE_URL'])
-  if (gateway) return { installed: true, path, version: version(v.stdout), loggedIn: true, route: 'gateway', gateway, account: L(`Gateway ${gateway} · pelo seu settings.json`, `Gateway ${gateway} · from your settings.json`) }
+  if (gateway) return { installed: true, path, version: version(v.stdout), loggedIn: true, route: 'gateway', gateway, account: L('core.engines.detect.gatewayGatewayFromYourSettings', { gateway }) }
   return {
     installed: true,
     path,
     version: version(v.stdout),
     loggedIn,
     ...(loggedIn ? { route: viaSubscription ? 'plan' : 'apikey' } : {}),
-    account: loggedIn ? (viaSubscription ? `${L('Plano Claude', 'Claude plan')}${subscription ? ` ${subscription[0]!.toUpperCase()}${subscription.slice(1)}` : ''}` : L('Chave de API', 'API key')) : undefined,
+    account: loggedIn ? (viaSubscription ? `${L('core.engines.detect.claudePlan')}${subscription ? ` ${subscription[0]!.toUpperCase()}${subscription.slice(1)}` : ''}` : L('core.engines.detect.apiKey')) : undefined,
     warning: loggedIn && !viaSubscription ? apiKeyWarning() : undefined
   }
 }
 
-const apiKeyWarning = (): string => L('Logado com chave de API: o uso será cobrado por token.', 'Signed in with an API key: usage will be billed per token.')
+const apiKeyWarning = (): string => L('core.engines.detect.signedInWithAnApiKeyUsage')
 
 const gatewayHost = (url: string | undefined): string | undefined => {
   try {
@@ -131,7 +132,7 @@ export function accountLogin(engine: AccountEngine, out: { code: number; stdout:
   if (engine === 'antigravity') {
     // `agy models` in that home: the models its login can run, or "Please sign in".
     const models = parseAntigravityModels(out.stdout).length
-    return models ? { loggedIn: true, detail: `Google · ${models} ${L('modelos', 'models')}` } : { loggedIn: false }
+    return models ? { loggedIn: true, detail: `Google · ${models} ${L('core.engines.detect.models')}` } : { loggedIn: false }
   }
   if (engine === 'claude') {
     let status: Record<string, unknown> = {}
@@ -143,12 +144,12 @@ export function accountLogin(engine: AccountEngine, out: { code: number; stdout:
     if (status['loggedIn'] !== true) return { loggedIn: false }
     const plan = typeof status['subscriptionType'] === 'string' ? status['subscriptionType'] : undefined
     const email = typeof status['email'] === 'string' ? status['email'] : undefined
-    const what = status['authMethod'] === 'claude.ai' ? `${L('Plano Claude', 'Claude plan')}${plan ? ` ${plan[0]!.toUpperCase()}${plan.slice(1)}` : ''}` : L('Chave de API', 'API key')
+    const what = status['authMethod'] === 'claude.ai' ? `${L('core.engines.detect.claudePlan')}${plan ? ` ${plan[0]!.toUpperCase()}${plan.slice(1)}` : ''}` : L('core.engines.detect.apiKey')
     return { loggedIn: true, detail: email ? `${what} · ${email}` : what }
   }
   const text = `${out.stdout}\n${out.stderr}`
   const loggedIn = out.code === 0 && /logged in/i.test(text) && !/not logged in/i.test(text)
-  return loggedIn ? { loggedIn, detail: /chatgpt/i.test(text) ? L('Plano ChatGPT', 'ChatGPT plan') : L('Chave de API', 'API key') } : { loggedIn }
+  return loggedIn ? { loggedIn, detail: /chatgpt/i.test(text) ? L('core.engines.detect.chatgptPlan') : L('core.engines.detect.apiKey') } : { loggedIn }
 }
 
 export const accountDir = (dataDir: string, id: string): string => join(dataDir, 'accounts', id)
@@ -167,7 +168,7 @@ export async function detectCodex(home: string): Promise<EngineStatus> {
   const path = await which('codex')
   if (!path) return { installed: false, loggedIn: false }
   const gateway = gatewayHost(userCodexProvider().baseUrl)
-  if (gateway) return { installed: true, path, version: version((await run(path, ['--version'])).stdout), loggedIn: true, route: 'gateway', gateway, account: L(`Gateway ${gateway} · pelo seu config.toml`, `Gateway ${gateway} · from your config.toml`) }
+  if (gateway) return { installed: true, path, version: version((await run(path, ['--version'])).stdout), loggedIn: true, route: 'gateway', gateway, account: L('core.engines.detect.gatewayGatewayFromYourConfig', { gateway }) }
   const [v, auth] = await Promise.all([run(path, ['--version']), run(path, ['login', 'status'], 15_000, codexEnv(home, path))])
   const text = `${auth.stdout}\n${auth.stderr}`
   const loggedIn = auth.code === 0 && /logged in/i.test(text) && !/not logged in/i.test(text)
@@ -178,7 +179,7 @@ export async function detectCodex(home: string): Promise<EngineStatus> {
     version: version(v.stdout),
     loggedIn,
     ...(loggedIn ? { route: viaChatGpt ? ('plan' as const) : ('apikey' as const) } : {}),
-    account: loggedIn ? (viaChatGpt ? L('Plano ChatGPT · login próprio do Tucano', "ChatGPT plan · Tucano's own login") : L('Chave de API', 'API key')) : L('Precisa de um login próprio do Tucano', "Needs Tucano's own login"),
+    account: loggedIn ? (viaChatGpt ? L('core.engines.detect.chatgptPlanTucanosOwnLogin') : L('core.engines.detect.apiKey')) : L('core.engines.detect.needsTucanosOwnLogin'),
     warning: loggedIn && !viaChatGpt ? apiKeyWarning() : undefined
   }
 }
@@ -234,8 +235,8 @@ function listedStatus(path: string, v: string, models: string[], login: string):
     loggedIn: models.length > 0,
     ...(models.length ? { route: 'providers' as const } : {}),
     account: models.length
-      ? `${providers.slice(0, 3).map(providerName).join(', ')}${providers.length > 3 ? L(` e mais ${providers.length - 3}`, ` and ${providers.length - 3} more`) : ''} · ${models.length} ${L('modelos', 'models')}`
-      : L(`Sem modelos: faça login com ${login}`, `No models: sign in with ${login}`)
+      ? `${providers.slice(0, 3).map(providerName).join(', ')}${providers.length > 3 ? L('core.engines.detect.andProviderscountMore', { providersCount: providers.length - 3 }) : ''} · ${models.length} ${L('core.engines.detect.models')}`
+      : L('core.engines.detect.noModelsSignInWithLogin', { login })
   }
 }
 
@@ -282,7 +283,7 @@ export async function detectAntigravity(): Promise<{ status: EngineStatus; model
       path,
       version: version(v.stdout),
       loggedIn: signedIn,
-      ...(signedIn ? { route: 'providers' as const, account: `Google · ${models.length} ${L('modelos', 'models')}` } : { account: L('Sem login: entre com agy', 'Not signed in: sign in with agy') })
+      ...(signedIn ? { route: 'providers' as const, account: `Google · ${models.length} ${L('core.engines.detect.models')}` } : { account: L('core.engines.detect.notSignedInSignInWithAgy') })
     },
     models
   }
@@ -308,9 +309,9 @@ export async function detectGrok(): Promise<{ status: EngineStatus; models: stri
       ...(login.loggedIn && models.length ? { route: login.plan ? ('plan' as const) : ('apikey' as const) } : {}),
       account: models.length
         ? login.plan
-          ? `Grok · ${models.length} ${L('modelos', 'models')}`
-          : L('Chave de API', 'API key')
-        : L('Sem login: entre com grok login', 'Not signed in: sign in with grok login'),
+          ? `Grok · ${models.length} ${L('core.engines.detect.models')}`
+          : L('core.engines.detect.apiKey')
+        : L('core.engines.detect.notSignedInSignInWithGrok'),
       ...(viaKey ? { warning: apiKeyWarning() } : {})
     },
     models
@@ -326,14 +327,14 @@ export async function detectCline(loginDir: string): Promise<{ status: EngineSta
   const v = await run(path, ['--version'])
   const { providers, models } = readClineLogins(loginDir)
   const signedIn = providers.length > 0
-  const names = `${providers.slice(0, 3).map(providerName).join(', ')}${providers.length > 3 ? L(` e mais ${providers.length - 3}`, ` and ${providers.length - 3} more`) : ''}`
+  const names = `${providers.slice(0, 3).map(providerName).join(', ')}${providers.length > 3 ? L('core.engines.detect.andProviderscountMore', { providersCount: providers.length - 3 }) : ''}`
   return {
     status: {
       installed: true,
       path,
       version: version(v.stdout),
       loggedIn: signedIn,
-      ...(signedIn ? { route: 'providers' as const, account: `${names} · ${L('login próprio do Tucano', "Tucano's own login")}` } : { account: L('Precisa de um login próprio do Tucano: cline auth', "Needs Tucano's own login: cline auth") })
+      ...(signedIn ? { route: 'providers' as const, account: `${names} · ${L('core.engines.detect.tucanosOwnLogin')}` } : { account: L('core.engines.detect.needsTucanosOwnLoginCline') })
     },
     models
   }
@@ -353,7 +354,7 @@ export async function detectCursor(): Promise<{ status: EngineStatus; models: st
       path,
       version: v.stdout.trim().match(/^[\w.-]+/)?.[0] ?? version(v.stdout),
       loggedIn: signedIn && models.length > 0,
-      ...(signedIn && models.length ? { route: 'providers' as const, account: `Cursor · ${models.length} ${L('modelos', 'models')}` } : { account: signedIn ? L('Sem modelos: confira o plano do Cursor', 'No models: check your Cursor plan') : L('Sem login: entre com cursor-agent login', 'Not signed in: sign in with cursor-agent login') })
+      ...(signedIn && models.length ? { route: 'providers' as const, account: `Cursor · ${models.length} ${L('core.engines.detect.models')}` } : { account: signedIn ? L('core.engines.detect.noModelsCheckYourCursorPlan') : L('core.engines.detect.notSignedInSignInWithCursor') })
     },
     models
   }
@@ -411,7 +412,6 @@ export async function detectHermes(): Promise<{ status: EngineStatus; models: st
   const path = await which('hermes')
   if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
   const v = await run(path, ['--version'])
-  void warmHermes(path, hermesAppDir()) // started early; every run waits for it
   const models = parseHermesModels(undefined, hermesEndpointProviders(userHermesProviders()['providers'] as Record<string, unknown> | undefined))
   // What the cache lists is what the person can use; the status is the list.
   const status = listedStatus(path, v.stdout, models, 'hermes setup')
@@ -421,12 +421,33 @@ export async function detectHermes(): Promise<{ status: EngineStatus; models: st
   const found = version(v.stdout)
   const min = ENGINES.hermes.min
   if (found && min && olderThan(found, min)) {
-    status.warning = L(
-      `O seu Hermes é ${found}: o Tucano roda com a ${min} ou mais nova (o pacote do PyPI é mais antigo e não tem as opções que o app usa). Atualize pelo instalador oficial.`,
-      `Your Hermes is ${found}: Tucano runs with ${min} or newer (the package on PyPI is older and lacks the options the app uses). Update through the official installer.`
-    )
+    status.warning = L('core.engines.detect.yourHermesIsFoundTucanoRuns', { found, min })
   }
   return { status, models }
+}
+
+// GitHub Copilot CLI. Its models are the ones `copilot help config` lists
+// (offline). The login lives in the system's credential store (or a token in
+// the environment), which no command checks without spending a request, so an
+// installed CLI is taken as signed in, and the card says the login wasn't checked.
+// A missing login then shows on the first turn, as the sign-in error.
+export async function detectCopilot(): Promise<{ status: EngineStatus; models: string[] }> {
+  const path = await which('copilot')
+  if (!path) return { status: { installed: false, loggedIn: false }, models: [] }
+  const [v, help] = await Promise.all([run(path, ['--version']), run(path, ['help', 'config'])])
+  const models = parseCopilotModels(help.stdout)
+  return {
+    status: {
+      installed: true,
+      path,
+      version: version(v.stdout),
+      loggedIn: models.length > 0,
+      ...(models.length
+        ? { route: 'plan' as const, account: `GitHub Copilot · ${models.length} ${L('core.engines.detect.models')} · ${L('core.engines.detect.loginNotChecked')}` }
+        : { account: L('core.engines.detect.noModelsUpdateCopilotCli') })
+    },
+    models
+  }
 }
 
 export async function detectEngines(codexHome: string, clineLogin: string): Promise<{ engines: Record<EngineId, EngineStatus>; listed: Partial<Record<EngineId, string[]>>; codexCatalog: CodexModel[] }> {
@@ -434,12 +455,12 @@ export async function detectEngines(codexHome: string, clineLogin: string): Prom
   process.env['PATH'] = withInstallDirs(process.env['PATH'] ?? '')
   // Codex's catalog is read alongside (it can take a couple of seconds), used once the login is known.
   const catalog = which('codex').then((p) => (p ? codexModels(p, codexHome) : []))
-  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes] = await Promise.all([detectClaude(), detectCodex(codexHome), detectOpenCode(), detectPi(), detectAntigravity(), detectCursor(), detectGrok(), detectCline(clineLogin), detectHermes()])
+  const [claude, codex, opencode, pi, antigravity, cursor, grok, cline, hermes, copilot] = await Promise.all([detectClaude(), detectCodex(codexHome), detectOpenCode(), detectPi(), detectAntigravity(), detectCursor(), detectGrok(), detectCline(clineLogin), detectHermes(), detectCopilot()])
   // A gateway serves its own list (asked when picking); a plan or an API key gets Codex's catalog.
   const codexCatalog = codex.loggedIn && codex.route !== 'gateway' ? await catalog : []
   return {
-    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: { installed: false, loggedIn: false } },
-    listed: { opencode: opencode.models, pi: pi.models, antigravity: antigravity.models, cursor: cursor.models, grok: grok.models, cline: cline.models, hermes: hermes.models, ...(codexCatalog.length ? { codex: codexCatalog.map((m) => m.slug) } : {}) },
+    engines: { claude, codex, opencode: opencode.status, pi: pi.status, antigravity: antigravity.status, cursor: cursor.status, grok: grok.status, cline: cline.status, hermes: hermes.status, endpoint: { installed: false, loggedIn: false }, copilot: copilot.status },
+    listed: { opencode: opencode.models, pi: pi.models, antigravity: antigravity.models, cursor: cursor.models, grok: grok.models, cline: cline.models, hermes: hermes.models, copilot: copilot.models, ...(codexCatalog.length ? { codex: codexCatalog.map((m) => m.slug) } : {}) },
     codexCatalog
   }
 }

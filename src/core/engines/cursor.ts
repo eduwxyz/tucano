@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
-import { lastLines, num, parseJson, runCli, type Parser } from './cli'
+import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { isWin, osOf, spawnable } from '../platform'
 import type { Os } from '../../shared/types'
@@ -90,7 +90,7 @@ export function cursorParser(sent = 0): Parser {
         finished = true
         const whole = typeof ev['result'] === 'string' ? ev['result'] : ''
         if (ev['is_error'] === true || ev['subtype'] !== 'success') {
-          out.push({ type: 'error', message: whole || L(`O Cursor terminou com erro (${String(ev['subtype'])}).`, `Cursor ended with an error (${String(ev['subtype'])}).`) })
+          out.push({ type: 'error', message: whole || L('core.engines.cursor.cursorEndedWithAnErrorSubtype', { subtype: String(ev['subtype']) }) })
           return out
         }
         if (!text) text = whole
@@ -107,7 +107,7 @@ export function cursorParser(sent = 0): Parser {
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Cursor saiu sem resposta (código ${code ?? '?'}).`, `Cursor exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.cursor.cursorExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -140,10 +140,7 @@ export const imageRefused = (message: string): boolean => /unknown option|unreco
 // What the agent is told when its images couldn't go along, so it says so
 // instead of answering as if it had seen them.
 export const imagesLeftOut = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você desta vez, porque o Cursor CLI não aceitou anexá-las. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)',
-    "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you this time, because Cursor CLI didn't take them. If you're asked about an image, say you couldn't see it.)"
-  )
+  L('core.engines.cursor.noteFromTucanoTheImagesAttached')
 
 // The permissions of a turn: Cursor's file reads, writes (deleting and saving
 // images included) and shell are denied; the gateway's tools are allowed and
@@ -299,7 +296,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Cursor CLI não está instalado. Veja em Configurações.', "Cursor CLI isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.cursor.cursorCliIsntInstalledSee') }
         return
       }
       const model = turn.model.includes('/') ? turn.model.slice(turn.model.indexOf('/') + 1) : turn.model
@@ -308,7 +305,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
       const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), ...cursorHomeEnv(dirs.home, appDir), CURSOR_CONFIG_DIR: dirs.config, CURSOR_DATA_DIR: dirs.data, NO_OPEN_BROWSER: '1' }
       try {
         if (turn.mcpUrl && (await quiet(path, ['mcp', 'enable', GATEWAY_NAME], dirs.workspace, env)) !== 0) {
-          yield { type: 'error', message: L('O Cursor não aceitou as ferramentas do Tucano (cursor-agent mcp enable).', "Cursor didn't take Tucano's tools (cursor-agent mcp enable).") }
+          yield { type: 'error', message: L('core.engines.cursor.cursorDidntTakeTucanosTools') }
           return
         }
         const sent = turn.system.length + turn.prompt.length
@@ -321,17 +318,7 @@ export function cursorEngine(bin: () => string | undefined, appDir: string, shel
         }
         // With images, a refusal of --image (it comes before anything else) runs
         // the turn again without them, and the agent is told why.
-        let said = false
-        let refused = false
-        for await (const ev of run(turn.images, turn.prompt)) {
-          if (!said && ev.type === 'error' && imageRefused(ev.message)) {
-            refused = true
-            break
-          }
-          said = said || ev.type === 'text'
-          yield ev
-        }
-        if (refused && !turn.signal.aborted) yield* run(undefined, turn.prompt + imagesLeftOut())
+        yield* retryOnRefusal(run(turn.images, turn.prompt), imageRefused, () => run(undefined, turn.prompt + imagesLeftOut()), turn.signal)
       } finally {
         await cursorCleanup(dirs)
       }

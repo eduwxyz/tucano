@@ -1,4 +1,4 @@
-// Screenshots of the Cofre: its Logins tab, a login saved for an agent, and the card pedir_chave leaves
+// Screenshots of the Cofre: its Logins tab, a login saved for an agent, and the card request_key leaves
 // (on Approvals). Fresh data, fake engines; the card's request is put straight into the database.
 // Run after `npm run build`: node scripts/screens-cofre.mjs [out-dir]
 import { _electron as electron } from 'playwright'
@@ -31,9 +31,9 @@ const conv = db.prepare("SELECT id FROM conversations WHERE kind = 'channel' LIM
 const owner = db.prepare('SELECT id FROM people LIMIT 1').get()
 const ap = (id, args, why) =>
   db
-    .prepare(`INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by) VALUES (?, ?, ?, ?, ?, 'cofre', 'Cofre', 'pedir_chave', ?, ?, 0, 'pending', ?, ?, ?)`)
+    .prepare(`INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, why, high_risk, state, created_at, expires_at, requested_by) VALUES (?, ?, ?, ?, ?, 'cofre', 'Cofre', 'request_key', ?, ?, 0, 'pending', ?, ?, ?)`)
     .run(id, id, agent.id, conv.id, `m-${id}`, JSON.stringify(args), why, Date.now(), Date.now() + 86_400_000, owner?.id ?? null)
-ap('ap-key', { nome: 'STRIPE_KEY' }, 'Pra puxar as cobranças do mês na API do Stripe.')
+ap('ap-key', { name: 'STRIPE_KEY' }, 'Pra puxar as cobranças do mês na API do Stripe.')
 ap('ap-login', { site: 'https://conta.luz.com.br' }, 'Pra baixar a conta de luz de novembro.')
 db.close()
 ;({ app, win } = await open())

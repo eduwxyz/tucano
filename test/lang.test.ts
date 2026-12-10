@@ -36,7 +36,7 @@ describe('the app in English', () => {
     const notes: string[] = []
     const db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-lang-')), 'test.db'))
     db.saveAgent(lia)
-    new Skills({ db, emit: () => {}, notify: (t) => notes.push(t) }).propose(lia, { nome: 'deploy', quando_usar: 'When deploying', receita: '1. npm run build' })
+    new Skills({ db, emit: () => {}, notify: (t) => notes.push(t) }).propose(lia, { name: 'deploy', when_to_use: 'When deploying', recipe: '1. npm run build' })
     expect(notes).toEqual(['Lia proposes a skill'])
 
     const conv = { id: 'd1', kind: 'dm' as const, name: 'a1', members: ['a1'] }

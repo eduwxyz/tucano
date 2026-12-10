@@ -27,16 +27,16 @@ Sozinho, em **Configurações do canal…** (ou **da conversa…** numa DM), **O
 Nos dois jeitos dá pra abrir uma thread numa mensagem com **Responder na thread**. Um agente numa thread lê a thread e o que veio antes dela.
 
 ## Durante a resposta
-- Os passos aparecem durante o trabalho. **Parar** interrompe; **Tentar de novo** refaz uma que falhou ou foi interrompida.
+- Uma linha diz o que ele faz agora; um clique abre os passos. **Parar** interrompe; **Tentar de novo** refaz.
 - Chegou no teto da resposta: ele pausa e, se estava avançando, segue sozinho (até 10 vezes). Depois pergunta: **Continuar** segue de onde parou.
 - Uma pergunta do agente: sua próxima mensagem ali é a resposta (com mais de uma pessoa, marque ele com @).
-- **Ver recibo**: tokens, cache, tempo e o equivalente na API.
+- Os tokens, ao passar o mouse, abrem o recibo.
 
 ## Resumo
 **Resumo** mostra o que a conversa já cobriu. As últimas 30 mensagens vão inteiras; passando de 50, o que sai da janela vira resumo. Dá pra **Resumir agora** e editar.
 
 ## Anexos e ditado
-- Até 10 imagens e 5 arquivos por mensagem (clipe, arrastar ou colar). De PDF, Word, planilha e texto, o agente recebe o que está escrito e relê com ler_anexo.
+- Até 10 imagens e 5 arquivos por mensagem (clipe, arrastar ou colar). De PDF, Word, planilha e texto, o agente recebe o que está escrito e relê com read_attachment.
 - Ditado: o microfone do campo, ou ⌥ Espaço no Mac e Ctrl+Espaço nos outros. O áudio vira texto no computador, sem internet. Ative em **Configurações › Geral** › **Ditado**.
 
 ## Quando dá errado

@@ -27,7 +27,7 @@ const byColleague = (items: BrowserSession[]): { agentId: string; sites: Browser
 
 // How many sites the company's browsers are signed in to, for whoever may not read which.
 export const companySitesWords = (n: number): string =>
-  n === 0 ? L('Nenhum site com a conta da empresa por enquanto.', 'No site on the company’s account yet.') : n === 1 ? L('1 site com a conta da empresa', '1 site on the company’s account') : L(`${n} sites com a conta da empresa`, `${n} sites on the company’s account`)
+  n === 0 ? L('ui.leve.signedIn.noSiteOnTheCompanysAccount') : n === 1 ? L('ui.leve.signedIn.n1SiteOnTheCompanysAccount') : L('ui.leve.signedIn.nSitesOnTheCompanysAccount', { n })
 
 function Colleagues({ items, whose, busy, now, signOut }: { items: BrowserSession[]; whose: Whose; busy: boolean; now: number; signOut: (x: BrowserSession) => void }): ReactNode {
   const agents = useStore((s) => s.agents)
@@ -37,7 +37,7 @@ function Colleagues({ items, whose, busy, now, signOut }: { items: BrowserSessio
     <div className="lv-in__list">
       {byColleague(items).map(({ agentId, sites }) => {
         const agent = agents.find((a) => a.id === agentId)
-        const name = agent?.name ?? L('Um colega que saiu', 'A colleague who left')
+        const name = agent?.name ?? L('ui.leve.signedIn.colleagueWhoLeft')
         return (
           <section key={agentId} className="lv-in__group" data-colleague={agentId} aria-label={name}>
             <div className="lv-in__who">
@@ -59,19 +59,19 @@ function Colleagues({ items, whose, busy, now, signOut }: { items: BrowserSessio
                   <span className="lv-set__text">
                     <span>{x.site}</span>
                     <span className="lv-muted lv-small">
-                      {whose === 'team' ? L(`Aberto ${daysAgo(x.since, now)}`, `Opened ${daysAgo(x.since, now)}`) : L(`Você entrou ${daysAgo(x.since, now)}`, `You signed in ${daysAgo(x.since, now)}`)}
+                      {whose === 'team' ? L('ui.leve.signedIn.openedDaysago', { daysAgo: daysAgo(x.since, now) }) : L('ui.leve.signedIn.youSignedInDaysago', { daysAgo: daysAgo(x.since, now) })}
                       {' · '}
-                      {L(`usado ${daysAgo(x.used, now)}`, `used ${daysAgo(x.used, now)}`)}
+                      {L('ui.leve.signedIn.usedDaysago', { daysAgo: daysAgo(x.used, now) })}
                     </span>
                   </span>
                   <button
                     type="button"
                     className="lv-btn lv-btn--small"
                     disabled={busy}
-                    aria-label={whose === 'team' ? L(`Sair de ${x.site} no navegador da empresa de ${name}`, `Sign out of ${x.site} in ${name}’s company browser`) : L(`Sair de ${x.site} no navegador de ${name}`, `Sign out of ${x.site} in ${name}’s browser`)}
+                    aria-label={whose === 'team' ? L('ui.leve.signedIn.signOutOfSiteInNameSCompany', { site: x.site, name }) : L('ui.leve.signedIn.signOutOfSiteInNameSBrowser', { site: x.site, name })}
                     onClick={() => signOut(x)}
                   >
-                    {L('Sair', 'Sign out')}
+                    {L('ui.leve.signedIn.signOut')}
                   </button>
                 </div>
               ))}
@@ -115,26 +115,17 @@ export function SignedIn(): ReactNode {
     void confirmDialog(
       whose === 'team'
         ? {
-            title: L('Sair de todos os sites da empresa?', 'Sign out of all the company’s sites?'),
-            body: L(
-              'Fecha tudo o que está aberto no navegador da empresa de cada colega, até o que foi aberto antes desta lista existir, e apaga o que foi baixado lá. Nos grupos, os colegas vão precisar entrar de novo nos sites. O navegador de cada pessoa não muda, e as senhas continuam em Logins guardados.',
-              'This closes everything open in each colleague’s company browser, even what was opened before this list existed, and deletes what was downloaded there. In groups, the colleagues will need to sign in to the sites again. Each person’s own browser doesn’t change, and the passwords stay in Saved logins.'
-            ),
-            confirm: L('Sair de todos', 'Sign out of all'),
+            title: L('ui.leve.signedIn.signOutOfAllTheCompanysSites'),
+            body: L('ui.leve.signedIn.thisClosesEverythingOpen'),
+            confirm: L('ui.leve.signedIn.signOutOfAll'),
             danger: true
           }
         : {
-            title: L('Sair de todos os sites?', 'Sign out of all sites?'),
+            title: L('ui.leve.signedIn.signOutOfAllSites'),
             body: several
-              ? L(
-                  'Fecha tudo o que você abriu no navegador de cada colega, até o que abriu antes desta lista existir, e apaga o que foi baixado lá. Você vai precisar entrar de novo nos sites. O navegador da empresa e o das outras pessoas não mudam, e as senhas continuam em Logins guardados.',
-                  'This closes everything you opened in each colleague’s browser, even what you opened before this list existed, and deletes what was downloaded there. You will need to sign in to the sites again. The company’s browser and other people’s don’t change, and the passwords stay in Saved logins.'
-                )
-              : L(
-                  'Fecha tudo o que está aberto no navegador de cada colega, até o que foi aberto antes desta lista existir, e apaga o que foi baixado lá. Vai ser preciso entrar de novo nos sites. As senhas continuam em Logins guardados.',
-                  'This closes everything open in each colleague’s browser, even what was opened before this list existed, and deletes what was downloaded there. The sites will need signing in to again. The passwords stay in Saved logins.'
-                ),
-            confirm: L('Sair de todos', 'Sign out of all'),
+              ? L('ui.leve.signedIn.thisClosesEverythingYouOpened')
+              : L('ui.leve.signedIn.thisClosesEverythingOpen2'),
+            confirm: L('ui.leve.signedIn.signOutOfAll'),
             danger: true
           }
     ).then((ok) => {
@@ -143,18 +134,18 @@ export function SignedIn(): ReactNode {
   const sites = data?.teamCount?.sites ?? 0
   return (
     <div className="lv-page lv-narrow lv-settings lv-in">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.signedIn.settings')} />
       <PageHead
-        title={L('Onde você entrou', 'Where you signed in')}
+        title={L('ui.leve.signedIn.whereYouSignedIn')}
         lead={
           several
-            ? L('Os sites em que você entrou pelo navegador de cada colega. Ficam abertos só pros seus pedidos.', 'The sites you signed in to through each colleague’s browser. They stay open only for your own requests.')
-            : L('Os sites em que o navegador de cada colega está com uma conta aberta.', 'The sites where each colleague’s browser has an account open.')
+            ? L('ui.leve.signedIn.sitesYouSignedInToThrough')
+            : L('ui.leve.signedIn.sitesWhereEachColleagues')
         }
         right={
           data ? (
             <button type="button" className="lv-btn lv-in__all" disabled={busy} onClick={() => signOutAll('mine')}>
-              {L('Sair de todos', 'Sign out of all')}
+              {L('ui.leve.signedIn.signOutOfAll')}
             </button>
           ) : undefined
         }
@@ -162,9 +153,9 @@ export function SignedIn(): ReactNode {
       {error && <p className="lv-draft__error">{error}</p>}
       {data && (
         <>
-          <section className="lv-set" aria-label={L('Onde você entrou', 'Where you signed in')}>
+          <section className="lv-set" aria-label={L('ui.leve.signedIn.whereYouSignedIn')}>
             {data.mine.length === 0 ? (
-              <p className="lv-calm lv-svc__none">{L('Nenhum site aberto por enquanto. Aparece aqui quando você entra num site pelo navegador de um colega.', 'No site open yet. It shows here once you sign in to a site through a colleague’s browser.')}</p>
+              <p className="lv-calm lv-svc__none">{L('ui.leve.signedIn.noSiteOpenYetItShowsHere')}</p>
             ) : (
               <Colleagues items={data.mine} whose="mine" busy={busy} now={now} signOut={(x) => signOut({ agentId: x.agentId, site: x.site })} />
             )}
@@ -175,16 +166,16 @@ export function SignedIn(): ReactNode {
               <div className="lvt-set__head">
                 <div className="lvt-sec-text">
                   <h2 id="lv-in-company" className="lv-h2">
-                    {L('O navegador da empresa', 'The company’s browser')}
+                    {L('ui.leve.signedIn.companysBrowser')}
                   </h2>
-                  <p>{L('Cada colega tem também um navegador da empresa, usado nos grupos.', 'Each colleague also has a company browser, used in groups.')}</p>
+                  <p>{L('ui.leve.signedIn.eachColleagueAlsoHasACompany')}</p>
                 </div>
                 <span className="lvt-only">
-                  <Icon name="lock" size={13} /> {L('Só quem cuida do Tucano', 'Only who looks after Tucano')}
+                  <Icon name="lock" size={13} /> {L('ui.leve.signedIn.onlyWhoLooksAfterTucano')}
                 </span>
                 {data.team && (
                   <button type="button" className="lv-btn lv-btn--small" disabled={busy} onClick={() => signOutAll('team')}>
-                    {L('Sair de todos', 'Sign out of all')}
+                    {L('ui.leve.signedIn.signOutOfAll')}
                   </button>
                 )}
               </div>
@@ -202,7 +193,7 @@ export function SignedIn(): ReactNode {
                     </span>
                     <span className="lv-set__text">
                       <span>{companySitesWords(sites)}</span>
-                      <span className="lv-muted lv-small">{L('Só quem cuida do Tucano vê a lista e fecha.', 'Only who looks after Tucano sees the list and signs out.')}</span>
+                      <span className="lv-muted lv-small">{L('ui.leve.signedIn.onlyWhoLooksAfterTucanoSees')}</span>
                     </span>
                   </div>
                 </div>
@@ -211,10 +202,7 @@ export function SignedIn(): ReactNode {
           )}
 
           <Calm>
-            {L(
-              'Sair fecha a sua conta naquele site. A senha, se você guardou, continua em Logins guardados. Esta lista começou agora: o que você abriu antes não aparece, e “Sair de todos” fecha também isso.',
-              'Signing out closes your account on that site. The password, if you kept it, stays in Saved logins. This list started now: what you opened before doesn’t show, and “Sign out of all” closes that too.'
-            )}
+            {L('ui.leve.signedIn.signingOutClosesYourAccount')}
           </Calm>
         </>
       )}

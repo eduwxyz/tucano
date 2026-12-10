@@ -17,13 +17,13 @@ export function AskStrip({ asked, who, onOpen, inThread = false, more = 0 }: { a
   // Each decision in its own words: the run's `question` is the copy written for the agent, options and all.
   const text = questions.map((q) => q.question).join(' · ') || asked.text
   return (
-    <button className="ask-strip" onClick={onOpen} title={L('Ir para a pergunta', 'Go to the question')}>
+    <button className="ask-strip" onClick={onOpen} title={L('ui.askStrip.goToTheQuestion')}>
       <Icon name="ask" size={14} />
-      <span className="ask-strip__who">{who ?? L('Um agente', 'An agent')}</span>
+      <span className="ask-strip__who">{who ?? L('ui.askStrip.agent')}</span>
       <span className="ask-strip__text">{text}</span>
-      {questions.length > 1 && <span className="ask-strip__count">{L(`${questions.length} decisões`, `${questions.length} choices`)}</span>}
-      {inThread && <span className="ask-strip__count">{more ? L(`+${more} em outras threads`, `+${more} in other threads`) : L('numa thread', 'in a thread')}</span>}
-      <span className="ask-strip__go">{L('Responder', 'Answer')}</span>
+      {questions.length > 1 && <span className="ask-strip__count">{L('ui.askStrip.questionscountChoices', { questionsCount: questions.length })}</span>}
+      {inThread && <span className="ask-strip__count">{more ? L('ui.askStrip.moreInOtherThreads', { more }) : L('ui.askStrip.inAThread')}</span>}
+      <span className="ask-strip__go">{L('ui.askStrip.answer')}</span>
     </button>
   )
 }

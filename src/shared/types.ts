@@ -15,9 +15,9 @@ export type AvatarFinish = 'fluffy' | 'glass'
 export const AVATAR_FINISHES: readonly AvatarFinish[] = ['fluffy', 'glass']
 export type GrantLevel = 'none' | 'read' | 'read_write'
 export type ToolClass = 'read' | 'write' | 'sensitive'
-export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint'
+export type EngineId = 'claude' | 'codex' | 'opencode' | 'pi' | 'antigravity' | 'cursor' | 'grok' | 'cline' | 'hermes' | 'endpoint' | 'copilot'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh'
-export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `lembrar` calls land
+export type MemoryMode = 'auto' | 'approve' | 'read' // how an agent's `remember` calls land
 
 export interface Model {
   id: string // the value passed to the CLI's --model
@@ -59,6 +59,20 @@ export interface EngineStatus {
   checking?: boolean // not checked yet: the app has just opened for the first time
 }
 
+// A reserve model and the login it runs on (one of settings.accounts, of the model's harness; unset: its usual login).
+export interface Reserve {
+  modelId: string
+  accountId?: string
+}
+export const MAX_RESERVES = 4 // the first one and three more
+
+// An agent's reserves in the order they're tried: the first (fallbackModelId), then the others.
+export function reservesOf(agent: Pick<Agent, 'fallbackModelId' | 'fallbackAccountId' | 'moreReserves'>): Reserve[] {
+  if (!agent.fallbackModelId) return []
+  const first: Reserve = { modelId: agent.fallbackModelId, ...(agent.fallbackAccountId ? { accountId: agent.fallbackAccountId } : {}) }
+  return [first, ...(agent.moreReserves ?? [])].slice(0, MAX_RESERVES)
+}
+
 // The agents of the team: not archived, and not the Tuca, who belongs to the app.
 export const isTeam = (a: Pick<Agent, 'archived' | 'kind'>): boolean => !a.archived && a.kind !== 'tuca'
 
@@ -81,6 +95,8 @@ export interface Agent {
   // The login the reserve runs on: one of settings.accounts, of the reserve's harness; unset: that harness's usual login.
   // With it, the reserve can be the same model on another account, when the main account's limit is out.
   fallbackAccountId?: string
+  // More reserves after that one, tried in order when the ones before are out too (reservesOf). Only with a first one.
+  moreReserves?: Reserve[]
   accountId?: string // one of settings.accounts, for its harness; unset: the harness's own login
   effort: Effort
   limit: number // tokens per month
@@ -193,6 +209,10 @@ export interface Step {
   account?: string // the person whose own account the call ran on (a connector each person connects), or whose own profile of the agent's browser, for its label; unset: the team's
   status: StepStatus
   ms?: number
+  what?: string // what a command does, in the agent's words ("Listar os PRs abertos"): the row's name when it has one
+  unasked?: 'always' | 'autonomy' // a change that ran without asking, and the rule that let it (always allowed, the agent's autonomy)
+  card?: true // only says a card on the reply exists (a question, a memory, a request): the screen leaves it to the card
+  approvalId?: string // the approval this step asked, or decided
   // Not a tool call: something the person wrote. `steer` was handed to the reply while it ran,
   // between two calls, and its row carries their words (src/core/runs.ts, `steerIn`).
   kind?: 'steer'
@@ -210,7 +230,7 @@ export interface Receipt {
 
 export type RunStatus = 'working' | 'waiting_input' | 'waiting_approval' | 'done' | 'stopped' | 'limit_reached' | 'failed' | 'interrupted' | 'paused'
 
-// What the Tuca asks leave to do himself, when no one on the team does it (fazer_eu_mesmo, src/core/tuca-leave.ts):
+// What the Tuca asks leave to do himself, when no one on the team does it (do_it_myself, src/core/tuca-leave.ts):
 // on the reply whose question card asks it. `state`: how the person answered, once they did.
 export interface LeaveAsk {
   kind: string // the kind of thing, in a few words ("pesquisa de preços"): what "no need to ask again" holds for
@@ -238,7 +258,7 @@ export interface TucaLeave {
   at: number
 }
 
-// What the Tuca wrote for the people who make Tucano (propor_feedback). Never sent by him: the card opens
+// What the Tuca wrote for the people who make Tucano (propose_feedback). Never sent by him: the card opens
 // the "Enviar feedback" window with it, and the person sends it from there.
 export interface FeedbackDraft {
   kind: 'bug' | 'idea' | 'other'
@@ -248,6 +268,7 @@ export interface FeedbackDraft {
 export interface Run {
   status: RunStatus
   steps: Step[]
+  brief?: true // its steps came without what each sent and got back (src/shared/run-brief.ts): runSteps brings them whole
   endedAt?: number // when this reply ended, however it ended: where the conversation shows it (saidAt)
   startedAt?: number // when this attempt started, on a reply tried again (its message keeps the first `at`)
   receipt?: Receipt
@@ -270,11 +291,11 @@ export interface Run {
   answerMessage?: string // the message that sent the decisions answered on the card (the agent reads it; the card shows it)
   answerTyped?: string // what that message had beyond them, written in the message box
   askedTo?: string // the person the question is for (unset with one person: whoever asked the agent)
-  memoryIds?: string[] // memories saved or proposed with `lembrar` in this reply
+  memoryIds?: string[] // memories saved or proposed with `remember` in this reply
   wikiChanges?: string[] // what the wiki's curator kept from this exchange (change packages)
   artifactIds?: string[] // files and screenshots shown in this reply
   services?: string[] // services started in this reply, by name, on the author's computer
-  routineIds?: string[] // routines scheduled or changed with `agendar_rotina` in this reply
+  routineIds?: string[] // routines scheduled or changed with `schedule_routine` in this reply
   browser?: boolean // used its browser in this reply (the message links to the live view)
   budget?: number // 'paused': the per-reply budget it reached, in counted tokens
   job?: string // the job it is part of: what a message set off, until it's done (src/core/jobs.ts)
@@ -284,10 +305,10 @@ export interface Run {
   retries?: number // how many times it already tried again by itself
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
-  result?: ResultCard // what this reply settled, as a card (entregar_resultado): a title, a few lines, what could come next
-  agentDraft?: AgentDraft // an agent the Tuca proposed with propor_agente, shown as a card
-  feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propor_feedback: the person reviews and sends it
-  leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (fazer_eu_mesmo): what for, and how it was answered
+  result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
+  agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
+  feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propose_feedback: the person reviews and sends it
+  leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (do_it_myself): what for, and how it was answered
   proposal?: Proposal // what an agent proposed, from before a reply could hold several (read both with proposalsOf)
   proposals?: Proposal[] // what an agent proposed in this reply (changes to agents, routines, channels, teams), shown as a group of cards
   delegation?: DelegationRef // on the message that opens a piece of handed work in its agent's channel, on an answer given there in the asker's name, and on what brings its answer or its question back
@@ -304,7 +325,7 @@ export interface DelegationRef {
   rootId: string
   threadId?: string // the thread it is worked in, when it was asked inside another's (rootId is then the asking message)
   back?: 'result' // on the message that brought the answer back to where it was asked: shown folded there
-  private?: true // the agent going on by itself in its DM with `person` (seguir_na_dm): whoever can't open that DM sees only that
+  private?: true // the agent going on by itself in its DM with `person` (continue_in_dm): whoever can't open that DM sees only that
   person?: string
 }
 
@@ -351,7 +372,7 @@ export interface Delegation {
   told?: boolean // whoever asked has heard how it ended
   lateTold?: boolean // whoever asked has heard it's past its deadline
   approval?: string // the approval its work last stopped on, shown with the request where it was asked from
-  // The agent going on, by itself, in its DM with whoever asked (seguir_na_dm), for what needs that person's own
+  // The agent going on, by itself, in its DM with whoever asked (continue_in_dm), for what needs that person's own
   // account: nothing it writes there goes back to where it was asked, only a fixed line that it ended.
   private?: true
   createdAt: number
@@ -389,10 +410,18 @@ export interface UndoInfo {
   until: number
   prior?: AgentChanges
   stamps?: Record<string, string>
+  skillPriors?: Record<string, { before: string[]; after: string[] }> // skill id → its `agents` list before and right after the change
+  routines?: Routine[] // the routines a card edited, deleted or turned on/off, as they were just before (an archive: those it turned off)
+  mentions?: { routines: Record<string, TextChange>; agents: Record<string, TextChange> } // a new @handle: the routine prompts and instructions that said the old one, rewritten
+}
+// A text changed by a card: as it was and right after, so it's put back only while no one changed it since.
+export interface TextChange {
+  before: string
+  after: string
 }
 
 // What the Tuca may propose to change in an agent that exists.
-export type AgentChanges = Partial<Pick<Agent, 'name' | 'role' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
+export type AgentChanges = Partial<Pick<Agent, 'name' | 'handle' | 'role' | 'color' | 'instructions' | 'modelId' | 'effort' | 'web' | 'grants' | 'limit' | 'computer' | 'computerKind' | 'browser' | 'folders' | 'fallbackModelId'>>
 // What grants access or spends money: connectors, the month's limit, a computer (a shell), a
 // browser, folders lent to the computer. Asked for on a card, these always wait for a person's click.
 export const ACCESS_CHANGES: readonly string[] = ['grants', 'limit', 'computer', 'computerKind', 'browser', 'folders']
@@ -404,14 +433,18 @@ export const onlyAccessChanges = (c: AgentChanges): boolean => Object.keys(c).ev
 // inside the app (Settings.tucaApplyNow): that applies when his reply ends, and the card offers Desfazer. `appliedId`: the agent,
 // routine or channel it made or changed; `error`: why applying it didn't work.
 // A reply may hold several (a group under it, each applied on its own or all at once). `needs`: agents
-// proposed in the same reply (by name: propor_agente's card or a team's) that must exist first; a
+// proposed in the same reply (by name: propose_agent's card or a team's) that must exist first; a
 // routine for one has no agentId until then, and a channel adds them to `members`.
 export type Proposal = (
-  | { kind: 'agent'; agentId: string; changes: AgentChanges; before?: AgentChanges } // before: those fields as they were
-  | { kind: 'routine'; routine: RoutineInput }
+  | { kind: 'agent'; agentId: string; changes: AgentChanges; before?: AgentChanges; skills?: SkillAssignment[] } // before: those fields as they were; skills: which skills it starts/stops following
+  | { kind: 'routine'; routine: RoutineInput; replaces?: string; was?: RoutineInput } // replaces: the routine it edits in place (its id), instead of making one more; was: that routine as it was proposed over, for the card
+  | { kind: 'routines'; action: RoutinesAction; ids: string[]; names: string[] } // routines that exist, deleted or turned on or off at once; names: as they were, for the card
   | { kind: 'channel'; name: string; topic?: string; members: string[]; threads?: boolean }
+  | { kind: 'archive'; agentIds: string[]; names: string[] } // agents archived at once; Desfazer brings them back, with the routines it turned off
   | { kind: 'team'; agents: AgentDraft[]; channel?: { name: string; topic?: string; threads?: boolean }; agentIds?: string[] } // several agents at once, and a channel with them; agentIds: the ones it made, in order
 ) & { id?: string; reason?: string; state?: 'applied' | 'dismissed' | 'undone'; appliedId?: string; error?: string; needs?: string[]; auto?: true; undo?: UndoInfo } // id: given when proposed, the core applies a card once by it (unset on cards from before); auto: applied by itself, as the Tuca proposed it; undo: how to take it back
+
+export type RoutinesAction = 'delete' | 'enable' | 'disable'
 
 // What "apply all" did, card by card: applied, failed (with why), sent to the admins (a member's
 // agents and teams); `draft`: the reply's new-agent card, when it went too.
@@ -431,14 +464,17 @@ export const proposalsOf = (run: { proposal?: Proposal; proposals?: Proposal[] }
 // What a proposal is about: a newer one about the same thing replaces it (in the reply, or a later one).
 export function proposalKey(p: Proposal): string {
   if (p.kind === 'agent') return `agent:${p.agentId}`
-  if (p.kind === 'routine') return `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
+  if (p.kind === 'routine') return p.replaces ? `routine:${p.replaces}` : `routine:${p.routine.agentId || p.needs?.[0] || ''}:${p.routine.name.toLowerCase()}`
+  if (p.kind === 'routines') return `routines:${p.action}:${[...p.ids].sort().join(',')}`
+  if (p.kind === 'archive') return `archive:${[...p.agentIds].sort().join(',')}`
   if (p.kind === 'channel') return `channel:${p.name}`
   return `team:${p.channel?.name ?? p.agents.map((a) => a.name.toLowerCase()).sort().join(',')}`
 }
 
 // The order "apply all" goes in: what makes agents first (a team), then changes to agents, then
-// channels and routines, which may need an agent made just before. Same kind: as proposed.
-const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3 }
+// channels and routines, which may need an agent made just before; then what turns routines on, off
+// or deletes them, and last what archives agents (which turns their routines off). Same kind: as proposed.
+const RANK: Record<Proposal['kind'], number> = { team: 0, agent: 1, channel: 2, routine: 3, routines: 4, archive: 5 }
 export const applyOrder = (ps: Proposal[]): number[] => ps.map((_, i) => i).sort((a, b) => RANK[ps[a]!.kind] - RANK[ps[b]!.kind] || a - b)
 
 export type Author = { kind: 'person'; id: string } | { kind: 'agent'; id: string } | { kind: 'system' } | { kind: 'routine'; id: string }
@@ -658,6 +694,7 @@ export interface Settings {
   autonomy?: Autonomy // every agent's level, unless its page sets its own (default normal)
   outsideGuard?: boolean // after reading something from outside, what goes out asks first even where rules let it run (default on)
   theme: 'system' | 'light' | 'dark'
+  holidayDecor?: boolean // Christmas: the hat, the lights, the snow and red for orange, Dec 1 to Jan 6 (shared/holiday.ts); unset: on
   language: Lang // the app's, and the language agents answer in
   viewMode?: 'leve' | 'completo' // how the app shows itself to this person: Leve (simple, no technical parts) or Completo (everything). Unset: Completo
   openAtLogin?: boolean // so routines run without me opening the app
@@ -670,6 +707,10 @@ export interface Settings {
   quietHours?: { from: string; to: string } | null // "HH:MM": routines and triggers wait, and run late when it ends; null: off
   quota?: Quota // the Claude subscription's windows, from the last reply (spec §21)
   codexQuota?: CodexQuota // the Codex subscription's, read when the usage page is open
+  opencodeQuota?: CodexQuota // the OpenCode Go subscription's, when OpenCode 2 tells (signed in through the OpenCode Console)
+  // Each added login's (settings.accounts) subscription windows, by account id: a Codex one's read like
+  // codexQuota; a Claude one's from the last reply that ran on it, as a 5-hour window and a week.
+  accountQuotas?: Record<string, CodexQuota>
   // The harnesses agents may run on, picked in the introduction. Unset: every one that's ready.
   harnesses?: EngineId[]
   // The first-run introduction: unset on an existing install (no intro), done:false to show it (a new install, or "Rever a introdução")
@@ -686,13 +727,13 @@ export interface Settings {
     guest?: { by?: string } // someone just invited: their own short welcome first (who invited them)
   }
   folded?: string[] // the ids of what I folded in the sidebar
-  sidebarHidden?: string[] // what I took out of the top of the sidebar (sidebar-top.ts TOP_ITEMS); unset: none
+  sidebarHidden?: string[] // what I took out of the sidebar: top items (sidebar-top.ts TOP_ITEMS) and channels as `channel:<id>`; unset: none
   lastImageFolder?: string // the folder the last picture was saved to, so the next one goes there in one click
   navOrder?: string[] // my order for the items at the top of the sidebar (sidebar-top.ts TOP_ITEMS); unset: as they come
   agentOrder?: string[] // my order for the agents in the sidebar, by agent id, kept within each sector; unset: as they come
   sectorOrder?: string[] // my order for the sidebar's sectors, by the head's id ('none' for agents in no sector); unset: as they come
   sounds?: boolean // the toucan's chirp on a notification; unset: on
-  stepsOpen?: boolean // a reply's steps open while the agent works; unset: on
+  stepsOpen?: boolean // a reply's whole list of steps open while the agent works; unset: off (its live line and last few steps show)
   // The model's reasoning, dim and small under the steps, as it arrives. Unset: off, so nobody
   // meets a reply's guts unless they went looking for them (it is the agent's, not the answer's).
   showThinking?: boolean
@@ -824,9 +865,18 @@ export interface Quota {
 // The Codex subscription's windows, as its app-server tells (account/rateLimits/read): how long
 // each is depends on the plan (Plus has only the week).
 export interface CodexQuota {
-  windows: { minutes: number; utilization: number; resetsAt: number }[] // 0..1, ms
+  windows: { minutes: number; utilization: number; resetsAt: number; name?: 'rolling' | 'month' }[] // 0..1, ms; name: a window told by name, not length
   plan?: string // "plus", "pro"…
   at: number
+}
+
+// Claude Code's windows in the shape of the others: the 5-hour one and the week, the ones it reported.
+export function claudeWindows(q: Quota): CodexQuota | undefined {
+  const windows = [
+    ...(q.fiveHour ? [{ minutes: 300, ...q.fiveHour }] : []),
+    ...(q.sevenDay ? [{ minutes: 10_080, ...q.sevenDay }] : [])
+  ]
+  return windows.length ? { windows, at: q.at } : undefined
 }
 
 // Whether `now` falls in the quiet hours (which may cross midnight).
@@ -887,7 +937,8 @@ export const ENGINES: Record<EngineId, { label: string; cli: string; login: stri
   hermes: { label: 'Hermes', cli: 'hermes', login: 'hermes setup', install: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash', min: '0.22.0', site: 'https://hermes-agent.nousresearch.com' },
   // No program to install: the app itself talks to an address in OpenAI's format (OpenRouter, OmniRoute,
   // Ollama, LM Studio, vLLM…) with a key, and runs each reply's tools itself (src/core/engines/endpoint.ts).
-  endpoint: { label: 'Endpoint', cli: '', login: '', install: '', site: 'https://openrouter.ai' }
+  endpoint: { label: 'Endpoint', cli: '', login: '', install: '', site: 'https://openrouter.ai' },
+  copilot: { label: 'GitHub Copilot', cli: 'copilot', login: 'copilot login', install: 'npm install -g @github/copilot', site: 'https://github.com/features/copilot/cli' }
 }
 export const ENGINE_IDS = Object.keys(ENGINES) as EngineId[]
 
@@ -923,33 +974,33 @@ export type LoginKey = (typeof LOGIN_KEYS)[number]
 export const startsPicked = (st: EngineStatus): boolean => !st.soon && st.loggedIn
 
 // Hints and labels read the language when shown (getters), so a list made once still switches.
-const model = (id: string, engine: EngineId, label: string, pt: string, en: string): Model => ({
+const model = (id: string, engine: EngineId, label: string, hint: string): Model => ({
   id,
   engine,
   label,
   get hint() {
-    return L(pt, en)
+    return L(hint)
   }
 })
 
 export const MODELS: Model[] = [
-  model('sonnet', 'claude', 'Sonnet', 'Bom pra maioria', 'Good for most things'),
-  model('opus', 'claude', 'Opus', 'Tarefas longas e difíceis', 'Long, hard tasks'),
-  model('fable', 'claude', 'Fable', 'O mais capaz, pros problemas mais difíceis', 'The most capable, for the hardest problems'),
-  model('haiku', 'claude', 'Haiku', 'Rápido, gasta pouco do plano', 'Fast, uses little of the plan'),
-  model('gpt-5.6-luna', 'codex', 'GPT-5.6 Luna', 'Bom pra maioria', 'Good for most things'),
-  model('gpt-5.6-terra', 'codex', 'GPT-5.6 Terra', 'Problemas difíceis', 'Hard problems'),
-  model('gpt-5.6-sol', 'codex', 'GPT-5.6 Sol', 'O mais capaz, mais lento', 'The most capable, slower')
+  model('sonnet', 'claude', 'Sonnet', 'shared.types.modelHint.sonnet'),
+  model('opus', 'claude', 'Opus', 'shared.types.modelHint.opus'),
+  model('fable', 'claude', 'Fable', 'shared.types.modelHint.fable'),
+  model('haiku', 'claude', 'Haiku', 'shared.types.modelHint.haiku'),
+  model('gpt-5.6-luna', 'codex', 'GPT-5.6 Luna', 'shared.types.modelHint.gpt56Luna'),
+  model('gpt-5.6-terra', 'codex', 'GPT-5.6 Terra', 'shared.types.modelHint.gpt56Terra'),
+  model('gpt-5.6-sol', 'codex', 'GPT-5.6 Sol', 'shared.types.modelHint.gpt56Sol')
 ]
 
-const effort = (id: Effort, pt: string, en: string): { id: Effort; label: string } => ({
+const effort = (id: Effort, label: string): { id: Effort; label: string } => ({
   id,
   get label() {
-    return L(pt, en)
+    return L(label)
   }
 })
 
-export const EFFORTS: { id: Effort; label: string }[] = [effort('low', 'Baixo', 'Low'), effort('medium', 'Médio', 'Medium'), effort('high', 'Alto', 'High'), effort('xhigh', 'Máximo', 'Max')]
+export const EFFORTS: { id: Effort; label: string }[] = [effort('low', 'shared.types.effort.low'), effort('medium', 'shared.types.effort.medium'), effort('high', 'shared.types.effort.high'), effort('xhigh', 'shared.types.effort.xhigh')]
 
 // A model the app doesn't list, by the name a company gateway gives it: kept as "<engine>:<name>".
 export const customModel = (engine: EngineId, name: string): string => `${engine}:${name.trim()}`
@@ -973,7 +1024,7 @@ export const modelInfo = (id: string): Model | undefined => {
   const engine = ENGINE_IDS.find((e) => id.startsWith(`${e}:`))
   if (!engine) return undefined
   const name = id.slice(engine.length + 1).trim()
-  return { id: name, engine, label: name, hint: L('Nome próprio', 'Custom name') }
+  return { id: name, engine, label: name, hint: L('shared.types.customName') }
 }
 
 export interface ConnectorTool {
@@ -989,6 +1040,10 @@ export interface ConnectorTool {
 
 export type ConnectorAuth = 'none' | 'token' | 'oauth'
 export type ConnectorStatus = 'connected' | 'connecting' | 'needs_auth' | 'error' | 'disconnected'
+// Bounds for a custom connector's per-call timeout (seconds). 900 s matches the Claude/Codex gateway timeout.
+export const CONNECTOR_TIMEOUT_DEFAULT_S = 120
+export const CONNECTOR_TIMEOUT_MIN_S = 1
+export const CONNECTOR_TIMEOUT_MAX_S = 900
 // Whose a connector's account is: the team's (one account, connected by an admin) or each person's (everyone
 // connects their own, used only in their own DM; there is no team account on it).
 export type ConnectorScope = 'team' | 'person'
@@ -1006,6 +1061,8 @@ export interface Connector {
   // server added by hand is otherwise a terminal or a globe. Empty: the store's mark, or its kind's icon.
   icon?: string
   scope?: ConnectorScope // unset: the team's
+  // Custom per-call timeout in seconds (custom connectors only); unset uses CONNECTOR_TIMEOUT_DEFAULT_S (120 s).
+  timeoutSeconds?: number
   // On a connector that is each person's, `status` and `error` say nothing (there is no team account):
   // `mine` is the reader's own account, when they connected one, and `people` who connected theirs (admins only).
   mine?: { status: ConnectorStatus; error?: string }
@@ -1025,6 +1082,7 @@ export interface ConnectorInput {
   command?: string
   args?: string[]
   env?: Record<string, string>
+  timeoutSeconds?: number
 }
 
 // An MCP server found in a harness's own setup (Claude Code, Codex,
@@ -1047,20 +1105,20 @@ export type ApprovalState = 'pending' | 'approved' | 'refused' | 'expired'
 // while the call is on its way, so a card can say "approved, waiting" without inventing a result.
 export type ApprovalResult = 'done' | 'error' | 'not_run'
 
-// The approval an agent asks with pedir_acesso: a grant, not a tool call.
-export const ACCESS_REQUEST = 'pedir_acesso'
+// The approval an agent asks with request_access: a grant, not a tool call.
+export const ACCESS_REQUEST = 'request_access'
 
-// An agent asking a person to connect their own account on a connector that is each person's (pedir_conta):
-// an approval on that connector whose tool is LIGAR_CONTA and whose `account` is that person. No one says yes
+// An agent asking a person to connect their own account on a connector that is each person's (request_account):
+// an approval on that connector whose tool is CONNECT_ACCOUNT and whose `account` is that person. No one says yes
 // to it: it is settled when their account there connects, or refused ("not now") by them.
-export const PEDIR_CONTA = 'pedir_conta'
-export const LIGAR_CONTA = 'ligar_conta'
+export const REQUEST_ACCOUNT = 'request_account'
+export const CONNECT_ACCOUNT = 'connect_account'
 
 // The tool an agent carries on with in its DM with whoever asked, from a conversation other people read, when
 // what was asked needs that person's own account. It leaves a private request (Delegation.private).
-export const SEGUIR_NA_DM = 'seguir_na_dm'
+export const CONTINUE_IN_DM = 'continue_in_dm'
 
-// A result an agent hands over as a card (entregar_resultado, src/core/result-card.ts): what was settled,
+// A result an agent hands over as a card (deliver_result, src/core/result-card.ts): what was settled,
 // in a few lines a person reads at a glance, and what they might want next. A click on one of those
 // sends it as their message, in the same conversation.
 export interface ResultCard {
@@ -1135,7 +1193,7 @@ export const CODE_SPANS = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|`[^`\n]*`/g
 
 // How much of each memory scope goes in every prompt, in characters. The most
 // recently confirmed fill it; the older ones past it aren't lost: agents search
-// them with buscar_memorias, offered only while some memory is past the budget.
+// them with search_memories, offered only while some memory is past the budget.
 export const MEMORY_PROMPT_BUDGET = 8_000
 export function splitForPrompt(active: Memory[]): { prompt: Memory[]; searchable: Memory[] } {
   const sorted = [...active].sort((a, b) => b.confirmedAt - a.confirmedAt)
@@ -1217,9 +1275,9 @@ export interface Schedule {
   monthDay?: number // 1–31: every month on that day (a shorter month's last day), at `time`
 }
 
-// What starts a routine other than the clock (spec §17). The app is local, so
-// nothing from the internet can call it: it checks a connector every few
-// minutes, or listens on the Mac itself for a script, a git hook, Xcode…
+// What starts a routine other than the clock (spec §17): it checks a connector every few minutes,
+// or listens on the Mac itself for a script, a git hook, Xcode… A call from the internet reaches a
+// webhook only when its person turns on "Receber de fora" (`outside`, src/core/hooks-outside.ts).
 export type Trigger =
   | {
       kind: 'poll'
@@ -1231,9 +1289,42 @@ export type Trigger =
       checkedAt?: number
       error?: string // why the last check failed
     }
-  | { kind: 'webhook'; token: string } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
+  | { kind: 'webhook'; token: string; outside?: HookOutside } // POST http://127.0.0.1:WEBHOOK_PORT/gatilho/<token>
 
 export const WEBHOOK_PORT = 47_717
+
+// The services a call from outside can say it came from, by its headers; 'standard' is the Standard
+// Webhooks signature (webhook-signature or svix-signature), which many services send.
+export type HookService = 'github' | 'stripe' | 'standard'
+// What a call must carry: a service's signature, or a password in the header (Authorization:
+// Bearer …) for an automation tool or a script. Until one is saved the address takes no call.
+export type HookCheck = HookService | 'bearer'
+
+// A webhook that takes calls from the internet. The address is its own random id, never the local
+// token. Its secrets (the signature's, the relay's key) are in the core's secret store, never here.
+export interface HookOutside {
+  id: string // ≥ 128 bits: https://<server>/gatilho/<id> or the relay's https://tucano.sh/api/gatilho/<id>
+  url: string // the whole address, for the screen
+  via: 'server' | 'relay' // the server's own https address, or the relay on tucano.sh (a desktop)
+  pausedAt?: number // too many calls at once: the address stopped taking them until it's turned on again
+  service?: HookService // where the calls come from: its person's pick, or what the first calls said
+  check?: HookCheck // the secret saved; unset: the address takes no call at all (off the relay, too)
+}
+
+// One call from outside, as the routine shows it (the last ~50 are kept).
+export type HookResult = 'fired' | 'duplicate' | 'refused' | 'unset' | 'limited' | 'busy' | 'off'
+export interface RoutineCall {
+  at: number
+  result: HookResult
+  from?: string // the service ("GitHub · push"), or nothing for a plain call
+  ip?: string
+  waited?: boolean // kept by the relay while this computer was off, delivered when it came back
+}
+export interface RoutineCalls {
+  calls: RoutineCall[] // newest first
+  waited: number // of those, how many waited for the computer to come back
+  online?: boolean // the relay's line is up (a desktop); undefined on a server
+}
 
 // An issue key in a message ("OAB-65", "SIM-12"): replies about it count toward it.
 export const workIn = (text: string): string | undefined => /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/.exec(text)?.[1]
@@ -1251,7 +1342,7 @@ export interface Routine {
   nextAt?: number // undefined while off
   lastAt?: number
   lastMessageId?: string // the agent's reply in the last run
-  createdBy?: string // the agent that scheduled it with `agendar_rotina`; undefined when I did
+  createdBy?: string // the agent that scheduled it with `schedule_routine`; undefined when I did
   createdAt: number
   scope?: 'me' | 'channel' // a person's own (unset), or the team's: admins make those, and they notify only who watches
   owner?: string // the person a 'me' routine belongs to, runs for and notifies
@@ -1268,12 +1359,10 @@ export interface RoutineRun {
   event?: { source: string; title: string } // what triggered it, when not the clock
 }
 
-const DAY_LONG = (): string[] => (lang() === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'])
-const DAY_SHORT = (): string[] => (lang() === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'])
-const EVERY_DAY = (): string[] =>
-  lang() === 'en'
-    ? ['Every Sunday', 'Every Monday', 'Every Tuesday', 'Every Wednesday', 'Every Thursday', 'Every Friday', 'Every Saturday']
-    : ['Todo domingo', 'Toda segunda', 'Toda terça', 'Toda quarta', 'Toda quinta', 'Toda sexta', 'Todo sábado']
+// Sunday first, seven names separated by commas in each catalog.
+const DAY_LONG = (): string[] => L('shared.types.dayNames').split(',')
+const DAY_SHORT = (): string[] => L('shared.types.dayShortNames').split(',')
+const EVERY_DAY = (): string[] => L('shared.types.everyDayNames').split(',')
 
 export const validTime = (t: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
 
@@ -1343,16 +1432,19 @@ const ordinal = (n: number): string => `${n}${n % 10 === 1 && n !== 11 ? 'st' : 
 
 export function describeSchedule(s: Schedule): string {
   const days = [...new Set(s.days)].sort()
-  const and = L(' e ', ' and ')
-  const one = (t: string): string => L(t.replace(/^0(\d)/, '$1').replace(':00', 'h'), t.replace(/^0(\d)/, '$1'))
+  const and = L('shared.types.and')
+  const one = (t: string): string => {
+    const [hour = '', minutes = ''] = t.replace(/^0(\d)/, '$1').split(':')
+    return L('shared.types.hour', { hour, minutes })
+  }
   const hour = (s.date === undefined && !s.once ? timesOf(s) : [s.time]).map(one).join(', ').replace(/, ([^,]+)$/, `${and}$1`)
   const when =
     days.length === 7
-      ? L('Todo dia', 'Every day')
+      ? L('shared.types.everyDay')
       : days.join() === '1,2,3,4,5'
-        ? L('Seg a sex', 'Weekdays')
+        ? L('shared.types.weekdays')
         : days.join() === '0,6'
-          ? L('Fim de semana', 'Weekends')
+          ? L('shared.types.weekends')
           : days.length === 1
             ? EVERY_DAY()[days[0]!]
             : days
@@ -1362,11 +1454,11 @@ export function describeSchedule(s: Schedule): string {
                 .replace(/^./, (c) => c.toUpperCase())
   if (s.date !== undefined && validDate(s.date)) {
     const day = new Date(dateAt(s.date, '12:00')).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', ...(Number(s.date.slice(0, 4)) !== new Date().getFullYear() ? { year: 'numeric' } : {}) }).replace(/\./g, '')
-    return L(`Uma vez, ${day} às ${hour}`, `Once, ${day} at ${hour}`)
+    return L('shared.types.onceDayAtHour', { day, hour })
   }
-  if (s.monthDay !== undefined) return L(`Todo dia ${s.monthDay} do mês às ${hour}`, `Every month on the ${ordinal(s.monthDay)} at ${hour}`)
-  if (s.once) return days.length === 7 ? L(`Uma vez, às ${hour}`, `Once, at ${hour}`) : L(`Uma vez, ${days.map((d) => DAY_LONG()[d]).join(' ou ')} às ${hour}`, `Once, ${days.map((d) => DAY_LONG()[d]).join(' or ')} at ${hour}`)
-  return L(`${when} às ${hour}`, `${when} at ${hour}`)
+  if (s.monthDay !== undefined) return L('shared.types.everyMonthOnTheOrdinalAt', { monthDay: s.monthDay, hour, ordinal: ordinal(s.monthDay) })
+  if (s.once) return days.length === 7 ? L('shared.types.onceAtHour', { hour }) : L('shared.types.onceDays2AtHour', { days: days.map((d) => DAY_LONG()[d]).join(' ou '), hour, days2: days.map((d) => DAY_LONG()[d]).join(' or ') })
+  return L('shared.types.whenAtHour', { when, hour })
 }
 
 // ---------- skills (spec §18) ----------
@@ -1399,7 +1491,7 @@ export interface NodeInfo {
 // One call the server made on this computer as a node, kept here for the owner to read (newest first).
 export interface NodeLogEntry {
   at: number // when it started (ms)
-  tool: string // node_bash, node_read_file, navegador_clicar, premiere_pro__export…
+  tool: string // node_bash, node_read_file, browser_click, premiere_pro__export…
   summary: string // the command, the path, or the arguments, cut short and with secrets masked
   ok: boolean
   ms: number
@@ -1430,6 +1522,27 @@ export interface SkillVersion {
 export type SkillInput = Pick<Skill, 'name' | 'description' | 'body' | 'agents'> & { id?: string; source?: string }
 
 export const skillApplies = (s: Skill, agentId: string): boolean => s.state === 'active' && (s.agents.length === 0 || s.agents.includes(agentId))
+
+// A skill an agent starts (on: true) or stops (on: false) following, as the agent page ticks it.
+export interface SkillAssignment {
+  skillId: string
+  on: boolean
+}
+
+// A skill only this agent follows: taking it off would leave the list empty, which means everyone. The
+// agent page doesn't let it be unticked (the last one keeps it in the library); archiving it is the way out.
+export const lastFollower = (k: { agents: string[] }, agentId: string): boolean => k.agents.length === 1 && k.agents[0] === agentId
+export const lastFollowerError = (agent: string, skill: string): string =>
+  L('shared.types.onlyAgentFollowsTheSkill', { agent, skill })
+
+// The `agents` list a skill gets once this agent follows it (on) or no longer follows it (off),
+// exactly as the agent page computes it (src/renderer/src/components/Pages.tsx, AgentSkills.toggle).
+export const skillAgentsFor = (k: { agents: string[] }, agentId: string, on: boolean, everyone: string[]): string[] => {
+  let agents = on ? (k.agents.length === 0 ? [] : [...k.agents, agentId]) : (k.agents.length === 0 ? everyone : k.agents).filter((x) => x !== agentId)
+  // Ticking the last one left is how "everyone again" is reached, not a list of everyone by hand.
+  if (on && agents.length >= everyone.length && everyone.every((id) => agents.includes(id))) agents = []
+  return [...new Set(agents)]
+}
 
 // ---------- report (spec §20) ----------
 

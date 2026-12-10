@@ -20,8 +20,8 @@ import { Runner } from '../src/core/runs'
 const dir = (): string => mkdtempSync(join(tmpdir(), 'tucano-round2-'))
 const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false, ...extra })
 const ready = { installed: true, loggedIn: true }
-const settings = (name = 'Ana'): Settings => ({ workspaceName: name, context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'auto', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' })
-const enginesWith = (claude: Engine): Record<EngineId, Engine> => ({ claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }) as Record<EngineId, Engine>
+const settings = (name = 'Ana'): Settings => ({ workspaceName: name, context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'auto', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' })
+const enginesWith = (claude: Engine): Record<EngineId, Engine> => ({ claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }) as Record<EngineId, Engine>
 
 // Ana (owner), Bruno (member), Carla (admin).
 function team(file = ':memory:'): { db: Db; people: People; ana: Person; bruno: Person; carla: Person } {
@@ -73,14 +73,14 @@ describe('1. a memory learned in a DM', () => {
         if (t.system === memorySystem()) memoryPrompts.push(t.prompt)
         else if (t.system !== routerSystem() && t.system !== handoffSystem()) {
           systems.push(`${t.system}\n${t.prompt}`) // memories come in the live context, at the top of the prompt
-          if (t.mcpUrl && /SEGREDO/.test(t.prompt)) await callTool(t.mcpUrl, 'lembrar', { texto: 'Ana está em tratamento SEGREDO-MÉDICO', sobre: 'usuario' })
+          if (t.mcpUrl && /SEGREDO/.test(t.prompt)) await callTool(t.mcpUrl, 'remember', { text: 'Ana está em tratamento SEGREDO-MÉDICO', about: 'user' })
         }
         yield* base.run(t)
       }
     }
     const memory = new Memories({ db, engines: enginesWith(claude), settings: async () => settings(), emit: () => {}, workDir: dir() })
     const runner = new Runner({ db, engines: enginesWith(claude), settings: async () => settings(), emit: () => {}, workDir: dir(), gateway, memory })
-    // Ana, in her DM: the agent keeps it (lembrar), and the extraction learns another from her words.
+    // Ana, in her DM: the agent keeps it (remember), and the extraction learns another from her words.
     await runner.send('ana-dm', 'SEGREDO: estou em tratamento', [], undefined, ana.id)
     await runner.idle()
     for (let i = 0; i < 36; i++) say(db, 'ana-dm', { kind: 'person', id: ana.id }, i === 0 ? 'prefiro SEGREDO-DM nos fins de semana' : `conversa ${i}`)
@@ -121,7 +121,7 @@ describe('1. a memory learned in a DM', () => {
     db.saveAgent(lia)
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    memory.remember(lia, db.conversation('ch')!, { texto: 'Ana prefere reuniões curtas', sobre: 'usuario' }, ana.id)
+    memory.remember(lia, db.conversation('ch')!, { text: 'Ana prefere reuniões curtas', about: 'user' }, ana.id)
     memory.add(`person:${ana.id}`, 'Ana cuida do financeiro')
     expect(memory.forPrompt(lia, [ana.id, bruno.id], db.conversation('ch')).aboutMe.map((m) => m.text).sort()).toEqual(['Ana cuida do financeiro', 'Ana prefere reuniões curtas'])
   })
@@ -133,7 +133,7 @@ describe('1. a memory learned in a DM', () => {
     db.createConversation({ id: 'dm', kind: 'dm', name: 'a1', members: ['a1'] })
     db.createConversation({ id: 'ch', kind: 'channel', name: 'geral', members: ['a1'] })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings(), emit: () => {}, workDir: dir() })
-    memory.remember(lia, db.conversation('dm')!, { texto: 'Prefere café sem açúcar', sobre: 'usuario' })
+    memory.remember(lia, db.conversation('dm')!, { text: 'Prefere café sem açúcar', about: 'user' })
     expect(memory.forPrompt(lia, undefined, db.conversation('ch')).aboutMe.map((m) => m.text)).toEqual(['Prefere café sem açúcar'])
   })
 

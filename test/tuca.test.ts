@@ -14,28 +14,28 @@ const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'h
 const ctx = { usable: (id: string) => id === 'sonnet', fallbackModel: 'sonnet', connectors: [linear] }
 
 describe('the Tuca proposals', () => {
-  it('turns propor_agente into a draft with the least access', () => {
-    const { draft } = draftFrom({ nome: ' Rafa ', funcao: 'Suporte', instrucoes: 'Você tria tickets.', modelo: 'opus', esforco: 'turbo', conectores: [{ conector: 'linear' }] }, ctx)
+  it('turns propose_agent into a draft with the least access', () => {
+    const { draft } = draftFrom({ name: ' Rafa ', role: 'Suporte', instructions: 'Você tria tickets.', model: 'opus', effort: 'turbo', connectors: [{ connector: 'linear' }] }, ctx)
     expect(draft).toMatchObject({ name: 'Rafa', role: 'Suporte', modelId: 'sonnet', effort: 'medium', web: false, grants: { 'c-lin': 'read' } })
-    expect(draftFrom({ nome: 'R', funcao: 'x', instrucoes: 'y', conectores: [{ conector: 'Linear', nivel: 'escrita' }] }, ctx).draft?.grants).toEqual({ 'c-lin': 'read_write' })
+    expect(draftFrom({ name: 'R', role: 'x', instructions: 'y', connectors: [{ connector: 'Linear', level: 'write' }] }, ctx).draft?.grants).toEqual({ 'c-lin': 'read_write' })
   })
 
   it('keeps new agent instructions over the recommendation exactly as provided', () => {
     const instructions = ` ${'x'.repeat(32_000)} END\n`
-    const actual = draftFrom({ nome: 'Rafa', instrucoes: instructions }, ctx).draft?.instructions
+    const actual = draftFrom({ name: 'Rafa', instructions: instructions }, ctx).draft?.instructions
     expect(actual).toHaveLength(instructions.length)
     expect(actual).toMatch(/ END\n$/)
   })
 
   it('keeps a rehearsal on a real case, and none without one', () => {
-    const { draft } = draftFrom({ nome: 'Nina', instrucoes: 'Você lembra dos remédios.', ensaio: ' Bom dia! Hoje a Losartana às 8h. ' }, ctx)
+    const { draft } = draftFrom({ name: 'Nina', instructions: 'Você lembra dos remédios.', rehearsal: ' Bom dia! Hoje a Losartana às 8h. ' }, ctx)
     expect(draft?.rehearsal).toBe('Bom dia! Hoje a Losartana às 8h.')
-    expect(draftFrom({ nome: 'Nina', instrucoes: 'x', ensaio: '  ' }, ctx).draft?.rehearsal).toBeUndefined()
+    expect(draftFrom({ name: 'Nina', instructions: 'x', rehearsal: '  ' }, ctx).draft?.rehearsal).toBeUndefined()
   })
 
   it('says what to fix', () => {
-    expect(draftFrom({ nome: 'Rafa' }, ctx).error).toContain('instrucoes')
-    expect(draftFrom({ nome: 'Rafa', instrucoes: 'x', conectores: [{ conector: 'Jira' }] }, ctx).error).toContain('"Jira"')
+    expect(draftFrom({ name: 'Rafa' }, ctx).error).toContain('instructions')
+    expect(draftFrom({ name: 'Rafa', instructions: 'x', connectors: [{ connector: 'Jira' }] }, ctx).error).toContain('"Jira"')
   })
 
   it('makes a free handle and a plain agent from a draft', () => {
@@ -49,7 +49,7 @@ describe('the Tuca proposals', () => {
 
 describe('the Tuca in a conversation', () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   let db: Db
   let gateway: Gateway
   let runner: Runner
@@ -62,7 +62,7 @@ describe('the Tuca in a conversation', () => {
     systems.length = 0
     const base = fakeEngine('claude', { delayMs: 1 })
     const claude: Engine = { id: 'claude', run: (t) => (systems.push(`${t.system}\n\n${t.prompt}`), base.run(t)) }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     runner = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear], call: async () => ({ content: [] }) } })
   })
 
@@ -77,7 +77,7 @@ describe('the Tuca in a conversation', () => {
     await runner.send('d1', 'quero alguém pra responder tickets de suporte')
     await runner.idle()
     expect(systems[0]).toContain('## Pra montar agentes')
-    expect(systems[0]).toContain('Conectores (pra "conectores"): Linear')
+    expect(systems[0]).toContain('Conectores (pra "connectors"): Linear')
     const reply = db.messages().find((m) => m.author.kind === 'agent')!
     expect(reply.run?.agentDraft).toMatchObject({ name: 'Rafa', role: 'Suporte', grants: {} })
     expect(reply.run?.steps.map((s) => s.label)).toContain('Propôs um agente')
@@ -100,7 +100,7 @@ describe('the Tuca in a conversation', () => {
 // session goes on from there, not only what's on screen. "Nova conversa" is another DM: a new session.
 describe("the Tuca's session, when the person comes back", () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   let gateway: Gateway
 
   afterEach(async () => {
@@ -114,7 +114,7 @@ describe("the Tuca's session, when the person comes back", () => {
     const sessions: { id: string; resume: boolean; prompt: string }[] = []
     const base = fakeEngine('claude', { delayMs: 1, sessions: true })
     const claude: Engine = { ...base, run: (t) => (t.session && sessions.push({ id: t.session.id, resume: t.session.resume, prompt: t.prompt }), base.run(t)) }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     const runner = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway, connectors: { list: () => [linear], call: async () => ({ content: [] }) } })
     const tuca = tucaAgent('sonnet', [], 10_000_000)
     db.saveAgent(tuca)

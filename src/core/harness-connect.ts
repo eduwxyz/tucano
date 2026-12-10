@@ -49,10 +49,10 @@ function readJsonFile(path: string): { data: Obj; comments: boolean } | undefine
 function jsonEntry(path: string, field: string, o: ConnectOpts, entry: Obj): HarnessConnect {
   const where = shown(path, o.home ?? homedir())
   const file = readJsonFile(path)
-  if (!file) return { done: false, where, name: o.name, error: L(`Não consegui ler ${where} (o JSON está quebrado). Cole a configuração à mão.`, `Couldn't read ${where} because the configuration is invalid. Paste the configuration manually.`) }
+  if (!file) return { done: false, where, name: o.name, error: L('core.harnessConnect.couldntReadWhereBecauseThe', { where }) }
   const servers = isObj(file.data[field]) ? (file.data[field] as Obj) : {}
   if (servers[o.name] !== undefined && !o.replace) return { done: false, exists: true, where, name: o.name }
-  if (file.comments) return { done: false, where, name: o.name, error: L(`${where} tem comentários, que se perderiam ao reescrever. Cole a configuração à mão.`, `${where} has comments, which rewriting would lose. Paste the configuration by hand.`) }
+  if (file.comments) return { done: false, where, name: o.name, error: L('core.harnessConnect.whereHasCommentsWhichRewriting', { where }) }
   writeWhole(path, JSON.stringify({ ...file.data, [field]: { ...servers, [o.name]: entry } }, null, 2) + '\n')
   return { done: true, where, name: o.name }
 }
@@ -105,6 +105,7 @@ export async function connectHarness(harness: Connectable, o: ConnectOpts): Prom
   if (harness === 'codex') return codex(o)
   const auth = { Authorization: `Bearer ${o.key}` }
   if (harness === 'cursor') return jsonEntry(join(home, '.cursor', 'mcp.json'), 'mcpServers', o, { url: o.url, headers: auth })
+  if (harness === 'antigravity') return jsonEntry(join(home, '.gemini', 'config', 'mcp_config.json'), 'mcpServers', o, { url: o.url, headers: auth })
   const dir = join(o.env?.['XDG_CONFIG_HOME'] || join(home, '.config'), 'opencode')
   const path = existsSync(join(dir, 'opencode.jsonc')) ? join(dir, 'opencode.jsonc') : join(dir, 'opencode.json')
   return jsonEntry(path, 'mcp', o, { type: 'remote', url: o.url, headers: auth, enabled: true })

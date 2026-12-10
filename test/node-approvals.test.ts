@@ -72,7 +72,7 @@ const agent = (o: { actionRules?: ActionRules; autonomy?: Autonomy; grant?: 'rea
 const runner = (plan: (turn: Turn) => Plan): Runner =>
   new Runner({
     db,
-    engines: { claude: scripted(plan, results), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan, results), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: () => {},
     workDir: join(dir, 'work'),
@@ -83,7 +83,7 @@ const runner = (plan: (turn: Turn) => Plan): Runner =>
 
 // One call per turn, in order (null: a turn that calls nothing, like the one after a decision).
 const calls = (...plans: Plan[]) => (): Plan => plans.shift() ?? null
-const click = (alvo = 'Comprar'): Plan => ({ tool: NODE_APPROVED, args: { kind: 'browser', args: { alvo } } })
+const click = (alvo = 'Comprar'): Plan => ({ tool: NODE_APPROVED, args: { kind: 'browser', args: { target: alvo } } })
 const textOf = (r: unknown): string => ((r as { content: { text?: string }[] }).content[0]?.text ?? '')
 
 beforeEach(async () => {
@@ -105,10 +105,10 @@ beforeEach(async () => {
   const reach: NodeReach = {
     browser: {
       tools: () => [
-        { name: 'navegador_clicar', description: 'Clicks', inputSchema: { type: 'object' } },
-        { name: 'navegador_ler', description: 'Reads the page', inputSchema: { type: 'object' } }
+        { name: 'browser_click', description: 'Clicks', inputSchema: { type: 'object' } },
+        { name: 'browser_read', description: 'Reads the page', inputSchema: { type: 'object' } }
       ],
-      call: async (_a, name) => name === 'navegador_ler' ? (slowMs && (await new Promise((r) => setTimeout(r, slowMs))), { result: textResult('a página') }) : ({ result: textResult('waits'), approval: { args: { alvo: 'Comprar' }, why: 'compra', detail: 'Comprar' } }),
+      call: async (_a, name) => name === 'browser_read' ? (slowMs && (await new Promise((r) => setTimeout(r, slowMs))), { result: textResult('a página') }) : ({ result: textResult('waits'), approval: { args: { target: 'Comprar' }, why: 'compra', detail: 'Comprar' } }),
       approved: async (_a, args) => (clicked.push(args), { ok: true, text: 'Clicou.' })
     },
     apps: { tools: () => [], call: async () => ({ result: textResult('') }), approved: (_a, args) => (appActs.push(args), { ok: true, text: '' }), lent: () => [] },
@@ -121,7 +121,7 @@ beforeEach(async () => {
   node = new NodeServer(mac as never, reach)
 
   db = new Db(join(dir, 'server.db'))
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => gateway.url('/oauth/callback') })
@@ -148,12 +148,12 @@ describe("a risky click on a node is judged as one in this computer's browser or
     expect(first).toMatchObject({ state: 'pending', tool: NODE_APPROVED })
     await r.decide(first.id, 'approved', undefined, true) // "Aprovar e sempre permitir"
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }])
+    expect(clicked).toEqual([{ target: 'Comprar' }])
     expect(db.agent('a1')?.autoApprove ?? []).not.toContain(`${nodeId}:${NODE_APPROVED}`)
 
     await r.send('d1', 'agora pague')
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }]) // the second waits for the person
+    expect(clicked).toEqual([{ target: 'Comprar' }]) // the second waits for the person
     expect(db.approvals().filter((a) => a.state === 'pending')).toHaveLength(1)
   })
 
@@ -178,7 +178,7 @@ describe("a risky click on a node is judged as one in this computer's browser or
 
   it("the agent's own \"never\" for apps refuses an app's risky action", async () => {
     db.saveAgent(agent({ actionRules: { apps: 'off' } }))
-    const r = runner(calls({ tool: NODE_APPROVED, args: { kind: 'apps', args: { alvo: 'Enviar' } } }))
+    const r = runner(calls({ tool: NODE_APPROVED, args: { kind: 'apps', args: { target: 'Enviar' } } }))
     await r.send('d1', 'envie')
     await r.idle()
     expect(appActs).toEqual([])
@@ -190,7 +190,7 @@ describe("a risky click on a node is judged as one in this computer's browser or
     const r = runner(calls(click(), { tool: NODE_APPROVED, args: { kind: 'other', args: {} } }))
     await r.send('d1', 'compre')
     await r.idle()
-    expect(clicked).toEqual([{ alvo: 'Comprar' }])
+    expect(clicked).toEqual([{ target: 'Comprar' }])
     await r.send('d1', 'de novo')
     await r.idle()
     expect(textOf(results[1])).toContain('Recusada')
@@ -345,7 +345,7 @@ describe('a slow call on a node is not taken for a computer that is off', () => 
   it('a call that does time out says it took too long, not that the computer is off', async () => {
     await shortTimeout(150)
     slowMs = 600
-    const r = runner(calls({ tool: 'navegador_ler', args: {} }))
+    const r = runner(calls({ tool: 'browser_read', args: {} }))
     await r.send('d1', 'leia a página')
     await r.idle()
     const text = textOf(results[0])
