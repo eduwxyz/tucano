@@ -2,6 +2,10 @@
 // app). A computer has no address on the internet, so its routine's address lives here, one Durable
 // Object per address:
 //   POST   /api/gatilho/<id>           the outside service's call (64 KB at most, about 30 a minute)
+//   GET    /api/gatilho/<id>?<query>   a service checking the address (WhatsApp's hub.challenge): goes to
+//                                      the app live as an empty call with x-relay-method: GET and
+//                                      x-relay-query: <query> (2,000 chars at most), never kept; with the
+//                                      app away or silent, 503
 //   POST   /api/gatilho/<id>/registro  the app claims the address: its public key and a secret (kept hashed)
 //   GET    /api/gatilho/<id>/app       the app's WebSocket: "hello" with the secret, then each call, live
 //   DELETE /api/gatilho/<id>           the app drops the address, with whatever is kept for it
@@ -17,8 +21,9 @@ const MAX_BODY = 64 * 1024
 const PER_MINUTE = 30
 const MAX_KEPT = 300 // calls waiting for the app, per address
 const WAIT_MS = 8_000 // how long a caller waits for the app's answer before it's told the call is kept
+const MAX_QUERY = 2_000 // a GET's query string, as it goes to the app
 const ADDRESS = /^\/api\/gatilho\/([A-Za-z0-9_-]{22,64})(\/registro|\/app)?$/
-const DROP = /^(cf-|x-forwarded-|x-real-ip$|cookie$|host$|cdn-loop$|true-client-ip$)/
+const DROP = /^(cf-|x-forwarded-|x-relay-|x-real-ip$|cookie$|host$|cdn-loop$|true-client-ip$)/
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
 
@@ -91,6 +96,7 @@ export class HookRelay {
     if (m[2] === '/app') return this.connect(request)
     if (request.method === 'DELETE') return this.unregister(request)
     if (request.method === 'POST') return this.incoming(request)
+    if (request.method === 'GET' && new URL(request.url).search.length > 1) return this.check(request)
     return text(405, 'Use POST.\n')
   }
 
@@ -208,9 +214,8 @@ export class HookRelay {
     await this.expire()
   }
 
-  async incoming(request) {
-    const reg = await this.ctx.storage.get('reg')
-    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+  // About 30 calls a minute, GETs and POSTs together; undefined when this one may go on.
+  limited() {
     const now = this.now()
     this.recent = this.recent.filter((t) => now - t < 60_000)
     if (this.recent.length >= PER_MINUTE) {
@@ -219,6 +224,44 @@ export class HookRelay {
       return new Response('Chamadas demais. · Too many calls.\n', { status: 429, headers: { 'retry-after': '60', 'content-type': 'text/plain; charset=utf-8' } })
     }
     this.recent.push(now)
+  }
+
+  // Sent to the app and waited for, up to WAIT_MS: its answer, or undefined.
+  ask(app, id, call) {
+    const answer = new Promise((resolve) => {
+      this.waits.set(id, resolve)
+      setTimeout(() => resolve(undefined), WAIT_MS)
+    })
+    app.send(JSON.stringify(this.wire(id, call, false)))
+    return answer.finally(() => this.waits.delete(id))
+  }
+
+  // A GET with a query: a service checking the address before it sends anything (WhatsApp's
+  // hub.mode/hub.verify_token/hub.challenge). Only the app can answer it, so it goes live or not at all.
+  async check(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+    const now = this.now()
+    const refused = this.limited()
+    if (refused) return refused
+    const query = new URL(request.url).search.slice(1)
+    if (query.length > MAX_QUERY) return text(414, 'Endereço longo demais. · URI too long.\n')
+    const app = this.app()
+    if (!app) return text(503, 'app offline')
+    const id = crypto.randomUUID()
+    const ip = request.headers.get('cf-connecting-ip') ?? undefined
+    const h = { ...headersOf(request), 'x-relay-method': 'GET', 'x-relay-query': query }
+    const call = { at: now, ...(await seal(reg.key, { h, b: '', ...(ip ? { ip } : {}) })) }
+    const out = await this.ask(app, id, call)
+    return out ? text(out.status, out.text) : text(503, 'app offline')
+  }
+
+  async incoming(request) {
+    const reg = await this.ctx.storage.get('reg')
+    if (!reg) return text(404, 'Nenhuma rotina com esse endereço. · No routine at that address.\n')
+    const now = this.now()
+    const refused = this.limited()
+    if (refused) return refused
     if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
     const body = new Uint8Array(await request.arrayBuffer())
     if (body.length > MAX_BODY) return text(413, 'Grande demais (máx. 64 KB). · Too big (max. 64 KB).\n')
@@ -234,13 +277,7 @@ export class HookRelay {
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(now + DAY)
     const app = this.app()
     if (app) {
-      const answer = new Promise((resolve) => {
-        this.waits.set(id, resolve)
-        setTimeout(() => resolve(undefined), WAIT_MS)
-      })
-      app.send(JSON.stringify(this.wire(id, call, false)))
-      const out = await answer
-      this.waits.delete(id)
+      const out = await this.ask(app, id, call)
       if (out) return text(out.status, out.text)
     }
     return text(202, 'Guardada: o computador está fora do ar e a recebe quando voltar (até 24 h). · Kept: the computer is offline and gets it when it is back (up to 24 h).\n')

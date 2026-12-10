@@ -208,3 +208,53 @@ test('the door: https only, a path it knows, claims limited per caller', async (
   assert.equal((await hookRelay(new Request(BASE, { method: 'POST' }), env)).status, 200)
   assert.deepEqual(seen, [ID])
 })
+
+const QUERY = 'hub.mode=subscribe&hub.verify_token=t%C3%B4ken&hub.challenge=1158201444'
+const check = (query = QUERY, headers = {}) => new Request(`${BASE}?${query}`, { headers: { 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'facebookexternalua', ...headers } })
+
+test("a GET with a query (WhatsApp's check) goes to the app live, and its answer back as it is", async () => {
+  const { ctx, r } = await relay()
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  const pending = r.fetch(check(QUERY, { 'x-relay-query': 'forged' }))
+  for (let i = 0; i < 50 && !ws.sent.some((m) => m.type === 'call'); i++) await new Promise((res) => setTimeout(res, 5))
+  const m = ws.sent.find((x) => x.type === 'call')
+  assert.equal(m.late, undefined)
+  const got = open(m)
+  assert.equal(got.body, '')
+  assert.equal(got.h['x-relay-method'], 'GET')
+  assert.equal(got.h['x-relay-query'], QUERY, 'the raw query, as sent, over whatever the caller said')
+  assert.equal(got.h['user-agent'], 'facebookexternalua')
+  assert.equal(got.h['cf-connecting-ip'], undefined)
+  assert.equal(got.ip, '203.0.113.9')
+  // Never kept, not even while the app answers.
+  assert.deepEqual((await ctx.storage.get('ids')) ?? [], [])
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'ack', id: m.id, status: 200, text: '1158201444' }))
+  const res = await pending
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.equal(await res.text(), '1158201444')
+})
+
+test('a GET with the app away is refused, 503, and nothing is kept', async () => {
+  const { ctx, r } = await relay()
+  const res = await r.fetch(check())
+  assert.equal(res.status, 503)
+  assert.equal(await res.text(), 'app offline')
+  assert.equal(ctx.data.has('ids'), false)
+  assert.equal(ctx.alarm(), null)
+  // The app that comes back gets nothing of it.
+  const ws = fakeSocket(ctx)
+  await r.webSocketMessage(ws, JSON.stringify({ type: 'hello', secret: SECRET }))
+  assert.equal(ws.sent.filter((x) => x.type === 'call').length, 0)
+})
+
+test('a GET: too long a query is 414, no query is 405, no address is 404, and it counts toward the limit', async () => {
+  const { ctx, r } = await relay()
+  assert.equal((await r.fetch(check('hub.challenge=' + 'x'.repeat(2_000)))).status, 414)
+  assert.equal((await r.fetch(new Request(BASE))).status, 405)
+  assert.equal((await new HookRelay(fakeCtx(), {}).fetch(check())).status, 404)
+  for (let i = 0; i < 29; i++) await r.fetch(call(`n${i}`))
+  assert.equal((await r.fetch(check())).status, 429, 'the 414 above counted as one')
+  assert.equal(ctx.data.get('ids').length, 29)
+})
