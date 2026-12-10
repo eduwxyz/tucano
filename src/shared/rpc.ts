@@ -310,8 +310,9 @@ export interface Api {
   setMyName(p: { name: string; about?: string }): void // about: what I do, for the agents
   setMyPicture(p: { picture?: string }): void // my own picture, a small square image; none takes it off
   setDelegation(p: { to: string | null; until?: number }): void // someone answers and approves for me until then; null ends it
-  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number }
+  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
   revokeInvite(p: { id: string }): void
+  renewInvite(p: { id: string }): { id: string; code: string; expiresAt: number } // a new link for an invite not used yet: the old one stops, the new one says the same
   listInvites(): Invite[]
   removedPeople(): (Person & { removedAt: number })[] // admins: who left in the last 30 days (still restorable)
   myDevices(): Device[] // my own keys: the browsers and phones signed in as me
@@ -324,6 +325,7 @@ export interface Api {
   mcpInfo(): McpInfo // where this Tucano answers MCP
   connectHarness(p: { harness: Connectable; replace?: boolean }): Promise<HarnessConnect> // the desktop: a new key, written into that harness's config
   harnessNoticeSeen(): void // the inbox's "Claude Code criou…" read
+  joinedNoticeSeen(p: { personId: string }): void // the inbox's "<Nome> entrou no time" dismissed
   removePerson(p: { id: string }): void // their access ends at once: keys gone, open connections closed; what they owned goes to the owner
   setRole(p: { id: string; role: Exclude<Role, 'owner'> }): void
   setPersonAccess(p: { id: string; access: PersonAccess }): void // what a member sees; admins and the owner always see everything
@@ -391,9 +393,10 @@ export type CoreEvent =
   | { type: 'inbox'; inbox?: Inbox } // what waits on this person changed (each gets their own)
   | { type: 'delegations'; delegations?: Delegation[] } // work handed down the tree changed (each gets what they may see)
   | { type: 'leaves'; leaves?: TucaLeave[] } // what a person let the Tuca do himself changed (each gets their own)
+  | { type: 'invites' } // an invite was made, taken back, renewed or used: admins read listInvites() again
 
 // Every kind of event, so a test can go through them all (people.ts's eventFor decides each one's audience).
-export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves'] as const satisfies readonly CoreEvent['type'][]
+export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites'] as const satisfies readonly CoreEvent['type'][]
 // …and none left out: a new kind of event fails to compile here until it's listed.
 type _AllListed = Exclude<CoreEvent['type'], (typeof CORE_EVENT_TYPES)[number]> extends never ? true : never
 export const _allEventsListed: _AllListed = true

@@ -8,7 +8,8 @@ import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
-import { agentFromDraft, draftFrom, freeHandle, tucaAgent } from '../src/core/tuca'
+import { agentFromDraft, draftFrom, freeHandle, tucaAgent, tucaWelcome } from '../src/core/tuca'
+import { inLang } from '../src/shared/lang'
 
 const linear: Connector = { id: 'c-lin', name: 'Linear', kind: 'remote', url: 'https://mcp.linear.app/mcp', auth: 'oauth', status: 'connected', tools: [] }
 const ctx = { usable: (id: string) => id === 'sonnet', fallbackModel: 'sonnet', connectors: [linear] }
@@ -133,5 +134,39 @@ describe("the Tuca's session, when the person comes back", () => {
     await runner.idle()
     expect(sessions[2]!.resume).toBe(false)
     expect(sessions[2]!.id).not.toBe(sessions[0]!.id)
+  })
+})
+
+describe("the Tuca's welcome to someone invited", () => {
+  const full = { name: 'Júlia', team: 'Costa & Lima', by: 'Eduardo', about: 'cuida do comercial.', channels: ['#engenharia', '#dados'], people: ['Eduardo', 'Ana'] }
+
+  it('says who invited them and what they do, then where to begin: here, the channels with the @ rule, who is here', () => {
+    const text = inLang('pt', () => tucaWelcome(full))
+    expect(text).toContain('Oi, Júlia! Que bom ter você no time Costa & Lima.')
+    expect(text).toContain('Eduardo te chamou pra cá.')
+    expect(text).toContain('O que você faz aqui: cuida do comercial.')
+    expect(text).not.toContain('comercial..')
+    expect(text).toContain('**Por onde começar**')
+    expect(text).toContain('**Peça aqui mesmo.**')
+    expect(text).toContain('**Os canais: #engenharia e #dados.** Lá todo mundo do canal vê. Pra um agente agir, marque com @.')
+    expect(text).toContain('**Quem já está aqui: Eduardo e Ana.**')
+  })
+
+  it("speaks the Leve's words, and the language it is written in", () => {
+    const leve = inLang('pt', () => tucaWelcome({ ...full, channels: ['Todo o time'], leve: true }))
+    expect(leve).toContain('**Os grupos: Todo o time.** Lá todo mundo do grupo vê. Pra um colega fazer algo, marque com @.')
+    expect(leve).not.toMatch(/agente|canal/)
+    const en = inLang('en', () => tucaWelcome(full))
+    expect(en).toContain('Hi, Júlia! Glad to have you on the Costa & Lima team.')
+    expect(en).toContain('Eduardo invited you.')
+    expect(en).toContain('**The channels: #engenharia and #dados.**')
+    expect(en).not.toMatch(/Oi|Peça/)
+  })
+
+  it('leaves out what it does not know: no team, no one who invited, no channels, no one else here', () => {
+    const text = inLang('pt', () => tucaWelcome({ name: 'Júlia', channels: [], people: [] }))
+    expect(text).toContain('Oi, Júlia! Que bom ter você no time.')
+    expect(text).not.toMatch(/te chamou|O que você faz|Os canais|Quem já está aqui/)
+    expect(text).toContain('**Peça aqui mesmo.**')
   })
 })

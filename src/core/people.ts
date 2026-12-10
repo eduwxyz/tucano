@@ -3,23 +3,30 @@
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { L } from '../shared/lang'
+import { isLang, L, type Lang } from '../shared/lang'
 import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
-import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
+import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
 import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
 import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
-import { cleanAccess, covers, EVERYTHING, restricted, seesAgent } from '../shared/access'
+import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
 
 export const INVITE_DAYS = 7
+// How long "<Nome> entrou no time" waits in the inbox of whoever invited them, and how many dismissals are kept.
+export const JOINED_NOTICE_DAYS = 14
+const JOINED_SEEN_MAX = 50
+// How many people and agents an invite's page lists.
+const INVITE_PAGE_LIST = 6
+// A picture an invite's page may show: an inline image only (its page loads nothing from anywhere).
+const INLINE_PICTURE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/
 
 // What a purge took: whose, their DMs, the routines that lived there, and the files to delete.
 export type Purged = { person: string } & ReturnType<Db['purgePerson']>
@@ -413,6 +420,9 @@ export class People {
       // What each one let the Tuca do himself: their own.
       case 'leaves':
         return { type: 'leaves', leaves: this.db.tucaLeaves(person.id) }
+      // The invites are the admins' to list: a signal only, for them.
+      case 'invites':
+        return isAdmin(person) ? event : undefined
       // One's own to-dos: theirs alone.
       case 'tasks':
         return event.for === person.id ? event : undefined
@@ -543,6 +553,28 @@ export class People {
     this.db.addActivity({ personId: by.id, kind: 'invite.revoked', target: id })
   }
 
+  // Another link for an invite no one used yet (lost, or past its week): the old code stops, and the new one
+  // says the same (role, what they do, name, whom it brings back, what they see) for another week. Whoever
+  // made it is now whoever renewed it. Whoever may take it back may renew it.
+  renewInvite(by: Person, id: string, now = Date.now()): { id: string; code: string; expiresAt: number } {
+    must(by, { kind: 'admin' })
+    const invite = this.db.invite(id)
+    if (!invite || invite.usedAt) throw new Error(L('core.people.thatInviteIsNoLongerValid'))
+    if (invite.role === 'admin') must(by, { kind: 'owner' })
+    const back = invite.restore ? this.db.removedPerson(invite.restore) : undefined
+    if (invite.restore && (!back || back.purgedAt)) throw new Error(purgedError())
+    const code = newInviteCode()
+    const expiresAt = now + INVITE_DAYS * 86_400_000
+    const { usedAt: _u, usedBy: _ub, ...same } = invite
+    const renewed: Omit<Invite, 'usedAt' | 'usedBy'> = { ...same, id: hashSecret(code), createdBy: by.id, createdAt: now, expiresAt }
+    this.db.tx(() => {
+      this.db.removeInvite(id)
+      this.db.saveInvite(renewed)
+      this.db.addActivity({ personId: by.id, kind: 'invite.renewed', target: renewed.id, detail: { from: id, role: invite.role }, at: now })
+    })
+    return { id: renewed.id, code, expiresAt }
+  }
+
   // ---------- what waits on someone ----------
 
   canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean {
@@ -598,12 +630,13 @@ export class People {
     const answered = this.db.answeredQuestions(now - ANSWERED_SHOWN_MS).filter((q) => q.askedTo === person.id && q.answeredBy !== person.id).map(shown)
     const proposals = isAdmin(person) ? this.forwardedProposals() : []
     const harness = this.harnessNotices(person)
+    const joined = this.joinedNotices(person, now)
     // Documents never break the inbox: if Documentos can't say, they are left out.
     let docs: { documents: InboxDoc[]; docDates: InboxDocDate[] } | undefined
     try {
       docs = this.docsInbox?.(person)
     } catch {}
-    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}), ...(harness.length ? { harness } : {}), ...(docs?.documents.length ? { documents: docs.documents } : {}), ...(docs?.docDates.length ? { docDates: docs.docDates } : {}) }
+    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}), ...(harness.length ? { harness } : {}), ...(joined.length ? { joined } : {}), ...(docs?.documents.length ? { documents: docs.documents } : {}), ...(docs?.docDates.length ? { docDates: docs.docDates } : {}) }
   }
 
   // What this person's harnesses changed over MCP since they last looked: one line per harness,
@@ -631,6 +664,36 @@ export class People {
 
   harnessNoticeSeen(person: Pick<Person, 'id'>, now = Date.now()): void {
     this.db.setMeta(`harnessSeen:${person.id}`, String(now))
+  }
+
+  // Who came in with an invite this person made, in the last two weeks: newest first, one line each, while
+  // they are still here and until this person dismisses it.
+  joinedNotices(person: Pick<Person, 'id'>, now = Date.now()): NonNullable<Inbox['joined']> {
+    const seen = new Set(this.joinedSeen(person))
+    const since = now - JOINED_NOTICE_DAYS * 86_400_000
+    const out: NonNullable<Inbox['joined']> = []
+    for (const e of this.db.activity({ kind: 'person', limit: 200 })) {
+      if (e.at < since) break
+      if (e.kind !== 'person.joined' && e.kind !== 'person.restored') continue
+      const id = e.target
+      if (!id || e.detail?.['invitedBy'] !== person.id || seen.has(id) || out.some((x) => x.personId === id) || !this.db.person(id)) continue
+      out.push({ personId: id, at: e.at, ...(e.kind === 'person.restored' ? { restored: true } : {}) })
+    }
+    return out
+  }
+
+  joinedNoticeSeen(person: Pick<Person, 'id'>, joinerId: string): void {
+    const seen = this.joinedSeen(person).filter((id) => id !== joinerId)
+    this.db.setMeta(`joinedSeen:${person.id}`, JSON.stringify([...seen, joinerId].slice(-JOINED_SEEN_MAX)))
+  }
+
+  private joinedSeen(person: Pick<Person, 'id'>): string[] {
+    try {
+      const list: unknown = JSON.parse(this.db.meta(`joinedSeen:${person.id}`) ?? '[]')
+      return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
   }
 
   // The cards members sent to the admins that no one has applied or dismissed yet (a reply's cards
@@ -700,7 +763,7 @@ export class People {
     return typeof key === 'string' && /^p_[\w-]{43}$/.test(key) && this.db.removedKey(hashSecret(key))
   }
 
-  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
+  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
     must(by, { kind: 'admin' })
     if (p.role !== 'admin' && p.role !== 'member') throw new Error(L('core.people.pickAdminOrMember'))
     // Only the owner makes an admin.
@@ -709,12 +772,52 @@ export class People {
     if (p.restore && !back) throw new Error(L('core.people.thatPersonWasntRemoved'))
     if (back?.purgedAt) throw new Error(purgedError())
     if (back) must(by, { kind: 'person', target: back, role: p.role })
+    // The name it's for is only what the page fills in (they may change it there), but a name already
+    // someone else's here would only be refused when they come in: said now instead.
+    const name = cleanName(typeof p.name === 'string' ? p.name : '')
+    if (name.length > MAX_NAME) throw new Error(nameLongError())
+    if (name && this.nameTaken(name, back?.id, true)) throw new Error(nameTakenError())
     const code = newInviteCode()
     const expiresAt = now + INVITE_DAYS * 86_400_000
     const access = p.role === 'member' && p.access?.mode === 'picked' ? this.cleanAccess(p.access) : undefined
-    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
+    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
     this.db.addActivity({ personId: by.id, kind: 'invite.created', target: hashSecret(code), detail: { role: p.role, ...(p.restore ? { restore: p.restore } : {}) }, at: now })
     return { code, expiresAt }
+  }
+
+  // What an invite's page shows before anyone comes in: nothing for a code that doesn't let anyone in now
+  // (a made-up one learns nothing). For one that does: the team, who invited and whom for, the people
+  // already here, and the agents the invite lets them see (the Tuca first), a few of each.
+  inviteInfo(code: unknown, settings: Pick<Settings, 'workspaceLabel' | 'workspacePicture'>, now = Date.now()): InviteInfo {
+    if (!this.inviteOpen(code, now)) return {}
+    const invite = this.db.invite(hashSecret(code as string))!
+    const by = this.db.person(invite.createdBy)?.name
+    const name = invite.name || this.inviteName(code, now)
+    const team = settings.workspaceLabel?.trim()
+    const picture = settings.workspacePicture && INLINE_PICTURE.test(settings.workspacePicture) ? settings.workspacePicture : undefined
+    const all = this.db.agents()
+    const seen = visibleAgentIds({ role: invite.role, ...(invite.access ? { access: invite.access } : {}) }, all)
+    const agents = all
+      .filter((a) => !a.archived && !a.deleted && (!seen || seen.has(a.id)))
+      .sort((a, b) => Number(b.kind === 'tuca') - Number(a.kind === 'tuca'))
+      .slice(0, INVITE_PAGE_LIST)
+      .map((a) => ({ name: a.name, role: a.role, ...(a.picture && INLINE_PICTURE.test(a.picture) ? { picture: a.picture } : {}), ...(a.kind === 'tuca' ? { tuca: true as const } : {}) }))
+    const people = this.db
+      .people()
+      .slice(0, INVITE_PAGE_LIST)
+      .map((p) => ({ name: p.name, role: p.role }))
+    return {
+      ...(team ? { team } : {}),
+      ...(picture ? { picture } : {}),
+      ...(by ? { by } : {}),
+      ...(name ? { name } : {}),
+      ...(invite.about ? { about: invite.about } : {}),
+      role: invite.role,
+      access: invite.access?.mode === 'picked' ? 'picked' : 'all',
+      people,
+      agents,
+      ...(this.db.viewModeOf(invite.createdBy) === 'leve' ? { leve: true } : {})
+    }
   }
 
   // Whom a good invite brings back (one that restores someone not purged), by their name.
@@ -733,13 +836,17 @@ export class People {
 
   // An invite's code and a name: the person comes in (or back, when the invite restores them) with
   // a key of their own, shown once. A code that's wrong, used or past its week gets no one in.
-  // `routines`: the ones of a person back that were on (the caller schedules them again).
-  join(code: unknown, name: unknown, now = Date.now()): { person: Person; key: string; routines?: string[] } | { error: string } {
+  // `routines`: the ones of a person back that were on (the caller schedules them again). `about`: what they
+  // do in their own words (the page shows the invite's, to change); unset, the invite's. `lang`: the
+  // language the page was read in, theirs from now on.
+  join(code: unknown, name: unknown, now = Date.now(), more: { about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
     const clean = typeof name === 'string' ? cleanName(name) : ''
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
     if (!invite || invite.usedAt || invite.expiresAt <= now) return { error: L('core.people.thatInviteIsNoLongerValid') }
     if (!clean) return { error: L('core.people.tellUsYourName') }
     if (clean.length > MAX_NAME) return { error: nameLongError() }
+    const about = typeof more.about === 'string' ? more.about.trim().slice(0, 500) : invite.about
+    const lang: Lang | undefined = isLang(more.lang) ? more.lang : undefined
     return this.db.tx(() => {
       const back = invite.restore ? this.db.removedPerson(invite.restore) : undefined
       // Their data is gone (purged): they can't come back as themselves, and the code isn't spent.
@@ -748,17 +855,24 @@ export class People {
       if (this.nameTaken(clean, back?.id, true)) return { error: nameTakenError() }
       const id = back?.id ?? randomUUID()
       if (!this.db.useInvite(invite.id, id, now)) return { error: L('core.people.thatInviteIsNoLongerValid') }
-      const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about: invite.about }) : undefined
-      if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about: invite.about, ...(invite.access ? { access: invite.access } : {}) })
+      const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about }) : undefined
+      if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
-      // Someone new gets their own short welcome first (who invited them, the team, the deal).
-      // They start seeing the Tucano as whoever invited them does (Leve or Completo); they can switch in their settings.
+      // Someone new starts on the Tuca's welcome (who invited them and for what, where to begin), once; the tour
+      // picks up after the first request. They see the Tucano as whoever invited them does (Leve or Completo),
+      // in the language they read the invite in; both can change in their settings.
       const view = this.db.viewModeOf(invite.createdBy)
-      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } }, ...(view === 'leve' ? { viewMode: view } : {}) })
+      const by = this.db.person(invite.createdBy)
+      if (!back)
+        this.db.setPrefs(id, {
+          onboarding: { done: true, tour: { done: ['first'] }, guest: { ...(by ? { by: by.name, byId: by.id } : {}), ...(about ? { about } : {}), at: now } },
+          ...(view === 'leve' ? { viewMode: view } : {}),
+          ...(lang ? { language: lang } : {})
+        })
       const key = newKey()
       this.db.addPersonKey(hashSecret(key), id, 'convite')
       this.db.addActivity({ personId: id, kind: back ? 'person.restored' : 'person.joined', target: id, detail: { role: invite.role, invitedBy: invite.createdBy }, at: now })
-      return { person: this.db.person(id)!, key, ...(routines?.length ? { routines } : {}) }
+      return { person: this.db.person(id)!, key, ...(routines?.length ? { routines } : {}), invite }
     })
   }
 

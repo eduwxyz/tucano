@@ -20,7 +20,6 @@ import {
   flipColleague,
   flipGroup,
   handOverOf,
-  inviteMail,
   inviteWords,
   keptDays,
   looseColleagues,
@@ -269,13 +268,5 @@ describe('an invite', () => {
     expect(inviteWords(invite('a', { about: ' ' })).what).toBe('Sem função dita')
     expect(inviteWords(invite('a', { restore: 'paulo' }), [{ id: 'paulo', name: 'Paulo Alves' }]).what).toBe('Pra Paulo Alves voltar')
     expect(inviteWords(invite('a', { restore: 'gone' })).what).toBe('Pra alguém voltar')
-  })
-
-  it('becomes an e-mail with the link in the body', () => {
-    const url = inviteMail('https://x.tucano.sh/?invite=abc%2B1', 'Costa & Lima')
-    expect(url.startsWith('mailto:?subject=')).toBe(true)
-    expect(decodeURIComponent(url)).toContain('Convite pro Tucano de Costa & Lima')
-    expect(decodeURIComponent(url.split('&body=')[1]!)).toContain('https://x.tucano.sh/?invite=abc%2B1')
-    expect(decodeURIComponent(inviteMail('https://x/?invite=a'))).toContain('subject=Convite pro Tucano&body=')
   })
 })

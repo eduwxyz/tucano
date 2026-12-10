@@ -5,7 +5,7 @@
 // says why something isn't working. What no one on the team does he does himself, with the web, a computer of
 // his own and reading the services; writing to one he asks leave for (src/core/tuca-leave.ts).
 import { createHash, randomUUID } from 'node:crypto'
-import { L } from '../shared/lang'
+import { L, locale } from '../shared/lang'
 import { channelName, codexValue, ENGINES, MAX_AGENT_ROUTINES, MODELS, routineCap, modelInfo, UNDO_HOURS, type Proposal, type Agent, type AgentColor, type AgentDraft, type Connector, type Effort, type GrantLevel, type Settings } from '../shared/types'
 import type { ToolDef } from './gateway'
 import { guideIndex } from './guide'
@@ -311,3 +311,24 @@ export function tucaAgent(modelId: string, taken: string[], _limit?: number): Ag
 
 export const tucaHello = (): string =>
   L('core.tuca.hiImTucaTellMeWhatYouNeed')
+
+// The first message someone invited finds from the Tuca, in their own DM with him: who invited them and what
+// they do, what he does, then where to begin (here; the channels, or the groups in the Leve, with the @ rule;
+// who is here). Written once, when they come in, in their language; the lists come already cut short.
+export function tucaWelcome(o: { name: string; team?: string; by?: string; about?: string; channels: string[]; people: string[]; leve?: boolean }): string {
+  const list = (xs: string[]): string => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs)
+  const team = o.team?.trim() ?? ''
+  const about = o.about?.trim().replace(/[.!\s]+$/, '') ?? ''
+  const opening = [
+    L('core.tuca.welcomeHi', { name: o.name, team, hasTeam: !!team }),
+    o.by ? L('core.tuca.welcomeBy', { by: o.by }) : '',
+    about ? L('core.tuca.welcomeAbout', { about }) : '',
+    L('core.tuca.welcomeWhatIDo')
+  ]
+  const start = [
+    L('core.tuca.welcomeAskHere'),
+    o.channels.length ? (o.leve ? L('core.tuca.welcomeGroups', { channels: list(o.channels) }) : L('core.tuca.welcomeChannels', { channels: list(o.channels) })) : '',
+    o.people.length ? L('core.tuca.welcomePeople', { people: list(o.people) }) : ''
+  ]
+  return [opening.filter(Boolean).join(' '), L('core.tuca.welcomeWhereToStart'), start.filter(Boolean).join('\n')].join('\n\n')
+}

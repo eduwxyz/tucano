@@ -1401,6 +1401,30 @@ h3 {
     transform: translate(6px, -10px);
   }
 }
+.group-start {
+  max-width: 440px;
+}
+.group-start__at {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  margin: 0 auto 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--toast-ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+p.group-start__title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+.group-start p.muted {
+  line-height: 1.5;
+}
 .empty--card {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
@@ -11614,10 +11638,6 @@ button.agent-card__now:hover {
 .intro-input:focus-visible {
   box-shadow: inset 0 0 0 2px var(--i-accent), 0 8px 24px rgba(var(--ink-tint), 0.08);
 }
-.intro-input--sm {
-  height: 46px;
-  font-size: 15px;
-}
 .intro-actions {
   display: flex;
   align-items: center;
@@ -11670,7 +11690,6 @@ button.agent-card__now:hover {
 .intro-link:focus-visible,
 .intro-card:focus-visible,
 .intro-tile:focus-visible,
-.intro-chipbtn:focus-visible,
 .intro-color:focus-visible,
 .intro-round:focus-visible,
 .intro-name__edit:focus-visible,
@@ -11779,14 +11798,6 @@ button.agent-card__now:hover {
   justify-content: center;
   gap: 18px;
 }
-.intro-art--ink {
-  background: var(--ink);
-  color: var(--on-ink);
-  padding: 44px 40px;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
 .intro-blob {
   position: absolute;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%;
@@ -11794,14 +11805,6 @@ button.agent-card__now:hover {
 }
 .intro-blob--lilac {
   background: var(--i-lilac-blob);
-}
-.intro-blob--ember {
-  right: -90px;
-  top: -90px;
-  width: 320px;
-  height: 320px;
-  background: var(--i-accent);
-  opacity: 0.55;
 }
 .intro-hero {
   position: absolute;
@@ -12790,125 +12793,6 @@ button.agent-card__now:hover {
 }
 .intro-chat .intro-wait {
   margin: auto;
-}
-
-/* Someone invited to a team. */
-.intro-invited {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  color: var(--on-ink-dim);
-}
-.intro-h1--team {
-  position: relative;
-  font-size: clamp(38px, 4vw, 52px);
-}
-.intro-kicker {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  color: var(--on-ink-muted);
-}
-.intro-team {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.intro-team__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.intro-team__row .avatar--agent {
-  border-radius: 30%;
-}
-.intro-team__row span span,
-.intro-team__more {
-  font-size: 14px;
-  color: var(--on-ink-dim);
-}
-.intro-people {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--on-ink-dim);
-}
-.intro-people__faces {
-  display: flex;
-}
-.intro-people__faces .avatar--me {
-  border: 2px solid var(--ink);
-  box-sizing: content-box;
-}
-.intro-people__faces .avatar--me + .avatar--me {
-  margin-left: -8px;
-}
-/* People's initials on the dark panel: each its own color, as in the phone app. */
-.intro-art--ink .avatar--me {
-  background: var(--c-sky);
-  color: var(--on-solid);
-}
-.intro-people__faces .avatar--me:nth-child(2) {
-  background: var(--c-rose);
-}
-.intro-people__faces .avatar--me:nth-child(3) {
-  background: #2f9e44;
-}
-.intro-label {
-  font-size: 15px;
-  font-weight: 600;
-}
-.intro-about {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.intro-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.intro-chipbtn {
-  height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--i-line);
-  color: var(--i-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.intro-chipbtn.is-on {
-  background: var(--i-ink);
-  color: var(--i-bg);
-}
-.intro-deal {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: var(--i-card);
-  box-shadow: var(--i-shadow);
-  font-size: 15px;
-  line-height: 1.45;
-}
-.intro-deal span {
-  display: flex;
-  gap: 10px;
-}
-.intro-deal span::before {
-  content: '·';
-  color: var(--i-lilac-line);
-  font-weight: 800;
 }
 
 /* A narrow window: the art steps aside, the text keeps its room. */

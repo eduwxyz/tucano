@@ -7,7 +7,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, ModelRefreshResult, Params } from '../../shared/rpc'
+import type { CoreEvent, Method, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -148,6 +148,7 @@ export interface State {
   skills: Skill[]
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
+  invitesRev: number // goes up when an invite is made, taken back, renewed or used: useInvites reads again (admins)
   browserSessionsRev: number // goes up when where the agents' browsers are signed in changes: whoever lists it reads again
   voiceRev: number // goes up when dictation's model changes (downloading, done, removed)
   platform: Os
@@ -201,6 +202,7 @@ let state: State = {
   threadSeen: loadSeen(),
   wikiRev: 0,
   docsRev: 0,
+  invitesRev: 0,
   browserSessionsRev: 0,
   voiceRev: 0,
   navOpen: false,
@@ -781,6 +783,8 @@ function apply(e: CoreEvent): void {
         return { ...s, wikiRev: s.wikiRev + 1 }
       case 'docs':
         return { ...s, docsRev: s.docsRev + 1 }
+      case 'invites':
+        return { ...s, invitesRev: s.invitesRev + 1 }
       case 'voice':
         return { ...s, voiceRev: s.voiceRev + 1 }
       case 'people':
@@ -845,10 +849,12 @@ export async function start(): Promise<void> {
   const snap = await call('snapshot')
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
   for (const b of snap.browsers) showFrame(b.lane, b.frame)
+  // Someone who just came in with an invite opens once on their welcome (see arrivalView).
+  const arrival = state.view ? undefined : arrivalView(snap)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
     const there = web ? stillThere(hashToView(location.hash), snap) : undefined
-    const view: View = s.view ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
+    const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
@@ -880,6 +886,21 @@ export async function start(): Promise<void> {
       former: snap.former ?? []
     }
   })
+  // Once: the next time the app opens, it opens where it always does.
+  const guest = snap.settings.onboarding?.guest
+  if (arrival && guest) updateSettings({ onboarding: { ...snap.settings.onboarding!, guest: { ...guest, landed: true } } })
+}
+
+// Where someone who just came in with an invite opens, the first time: in Completo, their DM with the Tuca,
+// where his welcome waits (who invited them and for what, where to begin); in the Leve, Início. Nothing once
+// they landed, and never for the owner.
+export function arrivalView(snap: Pick<Snapshot, 'settings' | 'conversations' | 'agents' | 'people' | 'you'>): View | undefined {
+  const guest = snap.settings.onboarding?.guest
+  if (!guest || guest.landed || snap.people.find((p) => p.id === snap.you)?.role === 'owner') return undefined
+  if (snap.settings.viewMode === 'leve') return { kind: 'home' }
+  const tuca = snap.agents.find((a) => a.kind === 'tuca')
+  const dm = tuca && snap.conversations.find((c) => c.kind === 'dm' && c.name === tuca.id && c.owner === snap.you)
+  return dm ? { kind: 'conversation', id: dm.id } : undefined
 }
 
 // ---------- selectors ----------
@@ -1547,10 +1568,38 @@ export const setMyName = (name: string, about?: string): Promise<void> => call('
 export const setMyPicture = (picture?: string): Promise<void> => call('setMyPicture', picture ? { picture } : {})
 export const doneNaming = (): void => set((s) => ({ ...s, needsName: false }))
 export const setDelegation = (to: string | null, until?: number): Promise<void> => call('setDelegation', { to, ...(until ? { until } : {}) })
-export const createInvite = (role: 'admin' | 'member', about: string, restore?: string, access?: PersonAccess): Promise<{ code: string; expiresAt: number }> => call('createInvite', { role, about, ...(restore ? { restore } : {}), ...(access ? { access } : {}) })
+// An invite: its role, what the person does, their name (the invite's page fills it in), whom it brings back,
+// and what they will see. The link carries the code; the engine keeps only what proves it.
+export const createInvite = (p: { role: 'admin' | 'member'; about?: string; name?: string; restore?: string; access?: PersonAccess }): Promise<{ code: string; expiresAt: number }> =>
+  call('createInvite', { role: p.role, about: p.about ?? '', ...(p.name?.trim() ? { name: p.name.trim() } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(p.access ? { access: p.access } : {}) })
 export const setPersonAccess = (id: string, access: PersonAccess): Promise<void> => call('setPersonAccess', { id, access })
 export const revokeInvite = (id: string): Promise<void> => call('revokeInvite', { id })
+// Another link for an invite not used yet: the old one stops working. Its id changes (the new code's).
+export const renewInvite = (id: string): Promise<{ id: string; code: string; expiresAt: number }> => call('renewInvite', { id })
 export const listInvites = (): Promise<Invite[]> => call('listInvites')
+// "<Nome> entrou no time" dismissed (inbox.joined).
+export const joinedNoticeSeen = (personId: string): Promise<void> => call('joinedNoticeSeen', { personId })
+// Who may invite here: an admin, on a server (a desktop alone has no one to invite in).
+export const canInvite = (s: Pick<State, 'people' | 'you'>): boolean => windowless() && amAdmin(s)
+// The invites, for an admin, read again whenever one is made, taken back, renewed or used ('invites'
+// events). Null until read; always empty for anyone else.
+export function useInvites(): Invite[] | null {
+  const admin = useStore(amAdmin)
+  const rev = useStore((s) => s.invitesRev)
+  const [invites, setInvites] = useState<Invite[] | null>(null)
+  useEffect(() => {
+    if (!admin) return void setInvites([])
+    let live = true
+    void listInvites().then(
+      (list) => live && setInvites(list),
+      () => live && setInvites([])
+    )
+    return () => {
+      live = false
+    }
+  }, [admin, rev])
+  return invites
+}
 export const removedPeople = (): Promise<(Person & { removedAt: number })[]> => call('removedPeople')
 export const removePerson = (id: string): Promise<void> => call('removePerson', { id })
 export const myDevices = (): Promise<Device[]> => call('myDevices')

@@ -71,7 +71,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
   // server it comes once, before the very first invite (the engine sets what was mine aside when that one is made).
   const call = (): void => setSheet(alone && (!server || invites?.length === 0) ? 'first' : 'invite')
   const inviteBack = (p: Removed): void =>
-    void createInvite(p.role === 'admin' ? 'admin' : 'member', p.about, p.id).then(
+    void createInvite({ role: p.role === 'admin' ? 'admin' : 'member', about: p.about, name: p.name, restore: p.id }).then(
       (r) => {
         setBack({ link: inviteLink(r.code), summary: L('ui.leve.team.people.inviteForNameToComeBackTheir', { name: p.name }) })
         reload()

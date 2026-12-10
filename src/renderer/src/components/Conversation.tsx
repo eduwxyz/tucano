@@ -382,6 +382,43 @@ const NO_DELEGATIONS: Delegation[] = []
 // `older`: there's more before the first message, loaded as the scroll gets near the top.
 // `focus` / `focusKey`: bring one message into view and flash it, and again every time the key changes
 // (pressing the same drawer row twice moves again instead of doing nothing).
+// An empty group with more than one person here (one rule, the same the field's hint and placeholder say):
+// who is in it, and that an agent acts only when called with @, its answer in a thread (in the Leve, right
+// below the message; between two people, in the conversation itself). In the Leve's words: colleagues, groups.
+export function GroupStart({ conversationId }: { conversationId: string }): ReactNode {
+  const conv = useStore((s) => s.conversations.find((c) => c.id === conversationId))
+  const people = useStore((s) => s.people)
+  const you = useStore((s) => s.you)
+  const agents = useStore((s) => s.agents)
+  const leve = useStore(isLeve)
+  if (!conv) return null
+  const list = (xs: string[]): string => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(xs)
+  const here = conv.people ? people.filter((p) => conv.people!.some((x) => x.id === p.id)) : people
+  const others = here.filter((p) => p.id !== you).map((p) => p.name)
+  const team = agents.filter((a) => conv.members.includes(a.id) && isTeam(a)).map((a) => a.name)
+  const who = [...others, L('ui.conversation.groupStartYou'), ...(team.length ? [L('ui.conversation.groupStartAgents', { n: team.length, agents: list(team), leve })] : [])]
+  const other = conv.pair ? others[0] : undefined
+  const title = conv.pair
+    ? L('ui.conversation.groupStartPairTitle', { name: other ?? '', hasName: !!other })
+    : leve
+      ? L('ui.conversation.groupStartLeveTitle', { open: !conv.people })
+      : L('ui.conversation.groupStartTitle', { name: conv.name })
+  const rule = conv.pair ? L('ui.conversation.groupStartPairRule', { leve }) : leve ? L('ui.conversation.groupStartLeveRule') : L('ui.conversation.groupStartRule')
+  return (
+    <div className="messages messages--empty">
+      <div className="empty group-start">
+        <span className="group-start__at" aria-hidden>
+          @
+        </span>
+        <p className="group-start__title">{title}</p>
+        <p className="muted">
+          {L('ui.conversation.groupStartHere', { who: list(who) })} {rule}
+        </p>
+      </div>
+    </div>
+  )
+}
+
 export function MessageList({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
@@ -420,6 +457,7 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     const c = s.conversations.find((x) => x.id === conversationId)
     return !!c && canEditChannel(s, c)
   })
+  const calledOnly = useStore((s) => mentionsOnly(s) && s.conversations.find((x) => x.id === conversationId)?.kind === 'channel')
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [farFromBottom, setFarFromBottom] = useState(false)
@@ -526,6 +564,9 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
       </div>
     )
   }
+
+  // With more than one person here, a group's agents act only when called with @: an empty one says so, and who is in it.
+  if (messages.length === 0 && !lead && calledOnly) return <GroupStart conversationId={conversationId} />
 
   if (messages.length === 0 && !lead) {
     return (

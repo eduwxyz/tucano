@@ -33,7 +33,7 @@ export function InviteCard({ onClose, owner }: { onClose: () => void; owner: boo
   const [link, setLink] = useState('')
   const [error, setError] = useState('')
   const make = (): void =>
-    void createInvite(role, about.trim(), undefined, role === 'member' && access.mode === 'picked' ? access : undefined).then(
+    void createInvite({ role, about: about.trim(), ...(role === 'member' && access.mode === 'picked' ? { access } : {}) }).then(
       (r) => setLink(inviteLink(r.code)),
       (e: unknown) => setError(message(e))
     )

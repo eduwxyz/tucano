@@ -552,6 +552,7 @@ export interface Inbox {
   harness?: { name: string; text: string; at: number }[] // what my harnesses changed over MCP since I last looked ("Claude Code criou 3 agentes")
   documents?: InboxDoc[] // documents waiting for this person to approve
   docDates?: InboxDocDate[] // dates found in documents they look after, coming up
+  joined?: { personId: string; at: number; restored?: boolean }[] // whoever came in with an invite I made, in the last 14 days, until I dismiss it
 }
 
 // A Tuca card a member couldn't apply, sent to the admins: the card alone, not the DM it came from.
@@ -579,6 +580,7 @@ export interface Invite {
   id: string // the code's hash
   role: Exclude<Role, 'owner'>
   about: string
+  name?: string // whom it is for, as whoever made it wrote it: the invite page fills it in
   restore?: string // a removed person this brings back
   access?: PersonAccess // what whoever joins with it sees; unset: everything
   createdBy: string
@@ -586,6 +588,21 @@ export interface Invite {
   expiresAt: number
   usedAt?: number
   usedBy?: string
+}
+
+// What an invite's page shows before anyone comes in (src/server/people.ts), only for a code that
+// still lets someone in: the team, who invited, whom for, and who and what is already there.
+export interface InviteInfo {
+  team?: string // the company's name (workspaceLabel)
+  picture?: string // the team's picture, an inline image only
+  by?: string // whoever made the invite
+  name?: string // whom it is for: the name written on it, or the person it brings back
+  about?: string // what they do, as whoever invited wrote it
+  role?: Exclude<Role, 'owner'>
+  access?: 'all' | 'picked'
+  people?: { name: string; role: Role }[] // who is here already (a few)
+  agents?: { name: string; role: string; picture?: string; tuca?: true }[] // the agents they will see (a few), the Tuca first
+  leve?: boolean // whoever invited uses the Leve: the page speaks of colleagues and groups
 }
 
 // A person's own memories ("about me") live in this scope.
@@ -724,7 +741,9 @@ export interface Settings {
     seen?: string[] // the sidebar parts a mission brought that the person already opened (no "new" tag)
     channel?: string // the channel the introduction made, where the first message waits
     tour?: { done?: string[]; skipped?: boolean } // the marks over the real screens, once each
-    guest?: { by?: string } // someone just invited: their own short welcome first (who invited them)
+    // Someone who came in with an invite: who invited them (name and id), what they do, when, and
+    // whether the app already opened on their welcome from the Tuca (landed: once).
+    guest?: { by?: string; byId?: string; about?: string; at?: number; landed?: true }
   }
   folded?: string[] // the ids of what I folded in the sidebar
   sidebarHidden?: string[] // what I took out of the sidebar: top items (sidebar-top.ts TOP_ITEMS) and channels as `channel:<id>`; unset: none

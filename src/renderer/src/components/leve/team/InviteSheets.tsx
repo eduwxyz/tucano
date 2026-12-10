@@ -11,7 +11,8 @@ import { message as errorText } from '../../Invite'
 import { startWithTuca } from '../Home'
 import { Sheet, roleLine, roleWords } from './bits'
 import { AccessPicker } from './PeopleAccess'
-import { inviteMail, tidyAccess } from './people-data'
+import { tidyAccess } from './people-data'
+import { inviteSubject, inviteText, mailtoUrl } from '../../../invite-share'
 
 // Two steps: the invite, then its link. `onMade`: an invite exists now (the page lists it).
 export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: () => void }): ReactNode {
@@ -28,7 +29,7 @@ export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: 
     setError('')
     const sees = tidyAccess(access)
     const cut = role === 'member' && sees.mode === 'picked'
-    createInvite(role, about.trim(), undefined, cut ? sees : undefined)
+    createInvite({ role, about: about.trim(), ...(cut ? { access: sees } : {}) })
       .then((r) => {
         const what = about.trim() || L('ui.leve.team.inviteSheets.noJobSaid')
         setMade({ link: inviteLink(r.code), summary: `${what} · ${roleWords(role)} · ${cut ? L('ui.leve.team.inviteSheets.seesOnlyWhatYouPicked') : L('ui.leve.team.inviteSheets.seesEverything')}` })
@@ -112,7 +113,7 @@ export function InviteReady({ link, summary, onClose }: { link: string; summary:
       <p className="lvt-sheet__lead">{L('ui.leve.team.inviteSheets.itWorksOnceFor7DaysThePerson')}</p>
       <p className="lvt-sheet__hint">{L('ui.leve.team.inviteSheets.copyItNowTheLinkIsntShown')}</p>
       <div className="lv-sheet__actions">
-        <button type="button" className="lv-btn lv-btn--tall" onClick={() => openExternal(inviteMail(link, place))}>
+        <button type="button" className="lv-btn lv-btn--tall" onClick={() => openExternal(mailtoUrl(inviteSubject(place), inviteText({ link, team: place, leve: true })))}>
           <Icon name="mail" size={15} /> {L('ui.leve.team.inviteSheets.sendByEMail')}
         </button>
         <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={onClose}>

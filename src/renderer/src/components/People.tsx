@@ -106,7 +106,8 @@ export function PeoplePane(): ReactNode {
   const me = useStore(youPerson)
   const admin = useStore(amAdmin)
   const owner = useStore(amOwner)
-  const team = useStore((s) => s.settings.workspaceLabel || s.settings.workspaceName)
+  // The company's name, when it has one: never the owner's name ("Pessoas de Eduardo" reads as one person's people).
+  const team = useStore((s) => s.settings.workspaceLabel?.trim() ?? '')
   const agents = useStore((s) => s.agents.filter((a) => !a.archived && a.kind !== 'tuca'))
   const conversations = useStore((s) => s.conversations)
   const [inviting, setInviting] = useState(false)
@@ -275,7 +276,7 @@ function InviteBack({ person, owner, onDone }: { person: Person; owner: boolean;
     <button
       className="btn btn--sm"
       onClick={() =>
-        void createInvite(person.role === 'admin' ? 'admin' : 'member', person.about, person.id).then(
+        void createInvite({ role: person.role === 'admin' ? 'admin' : 'member', about: person.about, name: person.name, restore: person.id }).then(
           (r) => (setLink(inviteLink(r.code)), onDone()),
           (e: unknown) => toast(message(e))
         )

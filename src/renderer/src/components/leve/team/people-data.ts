@@ -231,13 +231,5 @@ export function inviteWords(i: Pick<Invite, 'about' | 'role' | 'restore' | 'expi
   return { what, until: dayWords(i.expiresAt) }
 }
 
-// The invite as an e-mail ready to send: a `mailto:` with the link in the body.
-export function inviteMail(link: string, place = ''): string {
-  const where = place.trim()
-  const subject = where ? L('ui.leve.team.peopleData.inviteToWhereSTucano', { where }) : L('ui.leve.team.peopleData.inviteToTucano')
-  const body = L('ui.leve.team.peopleData.hiThisIsYourInviteToWork', { link })
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-}
-
 // How long what was kept of someone who left still lasts: 30 days from when they were removed.
 export const keptDays = (removedAt: number, now: number): number => Math.max(0, 30 - Math.floor((now - removedAt) / 86_400_000))
