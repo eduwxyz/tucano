@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"go.mau.fi/whatsmeow"
@@ -88,7 +89,8 @@ func TestFetchCappedKeepsAFileWithinTheLimit(t *testing.T) {
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("file not kept as written: %v", err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes: Go reports 0666 for any writable file there.
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", st.Mode().Perm())
 	}
 	if _, err := os.Stat(path + ".part"); !os.IsNotExist(err) {
