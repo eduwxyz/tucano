@@ -30,7 +30,8 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
-import type { Person } from '../shared/types'
+import type { InviteInfo, Person } from '../shared/types'
+import { inLang, isLang, L, lang, langOf, type Lang } from '../shared/lang'
 
 const dataDir = process.env['TUCANO_DATA'] || join(homedir(), '.tucano-server')
 const host = process.env['TUCANO_HOST'] || '127.0.0.1'
@@ -345,7 +346,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // guesser of codes waits at that door; the other door stays open (see Doors).
   if (doorOf(url.pathname, req.method, url.searchParams.has('invite')) === 'join' && !sameToken(offered)) {
     if (doors.blocked('join', ip)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
-    if (req.method === 'GET') return void invitePageFor(req, res, url.searchParams.get('invite') ?? '')
+    if (req.method === 'GET') return void invitePageFor(req, res, url, ip)
     return void joinPage(req, res, ip)
   }
   // The link with ?token= signs this browser in, then drops it from the address bar. Lax, not
@@ -371,46 +372,57 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
     })
 }
 
-// An invite that brings someone back comes with their name filled in (they can still change it).
-// An app asks for JSON (accept: application/json): whose Tucano it is, and that name.
-async function invitePageFor(req: IncomingMessage, res: ServerResponse, code: string): Promise<void> {
-  const info = code ? await ask<{ name?: string; team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
-  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...(info?.name ? { name: info.name } : {}) })
-  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}), ...(info?.team ? { team: info.team } : {}) }))
+// The invite's page, in the language asked (?lang=, the page's own switch) or the browser's, and nothing about
+// the team for a code that lets no one in now (counted as a guess: opening the page never spends a code).
+// An app asks for JSON (accept: application/json): whose Tucano it is, whom the invite is for, and what the page shows.
+async function invitePageFor(req: IncomingMessage, res: ServerResponse, url: URL, ip: string): Promise<void> {
+  const code = (url.searchParams.get('invite') ?? '').slice(0, 200)
+  const info = await inviteInfo(code)
+  if (!info.role) doors.fail('join', ip)
+  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...info })
+  const pick = pageLang(req, url.searchParams.get('lang'))
+  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410)
 }
 
-// The company's name for the invite page shown again with an error: only a code that still stands gets one.
-const teamOf = async (code: string): Promise<{ team?: string }> => {
-  const info = code ? await ask<{ team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
-  return info?.team ? { team: info.team } : {}
+const inviteInfo = async (code: string): Promise<InviteInfo> => (code ? ((await ask<InviteInfo>({ type: 'invite-info', code }, 5_000)) ?? {}) : {})
+
+// The language of a page no one is signed in on: the one picked on it, else the browser's first, else the Tucano's.
+function pageLang(req: IncomingMessage, picked: unknown): Lang {
+  if (isLang(picked)) return picked
+  const first = String(req.headers['accept-language'] ?? '').split(',')[0]?.split(';')[0]?.trim()
+  return first ? langOf(first) : lang()
 }
 
 const wantsJson = (req: IncomingMessage): boolean => /application\/json/.test(String(req.headers['accept'] ?? ''))
 const json = (res: ServerResponse, status: number, value: unknown): void =>
   void res.writeHead(status, { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(value))
 
-// The invite's form: a code and a name become a person with a key, kept in this browser's cookie.
-// A code that's wrong, used or expired counts as a guess.
+// The invite's form: a code, a name and what they do become a person with a key, kept in this browser's cookie.
+// A code that's wrong, used or expired counts as a guess. What goes wrong is said in the page's language.
 async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): Promise<void> {
   if (!sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
   // An app (the phone) sends JSON and reads JSON: the key itself, never a cookie.
   const app = /application\/json/.test(String(req.headers['content-type'] ?? ''))
-  let fields: { code: string; name: string }
+  let fields: ReturnType<typeof joinFields>
   try {
     fields = joinFields(await body(req, 16 * 1024), req.headers['content-type'])
   } catch {
     return void res.writeHead(413, BASE_HEADERS).end()
   }
-  if (!fields.name.trim()) {
-    if (app) return json(res, 400, { error: 'Diga seu nome. · Tell us your name.' })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, error: 'Diga seu nome. · Tell us your name.', ...(await teamOf(fields.code)) }), 400)
+  const pick = pageLang(req, fields.lang)
+  const again = async (error: string): Promise<void> => {
+    const info = await inviteInfo(fields.code)
+    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400)
   }
-  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name })
+  if (!fields.name.trim()) {
+    const error = inLang(pick, () => L('core.people.tellUsYourName'))
+    return app ? json(res, 400, { error }) : again(error)
+  }
+  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}), lang: pick })
   if (!out?.key) {
     doors.fail('join', ip)
-    const error = out?.error ?? 'O Tucano não respondeu. Tente de novo. · Tucano didn’t answer. Try again.'
-    if (app) return json(res, 400, { error })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, name: fields.name, error, ...(await teamOf(fields.code)) }), 400)
+    const error = out?.error ?? inLang(pick, () => L('server.index.tucanoDidntAnswerTryAgain'))
+    return app ? json(res, 400, { error }) : again(error)
   }
   if (app) return json(res, 200, { key: out.key })
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''

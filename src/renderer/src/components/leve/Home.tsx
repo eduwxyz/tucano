@@ -7,7 +7,7 @@ import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Approval } from '../../../../shared/types'
 import { parseActor } from '../../../../shared/docs'
 import { agentNow, type AgentNow } from '../../agent-card'
-import { amAdmin, authorizeConnector, canDecide, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, toast, useStore } from '../../store'
+import { amAdmin, authorizeConnector, canDecide, canInvite, channelTitle, chatWith, decideApproval, decideMemory, decideSkill, ensureTuca, navigate, personById, personName, sendMessage, teamMode, toast, useStore } from '../../store'
 import { resetsIn } from '../../../../shared/quota-window'
 import { asksAccount, asksKey, leveArgs, leveWhat, noWayBack, verbOf } from './what'
 import { setComposerDraft, useDictation, VoiceButton } from '../Conversation'
@@ -17,6 +17,7 @@ import { ago, clock, dayStart, firstLine, greeting, longDate, stoppedWords, type
 import { Numbers } from './Numbers'
 import { moneyOf, talkTo } from './Decide'
 import { PersonFace, firstName } from './team/bits'
+import { JoinedCards, LoneTeam, TeamArrival, TeamFirstDay } from './team/Arrival'
 import { askedToday, coveringFor, doneForMe, forLine, isPaying, keeperOf, otherThan, requestsWords, sinceWords, untilWords, whyMine } from './team/home-data'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
@@ -42,6 +43,9 @@ export async function startWithTuca(start: string): Promise<void> {
   setComposerDraft(conversationId, start)
   navigate({ kind: 'conversation', id: conversationId })
 }
+
+// How long after coming in with an invite Início still opens on the first day in the team, while nothing was asked.
+const ARRIVING = 3 * 86_400_000
 
 // How many of what needs the person Início shows before "Ver as outras".
 const FIRST_NEEDS = 5
@@ -81,16 +85,27 @@ export function Home(): ReactNode {
     if (!team || (!admin && d.by === you)) return undefined
     return forLine(d, { you, routines, conversations }, (id) => firstName(personName(names, id)))
   }
-  const fresh = agents.length > 0 && done.length === 0 && needs.length === 0 && waiting.pending.length + waiting.decided.length === 0
+  const quiet = done.length === 0 && needs.length === 0 && waiting.pending.length + waiting.decided.length === 0
+  // Someone who came in with an invite these last days, nothing asked yet (today): their first day in the team.
+  const joinedAt = useStore((s) => s.settings.onboarding?.guest?.at ?? 0)
+  const arriving = now - joinedAt < ARRIVING && team && quiet
+  const fresh = (agents.length > 0 || arriving) && quiet
+  // Alone on a server, whoever may invite: the card that calls the team in.
+  const lone = useStore((s) => s.people.length <= 1 && canInvite(s) && !s.settings.onboarding?.loneCardHidden)
   return (
     <div className={`lv-page lv-home ${fresh ? 'is-first' : ''}`}>
       <header className="lv-hello">
-        <span className="lv-kicker">{longDate(now)}</span>
+        <span className="lv-kicker">{arriving ? L('ui.leve.home.dateYourFirstDay', { date: longDate(now) }) : longDate(now)}</span>
         <h1 className="lv-title">{fresh ? L('ui.leve.home.welcomeSplit', { split: me.trim().split(/\s+/)[0] ?? '' }) : greeting(now, me)}</h1>
-        {fresh && <Newcomer agent={agents.at(-1)!} />}
+        {fresh && !arriving && <Newcomer agent={agents.at(-1)!} />}
       </header>
+      <JoinedCards />
+      {arriving && <TeamArrival />}
       <Ask ideas={!fresh} />
-      {fresh ? (
+      {lone && <LoneTeam now={now} />}
+      {arriving ? (
+        <TeamFirstDay />
+      ) : fresh ? (
         <FirstDay />
       ) : (
         <div className="lv-home__cols">

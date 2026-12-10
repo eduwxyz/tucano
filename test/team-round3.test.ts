@@ -163,6 +163,7 @@ describe('G. every event reaches only who may see what it is about', () => {
       inbox: { event: { type: 'inbox' }, is: 'own' },
       delegations: { event: { type: 'delegations' }, is: 'own' },
       leaves: { event: { type: 'leaves' }, is: 'own' },
+      invites: { event: { type: 'invites' }, is: 'hidden' }, // a member: the invites are the admins'
       tasks: { event: { type: 'tasks', for: ana.id }, is: 'hidden' }
     }
     expect(Object.keys(cases).sort()).toEqual([...CORE_EVENT_TYPES].sort())

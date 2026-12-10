@@ -57,7 +57,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
 })
 const store = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { Intro, GuestWelcome, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
+const { Intro, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
 const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
 const { SidebarParts } = await import('../src/renderer/src/components/Workspaces')
 const { Hub } = await import('../src/renderer/src/components/Hubs')
@@ -405,27 +405,6 @@ describe('how far the agent goes on its own', () => {
     expect(askBody('free')).toContain('depois de ler algo de fora')
     expect(askBody('free', false)).not.toContain('de fora')
     for (const l of ['careful', 'normal', 'free'] as const) expect(askTitle('Lia') + askBody(l)).not.toMatch(/Nada acontece sem você/)
-  })
-})
-
-describe('someone invited to a team', () => {
-  const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: 'Pesquisa e resume', color: 'violet', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1, used: 0, grants: {}, memory: 'auto', computer: false, archived: false }
-  const marina: Person = { id: 'mar', name: 'Marina', role: 'member', about: '' }
-
-  it('says who invited them, shows the team and the deal, and starts the short tour', async () => {
-    fake = state({ people: [ana, marina, { id: 'rafa', name: 'Rafa', role: 'member', about: '' }], you: 'mar', agents: [lia], settings: { workspaceLabel: 'Agência Norte', onboarding: { done: true, guest: { by: 'Eduardo' } } } })
-    await render(<GuestWelcome />)
-    expect(text()).toContain('Eduardo te chamou pro time')
-    expect(text()).toContain('Agência Norte')
-    expect(text()).toContain('Pesquisa e resume')
-    expect(text()).toContain('Eduardo e Rafa já estão aqui')
-    expect(text()).toContain('O que você fala direto com um agente só você lê. Nem Eduardo.')
-    expect(text()).toContain('Nos canais, o time todo vê.')
-    expect(text()).toContain('Os agentes pedem o ok de quem decide antes do que o time combinou.')
-    await click(/^Atendimento$/)
-    await click(/Entrar no time/)
-    expect(store.setMyName).toHaveBeenCalledWith('Marina', 'Atendimento')
-    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, tour: { done: ['first'] } } })
   })
 })
 

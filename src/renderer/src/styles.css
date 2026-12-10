@@ -1401,6 +1401,30 @@ h3 {
     transform: translate(6px, -10px);
   }
 }
+.group-start {
+  max-width: 440px;
+}
+.group-start__at {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  margin: 0 auto 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--toast-ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+p.group-start__title {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+.group-start p.muted {
+  line-height: 1.5;
+}
 .empty--card {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
@@ -11614,10 +11638,6 @@ button.agent-card__now:hover {
 .intro-input:focus-visible {
   box-shadow: inset 0 0 0 2px var(--i-accent), 0 8px 24px rgba(var(--ink-tint), 0.08);
 }
-.intro-input--sm {
-  height: 46px;
-  font-size: 15px;
-}
 .intro-actions {
   display: flex;
   align-items: center;
@@ -11670,7 +11690,6 @@ button.agent-card__now:hover {
 .intro-link:focus-visible,
 .intro-card:focus-visible,
 .intro-tile:focus-visible,
-.intro-chipbtn:focus-visible,
 .intro-color:focus-visible,
 .intro-round:focus-visible,
 .intro-name__edit:focus-visible,
@@ -11779,14 +11798,6 @@ button.agent-card__now:hover {
   justify-content: center;
   gap: 18px;
 }
-.intro-art--ink {
-  background: var(--ink);
-  color: var(--on-ink);
-  padding: 44px 40px;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
 .intro-blob {
   position: absolute;
   border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%;
@@ -11794,14 +11805,6 @@ button.agent-card__now:hover {
 }
 .intro-blob--lilac {
   background: var(--i-lilac-blob);
-}
-.intro-blob--ember {
-  right: -90px;
-  top: -90px;
-  width: 320px;
-  height: 320px;
-  background: var(--i-accent);
-  opacity: 0.55;
 }
 .intro-hero {
   position: absolute;
@@ -12790,125 +12793,6 @@ button.agent-card__now:hover {
 }
 .intro-chat .intro-wait {
   margin: auto;
-}
-
-/* Someone invited to a team. */
-.intro-invited {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  color: var(--on-ink-dim);
-}
-.intro-h1--team {
-  position: relative;
-  font-size: clamp(38px, 4vw, 52px);
-}
-.intro-kicker {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  color: var(--on-ink-muted);
-}
-.intro-team {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.intro-team__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.intro-team__row .avatar--agent {
-  border-radius: 30%;
-}
-.intro-team__row span span,
-.intro-team__more {
-  font-size: 14px;
-  color: var(--on-ink-dim);
-}
-.intro-people {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--on-ink-dim);
-}
-.intro-people__faces {
-  display: flex;
-}
-.intro-people__faces .avatar--me {
-  border: 2px solid var(--ink);
-  box-sizing: content-box;
-}
-.intro-people__faces .avatar--me + .avatar--me {
-  margin-left: -8px;
-}
-/* People's initials on the dark panel: each its own color, as in the phone app. */
-.intro-art--ink .avatar--me {
-  background: var(--c-sky);
-  color: var(--on-solid);
-}
-.intro-people__faces .avatar--me:nth-child(2) {
-  background: var(--c-rose);
-}
-.intro-people__faces .avatar--me:nth-child(3) {
-  background: #2f9e44;
-}
-.intro-label {
-  font-size: 15px;
-  font-weight: 600;
-}
-.intro-about {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.intro-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.intro-chipbtn {
-  height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--i-line);
-  color: var(--i-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.intro-chipbtn.is-on {
-  background: var(--i-ink);
-  color: var(--i-bg);
-}
-.intro-deal {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: var(--i-card);
-  box-shadow: var(--i-shadow);
-  font-size: 15px;
-  line-height: 1.45;
-}
-.intro-deal span {
-  display: flex;
-  gap: 10px;
-}
-.intro-deal span::before {
-  content: '·';
-  color: var(--i-lilac-line);
-  font-weight: 800;
 }
 
 /* A narrow window: the art steps aside, the text keeps its room. */
@@ -20299,3 +20183,57 @@ button.agent-card__now:hover {
   text-transform: uppercase;
   color: var(--text-3);
 }
+
+/* ---------- inviting someone (Invite.tsx) ---------- */
+.modal__card.invite-dialog { width: min(560px, calc(100vw - 32px)); padding: 22px 24px; gap: 4px; }
+.invite-dialog .modal__head { font-size: 17px; margin-bottom: 10px; }
+.invite-dialog__eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+.invite-team { display: flex; align-items: center; gap: 14px; margin: 4px 0 10px; }
+.invite-team .field { margin: 0; }
+.workspace__logo.invite-team__mark { width: 52px; height: 52px; border-radius: 12px; font-size: 20px; }
+.invite-roles { grid-template-columns: 1fr 1fr; gap: 8px; }
+.invite-dialog .choice { padding: 11px 13px; gap: 3px; }
+.invite-dialog .choice b { font-size: 13.5px; }
+.invite-sees { display: flex; align-items: center; gap: 12px; padding: 11px 14px; margin-bottom: 12px; border-radius: 10px; background: var(--bubble); }
+.invite-sees > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.invite-sees__what { font-size: 13px; color: var(--text); }
+.text-btn.invite-sees__pick { font-weight: 600; color: var(--accent); }
+.invite-ready__head { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.invite-ready__check { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
+.invite-ready__text { width: 100%; resize: vertical; min-height: 92px; font: inherit; font-size: 13.5px; line-height: 1.5; padding: 10px 12px; border-radius: 10px; }
+.invite-share { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.invite-share .btn { justify-content: center; height: 38px; }
+.text-btn.invite-ready__link { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; margin: 10px 0 4px; font-size: 12.5px; color: var(--text-3); }
+.text-btn.invite-ready__link:hover { color: var(--text); }
+.invite-ready__note { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 4px; padding: 11px 14px; border-radius: 10px; background: var(--bubble); font-size: 12.5px; line-height: 1.45; }
+.invite-ready__note strong { font-weight: 600; }
+@media (max-width: 520px) {
+  .invite-roles, .invite-dialog .grid2 { grid-template-columns: 1fr; }
+}
+
+/* PESSOAS in the sidebar: everyone else, the invites waiting, a row to invite. */
+.person-item .avatar { flex: none; }
+.person-item__new { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
+.person-item__new + .badge { margin-left: 4px; }
+.person-item__role { margin-left: auto; }
+.person-item__role + .badge { margin-left: 4px; }
+.invite-face { flex: none; border: 1px dashed var(--text-3); background: transparent; color: var(--text-3); font-weight: 600; }
+.invite-item .nav-item__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-item__sent { margin-left: auto; white-space: nowrap; }
+.menu__head { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.menu__head:last-child { margin-bottom: 0; border-bottom: 0; }
+
+/* "<Nome> entrou no time", over the page's top right corner. */
+.joined-card { position: fixed; top: 64px; right: 24px; z-index: 60; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: rise var(--dur-enter) var(--ease-out) both; }
+.joined-card__who { display: flex; align-items: center; gap: 12px; }
+.joined-card__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.joined-card__text strong { font-size: 14.5px; }
+.joined-card__who .icon-btn { align-self: flex-start; }
+.joined-card__actions { display: flex; gap: 8px; }
+.joined-card__actions .btn { flex: 1; justify-content: center; height: 34px; }
+
+/* Someone just in, in their DM with the Tuca: ways to start, over the field. */
+.guest-start { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: var(--chat-w); margin: 0 auto; padding: 0 28px 4px; animation: rise var(--dur-enter) var(--ease-out) both; }
+.guest-start__idea { padding: 7px 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel); color: var(--text); font: 13px/1.3 var(--font); cursor: pointer; transition: var(--transition-ui); }
+.guest-start__idea:hover { border-color: var(--accent); background: var(--accent-soft); }
+.guest-start__idea:active { transform: scale(0.98); }

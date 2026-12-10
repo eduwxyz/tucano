@@ -4,7 +4,7 @@
 // browser), then the Tuca asks what to hand off and the first agent is born from the answer. Last,
 // how to see the app: the preview of that face grows into the real app, and in Completo the first
 // message types itself into #geral and goes (IntroHandoff.ts). The tour waits to be asked for
-// (Coach.tsx). Someone invited to a team gets their own short welcome instead (GuestWelcome).
+// (Coach.tsx). Someone invited to a team skips it: the Tuca's welcome waits in their DM with him.
 import { L, LANGS, langName } from '../../../shared/lang'
 import { CATALOG, entryOf } from '../../../shared/connector-catalog'
 import { agentModel, aiState, autonomyChosen, isFastModel, backgroundModel, FIRST_AUTONOMY, GOALS, goalForText, needsSignIn, storedAutonomy, type Goal } from '../../../shared/onboarding'
@@ -31,7 +31,6 @@ import {
   openExternal,
   refreshEngines,
   saveAgent,
-  setMyName,
   setupEngine,
   slug,
   testEngine,
@@ -39,8 +38,6 @@ import {
   useStore,
   messagesIn,
   windowless,
-  amOwner,
-  initials,
   type Agent,
   type AgentColor,
   type AgentDraft,
@@ -65,7 +62,7 @@ import { AutonomyPick } from './AutonomyPick'
 import { EngineProblem } from './EngineProblem'
 import { explainEngineError } from '../../../shared/engine-errors'
 import { ENGINE_LOGOS } from '../engine-logos'
-import { AgentAvatar, Icon, MeAvatar, TucaMark } from './ui'
+import { AgentAvatar, Icon, TucaMark } from './ui'
 
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
@@ -1127,8 +1124,6 @@ export function leftOut(failing: EngineId[]): string {
   return names.length > 1 ? L('ui.intro.whoStayOutForNowYouCanFix', { who }) : L('ui.intro.whoStaysOutForNowYouCanFix', { who })
 }
 
-const list = (names: string[]): string => (names.length > 4 ? `${names.slice(0, 4).join(', ')}${L('ui.intro.andNamescountMore', { namesCount: names.length - 4 })}` : names.join(', '))
-
 function FoundRow({ engine, account, gateway, listed, onResult, onSignIn }: { engine: EngineId; account?: string; gateway: boolean; listed: Partial<Record<EngineId, string[]>>; onResult: (e: EngineId, ok: boolean | undefined) => void; onSignIn: () => void }): ReactNode {
   const [test, retry] = useTest(quickModel(engine, listed))
   const done = test && test !== 'running'
@@ -1534,143 +1529,3 @@ function Adjust({ agent, goal, onUse, onBack }: { agent: Agent; goal: Goal; onUs
     </section>
   )
 }
-
-// ---------- someone invited to a team ----------
-
-const ABOUT = (): string[] => [L('ui.intro.support'), L('ui.intro.sales'), 'Marketing', L('ui.intro.finance')]
-
-export function GuestWelcome(): ReactNode {
-  const settings = useStore((s) => s.settings)
-  const people = useStore((s) => s.people)
-  const you = useStore((s) => s.you)
-  const agents = useStore((s) => s.agents.filter(isTeam))
-  const me = people.find((p) => p.id === you)
-  const owner = people.find((p) => p.role === 'owner')
-  const leve = settings.viewMode === 'leve'
-  const by = settings.onboarding?.guest?.by ?? owner?.name ?? ''
-  const team = settings.workspaceLabel?.trim() || (owner ? L('ui.intro.nameSTeam', { name: owner.name }) : L('ui.intro.team'))
-  const others = people.filter((p) => p.id !== you)
-  const [name, setName] = useState(me?.name ?? '')
-  const [about, setAbout] = useState(me?.about ?? '')
-  const [other, setOther] = useState(!!me?.about && !ABOUT().includes(me.about))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function enter(): Promise<void> {
-    setBusy(true)
-    setError('')
-    try {
-      if (name.trim() !== me?.name || about.trim() !== (me?.about ?? '')) await setMyName(name.trim(), about.trim())
-      // The first message's mark is the introduction's: someone invited starts the tour at the first request.
-      updateSettings({ onboarding: { done: true, tour: { done: ['first'] } } })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="intro">
-      <div className="intro__drag" />
-      <div className="intro__stage">
-        <div className="intro__split">
-          <div className="intro-art intro-art--ink">
-            <span className="intro-blob intro-blob--ember" aria-hidden />
-            <span className="intro-invited">
-              {by && <MeAvatar initials={initials(by)} size={32} />}
-              {by ? L('ui.intro.byInvitedYouToTheTeam', { by }) : L('ui.intro.youWereInvitedToTheTeam')}
-            </span>
-            <h1 className="intro-h1 intro-h1--team">{team}</h1>
-            {agents.length > 0 && (
-              <div className="intro-team">
-                <span className="intro-kicker">{L('ui.intro.team2')}</span>
-                {agents.slice(0, 4).map((a) => (
-                  <div key={a.id} className="intro-team__row">
-                    <AgentAvatar agent={a} size={44} />
-                    <span>
-                      <b>{a.name}</b>
-                      <br />
-                      <span>{a.role}</span>
-                    </span>
-                  </div>
-                ))}
-                {agents.length > 4 && <span className="intro-team__more">{L('ui.intro.andAgentscountMore', { agentsCount: agents.length - 4 })}</span>}
-              </div>
-            )}
-            <span className="grow" />
-            {others.length > 0 && (
-              <div className="intro-people">
-                <span className="intro-people__faces" aria-hidden>
-                  {others.slice(0, 3).map((p) => (
-                    <MeAvatar key={p.id} initials={initials(p.name)} size={30} />
-                  ))}
-                </span>
-                {others.length === 1 ? L('ui.intro.nameIsAlreadyHere', { name: others[0]!.name }) : L('ui.intro.list2AreAlreadyHere', { list: list(others.map((p) => p.name)).replace(/, ([^,]*)$/, ' e $1'), list2: list(others.map((p) => p.name)).replace(/, ([^,]*)$/, ' and $1') })}
-              </div>
-            )}
-          </div>
-          <section className="intro__main">
-            <div className="intro__top">
-              <span />
-              <LangToggle />
-            </div>
-            <div className="intro__center intro__center--tight">
-              <h2 className="intro-h2">
-                <label htmlFor="guest-name">{L('ui.intro.whatDoPeopleCallYou')}</label>
-              </h2>
-              <input id="guest-name" className="intro-input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-              <div className="intro-about" role="group" aria-labelledby="guest-about">
-                <span id="guest-about" className="intro-label">
-                  {L('ui.intro.whatDoYouDoOnTheTeam')} <span className="intro-muted">{L('ui.intro.optional2')}</span>
-                </span>
-                <div className="intro-chips">
-                  {ABOUT().map((a) => (
-                    <button key={a} className={`intro-chipbtn ${!other && about === a ? 'is-on' : ''}`} aria-pressed={!other && about === a} onClick={() => (setOther(false), setAbout(about === a ? '' : a))}>
-                      {a}
-                    </button>
-                  ))}
-                  <button className={`intro-chipbtn ${other ? 'is-on' : ''}`} aria-pressed={other} onClick={() => (setOther(!other), setAbout(''))}>
-                    {L('ui.intro.other')}
-                  </button>
-                </div>
-                {other && <input className="intro-input intro-input--sm" autoFocus aria-label={L('ui.intro.whatYouDo')} value={about} maxLength={120} placeholder={L('ui.intro.eGIHandlePurchasing')} onChange={(e) => setAbout(e.target.value)} />}
-              </div>
-              <div className="intro-deal">
-                <b>{L('ui.intro.deal')}</b>
-                {/* In Leve (the one who invited them uses it), the same deal in Leve's words: colleagues and groups. */}
-                {leve ? (
-                  <>
-                    <span>{owner && owner.id !== you ? L('ui.intro.whatYouAskAColleagueOrTuca', { name: owner.name }) : L('ui.intro.whatYouAskAColleagueOrTuca2')}</span>
-                    <span>{L('ui.intro.inAGroupWhoeverIsInItReads')}</span>
-                    <span>{L('ui.intro.colleaguesAskWhoeverLooks')}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{owner && owner.id !== you ? L('ui.intro.whatYouSayDirectlyToAnAgent', { name: owner.name }) : L('ui.intro.whatYouSayDirectlyToAnAgent2')}</span>
-                    <span>{L('ui.intro.inChannelsTheWholeTeamSees')}</span>
-                    <span>{L('ui.intro.agentsAskWhoeverDecidesBefore')}</span>
-                  </>
-                )}
-              </div>
-              {error && (
-                <p className="intro-note intro-note--bad" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="intro-actions">
-                <button className="intro-btn" disabled={busy || !name.trim()} onClick={() => void enter()}>
-                  {L('ui.intro.joinTheTeam')}
-                </button>
-                <span className="intro-muted">{L('ui.intro.thenA1MinuteTour')}</span>
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Whether this window shows someone's invited welcome: theirs, once, and never the owner's.
-export const guestWelcome = (s: ReturnType<typeof getState>): boolean => s.ready && !!s.settings.onboarding?.guest && !amOwner(s)

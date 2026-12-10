@@ -3,14 +3,16 @@
 // question. And alone, Início with nothing of a team in it.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Approval, Conversation, Inbox, Message, Person, Run } from '../src/shared/types'
+import type { Agent, Approval, Conversation, Inbox, Invite, Message, Person, Run } from '../src/shared/types'
 import type { InboxDoc } from '../src/shared/docs'
 import type { State } from '../src/renderer/src/store'
 
 let fake: State
+let inviting = false // on a server, where inviting is
+let invites: Invite[] | null = []
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
-  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
+  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), canInvite: (s: State) => inviting && real.amAdmin(s), useInvites: (on = true) => (on ? invites : []) }
 })
 const { getState } = await import('../src/renderer/src/store')
 const { Home } = await import('../src/renderer/src/components/leve/Home')
@@ -98,6 +100,8 @@ beforeAll(() => {
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
   fake = as(renata)
+  inviting = false
+  invites = []
 })
 
 describe('Início for whoever looks after the team', () => {
@@ -262,5 +266,101 @@ describe('a colleague’s question', () => {
     expect(renderToStaticMarkup(<QuestionPage id="q1" />)).toContain('Essa pergunta não está mais aqui')
     fake = as(marcos, { inbox: { approvals: [], questions: [], answered: [{ ...question, state: 'answered', answeredBy: 'renata' }] } })
     expect(renderToStaticMarkup(<QuestionPage id="q1" />)).toContain('Essa pergunta já foi respondida por Renata.')
+  })
+})
+
+describe('people coming in', () => {
+  const lone = (extra: Partial<State> = {}): State => as(renata, { people: [renata], messages: {}, approvals: [], conversations: [], ...extra })
+
+  it('alone on a server, Início calls the team in, asking the company name while it has none', () => {
+    inviting = true
+    fake = lone({ settings: { ...getState().settings, workspaceLabel: '' } })
+    const html = renderToStaticMarkup(<Home />)
+    expect(html).toContain('Trabalhe com o seu time aqui')
+    expect(html).toContain('Chame quem trabalha com você. Cada pessoa tem o próprio Início, pede do jeito dela e vê o que você deixar.')
+    expect(html).toContain('Nome da empresa')
+    expect(html).toContain('placeholder="Ex.: Costa &amp; Lima"')
+    expect(html).toContain('Chamar alguém')
+    expect(html).toContain('Agora não')
+    expect(html).not.toContain('Convite enviado:')
+  })
+
+  it('put away with Agora não, the card stays away', () => {
+    inviting = true
+    fake = lone({ settings: { ...getState().settings, onboarding: { done: true, loneCardHidden: true } } })
+    expect(renderToStaticMarkup(<Home />)).not.toContain('Trabalhe com o seu time aqui')
+  })
+
+  it('once the company has a name, only Chamar alguém; with an invite waiting, says for whom', () => {
+    inviting = true
+    invites = [{ id: 'i1', role: 'member', about: 'Financeiro', name: 'Beatriz', createdBy: 'renata', createdAt: NOW - HOUR, expiresAt: NOW + 6 * 24 * HOUR }]
+    fake = lone({ settings: { ...getState().settings, workspaceLabel: 'Costa & Lima' } })
+    const html = renderToStaticMarkup(<Home />)
+    expect(html).toContain('Trabalhe com o seu time aqui')
+    expect(html).not.toContain('Nome da empresa')
+    expect(html).toContain('Convite enviado: Beatriz')
+  })
+
+  it('no card on a computer alone, with a team, or for whoever works there', () => {
+    fake = lone()
+    expect(renderToStaticMarkup(<Home />)).not.toContain('Trabalhe com o seu time aqui')
+    inviting = true
+    fake = as(renata)
+    expect(renderToStaticMarkup(<Home />)).not.toContain('Trabalhe com o seu time aqui')
+    fake = as(julia, { people: [julia] })
+    expect(renderToStaticMarkup(<Home />)).not.toContain('Trabalhe com o seu time aqui')
+  })
+
+  it('"<Nome> entrou no time" for whoever invited them, with Ver em Pessoas and Dar oi', () => {
+    fake = as(renata, { inbox: { approvals: [], questions: [], joined: [{ personId: 'julia', at: NOW - HOUR }, { personId: 'fabio', at: NOW - 2 * HOUR, restored: true }, { personId: 'gone', at: NOW }] } })
+    const html = renderToStaticMarkup(<Home />)
+    expect(html).toContain('Júlia Souza entrou no time')
+    expect(html).toContain('Fábio Teles voltou pro time')
+    expect(html).toContain('Trabalha aqui · vê tudo')
+    expect(html.match(/>Ver em Pessoas</g)).toHaveLength(2)
+    expect(html.match(/>Dar oi</g)).toHaveLength(2)
+    expect(html.indexOf('Júlia Souza entrou')).toBeLessThan(html.indexOf('Fábio Teles voltou')) // the newest first
+    expect(html).not.toMatch(/\b(a|o) Júlia|convidad[oa]|nova\b/)
+    fake = as(renata)
+    expect(renderToStaticMarkup(<Home />)).not.toContain('entrou no time')
+  })
+
+  it('the first day of whoever just came in: who called them and for what, who is here, three ways to start', () => {
+    const guest = { by: 'Renata Costa', byId: 'renata', about: 'cuida do comercial', at: NOW - HOUR, landed: true as const }
+    fake = as(julia, { messages: {}, approvals: [], settings: { ...getState().settings, onboarding: { done: true, guest } } })
+    const html = renderToStaticMarkup(<Home />)
+    expect(html).toContain('· seu primeiro dia')
+    expect(html).toContain('Boas-vindas, Júlia.')
+    expect(html).toContain('Renata te chamou pra cá · cuida do comercial')
+    expect(html).toContain('Aqui você pede e o time faz.')
+    expect(html).toContain('O que você pede direto a um colega só você lê.')
+    expect(html).toContain('Quem está aqui')
+    expect(html).toContain('<strong>Renata Costa</strong> · Dono')
+    expect(html).toContain('<strong>Fábio Teles</strong> · Trabalha aqui')
+    expect(html).toContain('<strong>3 colegas</strong> · Beto, Ana, Duda')
+    expect(html).toContain('Pra começar no time')
+    expect(html).toContain('Me apresenta o time')
+    expect(html).toContain('O que tem aberto na minha área?')
+    expect(html).toContain('Pelo que você faz aqui: cuida do comercial.')
+    expect(html).toContain('Ligar o meu e-mail e a agenda')
+    expect(html).not.toContain('Comece por uma destas')
+    expect(html).not.toContain('acabou de chegar')
+    expect(html).not.toMatch(/agente|canal|convidad[oa]/i)
+  })
+
+  it('days after coming in (or an invite from before the first day existed), no first day again', () => {
+    for (const guest of [{ by: 'Renata Costa', byId: 'renata', at: NOW - 4 * 24 * HOUR }, { by: 'Renata Costa' }]) {
+      fake = as(julia, { messages: {}, approvals: [], settings: { ...getState().settings, onboarding: { done: true, guest } } })
+      expect(renderToStaticMarkup(<Home />)).not.toContain('Pra começar no time')
+    }
+  })
+
+  it('once they asked for something, Início is the day to day again', () => {
+    const guest = { by: 'Renata Costa', byId: 'renata', at: NOW - HOUR }
+    fake = as(julia, { settings: { ...getState().settings, onboarding: { done: true, guest } } })
+    const html = renderToStaticMarkup(<Home />)
+    expect(html).not.toContain('seu primeiro dia')
+    expect(html).not.toContain('Pra começar no time')
+    expect(html).toContain('Feito hoje pra você')
   })
 })

@@ -12,7 +12,7 @@ import { isLimited, localUrl, resolveLocal, type LocalReach } from './local-path
 import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { MessagePortMain } from 'electron'
-import { L, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
+import { L, inLang, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { isPersonPicture } from '../shared/person-picture'
 import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, UserError } from '../shared/errors'
@@ -101,7 +101,7 @@ import { OutsideHooks } from './hooks-outside'
 import { cleanHeaders } from './hook-checks'
 import { relayBase } from './hook-relay'
 import { Runner } from './runs'
-import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
+import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate, tucaWelcome } from './tuca'
 import { guideIndex, readGuide } from './guide'
 import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
 import { startMcpHttp } from './mcp-http'
@@ -738,7 +738,7 @@ const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error)
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
   if (r?.type === 'flush-traces') return void flushTelemetry()
   if (r?.type === 'workspace-pause') {
     try {
@@ -853,21 +853,25 @@ process.parentPort.on('message', (e) => {
     const file = who && typeof r.doc === 'string' ? docs.fileOf(who, r.doc, typeof r.v === 'number' ? r.v : undefined) : null
     return process.parentPort.postMessage({ type: 'doc-file-result', id: r.id, data: file })
   }
-  // A server's invite page: the name of whom a restoring invite brings back, to fill in.
+  // A server's invite page: what it shows before anyone comes in (people.inviteInfo), for a code that still lets
+  // someone in; nothing for any other (a made-up one learns nothing).
   if (r?.type === 'invite-info') {
-    const name = people.inviteName(r.code)
-    // The company's name, for the page's badge: only its label, and only for a code that still lets someone in
-    // (a made-up one learns nothing).
-    const team = people.inviteOpen(r.code) ? settings().workspaceLabel?.trim() : undefined
-    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
+    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: people.inviteInfo(r.code, settings()) })
   }
-  // A server's /join: an invite's code and a name become a person with a key.
+  // A server's /join: an invite's code and a name become a person with a key. What goes wrong is said in the
+  // language the page was read in; someone new finds the Tuca's welcome, and whoever invited them is told.
   if (r?.type === 'join') {
-    const out = people.join(r.code, r.name)
+    const joinLang = isLang(r.lang) ? r.lang : lang()
+    const out = inLang(joinLang, () => people.join(r.code, r.name, Date.now(), { about: r.about, lang: r.lang }))
     if ('person' in out) {
       inherit()
+      if (!out.invite.restore) welcomeGuest(out.person, joinLang)
       emitPeople()
       if (out.routines) routines.resume(out.routines)
+      emit({ type: 'inbox' })
+      emit({ type: 'invites' })
+      const by = db.person(out.invite.createdBy)
+      if (by) notifyAll(L('core.index.nameJoinedTheTeam', { name: out.person.name }), L('core.index.sayHiOrSeeWhatTheySee'), undefined, undefined, { to: [by.id] })
     }
     return toMain({ type: 'join-result', id: r.id, data: 'person' in out ? { person: out.person, key: out.key } : out })
   }
@@ -1739,8 +1743,9 @@ function readyModel(s: Settings, first?: string): string | undefined {
   return [first, 'sonnet', 'gpt-5.6-luna', s.routerModel, s.memoryModel, availableModels(s, allListed())[0]?.id].find((id): id is string => !!id && id !== 'jev' && works(id))
 }
 
-// `person`: whose builder screen it is: each person has their own DM with him.
-function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { agentId: string; conversationId: string } {
+// `person`: whose builder screen it is: each person has their own DM with him. `hello`: his first message in a
+// DM made now, in place of the usual one (someone invited gets their welcome).
+function ensureTuca(modelId?: string, fresh = false, person = db.ownerId(), hello?: string): { agentId: string; conversationId: string } {
   const s = settings()
   const works = worksWith(s)
   let tuca = db.agents().find((a) => a.kind === 'tuca')
@@ -1769,13 +1774,35 @@ function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { a
   if (!dm) {
     const id = randomUUID()
     db.createConversation({ id, kind: 'dm', name: tuca.id, members: [tuca.id], owner: person })
-    const hello: Message = { id: randomUUID(), conversationId: id, author: { kind: 'agent', id: tuca.id }, text: tucaHello(), at: Date.now() }
-    db.saveMessage(hello)
+    const first: Message = { id: randomUUID(), conversationId: id, author: { kind: 'agent', id: tuca.id }, text: hello ?? tucaHello(), at: Date.now() }
+    db.saveMessage(first)
     emitConversations([id])
-    emit({ type: 'message', message: hello })
+    emit({ type: 'message', message: first })
     dm = db.conversation(id)!
   }
   return { agentId: tuca.id, conversationId: dm.id }
+}
+
+// Someone who just came in with an invite: the Tuca's welcome waits in their DM with him, written once, in their
+// language (who invited them and for what, where to begin), and their app opens there. Not before the owner's
+// introduction made the Tuca: there's no one to welcome them yet.
+function welcomeGuest(person: Person, language: Lang): void {
+  if (!settings().onboarding?.done) return
+  const guest = db.prefs(person.id).onboarding?.guest
+  const leve = db.viewModeOf(person.id) === 'leve'
+  const channels = db
+    .conversations()
+    .filter((c) => c.kind === 'channel' && !c.pair && !c.archived && people.canSeeConversation(person, c))
+    .slice(0, 5)
+    .map((c) => (leve ? (c.label ?? c.name) : `#${c.name}`))
+  const others = db
+    .people()
+    .filter((p) => p.id !== person.id)
+    .slice(0, 6)
+    .map((p) => p.name)
+  const team = settings().workspaceLabel?.trim()
+  const hello = inLang(language, () => tucaWelcome({ name: person.name, ...(team ? { team } : {}), ...(guest?.by ? { by: guest.by } : {}), ...(person.about ? { about: person.about } : {}), channels, people: others, leve }))
+  ensureTuca(undefined, false, person.id, hello)
 }
 
 // A person's conversations with the Tuca, the one last talked in first.
@@ -4229,9 +4256,18 @@ const api: Handlers = {
   createInvite: (p, ctx) => {
     const invite = people.createInvite(ctx.person, p)
     inherit()
+    emit({ type: 'invites' })
     return invite
   },
-  revokeInvite: ({ id }, ctx) => people.revokeInvite(ctx.person, id),
+  revokeInvite: ({ id }, ctx) => {
+    people.revokeInvite(ctx.person, id)
+    emit({ type: 'invites' })
+  },
+  renewInvite: ({ id }, ctx) => {
+    const invite = people.renewInvite(ctx.person, id)
+    emit({ type: 'invites' })
+    return invite
+  },
   listInvites: () => db.invites(),
   removedPeople: () => db.removedPeople(),
   myDevices: (_, ctx) => db.personKeys(ctx.person.id).map((k) => ({ id: k.hash, label: k.label, createdAt: k.createdAt, ...(k.seenAt ? { seenAt: k.seenAt } : {}), ...(k.hash === ctx.device ? { current: true } : {}) })),
@@ -4275,6 +4311,10 @@ const api: Handlers = {
   },
   harnessNoticeSeen: (_, ctx) => {
     people.harnessNoticeSeen(ctx.person)
+    emit({ type: 'inbox' })
+  },
+  joinedNoticeSeen: ({ personId }, ctx) => {
+    people.joinedNoticeSeen(ctx.person, personId)
     emit({ type: 'inbox' })
   },
   // Access ends now: keys, open connections, the server's remembered sign-ins. Their agents and

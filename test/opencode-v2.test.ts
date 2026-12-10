@@ -10,6 +10,8 @@ import type { EngineEvent, Turn } from '../src/core/engines/types'
 // and `session export` has the session's totals.
 const STEP = '{"type":"step_start","sessionID":"ses_x","part":{"type":"step-start"}}'
 const TEXT = '{"type":"text","sessionID":"ses_x","part":{"type":"text","text":"oi"}}'
+// Recorded from `opencode run --thinking --format json` (2.5.1), trimmed: a whole thought per part.
+const THOUGHT = '{"type":"reasoning","sessionID":"ses_x","part":{"type":"reasoning","text":"Só cumprimentar.","time":{"start":1796914157748,"end":1796914158050}}}'
 const EXPORT = JSON.stringify({ info: { id: 'ses_x', cost: 0, tokens: { input: 403, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } }, messages: [] })
 
 describe('opencode v2', () => {
@@ -33,7 +35,7 @@ describe('opencode v2', () => {
   })
 
   it("runs on the turn's own server, in a session the app names", () => {
-    expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5')).toEqual(['run', '--server', 'http://127.0.0.1:5', '--format', 'json', '--agent', 'tucano', '-m', 'acme/gpt-9', '--session', 'ses_tucano1'])
+    expect(opencodeV2Args({ model: 'acme/gpt-9' }, 'ses_tucano1', 'http://127.0.0.1:5')).toEqual(['run', '--server', 'http://127.0.0.1:5', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'acme/gpt-9', '--session', 'ses_tucano1'])
   })
 
   it("keeps the person's data dir, where V2 keeps the logins, and isolates the rest", () => {
@@ -99,7 +101,7 @@ case "$1 $2" in
   "session export") echo '${EXPORT}' ;;
   "session delete") echo "Session $3 deleted" ;;
   "api --standalone") echo '${GO}' ;;
-  *) cat > /dev/null; echo '${STEP}'; echo '${TEXT}'; ${opts.hang ? `trap 'echo "$STOPPED"; kill $!; exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait` : 'true'} ;;
+  *) cat > /dev/null; echo '${STEP}'; echo '${THOUGHT}'; echo '${TEXT}'; ${opts.hang ? `trap 'echo "$STOPPED"; kill $!; exit 1' TERM; sleep 30 >/dev/null 2>&1 & wait` : 'true'} ;;
 esac
 `
   )
@@ -131,10 +133,11 @@ describe.skipIf(process.platform === 'win32')('the OpenCode engine on V2', () =>
     const oc = fakeOpencode()
     const events = await collect(opencodeEngine(() => oc.bin, mkdtempSync(join(tmpdir(), 'oc2-app-')), async () => ({}), () => '2.2.0').run(turn()))
     expect(events.at(-1)).toEqual({ type: 'done', text: 'oi', usage: { inputTokens: 403, cacheReadTokens: 0, outputTokens: 5 } })
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([{ type: 'thinking', delta: 'Só cumprimentar.' }])
     const [serve, run, exported, deleted] = oc.calls()
     const session = /--session (\S+)/.exec(run!)![1]!
     expect(serve).toMatch(/^serve --hostname 127\.0\.0\.1 --port 0/)
-    expect(run).toContain('run --server http://127.0.0.1:9')
+    expect(run).toContain('run --server http://127.0.0.1:9 --thinking')
     expect(run).toContain('claude=1')
     expect(exported).toMatch(new RegExp(`^session export ${session} --server http://127.0.0.1:9`))
     expect(deleted).toMatch(new RegExp(`^session delete ${session} --server http://127.0.0.1:9`))

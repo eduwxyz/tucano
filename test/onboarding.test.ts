@@ -196,18 +196,18 @@ describe('the tour', () => {
 })
 
 describe('someone invited', () => {
-  it('gets their own welcome, with who invited them; someone coming back does not', () => {
+  it('skips the introduction and the tour past the first request, and keeps who invited them', () => {
     const db = new Db(':memory:')
     const people = new People(db)
     db.renamePerson(db.ownerId(), 'Eduardo', false)
     const owner = db.owner()
-    const r = people.join(people.createInvite(owner, { role: 'member' }).code, 'Marina')
+    const r = people.join(people.createInvite(owner, { role: 'member', about: 'cuida do comercial' }).code, 'Marina', 5_000)
     if (!('person' in r)) throw new Error(r.error)
     const s = people.settingsFor(r.person, { ...defaultsFor(), onboarding: { done: false, fresh: true } } as Settings)
-    expect(s.onboarding).toEqual({ done: true, guest: { by: 'Eduardo' } })
-    // In: the plain done, and the tour starts at the first request.
-    people.takePrefs(r.person, { onboarding: { done: true, tour: { done: ['first'] } } })
-    expect(people.settingsFor(r.person, defaultsFor() as Settings).onboarding).toEqual({ done: true, tour: { done: ['first'] } })
+    expect(s.onboarding).toEqual({ done: true, tour: { done: ['first'] }, guest: { by: 'Eduardo', byId: owner.id, about: 'cuida do comercial', at: 5_000 } })
+    // Once the app opened on the welcome, it says so, and nothing else changes.
+    people.takePrefs(r.person, { onboarding: { ...s.onboarding!, guest: { ...s.onboarding!.guest!, landed: true } } })
+    expect(people.settingsFor(r.person, defaultsFor() as Settings).onboarding?.guest?.landed).toBe(true)
     // The owner never gets it.
     expect(people.settingsFor(owner, { ...defaultsFor(), onboarding: { done: true } } as Settings).onboarding).toEqual({ done: true })
   })

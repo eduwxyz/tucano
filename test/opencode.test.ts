@@ -12,6 +12,9 @@ const TOOL = '{"type":"tool_use","part":{"type":"tool","tool":"webfetch","state"
 const TEXT = '{"type":"text","part":{"type":"text","text":"São 13:37 no Tucano."}}'
 const LAST = '{"type":"step_finish","part":{"type":"step-finish","reason":"stop","tokens":{"total":306,"input":200,"output":60,"reasoning":10,"cache":{"write":0,"read":46}}}}'
 const ERROR = '{"type":"error","error":{"name":"APIError","data":{"message":"Model not found: openai/gpt-9"}}}'
+// Recorded from `opencode run --thinking --format json` (2.5.1), trimmed: a whole thought per part.
+const THOUGHT = '{"type":"reasoning","part":{"type":"reasoning","text":"Sete mais cinco é doze; menos três, nove.","metadata":{"reasoningField":"reasoning_content"},"time":{"start":1796914157748,"end":1796914158050}}}'
+const THOUGHT_2 = '{"type":"reasoning","part":{"type":"reasoning","text":"Deu nove: respondo só o número.","metadata":{"reasoningField":"reasoning_content"},"time":{"start":1796914158200,"end":1796914158400}}}'
 
 describe('opencode', () => {
   it('turns its events into the engine events', () => {
@@ -19,6 +22,18 @@ describe('opencode', () => {
     const events = [STEP, TOOL, TEXT, LAST].flatMap((l) => p.line(l))
     expect(events).toContainEqual({ type: 'web', action: 'fetch', detail: 'https://example.com' })
     expect(events).toContainEqual({ type: 'text', delta: 'São 13:37 no Tucano.' })
+    expect(p.end(0, '')).toEqual([{ type: 'done', text: 'São 13:37 no Tucano.', usage: { inputTokens: 450, cacheReadTokens: 46, outputTokens: 88 } }])
+  })
+
+  it('sends what the model is thinking apart from what it says, one part per thought', () => {
+    const p = opencodeParser()
+    const events = [STEP, THOUGHT, TOOL, THOUGHT_2, TEXT, LAST].flatMap((l) => p.line(l))
+    expect(events.filter((e) => e.type === 'thinking')).toEqual([
+      { type: 'thinking', delta: 'Sete mais cinco é doze; menos três, nove.' },
+      { type: 'thinking', delta: '\n\nDeu nove: respondo só o número.' }
+    ])
+    // Never merged into the reply: the thought is shown, not said.
+    expect(events.filter((e) => e.type === 'text')).toEqual([{ type: 'text', delta: 'São 13:37 no Tucano.' }])
     expect(p.end(0, '')).toEqual([{ type: 'done', text: 'São 13:37 no Tucano.', usage: { inputTokens: 450, cacheReadTokens: 46, outputTokens: 88 } }])
   })
 
@@ -37,7 +52,7 @@ describe('opencode', () => {
     expect(c['mcp']).toEqual({ tucano: { type: 'remote', url: 'http://127.0.0.1:1/mcp/x', enabled: true } })
     expect(c['agent']).toEqual({ tucano: { mode: 'primary', prompt: 'Você é a Iris.' } })
     expect(c['provider']).toEqual({ acme: {} })
-    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
+    expect(opencodeArgs({ model: 'openai/gpt-5.6-luna' })).toEqual(['run', '--print-logs', '--log-level', 'ERROR', '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', 'openai/gpt-5.6-luna'])
   })
 
   it('accumulates the cost V2 reports per step', () => {

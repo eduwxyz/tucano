@@ -5,13 +5,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import type { Invite, Person, PersonAccess } from '../../../../../shared/types'
-import { amAdmin, amOwner, chatWith, createInvite, inviteLink, listInvites, navigate, openPair, removedPeople, revokeInvite, setPersonAccess, setRole, toast, useStore, windowless, youPerson } from '../../../store'
+import { amAdmin, amOwner, chatWith, createInvite, initials, inviteLink, openPair, personName, removedPeople, renewInvite, revokeInvite, setPersonAccess, setRole, toast, useInvites, useStore, youPerson } from '../../../store'
 import { AgentAvatar, Icon } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { PageHead } from '../Leve'
 import { useNow } from '../hooks'
-import { PersonFace, firstName, roleLine, roleWords } from './bits'
-import { FirstInviteSheet, InviteReady, InviteSheet } from './InviteSheets'
+import { PersonFace, firstName, inviteLine, roleLine, roleWords } from './bits'
+import { useInviteFlow, type Ready } from './InviteSheets'
 import { AccessPicker } from './PeopleAccess'
 import { RemoveSheet } from './PeopleRemove'
 import { Cover, YouCard } from './PeopleYou'
@@ -36,56 +36,59 @@ function Search({ value, onChange }: { value: string; onChange: (q: string) => v
 
 // ---------- for whoever looks after the Tucano ----------
 
+const INVITE = 'invite:' // a row of the list that is an invite waiting, not a person: `invite:<its id>`
+
 function KeeperPage({ id }: { id?: string }): ReactNode {
   const all = useStore((s) => s.people)
   const you = useStore((s) => s.you)
-  const me = useStore(youPerson)
   const owner = useStore(amOwner)
+  const invitesRev = useStore((s) => s.invitesRev)
   const now = useNow()
   const [q, setQ] = useState('')
   const [area, setArea] = useState('')
   const [picked, setPicked] = useState(id ?? '')
-  const [sheet, setSheet] = useState<'first' | 'invite' | null>(null)
   const [removing, setRemoving] = useState<Person | null>(null)
-  const [back, setBack] = useState<{ link: string; summary: string } | null>(null)
-  const [invites, setInvites] = useState<Invite[] | null>(null) // null: not read yet
+  const invites = useInvites()
+  const flow = useInviteFlow(invites)
   const [removed, setRemoved] = useState<Removed[]>([])
-  const reload = (): void => {
-    void listInvites().then(setInvites, () => setInvites([]))
-    void removedPeople().then(setRemoved, () => {})
-  }
-  useEffect(reload, [all.length])
+  const reload = (): void => void removedPeople().then(setRemoved, () => {})
+  // Whoever left changes when someone is removed or comes back with an invite.
+  useEffect(reload, [all.length, invitesRev])
   useEffect(() => {
     if (id) setPicked(id)
   }, [id])
 
   const people = orderPeople(all)
   const areas = areasOf(people)
+  const filtering = q.trim() !== '' || areas.includes(area)
   const shown = findPeople(people, q, areas.includes(area) ? area : '')
-  // The page opens on the person asked for, or on the first one that isn't me.
-  const open = people.find((p) => p.id === picked) ?? people.find((p) => p.id !== you) ?? people[0]
   const waiting = waitingInvites(invites ?? [], now)
+  // The invites waiting are rows of the list too, under the people, while no filter narrows it.
+  const rows = filtering ? [] : waiting
+  // The page opens on the person (or invite) asked for, else on the first one that isn't me, else on an invite.
+  const invite = picked.startsWith(INVITE) ? waiting.find((i) => i.id === picked.slice(INVITE.length)) : undefined
+  const open = invite ? undefined : (people.find((p) => p.id === picked) ?? people.find((p) => p.id !== you) ?? (waiting[0] ? undefined : people[0]))
+  const openInvite = invite ?? (open ? undefined : waiting[0])
   const alone = people.length <= 1
-  const server = windowless()
-  // A team only exists on a server: on a computer alone the first sheet explains it, and ends there. On a
-  // server it comes once, before the very first invite (the engine sets what was mine aside when that one is made).
-  const call = (): void => setSheet(alone && (!server || invites?.length === 0) ? 'first' : 'invite')
+  const listed = !alone || waiting.length > 0
   const inviteBack = (p: Removed): void =>
-    void createInvite(p.role === 'admin' ? 'admin' : 'member', p.about, p.id).then(
-      (r) => {
-        setBack({ link: inviteLink(r.code), summary: L('ui.leve.team.people.inviteForNameToComeBackTheir', { name: p.name }) })
-        reload()
-      },
+    void createInvite({ role: p.role === 'admin' ? 'admin' : 'member', about: p.about, name: p.name, restore: p.id }).then(
+      (r) => flow.show({ link: inviteLink(r.code), name: p.name, summary: L('ui.leve.team.people.inviteForNameToComeBackTheir', { name: p.name }) }),
       (e: unknown) => toast(errorText(e))
     )
+  const lead = waiting.length
+    ? L('ui.leve.team.people.peopleAndInvites', { people: people.length, invites: waiting.length })
+    : alone
+      ? L('ui.leve.team.people.onlyYouForNowInviteSomeone')
+      : L('ui.leve.team.people.peoplecountPeopleEachOne', { peopleCount: people.length })
 
   return (
     <div className="lv-page lvt-ppl">
       <PageHead
         title={L('ui.leve.team.people.people')}
-        lead={alone ? L('ui.leve.team.people.onlyYouForNowInviteSomeone') : L('ui.leve.team.people.peoplecountPeopleEachOne', { peopleCount: people.length })}
+        lead={lead}
         right={
-          <button className="lv-btn lv-btn--go lv-btn--tall" onClick={call}>
+          <button className="lv-btn lv-btn--go lv-btn--tall" onClick={flow.call}>
             <Icon name="plus" size={15} /> {L('ui.leve.team.people.inviteSomeone')}
           </button>
         }
@@ -106,29 +109,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
         </div>
       )}
 
-      {waiting.length > 0 && (
-        <section className="lvt-pinv" aria-label={L('ui.leve.team.people.invitesWaiting')}>
-          <h2>{waiting.length === 1 ? L('ui.leve.team.people.n1InviteWaiting') : L('ui.leve.team.people.waitingcountInvitesWaiting', { waitingCount: waiting.length })}</h2>
-          {waiting.map((i) => {
-            const words = inviteWords(i, removed)
-            return (
-              <div key={i.id} className="lvt-pinv__row">
-                <span>
-                  <strong>{words.what}</strong> · {roleWords(i.role)} · {L('ui.leve.team.people.goodUntilUntil', { until: words.until })}
-                </span>
-                {canRevoke(i, me) && (
-                  <button type="button" onClick={() => void revokeInvite(i.id).then(reload, (e: unknown) => toast(errorText(e)))}>
-                    {L('ui.leve.team.people.cancel')}
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          <p>{L('ui.leve.team.people.linkWasShownWhenYouMadeIt')}</p>
-        </section>
-      )}
-
-      {!alone && (
+      {listed && (
         <div className="lvt-ppl__cols">
           <section className="lv-card lvt-ppl__list" aria-label={L('ui.leve.team.people.whoWorksHere')}>
             {shown.map((p) => (
@@ -142,9 +123,27 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
                 <Icon name="chevron" size={14} />
               </button>
             ))}
+            {rows.map((i) => {
+              const on = openInvite?.id === i.id
+              return (
+                <button key={i.id} type="button" aria-pressed={on} className={`lvt-prow lvt-prow--invite ${on ? 'is-on' : ''}`} onClick={() => setPicked(INVITE + i.id)}>
+                  <InviteFace invite={i} removed={removed} />
+                  <span className="lvt-prow__text">
+                    <strong>{inviteWords(i, removed).what}</strong>
+                    <span>{[i.name?.trim() && !i.restore ? i.about.trim() : '', L('ui.leve.team.people.notInYet')].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="lvt-ptag lvt-ptag--invite">{L('ui.leve.team.people.inviteSent')}</span>
+                  <Icon name="chevron" size={14} />
+                </button>
+              )
+            })}
             {shown.length === 0 && <p className="lvt-ppl__none">{L('ui.leve.team.people.noOneByThatNameInThisList')}</p>}
           </section>
-          {open && <PersonDetail key={open.id} person={open} onRemove={() => setRemoving(open)} />}
+          {openInvite ? (
+            <InviteDetail key={openInvite.id} invite={openInvite} removed={removed} onRenewed={(r) => (setPicked(INVITE + r.id), flow.show(r.ready))} onGone={() => setPicked('')} />
+          ) : (
+            open && <PersonDetail key={open.id} person={open} onRemove={() => setRemoving(open)} />
+          )}
         </div>
       )}
 
@@ -181,9 +180,7 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
         </section>
       )}
 
-      {sheet === 'first' && <FirstInviteSheet server={server} onClose={() => setSheet(null)} onContinue={() => setSheet('invite')} />}
-      {sheet === 'invite' && <InviteSheet onClose={() => setSheet(null)} onMade={reload} />}
-      {back && <InviteReady link={back.link} summary={back.summary} onClose={() => setBack(null)} />}
+      {flow.sheets}
       {removing && (
         <RemoveSheet
           person={removing}
@@ -196,6 +193,88 @@ function KeeperPage({ id }: { id?: string }): ReactNode {
         />
       )}
     </div>
+  )
+}
+
+// An invite's face: the initials of whom it is for, in a dashed circle (no one is in yet).
+function InviteFace({ invite, removed, size = 36 }: { invite: Invite; removed: Removed[]; size?: number }): ReactNode {
+  const name = invite.name?.trim() || removed.find((r) => r.id === invite.restore)?.name || ''
+  return (
+    <span className="lvt-face lvt-face--invite" aria-hidden style={{ width: size, height: size, fontSize: Math.max(9.5, Math.round(size * 0.36)) }}>
+      {name ? initials(name) : <Icon name="user" size={Math.round(size * 0.42)} />}
+    </span>
+  )
+}
+
+// The invite picked: who made it and when, what it says, until when it works, another link (the old one stops),
+// and taking it back (asked once more, there).
+function InviteDetail({ invite, removed, onRenewed, onGone }: { invite: Invite; removed: Removed[]; onRenewed: (r: { id: string; ready: Ready }) => void; onGone: () => void }): ReactNode {
+  const me = useStore(youPerson)
+  const names = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former }))
+  const now = useNow()
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const words = inviteWords(invite, removed)
+  const may = canRevoke(invite, me)
+  const today = new Date(invite.createdAt).toDateString() === new Date(now).toDateString()
+  const mine = invite.createdBy === names.you
+  const by = mine ? '' : firstName(personName(names, invite.createdBy))
+  const whom = invite.name?.trim() || (invite.restore ? removed.find((r) => r.id === invite.restore)?.name : undefined)
+  const summary = invite.restore ? L('ui.leve.team.people.inviteForNameToComeBackTheir', { name: whom ?? '' }) : inviteLine(invite.role, invite.about, invite.access?.mode === 'picked')
+  const run = (job: () => Promise<void>): void => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    job()
+      .catch((e: unknown) => setError(errorText(e)))
+      .finally(() => setBusy(false))
+  }
+  const renew = (): void =>
+    run(() => renewInvite(invite.id).then((r) => onRenewed({ id: r.id, ready: { link: inviteLink(r.code), ...(whom ? { name: whom } : {}), summary } })))
+  const cancel = (): void => run(() => revokeInvite(invite.id).then(onGone))
+  return (
+    <section className="lv-card lvt-pdetail lvt-pinvite" aria-label={words.what}>
+      <div className="lvt-pdetail__head">
+        <InviteFace invite={invite} removed={removed} size={44} />
+        <span className="lvt-pdetail__who">
+          <strong>{words.what}</strong>
+          <span>{L('ui.leve.team.people.inviteMadeBy', { mine, by, today, day: dayWords(invite.createdAt) })}</span>
+        </span>
+      </div>
+      <div className="lvt-pinvite__what">
+        <span>{summary}</span>
+        <span>{L('ui.leve.team.people.linkGoodUntil', { day: dayWords(invite.expiresAt) })}</span>
+      </div>
+      {may && (
+        <div className="lvt-pinvite__renew">
+          <button type="button" className="lv-btn lv-btn--tall lvt-pinvite__go" disabled={busy} onClick={renew}>
+            <Icon name="retry" size={15} /> {L('ui.leve.team.people.makeAnotherLink')}
+          </button>
+          <span className="lvt-psees__note">{L('ui.leve.team.people.theLinkBeforeStopsWorking')}</span>
+        </div>
+      )}
+      {error && <p className="lv-field__bad">{error}</p>}
+      {may && (
+        <div className="lvt-pdetail__foot">
+          {asking ? (
+            <div className="lvt-pinvite__ask">
+              <span>{L('ui.leve.team.people.theLinkStopsWorkingCancel')}</span>
+              <button type="button" className="lv-btn lv-btn--small lvt-pbad" disabled={busy} onClick={cancel}>
+                {L('ui.leve.team.people.cancelTheInvite')}
+              </button>
+              <button type="button" className="lv-btn lv-btn--small lv-btn--quiet" onClick={() => setAsking(false)}>
+                {L('ui.leve.team.people.keepIt')}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="lvt-premove" onClick={() => setAsking(true)}>
+              {L('ui.leve.team.people.cancelTheInvite')}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 

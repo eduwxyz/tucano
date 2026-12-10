@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { argumentsOf, formatParts, parseMessage } from '../src/shared/icu'
-import { L, LANGS, PSEUDO, SOURCE_LANG, catalogs, isLang, langName, langOf, setLang } from '../src/shared/lang'
+import { L, LANGS, PSEUDO, SOURCE_LANG, catalogs, inLang, isLang, lang, langName, langOf, setLang } from '../src/shared/lang'
 
 const ROOT = join(__dirname, '..')
 const LOCALES = join(ROOT, 'locales')
@@ -128,8 +128,10 @@ describe('the code', () => {
   })
 
   it('asks each bundle only for the groups it carries (electron.vite.config.ts)', () => {
-    // shared/ runs in both, so only its own; the window carries ui and shared; the rest, all but ui.
-    const carried = (file: string): string[] => (file.startsWith('src/shared/') ? ['shared'] : file.startsWith('src/renderer/') ? ['ui', 'shared'] : ['core', 'main', 'shared'])
+    // shared/ runs in both, so only its own; the window carries ui and shared; the rest, all but ui. The server's own
+    // pages (server.*, src/server only) ride in the same bundle.
+    const carried = (file: string): string[] =>
+      file.startsWith('src/shared/') ? ['shared'] : file.startsWith('src/renderer/') ? ['ui', 'shared'] : file.startsWith('src/server/') ? ['server', 'core', 'main', 'shared'] : ['core', 'main', 'shared']
     const wrong = calls.filter((c) => c.id && !carried(c.file.split('\\').join('/')).includes(c.id.slice(0, c.id.indexOf('.'))))
     expect(wrong.map((c) => `${c.file}:${c.line} ${c.id}`)).toEqual([])
   })
@@ -159,6 +161,25 @@ describe('L()', () => {
       expect(L('core.agentImport.pictureTooBig')).toBe('the picture (too big)')
       setLang('pt')
       expect(L('no.such.message')).toBe('no.such.message')
+    } finally {
+      setLang('pt')
+    }
+  })
+
+  it('speaks another language for a moment, and goes back to the one there was, even when it throws', () => {
+    try {
+      setLang('pt')
+      expect(inLang('en', () => L('core.agentImport.pictureTooBig'))).toBe('the picture (too big)')
+      expect(lang()).toBe('pt')
+      expect(() =>
+        inLang('en', () => {
+          throw new Error('boom')
+        })
+      ).toThrow('boom')
+      expect(lang()).toBe('pt')
+      // A code with no catalog speaks English inside, as setLang does.
+      expect(inLang('xx', () => lang())).toBe(SOURCE_LANG)
+      expect(lang()).toBe('pt')
     } finally {
       setLang('pt')
     }

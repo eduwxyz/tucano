@@ -20,7 +20,7 @@ import { ReportPage } from './components/Report'
 import { BoardPage } from './components/Board'
 import { OrgPage } from './components/OrgChart'
 import { Onboarding } from './components/Onboarding'
-import { GuestWelcome, guestWelcome, Intro } from './components/Intro'
+import { Intro } from './components/Intro'
 import { MissionsPage } from './components/Missions'
 import { Hub, hubTab } from './components/Hubs'
 import { DocumentsView } from './components/docs/Documents'
@@ -31,6 +31,7 @@ import { WhatsNew } from './components/Update'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { paintOmarchy, useOmarchy } from './omarchy'
 
 export function App(): ReactNode {
@@ -38,7 +39,6 @@ export function App(): ReactNode {
   const theme = useStore((s) => s.settings.theme)
   const language = useStore((s) => s.settings.language)
   const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
-  const guest = useStore(guestWelcome)
   // A server's page in the desktop app on a Mac: the window's buttons are over it, as over the app's own.
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
@@ -72,7 +72,7 @@ export function App(): ReactNode {
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!mod || e.altKey || intro || guest) return
+      if (!mod || e.altKey || intro) return
       const s = getState()
       const channels = s.conversations.filter((c) => c.kind === 'channel')
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
@@ -86,12 +86,12 @@ export function App(): ReactNode {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [intro, guest, mac])
+  }, [intro, mac])
 
   // Alt+← / Alt+→ off a Mac, the mouse's side buttons and a Mac's page swipe: back and forward too (nav-keys.ts).
   useEffect(() => {
     const move = (what: NavStep | null): void => {
-      if (!what || intro || guest) return
+      if (!what || intro) return
       if (what === 'back') goBack()
       else goForward()
     }
@@ -113,7 +113,7 @@ export function App(): ReactNode {
       window.removeEventListener('mouseup', buttons)
       offSwipe?.()
     }
-  }, [intro, guest, mac])
+  }, [intro, mac])
 
   // The core may stop before the app shows: the banner says so even then.
   if (!view)
@@ -123,10 +123,10 @@ export function App(): ReactNode {
       </div>
     )
   // Dialogs too: connecting a tool from the introduction may open one (on a server).
-  if (intro || guest)
+  if (intro)
     return (
       <>
-        {guest ? <GuestWelcome /> : <Intro />}
+        <Intro />
         <Dialogs />
         <Toasts />
         <CoreDown />
@@ -190,10 +190,12 @@ export function App(): ReactNode {
       <AgentCardLayer />
       <Snowfall />
       <Dialogs />
+      <InviteDialogs />
       <NameModal />
       <WhatsNew />
       <Lightbox />
       <ImageMenu />
+      <JoinedNotice />
       <Toasts />
       <CoreDown />
     </div>

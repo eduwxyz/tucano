@@ -130,6 +130,8 @@ describe('the server on the internet', () => {
     expect(src).toMatch(/void signIn\(\{ cookie: cookieToken\(req\), offered, ip, doors,/) // the sign-in door: see signIn (team-round2.test.ts)
     expect(src).not.toMatch(/guesses\.blocked\(ip\)/)
     expect(src).toMatch(/doors\.fail\('join', ip\)/)
+    // Opening an invite's page with a code that lets no one in counts too (the page shows nothing of the team then).
+    expect(src).toMatch(/if \(!info\.role\) doors\.fail\('join', ip\)/)
   })
 
   it("takes the proxy's word for the address only when told to", () => {
