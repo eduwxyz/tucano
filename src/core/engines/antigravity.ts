@@ -121,7 +121,7 @@ export function antigravityParser(): Parser {
         const status = String(r['status'] ?? '').toUpperCase()
         if (status !== 'SUCCESS') {
           const why = typeof r['error'] === 'string' && r['error'] ? r['error'] : ''
-          out.push({ type: 'error', message: why || L(`O Antigravity terminou sem resposta (${status || '?'}).`, `Antigravity ended without a reply (${status || '?'}).`) })
+          out.push({ type: 'error', message: why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status }) })
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
@@ -137,8 +137,8 @@ export function antigravityParser(): Parser {
         {
           type: 'error',
           message: signIn
-            ? L('O Antigravity não está logado. Abra o terminal, rode agy e entre com sua conta Google.', "Antigravity isn't signed in. Open a terminal, run agy and sign in with your Google account.")
-            : L(`O Antigravity saiu sem resposta (código ${code ?? '?'}).`, `Antigravity exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '')
+            ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+            : L('core.engines.antigravity.antigravityExitedWithout', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '')
         }
       ]
     }
@@ -169,17 +169,11 @@ export function antigravityPrompt(turn: Pick<Turn, 'system' | 'prompt' | 'images
 // The CLI takes no image in the prompt, but it does pass on an image a tool returns: the gateway's ver_imagem
 // (core/runs.ts) shows the attached one, and the model sees it (checked with gemini-4-argon on agy 1.5.9).
 const imagesByTool = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas chegam a você só pelo nome, como [imagem anexada: nome], porque o Antigravity CLI não recebe imagens junto da mensagem. Pra ver uma, chame a ferramenta ver_imagem com esse nome antes de responder sobre ela.)',
-    "\n\n(Note from Tucano: attached images reach you by name only, as [attached image: name], because Antigravity CLI doesn't take images with the message. To see one, call the ver_imagem tool with that name before answering about it.)"
-  )
+  L('core.engines.antigravity.noteFromTucanoAttachedImages')
 
 // Without the gateway (no tools), there's no way to show it.
 const imagesLeftOut = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você, porque o Antigravity CLI não aceita imagens. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)',
-    "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you, because Antigravity CLI doesn't take images. If you're asked about an image, say you couldn't see it.)"
-  )
+  L('core.engines.antigravity.noteFromTucanoTheImagesAttached')
 
 // What a turn may do: the gateway's tools, run without asking (the gateway decides), and
 // the CLI's page reads only with the web (where it has them: see above). Deny wins over
@@ -326,7 +320,7 @@ export function antigravityEngine(bin: () => string | undefined, appDir: string,
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Antigravity CLI não está instalado. Veja em Configurações.', "Antigravity CLI isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.antigravity.antigravityCliIsntInstalled') }
         return
       }
       const dirs = antigravityTurnDirs(appDir, turn)

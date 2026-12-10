@@ -44,10 +44,10 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   // Opened from their conversation: the way back is that conversation.
   const cameFrom = useStore((s) => (from && s.conversations.some((c) => c.id === from) ? from : undefined))
   const back: { to: View; label: string } = cameFrom
-    ? { to: { kind: 'conversation', id: cameFrom }, label: L('Conversa', 'Conversation') }
+    ? { to: { kind: 'conversation', id: cameFrom }, label: L('ui.leve.colleague.conversation') }
     : team
-      ? { to: { kind: 'time' }, label: L('Todo o time', 'The whole team') }
-      : { to: { kind: 'home' }, label: L('Início', 'Home') }
+      ? { to: { kind: 'time' }, label: L('ui.leve.colleague.wholeTeam') }
+      : { to: { kind: 'home' }, label: L('ui.leve.colleague.home') }
   const asked = useStore((s) => s.approvals.filter((a) => a.agentId === id))
   const { done } = useDone(31)
   const [whole, setWhole] = useState(false)
@@ -56,7 +56,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
     return (
       <div className="lv-page lv-narrow">
         <Back to={back.to} label={back.label} />
-        <p className="lv-calm">{L('Essa pessoa não está mais no time.', 'This one is no longer on the team.')}</p>
+        <p className="lv-calm">{L('ui.leve.colleague.thisOneIsNoLongerOnTheTeam')}</p>
       </div>
     )
   const level = autonomyChosen(agent.autonomy, settingsLevel)
@@ -75,20 +75,20 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   const uses: { name: string; how: string; note?: string; to?: View }[] = [
     ...connectors.flatMap((c) => {
       const g = agent.grants[c.id] ?? 'none'
-      return g === 'none' ? [] : [{ name: c.name, how: g === 'read_write' ? L('lê e escreve', 'reads and writes') : L('só lê', 'only reads') }]
+      return g === 'none' ? [] : [{ name: c.name, how: g === 'read_write' ? L('ui.leve.colleague.readsAndWrites') : L('ui.leve.colleague.onlyReads') }]
     }),
-    ...(agent.web !== false ? [{ name: L('A internet', 'The web'), how: L('pesquisa e lê páginas', 'searches and reads pages') }] : []),
+    ...(agent.web !== false ? [{ name: L('ui.leve.colleague.web'), how: L('ui.leve.colleague.searchesAndReadsPages') }] : []),
     ...(agent.browser
       ? [
           {
-            name: L('Um navegador', 'A browser'),
-            how: L('entra nos sites e clica', 'opens sites and clicks'),
+            name: L('ui.leve.colleague.browser'),
+            how: L('ui.leve.colleague.opensSitesAndClicks'),
             // Where the reader signed in through it is theirs to see and close: the row leads there.
-            ...(profiles ? { note: L('Onde você entra fica só pra você. Nos grupos, usa o da empresa.', 'Where you sign in stays only for you. In groups, it uses the company’s.'), to: { kind: 'vault', tab: 'sessions' } as const } : {})
+            ...(profiles ? { note: L('ui.leve.colleague.whereYouSignInStaysOnlyFor'), to: { kind: 'vault', tab: 'sessions' } as const } : {})
           }
         ]
       : []),
-    ...(agent.computer ? [{ name: L('Um computador', 'A computer'), how: L('roda programas', 'runs programs') }] : [])
+    ...(agent.computer ? [{ name: L('ui.leve.colleague.computer'), how: L('ui.leve.colleague.runsPrograms') }] : [])
   ]
   const month = new Date(dayStart(Date.now())).setDate(1)
   const mine = done.filter((d) => d.agentId === id && d.at >= month && !d.failed)
@@ -99,12 +99,12 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
   // What was allowed for good from a card ("sempre permitir"), each with the way to ask again.
   const allowedRows = always.map((rule) => (
     <li key={rule}>
-      {allowed(rule)} · <span className="lv-rule__note">{team ? L('liberado pra sempre', 'allowed for good') : L('você liberou', 'you allowed it')}</span>
+      {allowed(rule)} · <span className="lv-rule__note">{team ? L('ui.leve.colleague.allowedForGood') : L('ui.leve.colleague.youAllowedIt')}</span>
       {admin && (
         <>
           {' '}
           <button className="lv-link" onClick={() => patchAgent(agent.id, { autoApprove: always.filter((r) => r !== rule) })}>
-            {L('Voltar a pedir', 'Ask again')}
+            {L('ui.leve.colleague.askAgain')}
           </button>
         </>
       )}
@@ -121,33 +121,33 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
           {lead && <p className="lv-lead">{lead}</p>}
         </div>
         <button className="lv-btn lv-btn--go" onClick={() => void openDm(agent.id)}>
-          {L(`Pedir algo pra ${she}`, `Ask ${she} something`)}
+          {L('ui.leve.colleague.askSheSomething', { she })}
         </button>
       </header>
 
       <div className="lv-colleague__cols">
         <div className="lv-colleague__main">
           <section className="lv-sec">
-            <span className="lv-kicker">{L('O que faz', 'What it does')}</span>
+            <span className="lv-kicker">{L('ui.leve.colleague.whatItDoes')}</span>
             {does ? (
               <p className={`lv-colleague__does ${whole ? 'is-whole' : ''}`}>{does}</p>
             ) : (
-              <p className="lv-calm">{L('Ainda sem uma descrição.', 'No description yet.')}</p>
+              <p className="lv-calm">{L('ui.leve.colleague.noDescriptionYet')}</p>
             )}
             <div className="lv-row-actions">
               {paragraphs.length > 1 && (
                 <button className="lv-link" onClick={() => setWhole(!whole)}>
-                  {whole ? L('Mostrar menos', 'Show less') : L('Ver tudo', 'See all')}
+                  {whole ? L('ui.leve.colleague.showLess') : L('ui.leve.colleague.seeAll')}
                 </button>
               )}
-              <button className="lv-btn lv-btn--small" onClick={() => void startWithTuca(L(`Quero mudar o jeito de trabalhar de ${she}: `, `I want to change how ${she} works: `))}>
-                {L('Mudar o jeito de trabalhar', 'Change how it works')}
+              <button className="lv-btn lv-btn--small" onClick={() => void startWithTuca(L('ui.leve.colleague.iWantToChangeHowSheWorks', { she }))}>
+                {L('ui.leve.colleague.changeHowItWorks')}
               </button>
             </div>
           </section>
 
           {notes.length > 0 && (
-            <Group roomy title={L('Do jeito que você gosta', 'The way you like it')} foot={L(`São preferências. ${she} tenta seguir, mas não são garantia como as regras ao lado.`, `These are preferences. ${she} tries to follow them, but they’re not guaranteed like the rules beside.`)}>
+            <Group roomy title={L('ui.leve.colleague.wayYouLikeIt')} foot={L('ui.leve.colleague.theseArePreferencesSheTries', { she })}>
               {notes.map((m) => (
                 <div key={m.id} className="lv-grow-row">
                   <span className="grow">{m.text}</span>
@@ -156,17 +156,17 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             </Group>
           )}
 
-          <Group title={L('Quando trabalha', 'When it works')} empty={L(`Quando você pedir. Pra ${she} fazer algo sem você pedir, toda semana: “${she}, toda segunda faz isso pra mim”.`, `When you ask. For ${she} to do something every week, ask: “${she}, do this for me every Monday”.`)}>
+          <Group title={L('ui.leve.colleague.whenItWorks')} empty={L('ui.leve.colleague.whenYouAskForSheToDoSomething', { she })}>
             {routines.map((r) => (
               <button key={r.id} className="lv-grow-row" onClick={() => navigate({ kind: 'rotina', id: r.id })}>
                 <span className="grow">{firstLine(r.prompt, 90) || r.name}</span>
-                <span className="lv-grow-row__side">{r.enabled ? (r.trigger ? L('quando algo chega', 'when something arrives') : scheduleWords(r.schedule)) : L('pausada', 'paused')}</span>
+                <span className="lv-grow-row__side">{r.enabled ? (r.trigger ? L('ui.leve.colleague.whenSomethingArrives') : scheduleWords(r.schedule)) : L('ui.leve.colleague.paused')}</span>
                 <Icon name="chevron" size={15} />
               </button>
             ))}
           </Group>
 
-          <Group title={L('O que sabe fazer', 'What it knows how to do')} empty={L('Quando aprender um jeito seu de fazer algo, pergunta se pode guardar, e aparece aqui.', 'When it learns your way of doing something, it asks to keep it, and it shows up here.')}>
+          <Group title={L('ui.leve.colleague.whatItKnowsHowToDo')} empty={L('ui.leve.colleague.whenItLearnsYourWayOfDoing')}>
             {skills.map((k) => (
               <div key={k.id} className="lv-grow-row">
                 <span className="grow">{k.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
@@ -175,7 +175,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             ))}
           </Group>
 
-          <Group title={L('O que usa', 'What it uses')} empty={L('Só o que você mandar na conversa.', 'Only what you send in the conversation.')}>
+          <Group title={L('ui.leve.colleague.whatItUses')} empty={L('ui.leve.colleague.onlyWhatYouSendInTheConversation')}>
             {uses.map((u) => (
               <button key={u.name} className="lv-grow-row" onClick={() => navigate(u.to ?? { kind: 'connectors' })}>
                 <span className={`grow ${u.note ? 'lv-grow-row__text' : ''}`}>
@@ -196,16 +196,16 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
               <OkRulesCard agent={agent} />
               {always.length > 0 && (
                 <section className="lv-rule lv-rule--alone">
-                  <h2>{L('Faz sem pedir', 'Does without asking')}</h2>
+                  <h2>{L('ui.leve.colleague.doesWithoutAsking')}</h2>
                   <ul>{allowedRows}</ul>
                 </section>
               )}
-              <p className="lv-colleague__foot">{L('Quem pediu sempre acompanha: o pedido aparece no Início de quem pediu, esperando o ok.', 'Whoever asked always follows it: the request shows on their Home, waiting for the ok.')}</p>
+              <p className="lv-colleague__foot">{L('ui.leve.colleague.whoeverAskedAlwaysFollows')}</p>
             </>
           ) : (
           <>
           <section className="lv-rule lv-rule--asks">
-            <h2>{L('Sempre pede pra você', 'Always asks you')}</h2>
+            <h2>{L('ui.leve.colleague.alwaysAsksYou')}</h2>
             <ul>
               {asks.map((a) => (
                 <li key={a}>{a}</li>
@@ -218,7 +218,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             </ul>
           </section>
           <section className="lv-rule lv-rule--alone">
-            <h2>{L('Faz sem pedir', 'Does without asking')}</h2>
+            <h2>{L('ui.leve.colleague.doesWithoutAsking')}</h2>
             <ul>
               {alone.map((a) => (
                 <li key={a}>{a}</li>
@@ -227,7 +227,7 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
             </ul>
             {admin && (
               <button className="lv-btn lv-btn--small lv-btn--white" aria-expanded={rules} onClick={() => setRules(!rules)}>
-                {L('Mudar as regras', 'Change the rules')}
+                {L('ui.leve.colleague.changeTheRules')}
               </button>
             )}
             {rules && admin && (
@@ -235,21 +235,21 @@ export function Colleague({ id, from }: { id: string; from?: string }): ReactNod
                 <AutonomyPick name={she} value={level} guard={guard} compact onPick={(l) => patchAgent(agent.id, { autonomy: storedAutonomy(l, settingsLevel) })} />
               </div>
             )}
-            <p className="lv-rule__foot">{L(`Estas duas listas o Tucano garante. ${she} não passa por cima.`, `Tucano guarantees these two lists. ${she} can’t go around them.`)}</p>
+            <p className="lv-rule__foot">{L('ui.leve.colleague.tucanoGuaranteesTheseTwo', { she })}</p>
           </section>
           </>
           )}
           <section className="lv-rule lv-rule--month">
-            <h2>{L('Este mês', 'This month')}</h2>
+            <h2>{L('ui.leve.colleague.thisMonth')}</h2>
             <p>
               {mine.length === 0
-                ? L('Nada terminado ainda este mês.', 'Nothing finished yet this month.')
+                ? L('ui.leve.colleague.nothingFinishedYetThisMonth')
                 : team
-                  ? L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de um ok ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed an ok ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)
-                  : L(`Fez ${mine.length} ${mine.length === 1 ? 'coisa' : 'coisas'}. Precisou de você ${neededMonth} ${neededMonth === 1 ? 'vez' : 'vezes'}.`, `Did ${mine.length} ${mine.length === 1 ? 'thing' : 'things'}. Needed you ${neededMonth} ${neededMonth === 1 ? 'time' : 'times'}.`)}
+                  ? L('ui.leve.colleague.didMinecountThingsNeeded', { mineCount: mine.length, neededMonth })
+                  : L('ui.leve.colleague.didMinecountThingsNeeded2', { mineCount: mine.length, neededMonth })}
             </p>
             <button className="lv-link lv-link--under" onClick={() => navigate({ kind: 'feito', agent: id })}>
-              {L('Ver tudo o que fez', 'See everything it did')}
+              {L('ui.leve.colleague.seeEverythingItDid')}
             </button>
           </section>
           <BrainRow agentId={agent.id} modelId={agent.modelId} name={she} admin={admin} />
@@ -299,16 +299,16 @@ function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId:
   }
   return (
     <section className="lv-rule lv-brain">
-      <h2>{L('Inteligência', 'Intelligence')}</h2>
+      <h2>{L('ui.leve.colleague.intelligence')}</h2>
       {!open && (
         <div className="lv-brain__now">
           <span className="lv-brain__text">
-            <b>{m?.label ?? L('Nenhum modelo', 'No model')}</b>
-            <span>{m ? ENGINES[m.engine].label : L('Escolha um pra começar', 'Pick one to start')}</span>
+            <b>{m?.label ?? L('ui.leve.colleague.noModel')}</b>
+            <span>{m ? ENGINES[m.engine].label : L('ui.leve.colleague.pickOneToStart')}</span>
           </span>
           {admin && (
             <button className="lv-btn lv-btn--small lv-btn--white" onClick={() => { setEngine(m?.engine); setOpen(true) }}>
-              {L('Trocar', 'Change')}
+              {L('ui.leve.colleague.change')}
             </button>
           )}
         </div>
@@ -316,7 +316,7 @@ function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId:
       {open && (
         <div className="lv-brain__pick">
           {usable.length > 1 && (
-            <div className="lv-chips" role="radiogroup" aria-label={L('Programa', 'Program')}>
+            <div className="lv-chips" role="radiogroup" aria-label={L('ui.leve.colleague.program')}>
               {usable.map((e) => (
                 <button key={e} role="radio" aria-checked={e === shown} className={`lv-chip ${e === shown ? 'is-on' : ''}`} onClick={() => { setEngine(e); setFind(''); setTyping(false) }}>
                   {ENGINES[e].label}
@@ -324,13 +324,13 @@ function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId:
               ))}
             </div>
           )}
-          {!shown && <p className="lv-muted lv-small">{L('Nenhum programa de IA pronto neste computador.', 'No AI program ready on this computer.')}</p>}
+          {!shown && <p className="lv-muted lv-small">{L('ui.leve.colleague.noAiProgramReadyOnThisComputer')}</p>}
           {shown && options.length > 8 && (
-            <input className="lv-brain__find" value={find} placeholder={L('Procurar um modelo', 'Find a model')} spellCheck={false} onChange={(e) => setFind(e.target.value)} />
+            <input className="lv-brain__find" value={find} placeholder={L('ui.leve.colleague.findAModel')} spellCheck={false} onChange={(e) => setFind(e.target.value)} />
           )}
           {shown && (
-            <div className="lv-brain__list" role="radiogroup" aria-label={L('Modelo', 'Model')}>
-              {loading && <p className="lv-muted lv-small">{L('Buscando os modelos…', 'Fetching the models…')}</p>}
+            <div className="lv-brain__list" role="radiogroup" aria-label={L('ui.leve.colleague.model')}>
+              {loading && <p className="lv-muted lv-small">{L('ui.leve.colleague.fetchingTheModels')}</p>}
               {list.map((o) => {
                 const on = o.value === modelId
                 return (
@@ -339,30 +339,30 @@ function BrainRow({ agentId, modelId, name, admin }: { agentId: string; modelId:
                       <b>{o.label}</b>
                       {o.hint && <span>{o.hint}</span>}
                     </span>
-                    {busy === o.value ? <span className="lv-muted lv-small">{L('Trocando…', 'Switching…')}</span> : on && <Icon name="check" size={16} />}
+                    {busy === o.value ? <span className="lv-muted lv-small">{L('ui.leve.colleague.switching')}</span> : on && <Icon name="check" size={16} />}
                   </button>
                 )
               })}
               {!typing ? (
                 <button className="lv-brain__opt lv-brain__opt--other" onClick={() => setTyping(true)}>
                   <span className="lv-brain__text">
-                    <b>{L('Outro modelo…', 'Other model…')}</b>
+                    <b>{L('ui.leve.colleague.otherModel')}</b>
                   </span>
                 </button>
               ) : (
                 <form className="lv-brain__custom" onSubmit={(e) => { e.preventDefault(); if (custom.trim()) void use(customModel(shown, custom)) }}>
-                  <input autoFocus value={custom} spellCheck={false} placeholder={L('O nome exato do modelo', 'The exact model name')} onChange={(e) => setCustom(e.target.value)} />
+                  <input autoFocus value={custom} spellCheck={false} placeholder={L('ui.leve.colleague.exactModelName')} onChange={(e) => setCustom(e.target.value)} />
                   <button className="lv-btn lv-btn--go lv-btn--small" disabled={!custom.trim() || !!busy}>
-                    {L('Usar', 'Use')}
+                    {L('ui.leve.colleague.use')}
                   </button>
                 </form>
               )}
             </div>
           )}
-          {shown && m && shown !== m.engine && <p className="lv-muted lv-small">{L(`Trocando de programa, ${name} passa a usar o login padrão dele.`, `Switching programs, ${name} uses its default login.`)}</p>}
+          {shown && m && shown !== m.engine && <p className="lv-muted lv-small">{L('ui.leve.colleague.switchingProgramsNameUses', { name })}</p>}
           {error && <p className="lv-brain__error lv-small">{error}</p>}
           <button className="lv-link lv-brain__close" onClick={close}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.colleague.notNow')}
           </button>
         </div>
       )}

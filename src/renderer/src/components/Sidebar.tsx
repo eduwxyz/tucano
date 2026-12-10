@@ -72,7 +72,7 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
           {badge}
         </span>
       ) : fresh ? (
-        <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
+        <span className="nav-item__new">{L('ui.sidebar.new')}</span>
       ) : null}
     </button>
   )
@@ -82,10 +82,10 @@ function NavItem({ view, icon, label, badge, fresh }: { view: View; icon: IconNa
 // a request to whoever does it. Its role shows on hover, like theirs.
 function TucaItem(): ReactNode {
   return (
-    <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('Peça ao Tuca: ele passa pra quem do time faz. Ele também explica o Tucano, vê por que algo falhou e monta agentes', 'Ask Tuca: he passes it to whoever on the team does it. He also explains Tucano, looks into why something failed and builds agents')}>
+    <button className="nav-item" data-coach="tuca" onClick={openTuca} title={L('ui.sidebar.askTucaHePassesItToWhoever')}>
       <TucaMark size={18} />
       <span className="nav-item__label">Tuca</span>
-      <span className="nav-item__meta nav-item__role">{L('chama quem faz', 'routes your requests')}</span>
+      <span className="nav-item__meta nav-item__role">{L('ui.sidebar.routesYourRequests')}</span>
     </button>
   )
 }
@@ -94,9 +94,9 @@ function TucaItem(): ReactNode {
 function OrgItem(): ReactNode {
   const active = useStore((s) => s.view?.kind === 'org')
   return (
-    <button className={`nav-item nav-item--quiet agents-org ${active ? 'is-active' : ''}`} title={L('Organograma: quem responde a quem', 'Org chart: who answers to whom')} onClick={() => navigate({ kind: 'org' })}>
+    <button className={`nav-item nav-item--quiet agents-org ${active ? 'is-active' : ''}`} title={L('ui.sidebar.orgChartWhoAnswersToWhom')} onClick={() => navigate({ kind: 'org' })}>
       <Glyph name="org" size={16} />
-      <span className="nav-item__label">{L('Organograma', 'Org chart')}</span>
+      <span className="nav-item__label">{L('ui.sidebar.orgChart')}</span>
     </button>
   )
 }
@@ -110,7 +110,7 @@ function Section({ id, label, unread = 0, waiting, action, children }: { id: str
           {label}
         </FoldToggle>
         {/* A closed section still says when something in it is waiting. */}
-        {!open && waiting && <WaitingMark title={L('Um agente está esperando você aqui', 'An agent is waiting for you in here')} />}
+        {!open && waiting && <WaitingMark title={L('ui.sidebar.agentIsWaitingForYouInHere')} />}
         {!open && unread > 0 && (
           <span key={unread} className="badge badge--soft">
             {unread}
@@ -133,7 +133,7 @@ function GroupFold({ id, label, unread, waiting, head, naming, children }: { id:
           <FoldToggle open={open} onToggle={toggle}>
             {label}
           </FoldToggle>
-          {!open && waiting && <WaitingMark title={L('Um agente está esperando você aqui', 'An agent is waiting for you in here')} />}
+          {!open && waiting && <WaitingMark title={L('ui.sidebar.agentIsWaitingForYouInHere')} />}
           {!open && unread > 0 && <span className="badge badge--soft">{unread}</span>}
         </div>
       )}
@@ -170,7 +170,7 @@ const mineOf = (s: State): { key: unknown; test: (m: Message) => boolean } => (t
 const waitsIn = (s: State, conversationId: string): Waiting => waitingIn(messagesIn(s, conversationId), conversationId, mineOf(s))
 const anyWaiting = (s: State, ids: string[]): boolean => ids.some((id) => isWaiting(waitsIn(s, id)))
 const useWaitingTitle = (conversationId: string | undefined): string =>
-  useStore((s) => (conversationId ? waitingTitle(waitsIn(s, conversationId), (agentId) => agentById(s, agentId)?.name ?? L('Um agente', 'An agent')) : ''))
+  useStore((s) => (conversationId ? waitingTitle(waitsIn(s, conversationId), (agentId) => agentById(s, agentId)?.name ?? L('ui.sidebar.agent')) : ''))
 
 // How many things wait on me in a conversation (questions and approvals), read once per change of its messages.
 const counted = new WeakMap<Message[], { mine: unknown; n: number }>()
@@ -202,7 +202,7 @@ function HubNavItem({ hub, icon }: { hub: HubId; icon: 'knowledge' | 'operations
           {badge}
         </span>
       ) : fresh ? (
-        <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
+        <span className="nav-item__new">{L('ui.sidebar.new')}</span>
       ) : null}
     </button>
   )
@@ -215,8 +215,8 @@ function TopRow({ item, back, onMenu, sort, className = '', children }: { item: 
   const row = useRef<HTMLDivElement>(null)
   const team = useStore(teamMode)
   const items = (): MenuItem[] => [
-    { label: L('Abrir', 'Open'), icon: 'expand', onClick: () => row.current?.querySelector<HTMLButtonElement>('.nav-item')?.click() },
-    { label: L('Tirar da barra', 'Take out of the sidebar'), icon: 'hide', onClick: () => setHidden(item, true) }
+    { label: L('ui.sidebar.open'), icon: 'expand', onClick: () => row.current?.querySelector<HTMLButtonElement>('.nav-item')?.click() },
+    { label: L('ui.sidebar.takeOutOfTheSidebar'), icon: 'hide', onClick: () => setHidden(item, true) }
   ]
   return (
     <div
@@ -233,8 +233,8 @@ function TopRow({ item, back, onMenu, sort, className = '', children }: { item: 
         <button
           type="button"
           className="icon-btn icon-btn--sm top-row__more"
-          title={L(`Mais opções: ${topLabel(item, team)}`, `More options: ${topLabel(item, team)}`)}
-          aria-label={L(`Mais opções: ${topLabel(item, team)}`, `More options: ${topLabel(item, team)}`)}
+          title={L('ui.sidebar.moreOptionsToplabel', { topLabel: topLabel(item, team) })}
+          aria-label={L('ui.sidebar.moreOptionsToplabel', { topLabel: topLabel(item, team) })}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             onMenu({ x: r.left, y: r.bottom + 4 }, items())
@@ -243,7 +243,7 @@ function TopRow({ item, back, onMenu, sort, className = '', children }: { item: 
           <Icon name="more" size={14} />
         </button>
       )}
-      {back && <p className="top-row__back">{L('Você tinha tirado da barra. Some de novo quando nada esperar por você.', 'You removed this from the sidebar. It hides again when nothing needs your attention.')}</p>}
+      {back && <p className="top-row__back">{L('ui.sidebar.youRemovedThisFromTheSidebar')}</p>}
     </div>
   )
 }
@@ -259,14 +259,14 @@ function Tucked({ items }: { items: TopItem[] }): ReactNode {
     <div className={`tucked ${open ? 'is-open' : ''}`}>
       <button type="button" className="tucked__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="chevron" size={11} />
-        {items.length === 1 ? L('1 escondido', '1 hidden') : L(`${items.length} escondidos`, `${items.length} hidden`)}
+        {items.length === 1 ? L('ui.sidebar.n1Hidden') : L('ui.sidebar.itemscountHidden', { itemsCount: items.length })}
       </button>
       {open &&
         items.map((i) => (
-          <button key={i} type="button" className="nav-item tucked__item" title={L('Voltar pra barra', 'Put it back in the sidebar')} onClick={() => setHidden(i, false)}>
+          <button key={i} type="button" className="nav-item tucked__item" title={L('ui.sidebar.putItBackInTheSidebar')} onClick={() => setHidden(i, false)}>
             {glyph(i)}
             <span className="nav-item__label">{topLabel(i, team)}</span>
-            <span className="tucked__back">{L('voltar', 'put back')}</span>
+            <span className="tucked__back">{L('ui.sidebar.putBack')}</span>
           </button>
         ))}
     </div>
@@ -293,9 +293,9 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
   if (!heads.length) return null
   const team = agents.filter(isTeam)
   const of = new Map(team.map((a) => [a.id, sectorOf(agents, a.id)?.id]))
-  const groups: AgentGroup[] = heads.map((h) => ({ id: h.id, name: sectorName(h, L('Setor de', 'Sector of')), agents: ordered([h, ...team.filter((a) => a.id !== h.id && of.get(a.id) === h.id)], agentOrder) }))
+  const groups: AgentGroup[] = heads.map((h) => ({ id: h.id, name: sectorName(h, L('ui.sidebar.sectorOf')), agents: ordered([h, ...team.filter((a) => a.id !== h.id && of.get(a.id) === h.id)], agentOrder) }))
   const loose = ordered(team.filter((a) => !of.get(a.id)), agentOrder)
-  if (loose.length) groups.push({ id: 'none', name: L('Sem setor', 'No sector'), agents: loose })
+  if (loose.length) groups.push({ id: 'none', name: L('ui.sidebar.noSector'), agents: loose })
   return ordered(groups, sectorOrder)
 }
 
@@ -368,7 +368,7 @@ export function Sidebar(): ReactNode {
   const [naming, setNaming] = useState<string | null>(null)
   const newGroup = (channelId: string): void => {
     const id = crypto.randomUUID()
-    saveLayout(moveChannel(channels, addGroup(layout, { id, name: L('Novo grupo', 'New group') }), channelId, { group: id }))
+    saveLayout(moveChannel(channels, addGroup(layout, { id, name: L('ui.sidebar.newGroup') }), channelId, { group: id }))
     setNaming(id)
   }
   // Hold a row to pick it up, let go over the one it should come before (reorder.ts); Alt+↑/↓ steps it.
@@ -405,13 +405,13 @@ export function Sidebar(): ReactNode {
   })
   // Its "•••", on hover like the top items': open it, or take it out of the sidebar (or put it back).
   const channelShort = (c: (typeof channels)[number]): MenuItem[] => [
-    { label: L('Abrir', 'Open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
+    { label: L('ui.sidebar.open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
     channelHide(c)
   ]
   const channelHide = (c: (typeof channels)[number]): MenuItem =>
     hiddenChannels.includes(c.id)
-      ? { label: L('Voltar pra barra', 'Put it back in the sidebar'), icon: 'eye', onClick: () => setChannelHidden(c.id, false) }
-      : { label: L('Tirar da barra', 'Take out of the sidebar'), icon: 'hide', onClick: () => setChannelHidden(c.id, true) }
+      ? { label: L('ui.sidebar.putItBackInTheSidebar'), icon: 'eye', onClick: () => setChannelHidden(c.id, false) }
+      : { label: L('ui.sidebar.takeOutOfTheSidebar'), icon: 'hide', onClick: () => setChannelHidden(c.id, true) }
   const channelRow = (c: (typeof channels)[number]): ReactNode =>
     channelShows(c.id) && (
       <div key={c.id} className={`channel-row${sortClass(channelSort, c.id)}`} {...channelSort.rowProps(c.id)} onContextMenu={(e) => open(e, channelMenu(c))}>
@@ -419,8 +419,8 @@ export function Sidebar(): ReactNode {
         <button
           type="button"
           className="icon-btn icon-btn--sm channel-row__more"
-          title={L(`Mais opções: #${c.name}`, `More options: #${c.name}`)}
-          aria-label={L(`Mais opções: #${c.name}`, `More options: #${c.name}`)}
+          title={L('ui.sidebar.moreOptionsName', { name: c.name })}
+          aria-label={L('ui.sidebar.moreOptionsName', { name: c.name })}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             setMenu({ x: r.left, y: r.bottom + 4, items: channelShort(c) })
@@ -432,22 +432,22 @@ export function Sidebar(): ReactNode {
     )
   // The wiki's curator reads every conversation; one can be kept out (a personal DM, say).
   const wikiItem = (id: string, on: boolean): MenuItem => ({
-    label: on ? L('Não guardar na wiki', "Don't keep in the wiki") : L('Voltar a guardar na wiki', 'Keep in the wiki again'),
+    label: on ? L('ui.sidebar.dontKeepInTheWiki') : L('ui.sidebar.keepInTheWikiAgain'),
     icon: 'layers',
     onClick: () => void call('setWikiCapture', { conversationId: id, on: !on })
   })
   // In a channel, an agent may join on its own when something is its to do (the core says who and why).
   const proactiveItem = (id: string, on: boolean): MenuItem => ({
-    label: L('Agentes entram sozinhos', 'Agents join on their own'),
+    label: L('ui.sidebar.agentsJoinOnTheirOwn'),
     icon: 'spark',
     checked: on,
     onClick: () => void call('setProactive', { conversationId: id, on: !on })
   })
   const channelMenu = (c: (typeof channels)[number]): MenuItem[] => [
-    ...(canEditChannel({ people, you }, c) ? [{ label: L('Adicionar ou remover agentes…', 'Add or remove agents…'), icon: 'users' as const, onClick: () => openDialog({ kind: 'members', id: c.id }) }] : []),
-    { label: L('Configurações do canal…', 'Channel settings…'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: c.id }) },
-    ...(team && (canEditChannel({ people, you }, c) || c.people) ? [{ label: L('Quem lê este canal…', 'Who reads this channel…'), icon: 'lock' as const, onClick: () => openDialog({ kind: 'channel-people', id: c.id }) }] : []),
-    ...(c.unread ? [{ label: L('Marcar como lido', 'Mark as read'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
+    ...(canEditChannel({ people, you }, c) ? [{ label: L('ui.sidebar.addOrRemoveAgents'), icon: 'users' as const, onClick: () => openDialog({ kind: 'members', id: c.id }) }] : []),
+    { label: L('ui.sidebar.channelSettings'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: c.id }) },
+    ...(team && (canEditChannel({ people, you }, c) || c.people) ? [{ label: L('ui.sidebar.whoReadsThisChannel'), icon: 'lock' as const, onClick: () => openDialog({ kind: 'channel-people', id: c.id }) }] : []),
+    ...(c.unread ? [{ label: L('ui.sidebar.markAsRead'), icon: 'check' as const, onClick: () => markRead(c.id) }] : []),
     ...(canEditChannel({ people, you }, c) ? [wikiItem(c.id, c.wikiCapture !== false), proactiveItem(c.id, c.proactive !== false)] : []),
     channelHide(c),
     ...channelMenuRest(c)
@@ -456,25 +456,25 @@ export function Sidebar(): ReactNode {
     'separator',
     // Both ways to move a channel say which way they go with an arrow: a label alone reads as two dead
     // rows in a menu where every other command carries a glyph. (Upstream 0.2.45 lost the two icons.)
-    { label: L('Mover para cima', 'Move up'), icon: 'up', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, -1)) },
-    { label: L('Mover para baixo', 'Move down'), icon: 'down', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, 1)) },
-    ...arranged.groups.filter((g) => !g.channels.includes(c)).map((g): MenuItem => ({ label: L(`Mover para ${g.name}`, `Move to ${g.name}`), onClick: () => saveLayout(moveChannel(channels, layout, c.id, { group: g.id })) })),
-    ...(arranged.groups.some((g) => g.channels.includes(c)) ? [{ label: L('Tirar do grupo', 'Take out of the group'), onClick: () => saveLayout(moveChannel(channels, layout, c.id, {})) }] : []),
-    { label: L('Novo grupo com este canal', 'New group with this channel'), icon: 'plus', onClick: () => newGroup(c.id) },
+    { label: L('ui.sidebar.moveUp'), icon: 'up', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, -1)) },
+    { label: L('ui.sidebar.moveDown'), icon: 'down', onClick: () => saveLayout(nudgeChannel(channels, layout, c.id, 1)) },
+    ...arranged.groups.filter((g) => !g.channels.includes(c)).map((g): MenuItem => ({ label: L('ui.sidebar.moveToName', { name: g.name }), onClick: () => saveLayout(moveChannel(channels, layout, c.id, { group: g.id })) })),
+    ...(arranged.groups.some((g) => g.channels.includes(c)) ? [{ label: L('ui.sidebar.takeOutOfTheGroup'), onClick: () => saveLayout(moveChannel(channels, layout, c.id, {})) }] : []),
+    { label: L('ui.sidebar.newGroupWithThisChannel'), icon: 'plus', onClick: () => newGroup(c.id) },
     // An open channel is the admins' to delete; a closed one, whoever looks after it (the core's rule).
     ...((c.people ? canEditChannel({ people, you }, c) : admin) ? channelDelete(c) : [])
   ]
   const channelDelete = (c: (typeof channels)[number]): MenuItem[] => [
     'separator',
     {
-      label: L('Excluir canal…', 'Delete channel…'),
+      label: L('ui.sidebar.deleteChannel'),
       icon: 'trash',
       danger: true,
       onClick: () =>
         void confirmDialog({
-          title: L(`Excluir #${c.name}?`, `Delete #${c.name}?`),
-          body: L('As mensagens e as rotinas que postam nele vão junto. Os agentes continuam no time. Não dá pra desfazer.', "Its messages and the routines that post in it go too. The agents stay on the team. This can't be undone."),
-          confirm: L(`Excluir #${c.name}`, `Delete #${c.name}`),
+          title: L('ui.sidebar.deleteName', { name: c.name }),
+          body: L('ui.sidebar.itsMessagesAndTheRoutines'),
+          confirm: L('ui.sidebar.deleteName2', { name: c.name }),
           danger: true
         }).then((ok) => {
           if (ok) void deleteConversation(c.id)
@@ -483,27 +483,27 @@ export function Sidebar(): ReactNode {
   ]
   // One menu for an agent's row: what the DM's menu had and what the agent's had.
   const agentMenu = (agent: Agent, dm: Conversation | undefined): MenuItem[] => agent.deleted ? (dm ? dmMenu(dm, agent.name) : []) : [
-    { label: L('Mandar mensagem', 'Send a message'), icon: 'send', onClick: () => void openDm(agent.id) },
+    { label: L('ui.sidebar.sendAMessage'), icon: 'send', onClick: () => void openDm(agent.id) },
     admin && !agent.archived
-      ? { label: L('Editar', 'Edit'), icon: 'edit', onClick: () => navigate({ kind: 'agent', id: agent.id }) }
-      : { label: L(`Ver ${agent.name}`, `See ${agent.name}`), icon: 'eye', onClick: () => navigate({ kind: 'agent', id: agent.id }) },
+      ? { label: L('ui.sidebar.edit'), icon: 'edit', onClick: () => navigate({ kind: 'agent', id: agent.id }) }
+      : { label: L('ui.sidebar.seeName', { name: agent.name }), icon: 'eye', onClick: () => navigate({ kind: 'agent', id: agent.id }) },
     ...(dm ? dmMenu(dm, agent.name) : []),
     ...(admin && !agent.archived ? agentArchive(agent.id, agent.name) : [])
   ]
   const dmMenu = (dm: Conversation, agentName: string): MenuItem[] => [
-    { label: L('Marcar como lido', 'Mark as read'), icon: 'check', onClick: () => markRead(dm.id) },
-    { label: L('Configurações da conversa…', 'Conversation settings…'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: dm.id }) },
+    { label: L('ui.sidebar.markAsRead'), icon: 'check', onClick: () => markRead(dm.id) },
+    { label: L('ui.sidebar.conversationSettings'), icon: 'gear', onClick: () => openDialog({ kind: 'settings', id: dm.id }) },
     wikiItem(dm.id, dm.wikiCapture !== false),
     'separator',
     {
-      label: L('Apagar a conversa…', 'Delete the conversation…'),
+      label: L('ui.sidebar.deleteTheConversation'),
       icon: 'trash',
       danger: true,
       onClick: () =>
         void confirmDialog({
-          title: L(`Apagar a conversa com ${agentName}?`, `Delete the conversation with ${agentName}?`),
-          body: L(`As mensagens e as rotinas desta DM vão junto. ${agentName} continua no time. Não dá pra desfazer.`, `The messages and routines of this DM go too. ${agentName} stays on the team. This can't be undone.`),
-          confirm: L('Apagar a conversa', 'Delete the conversation'),
+          title: L('ui.sidebar.deleteTheConversationWith', { agentName }),
+          body: L('ui.sidebar.messagesAndRoutinesOfThis', { agentName }),
+          confirm: L('ui.sidebar.deleteTheConversation2'),
           danger: true
         }).then((ok) => {
           if (ok) void deleteConversation(dm.id)
@@ -513,13 +513,13 @@ export function Sidebar(): ReactNode {
   const agentArchive = (agentId: string, agentName: string): MenuItem[] => [
     'separator',
     {
-      label: L('Arquivar…', 'Archive…'),
+      label: L('ui.sidebar.archive'),
       icon: 'archive',
       onClick: () =>
         void confirmDialog({
-          title: L(`Arquivar ${agentName}?`, `Archive ${agentName}?`),
-          body: L('Sai da barra lateral e para de responder; as rotinas dele desligam. O histórico e os recibos ficam, e dá pra reativar em "Arquivados", no fim da lista de agentes.', 'It leaves the sidebar and stops replying; its routines turn off. History and receipts stay, and you can reactivate it from "Archived", at the end of the agent list.'),
-          confirm: L(`Arquivar ${agentName}`, `Archive ${agentName}`)
+          title: L('ui.sidebar.archiveAgentname', { agentName }),
+          body: L('ui.sidebar.itLeavesTheSidebarAndStops'),
+          confirm: L('ui.sidebar.archiveAgentname2', { agentName })
         }).then((ok) => {
           if (ok) void archiveAgent(agentId, true)
         })
@@ -549,7 +549,7 @@ export function Sidebar(): ReactNode {
       </div>
 
       {team && me && (
-        <button className="me-row" title={L('Seu nome e quem te cobre: Configurações › Pessoas', 'Your name and who covers for you: Settings › People')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
+        <button className="me-row" title={L('ui.sidebar.yourNameAndWhoCoversForYou')} onClick={() => (setTab('settings', 'pessoas'), navigate({ kind: 'settings' }))}>
           <MeAvatar initials={initials(me.name)} picture={me.picture} size={24} />
           <span className="me-row__who">
             <strong>{me.name}</strong>
@@ -559,7 +559,7 @@ export function Sidebar(): ReactNode {
       )}
       {settings.paused && (
         <button className="paused-banner" disabled={!admin} onClick={() => updateSettings({ paused: false })}>
-          <Icon name="pause" size={13} /> {L('Agentes pausados', 'Agents paused')}{admin && <> · <u>{L('retomar', 'resume')}</u></>}
+          <Icon name="pause" size={13} /> {L('ui.sidebar.agentsPaused')}{admin && <> · <u>{L('ui.sidebar.resume')}</u></>}
         </button>
       )}
       <nav className="sidebar__scroll">
@@ -579,12 +579,12 @@ export function Sidebar(): ReactNode {
 
         <Section
           id="channels"
-          label={L('Canais', 'Channels')}
+          label={L('ui.sidebar.channels')}
           unread={unreadIn(channels)}
           waiting={channelsWaiting}
           action={
             parts.shows('channels') ? (
-              <button className="icon-btn icon-btn--sm" title={L(`Novo canal (${shortcut(platform, 'N')})`, `New channel (${shortcut(platform, 'N')})`)} onClick={() => (parts.seen('channels'), openDialog({ kind: 'new-channel' }))}>
+              <button className="icon-btn icon-btn--sm" title={L('ui.sidebar.newChannelShortcut', { shortcut: shortcut(platform, 'N') })} onClick={() => (parts.seen('channels'), openDialog({ kind: 'new-channel' }))}>
                 <Icon name="plus" size={14} />
               </button>
             ) : undefined
@@ -605,8 +605,8 @@ export function Sidebar(): ReactNode {
                 className: `channel-group__head${channelSort.carrying() && channelSort.over === `grp:${g.id}` ? ' is-over' : ''}`,
                 onContextMenu: (e) =>
                   open(e, [
-                    { label: L('Renomear', 'Rename'), icon: 'edit', onClick: () => setNaming(g.id) },
-                    { label: L('Desfazer o grupo', 'Ungroup'), icon: 'trash', onClick: () => saveLayout(removeGroup(whole, g.id)) }
+                    { label: L('ui.sidebar.rename'), icon: 'edit', onClick: () => setNaming(g.id) },
+                    { label: L('ui.sidebar.ungroup'), icon: 'trash', onClick: () => saveLayout(removeGroup(whole, g.id)) }
                   ])
               }}
               naming={
@@ -615,7 +615,7 @@ export function Sidebar(): ReactNode {
                     className="channel-group__name"
                     autoFocus
                     defaultValue={g.name}
-                    aria-label={L('Nome do grupo', 'Group name')}
+                    aria-label={L('ui.sidebar.groupName')}
                     onFocus={(e) => e.target.select()}
                     onBlur={(e) => {
                       saveLayout(renameGroup(whole, g.id, e.target.value.trim() || g.name))
@@ -639,11 +639,11 @@ export function Sidebar(): ReactNode {
         {team && (pairs.length > 0 || people.length > 1) && (
           <Section
             id="people-talks"
-            label={L('Pessoas', 'People')}
+            label={L('ui.sidebar.people')}
             unread={unreadIn(pairs)}
             waiting={false}
             action={
-              <button className="icon-btn icon-btn--sm" title={L('Conversar com uma pessoa', 'Talk to a person')} aria-label={L('Conversar com uma pessoa', 'Talk to a person')} onClick={(e) => open(e, people.filter((p) => p.id !== you).map((p): MenuItem => ({ label: p.name, icon: 'user', onClick: () => void openPair(p.id) })))}>
+              <button className="icon-btn icon-btn--sm" title={L('ui.sidebar.talkToAPerson')} aria-label={L('ui.sidebar.talkToAPerson')} onClick={(e) => open(e, people.filter((p) => p.id !== you).map((p): MenuItem => ({ label: p.name, icon: 'user', onClick: () => void openPair(p.id) })))}>
                 <Icon name="plus" size={14} />
               </button>
             }
@@ -654,7 +654,7 @@ export function Sidebar(): ReactNode {
               </div>
             ))}
             {setAside.map((c) => (
-              <button key={c.id} className="nav-item nav-item--quiet" title={L('Guardado: clique pra trazer de volta', 'Set aside: click to bring it back')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
+              <button key={c.id} className="nav-item nav-item--quiet" title={L('ui.sidebar.setAsideClickToBringItBack')} onClick={() => void restoreChannel(c.id).then(() => navigate({ kind: 'conversation', id: c.id }))}>
                 <Icon name="archive" />
                 <span className="nav-item__label">{c.name}</span>
               </button>
@@ -665,13 +665,13 @@ export function Sidebar(): ReactNode {
         {/* One list: an agent's row opens its DM; its page is behind the gear (or the right click). */}
         <Section
           id="agents"
-          label={L('Agentes', 'Agents')}
+          label={L('ui.sidebar.agents')}
           unread={unreadIn([...dmOf.values()])}
           waiting={dmsWaiting}
           action={
             <span className="section__actions">
               {admin && (
-                <button className="icon-btn icon-btn--sm" title={L('Novo agente', 'New agent')} aria-label={L('Novo agente', 'New agent')} onClick={makeAgent}>
+                <button className="icon-btn icon-btn--sm" title={L('ui.sidebar.newAgent')} aria-label={L('ui.sidebar.newAgent')} onClick={makeAgent}>
                   <Icon name="plus" size={14} />
                 </button>
               )}
@@ -703,11 +703,11 @@ export function Sidebar(): ReactNode {
           )}
           {teamAgents.length > 0 && <OrgItem />}
           {archived.length > 0 && (
-            <SectorGroup id="archived" label={L('Arquivados', 'Archived')} startFolded count={archived.length} unread={unreadIn(archived.map((a) => dmOf.get(a.id) ?? {}))} dms={archived.map((a) => dmOf.get(a.id)?.id ?? '').join(' ')}>
+            <SectorGroup id="archived" label={L('ui.sidebar.archived')} startFolded count={archived.length} unread={unreadIn(archived.map((a) => dmOf.get(a.id) ?? {}))} dms={archived.map((a) => dmOf.get(a.id)?.id ?? '').join(' ')}>
               {archived.map((a) => agentRow(a))}
               <button className="nav-item nav-item--quiet agent-sector__more" onClick={() => openDialog({ kind: 'archived' })}>
                 <Icon name="layers" />
-                <span className="nav-item__label">{L('Reativar…', 'Reactivate…')}</span>
+                <span className="nav-item__label">{L('ui.sidebar.reactivate')}</span>
               </button>
             </SectorGroup>
           )}
@@ -740,7 +740,7 @@ function SectorGroup({ id, label, count, unread, dms, startFolded, sort, childre
           {label}
         </FoldToggle>
         {!open && <span className="agent-sector__count">{count}</span>}
-        {!open && waiting > 0 && <WaitingPill count={waiting} title={L('Um agente está esperando você aqui', 'An agent is waiting for you in here')} />}
+        {!open && waiting > 0 && <WaitingPill count={waiting} title={L('ui.sidebar.agentIsWaitingForYouInHere')} />}
         {!open && unread > 0 && (
           <span key={unread} className="badge badge--soft">
             {unread}
@@ -782,7 +782,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
 function LiveDot({ working }: { working: boolean }): ReactNode {
   const done = useJustEnded(working, 1500)
   if (!working && !done) return null
-  return <span className={`pulse ${done ? 'is-done' : ''}`} title={working ? L('Trabalhando', 'Working') : undefined} />
+  return <span className={`pulse ${done ? 'is-done' : ''}`} title={working ? L('ui.sidebar.working') : undefined} />
 }
 
 // The same on an agent's row, as three dots: the agent is writing in its DM.
@@ -790,7 +790,7 @@ function WorkingDots({ working }: { working: boolean }): ReactNode {
   const done = useJustEnded(working, 1500)
   if (!working && !done) return null
   return (
-    <span className={`working-dots ${done ? 'is-done' : ''}`} title={working ? L('Trabalhando', 'Working') : undefined}>
+    <span className={`working-dots ${done ? 'is-done' : ''}`} title={working ? L('ui.sidebar.working') : undefined}>
       <i />
       <i />
       <i />
@@ -801,7 +801,7 @@ function WorkingDots({ working }: { working: boolean }): ReactNode {
 // The agent's role, in grey after its name (cut with an ellipsis, in full on hover). With a team and
 // someone else's agent, the hover says whose it is.
 function RoleMeta({ role, owner }: { role: string; owner?: string }): ReactNode {
-  return <span className="nav-item__meta nav-item__role" title={owner ? L(`${role ? `${role} · ` : ''}de ${owner}`, `${role ? `${role} · ` : ''}${owner}'s`) : role}>{role}</span>
+  return <span className="nav-item__meta nav-item__role" title={owner ? L('ui.sidebar.ownerS', { hasRole: !!role, role, owner }) : role}>{role}</span>
 }
 
 // An agent's row: it opens its DM (made the first time), and is lit there and on the agent's page.
@@ -819,14 +819,14 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   if (!agent) return null
   // No monthly limit, no dot: undefined share, so nothing here can read as spent.
   const pct = usedShare(agent.used, agent.limit)
-  const settingsLabel = L(`Ajustes de ${agent.name}`, `${agent.name}'s settings`)
+  const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
       <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={18} busy={working} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />
-        {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('Bateu o limite do mês', 'Hit the monthly limit') : L('Já usou mais de 80% do limite', 'Over 80% of the limit used')} />}
+        {pct !== undefined && pct >= 0.8 && <span className={`dot ${pct >= 1 ? 'dot--danger' : 'dot--warn'}`} title={pct >= 1 ? L('ui.sidebar.hitTheMonthlyLimit') : L('ui.sidebar.over80OfTheLimitUsed')} />}
         {waits > 0 ? <WaitingPill count={waits} title={waiting} /> : <WorkingDots working={working} />}
         {unread ? (
           <span key={unread} className="badge badge--soft">
@@ -835,7 +835,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
         ) : null}
         {/* On a server, "this computer" is the server's own: said as that, not as the person's laptop. Revealed on hover with the gear. */}
         {agent.computer && agent.computerKind === 'mac' && (
-          <span className="nav-item__mac" title={windowless() ? L('Roda direto no servidor', 'Runs right on the server') : L('Roda no seu computador', 'Runs on your computer')}>
+          <span className="nav-item__mac" title={windowless() ? L('ui.sidebar.runsRightOnTheServer') : L('ui.sidebar.runsOnYourComputer')}>
             <Icon name={windowless() ? 'globe' : 'laptop'} size={12} />
           </span>
         )}

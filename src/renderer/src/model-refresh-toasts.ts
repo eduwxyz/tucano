@@ -12,13 +12,13 @@ const label = (group: ModelRefreshGroup): string => {
 
 const names = (list: string[]): string => {
   const shown = list.slice(0, 3).join(', ')
-  return list.length > 3 ? `${shown}, ${L(`+${list.length - 3} mais`, `+${list.length - 3} more`)}` : shown
+  return list.length > 3 ? `${shown}, ${L('ui.modelRefreshToasts.listcountMore', { listCount: list.length - 3 })}` : shown
 }
 
 export function refreshModelToasts(result: ModelRefreshResult): string[] {
   return [
-    ...result.added.map((group) => `${label(group)} ${L('novos modelos', 'new models')}: ${names(group.names)}`),
-    ...result.removed.map((group) => `${label(group)} ${L('modelos removidos', 'removed models')}: ${names(group.names)}`),
-    ...result.errors.map((error) => `${L('Não consegui atualizar os modelos do', "Couldn’t refresh models from")} ${ENGINES[error.engine].label}: ${error.message}`)
+    ...result.added.map((group) => `${label(group)} ${L('ui.modelRefreshToasts.newModels')}: ${names(group.names)}`),
+    ...result.removed.map((group) => `${label(group)} ${L('ui.modelRefreshToasts.removedModels')}: ${names(group.names)}`),
+    ...result.errors.map((error) => `${L('ui.modelRefreshToasts.couldntRefreshModelsFrom')} ${ENGINES[error.engine].label}: ${error.message}`)
   ]
 }

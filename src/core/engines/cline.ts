@@ -112,7 +112,7 @@ export function clineParser(): Parser {
         const said = text || str(ev['text'])
         if (reason === 'error' || reason === 'aborted' || !said) {
           const why = error || (reason === 'error' ? str(ev['text']) : '')
-          out.push({ type: 'error', message: why || L(`O Cline terminou sem resposta (${reason || '?'}).`, `Cline ended without a reply (${reason || '?'}).`) })
+          out.push({ type: 'error', message: why || L('core.engines.cline.clineEndedWithoutAReply', { reason, hasReason: !!reason }) })
           return out
         }
         out.push({ type: 'done', text: said, usage: usageOf(obj(ev['usage'])) })
@@ -132,14 +132,14 @@ export function clineParser(): Parser {
       const why = said || error
       if (why) return [{ type: 'error', message: why }]
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Cline saiu sem resposta (código ${code ?? '?'}).`, `Cline exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.cline.clineExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
 
 // What goes before the conversation, as the prompt argument (it must have a space in it, or
 // the CLI takes it for a command); the conversation comes on stdin, after it.
-export const clineLead = (): string => L('A conversa segue abaixo.', 'The conversation follows.')
+export const clineLead = (): string => L('core.engines.cline.conversationFollows')
 
 // A model as the app keeps it: "<provider>/<model>" (the provider is Cline's id, and a Cline
 // account's models have a "/" of their own, as in "cline/anthropic/claude-sonnet-4.5"), or
@@ -172,10 +172,7 @@ export function clinePrompt(turn: Pick<Turn, 'prompt' | 'images'>): string {
 }
 
 const imagesLeftOut = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você, porque o Cline CLI não aceita imagens por aqui. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)',
-    "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you, because Cline CLI takes no images this way. If you're asked about an image, say you couldn't see it.)"
-  )
+  L('core.engines.cline.noteFromTucanoTheImagesAttached')
 
 // The turn's global settings: built-in tools off (the web ones only without the web).
 export function clineSettings(turn: Pick<Turn, 'web'>): Record<string, unknown> {
@@ -283,7 +280,7 @@ export function clineEngine(bin: () => string | undefined, appDir: string, shell
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Cline CLI não está instalado. Veja em Configurações.', "Cline CLI isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.cline.clineCliIsntInstalledSee') }
         return
       }
       const dirs = clineTurnDirs(appDir, turn)

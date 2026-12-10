@@ -32,7 +32,7 @@ export function OrgAsk({ agent, busy, sent, onSent, onError }: { agent: Agent; b
 
   return (
     <div className="org-ask-wrap">
-      {dragging && <DropOverlay who={L(`${agent.name} vê o conteúdo junto com a mensagem.`, `${agent.name} sees the content along with the message.`)} />}
+      {dragging && <DropOverlay who={L('ui.orgAsk.nameSeesTheContentAlongWith', { name: agent.name })} />}
       <AttachedList items={items} onRemove={(i) => setItems(items.filter((_, j) => j !== i))} />
       {note && (
         <span className={`org-ask__note${uploading ? ' org-ask__note--busy' : ''}`} role="status" aria-live="polite">
@@ -52,11 +52,11 @@ export function OrgAsk({ agent, busy, sent, onSent, onError }: { agent: Agent; b
             e.preventDefault()
             void add(files)
           }}
-          placeholder={sent === agent.name ? L(`Enviado a ${sent}. Acompanhe pelas linhas.`, `Sent to ${sent}. Track progress along the lines.`) : L(`Pedir algo a ${agent.name}…`, `Ask ${agent.name} something…`)}
-          aria-label={L(`Pedir algo a ${agent.name}`, `Ask ${agent.name} something`)}
+          placeholder={sent === agent.name ? L('ui.orgAsk.sentToSentTrackProgressAlong', { sent }) : L('ui.orgAsk.askNameSomething', { name: agent.name })}
+          aria-label={L('ui.orgAsk.askNameSomething2', { name: agent.name })}
         />
         <AttachButton add={(files) => void add(files)} />
-        <button className="btn btn--primary btn--sm" disabled={uploading || (!text.trim() && !items.length)} title={L('Enviar na DM dele (Enter)', 'Send in their DM (Enter)')}>
+        <button className="btn btn--primary btn--sm" disabled={uploading || (!text.trim() && !items.length)} title={L('ui.orgAsk.sendInTheirDmEnter')}>
           <Icon name="send" size={14} />
         </button>
       </form>

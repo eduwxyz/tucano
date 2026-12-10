@@ -151,7 +151,7 @@ export function Select(props: SelectProps): ReactNode {
     placeholder = '', value, values, onChange, onValuesChange,
     multiple = false, searchable = false, showHint = false, disabled = false, required = false,
     'aria-label': ariaLabelProp, open: openProp, onOpenChange,
-    className = '', emptyText = L('Nenhuma correspondência', 'No matches')
+    className = '', emptyText = L('ui.select.noMatches')
   } = props
   const [openState, setOpenState] = useState(false)
   const open = openProp ?? openState
@@ -367,7 +367,7 @@ export function Select(props: SelectProps): ReactNode {
     if (multiple) {
       if (selectedValues.length === 0) return <span className="select__placeholder">{placeholder}</span>
       if (selectedValues.length <= 3) return selectedValues.map((v) => <span key={v} className="select__chip">{labels.get(v) ?? v}</span>)
-      return <span className="select__chip">{L(`${selectedValues.length} selecionados`, `${selectedValues.length} selected`)}</span>
+      return <span className="select__chip">{L('ui.select.selectedvaluescountSelected', { selectedValuesCount: selectedValues.length })}</span>
     }
     // An option whose value is '' ("the usual one") shows as itself, like any other.
     return selectedValue != null && labels.has(selectedValue) ? <span className="select__value">{labels.get(selectedValue)}</span> : selectedValue ? <span className="select__value">{selectedValue}</span> : <span className="select__placeholder">{placeholder}</span>
@@ -426,8 +426,8 @@ export function Select(props: SelectProps): ReactNode {
                 ref={inputRef}
                 type="text"
                 aria-controls={listId}
-                aria-label={L('Filtrar opções', 'Filter options')}
-                placeholder={L('Filtrar…', 'Filter…')}
+                aria-label={L('ui.select.filterOptions')}
+                placeholder={L('ui.select.filter')}
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setHighlight(0) }}
                 autoComplete="off"

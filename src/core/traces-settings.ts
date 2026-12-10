@@ -24,17 +24,17 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 // plain http, so that's only for this machine.
 export function endpointError(endpoint: string, on: boolean): string | undefined {
   const raw = endpoint.trim()
-  if (!raw) return on ? L('Diga o endereço do backend.', "Say the backend's address.") : undefined
+  if (!raw) return on ? L('core.tracesSettings.sayTheBackendsAddress') : undefined
   let url: URL
   try {
     url = new URL(raw)
   } catch {
-    return L('Esse endereço não é válido. Comece com https://.', "That address isn't valid. Start it with https://.")
+    return L('core.tracesSettings.thatAddressIsntValidStart')
   }
   if (url.protocol === 'https:') return undefined
   if (url.protocol === 'http:' && LOCAL.has(url.hostname)) return undefined
-  if (url.protocol === 'http:') return L('Use HTTPS para um backend em outra máquina. http:// só vale para este computador (localhost).', 'Use HTTPS for a backend on another machine. http:// only works for this computer (localhost).')
-  return L('Esse endereço não é web. Comece com https://.', "That address isn't a web address. Start it with https://.")
+  if (url.protocol === 'http:') return L('core.tracesSettings.useHttpsForABackendOnAnother')
+  return L('core.tracesSettings.thatAddressIsntAWebAddress')
 }
 
 // One per line, as a backend's page writes it: `Authorization: Basic …` or `Authorization=Basic …`, spaces as they are.

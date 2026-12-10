@@ -23,20 +23,20 @@ const group = { name: 'dc-about' } as object
 
 // `detail` is the event's own words (the note asked, the folder it was put in); the others ignore it.
 const STEP: Record<DocAction, (who: string, detail: string) => string> = {
-  created: (w) => L(`${w} guardou o arquivo`, `${w} kept the file`),
-  version: (w) => L(`${w} guardou uma versão nova`, `${w} kept a new version`),
-  moved: (w) => L(`${w} mudou de pasta`, `${w} moved it to another folder`),
-  renamed: (w) => L(`${w} mudou o nome`, `${w} renamed it`),
-  trashed: (w) => L(`${w} mandou para a lixeira`, `${w} sent it to the trash`),
-  restored: (w) => L(`${w} trouxe de volta da lixeira`, `${w} brought it back from the trash`),
-  reverted: (w) => L(`${w} voltou para uma versão antiga`, `${w} went back to an older version`),
-  'saved-from-chat': (w) => L(`${w} guardou da conversa`, `${w} kept it from the chat`),
-  approved: (w) => L(`${w} aprovou`, `${w} approved it`),
-  'changes-asked': (w, d) => L(`${w} pediu ajuste${d ? `: ${d}` : ''}`, `${w} asked for changes${d ? `: ${d}` : ''}`),
-  'made-official': (w) => L(`${w} marcou como oficial`, `${w} marked it as official`),
-  filed: (_w, d) => L(`o Tuca guardou em ${d || 'uma pasta'}`, `Tuca kept it in ${d || 'a folder'}`),
-  unfiled: (w) => L(`${w} desfez: voltou para Só meus`, `${w} undid it: back in Only mine`),
-  'sent-to-wiki': (w) => L(`${w} mandou para a wiki`, `${w} sent it to the wiki`)
+  created: (w) => L('ui.docs.docAbout.wKeptTheFile', { w }),
+  version: (w) => L('ui.docs.docAbout.wKeptANewVersion', { w }),
+  moved: (w) => L('ui.docs.docAbout.wMovedItToAnotherFolder', { w }),
+  renamed: (w) => L('ui.docs.docAbout.wRenamedIt', { w }),
+  trashed: (w) => L('ui.docs.docAbout.wSentItToTheTrash', { w }),
+  restored: (w) => L('ui.docs.docAbout.wBroughtItBackFromTheTrash', { w }),
+  reverted: (w) => L('ui.docs.docAbout.wWentBackToAnOlderVersion', { w }),
+  'saved-from-chat': (w) => L('ui.docs.docAbout.wKeptItFromTheChat', { w }),
+  approved: (w) => L('ui.docs.docAbout.wApprovedIt', { w }),
+  'changes-asked': (w, d) => L('ui.docs.docAbout.wAskedForChanges', { w, hasD: !!d, d }),
+  'made-official': (w) => L('ui.docs.docAbout.wMarkedItAsOfficial', { w }),
+  filed: (_w, d) => L('ui.docs.docAbout.tucaKeptItInAFolder', { d, hasD: !!d }),
+  unfiled: (w) => L('ui.docs.docAbout.wUndidItBackInOnlyMine', { w }),
+  'sent-to-wiki': (w) => L('ui.docs.docAbout.wSentItToTheWiki', { w })
 }
 // Events whose detail is already in their sentence.
 const SAID: ReadonlySet<DocAction> = new Set(['approved', 'changes-asked', 'filed'])
@@ -78,15 +78,15 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
 
   const revert = async (v: DocVersion): Promise<void> => {
     const ok = await confirmDialog({
-      title: L(`Voltar para a versão ${v.n}?`, `Go back to version ${v.n}?`),
-      body: L(`Ela vira a versão ${doc.version + 1}. As outras continuam guardadas.`, `It becomes version ${doc.version + 1}. The others stay kept.`),
-      confirm: L('Voltar para esta', 'Go back to this one')
+      title: L('ui.docs.docAbout.goBackToVersionN', { n: v.n }),
+      body: L('ui.docs.docAbout.itBecomesVersionVersionThe', { version: doc.version + 1 }),
+      confirm: L('ui.docs.docAbout.goBackToThisOne')
     })
     if (!ok) return
     setBusy(v.n)
     call('docRestoreVersion', { id: doc.id, n: v.n }).then(
-      () => (toast(L(`Voltou para a versão ${v.n}.`, `Went back to version ${v.n}.`)), onView(null), setBusy(null)),
-      (e: unknown) => (toast(`${L('Não consegui voltar a versão.', "I couldn't go back to that version.")} ${message(e)}`), setBusy(null))
+      () => (toast(L('ui.docs.docAbout.wentBackToVersionN', { n: v.n })), onView(null), setBusy(null)),
+      (e: unknown) => (toast(`${L('ui.docs.docAbout.iCouldntGoBackToThatVersion')} ${message(e)}`), setBusy(null))
     )
   }
 
@@ -97,23 +97,23 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
     <aside ref={side} className="dc-side">
       <div className="dc-side__body">
         <div className="dc-side__head">
-          <h5>{L('Detalhes', 'Details')}</h5>
-          <button className="icon-btn" title={L('Fechar detalhes', 'Close details')} aria-label={L('Fechar detalhes', 'Close details')} onClick={onClose}>
+          <h5>{L('ui.docs.docAbout.details')}</h5>
+          <button className="icon-btn" title={L('ui.docs.docAbout.closeDetails')} aria-label={L('ui.docs.docAbout.closeDetails')} onClick={onClose}>
             <Icon name="x" size={15} />
           </button>
         </div>
 
-        <Fold title={L('De onde veio', 'Where it came from')} meta={steps ? (steps === 1 ? L('1 passo', '1 step') : L(`${steps} passos`, `${steps} steps`)) : undefined}>
+        <Fold title={L('ui.docs.docAbout.whereItCameFrom')} meta={steps ? (steps === 1 ? L('ui.docs.docAbout.n1Step') : L('ui.docs.docAbout.stepsSteps', { steps })) : undefined}>
           {historyError && <p className="muted small">{historyError}</p>}
-          {!history && !historyError && <p className="muted small">{L('Abrindo a história…', 'Opening the history…')}</p>}
+          {!history && !historyError && <p className="muted small">{L('ui.docs.docAbout.openingTheHistory')}</p>}
           {history && (
             <ul className="dc-tl">
               {(asker || maker) && (
                 <li>
                   <WhoAvatar who={(asker ?? maker)!} size={22} />
-                  <b>{asker ? L(`${asker.name} pediu`, `${asker.name} asked`) : L(`${maker!.name} fez`, `${maker!.name} made it`)}</b>
-                  {asker && maker && <small>{L(`${maker.name} fez para essa pessoa`, `${maker.name} made it for them`)}</small>}
-                  {origin.routineId && <small>{L('Feito por uma rotina automática', 'Made by an automatic routine')}</small>}
+                  <b>{asker ? L('ui.docs.docAbout.nameAsked', { name: asker.name }) : L('ui.docs.docAbout.nameMadeIt', { name: maker!.name })}</b>
+                  {asker && maker && <small>{L('ui.docs.docAbout.nameMadeItForThem', { name: maker.name })}</small>}
+                  {origin.routineId && <small>{L('ui.docs.docAbout.madeByAnAutomaticRoutine')}</small>}
                 </li>
               )}
               {doc.routineId && (
@@ -121,7 +121,7 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
                   <span className="dc-tl__ico">
                     <Icon name="clock" size={12} />
                   </span>
-                  <b>{routine?.enabled ? L(`Atualizado pela rotina ${routine.name}`, `Kept up to date by the routine ${routine.name}`) : L('A rotina que atualizava este arquivo parou.', 'The routine that updated this file stopped.')}</b>
+                  <b>{routine?.enabled ? L('ui.docs.docAbout.keptUpToDateByTheRoutine', { name: routine.name }) : L('ui.docs.docAbout.routineThatUpdatedThisFile')}</b>
                   {routine?.enabled && !routine.trigger && <small>{describeSchedule(routine.schedule)}</small>}
                 </li>
               )}
@@ -130,7 +130,7 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
                   <span className="dc-tl__ico">
                     <Icon name="book" size={12} />
                   </span>
-                  <b>{L('Baseado em', 'Based on')}</b>
+                  <b>{L('ui.docs.docAbout.basedOn')}</b>
                   <small>{sources.join(' · ')}</small>
                 </li>
               )}
@@ -151,13 +151,13 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
           )}
           {conversation && (
             <button className="btn btn--sm" onClick={() => navigate({ kind: 'conversation', id: origin.conversationId!, ...(origin.messageId ? { message: origin.messageId } : {}) })}>
-              <Icon name="thread" size={13} /> {L('Abrir a conversa', 'Open the conversation')}
+              <Icon name="thread" size={13} /> {L('ui.docs.docAbout.openTheConversation')}
             </button>
           )}
         </Fold>
 
-        <Fold title={L('Versões', 'Versions')} meta={String(doc.version)}>
-          {!history && <p className="muted small">{historyError || L('Abrindo as versões…', 'Opening the versions…')}</p>}
+        <Fold title={L('ui.docs.docAbout.versions')} meta={String(doc.version)}>
+          {!history && <p className="muted small">{historyError || L('ui.docs.docAbout.openingTheVersions')}</p>}
           {versions.map((v) => {
             const now = v.n === doc.version
             const seen = viewing === v.n || (now && viewing === null)
@@ -165,21 +165,21 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
             return (
               <div key={v.n} className={`dc-ver ${now ? 'is-now' : ''} ${seen && !now ? 'is-seen' : ''}`}>
                 <strong>
-                  <span>{now ? L(`Versão ${v.n} · atual`, `Version ${v.n} · current`) : L(`Versão ${v.n}`, `Version ${v.n}`)}</span>
-                  {official && v.n === doc.officialVersion && <em className="dc-ver__off">{L('a oficial', 'the official one')}</em>}
+                  <span>{now ? L('ui.docs.docAbout.versionNCurrent', { n: v.n }) : L('ui.docs.docAbout.versionN', { n: v.n })}</span>
+                  {official && v.n === doc.officialVersion && <em className="dc-ver__off">{L('ui.docs.docAbout.officialOne')}</em>}
                 </strong>
-                <p>{v.note || L('Sem observação.', 'No note.')}</p>
+                <p>{v.note || L('ui.docs.docAbout.noNote')}</p>
                 <small>
                   {w.name} · {ago(v.at)}
                 </small>
                 {!now && (
                   <div className="dc-ver__actions">
                     <button className="btn btn--sm" disabled={seen} onClick={() => onView(v.n)}>
-                      {seen ? L('Vendo agora', 'Showing now') : L('Ver', 'View')}
+                      {seen ? L('ui.docs.docAbout.showingNow') : L('ui.docs.docAbout.view')}
                     </button>
                     {may && (
                       <button className="btn btn--sm btn--ghost" disabled={busy === v.n} onClick={() => void revert(v)}>
-                        {busy === v.n ? L('Voltando…', 'Going back…') : L('Voltar para esta', 'Go back to this one')}
+                        {busy === v.n ? L('ui.docs.docAbout.goingBack') : L('ui.docs.docAbout.goBackToThisOne')}
                       </button>
                     )}
                   </div>
@@ -189,11 +189,11 @@ export function DocAbout({ doc, folder, tree, words, may, history, historyError,
           })}
         </Fold>
 
-        <Fold title={L('Quem vê', 'Who sees it')} meta={words.short(folder.id)}>
+        <Fold title={L('ui.docs.docAbout.whoSeesIt')} meta={words.short(folder.id)}>
           <p className="dc-who-words">{words.long(folder.id)}</p>
           {admin && !folder.privateTo && (
             <button className="btn btn--sm" onClick={() => setAccess(true)}>
-              {L('Mudar acesso', 'Change access')}
+              {L('ui.docs.docAbout.changeAccess')}
             </button>
           )}
         </Fold>

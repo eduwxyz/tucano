@@ -18,9 +18,12 @@
     "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
     "install-app": "npm run dist && sh scripts/install-app.sh",
     "release": "sh scripts/release.sh",
-    "check:settings": "node scripts/check-settings-placement.mjs && vitest run test/settings-structure.test.ts test/settings-navigation.test.tsx"
+    "check:settings": "node scripts/check-settings-placement.mjs && vitest run test/settings-structure.test.ts test/settings-navigation.test.tsx",
+    "i18n:check": "vitest run test/i18n.test.ts test/i18n-migrate.test.ts",
+    "i18n:migrate": "node scripts/i18n/migrate.mjs"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.9",
     "@mozilla/readability": "^0.6.0",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/exporter-trace-otlp-http": "0.301.2",
@@ -37,6 +40,7 @@
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "linkedom": "^0.18.15",
+    "magic-string": "^1.4.3",
     "mammoth": "^1.13.0",
     "open-bot-avatar": "0.5.2",
     "playwright": "^1.64.1",

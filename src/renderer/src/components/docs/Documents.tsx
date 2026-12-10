@@ -57,7 +57,7 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
   const choose = (): void => input.current?.click()
   const newFolder = async (name: string): Promise<void> => {
     const f = await call('docFolderSave', { parentId: null, name, rule: '' })
-    toast(L('Pasta criada.', 'Folder created.'))
+    toast(L('ui.docs.documents.folderCreated'))
     navigate({ kind: 'documents', folder: f.id })
   }
 
@@ -74,12 +74,12 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
     }
   }
   const actions = admin ? (
-    <button className="btn btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('Nova pasta', 'New folder'), icon: 'folder', onClick: () => setNaming(true) }, { label: L('Enviar arquivo', 'Send a file'), icon: 'clip', onClick: choose }]))}>
-      <Icon name="plus" size={14} /> {L('Novo', 'New')}
+    <button className="btn btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.documents.newFolder'), icon: 'folder', onClick: () => setNaming(true) }, { label: L('ui.docs.documents.sendAFile'), icon: 'clip', onClick: choose }]))}>
+      <Icon name="plus" size={14} /> {L('ui.docs.documents.new')}
     </button>
   ) : (
     <button className="btn btn--primary" onClick={choose}>
-      <Icon name="clip" size={14} /> {L('Enviar arquivo', 'Send a file')}
+      <Icon name="clip" size={14} /> {L('ui.docs.documents.sendAFile')}
     </button>
   )
 
@@ -92,12 +92,12 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
             onChange={(v) => (setQuery(v), asking.clear())}
             onAsk={() => asking.ask(query)}
             busy={asking.state.status === 'busy'}
-            placeholder={L('Procure um arquivo, ou pergunte algo aos seus documentos', 'Find a file, or ask your documents something')}
-            label={L('Procurar arquivo ou perguntar', 'Find a file or ask')}
+            placeholder={L('ui.docs.documents.findAFileOrAskYourDocuments')}
+            label={L('ui.docs.documents.findAFileOrAsk')}
           />
           {actions}
         </div>
-        {lost && <p className="dc-notice">{L('Esse arquivo ou pasta não está mais aqui, ou você não tem acesso a ele.', "That file or folder isn't here anymore, or you don't have access to it.")}</p>}
+        {lost && <p className="dc-notice">{L('ui.docs.documents.thatFileOrFolderIsntHere')}</p>}
         <Sending upload={upload} />
         {query.trim() ? (
           <>
@@ -112,12 +112,12 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
                 <span className="dc-empty__ico">
                   <Icon name="folder" size={24} />
                 </span>
-                <h2>{L('Seus arquivos, cada um na sua pasta', 'Your files, each in its folder')}</h2>
-                <p>{L('Nada guardado ainda. Envie um arquivo ou peça a um agente para guardar o que ele fizer.', 'Nothing kept yet. Send a file, or ask an agent to keep what it makes.')}</p>
+                <h2>{L('ui.docs.documents.yourFilesEachInItsFolder')}</h2>
+                <p>{L('ui.docs.documents.nothingKeptYetSendAFileOr')}</p>
                 {admin && (
                   <div className="dc-empty__actions">
                     <button className="btn" onClick={() => setNaming(true)}>
-                      <Icon name="folder" size={14} /> {L('Nova pasta', 'New folder')}
+                      <Icon name="folder" size={14} /> {L('ui.docs.documents.newFolder')}
                     </button>
                   </div>
                 )}
@@ -125,7 +125,7 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
             )}
             {roots.length > 0 && (
               <>
-                <h2 className="dc-eyebrow">{L('Pastas', 'Folders')}</h2>
+                <h2 className="dc-eyebrow">{L('ui.docs.documents.folders')}</h2>
                 <div className="dc-folders">
                   {roots.map((f) => (
                     <FolderCard key={f.id} tree={tree} folder={f} words={words} upload={upload} />
@@ -139,18 +139,18 @@ function Home({ tree, words, upload, q, lost }: { tree: DocsTree; words: AccessW
       {dropping > 0 && (
         <div className="dc-drop">
           <Icon name="down" size={22} />
-          <strong>{L('Solte aqui', 'Drop here')}</strong>
+          <strong>{L('ui.docs.documents.dropHere')}</strong>
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
       <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (setPicked([...(e.target.files ?? [])]), (e.target.value = ''))} />
-      {naming && <NameDialog title={L('Nova pasta', 'New folder')} label={L('Nome da pasta', 'Folder name')} confirm={L('Criar pasta', 'Create folder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
+      {naming && <NameDialog title={L('ui.docs.documents.newFolder')} label={L('ui.docs.documents.folderName')} confirm={L('ui.docs.documents.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
       {picked && picked.length > 0 && (
         <FolderPicker
-          title={L('Onde guardar?', 'Where should it go?')}
-          confirm={L('Guardar aqui', 'Keep here')}
+          title={L('ui.docs.documents.whereShouldItGo')}
+          confirm={L('ui.docs.documents.keepHere')}
           onPick={async (folderId) => {
-            const name = pathText(tree, folderId) || L('a pasta', 'the folder')
+            const name = pathText(tree, folderId) || L('ui.docs.documents.folder')
             navigate({ kind: 'documents', folder: folderId })
             void upload.send(folderId, name, picked, tree.forAll.includes(folderId))
           }}
@@ -175,7 +175,7 @@ function FolderCard({ tree, folder, words, upload }: { tree: DocsTree; folder: D
       onDrop={(e) => {
         // Dropped right on a folder: it is kept in that one, not sent to Chegada.
         e.preventDefault()
-        if (tree.can[folder.id] !== 'edit') return toast(L('Você pode ver esta pasta, mas não guardar nela.', 'You can see this folder, but not save to it.'))
+        if (tree.can[folder.id] !== 'edit') return toast(L('ui.docs.documents.youCanSeeThisFolderButNot'))
         void upload.send(folder.id, folder.name, [...e.dataTransfer.files], tree.forAll.includes(folder.id))
       }}
     >
@@ -184,9 +184,9 @@ function FolderCard({ tree, folder, words, upload }: { tree: DocsTree; folder: D
           <Icon name={folder.privateTo ? 'lock' : 'folder'} size={16} />
         </span>
         <strong>{folder.name}</strong>
-        <em>{n === 0 ? L('vazia', 'empty') : n === 1 ? L('1 arquivo', '1 file') : L(`${n} arquivos`, `${n} files`)}</em>
+        <em>{n === 0 ? L('ui.docs.documents.empty') : n === 1 ? L('ui.docs.documents.n1File') : L('ui.docs.documents.nFiles', { n })}</em>
       </span>
-      <p className={rule ? '' : 'is-muted'}>{rule || L('Sem regra ainda', 'No rule yet')}</p>
+      <p className={rule ? '' : 'is-muted'}>{rule || L('ui.docs.documents.noRuleYet')}</p>
       <span className="dc-folder__foot">
         <span className="chip dc-chip">
           <Icon name={folder.privateTo ? 'lock' : 'users'} size={11} /> {words.short(folder.id)}

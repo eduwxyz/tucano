@@ -10757,6 +10757,45 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .connector-setup__body .warn-box {
   margin: 0 0 8px;
 }
+/* Signing in to GitHub by code: the button, then the code large enough to type from. */
+.gh-sign-in__code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.gh-sign-in__code .row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gh-sign-in__value {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.gh-sign-in__or {
+  margin: 10px 0 2px;
+}
+.gh-sign-in__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.gh-sign-in__stack > .row {
+  align-self: stretch;
+}
+.gh-sign-in__actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* The code, once shown, takes the whole line under the buttons. */
+.gh-sign-in__actions > .gh-sign-in:has(.gh-sign-in__code) {
+  flex-basis: 100%;
+}
 /* A service whose servers sit between the agents and your accounts: a paragraph, not a line, and
    the warn color as its border too, so it can't pass for a hint. */
 .warn-box--third-party {

@@ -19,10 +19,7 @@ export function relocating(engine: Engine, o: { path: () => string | undefined; 
   }
   const gone = (p: string | undefined): EngineEvent => ({
     type: 'error',
-    message: L(
-      `Não encontrei o ${o.label}${p ? ` em ${p}` : ''}. Ele foi movido ou desinstalado? Instale de novo, ou confira em Configurações › Motores.`,
-      `I couldn't find ${o.label}${p ? ` at ${p}` : ''}. Was it moved or uninstalled? Install it again, or check Settings › Harnesses.`
-    )
+    message: L('core.engines.relocate.iCouldntFindLabelWasItMoved', { label: o.label, hasP: !!p, p })
   })
   return {
     ...engine,

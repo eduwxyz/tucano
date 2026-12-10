@@ -80,7 +80,7 @@ export class OutsideHooks {
 
   private webhook(routineId: string): Routine & { trigger: { kind: 'webhook'; token: string; outside?: HookOutside } } {
     const r = this.deps.db.routine(routineId)
-    if (r?.trigger?.kind !== 'webhook') throw new Error(L('Essa rotina não é disparada por chamada.', "That routine isn't started by a call."))
+    if (r?.trigger?.kind !== 'webhook') throw new Error(L('core.hooksOutside.thatRoutineIsntStartedBy'))
     return r as ReturnType<OutsideHooks['webhook']>
   }
 
@@ -140,7 +140,7 @@ export class OutsideHooks {
   async change(routineId: string): Promise<Routine> {
     const r = this.webhook(routineId)
     const o = r.trigger.outside
-    if (!o) throw new Error(L('Ligue “Receber de fora” primeiro.', 'Turn on “Receive from outside” first.'))
+    if (!o) throw new Error(L('core.hooksOutside.turnOnReceiveFromOutside'))
     const { id, via } = await this.newAddress()
     const saved = this.setOutside(r, { ...o, id, url: this.urlOf(id, via), via, pausedAt: undefined })
     await this.sync()
@@ -153,7 +153,7 @@ export class OutsideHooks {
   async setSecret(routineId: string, check: HookCheck | null, secret?: string): Promise<{ secret?: string; routine: Routine }> {
     const r = this.webhook(routineId)
     const o = r.trigger.outside
-    if (!o) throw new Error(L('Ligue “Receber de fora” primeiro.', 'Turn on “Receive from outside” first.'))
+    if (!o) throw new Error(L('core.hooksOutside.turnOnReceiveFromOutside'))
     if (check === null) {
       await this.deps.secrets.set(secretKey(r.id), undefined)
       const routine = this.setOutside(r, { ...o, check: undefined })
@@ -162,8 +162,8 @@ export class OutsideHooks {
     }
     const made = !secret?.trim() && (check === 'bearer' || check === 'github')
     const value = made ? randomBytes(24).toString('base64url') : secret?.trim() ?? ''
-    if (!value) throw new Error(L('Cole o segredo.', 'Paste the secret.'))
-    if (check === 'standard' && !/^(whsec_)?[A-Za-z0-9+/=]{8,}$/.test(value)) throw new Error(L('Esse segredo não parece certo: ele começa com whsec_.', "That secret doesn't look right: it starts with whsec_."))
+    if (!value) throw new Error(L('core.hooksOutside.pasteTheSecret'))
+    if (check === 'standard' && !/^(whsec_)?[A-Za-z0-9+/=]{8,}$/.test(value)) throw new Error(L('core.hooksOutside.thatSecretDoesntLookRight'))
     await this.deps.secrets.set(secretKey(r.id), value)
     const routine = this.setOutside(r, { ...o, check })
     await this.sync()
@@ -207,10 +207,7 @@ export class OutsideHooks {
     const saved = this.setOutside(r as Routine & { trigger: { kind: 'webhook'; token: string } }, { ...o, pausedAt: at })
     this.deps.notify?.(
       saved,
-      L(
-        `Chegaram chamadas demais de uma vez no endereço de fora de “${r.name}”, e ele pausou sozinho: nada rodou por elas. Abra a rotina pra ligar de novo ou trocar o endereço.`,
-        `Too many calls reached “${r.name}”'s outside address at once, and it paused itself: nothing ran for them. Open the routine to turn it back on or change the address.`
-      )
+      L('core.hooksOutside.tooManyCallsReachedNameS', { name: r.name })
     )
     void this.sync()
   }
@@ -227,15 +224,15 @@ export class OutsideHooks {
     const at = call.at ?? now
     const r = this.byAddress(id)
     const o = r?.trigger.outside
-    if (!r || !o || o.via !== via) return { status: 404, text: L('Nenhuma rotina com esse endereço.\n', 'No routine at that address.\n') }
-    if (o.pausedAt) return { status: 503, text: L('Esse endereço está pausado.\n', 'This address is paused.\n') }
-    if (call.body.length > MAX_BODY) return { status: 413, text: L('Grande demais (máx. 64 KB).\n', 'Too big (max. 64 KB).\n') }
+    if (!r || !o || o.via !== via) return { status: 404, text: L('core.hooksOutside.noRoutineAtThatAddress') }
+    if (o.pausedAt) return { status: 503, text: L('core.hooksOutside.thisAddressIsPaused') }
+    if (call.body.length > MAX_BODY) return { status: 413, text: L('core.hooksOutside.tooBigMax64Kb') }
     // The relay's own id: a call sent again after the line dropped fires once.
-    if (call.relayId && !this.deps.db.firstDelivery(r.id, `relay:${call.relayId}`, now, DEDUPE_MS)) return { status: 200, text: L('Já recebida.\n', 'Already received.\n') }
+    if (call.relayId && !this.deps.db.firstDelivery(r.id, `relay:${call.relayId}`, now, DEDUPE_MS)) return { status: 200, text: L('core.hooksOutside.alreadyReceived') }
     // A call that waited at the relay was already counted there, when it came.
     if (!call.late && !this.allow(id, now)) {
       this.limited(r, o, now, call.ip)
-      return { status: 429, text: L('Chamadas demais. Tente de novo em um minuto.\n', 'Too many calls. Try again in a minute.\n') }
+      return { status: 429, text: L('core.hooksOutside.tooManyCallsTryAgainInAMinute') }
     }
     const from = sourceOf(call.headers, call.body)
     const entry = { at, ...(from ? { from } : {}), ...(call.ip ? { ip: call.ip } : {}), ...(call.late ? { waited: true } : {}) }
@@ -244,30 +241,30 @@ export class OutsideHooks {
     // No secret yet: nothing runs, whoever calls. The call is logged, so its person sees where it came from.
     if (!o.check) {
       this.log(r.id, { ...entry, result: 'unset' })
-      return { status: 401, text: L('Este endereço ainda não aceita chamadas: falta salvar o segredo no Tucano.\n', "This address doesn't take calls yet: its secret isn't saved in Tucano.\n") }
+      return { status: 401, text: L('core.hooksOutside.thisAddressDoesntTakeCalls') }
     }
     const secret = await this.deps.secrets.get(secretKey(r.id)).catch(() => undefined)
     // A signature's time is checked against when the call reached the relay, not when this computer came back.
     if (!secret || !signatureOk(o.check, secret, call.body, call.headers, at)) {
       this.log(r.id, { ...entry, result: 'refused' })
-      return { status: 401, text: L('Assinatura errada ou faltando.\n', 'Wrong or missing signature.\n') }
+      return { status: 401, text: L('core.hooksOutside.wrongOrMissingSignature') }
     }
     const delivery = deliveryOf(call.headers, call.body)
     if (delivery && !this.deps.db.firstDelivery(r.id, delivery, now, DEDUPE_MS)) {
       this.log(r.id, { ...entry, result: 'duplicate' })
-      return { status: 200, text: L('Já recebida: a rotina não roda de novo.\n', 'Already received: the routine does not run again.\n') }
+      return { status: 200, text: L('core.hooksOutside.alreadyReceivedTheRoutine') }
     }
     const text = call.body.toString('utf8').trim()
     const out = this.deps.routines.fromOutside(r.id, {
-      source: from ?? L('chamada de fora', 'call from outside'),
-      title: text.split('\n')[0]!.slice(0, 120) || L('chamada sem conteúdo', 'call with no content'),
-      body: text.slice(0, MAX_EVENT_CHARS) || L('(vazio)', '(empty)')
+      source: from ?? L('core.hooksOutside.callFromOutside'),
+      title: text.split('\n')[0]!.slice(0, 120) || L('core.hooksOutside.callWithNoContent'),
+      body: text.slice(0, MAX_EVENT_CHARS) || L('core.hooksOutside.empty')
     })
     if (out !== 'ok' && delivery) this.deps.db.forgetDelivery(r.id, delivery)
     this.log(r.id, { ...entry, result: out === 'ok' ? 'fired' : out === 'busy' ? 'busy' : 'off' })
-    if (out === 'ok') return { status: 202, text: L('Rotina disparada.\n', 'Routine fired.\n') }
-    if (out === 'busy') return { status: 409, text: L('A rotina ainda está rodando.\n', 'The routine is still running.\n') }
-    return { status: 409, text: out === 'paused' ? L('Os agentes estão pausados.\n', 'The agents are paused.\n') : L('A rotina está desligada.\n', 'The routine is off.\n') }
+    if (out === 'ok') return { status: 202, text: L('core.hooksOutside.routineFired') }
+    if (out === 'busy') return { status: 409, text: L('core.hooksOutside.routineIsStillRunning') }
+    return { status: 409, text: out === 'paused' ? L('core.hooksOutside.agentsArePaused') : L('core.hooksOutside.routineIsOff') }
   }
 
   private fromRelay(id: string, call: RelayCall): Promise<Reply> {

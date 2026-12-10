@@ -29,7 +29,7 @@ const snip = (text: string, max = 70): string => {
 // What a reply at work is doing right now, in a few words.
 const doingNow = (m: Message | undefined): string => {
   const step = m?.run?.steps.at(-1)
-  return step ? snip(step.detail ? `${step.label}: ${step.detail}` : step.label, 46) : L('trabalhando agora', 'working now')
+  return step ? snip(step.detail ? `${step.label}: ${step.detail}` : step.label, 46) : L('ui.orgChart.workingNow')
 }
 // What the pointer is doing between a press and its release.
 type Gesture =
@@ -201,7 +201,7 @@ export function OrgPage(): ReactNode {
     if (!was.length) return
     const who = byId.get(was[0]![0])?.name ?? ''
     const boss = to ? byId.get(to)?.name : undefined
-    setUndo({ was, text: said ?? (boss ? L(`${who} agora responde a ${boss}.`, `${who} answers to ${boss} now.`) : L(`${who} não responde mais a ninguém.`, `${who} answers to no one now.`)) })
+    setUndo({ was, text: said ?? (boss ? L('ui.orgChart.whoAnswersToBossNow', { who, boss }) : L('ui.orgChart.whoAnswersToNoOneNow', { who })) })
   }
   const move = (id: string, to: string | null): Promise<void> => moveAll([id], to)
   const takeBack = async (): Promise<void> => {
@@ -340,13 +340,13 @@ export function OrgPage(): ReactNode {
   const inTree = agents.length - loose.length
   const lede = roots.length
     ? [
-        inTree === 1 ? L('1 agente', '1 agent') : L(`${inTree} agentes`, `${inTree} agents`),
-        levels === 1 ? L('1 nível', '1 level') : L(`${levels} níveis`, `${levels} levels`),
-        ...(heads.length ? [heads.length === 1 ? L('1 setor', '1 sector') : L(`${heads.length} setores`, `${heads.length} sectors`)] : []),
-        open.length ? (open.length === 1 ? L('1 pedido em andamento', '1 request under way') : L(`${open.length} pedidos em andamento`, `${open.length} requests under way`)) : L('nenhum pedido em andamento', 'no request under way'),
-        ...(sectorAsks.length ? [sectorAsks.length === 1 ? L('1 pedido entre setores', '1 request between sectors') : L(`${sectorAsks.length} pedidos entre setores`, `${sectorAsks.length} requests between sectors`)] : [])
+        inTree === 1 ? L('ui.orgChart.n1Agent') : L('ui.orgChart.intreeAgents', { inTree }),
+        levels === 1 ? L('ui.orgChart.n1Level') : L('ui.orgChart.levelsLevels', { levels }),
+        ...(heads.length ? [heads.length === 1 ? L('ui.orgChart.n1Sector') : L('ui.orgChart.headscountSectors', { headsCount: heads.length })] : []),
+        open.length ? (open.length === 1 ? L('ui.orgChart.n1RequestUnderWay') : L('ui.orgChart.opencountRequestsUnderWay', { openCount: open.length })) : L('ui.orgChart.noRequestUnderWay'),
+        ...(sectorAsks.length ? [sectorAsks.length === 1 ? L('ui.orgChart.n1RequestBetweenSectors') : L('ui.orgChart.sectoraskscountRequestsBetweenSectors', { sectorAsksCount: sectorAsks.length })] : [])
       ].join(' · ')
-    : L('Quem responde a quem, e o que está andando agora.', 'Who answers to whom, and what is under way right now.')
+    : L('ui.orgChart.whoAnswersToWhomAndWhatIs')
   const goThread = (d: Delegation): void => (navigate({ kind: 'conversation', id: d.conversationId, message: d.rootId }), openThread(d.rootId))
   const goLive = (m: Message): void => (navigate({ kind: 'conversation', id: m.conversationId, message: m.threadId ?? m.id }), void (m.threadId && openThread(m.threadId)))
   const chosen = picked ? byId.get(picked) : undefined
@@ -360,18 +360,18 @@ export function OrgPage(): ReactNode {
   return (
     <Sheet
       fill
-      title={L('Time', 'Team')}
+      title={L('ui.orgChart.team')}
       lede={lede}
       actions={
         admin ? (
           <>
             {saved && (
-              <button className="btn btn--ghost btn--sm org-tidy" title={L('Volta cada cartão pro lugar dele na árvore', 'Puts each card back in its place in the tree')} onClick={() => (updateSettings({ orgLayout: null as unknown as undefined }), fitTo(tidy.spots))}>
-                {L('Organizar', 'Tidy up')}
+              <button className="btn btn--ghost btn--sm org-tidy" title={L('ui.orgChart.putsEachCardBackInItsPlace')} onClick={() => (updateSettings({ orgLayout: null as unknown as undefined }), fitTo(tidy.spots))}>
+                {L('ui.orgChart.tidyUp')}
               </button>
             )}
-            <button className="btn btn--primary btn--sm" title={L('Novo agente: abre o Tuca', 'New agent: opens Tuca')} onClick={makeWithTuca}>
-              <Icon name="plus" size={14} /> {L('Novo agente', 'New agent')}
+            <button className="btn btn--primary btn--sm" title={L('ui.orgChart.newAgentOpensTuca')} onClick={makeWithTuca}>
+              <Icon name="plus" size={14} /> {L('ui.orgChart.newAgent')}
             </button>
           </>
         ) : undefined
@@ -379,17 +379,17 @@ export function OrgPage(): ReactNode {
     >
       {open.length > 0 && (
         <div className="cal-watch org-now">
-          <span className="cal-watch__label">{L('Agora', 'Now')}</span>
+          <span className="cal-watch__label">{L('ui.orgChart.now')}</span>
           {open.map((d) => (
             <button key={d.id} className="cal-watch__chip" title={d.text} onClick={() => goThread(d)}>
               <i className={d.asking ? 'is-asking' : ''} />
               <AgentAvatar agent={byId.get(d.from)!} size={15} />
               <Icon name="back" size={11} />
               <AgentAvatar agent={byId.get(d.to)!} size={15} busy={on.has(d.to)} />
-              {askWay(agents, d) === 'sector' && <b className="org-now__sector">{sectorName(byId.get(d.to)!, L('Setor de', 'Sector of'))}</b>}
-              {askWay(agents, d) === 'up' && <span className="org-now__boss">{L('(chefe)', '(head)')}</span>}
+              {askWay(agents, d) === 'sector' && <b className="org-now__sector">{sectorName(byId.get(d.to)!, L('ui.orgChart.sectorOf'))}</b>}
+              {askWay(agents, d) === 'up' && <span className="org-now__boss">{L('ui.orgChart.head')}</span>}
               {snip(d.text, 48)}
-              <span className="org-now__when">{d.asking ? L('pergunta esperando', 'a question waits') : ago(d.createdAt)}</span>
+              <span className="org-now__when">{d.asking ? L('ui.orgChart.questionWaits') : ago(d.createdAt)}</span>
             </button>
           ))}
         </div>
@@ -436,7 +436,7 @@ export function OrgPage(): ReactNode {
             return (
               <span key={d.id} className="org-xlabel" style={{ left: x.mid.x, top: x.mid.y }}>
                 <Icon name="send" size={12} />
-                {L(`Pedido para ${sectorName(byId.get(d.to)!, L('Setor de', 'Sector of'))}`, `Request to ${sectorName(byId.get(d.to)!, 'Sector of')}`)}
+                {L('ui.orgChart.requestToSectorname2', { sectorName: sectorName(byId.get(d.to)!, L('ui.orgChart.sectorOf')), sectorName2: sectorName(byId.get(d.to)!, 'Sector of') })}
               </span>
             )
           })}
@@ -444,8 +444,8 @@ export function OrgPage(): ReactNode {
             <button
               className="org-edge-x"
               style={{ left: (cut.a.x + cut.b.x) / 2, top: (cut.a.y + cut.b.y) / 2 }}
-              title={L(`${byId.get(cut.to)?.name} deixa de responder a ${byId.get(cut.from)?.name} (Delete)`, `${byId.get(cut.to)?.name} stops answering to ${byId.get(cut.from)?.name} (Delete)`)}
-              aria-label={L('Desfazer a ligação', 'Remove the link')}
+              title={L('ui.orgChart.nameStopsAnsweringToName2', { name: byId.get(cut.to)?.name, name2: byId.get(cut.from)?.name })}
+              aria-label={L('ui.orgChart.removeTheLink')}
               onClick={() => (void move(cut.to, null), setEdge(null))}
             >
               <Icon name="x" size={12} />
@@ -465,8 +465,8 @@ export function OrgPage(): ReactNode {
               >
                 <MyAvatar initials={me.initials} size={40} />
                 <span className="org-card__who">
-                  <strong>{me.name || L('Você', 'You')}</strong>
-                  <span>{L('pede, decide e aprova', 'asks, decides and approves')}</span>
+                  <strong>{me.name || L('ui.orgChart.you')}</strong>
+                  <span>{L('ui.orgChart.asksDecidesAndApproves')}</span>
                 </span>
               </div>
             )
@@ -505,34 +505,34 @@ export function OrgPage(): ReactNode {
           })}
         </div>
 
-        {roots.length === 0 && <Coach agents={agents} admin={admin} onPick={(top) => void moveAll(agents.filter((a) => a.id !== top && !a.reportsTo).map((a) => a.id), top, L(`Todos respondem a ${byId.get(top)?.name} agora.`, `Everyone answers to ${byId.get(top)?.name} now.`))} />}
+        {roots.length === 0 && <Coach agents={agents} admin={admin} onPick={(top) => void moveAll(agents.filter((a) => a.id !== top && !a.reportsTo).map((a) => a.id), top, L('ui.orgChart.everyoneAnswersToNameNow', { name: byId.get(top)?.name }))} />}
 
-        <div className="org-tools" role="toolbar" aria-label={L('Zoom', 'Zoom')}>
-          <button className="icon-btn" title={L('Afastar', 'Zoom out')} disabled={view.k <= MIN_K} onClick={() => zoom(1 / 1.2)}>
+        <div className="org-tools" role="toolbar" aria-label={L('ui.orgChart.zoom')}>
+          <button className="icon-btn" title={L('ui.orgChart.zoomOut')} disabled={view.k <= MIN_K} onClick={() => zoom(1 / 1.2)}>
             −
           </button>
-          <button ref={zoomLabel} className="org-tools__k" title={L('Tamanho real', 'Actual size')} onClick={() => show(zoomAt(current(), { x: room.w / 2, y: room.h / 2 }, 1))}>
+          <button ref={zoomLabel} className="org-tools__k" title={L('ui.orgChart.actualSize')} onClick={() => show(zoomAt(current(), { x: room.w / 2, y: room.h / 2 }, 1))}>
             {Math.round(view.k * 100)}%
           </button>
-          <button className="icon-btn" title={L('Aproximar', 'Zoom in')} disabled={view.k >= MAX_K} onClick={() => zoom(1.2)}>
+          <button className="icon-btn" title={L('ui.orgChart.zoomIn')} disabled={view.k >= MAX_K} onClick={() => zoom(1.2)}>
             +
           </button>
           <i />
-          <button className="icon-btn" title={L('Ver tudo', 'See everything')} onClick={fit}>
+          <button className="icon-btn" title={L('ui.orgChart.seeEverything')} onClick={fit}>
             <Icon name="expand" size={14} />
           </button>
         </div>
         {admin && (
           <span className="org-hint">
-            {L('Arraste um cartão pra mover · puxe a bolinha de um até outro pra ligar · clique numa linha pra desfazer', 'Drag a card to move it · pull a card’s dot onto another to link them · click a line to remove it')}
+            {L('ui.orgChart.dragACardToMoveItPullACards')}
           </span>
         )}
 
         {undo && (
           <div className="org-undo" role="status">
             <span>{undo.text}</span>
-            <button className="link" title={L('Desfazer (⌘Z)', 'Undo (⌘Z)')} onClick={() => void takeBack()}>
-              {L('Desfazer', 'Undo')}
+            <button className="link" title={L('ui.orgChart.undoZ')} onClick={() => void takeBack()}>
+              {L('ui.orgChart.undo')}
             </button>
           </div>
         )}
@@ -551,7 +551,7 @@ export function OrgPage(): ReactNode {
             live={on.get(chosen.id)}
             doing={open.filter((d) => d.to === chosen.id)}
             asked={open.filter((d) => d.from === chosen.id)}
-            nameOf={(id) => byId.get(id)?.name ?? L('um agente', 'an agent')}
+            nameOf={(id) => byId.get(id)?.name ?? L('ui.orgChart.agent')}
             channelOf={(id) => {
               const c = conversations.find((c) => c.id === id)
               return !c ? '?' : c.kind === 'dm' ? 'DM' : `#${c.name}`
@@ -622,16 +622,16 @@ function Card({
   // One line of what it's up to: waiting on an answer, what it is doing this second, what it has to do,
   // what it asked for, or where its work arrives.
   const state: { text: string; tone: string } = waits
-    ? { text: L(`esperando ${bossName ?? 'resposta'}`, `waiting on ${bossName ?? 'an answer'}`), tone: 'is-warn' }
+    ? { text: L('ui.orgChart.waitingOnAnAnswer', { bossName, hasBossName: bossName != null }), tone: 'is-warn' }
     : live
       ? { text: doingNow(live), tone: 'is-live' }
       : doing.length
         ? { text: snip(doing[0]!.text, 46), tone: 'is-live' }
         : asked
-          ? { text: asked === 1 ? L('1 pedido com o time', '1 request with the team') : L(`${asked} pedidos com o time`, `${asked} requests with the team`), tone: 'is-live' }
+          ? { text: asked === 1 ? L('ui.orgChart.n1RequestWithTheTeam') : L('ui.orgChart.askedRequestsWithTheTeam', { asked }), tone: 'is-live' }
           : channels.length
             ? { text: `#${channels[0]!.name}${channels.length > 1 ? ` +${channels.length - 1}` : ''}`, tone: '' }
-            : { text: L('disponível', 'available'), tone: '' }
+            : { text: L('ui.orgChart.available'), tone: '' }
   return (
     <div
       className={`org-card ${moving ? 'is-moving' : ''} ${picked ? 'is-picked' : ''} ${live ? 'is-working' : ''} ${linking ? 'is-linking' : ''} ${target ? 'is-target' : ''} ${over ? 'is-over' : ''} ${dim ? 'is-dim' : ''}`}
@@ -648,15 +648,15 @@ function Card({
     >
       {head && (
         <span className={`org-card__head c-${agent.color}`} style={ownColor(agent)}>
-          {L('Chefe do setor', 'Sector head')}
+          {L('ui.orgChart.sectorHead')}
         </span>
       )}
       {entry && (
         <span className={`org-card__head org-card__head--entry c-${agent.color}`} style={ownColor(agent)}>
-          {L('Porta de entrada', 'Entry point')}
+          {L('ui.orgChart.entryPoint')}
         </span>
       )}
-      {admin && <span className="org-port org-port--in" title={L('Puxe até quem ele vai responder', 'Pull onto whoever it will answer to')} onPointerDown={onPort('in')} />}
+      {admin && <span className="org-port org-port--in" title={L('ui.orgChart.pullOntoWhoeverItWillAnswer')} onPointerDown={onPort('in')} />}
       <AgentAvatar agent={agent} size={40} busy={!!live} still />
       <span className="org-card__who">
         <strong>{agent.name}</strong>
@@ -667,13 +667,13 @@ function Card({
         </span>
       </span>
       {team > 0 && (
-        <span className="org-card__team" title={team === 1 ? L('1 responde a ele', '1 answers to it') : L(`${team} respondem a ele`, `${team} answer to it`)}>
+        <span className="org-card__team" title={team === 1 ? L('ui.orgChart.n1AnswersToIt') : L('ui.orgChart.teamAnswerToIt', { team })}>
           <Icon name="users" size={11} />
           {team}
         </span>
       )}
       {live && <span className="org-card__bar" />}
-      {admin && <span className="org-port org-port--out" title={L('Puxe até quem vai responder a ele', 'Pull onto whoever will answer to it')} onPointerDown={onPort('out')} />}
+      {admin && <span className="org-port org-port--out" title={L('ui.orgChart.pullOntoWhoeverWillAnswer')} onPointerDown={onPort('out')} />}
     </div>
   )
 }
@@ -714,13 +714,13 @@ function Details({
   onLive: (m: Message) => void
   onClose: () => void
 }): ReactNode {
-  const none = L('Ninguém', 'No one')
+  const none = L('ui.orgChart.noOne')
   const boss = bosses.find((a) => a.id === agent.reportsTo)
   const row = (d: Delegation, label: string): ReactNode => (
     <button key={d.id} className="org-pop__ask" title={d.text} onClick={() => onThread(d)}>
       <span className="org-pop__ask-top">
         <i className={d.asking ? 'is-asking' : ''} />
-        {label} · {channelOf(d.conversationId)} · {d.asking ? L('pergunta esperando', 'a question waits') : ago(d.createdAt)}
+        {label} · {channelOf(d.conversationId)} · {d.asking ? L('ui.orgChart.questionWaits') : ago(d.createdAt)}
       </span>
       <span className="org-pop__ask-text">{snip(d.text, 96)}</span>
     </button>
@@ -733,19 +733,19 @@ function Details({
           <h3>{agent.name}</h3>
           <span className="truncate">{agent.role || `@${agent.handle}`}</span>
         </span>
-        <button className="icon-btn" title={L('Fechar (Esc)', 'Close (Esc)')} onClick={onClose}>
+        <button className="icon-btn" title={L('ui.orgChart.closeEsc')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </div>
       {live && (
-        <button className="org-side__live" title={L('Ver a resposta sendo escrita', 'See the reply as it is written')} onClick={() => onLive(live)}>
+        <button className="org-side__live" title={L('ui.orgChart.seeTheReplyAsItIsWritten')} onClick={() => onLive(live)}>
           <i />
           <span className="truncate">{doingNow(live)}</span>
-          <b>{L('Ver ao vivo', 'Watch')}</b>
+          <b>{L('ui.orgChart.watch')}</b>
         </button>
       )}
       <label className="field org-pop__boss">
-        <span className="field__label">{L('Responde a', 'Answers to')}</span>
+        <span className="field__label">{L('ui.orgChart.answersTo')}</span>
         <Select
           value={boss?.id ?? null}
           disabled={!admin}
@@ -759,38 +759,38 @@ function Details({
         <label className="check org-pop__entry">
           <input type="checkbox" checked={!!agent.entry} disabled={!admin} onChange={(e) => onEntry(e.target.checked)} />
           <span>
-            <b>{L('Porta de entrada', 'Entry point')}</b>
-            <small>{L('Você fala com ele, e ele passa cada parte ao setor certo. Os times abaixo dele são os setores.', 'Talk to the entry point to send work to the right sector. The teams below it are sectors.')}</small>
+            <b>{L('ui.orgChart.entryPoint')}</b>
+            <small>{L('ui.orgChart.talkToTheEntryPointToSend')}</small>
           </span>
         </label>
       )}
       <dl className="org-pop__facts">
-        <dt>{L('Canais', 'Channels')}</dt>
+        <dt>{L('ui.orgChart.channels')}</dt>
         <dd>
-          {channels.length ? channels.map((c) => `#${c.name}`).join(', ') : boss ? L('Nenhum: os pedidos chegam na DM dele', 'None: requests arrive in their DM') : L('Nenhum', 'None')}
+          {channels.length ? channels.map((c) => `#${c.name}`).join(', ') : boss ? L('ui.orgChart.noneRequestsArriveInTheir') : L('ui.orgChart.none')}
         </dd>
         {below.length > 0 && (
           <>
-            <dt>{L('Time', 'Team')}</dt>
+            <dt>{L('ui.orgChart.team')}</dt>
             <dd>
               {below.map((a) => a.name).join(', ')}
-              {reach > below.length && L(` e mais ${reach - below.length} abaixo`, ` and ${reach - below.length} more below`)}
+              {reach > below.length && L('ui.orgChart.andReachMoreBelow', { reach: reach - below.length })}
             </dd>
           </>
         )}
       </dl>
       {(doing.length > 0 || asked.length > 0) && (
         <div className="org-pop__asks">
-          {doing.map((d) => row(d, L(`Pedido de ${nameOf(d.from)}`, `Asked by ${nameOf(d.from)}`)))}
-          {asked.map((d) => row(d, L(`Pediu a ${nameOf(d.to)}`, `Asked ${nameOf(d.to)}`)))}
+          {doing.map((d) => row(d, L('ui.orgChart.askedByNameof', { nameOf: nameOf(d.from) })))}
+          {asked.map((d) => row(d, L('ui.orgChart.askedNameof', { nameOf: nameOf(d.to) })))}
         </div>
       )}
       <div className="org-side__acts">
         <button className="btn btn--sm" onClick={() => void openDm(agent.id)}>
-          {L('Abrir DM', 'Open DM')}
+          {L('ui.orgChart.openDm')}
         </button>
         <button className="btn btn--sm btn--ghost" onClick={() => (setTab('agent', 'perfil'), navigate({ kind: 'agent', id: agent.id }))}>
-          {L('Página do agente', 'Agent’s page')}
+          {L('ui.orgChart.agentsPage')}
         </button>
       </div>
     </aside>
@@ -802,27 +802,24 @@ function Details({
 function Coach({ agents, admin, onPick }: { agents: Agent[]; admin: boolean; onPick: (id: string) => void }): ReactNode {
   return (
     <div className="org-coach">
-      <h2>{L('Fale com um só. Ele divide o trabalho.', 'Talk to one. They split the work.')}</h2>
+      <h2>{L('ui.orgChart.talkToOneTheySplitTheWork')}</h2>
       <p>
-        {L(
-          'Escolha quem fica no topo. Você pede a ele, ele passa a parte de cada um no canal certo, junta as respostas e te devolve pronto. As dúvidas do time chegam a você por ele.',
-          'Pick who stays at the top. You ask them, they hand each one their part in the right channel, gather the answers and bring it back done. The team’s doubts reach you through them.'
-        )}
+        {L('ui.orgChart.pickWhoStaysAtTheTopYouAsk')}
       </p>
       {!admin ? (
-        <p className="muted small">{L('Só um admin monta o organograma.', 'Only an admin sets up the organogram.')}</p>
+        <p className="muted small">{L('ui.orgChart.onlyAnAdminSetsUpTheOrganogram')}</p>
       ) : agents.length < 2 ? (
         <div className="wk-empty__actions">
           <button className="btn btn--primary" onClick={makeWithTuca}>
-            <Icon name="plus" size={14} /> {L('Criar agentes com o Tuca', 'Create agents with Tuca')}
+            <Icon name="plus" size={14} /> {L('ui.orgChart.createAgentsWithTuca')}
           </button>
         </div>
       ) : (
         <>
-          <span className="org-start__ask">{L('Quem fica no topo?', 'Who stays at the top?')}</span>
+          <span className="org-start__ask">{L('ui.orgChart.whoStaysAtTheTop')}</span>
           <div className="org-start__picks">
             {agents.map((a) => (
-              <button key={a.id} className="org-chip org-chip--pick" title={L(`Os outros passam a responder a ${a.name}`, `The others answer to ${a.name} from then on`)} onClick={(e) => (e.stopPropagation(), onPick(a.id))}>
+              <button key={a.id} className="org-chip org-chip--pick" title={L('ui.orgChart.othersAnswerToNameFromThen', { name: a.name })} onClick={(e) => (e.stopPropagation(), onPick(a.id))}>
                 <AgentAvatar agent={a} size={22} />
                 <span>
                   <strong>{a.name}</strong>
@@ -831,7 +828,7 @@ function Coach({ agents, admin, onPick }: { agents: Agent[]; admin: boolean; onP
               </button>
             ))}
           </div>
-          <span className="muted small">{L('Ou puxe a bolinha de baixo de um cartão até outro.', 'Or pull the dot under a card onto another.')}</span>
+          <span className="muted small">{L('ui.orgChart.orPullTheDotUnderACardOnto')}</span>
         </>
       )}
     </div>

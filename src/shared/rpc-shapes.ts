@@ -86,6 +86,11 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setConnectorTimeout: { id: 's', timeoutSeconds: 'n|null' },
   connectMyAccount: { id: 's', approval: 's?' },
   setMyConnectorToken: { id: 's', token: 's', approval: 's?' },
+  githubSignInStart: {},
+  githubSignInCheck: { attempt: 's' },
+  addGitHubConnector: { attempt: 's' },
+  setConnectorGitHub: { id: 's', attempt: 's' },
+  setMyConnectorGitHub: { id: 's', attempt: 's', approval: 's?' },
   disconnectMyAccount: { id: 's' },
   connectorCatalog: {},
   addCatalogConnector: { id: 's', values: 'o?' },
@@ -310,7 +315,7 @@ export function paramsError(method: Method, params: unknown): string | undefined
   return undefined
 }
 
-const invalid = (field: string): string => L(`Pedido inválido (${field}).`, `Invalid request (${field}).`)
+const invalid = (field: string): string => L('shared.rpcShapes.invalidRequestField', { field })
 
 // How long a text each method takes, by field (characters). Beyond it, the call is refused at the
 // door: nothing anyone sends keeps the core busy for long. A file comes as base64 (4 characters per 3 bytes).
@@ -362,7 +367,7 @@ export function limitError(method: Method, params: unknown): string | undefined 
   if (!limits || !params || typeof params !== 'object') return undefined
   for (const [key, max] of Object.entries(limits)) {
     const v = (params as Record<string, unknown>)[key]
-    if (typeof v === 'string' && v.length > max) return key === 'data' ? L(`Arquivo grande demais (até ${MAX_WIKI_FILE / 1024 / 1024} MB).`, `File too big (up to ${MAX_WIKI_FILE / 1024 / 1024} MB).`) : L(`Texto grande demais (${key}: até ${max.toLocaleString('pt-BR')} caracteres).`, `Text too big (${key}: up to ${max.toLocaleString('en-US')} characters).`)
+    if (typeof v === 'string' && v.length > max) return key === 'data' ? L('shared.rpcShapes.fileTooBigUpToMaxwikifile', { maxWikiFile: MAX_WIKI_FILE / 1024 / 1024 }) : L('shared.rpcShapes.textTooBigKeyUpToMax2Characters', { key, max: max.toLocaleString('pt-BR'), max2: max.toLocaleString('en-US') })
   }
   return undefined
 }

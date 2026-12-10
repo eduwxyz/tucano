@@ -45,21 +45,21 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
   const level = (n: string, l: AgentApp['level']): void => onChange(apps.map((a) => (a.name === n ? { ...a, level: l } : a)))
   const remove = (n: string): void => onChange(apps.filter((a) => a.name !== n))
 
-  if (status?.server) return <p className="hint">{L('No Tucano em servidor não há apps: a máquina não tem tela.', 'Tucano as a server has no apps: the machine has no screen.')}</p>
+  if (status?.server) return <p className="hint">{L('ui.apps.tucanoAsAServerHasNoApps')}</p>
   return (
     <div className="apps-card">
       {status && !status.installed && (
         <div className="apps-setup">
           <Icon name="plug" size={16} />
-          <span className="grow">{L('Precisa do agent-desktop, que lê e opera os apps pela acessibilidade do sistema.', 'Needs agent-desktop, which reads and operates apps through the system’s accessibility.')}</span>
+          <span className="grow">{L('ui.apps.needsAgentDesktopWhichReads')}</span>
           <button
             className="btn btn--sm btn--primary"
-            onClick={() => void installDesktop().then((r) => setHint(r.needsNode ? L('Instale o Node.js primeiro.', 'Install Node.js first.') : r.opened ? L('Instalando no terminal que abriu…', 'Installing in the terminal that opened…') : r.command))}
+            onClick={() => void installDesktop().then((r) => setHint(r.needsNode ? L('ui.apps.installNodeJsFirst') : r.opened ? L('ui.apps.installingInTheTerminalThat') : r.command))}
           >
-            {L('Instalar', 'Install')}
+            {L('ui.apps.install')}
           </button>
           <button className="btn btn--sm btn--ghost" onClick={check}>
-            {L('Verificar de novo', 'Check again')}
+            {L('ui.apps.checkAgain')}
           </button>
         </div>
       )}
@@ -68,7 +68,7 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
           {hint}
           {hint.includes('Node') && (
             <button className="btn btn--ghost btn--sm" onClick={() => openExternal('https://nodejs.org/')}>
-              {L('Baixar o Node.js', 'Get Node.js')}
+              {L('ui.apps.getNodeJs')}
             </button>
           )}
         </p>
@@ -78,19 +78,19 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
           <Icon name="lock" size={16} />
           <span className="grow">
             {os === 'mac'
-              ? L('Falta a permissão de Acessibilidade: libere o Tucano em Ajustes → Privacidade e Segurança → Acessibilidade.', 'The Accessibility permission is missing: allow Tucano in Settings → Privacy & Security → Accessibility.')
+              ? L('ui.apps.accessibilityPermissionIs')
               : os === 'linux'
-                ? L('O serviço de acessibilidade do Linux (AT-SPI) não respondeu: sem ele não dá pra ler os apps.', "Linux's accessibility service (AT-SPI) didn't answer: without it the apps can't be read.")
-                : L('O Windows não deixou ler os apps agora. Clique em Verificar de novo em alguns segundos.', "Windows didn't let the apps be read just now. Click Check again in a few seconds.")}
+                ? L('ui.apps.linuxsAccessibilityService')
+                : L('ui.apps.windowsDidntLetTheAppsBe')}
             {os !== 'mac' && status.suggestion && <small className="apps-setup__how">{status.suggestion}</small>}
           </span>
           {os === 'mac' && (
             <button className="btn btn--sm btn--primary" onClick={desktopPermissions}>
-              {L('Abrir Ajustes', 'Open Settings')}
+              {L('ui.apps.openSettings')}
             </button>
           )}
           <button className="btn btn--sm btn--ghost" onClick={check}>
-            {L('Verificar de novo', 'Check again')}
+            {L('ui.apps.checkAgain')}
           </button>
         </div>
       )}
@@ -104,16 +104,16 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
                 <AppIcon app={info ?? { name: a.name }} />
                 <span className="apps-row__name grow">
                   <strong>{a.name}</strong>
-                  {info?.running && <span className="apps-open">{L('aberto', 'open')}</span>}
+                  {info?.running && <span className="apps-open">{L('ui.apps.open')}</span>}
                 </span>
                 <div className="segmented" role="radiogroup" aria-label={a.name}>
                   {(['read', 'read_write'] as const).map((l) => (
                     <button key={l} role="radio" aria-checked={a.level === l} className={a.level === l ? 'is-active' : ''} onClick={() => level(a.name, l)}>
-                      {l === 'read' ? L('Só ler', 'Read only') : L('Ler e mexer', 'Read and change')}
+                      {l === 'read' ? L('ui.apps.readOnly') : L('ui.apps.readAndChange')}
                     </button>
                   ))}
                 </div>
-                <button className="icon-btn icon-btn--sm" title={L('Tirar o acesso', 'Remove access')} onClick={() => remove(a.name)}>
+                <button className="icon-btn icon-btn--sm" title={L('ui.apps.removeAccess')} onClick={() => remove(a.name)}>
                   <Icon name="x" size={14} />
                 </button>
               </div>
@@ -126,7 +126,7 @@ export function AppsCard({ apps, onChange }: { apps: AgentApp[]; onChange: (apps
         <AppPicker all={all} has={has} onPick={(n) => add(n)} onClose={() => setPicking(false)} />
       ) : (
         <button className="btn btn--sm apps-add" onClick={() => setPicking(true)}>
-          <Icon name="plus" size={14} /> {apps.length ? L('Liberar outro app', 'Allow another app') : L('Liberar um app', 'Allow an app')}
+          <Icon name="plus" size={14} /> {apps.length ? L('ui.apps.allowAnotherApp') : L('ui.apps.allowAnApp')}
         </button>
       )}
     </div>
@@ -143,7 +143,7 @@ function AppPicker({ all, has, onPick, onClose }: { all: InstalledApp[] | null; 
   const tile = (a: InstalledApp): ReactNode => {
     const given = has(a.name)
     return (
-      <button key={a.bundleId ?? a.name} className={`app-tile ${given ? 'is-given' : ''}`} disabled={given} onClick={() => onPick(a.name)} title={given ? L('Já liberado', 'Already allowed') : a.name}>
+      <button key={a.bundleId ?? a.name} className={`app-tile ${given ? 'is-given' : ''}`} disabled={given} onClick={() => onPick(a.name)} title={given ? L('ui.apps.alreadyAllowed') : a.name}>
         <span className="app-tile__ic">
           <AppIcon app={a} size={40} />
           {given && (
@@ -160,31 +160,31 @@ function AppPicker({ all, has, onPick, onClose }: { all: InstalledApp[] | null; 
     <div className="app-picker" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="app-picker__head">
         <Icon name="search" size={15} />
-        <input ref={input} className="grow" placeholder={L('Buscar um app…', 'Search for an app…')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="icon-btn icon-btn--sm" title={L('Fechar', 'Close')} onClick={onClose}>
+        <input ref={input} className="grow" placeholder={L('ui.apps.searchForAnApp')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="icon-btn icon-btn--sm" title={L('ui.apps.close')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </div>
       <div className="app-picker__body">
-        {all === null && <p className="hint">{L('Procurando os apps…', 'Looking for the apps…')}</p>}
+        {all === null && <p className="hint">{L('ui.apps.lookingForTheApps')}</p>}
         {open.length > 0 && (
           <>
-            <span className="app-picker__label">{L('Abertos agora', 'Open now')}</span>
+            <span className="app-picker__label">{L('ui.apps.openNow')}</span>
             <div className="app-grid">{open.map(tile)}</div>
           </>
         )}
         {rest.length > 0 && (
           <>
-            <span className="app-picker__label">{L('Todos os apps', 'All apps')}</span>
+            <span className="app-picker__label">{L('ui.apps.allApps')}</span>
             <div className="app-grid">{rest.map(tile)}</div>
           </>
         )}
         {all !== null && shown.length === 0 && (
           <p className="hint">
-            {L('Nenhum app com esse nome.', 'No app with that name.')}{' '}
+            {L('ui.apps.noAppWithThatName')}{' '}
             {q.trim() && !has(q) && (
               <button className="btn btn--ghost btn--sm" onClick={() => onPick(q)}>
-                {L(`Usar “${q.trim()}” mesmo assim`, `Use “${q.trim()}” anyway`)}
+                {L('ui.apps.useQAnyway', { q: q.trim() })}
               </button>
             )}
           </p>

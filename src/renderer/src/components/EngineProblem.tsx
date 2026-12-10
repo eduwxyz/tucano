@@ -16,17 +16,17 @@ export function EngineProblem({ engine, message, onSignIn, onRetry, look = 'app'
         <span className="engine-problem__actions">
           {p.kind === 'login' && onSignIn && (
             <button className={btn} onClick={onSignIn}>
-              {L('Entrar de novo', 'Sign in again')}
+              {L('ui.engineProblem.signInAgain')}
             </button>
           )}
           {onRetry && (
             <button className={btn} onClick={onRetry}>
-              {L('Tentar de novo', 'Try again')}
+              {L('ui.engineProblem.tryAgain')}
             </button>
           )}
           {p.details && (
             <details className="engine-problem__more">
-              <summary>{L('Ver detalhes', 'See details')}</summary>
+              <summary>{L('ui.engineProblem.seeDetails')}</summary>
               <pre>{p.details}</pre>
             </details>
           )}

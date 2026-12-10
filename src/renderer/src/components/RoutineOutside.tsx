@@ -33,22 +33,22 @@ export const sourceOf = (r?: Partial<Routine> | null): Source => {
   return o ? (o.check ?? o.service ?? 'github') : 'local'
 }
 
-const NAME = (): Record<HookCheck, string> => ({ github: 'GitHub', stripe: 'Stripe', standard: L('serviço', 'service'), bearer: L('Zapier, n8n ou script', 'Zapier, n8n or script') })
+const NAME = (): Record<HookCheck, string> => ({ github: 'GitHub', stripe: 'Stripe', standard: L('ui.routineOutside.service'), bearer: L('ui.routineOutside.zapierN8nOrScript') })
 
 export const SOURCES = (server = windowless()): { source: Source; label: string; sub: string }[] => [
-  { source: 'github', label: 'GitHub', sub: L('Issues, PRs, pushes, releases', 'Issues, PRs, pushes, releases') },
-  { source: 'stripe', label: 'Stripe', sub: L('Pagamentos, assinaturas, faturas', 'Payments, subscriptions, invoices') },
-  { source: 'bearer', label: L('Zapier, n8n ou um script', 'Zapier, n8n or a script'), sub: L('Com uma senha que o Tucano gera', 'With a password Tucano makes') },
-  { source: 'standard', label: L('Outro serviço', 'Another service'), sub: L('Que assina as chamadas (Standard Webhooks: Resend, Clerk…)', 'That signs its calls (Standard Webhooks: Resend, Clerk…)') },
+  { source: 'github', label: 'GitHub', sub: L('ui.routineOutside.issuesPrsPushesReleases') },
+  { source: 'stripe', label: 'Stripe', sub: L('ui.routineOutside.paymentsSubscriptionsInvoices') },
+  { source: 'bearer', label: L('ui.routineOutside.zapierN8nOrAScript'), sub: L('ui.routineOutside.withAPasswordTucanoMakes') },
+  { source: 'standard', label: L('ui.routineOutside.anotherService'), sub: L('ui.routineOutside.thatSignsItsCallsStandard') },
   server
-    ? { source: 'local', label: L('Só deste servidor', 'Only this server'), sub: L('Um script ou hook do git no servidor, sem internet', 'A script or git hook on the server, no internet') }
-    : { source: 'local', label: L('Só deste computador', 'Only this computer'), sub: L('Um script ou hook do git aqui mesmo, sem internet', 'A script or git hook right here, no internet') }
+    ? { source: 'local', label: L('ui.routineOutside.onlyThisServer'), sub: L('ui.routineOutside.scriptOrGitHookOnTheServer') }
+    : { source: 'local', label: L('ui.routineOutside.onlyThisComputer'), sub: L('ui.routineOutside.scriptOrGitHookRightHere') }
 ]
 
 export function SourcePicker({ value, onChange, local = true, disabled }: { value: Source | null; onChange: (s: Source) => void; local?: boolean; disabled?: boolean }): ReactNode {
   const list = SOURCES().filter((x) => local || x.source !== 'local')
   return (
-    <div className="hook-src" role="radiogroup" aria-label={L('De onde vem a chamada?', 'Where does the call come from?')}>
+    <div className="hook-src" role="radiogroup" aria-label={L('ui.routineOutside.whereDoesTheCallComeFrom')}>
       {list.map((x) => (
         <button key={x.source} type="button" role="radio" aria-checked={value === x.source} disabled={disabled} className={`hook-src__opt ${value === x.source ? 'is-on' : ''} ${x.source === 'local' ? 'hook-src__opt--apart' : ''}`} onClick={() => onChange(x.source)}>
           <span className="hook-src__dot" aria-hidden="true" />
@@ -64,14 +64,14 @@ export function SourcePicker({ value, onChange, local = true, disabled }: { valu
 
 // What comes after the choice, said under it.
 export const sourceHint = (s: HookCheck, made: boolean): string => {
-  const first = made ? L('Depois de criar, o Tucano mostra ', 'Once created, Tucano shows ') : L('A seguir, o Tucano mostra ', 'Next, Tucano shows ')
+  const first = made ? L('ui.routineOutside.onceCreatedTucanoShows') : L('ui.routineOutside.nextTucanoShows')
   return s === 'stripe'
-    ? first + L('o endereço pra cadastrar no Stripe, e você cola aqui o segredo que ele der.', 'the address to add on Stripe, and you paste here the secret it gives.')
+    ? first + L('ui.routineOutside.addressToAddOnStripeAndYou')
     : s === 'standard'
-      ? first + L('o endereço pra cadastrar no serviço, e você cola aqui o segredo que ele der.', 'the address to add on the service, and you paste here the secret it gives.')
+      ? first + L('ui.routineOutside.addressToAddOnTheService')
       : s === 'bearer'
-        ? first + L('o endereço e a senha que vai no cabeçalho Authorization. Sem ela, nada roda.', 'the address and the password that goes in the Authorization header. Without it, nothing runs.')
-        : first + L('o endereço e o segredo pra colar no GitHub.', 'the address and the secret to paste on GitHub.')
+        ? first + L('ui.routineOutside.addressAndThePasswordThat')
+        : first + L('ui.routineOutside.addressAndTheSecretToPaste')
 }
 
 // Puts a saved routine on the source picked: its address on or off, and the secret each kind needs
@@ -92,13 +92,13 @@ export async function applySource(r: Routine, want: Source): Promise<{ made?: st
 }
 
 const RESULT = (): Record<HookResult, { label: string; tone: string }> => ({
-  fired: { label: L('Rodou', 'Ran'), tone: 'is-ok' },
-  duplicate: { label: L('Repetida: não rodou de novo', 'Repeated: didn’t run again'), tone: '' },
-  refused: { label: L('Recusada: sem o segredo certo', 'Refused: without the right secret'), tone: 'is-bad' },
-  unset: { label: L('Recusada: falta salvar o segredo', 'Refused: no secret saved yet'), tone: 'is-bad' },
-  limited: { label: L('Recusada: chamadas demais', 'Refused: too many calls'), tone: 'is-bad' },
-  busy: { label: L('Recusada: ainda estava rodando', 'Refused: it was still running'), tone: 'is-bad' },
-  off: { label: L('Não rodou: rotina desligada', 'Didn’t run: routine off'), tone: '' }
+  fired: { label: L('ui.routineOutside.ran'), tone: 'is-ok' },
+  duplicate: { label: L('ui.routineOutside.repeatedDidntRunAgain'), tone: '' },
+  refused: { label: L('ui.routineOutside.refusedWithoutTheRightSecret'), tone: 'is-bad' },
+  unset: { label: L('ui.routineOutside.refusedNoSecretSavedYet'), tone: 'is-bad' },
+  limited: { label: L('ui.routineOutside.refusedTooManyCalls'), tone: 'is-bad' },
+  busy: { label: L('ui.routineOutside.refusedItWasStillRunning'), tone: 'is-bad' },
+  off: { label: L('ui.routineOutside.didntRunRoutineOff'), tone: '' }
 })
 
 const when = (t: number): string => new Date(t).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -107,7 +107,7 @@ function Copy({ text, leve }: { text: string; leve?: boolean }): ReactNode {
   const [copied, setCopied] = useState(false)
   return (
     <button type="button" className={leve ? 'lv-btn lv-btn--small' : 'btn btn--xs'} onClick={() => void navigator.clipboard.writeText(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}>
-      {copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')}
+      {copied ? L('ui.routineOutside.copied') : L('ui.routineOutside.copy')}
     </button>
   )
 }
@@ -179,20 +179,20 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
   const save = (): void => void act(() => routineHookSecret(id, src, secret).then(() => (setSecret(''), setOwn(false), setMade(undefined))))
   const remake = (): void => void act(() => routineHookSecret(id, src).then((x) => (setMade(x.secret), setOwn(false))))
   const name = NAME()[src]
-  const title = src === 'standard' ? L('Falta um passo no serviço', 'One step left in the service') : L(`Falta um passo no ${name}`, `One step left in ${name}`)
+  const title = src === 'standard' ? L('ui.routineOutside.oneStepLeftInTheService') : L('ui.routineOutside.oneStepLeftInName', { name })
   const secretField = (placeholder: string): ReactNode => (
     <div className="hook-set__paste">
-      <input className="grow" type="password" autoComplete="off" value={secret} placeholder={placeholder} aria-label={L('Segredo', 'Secret')} onChange={(e) => setSecret(e.target.value)} />
+      <input className="grow" type="password" autoComplete="off" value={secret} placeholder={placeholder} aria-label={L('ui.routineOutside.secret')} onChange={(e) => setSecret(e.target.value)} />
       <button type="button" className="btn btn--sm" disabled={busy || !secret.trim()} onClick={save}>
-        {L('Salvar', 'Save')}
+        {L('ui.routineOutside.save')}
       </button>
     </div>
   )
   const lost = (password: boolean): ReactNode => (
     <p className="hook-set__note">
-      {password ? L('A senha já está salva no Tucano.', 'The password is already saved in Tucano.') : L('O segredo já está salvo no Tucano.', 'The secret is already saved in Tucano.')}{' '}
+      {password ? L('ui.routineOutside.passwordIsAlreadySavedIn') : L('ui.routineOutside.secretIsAlreadySavedInTucano')}{' '}
       <button type="button" className="link small" disabled={busy} onClick={remake}>
-        {password ? L('Perdeu? Gerar outra', 'Lost it? Make another') : L('Perdeu? Gerar outro', 'Lost it? Make another')}
+        {password ? L('ui.routineOutside.lostItMakeAnother') : L('ui.routineOutside.lostItMakeAnother2')}
       </button>
     </p>
   )
@@ -200,33 +200,33 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
   return (
     <div className="card hook-set">
       <div className="hook-set__head">
-        {created ? <p className="hook-set__made">{L(`Rotina criada · ${r.name}`, `Routine created · ${r.name}`)}</p> : <p className="hook-set__sub">{r.name}</p>}
+        {created ? <p className="hook-set__made">{L('ui.routineOutside.routineCreatedName', { name: r.name })}</p> : <p className="hook-set__sub">{r.name}</p>}
         <h2>{title}</h2>
       </div>
 
       {src === 'github' && (
         <ol className="hook-set__steps">
           <li>
-            {L('No repositório, abra ', 'In the repository, open ')}
+            {L('ui.routineOutside.inTheRepositoryOpen')}
             <strong>Settings › Webhooks › Add webhook</strong>.
           </li>
           <li>
-            {L('Preencha assim:', 'Fill it in like this:')}
+            {L('ui.routineOutside.fillItInLikeThis')}
             <div className="hook-set__fields">
               <Row k="Payload URL" value={o.url} copy={o.url} />
               <Row k="Content type" value="application/json" />
               {own ? (
                 <div className="hook-set__field">
                   <span className="hook-set__k">Secret</span>
-                  {secretField(L('Cole o segredo que já está no GitHub', 'Paste the secret already on GitHub'))}
+                  {secretField(L('ui.routineOutside.pasteTheSecretAlreadyOnGithub'))}
                 </div>
               ) : made ? (
                 <>
                   <Row k="Secret" value={made} copy={made} />
                   <p className="hook-set__note hook-set__note--in">
-                    {L('O Tucano gerou esse segredo. Ele só aparece agora.', 'Tucano made this secret. It shows only now.')}{' '}
+                    {L('ui.routineOutside.tucanoMadeThisSecretItShows')}{' '}
                     <button type="button" className="link small" onClick={() => setOwn(true)}>
-                      {L('Já tem um segredo? Usar o seu', 'Already have a secret? Use yours')}
+                      {L('ui.routineOutside.alreadyHaveASecretUseYours')}
                     </button>
                   </p>
                 </>
@@ -237,15 +237,15 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
                 </div>
               )}
               <div className="hook-set__field">
-                <span className="hook-set__k">{L('Eventos', 'Events')}</span>
-                <span className="hook-set__text">{L('“Let me select individual events” e marque os que interessam, como Issues e Pull requests.', '“Let me select individual events” and tick the ones that matter, like Issues and Pull requests.')}</span>
+                <span className="hook-set__k">{L('ui.routineOutside.events')}</span>
+                <span className="hook-set__text">{L('ui.routineOutside.letMeSelectIndividualEvents')}</span>
               </div>
             </div>
           </li>
           <li>
-            {L('Clique em ', 'Click ')}
+            {L('ui.routineOutside.click')}
             <strong>Add webhook</strong>
-            {L('. O GitHub manda uma chamada de teste na hora.', '. GitHub sends a test call right away.')}
+            {L('ui.routineOutside.githubSendsATestCallRight')}
           </li>
         </ol>
       )}
@@ -253,22 +253,22 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
       {pasted && (
         <ol className="hook-set__steps">
           <li>
-            {src === 'stripe' ? L('No painel do Stripe, abra Webhooks e adicione um endpoint com este endereço:', 'On the Stripe dashboard, open Webhooks and add an endpoint with this address:') : L('No serviço, cadastre um webhook com este endereço:', 'On the service, add a webhook with this address:')}
+            {src === 'stripe' ? L('ui.routineOutside.onTheStripeDashboardOpen') : L('ui.routineOutside.onTheServiceAddAWebhookWith')}
             <div className="hook-set__fields">
-              <Row k={src === 'stripe' ? 'Endpoint URL' : L('Endereço', 'Address')} value={o.url} copy={o.url} />
+              <Row k={src === 'stripe' ? 'Endpoint URL' : L('ui.routineOutside.address')} value={o.url} copy={o.url} />
             </div>
           </li>
-          {src === 'stripe' && <li>{L('Escolha os eventos que interessam, como checkout.session.completed.', 'Pick the events that matter, like checkout.session.completed.')}</li>}
+          {src === 'stripe' && <li>{L('ui.routineOutside.pickTheEventsThatMatterLike')}</li>}
           <li>
-            {src === 'stripe' ? L('Depois de criar, copie o Signing secret (whsec_…) e cole aqui:', 'Once created, copy the Signing secret (whsec_…) and paste it here:') : L('Cole aqui o segredo de assinatura que ele mostrar (whsec_…):', 'Paste here the signing secret it shows (whsec_…):')}
+            {src === 'stripe' ? L('ui.routineOutside.onceCreatedCopyTheSigning') : L('ui.routineOutside.pasteHereTheSigningSecret')}
             <div className="hook-set__fields">
               {needsSecret || own ? (
                 secretField('whsec_…')
               ) : (
                 <p className="hook-set__note">
-                  {L('Segredo salvo.', 'Secret saved.')}{' '}
+                  {L('ui.routineOutside.secretSaved')}{' '}
                   <button type="button" className="link small" onClick={() => setOwn(true)}>
-                    {L('Trocar', 'Change')}
+                    {L('ui.routineOutside.change')}
                   </button>
                 </p>
               )}
@@ -279,17 +279,17 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
 
       {src === 'bearer' && (
         <>
-          <p className="hook-set__p">{L('Configure um POST pra este endereço, com esta senha no cabeçalho:', 'Set up a POST to this address, with this password in the header:')}</p>
+          <p className="hook-set__p">{L('ui.routineOutside.setUpAPostToThisAddressWith')}</p>
           <div className="hook-set__fields">
-            <Row k={L('Endereço', 'Address')} value={o.url} copy={o.url} />
+            <Row k={L('ui.routineOutside.address')} value={o.url} copy={o.url} />
             {made ? (
               <>
-                <Row k={L('Cabeçalho', 'Header')} value={`Authorization: Bearer ${made}`} copy={`Bearer ${made}`} />
-                <p className="hook-set__note hook-set__note--in">{L('A senha só aparece agora.', 'The password shows only now.')}</p>
+                <Row k={L('ui.routineOutside.header')} value={`Authorization: Bearer ${made}`} copy={`Bearer ${made}`} />
+                <p className="hook-set__note hook-set__note--in">{L('ui.routineOutside.passwordShowsOnlyNow')}</p>
               </>
             ) : (
               <div className="hook-set__field">
-                <span className="hook-set__k">{L('Cabeçalho', 'Header')}</span>
+                <span className="hook-set__k">{L('ui.routineOutside.header')}</span>
                 {lost(true)}
               </div>
             )}
@@ -301,28 +301,28 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
               </button>
             ))}
           </div>
-          {tab === 'zapier' && <p className="hook-set__p">{L('Ação Webhooks by Zapier › POST. Em URL, o endereço. Em Payload Type, json. Em Headers, Authorization com o valor Bearer … acima.', 'Action Webhooks by Zapier › POST. URL: the address. Payload Type: json. Headers: Authorization with the Bearer … value above.')}</p>}
-          {tab === 'n8n' && <p className="hook-set__p">{L('Nó HTTP Request: Method POST, URL o endereço, e em Headers um Authorization com o valor Bearer … acima.', 'HTTP Request node: Method POST, URL the address, and under Headers an Authorization with the Bearer … value above.')}</p>}
-          {tab === 'script' && <code className="hook-set__code">{`curl -H "Authorization: Bearer ${made ?? '…'}" -d "${L('o que aconteceu', 'what happened')}" ${o.url}`}</code>}
+          {tab === 'zapier' && <p className="hook-set__p">{L('ui.routineOutside.actionWebhooksByZapierPost')}</p>}
+          {tab === 'n8n' && <p className="hook-set__p">{L('ui.routineOutside.httpRequestNodeMethodPost')}</p>}
+          {tab === 'script' && <code className="hook-set__code">{`curl -H "Authorization: Bearer ${made ?? '…'}" -d "${L('ui.routineOutside.whatHappened')}" ${o.url}`}</code>}
         </>
       )}
 
       {got ? (
         <div className="hook-set__status is-ok" role="status">
-          <strong>{src === 'bearer' ? L('Chegou a primeira chamada com a senha certa.', 'The first call came in with the right password.') : src === 'standard' ? L('O serviço chamou e a assinatura bateu.', 'The service called and the signature matched.') : L(`O ${name} chamou e a assinatura bateu.`, `${name} called and the signature matched.`)}</strong>
-          <span>{L('Pronto: daqui pra frente, cada chamada roda a rotina.', 'Done: from now on, each call runs the routine.')}</span>
+          <strong>{src === 'bearer' ? L('ui.routineOutside.firstCallCameInWithTheRight') : src === 'standard' ? L('ui.routineOutside.serviceCalledAndTheSignature') : L('ui.routineOutside.nameCalledAndTheSignature', { name })}</strong>
+          <span>{L('ui.routineOutside.doneFromNowOnEachCallRuns')}</span>
         </div>
       ) : bad ? (
         <div className="hook-set__status is-bad" role="status">
-          <strong>{needsSecret ? L('Chegou uma chamada, mas o segredo ainda não está salvo aqui.', 'A call came in, but the secret isn’t saved here yet.') : L('Chegou uma chamada, mas sem o segredo certo.', 'A call came in, but without the right secret.')}</strong>
-          {!needsSecret && <span>{src === 'github' ? L('Confira o Secret e o Content type (application/json).', 'Check the Secret and the Content type (application/json).') : src === 'bearer' ? L('Confira o cabeçalho Authorization.', 'Check the Authorization header.') : L('Confira o segredo colado.', 'Check the secret pasted.')}</span>}
+          <strong>{needsSecret ? L('ui.routineOutside.callCameInButTheSecretIsnt') : L('ui.routineOutside.callCameInButWithoutTheRight')}</strong>
+          {!needsSecret && <span>{src === 'github' ? L('ui.routineOutside.checkTheSecretAndTheContent') : src === 'bearer' ? L('ui.routineOutside.checkTheAuthorizationHeader') : L('ui.routineOutside.checkTheSecretPasted')}</span>}
         </div>
       ) : needsSecret ? (
-        <p className="hook-set__note">{L('Até salvar o segredo, o endereço não aceita nenhuma chamada.', 'Until the secret is saved, the address takes no call.')}</p>
+        <p className="hook-set__note">{L('ui.routineOutside.untilTheSecretIsSavedThe')}</p>
       ) : (
         <div className="hook-set__status" role="status">
           <span className="hook-set__spin" aria-hidden="true" />
-          <span>{src === 'github' ? L('Esperando a primeira chamada do GitHub…', 'Waiting for GitHub’s first call…') : src === 'stripe' ? L('Esperando a primeira chamada… Mande um evento de teste pelo Stripe.', 'Waiting for the first call… Send a test event from Stripe.') : L('Esperando a primeira chamada…', 'Waiting for the first call…')}</span>
+          <span>{src === 'github' ? L('ui.routineOutside.waitingForGithubsFirstCall') : src === 'stripe' ? L('ui.routineOutside.waitingForTheFirstCallSend') : L('ui.routineOutside.waitingForTheFirstCall')}</span>
         </div>
       )}
 
@@ -331,17 +331,17 @@ export function OutsideSetup({ id, made: madeFirst, created, onDone }: { id: str
           <>
             <span className="grow" />
             <button type="button" className="btn btn--sm btn--primary" onClick={onDone}>
-              {L('Concluir', 'Done')}
+              {L('ui.routineOutside.done')}
             </button>
           </>
         ) : (
           <>
-            <span className="hint grow">{L('Dá pra fechar e fazer depois: o endereço fica no cartão da rotina.', 'You can close this and do it later: the address stays in the routine’s card.')}</span>
+            <span className="hint grow">{L('ui.routineOutside.youCanCloseThisAndDoItLater')}</span>
             <button type="button" className="btn btn--sm btn--ghost" onClick={onDone}>
-              {L('Fazer depois', 'Later')}
+              {L('ui.routineOutside.later')}
             </button>
             <button type="button" className="btn btn--sm btn--primary" onClick={onDone}>
-              {L('Pronto', 'Done')}
+              {L('ui.routineOutside.done2')}
             </button>
           </>
         )}
@@ -366,23 +366,23 @@ function OutsideDialog({ r, made, pick, onClose }: { r: Routine; made?: string; 
     )
   }
   return (
-    <Modal title={L('Receber da internet', 'Receive from the internet')} variant="form" onClose={onClose}>
+    <Modal title={L('ui.routineOutside.receiveFromTheInternet')} variant="form" onClose={onClose}>
       <div className="agent-form routine-form">
         {stage === 'pick' ? (
           <div className="card hook-set">
             <div className="hook-set__head">
               <p className="hook-set__sub">{r.name}</p>
-              <h2>{L('De onde vem a chamada?', 'Where does the call come from?')}</h2>
+              <h2>{L('ui.routineOutside.whereDoesTheCallComeFrom')}</h2>
             </div>
             <SourcePicker value={src} onChange={setSrc} local={false} disabled={busy} />
             {src && src !== 'local' && <p className="hook-set__note">{sourceHint(src, false)}</p>}
             <div className="hook-set__foot">
               <span className="grow" />
               <button type="button" className="btn btn--sm btn--ghost" onClick={onClose}>
-                {L('Cancelar', 'Cancel')}
+                {L('ui.routineOutside.cancel')}
               </button>
               <button type="button" className="btn btn--sm btn--primary" disabled={!src || busy} onClick={go}>
-                {L('Continuar', 'Continue')}
+                {L('ui.routineOutside.continue')}
               </button>
             </div>
           </div>
@@ -429,9 +429,9 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
     return (
       <div className={`hook-out ${leve ? 'hook-out--leve' : ''}`}>
         <p className="hook-out__hint">
-          {windowless() ? L('Só recebe chamadas do próprio servidor.', 'Only takes calls from the server itself.') : L('Só recebe chamadas deste computador.', 'Only takes calls from this computer.')}{' '}
+          {windowless() ? L('ui.routineOutside.onlyTakesCallsFromTheServer') : L('ui.routineOutside.onlyTakesCallsFromThisComputer')}{' '}
           <button type="button" className={link} onClick={() => setDialog({ pick: true })}>
-            {L('Receber da internet', 'Receive from the internet')}
+            {L('ui.routineOutside.receiveFromTheInternet')}
           </button>
         </p>
         {dialogEl}
@@ -456,35 +456,35 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
       setSure(null)
     })
   const ASK: Record<'address' | 'secret' | 'off', { q: string; yes: string; run: () => void }> = {
-    address: { q: L('O endereço atual para de funcionar na hora. Trocar?', 'The current address stops working right away. Change it?'), yes: L('Trocar', 'Change'), run: () => void act(() => routineNewAddress(r.id).then(() => setSure(null))) },
+    address: { q: L('ui.routineOutside.currentAddressStopsWorking'), yes: L('ui.routineOutside.change'), run: () => void act(() => routineNewAddress(r.id).then(() => setSure(null))) },
     secret: {
-      q: src === 'bearer' ? L('A senha atual para de valer na hora: até pôr a nova no serviço, as chamadas são recusadas. Trocar?', 'The current password stops working right away: until the new one is in the service, calls are refused. Change it?') : L(`O segredo atual para de valer na hora: até pôr o novo no ${name}, as chamadas são recusadas. Trocar?`, `The current secret stops working right away: until the new one is in ${name}, calls are refused. Change it?`),
-      yes: L('Trocar', 'Change'),
+      q: src === 'bearer' ? L('ui.routineOutside.currentPasswordStopsWorking') : L('ui.routineOutside.currentSecretStopsWorking', { name }),
+      yes: L('ui.routineOutside.change'),
       run: newSecret
     },
-    off: { q: L('O endereço some na hora, com o segredo. Parar de receber da internet?', 'The address goes right away, with its secret. Stop receiving from the internet?'), yes: L('Parar', 'Stop'), run: () => void act(() => routineOutside(r.id, false).then(() => setSure(null))) }
+    off: { q: L('ui.routineOutside.addressGoesRightAwayWith'), yes: L('ui.routineOutside.stop'), run: () => void act(() => routineOutside(r.id, false).then(() => setSure(null))) }
   }
 
   return (
     <div className={`hook-out ${leve ? 'hook-out--leve' : ''}`}>
       {o.pausedAt && (
         <p className="hook-out__warn">
-          {L(`Pausado desde ${when(o.pausedAt)}: chegaram chamadas demais de uma vez, e nada rodou por elas.`, `Paused since ${when(o.pausedAt)}: too many calls came at once, and nothing ran for them.`)}{' '}
+          {L('ui.routineOutside.pausedSinceWhenTooManyCalls', { when: when(o.pausedAt) })}{' '}
           {mayChange && (
             <button type="button" className={btn} disabled={busy} onClick={() => void act(() => routineOutside(r.id, true))}>
-              {L('Ligar de novo', 'Turn back on')}
+              {L('ui.routineOutside.turnBackOn')}
             </button>
           )}
         </p>
       )}
       {o.check ? (
-        <p className="hook-out__ok">{o.check === 'bearer' ? L('Só aceita chamadas com a senha no cabeçalho.', 'Only takes calls with the password in the header.') : L(`Só aceita chamadas assinadas pelo ${name}.`, `Only takes calls signed by ${name}.`)}</p>
+        <p className="hook-out__ok">{o.check === 'bearer' ? L('ui.routineOutside.onlyTakesCallsWithThePassword') : L('ui.routineOutside.onlyTakesCallsSignedByName', { name })}</p>
       ) : (
         <p className="hook-out__todo">
-          {L('Falta um passo: até salvar o segredo, o endereço não aceita nenhuma chamada.', 'One step left: until the secret is saved, the address takes no call.')}{' '}
+          {L('ui.routineOutside.oneStepLeftUntilTheSecret')}{' '}
           {mayChange && (
             <button type="button" className={btn} onClick={() => setDialog({})}>
-              {L('Terminar', 'Finish')}
+              {L('ui.routineOutside.finish')}
             </button>
           )}
         </p>
@@ -496,14 +496,14 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
         <Copy text={o.url} leve={leve} />
       </div>
       {calls?.online === false && !o.pausedAt && o.check && ( // without a secret it isn't on the relay at all: nothing to say about the line
-        <p className="hook-out__hint">{L('Este computador está fora do ar pro endereço: as chamadas esperam até 24 h, guardadas com cadeado, e chegam quando ele voltar.', 'This computer is offline for the address: calls wait up to 24 h, locked, and arrive when it’s back.')}</p>
+        <p className="hook-out__hint">{L('ui.routineOutside.thisComputerIsOfflineFor')}</p>
       )}
       {mayChange &&
         (sure ? (
           <div className="hook-out__row">
             <span className="hook-out__hint grow">{ASK[sure].q}</span>
             <button type="button" className={btn} onClick={() => setSure(null)}>
-              {L('Não', 'No')}
+              {L('ui.routineOutside.no')}
             </button>
             <button type="button" className={btn} disabled={busy} onClick={ASK[sure].run}>
               {ASK[sure].yes}
@@ -513,29 +513,29 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
           <div className="hook-out__links">
             {o.check && (
               <button type="button" className={link} onClick={() => setDialog({})}>
-                {src === 'standard' ? L('Ver o passo no serviço', 'See the step in the service') : L(`Ver o passo no ${name}`, `See the step in ${name}`)}
+                {src === 'standard' ? L('ui.routineOutside.seeTheStepInTheService') : L('ui.routineOutside.seeTheStepInName', { name })}
               </button>
             )}
             {o.check && (
               <button type="button" className={link} onClick={() => setSure('secret')}>
-                {src === 'bearer' ? L('Trocar a senha', 'Change the password') : L('Trocar o segredo', 'Change the secret')}
+                {src === 'bearer' ? L('ui.routineOutside.changeThePassword') : L('ui.routineOutside.changeTheSecret')}
               </button>
             )}
             <button type="button" className={link} onClick={() => setSure('address')}>
-              {L('Trocar endereço', 'Change address')}
+              {L('ui.routineOutside.changeAddress')}
             </button>
             <button type="button" className={link} onClick={() => setSure('off')}>
-              {L('Parar de receber da internet', 'Stop receiving from the internet')}
+              {L('ui.routineOutside.stopReceivingFromTheInternet')}
             </button>
           </div>
         ))}
 
       {calls && calls.calls.length > 0 && (
         <div className="hook-out__calls">
-          <span className="hook-out__k">{L('Últimas chamadas', 'Last calls')}</span>
+          <span className="hook-out__k">{L('ui.routineOutside.lastCalls')}</span>
           {calls.waited > 0 && (
             <p className="hook-out__hint">
-              {calls.waited === 1 ? L('1 chamada esperou o computador voltar.', '1 call waited for the computer to come back.') : L(`${calls.waited} chamadas esperaram o computador voltar.`, `${calls.waited} calls waited for the computer to come back.`)}
+              {calls.waited === 1 ? L('ui.routineOutside.n1CallWaitedForTheComputer') : L('ui.routineOutside.waitedCallsWaitedForTheComputer', { waited: calls.waited })}
             </p>
           )}
           <ul>
@@ -543,9 +543,9 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
               <li key={`${c.at}-${i}`}>
                 <span className="hook-out__at">{when(c.at)}</span>
                 <span className="truncate grow" title={c.ip}>
-                  {c.from ?? L('chamada', 'call')}
+                  {c.from ?? L('ui.routineOutside.call')}
                   {c.ip ? ` · ${c.ip}` : ''}
-                  {c.waited ? ` · ${L('esperou o computador', 'waited for the computer')}` : ''}
+                  {c.waited ? ` · ${L('ui.routineOutside.waitedForTheComputer')}` : ''}
                 </span>
                 <span className={`hook-out__res ${RESULT()[c.result]?.tone ?? ''}`}>{RESULT()[c.result]?.label ?? c.result}</span>
               </li>
@@ -553,7 +553,7 @@ export function RoutineOutside({ r, mayChange, leve }: { r: Routine; mayChange: 
           </ul>
           {calls.calls.length > 5 && (
             <button type="button" className={link} onClick={() => setAll(!all)}>
-              {all ? L('Mostrar menos', 'Show fewer') : L(`Ver as ${calls.calls.length}`, `See all ${calls.calls.length}`)}
+              {all ? L('ui.routineOutside.showFewer') : L('ui.routineOutside.seeAllCallscount', { callsCount: calls.calls.length })}
             </button>
           )}
         </div>

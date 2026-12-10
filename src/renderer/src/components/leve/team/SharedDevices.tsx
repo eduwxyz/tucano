@@ -11,7 +11,7 @@ import { ago } from '../leve-data'
 import { Sheet } from './bits'
 
 // A device by the name it was given; the one an invite's link made has none of its own.
-export const deviceName = (d: Pick<Device, 'label'>): string => (d.label === 'convite' ? L('Navegador do convite', 'Browser from the invite') : d.label)
+export const deviceName = (d: Pick<Device, 'label'>): string => (d.label === 'convite' ? L('ui.leve.team.sharedDevices.browserFromTheInvite') : d.label)
 
 // My devices, read once and again after one is taken out. Null until the first answer.
 export function useDevices(): { devices: Device[] | null; reload: () => void } {
@@ -28,7 +28,7 @@ export function SharedDevicesSheet({ devices, reload, onClose }: { devices: Devi
     setBusy(d.id)
     void removeDevice(d.id).then(
       () => {
-        toast(L(`${deviceName(d)} saiu da sua conta.`, `${deviceName(d)} is signed out of your account.`))
+        toast(L('ui.leve.team.sharedDevices.devicenameIsSignedOutOfYour', { deviceName: deviceName(d) }))
         setBusy(null)
         reload()
       },
@@ -39,9 +39,9 @@ export function SharedDevicesSheet({ devices, reload, onClose }: { devices: Devi
     )
   }
   return (
-    <Sheet id="lvt-devices" title={L('Seus aparelhos', 'Your devices')} lead={L('Onde você está com a sua conta. Um aparelho tirado sai na hora.', 'Where you are signed in. A device taken out signs out right then.')} onClose={onClose}>
+    <Sheet id="lvt-devices" title={L('ui.leve.team.sharedDevices.yourDevices')} lead={L('ui.leve.team.sharedDevices.whereYouAreSignedInADevice')} onClose={onClose}>
       {devices.length === 0 ? (
-        <p className="lvt-sheet__hint">{L('Você está só neste aparelho.', 'You are only on this device.')}</p>
+        <p className="lvt-sheet__hint">{L('ui.leve.team.sharedDevices.youAreOnlyOnThisDevice')}</p>
       ) : (
         <div className="lvt-acc__list">
           {devices.map((d) => (
@@ -52,13 +52,13 @@ export function SharedDevicesSheet({ devices, reload, onClose }: { devices: Devi
               <span className="lvt-acc__who">
                 <strong>
                   {deviceName(d)}
-                  {d.current && <span className="lvt-dev__this">{L('este', 'this one')}</span>}
+                  {d.current && <span className="lvt-dev__this">{L('ui.leve.team.sharedDevices.thisOne')}</span>}
                 </strong>
-                <span>{d.seenAt ? L(`Último uso: ${ago(d.seenAt, now)}`, `Last used: ${ago(d.seenAt, now)}`) : L('Nunca usado', 'Never used')}</span>
+                <span>{d.seenAt ? L('ui.leve.team.sharedDevices.lastUsedAgo', { ago: ago(d.seenAt, now) }) : L('ui.leve.team.sharedDevices.neverUsed')}</span>
               </span>
               {!d.current && (
                 <button type="button" className="lv-btn lv-btn--small" disabled={busy !== null} onClick={() => take(d)}>
-                  {busy === d.id ? L('Tirando…', 'Taking out…') : L('Tirar', 'Take out')}
+                  {busy === d.id ? L('ui.leve.team.sharedDevices.takingOut') : L('ui.leve.team.sharedDevices.takeOut')}
                 </button>
               )}
             </div>
@@ -67,7 +67,7 @@ export function SharedDevicesSheet({ devices, reload, onClose }: { devices: Devi
       )}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={onClose}>
-          {L('Pronto', 'Done')}
+          {L('ui.leve.team.sharedDevices.done')}
         </button>
       </div>
     </Sheet>
