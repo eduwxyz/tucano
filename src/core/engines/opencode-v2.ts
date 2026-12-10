@@ -34,7 +34,7 @@ export function opencodeV2Config(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, 
 // fights over the person's background service. The app picks the session id, so the
 // session can be read and deleted even when the turn is stopped early.
 export function opencodeV2Args(turn: Pick<Turn, 'model' | 'images'>, session: string, server: string): string[] {
-  return ['run', '--server', server, '--format', 'json', '--agent', 'tucano', '-m', turn.model, '--session', session, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', '--server', server, '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, '--session', session, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // V2 keeps its logins in its database, in the data dir, so the data dir stays the

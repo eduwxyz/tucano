@@ -7228,7 +7228,7 @@
   "ui.pages.showTheWholeSidebar": "Show the whole sidebar",
   "ui.pages.showncountOfSkillscount": "{shownCount} of {skillsCount}",
   "ui.pages.showsAtTheTopOfEveryones": "Shows at the top of everyone's sidebar, in place of the initial.",
-  "ui.pages.showsReasoningBelowTheSteps": "Shows reasoning below the steps, during and after replies. When off, only steps and answers appear. Currently available only with Pi.",
+  "ui.pages.showsReasoningBelowTheSteps": "Shows reasoning below the steps, during and after replies. When off, only steps and answers appear. Works with Pi and OpenCode agents.",
   "ui.pages.signInWithGithubAgain": "Sign in with GitHub again",
   "ui.pages.simple": "Simple",
   "ui.pages.simpleShowsOnlyTheDayToDay": "Simple shows only the day to day, without channels or tools. The team, the routines and the files are the same in both.",
