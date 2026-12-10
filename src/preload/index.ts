@@ -55,6 +55,15 @@ contextBridge.exposeInMainWorld('tucano', {
   onCoreDown: (cb: () => void): void => {
     ipcRenderer.on('core:down', () => cb())
   },
+  // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+), the trackpad's own
+  // gesture — never reaches the page as a click: main hears it and sends the direction (nav-keys.ts).
+  onSwipe: (cb: (direction: 'left' | 'right') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, direction: unknown): void => {
+      if (direction === 'left' || direction === 'right') cb(direction)
+    }
+    ipcRenderer.on('swipe', listener)
+    return () => ipcRenderer.removeListener('swipe', listener)
+  },
   // Settings › General › Notifications: one now, to see that they come.
   testNotify: (): Promise<unknown> => ipcRenderer.invoke('notify:test'),
   // The conversation on screen: the Mac doesn't notify about the one you're reading.

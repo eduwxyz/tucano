@@ -1057,6 +1057,13 @@ function createWindow(): BrowserWindow {
   win.webContents.on('will-navigate', guard)
   win.webContents.on('will-redirect', guard)
 
+  // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+, and no window ever
+  // sees a click) or the trackpad's own gesture: back and forward, the app's own steps, which the
+  // page takes from here (nav-keys.ts). Up and down are other gestures and none of ours.
+  win.on('swipe', (_event, direction) => {
+    if (direction === 'left' || direction === 'right') win.webContents.send('swipe', direction)
+  })
+
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {

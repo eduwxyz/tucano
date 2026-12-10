@@ -3,7 +3,7 @@ import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
-import { navButton, navKey, type NavStep } from './nav-keys'
+import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -88,22 +88,30 @@ export function App(): ReactNode {
     return () => window.removeEventListener('keydown', keys)
   }, [intro, guest, mac])
 
-  // Alt+← / Alt+→ off a Mac and the mouse's side buttons: back and forward too (nav-keys.ts).
+  // Alt+← / Alt+→ off a Mac, the mouse's side buttons and a Mac's page swipe: back and forward too (nav-keys.ts).
   useEffect(() => {
-    const go = (step: NavStep | null, e: Event): void => {
-      if (!step || intro || guest) return
-      e.preventDefault()
-      if (step === 'back') goBack()
+    const move = (what: NavStep | null): void => {
+      if (!what || intro || guest) return
+      if (what === 'back') goBack()
       else goForward()
+    }
+    const go = (what: NavStep | null, e: Event): void => {
+      if (!what) return
+      e.preventDefault()
+      move(what)
     }
     const keys = (e: KeyboardEvent): void => go(navKey(e, mac), e)
     // On mouseup, where a browser would otherwise leave the page for the one before it.
     const buttons = (e: MouseEvent): void => go(navButton(e.button), e)
     window.addEventListener('keydown', keys)
     window.addEventListener('mouseup', buttons)
+    // A Mac's page swipe — a mouse whose side buttons play it (Logi Options+) is one — is no click:
+    // main hears the window's gesture and sends the direction (src/main/index.ts).
+    const offSwipe = window.tucano?.onSwipe?.((direction) => move(navSwipe(direction)))
     return () => {
       window.removeEventListener('keydown', keys)
       window.removeEventListener('mouseup', buttons)
+      offSwipe?.()
     }
   }, [intro, guest, mac])
 
