@@ -41,7 +41,8 @@ it in). A build without it sends nothing.
 
 OpenPanel works out the country, region and city from the IP address when an event arrives; the IP itself is
 not stored. Tucano never sends an IP (OpenPanel's `__ip`) and adds only `__timestamp`, the time the event
-happened, since events are sent in batches.
+happened, since events are sent in batches. Events are deleted on their own after 2 years (a TTL on
+OpenPanel's events table).
 
 Events are queued in memory and sent every 30 seconds, and when the app quits (it waits for them one second
 at most, never more). The queue keeps the newest 500. A request that fails is tried once more, then dropped.
