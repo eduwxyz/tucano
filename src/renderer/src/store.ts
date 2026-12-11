@@ -1115,7 +1115,7 @@ export const navigate = (view: View): void =>
       navOpen: false,
       navBack: push ? [...s.navBack, cleanView(push)].slice(-NAV_STEPS) : s.navBack,
       navForward: opening || returning || same ? s.navForward : [],
-      ...(same ? {} : { panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null, panelWide: false }),
+      ...(same ? {} : { panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null, panelWide: false, panelUnder: null }),
       conversations:
         view.kind === 'conversation' ? s.conversations.map((c) => (c.id === view.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1137,6 +1137,7 @@ export const goBack = (): void =>
       navOpen: false,
       panel: null,
       panelWide: false,
+      panelUnder: null,
       conversations:
         prev.kind === 'conversation' ? s.conversations.map((c) => (c.id === prev.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1155,6 +1156,7 @@ export const goForward = (): void =>
       navOpen: false,
       panel: null,
       panelWide: false,
+      panelUnder: null,
       conversations:
         next.kind === 'conversation' ? s.conversations.map((c) => (c.id === next.id ? { ...c, unread: 0 } : c)) : s.conversations
     }

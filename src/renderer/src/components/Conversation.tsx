@@ -492,7 +492,7 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const top = useRef(0)
-  const lastLen = useRef(messages.length)
+  const lastAt = useRef<number | undefined>(undefined)
   const [newBelow, setNewBelow] = useState(0)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number } | null>(null) // the list as it was, while older messages come
@@ -529,14 +529,14 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     }
   }, [last, messages.length])
   // New messages while reading further up stay below: counted on the floating button, until it's pulled.
+  // Counted by the last message's time, not the list's length: older messages paging in at the top
+  // grow the list without being new below.
   useLayoutEffect(() => {
-    if (stick.current) {
-      lastLen.current = messages.length
-      return
-    }
-    const grew = messages.length - lastLen.current
-    lastLen.current = messages.length
-    if (grew > 0) setNewBelow((n) => n + grew)
+    const at = last?.at
+    const prev = lastAt.current
+    lastAt.current = at
+    if (stick.current || at === undefined) return
+    if (prev !== undefined && at > prev) setNewBelow((n) => n + messages.filter((m) => m.at > prev).length)
   }, [messages.length, last])
   useEffect(() => {
     const el = ref.current
@@ -584,12 +584,12 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
       stick.current = false
       el.scrollTop = savedTop
       top.current = savedTop
-      // The rows lay out a little late (code blocks, images): hold the spot for a few frames.
+      // The rows lay out a little late (code blocks, images): hold the spot for a few frames, but let go
+      // the moment the user scrolls off it, so their own scroll isn't fought back to the saved spot.
       let frames = 0
       const apply = (): void => {
-        if (stick.current) return
+        if (stick.current || top.current !== savedTop) return
         el.scrollTop = savedTop
-        top.current = savedTop
         if (++frames < 6) requestAnimationFrame(apply)
       }
       requestAnimationFrame(apply)
