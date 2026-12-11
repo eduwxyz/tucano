@@ -254,6 +254,16 @@ describe("a colleague's page", () => {
   })
 })
 
+describe('a specialist whose subject is too long to read after "em"', () => {
+  it('is a specialist, plainly, with its topics below', async () => {
+    const area = 'cuidar da divulgação da minha confeitaria no Instagram e do site'
+    fake = state({ agents: [agent('bia', 'Bia', { ...STUDYING, area, state: 'done', topics: STUDYING.topics.map((t) => ({ ...t, state: 'done' as const })) })], skills: [learned] })
+    await draw(<Colleague id="bia" />)
+    expect(document.querySelector('.lv-spec__head b')?.textContent).toBe('Especialista')
+    expect(document.querySelectorAll('.lv-spec__topic')).toHaveLength(3)
+  })
+})
+
 describe('the instructions it wrote, at the end of the study', () => {
   it('reads without Markdown marks and is applied with the words changed in place', async () => {
     const bia = agent('bia', 'Bia')

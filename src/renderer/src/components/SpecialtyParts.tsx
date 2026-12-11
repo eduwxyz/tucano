@@ -28,6 +28,9 @@ export async function specialize(agentId: string, c: SpecialtyChoice): Promise<S
   return s
 }
 
+// "Especialista em distribuição pro nosso app"; "Especialista" alone when the subject is too long to read after "em".
+export const specialistIn = (area: string): string => (area.trim() && area.trim().split(/\s+/).length <= 8 ? L('ui.specialty.specialistInArea', { area: area.trim() }) : L('ui.specialty.specialist'))
+
 export const STUDY_FILES = '.pdf,.docx,.xlsx,.csv,.txt,.md'
 const isLink = (t: string): boolean => /^https?:\/\/\S+$/i.test(t)
 
@@ -429,7 +432,7 @@ export function SpecialtyStatus({ agent, onOpen }: { agent: Agent; onOpen: () =>
     <div className="spec-status">
       {studying ? <span className="spec-spin" aria-hidden /> : <span className={`spec-status__dot is-${s.state}`} aria-hidden />}
       <div className="spec-status__text">
-        <strong>{studying ? L('ui.specialty.studyingArea', { area: s.area }) : L('ui.specialty.specialistInArea', { area: s.area })}</strong>
+        <strong>{studying ? L('ui.specialty.studyingArea', { area: s.area }) : specialistIn(s.area)}</strong>
         <span className="muted small">
           {s.state === 'stopped' ? L('ui.specialty.stopped') + ' · ' : ''}
           {L('ui.specialty.topicsAndSources', { done: done.length, all: s.topics.length, sources })}

@@ -62,6 +62,54 @@ const NAMES = ['Bia', 'Leo', 'Duda', 'Caio', 'Iara', 'Tom', 'Malu', 'Davi', 'Lin
 const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const linksIn = (text: string): number => new Set(text.match(/https?:\/\/[^\s)\]>"']+/g) ?? []).size
 
+// Words a short subject never starts or ends on (articles, prepositions, conjunctions), in Portuguese and English.
+const STOP = new Set('a o as os um uma uns umas de da do das dos em no na nos nas num numa para pra pro pros pras por pelo pela pelos pelas com sem sobre e ou que me te se the an of to for in on at by with about and or after up out over into from'.split(' '))
+// Owners' words: "da minha confeitaria" says whose, not what; the subject goes without it.
+const MINE = new Set('meu minha meus minhas nosso nossa nossos nossas seu sua seus suas my our your'.split(' '))
+// Where a second thing to do starts: the subject is the first.
+const AND = new Set('e ou que quando como and or that when how while'.split(' '))
+// A job usually starts with what to do: an infinitive ("cuidar", "organizar"), or one of English's own.
+const VERB_EN = new Set('look take help manage handle run keep write answer sort plan find track organize organise watch reply follow review check do make build care remind'.split(' '))
+const isVerb = (w: string): boolean => /^[a-zà-ú]{3,}(?:ar|er|ir|or|ôr)$/i.test(w) || VERB_EN.has(w.toLowerCase())
+
+// The subject of a job, in a few words, for when no model drafts it: "Cuidar da divulgação da minha confeitaria
+// no Instagram: o que postar…" → "divulgação no Instagram". Its first clause, without the verb it starts with,
+// whose it is, or what comes after an "e"; never starting or ending on an article or a preposition; at most five
+// words, lower case at the start (a proper noun keeps its capital). Empty when nothing is left.
+export function subjectOf(job: string): string {
+  const clause = (job.split(/[.:;!?\n,(]/)[0] ?? '').trim().replace(/^(?:alguém|someone)\s+(?:pra|para|que|to|who|that)\s+/i, '').replace(/^to\s+/i, '')
+  let words = clause.split(/\s+/).filter(Boolean)
+  const lower = (w: string): string => w.toLowerCase()
+  if (words[0] && isVerb(words[0])) words = words.slice(1)
+  const cut = words.findIndex((w, i) => i > 0 && AND.has(lower(w)))
+  if (cut > 0) words = words.slice(0, cut)
+  const kept: string[] = []
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!
+    if (!MINE.has(lower(w))) {
+      kept.push(w)
+      continue
+    }
+    // "da minha confeitaria": the preposition before and the noun after go too, unless that leaves nothing.
+    if (kept.length && STOP.has(lower(kept.at(-1)!)) && kept.length > 1) {
+      kept.pop()
+      i++
+    }
+  }
+  const trim = (ws: string[]): string[] => {
+    let a = 0
+    let b = ws.length
+    while (a < b && STOP.has(lower(ws[a]!))) a++
+    while (b > a && STOP.has(lower(ws[b - 1]!))) b--
+    return ws.slice(a, b)
+  }
+  const out = trim(trim(kept).slice(0, 5)).map((w) => w.replace(/[^\p{L}\p{N}'’-]+$/u, ''))
+  if (!out.length) return ''
+  // Capitalized only because it started the sentence: lower case after "Especialista em".
+  if (clause.startsWith(out[0]!) && !/^[A-ZÀ-Ú]{2,}$/.test(out[0]!)) out[0] = out[0]!.charAt(0).toLowerCase() + out[0]!.slice(1)
+  return out.join(' ')
+}
+
 // The topics a specialist in `area` would study, when there's no model to ask.
 export const defaultTopics = (): string[] => L('core.specialty.defaultTopics').split('|').map((t) => t.trim()).filter(Boolean)
 
@@ -102,8 +150,11 @@ export class Specializer {
     const what = clean(job, 2_000)
     const has = new Set(taken.map((n) => n.toLowerCase()))
     const free = NAMES.find((n) => !has.has(n.toLowerCase())) ?? `${NAMES[0]} ${taken.length + 1}`
-    const first = clean(what.split(/[.:;\n]/)[0], 60)
-    const plain: JobDraft = { name: free, role: first.split(' ').slice(0, 4).join(' '), area: first, topics: defaultTopics() }
+    // With no model: the job's subject, short (subjectOf), as the role too, capitalized; the job's own first
+    // words only when there's no subject in it.
+    const subject = subjectOf(what) || clean(what.split(/[.:;\n]/)[0], 40).split(' ').slice(0, 3).join(' ')
+    const role = subject ? clean(subject.charAt(0).toUpperCase() + subject.slice(1), 40) : ''
+    const plain: JobDraft = { name: free, role, area: subject, topics: defaultTopics() }
     if (!what || !this.deps.ask) return plain
     const text = await this.deps.ask(L('core.specialty.draftSystem'), L('core.specialty.draftPrompt', { job: what, taken: taken.join(', ') })).catch(() => undefined)
     try {

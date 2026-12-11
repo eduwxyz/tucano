@@ -110,7 +110,7 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
-import { emptyChoice, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
+import { emptyChoice, specialistIn, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
@@ -698,7 +698,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           )}
           {existing?.specialty && existing.specialty.state !== 'stopped' && (
             <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
-              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : L('ui.specialty.specialistInArea', { area: existing.specialty.area })}
+              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : specialistIn(existing.specialty.area)}
             </span>
           )}
         </span>

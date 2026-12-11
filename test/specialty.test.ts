@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { Skills } from '../src/core/skills'
-import { Specializer, WEEK_MS, defaultTopics, topicsFrom, type SpecialtyDeps } from '../src/core/specialty'
+import { Specializer, WEEK_MS, defaultTopics, subjectOf, topicsFrom, type SpecialtyDeps } from '../src/core/specialty'
 import { setLang } from '../src/shared/lang'
 import type { Agent, Conversation, Message } from '../src/shared/types'
 
@@ -253,7 +253,7 @@ describe('an agent drafted from what it will do', () => {
 
   it('still drafts one with no model, or an answer that is not JSON', async () => {
     const plain = await specializer().draft('Cuidar da distribuição do Tucano: onde divulgar e o que medir', ['Bia'])
-    expect(plain).toEqual({ name: 'Leo', role: 'Cuidar da distribuição do', area: 'Cuidar da distribuição do Tucano', topics: defaultTopics() })
+    expect(plain).toEqual({ name: 'Leo', role: 'Distribuição do Tucano', area: 'distribuição do Tucano', topics: defaultTopics() })
     expect(await specializer({ ask: async () => 'não sei' }).draft('Cuidar da distribuição do Tucano: onde divulgar e o que medir', ['Bia'])).toEqual(plain)
   })
 })
@@ -267,5 +267,31 @@ describe('the topics suggested', () => {
     expect(await specializer().suggest('distribuição')).toEqual(defaultTopics())
     expect(await specializer({ ask: async () => 'hmm' }).suggest('distribuição')).toEqual(defaultTopics())
     expect(await specializer({ ask: async () => 'Canais\nLançamentos\nMétricas' }).suggest('distribuição')).toEqual(['Canais', 'Lançamentos', 'Métricas'])
+  })
+})
+
+describe('the subject of a job, with no model to draft it', () => {
+  const STOPS = /\s(?:a|o|as|os|de|da|do|das|dos|e|em|no|na|para|pra|com|the|of|to|and|in|on|for|with)$/i
+  it('is a short noun phrase: no verb first, no "whose", never cut on an article or a preposition', async () => {
+    const job = 'Cuidar da divulgação da minha confeitaria no Instagram: o que postar, quando e o que medir'
+    expect(subjectOf(job)).toBe('divulgação no Instagram')
+    const d = await specializer().draft(job, ['Bia'])
+    expect(d).toMatchObject({ role: 'Divulgação no Instagram', area: 'divulgação no Instagram' })
+    expect(d.role).not.toMatch(STOPS)
+    expect(d.area.split(' ').length).toBeLessThanOrEqual(5)
+  })
+
+  it('reads the Leve examples and English the same way', () => {
+    expect(subjectOf('Alguém pra cuidar das minhas contas e me avisar antes de vencer')).toBe('contas')
+    expect(subjectOf('Alguém pra organizar meu e-mail e a minha agenda')).toBe('e-mail')
+    expect(subjectOf('Look after my bills and tell me before they are due')).toBe('bills')
+    expect(subjectOf('Responder os clientes do site com o nosso tom de voz')).toBe('clientes do site')
+    for (const job of ['Cuidar da parte de vendas para pequenas empresas da região de Salvador', 'Escrever posts sobre o lançamento do app na loja', 'Planejar viagens e compras'])
+      expect(subjectOf(job)).not.toMatch(STOPS)
+  })
+
+  it('is empty when there is no subject at all, and the draft still has a role', async () => {
+    expect(subjectOf('fazer')).toBe('')
+    expect((await specializer().draft('ajudar', ['Bia'])).role).toBe('Ajudar')
   })
 })

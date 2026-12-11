@@ -9,7 +9,7 @@ import { MODELS, type Agent, type FileUpload, type Specialty } from '../../../..
 import { call } from '../../rpc'
 import { amAdmin, navigate, newAgentDraft, openDm, saveAgent, slug, useStore, type State } from '../../store'
 import { ColorPicker, LookPicker, Popover, Toggle } from '../Pages'
-import { emptyChoice, specialize, SpecialtyTopics, StudyInput, StudyTopicList, studyCounts, useLiveStep, useStudyAdd, useSuggestedTopics, type SpecialtyChoice } from '../SpecialtyParts'
+import { emptyChoice, specialistIn, specialize, SpecialtyTopics, StudyInput, StudyTopicList, studyCounts, useLiveStep, useStudyAdd, useSuggestedTopics, type SpecialtyChoice } from '../SpecialtyParts'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
 import { message as errorText } from '../Invite'
 import { Back } from './Leve'
@@ -317,7 +317,7 @@ export function SpecialtyCard({ agent }: { agent: Agent }): ReactNode {
       <div className="lv-spec__head">
         {studying ? <span className="spec-spin" aria-hidden /> : <Icon name={s.state === 'stopped' ? 'pause' : 'book'} size={18} />}
         <span className="grow">
-          <b>{studying ? L('ui.leve.specialist.studyingArea', { area: s.area }) : L('ui.specialty.specialistInArea', { area: s.area })}</b>
+          <b>{studying ? L('ui.leve.specialist.studyingArea', { area: s.area }) : specialistIn(s.area)}</b>
           <small>
             {s.state === 'stopped' ? `${L('ui.specialty.stopped')} · ` : ''}
             {L('ui.specialty.topicsAndSources', { done, all: s.topics.length, sources })}
