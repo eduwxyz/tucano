@@ -118,6 +118,9 @@ export interface State {
   node: NodeInfo | null // this computer's lines to the servers it's lent to (Settings › Servers), as they change
   ready: boolean
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
+  scrolls: Record<string, number> // a message list's key → where its scroll was, to land there again
+  seenUntil: Record<string, number> // a message list's key → the last message seen at the end (what's after is new)
+  openThreads: Record<string, string> // a conversation's id → the thread left open in it, reopened on return
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
@@ -204,6 +207,9 @@ let state: State = {
   node: null,
   ready: false,
   threadSeen: loadSeen(),
+  scrolls: {},
+  seenUntil: {},
+  openThreads: {},
   wikiRev: 0,
   whatsappRev: 0,
   docsRev: 0,
@@ -1101,13 +1107,15 @@ export const navigate = (view: View): void =>
     const back = tuca ? (tuca.from ?? null) : s.view
     const returning = tuca !== null && back !== null && sameView(back, view)
     const push = opening || returning || same ? null : back
+    // Coming back to a conversation, the thread it had open comes back too (Slack's memory).
+    const reopen = !same && view.kind === 'conversation' ? s.openThreads[view.id] : undefined
     return {
       ...s,
       view,
       navOpen: false,
       navBack: push ? [...s.navBack, cleanView(push)].slice(-NAV_STEPS) : s.navBack,
       navForward: opening || returning || same ? s.navForward : [],
-      ...(same ? {} : { panel: null, panelWide: false }),
+      ...(same ? {} : { panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null, panelWide: false }),
       conversations:
         view.kind === 'conversation' ? s.conversations.map((c) => (c.id === view.id ? { ...c, unread: 0 } : c)) : s.conversations
     }
@@ -1455,12 +1463,23 @@ export const openLocal = (messageId: string, path: string, how: 'open' | 'reveal
 // A file, a service or a browser opened from a thread takes the thread's place beside the conversation;
 // what it covered is kept, so closing it goes back there instead of closing everything.
 export const openPanel = (panel: Panel | null): void =>
-  set((s) => ({
-    ...s,
-    panel,
-    panelWide: panel ? s.panelWide : false,
-    panelUnder: panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null
-  }))
+  set((s) => {
+    const convId = s.view?.kind === 'conversation' ? s.view.id : undefined
+    // A thread opened is remembered so the conversation reopens it on return; closed, it's forgotten.
+    let openThreads = s.openThreads
+    if (panel?.kind === 'thread' && convId) openThreads = { ...openThreads, [convId]: panel.id }
+    else if (panel === null && convId && openThreads[convId]) {
+      openThreads = { ...openThreads }
+      delete openThreads[convId]
+    }
+    return {
+      ...s,
+      panel,
+      panelWide: panel ? s.panelWide : false,
+      panelUnder: panel && panel.kind !== 'thread' ? (s.panel?.kind === 'thread' ? s.panel : s.panel && s.panelUnder) : null,
+      openThreads
+    }
+  })
 // The panel's close: back to the thread under it, if there is one.
 export const closePanel = (): void => {
   const under = getState().panelUnder
@@ -1479,6 +1498,12 @@ export const seeThread = (rootId: string): void =>
     } catch {}
     return { ...s, threadSeen }
   })
+// Where a message list's scroll was, and the last message it had seen at the end: both live
+// for the app's open session only, so a return lands where it was and counts what came after.
+export const rememberScroll = (key: string, top: number): void =>
+  set((s) => (s.scrolls[key] === top ? s : { ...s, scrolls: { ...s.scrolls, [key]: top } }))
+export const markSeen = (key: string, at: number): void =>
+  set((s) => (s.seenUntil[key] === at ? s : { ...s, seenUntil: { ...s.seenUntil, [key]: at } }))
 // `artifact`: an image an agent sent, which can be saved from there.
 export type LightboxItem = { url: string; title: string; video?: boolean; artifact?: Pick<Artifact, 'id' | 'name'> }
 export const openLightbox = (items: LightboxItem[], index: number): void => set((s) => ({ ...s, lightbox: { items, index } }))

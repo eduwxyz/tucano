@@ -256,9 +256,11 @@ describe('the side panel over the whole page', () => {
     store.openThread('x1')
     store.navigate({ kind: 'routines' })
     store.navigate({ kind: 'conversation', id: 'c2' })
+    // The thread comes back on return now: the file closes to it, not to nothing.
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
     store.openPanel({ kind: 'artifact', id: 'video' })
     store.closePanel()
-    expect(store.getState().panel).toBe(null)
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
   })
 })
 
