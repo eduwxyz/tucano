@@ -1,0 +1,371 @@
+{
+  "story": "mention-pick",
+  "script": "scripts/screens-mention-pick.mjs",
+  "lib": "scripts/screens/lib.mjs",
+  "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+  "mode": "library",
+  "tag": "after",
+  "size": "1440x900",
+  "app": ".",
+  "out": "C:\\Users\\theap\\orca\\workspaces\\tucano\\ningyo\\frames\\mention-pick\\after\\1440x900",
+  "head": "c0e0327e12eab57b617d85458b19d7b2bf09767e",
+  "dirty": true,
+  "at": "2026-12-11T12:31:06.685Z",
+  "data": {
+    "seed": 1,
+    "agents": "Lia|lia\r\nMaria Silva|maria\r\nMarina Costa|marina",
+    "database": "throwaway TUCANO_DATA"
+  },
+  "rows": [
+    {
+      "index": 0,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "01-dm-menu.png",
+      "selector": ".mention-menu__item",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 660,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@mar",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": true,
+            "openDm": true
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": false,
+            "openDm": true
+          }
+        ],
+        "active": "Maria Silva",
+        "hint": "Only Lia replies here; mentioning an outside agent opens a room with them.",
+        "messages": 0,
+        "title": "Lia"
+      },
+      "note": "DM menu: both outside agents are pickable rows with Open DM actions"
+    },
+    {
+      "index": 1,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "02-dm-first-tab.png",
+      "selector": ".mention-menu__item.is-active",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 660,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@maria ",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": true,
+            "openDm": true
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": false,
+            "openDm": true
+          }
+        ],
+        "active": "Maria Silva",
+        "hint": "Only Lia replies here; mentioning an outside agent opens a room with them.",
+        "messages": 0,
+        "title": "Lia"
+      },
+      "note": "First Tab inserts Maria and keeps the menu open"
+    },
+    {
+      "index": 2,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "03-dm-second-tab.png",
+      "selector": ".mention-menu__item.is-active",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 693,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@marina ",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": false,
+            "openDm": true
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": true,
+            "openDm": true
+          }
+        ],
+        "active": "Marina Costa",
+        "hint": "Only Lia replies here; mentioning an outside agent opens a room with them.",
+        "messages": 0,
+        "title": "Lia"
+      },
+      "note": "Second Tab rotates to Marina; the highlight follows"
+    },
+    {
+      "index": 3,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "04-dm-committed.png",
+      "selector": ".composer textarea",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "inline-block",
+        "background-color": "rgba(0, 0, 0, 0)"
+      },
+      "box": {
+        "x": 439,
+        "y": 788,
+        "w": 803,
+        "h": 39
+      },
+      "data": {
+        "text": "@marina x",
+        "menu": 0,
+        "rows": [],
+        "active": null,
+        "hint": null,
+        "messages": 0,
+        "title": "Lia"
+      },
+      "note": "Another key commits the handle, types on, and closes the menu without sending"
+    },
+    {
+      "index": 4,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "05-dm-enter.png",
+      "selector": ".composer textarea",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "inline-block",
+        "background-color": "rgba(0, 0, 0, 0)"
+      },
+      "box": {
+        "x": 439,
+        "y": 788,
+        "w": 803,
+        "h": 39
+      },
+      "data": {
+        "text": "@marina ",
+        "menu": 0,
+        "rows": [],
+        "active": null,
+        "hint": null,
+        "messages": 0,
+        "title": "Lia",
+        "messagesBefore": 0,
+        "messagesAfter": 0
+      },
+      "note": "Enter commits without sending"
+    },
+    {
+      "index": 5,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "06-channel-menu.png",
+      "selector": ".mention-menu__item",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 678,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@mar",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": true,
+            "openDm": false
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": false,
+            "openDm": true
+          }
+        ],
+        "active": "Maria Silva",
+        "hint": "Mentioning an outside agent invites them here",
+        "messages": 0,
+        "title": "engineering"
+      },
+      "note": "Channel menu: member and outside agent in one pickable list"
+    },
+    {
+      "index": 6,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "07-channel-first-tab.png",
+      "selector": ".mention-menu__item.is-active",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 678,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@maria ",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": true,
+            "openDm": false
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": false,
+            "openDm": true
+          }
+        ],
+        "active": "Maria Silva",
+        "hint": "Mentioning an outside agent invites them here",
+        "messages": 0,
+        "title": "engineering"
+      },
+      "note": "First Tab in a channel inserts the member handle"
+    },
+    {
+      "index": 7,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "08-channel-second-tab.png",
+      "selector": ".mention-menu__item.is-active",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "flex",
+        "background-color": "rgba(194, 47, 42, 0.1)"
+      },
+      "box": {
+        "x": 443,
+        "y": 712,
+        "w": 331,
+        "h": 34
+      },
+      "data": {
+        "text": "@marina ",
+        "menu": 1,
+        "rows": [
+          {
+            "name": "Maria Silva",
+            "handle": "@maria",
+            "active": false,
+            "openDm": false
+          },
+          {
+            "name": "Marina Costa",
+            "handle": "@marina",
+            "active": true,
+            "openDm": true
+          }
+        ],
+        "active": "Marina Costa",
+        "hint": "Mentioning an outside agent invites them here",
+        "messages": 0,
+        "title": "engineering"
+      },
+      "note": "Second Tab in a channel rotates to the outside agent"
+    },
+    {
+      "index": 8,
+      "story": "mention-pick",
+      "script": "scripts/screens-mention-pick.mjs",
+      "libSha256": "e93b6bc6c52656322629bd6b343ec7ac138e1a27ad8e6c755b2dec20173ce4f2",
+      "frame": "09-channel-committed.png",
+      "selector": ".composer textarea",
+      "props": {
+        "opacity": "1",
+        "visibility": "visible",
+        "display": "inline-block",
+        "background-color": "rgba(0, 0, 0, 0)"
+      },
+      "box": {
+        "x": 439,
+        "y": 788,
+        "w": 803,
+        "h": 39
+      },
+      "data": {
+        "text": "@marina x",
+        "menu": 0,
+        "rows": [],
+        "active": null,
+        "hint": null,
+        "messages": 0,
+        "title": "engineering"
+      },
+      "note": "Channel commit closes the rotation with the handle in the field"
+    }
+  ]
+}
