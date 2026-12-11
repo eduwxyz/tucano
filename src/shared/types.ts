@@ -125,6 +125,33 @@ export interface Agent {
   entry?: boolean // the person chose it as an entry point (src/shared/org.ts entriesOf): it answers to no agent, is in no sector, and the teams below it are sectors
   proactive?: boolean // false: the router never calls it in on its own when something is its to do (src/core/router.ts chimeIn); on unless false
   oneAtATime?: true // its replies go one at a time, wherever they are: the next waits for the one running (src/core/runs.ts, enqueue)
+  specialty?: Specialty // what it studied to be a specialist in (src/core/specialty.ts); kept apart from the rest, so saving the agent never touches it
+}
+
+// An agent made a specialist (src/core/specialty.ts): it studies each topic on the web and in the sources it
+// was given, in a thread of its DM, and what it learned on each becomes a skill of its own, read when it needs it.
+export const SPECIALTY_MAX_TOPICS = 10
+export const SPECIALTY_MAX_SOURCES = 10
+export interface SpecialtyTopic {
+  title: string
+  state: 'pending' | 'studying' | 'done' | 'failed'
+  skillId?: string // the skill it became, once done
+  sources?: number // the links it read and cited
+  own?: true // the topic about this business: the workspace's context, its wiki and its documents
+  source?: string // a link the person gave: this topic is reading it
+  file?: string // a file the person gave: where its text is kept (the core's key); this topic is reading it
+}
+export interface Specialty {
+  area: string // what it's a specialist in, as the person said it: "distribution for Tucano"
+  topics: SpecialtyTopic[]
+  sources: string[] // links the person gave: read first
+  state: 'studying' | 'done' | 'stopped'
+  by?: string // the person who started it: the DM it studies in is theirs
+  threadId?: string // where it studies: a thread of that DM
+  startedAt: number
+  endedAt?: number
+  weekly?: boolean // keeps studying: once a week it looks for what changed and adds it
+  lastStudiedAt?: number
 }
 
 // One of the person's apps given to an agent, by the name the system shows.

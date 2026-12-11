@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent } from '../../../../shared/types'
-import { chatWith, navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
+import { amAdmin, chatWith, navigate, setNav, teamMode, useStore, youPerson, type State, type View } from '../../store'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 import { WorkspaceMenu } from '../Workspaces'
 import { Dialogs } from '../Dialogs'
@@ -21,6 +21,7 @@ import { SignedIn } from './SignedIn'
 import { RoutinePage } from './Routine'
 import { Home } from './Home'
 import { Requests, LeveConversation, NewColleague } from './Chat'
+import { isStudying, LeveNewColleague, LeveStudy } from './Specialist'
 import { Done } from './Done'
 import { Files } from './Files'
 import { Colleague } from './Colleague'
@@ -77,6 +78,7 @@ function Talk({ id, focus }: { id: string; focus?: string }): ReactNode {
 // Each screen of the app, as Leve shows it. Completo's screens that Leve has no face for land
 // on Início; a few (usage, connectors) open inside Leve's frame as they are.
 function LevePage({ view }: { view: View }): ReactNode {
+  const admin = useStore(amAdmin)
   switch (view.kind) {
     case 'pedidos':
       return <Requests />
@@ -108,11 +110,12 @@ function LevePage({ view }: { view: View }): ReactNode {
     case 'wiki':
       return <Files tab="sabe" page={view.kind === 'wiki' ? view.title : undefined} />
     case 'agent':
-      return <Colleague key={view.id} id={view.id} from={view.from} />
+      return view.study ? <LeveStudy key={`${view.id}:study`} id={view.id} /> : <Colleague key={view.id} id={view.id} from={view.from} />
     case 'decide':
       return <Decide key={view.id} id={view.id} />
     case 'new-agent':
-      return <NewColleague />
+      // Made from what they'll do, by whoever sets up colleagues; anyone else asks the Tuca, who passes it on.
+      return admin ? <LeveNewColleague /> : <NewColleague />
     case 'tuca':
       return view.making ? <NewColleague /> : <Requests />
     case 'settings':
@@ -308,7 +311,7 @@ function TeamRow({ agent, on }: { agent: Agent; on: boolean }): ReactNode {
       <AgentAvatar agent={agent} size={28} still />
       <span className="grow lv-nav__who">
         <b>{agent.name}</b>
-        {agent.role && <small>{agent.role}</small>}
+        {isStudying(agent) ? <small className="lv-nav__studying">{L('ui.leve.specialist.studying')}</small> : agent.role && <small>{agent.role}</small>}
       </span>
     </button>
   )

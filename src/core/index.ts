@@ -64,6 +64,7 @@ import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
+import { Specializer } from './specialty'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
 import { COPY_SUFFIX, WikiGit } from './wiki-git'
 import { settingsPatchError } from './settings-patch'
@@ -1490,7 +1491,7 @@ const backgroundReady = (): boolean => {
   const st = model && settings().engines[model.engine]
   return !!st && st.installed && st.loggedIn
 }
-const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs', timeoutMs = 180_000): Promise<string> => {
+const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs' | 'specialty', timeoutMs = 180_000): Promise<string> => {
   await enginesReady
   const model = backgroundModel()!
   const st = settings().engines[model.engine]
@@ -1704,6 +1705,50 @@ const runner = new Runner({
     emit({ type: 'settings', settings: settings() })
   }
 })
+
+// Agents made specialists (src/core/specialty.ts): each topic studied as a reply of its own in a thread of
+// the DM of whoever started it, and what it learned kept as a skill of the agent's.
+const specializer = new Specializer({
+  db,
+  skills,
+  emit,
+  workspaceName: () => settings().workspaceName,
+  dm: (agentId, personId) => dmWith(agentId, personId),
+  reply: (agent, conv, threadId, note, task) => runner.runInThread(agent, conv, threadId, note, task),
+  stop: (id) => runner.stop(id),
+  ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined),
+  extract: (name, data) => extractFile(name, data),
+  // A given file's text, kept in the data folder until the agent reads it: <data>/specialty/<agent>/<id>.txt.
+  files: {
+    keep: (agentId, text) => {
+      const key = `${agentId}/${randomUUID()}.txt`
+      mkdirSync(join(dataDir, 'specialty', agentId), { recursive: true })
+      writeFileSync(join(dataDir, 'specialty', key), text)
+      return key
+    },
+    read: (key) => {
+      if (!/^[\w-]+\/[\w-]+\.txt$/.test(key)) return undefined
+      try {
+        return readFileSync(join(dataDir, 'specialty', key), 'utf8')
+      } catch {
+        return undefined
+      }
+    }
+  },
+  // The same card the Tuca leaves to change an agent: the person applies it, or not, and can undo it.
+  propose: (agent, conversationId, instructions) => {
+    const message: Message = {
+      id: randomUUID(),
+      conversationId,
+      author: { kind: 'agent', id: agent.id },
+      text: L('core.specialty.iWroteMyInstructions'),
+      at: Date.now(),
+      run: { status: 'done', steps: [], proposals: [{ kind: 'agent', agentId: agent.id, changes: { instructions }, before: { instructions: agent.instructions }, id: randomUUID(), reason: L('core.specialty.fromWhatIStudied') }] }
+    }
+    db.saveMessage(message)
+    emit({ type: 'message', message })
+  }
+})
 runner.setPaused(!!settings().paused)
 // With the text going in traces, the Vault's values are known before the first reply, so each is masked.
 let vaultWarm = false
@@ -1814,6 +1859,9 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
+  specializer.resume()
+  setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -2005,7 +2053,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; changes?: AgentChanges }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -3081,6 +3129,7 @@ const api: Handlers = {
     if (archived) {
       for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
       routines.pauseAgent(id)
+      specializer.stop(id)
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
       whatsapp?.agentGone(id) // its numbers and conversations go back to nobody
@@ -3090,6 +3139,19 @@ const api: Handlers = {
     emit({ type: 'agent', agent: db.agent(id)! })
     emitConversations()
   },
+  suggestSpecialtyTopics: ({ area, role, instructions }) => specializer.suggest(area, role ?? '', instructions ?? ''),
+  draftAgentFromJob: ({ job }) => specializer.draft(job, db.agents().filter((a) => !a.deleted).map((a) => a.name)),
+  specializeAgent: ({ id, area, topics, sources }, ctx) => {
+    assertAgentVisible(db, ctx.person, id)
+    const agent = db.agent(id)
+    if (agent?.deleted) throw new Error(deletedError(agent.name))
+    if (agent?.kind === 'tuca') throw new Error(L('core.specialty.notTheTuca'))
+    return specializer.start(id, { area, topics, sources, by: ctx.person.id })
+  },
+  addToSpecialty: ({ id, text }, ctx) => specializer.add(id, text, ctx.person.id),
+  addFileToSpecialty: ({ id, name, data }, ctx) => specializer.addFile(id, name, Buffer.from(data, 'base64'), ctx.person.id),
+  stopSpecialty: ({ id }) => specializer.stop(id),
+  setSpecialtyWeekly: ({ id, weekly }) => specializer.setWeekly(id, weekly),
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,
   // signed by its name the way Slack keeps a deactivated person's messages, and so do its receipts
   // (Usage keeps adding up) and its DMs' history; everything else goes (db.retireAgent), with its
@@ -3287,8 +3349,13 @@ const api: Handlers = {
   },
   settleDraft: ({ messageId, agentId }, ctx) => (reachMessage(ctx, messageId), settleDraft(messageId, agentId)),
   // What a Tuca's card proposed, done the way the screens do it (and checked the same way).
-  applyProposal: ({ messageId, index = 0 }, ctx) => {
+  applyProposal: ({ messageId, index = 0, instructions }, ctx) => {
     if (!people.forwarded(ctx.person, messageId, index)) reachMessage(ctx, messageId)
+    // Instructions proposed for an agent, changed by an admin before applying them: the card takes the new
+    // words first, so what it applies, shows and takes back on Desfazer is what was applied.
+    const p = proposalsOf(db.message(messageId)?.run)[index]
+    if (instructions !== undefined && p?.kind === 'agent' && p.changes.instructions !== undefined && !p.state && isAdmin(ctx.person) && instructions.trim())
+      patchProposal(messageId, index, { changes: { ...p.changes, instructions: instructions.trim() } })
     try {
       return applyOne(ctx, messageId, index)
     } catch (e) {

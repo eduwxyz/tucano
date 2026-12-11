@@ -20464,3 +20464,133 @@ button.agent-card__now:hover {
     padding: 26px 22px 22px;
   }
 }
+
+/* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */
+.spec-fields { display: flex; flex-direction: column; gap: 4px; }
+.spec-block { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--border); }
+.spec-label { font-size: 11.5px; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--text-2); }
+.spec-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.spec-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--bubble); font-size: 13px; }
+.spec-chip button { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); font-size: 14px; line-height: 1; cursor: pointer; }
+.spec-chip button:hover { background: var(--hover); color: var(--text); }
+.spec-chip--own { padding-right: 10px; background: var(--accent-soft); color: var(--toast-ink); font-weight: 600; }
+.spec-add input { width: 150px; height: 30px; box-sizing: border-box; padding: 0 10px; border: 1px dashed var(--border-strong); border-radius: 8px; background: transparent; font-size: 13px; }
+.spec-source { display: flex; gap: 8px; }
+.spec-source input { flex: 1; min-width: 0; }
+.spec-modal { width: min(620px, calc(100vw - 32px)); }
+.spec-modal .spec-lead { margin: 0 0 6px; }
+.spec-badge { margin-left: 4px; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--toast-ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.spec-badge.is-studying { background: var(--warn-soft); color: var(--warn); }
+.nav-item__studying { flex: none; font-size: 11px; font-weight: 600; color: var(--toast-ink); }
+.spec-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.spec-status__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.spec-status__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.spec-status__dot.is-stopped { background: var(--warn); }
+.spec-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent-soft); border-top-color: var(--accent); animation: spec-spin 1s linear infinite; }
+@keyframes spec-spin { to { transform: rotate(360deg); } }
+.spec-topics { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.spec-topic { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.spec-topic__mark { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); box-sizing: border-box; }
+.spec-topic.is-done .spec-topic__mark { border: 0; background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4L18 8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.spec-topic.is-studying .spec-topic__mark { border-color: var(--accent); border-top-color: transparent; animation: spec-spin 1s linear infinite; }
+.spec-topic.is-studying { font-weight: 600; }
+.spec-topic.is-failed .spec-topic__mark { border-color: var(--danger); }
+.spec-topic.is-pending { color: var(--text-3); }
+.spec-now { font-size: 12px; font-weight: 650; color: var(--toast-ink); }
+.spec-learned { flex-basis: 100%; margin: 4px 0 2px 24px; padding: 10px 14px; border-radius: 10px; background: var(--code-bg); font-size: 13px; max-height: 320px; overflow: auto; }
+/* The step-by-step new agent: specializing, under what it does. */
+.onb-spec { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding: 4px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); }
+.onb-spec.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; padding-bottom: 12px; }
+.onb-spec .onb-power-row { border: 0; padding-left: 0; padding-right: 0; }
+/* The new agent, from what it will do (Onboarding.tsx, MakeAgentByJob). */
+.onb-job__h1 { font-size: 38px; }
+.onb-job__field { width: 100%; box-sizing: border-box; padding: 16px 18px; border-radius: 14px; border: 1.5px solid var(--text); background: var(--panel); font-size: 17px; line-height: 1.5; resize: none; }
+.onb-job__field--small { padding: 12px 14px; border: 1px solid var(--border-strong); font-size: 15px; }
+.onb-job__examples { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
+.onb-job__examples > span { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.onb-job__examples > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.onb-job__ex { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel); font-size: 14px; font-weight: 500; }
+.onb-job__ex:hover { background: var(--hover); }
+.onb-job__ex.is-active { border-color: var(--text); background: var(--text); color: var(--panel); }
+.onb-job__empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 44px 28px; border-radius: 18px; border: 1.5px dashed var(--border-strong); text-align: center; }
+.onb-job__empty > span:last-child { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.onb-job__ghost { width: 64px; height: 64px; border-radius: 20px; border: 1.5px dashed var(--border-strong); }
+.onb-job__empty.is-busy .onb-job__ghost { border-style: solid; border-width: 3px; border-color: var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spec-spin 1s linear infinite; }
+.onb-job__again { align-self: flex-start; margin-top: 8px; }
+/* what it studies before starting: one quiet card */
+.onb-study { margin-top: 18px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-panel); }
+.onb-study__head { display: flex; align-items: center; gap: 16px; padding: 16px 18px; }
+.onb-study__head > div { flex: 1; min-width: 0; }
+.onb-study__head strong { font-size: 15px; }
+.onb-study__head p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
+.onb-study__foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+.onb-study__foot .link { flex: none; font-weight: 600; }
+.spec-topics-pick { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 16px; }
+.spec-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.spec-tag { display: inline-flex; align-items: center; height: 30px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--bubble); font-size: 13.5px; line-height: 1; white-space: nowrap; max-width: 100%; }
+.spec-tag > span { overflow: hidden; text-overflow: ellipsis; }
+.spec-tag__x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: 2px; border-radius: 50%; color: var(--text-3); font-size: 15px; line-height: 1; }
+.spec-tag__x:hover { background: var(--active); color: var(--text); }
+.spec-tag--own { padding: 0 12px; background: var(--accent-soft); color: var(--toast-ink); font-weight: 600; }
+.onb-job__examples + .onb__to-tuca { margin-top: 10px; }
+.onb-study__write { padding: 0 18px 16px; }
+.onb-study__write textarea { width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px 12px; }
+/* The agent's card, changed where each thing is (EditableAgentCard). */
+.onb-card--edit .popover { display: flex; justify-content: center; }
+.onb-card__face { border-radius: 22px; line-height: 0; transition: box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.onb-card__face:hover { box-shadow: 0 0 0 4px var(--accent-soft); }
+.onb-card__face:active { transform: scale(0.97); }
+input.onb-card__name { field-sizing: content; width: auto; min-width: 90px; max-width: 100%; margin: 12px 0 0; padding: 1px 10px; border-color: transparent; background: transparent; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; text-align: center; }
+.onb-card__sub { display: inline-flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; }
+input.onb-card__role { field-sizing: content; width: auto; min-width: 48px; max-width: 200px; padding: 1px 6px; border-color: transparent; background: transparent; color: var(--text-2); font-size: inherit; }
+input.onb-card__name:hover, input.onb-card__role:hover { border-color: var(--border-strong); }
+input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--accent); background: var(--panel); }
+.onb-card__model--pick { display: inline-flex; align-items: center; gap: 4px; }
+.onb-card__model--pick:hover { background: var(--active); color: var(--text); }
+.onb-power--pick { cursor: pointer; }
+.onb-power--pick:hover { border-color: var(--text-3); color: var(--text); }
+.onb-power--pick.is-on:hover { border-color: var(--ok); color: var(--ok); filter: brightness(0.92); }
+.onb-card--edit .onb-card__powers .popover { display: inline-flex; }
+.onb-card__pop { left: 50%; text-align: left; transform-origin: top center; }
+.onb-card__pop--look { margin-left: -190px; }
+.onb-card__pop--model { width: 320px; margin-left: -160px; padding: 12px; }
+.onb-card__pop--computer { width: 320px; margin-left: -160px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.onb-card__pop--computer .hint { margin: 0; }
+.onb-card__tip { margin: 12px 0 0; text-align: center; font-size: 12.5px; color: var(--text-3); }
+/* The study, on its own screen (StudyScreen): what it's doing now, each topic, what it took from the ones done. */
+.study .onb__main h1.study__area { margin-bottom: 18px; }
+.study .onb__main h1.study__area::first-letter { text-transform: uppercase; }
+.study-live { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 18px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-panel); }
+.study-live .spec-spin { flex: none; width: 18px; height: 18px; }
+.study-live__text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.study-live__text strong { font-size: 15px; }
+.study-live__text span { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.study-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.study-item { position: relative; display: flex; gap: 14px; padding-bottom: 16px; }
+.study-item:not(:last-child)::before { content: ''; position: absolute; left: 9px; top: 24px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--border); }
+.study-item__mark { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--border-strong); background: var(--bg); }
+.study-item.is-done .study-item__mark { border: 0; background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.7 3.7L17.5 8.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.study-item.is-studying .study-item__mark { border-color: var(--accent); border-top-color: transparent; animation: spec-spin 1s linear infinite; }
+.study-item.is-failed .study-item__mark { border-color: var(--danger); }
+.study-item__body { flex: 1; min-width: 0; }
+.study-item__head { display: flex; align-items: baseline; gap: 10px; font-size: 15px; }
+.study-item__head strong { font-weight: 600; }
+.study-item.is-pending .study-item__head strong { font-weight: 500; color: var(--text-3); }
+.study-item__lines { margin: 6px 0 0; padding: 0 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.study-item__lines li { margin: 2px 0; }
+.study-item__more { margin-top: 4px; font-size: 13px; }
+.study-item .spec-learned { margin: 8px 0 0; }
+.study-card__stats { display: flex; gap: 22px; margin: 16px 0 4px; font-size: 13px; color: var(--text-2); }
+.study-card__stats span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.study-card__stats strong { font-size: 24px; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.study-card__note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.study-card__weekly { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); width: 100%; font-size: 13px; text-align: left; color: var(--text-2); }
+.study__thread { display: block; margin: 12px auto 0; font-size: 13px; }
+/* One field for a topic, a link or a file (StudyInput). */
+.study-input { display: flex; gap: 8px; }
+.study-input > input:not([type='file']) { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.study-input .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; }
+.spec-tag > .icon { flex: none; margin-right: 6px; color: var(--text-3); }
+.study__go { display: inline-flex; align-items: center; gap: 14px; }
+.study-add { margin-top: 4px; }
+.composer-off--study { display: flex; align-items: center; gap: 12px; margin: 0 auto 18px; padding: 12px 16px; max-width: var(--chat-w); width: calc(100% - 48px); box-sizing: border-box; border-radius: 12px; background: var(--bubble); font-size: 14px; color: var(--text); }
