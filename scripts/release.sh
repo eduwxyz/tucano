@@ -65,6 +65,11 @@ npm ls --omit=dev >/dev/null 2>&1 || { echo "node_modules doesn't match package-
 
 # The usage data's write-only key goes into the build (docs/telemetry.md). Without it the release
 # works the same and sends no usage data, so it only warns.
+# On the Mac it can come from the Keychain (item "tucano-telemetry-secret").
+if [ -z "$TUCANO_TELEMETRY_SECRET" ] && command -v security >/dev/null 2>&1; then
+  TUCANO_TELEMETRY_SECRET=$(security find-generic-password -s tucano-telemetry-secret -w 2>/dev/null || true)
+fi
+export TUCANO_TELEMETRY_SECRET
 [ -n "$TUCANO_TELEMETRY_SECRET" ] || echo "TUCANO_TELEMETRY_SECRET is not set: this build will send no usage data." >&2
 npm run build
 # Dictation's whisper-cli, built for each chip and signed with the app (scripts/whisper.mjs).
