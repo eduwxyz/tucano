@@ -62,19 +62,20 @@ describe('studying to be a specialist', () => {
     const sp = specializer()
     const s = sp.start('a1', { area: 'distribuição pro Tucano', topics: ['O mapa dos canais', 'Lançamentos'], sources: ['https://lennysnewsletter.com/p/x'], by: db.ownerId() })
     expect(s.state).toBe('studying')
-    expect(s.topics.map((t) => t.title)).toEqual(['O mapa dos canais', 'Lançamentos', 'O seu caso: Tucano'])
+    expect(s.topics.map((t) => t.title)).toEqual(['Fonte: lennysnewsletter.com/p/x', 'O mapa dos canais', 'Lançamentos', 'O seu caso: Tucano'])
     await until(() => db.agent('a1')!.specialty!.state === 'done')
     const done = db.agent('a1')!.specialty!
     expect(done.topics.every((t) => t.state === 'done' && t.skillId)).toBe(true)
     expect(done.topics[0]!.sources).toBe(4) // every distinct link in what it wrote
-    // One thread, one note per topic, the given links in the first tasks and the business studied apart.
+    // One thread, one note per topic, the given link read first as a topic of its own, and the business last.
     expect(new Set(asked.map((a) => a.threadId))).toEqual(new Set([s.threadId]))
-    expect(asked.map((a) => a.note)).toEqual(['Estudando: O mapa dos canais', 'Estudando: Lançamentos', 'Estudando: O seu caso: Tucano'])
+    expect(asked.map((a) => a.note)).toEqual(['Estudando: Fonte: lennysnewsletter.com/p/x', 'Estudando: O mapa dos canais', 'Estudando: Lançamentos', 'Estudando: O seu caso: Tucano'])
     expect(asked[0]!.task).toContain('https://lennysnewsletter.com/p/x')
-    expect(asked[2]!.task).toContain('o contexto do workspace')
+    expect(asked[1]!.task).not.toContain('lennysnewsletter')
+    expect(asked[3]!.task).toContain('o contexto do workspace')
     // Skills only this agent follows, with what it wrote.
     const mine = db.skills().filter((k) => k.agents.includes('a1'))
-    expect(mine).toHaveLength(3)
+    expect(mine).toHaveLength(4)
     const map = mine.find((k) => k.name === 'bia-o-mapa-dos-canais')!
     expect(map).toMatchObject({ state: 'active', agents: ['a1'] })
     expect(map.description).toContain('distribuição pro Tucano')
@@ -190,6 +191,29 @@ describe('one more thing to study', () => {
     await until(() => db.agent('a1')!.specialty!.state === 'done')
     expect(asked.map((a) => [a.note, a.threadId])).toEqual([['Estudando: SEO pra apps', first.threadId]])
     expect(db.agent('a1')!.specialty!.topics.map((t) => t.title)).toEqual(['Lançamentos', 'O seu caso: Tucano', 'SEO pra apps'])
+  })
+})
+
+describe('a file to study', () => {
+  it('has its text taken out, kept, and read as a topic of its own', async () => {
+    const kept = new Map<string, string>()
+    const sp = specializer({
+      extract: async (name, data) => `Texto de ${name}: ${data.toString('utf8')}`,
+      files: { keep: (agentId, text) => (kept.set(`${agentId}/f1.txt`, text), `${agentId}/f1.txt`), read: (key) => kept.get(key) }
+    })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await sp.addFile('a1', 'Traction.pdf', Buffer.from('os 19 canais de tração, um por capítulo'), db.ownerId())
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    const topic = db.agent('a1')!.specialty!.topics.find((t) => t.title === 'Arquivo: Traction.pdf')!
+    expect(topic).toMatchObject({ state: 'done', file: 'a1/f1.txt' })
+    expect(asked.find((a) => a.note === 'Estudando: Arquivo: Traction.pdf')!.task).toContain('os 19 canais de tração')
+  })
+
+  it('says so when the file has no text, and adds nothing', async () => {
+    const sp = specializer({ extract: async () => '  ', files: { keep: () => 'x', read: () => undefined } })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await expect(sp.addFile('a1', 'foto.pdf', Buffer.from(''), db.ownerId())).rejects.toThrow(/Não achei texto em foto.pdf/)
+    expect(db.agent('a1')!.specialty!.topics.some((t) => t.file)).toBe(false)
   })
 })
 

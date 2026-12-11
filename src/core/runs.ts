@@ -472,7 +472,10 @@ export interface TurnReport {
 // Filled in as the reply goes: when its harness started and first said something, whether its history was summed up.
 type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt?: number; firstTextAt?: number; compacted: boolean; webCalls: number; reason?: string; error?: unknown }
 
-type ReplyOpts = { webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; outside?: boolean; whatsapp?: string; handed?: string } // for: whom it's for, when it isn't read from the conversation (an answer back); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+// Studying to be a specialist: held back from every reply but the study's own.
+const studying = (a: Agent): boolean => a.specialty?.state === 'studying'
+
+type ReplyOpts = { study?: boolean; webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; outside?: boolean; whatsapp?: string; handed?: string } // for: whom it's for, when it isn't read from the conversation (an answer back); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -840,6 +843,13 @@ export class Runner {
     // No agent called in a group with more than one person: it's the people's, and nothing is said about it.
     const quiet = team && responders.length === 0
     if (quiet && !toPeople) return
+    // Written to an agent that is still studying (its DM, or its @): the person hears it answers once it's done.
+    const away = conv.pair ? [] : conv.members.map((id) => db.agent(id)).filter((a): a is Agent => !!a && !a.archived && studying(a))
+    const called = away.filter((a) => conv.kind === 'dm' || mentioned(typed, [a]).length > 0)
+    if (called.length) {
+      this.post(conv.id, replyIn, L('core.runs.nameIsStillStudying', { name: called.map((a) => a.name).join(', ') }))
+      if (responders.length === 0) return
+    }
     if (members.length === 0 && !quiet) {
       this.post(conv.id, replyIn, L('core.runs.noOneIsInThisChannelYetAdd'))
       return
@@ -1187,7 +1197,7 @@ export class Runner {
     if (this.paused) return undefined // routines don't run while paused
     const conv = db.conversation(r.conversationId)
     const agent = db.agent(r.agentId)
-    if (!conv || !agent || agent.archived) return undefined
+    if (!conv || !agent || agent.archived || studying(agent)) return undefined // its routines wait for the study to end
     const me = (await this.deps.settings()).workspaceName
     const { event } = when
 
@@ -1225,7 +1235,7 @@ export class Runner {
   async runInThread(agent: Agent, conv: Conversation, threadId: string, note: string, task: string): Promise<Message | undefined> {
     if (this.paused || agent.archived) return undefined
     this.post(conv.id, threadId, note)
-    return this.startReply(agent, conv, { depth: 1, task, threadId }, { parallel: true })
+    return this.startReply(agent, conv, { depth: 1, task, threadId, study: true }, { parallel: true })
   }
 
   // The thread a WhatsApp conversation's wakes go to in this DM: found by an id made from both, or started.
@@ -1307,8 +1317,10 @@ export class Runner {
     if (this.isIdle()) this.idleWaiters.splice(0).forEach((w) => w())
   }
 
+  // An agent still studying to be a specialist (src/core/specialty.ts) isn't there yet: it answers no one,
+  // by name or through the router, until its study ends or is stopped.
   private members(conv: Conversation): Agent[] {
-    return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived)
+    return conv.members.map((id) => this.deps.db.agent(id)).filter((a): a is Agent => !!a && !a.archived && !studying(a))
   }
 
   // Who may be called into a conversation between two people (src/core/access-policy.ts).
@@ -1509,6 +1521,11 @@ export class Runner {
   // Resolves with the reply, or undefined when it failed or was dropped.
   private startReply(agent: Agent, conv: Conversation, opts: ReplyOpts, how: { urgent?: boolean; parallel?: boolean } = {}): Promise<Message | undefined> {
     const key = replyKey(agent.id, conv.id, opts.existing ? opts.existing.threadId : opts.threadId)
+    // Still studying: nothing of its starts but the study itself (a part handed to it, an answer back, a retry).
+    if (!opts.study && studying(this.deps.db.agent(agent.id) ?? agent)) {
+      if (!opts.existing && !opts.routine) this.post(conv.id, opts.threadId, L('core.runs.nameIsStillStudying', { name: agent.name }))
+      return Promise.resolve(undefined)
+    }
     return new Promise((resolve) => {
       const p: Parked = { agent, conv, opts, urgent: !!how.urgent, done: [resolve] }
       if (how.parallel) return this.launch(key, p)

@@ -7,6 +7,8 @@ import { neverAllowedForGood, ruleTool, runnerRules } from '../../../shared/clas
 import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
 import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import Markdown, { type ExtraProps } from 'react-markdown'
+import { StudyScreen } from './SpecialtyParts'
+import { createPortal } from 'react-dom'
 import remarkBreaks from 'remark-breaks'
 import { readable } from '../../../shared/reading'
 import { DRAFT_LANGS, draftKind, parseDraft } from '../../../shared/draft'
@@ -220,6 +222,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     if (focus) setJump(null)
   }, [focus])
   const [showSummary, setShowSummary] = useState(false)
+  const [studyOpen, setStudyOpen] = useState(false)
   const firstChannel = useStore((s) => s.conversations.find((c) => c.kind === 'channel'))
   // The DM's agent's routines that post here: a way to them from the top, instead of each run's prompt in the conversation.
   const dmAgentId = conv?.kind === 'dm' ? conv.members[0] : undefined
@@ -340,6 +343,16 @@ export function ConversationView({ id }: { id: string }): ReactNode {
         {dmAgent?.kind === 'tuca' && <GuestStart conversationId={id} />}
         {gone ? (
           <p className="composer-off muted small">{L('ui.conversation.nameWasDeletedTheConversation', { name: gone.name })}</p>
+        ) : dmAgent?.specialty?.state === 'studying' ? (
+          // Still studying to be a specialist: it answers no one until it's done (src/core/specialty.ts).
+          <div className="composer-off composer-off--study">
+            <span className="spec-spin" aria-hidden />
+            <span className="grow">{L('ui.specialty.nameIsStudyingFreeWhenDone', { name: dmAgent.name })}</span>
+            <button className="btn btn--sm" onClick={() => setStudyOpen(true)}>
+              {L('ui.specialty.watchItStudy')}
+            </button>
+            {studyOpen && createPortal(<StudyScreen agentId={dmAgent.id} onClose={() => setStudyOpen(false)} />, document.body)}
+          </div>
         ) : (
           <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : conv.pair ? L('ui.conversation.messageName', { name: title }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && <ComputerOff agent={dmAgent} />} />
         )}

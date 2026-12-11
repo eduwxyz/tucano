@@ -292,11 +292,8 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
       const studies = await study()
       if (fromTuca) settleDraft(fromTuca.messageId, a.id)
       const dm = await dmWith(a.id)
-      // An agent that studies shows its study first; the conversation, with its first task in it, is a click away.
-      if (studies && typeof studies === 'object') {
-        sendMessage(dm, task.trim())
-        return setStudyOf(a.id)
-      }
+      // An agent that studies shows its study first: it answers no one until it's done, so no first task goes yet.
+      if (studies && typeof studies === 'object') return setStudyOf(a.id)
       navigate({ kind: 'conversation', id: dm })
       sendMessage(dm, task.trim())
     } catch (e) {
@@ -355,7 +352,7 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
             ) : (
               <MeetTuca conv={tucaConv} setConv={(id) => setTucaConv({ id })} onUse={useDraft} onManual={() => (setHandFromTuca(true), setManual(true))} subject={subject} onBuild={() => setWant({ build: { asked: lastAsk() } })} onTeam={() => setWant({ closed: newest })} />
             ))}
-          {step === 'powers' && <Powers agent={agent} handle={handle} patch={patch} computer={computer} setComputer={setComputer} grants={grants} setGrants={setGrants} onBack={back} onNext={next} />}
+          {step === 'powers' && <Powers agent={agent} handle={handle} patch={patch} computer={computer} setComputer={setComputer} grants={grants} setGrants={setGrants} onBack={back} onNext={spec && !manual ? () => void finish() : next} {...(spec && !manual ? { create: busy ? L('ui.onboarding.creating') : L('ui.onboarding.createAndStartStudying'), busy, error } : {})} />}
           {step === 'first' && <FirstTask agent={agent} handle={handle} computer={computer} manual={!!manual} tasks={tasks} task={task} setTask={setTask} busy={busy} error={error} onBack={back} onFinish={() => void finish()} />}
         </div>
       </div>
@@ -949,7 +946,7 @@ function MakeAgentByJob(p: {
       if (example) p.pick(example)
       else p.pick(zero)
       patch({ ...(example ? {} : { name: d.name, role: d.role }), instructions: job })
-      p.setSpec({ area: d.area, topics: d.topics, sources: [] })
+      p.setSpec({ area: d.area, topics: d.topics, sources: [], files: p.spec?.files ?? [] })
       p.setDrafted(job)
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e))
@@ -1196,6 +1193,9 @@ function Powers(p: {
   setGrants: (g: Record<string, GrantLevel>) => void
   onBack: () => void
   onNext: () => void
+  create?: string // this step makes the agent (one that studies first): its button's words
+  busy?: boolean
+  error?: string
 }): ReactNode {
   const { agent, patch, computer } = p
   const name = agent.name.trim() || L('ui.onboarding.it')
@@ -1294,7 +1294,12 @@ function Powers(p: {
           </div>
         )}
         <AutonomyPick compact name={agent.name.trim() || L('ui.onboarding.agent2')} value={autonomyChosen(agent.autonomy, settingsLevel)} guard={guard} onPick={(level) => patch({ autonomy: storedAutonomy(level, settingsLevel) })} />
-        <Nav onBack={p.onBack} onNext={p.onNext} />
+        {p.error && (
+          <p className="note note--error" role="alert">
+            {p.error}
+          </p>
+        )}
+        <Nav onBack={p.onBack} onNext={p.onNext} {...(p.create ? { next: p.create, disabled: !!p.busy } : {})} />
       </section>
       <aside className="onb__aside">
         <AgentCard agent={agent} handle={p.handle} computer={computer} />

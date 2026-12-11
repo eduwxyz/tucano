@@ -18,6 +18,7 @@ const MAX_AREA = 200
 const MAX_TOPIC = 120
 const MAX_SOURCE = 2_000
 const MIN_LEARNED = 80 // a reply shorter than this taught nothing worth keeping
+const MAX_FILE_TEXT = 80_000 // characters of a given file the agent reads in one go
 
 export interface SpecialtyDeps {
   db: Db
@@ -31,6 +32,9 @@ export interface SpecialtyDeps {
   stop: (messageId: string) => void
   // A cheap model's answer, for the suggested topics; undefined when there's none to ask.
   ask?: (system: string, prompt: string) => Promise<string | undefined>
+  // A file the person gave: its text, and where that text is kept until the agent reads it.
+  extract?: (name: string, data: Buffer) => Promise<string>
+  files?: { keep: (agentId: string, text: string) => string; read: (key: string) => string | undefined }
   // The instructions it wrote for itself once it studied, left in the conversation as a card to approve.
   propose?: (agent: Agent, conversationId: string, instructions: string) => void
   now?: () => number
@@ -130,14 +134,18 @@ export class Specializer {
     const known = new Set((prev?.topics ?? []).filter((t) => t.state === 'done').map((t) => t.title.toLowerCase()))
     const asked = [...new Set(input.topics.map((t) => clean(t, MAX_TOPIC)).filter(Boolean))].filter((t) => !known.has(t.toLowerCase()))
     const own = L('core.specialty.ownTopic', { workspace: this.deps.workspaceName() })
-    const fresh: SpecialtyTopic[] = asked.filter((t) => t.toLowerCase() !== own.toLowerCase()).map((title) => ({ title, state: 'pending' as const }))
+    const sources = [...new Set(input.sources.map((s) => clean(s, MAX_SOURCE)).filter(Boolean))].slice(0, SPECIALTY_MAX_SOURCES)
+    // The links the person gave are read first, each as a topic of its own.
+    const fresh: SpecialtyTopic[] = [
+      ...sources.filter((s) => !(prev?.topics ?? []).some((t) => t.source === s && t.state === 'done')).map((s) => ({ title: this.sourceTitle(s), state: 'pending' as const, source: s })),
+      ...asked.filter((t) => t.toLowerCase() !== own.toLowerCase()).map((title) => ({ title, state: 'pending' as const }))
+    ]
     // This business is always studied, once.
     const ownDone = prev?.topics.some((t) => t.own && t.state === 'done')
     if (!ownDone) fresh.push({ title: own, state: 'pending', own: true })
     const kept = (prev?.topics ?? []).filter((t) => t.state === 'done')
-    const topics = [...kept, ...fresh].slice(0, SPECIALTY_MAX_TOPICS + 1)
+    const topics = [...kept, ...fresh].slice(0, SPECIALTY_MAX_TOPICS + SPECIALTY_MAX_SOURCES + 1)
     if (!topics.some((t) => t.state === 'pending')) throw new Error(L('core.specialty.pickATopic'))
-    const sources = [...new Set(input.sources.map((s) => clean(s, MAX_SOURCE)).filter(Boolean))].slice(0, SPECIALTY_MAX_SOURCES)
     const conv = this.deps.dm(agentId, input.by)
     const root: Message = { id: randomUUID(), conversationId: conv, author: { kind: 'system' }, text: L('core.specialty.threadTitle', { area }), at: this.now() }
     db.saveMessage(root)
@@ -157,10 +165,32 @@ export class Specializer {
     const given = clean(text, MAX_SOURCE)
     if (!given) throw new Error(L('core.specialty.pickATopic'))
     const link = /^https?:\/\/\S+$/i.test(given) ? given : undefined
-    const title = link ? L('core.specialty.sourceTitle', { source: link.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 70) }) : given.slice(0, MAX_TOPIC)
+    return this.enqueue(agentId, link ? { title: this.sourceTitle(link), state: 'pending', source: link } : { title: given.slice(0, MAX_TOPIC), state: 'pending' }, by)
+  }
+
+  // A file to study, now or after: its text is taken out here (PDF, Word, a spreadsheet, plain text) and
+  // kept until the agent reads it, as a topic of its own.
+  async addFile(agentId: string, name: string, data: Buffer, by: string): Promise<Specialty> {
+    const agent = this.deps.db.agent(agentId)
+    if (!agent || agent.archived || !agent.specialty) throw new Error(L('core.specialty.agentIsGone'))
+    if (!this.deps.extract || !this.deps.files) throw new Error(L('core.specialty.noFilesHere'))
+    const short = clean(name, 80) || 'arquivo'
+    const text = (await this.deps.extract(short, data)).trim()
+    if (text.length < 20) throw new Error(L('core.specialty.fileHasNoText', { name: short }))
+    return this.enqueue(agentId, { title: L('core.specialty.fileTitle', { name: short }), state: 'pending', file: this.deps.files.keep(agentId, text.slice(0, MAX_FILE_TEXT)) }, by)
+  }
+
+  private sourceTitle(link: string): string {
+    return L('core.specialty.sourceTitle', { source: link.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 70) })
+  }
+
+  private enqueue(agentId: string, topic: SpecialtyTopic, by: string): Specialty {
+    const s = this.deps.db.agent(agentId)?.specialty
+    if (!s) throw new Error(L('core.specialty.agentIsGone'))
+    const title = topic.title
     if (s.topics.some((t) => t.title.toLowerCase() === title.toLowerCase() && t.state !== 'failed')) return s
     if (s.topics.length > SPECIALTY_MAX_TOPICS * 3) throw new Error(L('core.specialty.tooManyTopics'))
-    const topics: SpecialtyTopic[] = [...s.topics.filter((t) => t.title.toLowerCase() !== title.toLowerCase()), { title, state: 'pending', ...(link ? { source: link } : {}) }]
+    const topics: SpecialtyTopic[] = [...s.topics.filter((t) => t.title.toLowerCase() !== title.toLowerCase()), topic]
     const going = s.state === 'studying' && this.studying.has(agentId)
     const { endedAt: _ended, ...rest } = s
     const next: Specialty = going ? { ...s, topics } : { ...rest, topics, state: 'studying', by: s.by ?? by }
@@ -239,7 +269,14 @@ export class Specializer {
         }
         const topic = s.topics[i]!
         this.save(agentId, { ...s, topics: s.topics.map((t, j) => (j === i ? { ...t, state: 'studying' } : t)) })
-        const task = topic.own ? L('core.specialty.ownTask', { area: s.area }) : topic.source ? L('core.specialty.sourceTask', { area: s.area, source: topic.source }) : this.topicTask(s, topic.title)
+        const given = topic.file ? this.deps.files?.read(topic.file) : undefined
+        const task = topic.own
+          ? L('core.specialty.ownTask', { area: s.area })
+          : topic.file
+            ? L('core.specialty.fileTask', { area: s.area, name: topic.title, text: given ?? L('core.specialty.fileIsGone') })
+            : topic.source
+              ? L('core.specialty.sourceTask', { area: s.area, source: topic.source })
+              : L('core.specialty.topicTask', { area: s.area, topic: topic.title })
         const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.studyingTopic', { topic: topic.title }), task)
         if (run.stopped) return
         const now = this.deps.db.agent(agentId)
@@ -254,10 +291,6 @@ export class Specializer {
     } finally {
       if (this.studying.get(agentId) === run) this.studying.delete(agentId)
     }
-  }
-
-  private topicTask(s: Specialty, topic: string): string {
-    return L('core.specialty.topicTask', { area: s.area, topic, hasSources: s.sources.length > 0, sources: s.sources.join(' · ') })
   }
 
   // What it learned on a topic, as a skill of its own (the same one again when it studies it again).

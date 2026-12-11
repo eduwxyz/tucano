@@ -1717,6 +1717,24 @@ const specializer = new Specializer({
   reply: (agent, conv, threadId, note, task) => runner.runInThread(agent, conv, threadId, note, task),
   stop: (id) => runner.stop(id),
   ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined),
+  extract: (name, data) => extractFile(name, data),
+  // A given file's text, kept in the data folder until the agent reads it: <data>/specialty/<agent>/<id>.txt.
+  files: {
+    keep: (agentId, text) => {
+      const key = `${agentId}/${randomUUID()}.txt`
+      mkdirSync(join(dataDir, 'specialty', agentId), { recursive: true })
+      writeFileSync(join(dataDir, 'specialty', key), text)
+      return key
+    },
+    read: (key) => {
+      if (!/^[\w-]+\/[\w-]+\.txt$/.test(key)) return undefined
+      try {
+        return readFileSync(join(dataDir, 'specialty', key), 'utf8')
+      } catch {
+        return undefined
+      }
+    }
+  },
   // The same card the Tuca leaves to change an agent: the person applies it, or not, and can undo it.
   propose: (agent, conversationId, instructions) => {
     const message: Message = {
@@ -3131,6 +3149,7 @@ const api: Handlers = {
     return specializer.start(id, { area, topics, sources, by: ctx.person.id })
   },
   addToSpecialty: ({ id, text }, ctx) => specializer.add(id, text, ctx.person.id),
+  addFileToSpecialty: ({ id, name, data }, ctx) => specializer.addFile(id, name, Buffer.from(data, 'base64'), ctx.person.id),
   stopSpecialty: ({ id }) => specializer.stop(id),
   setSpecialtyWeekly: ({ id, weekly }) => specializer.setWeekly(id, weekly),
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,

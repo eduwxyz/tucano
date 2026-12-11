@@ -94,14 +94,14 @@ describe('a refused save', () => {
     await act(async () => root.render(<Onboarding build />))
     await click(/Prefiro montar eu mesmo/)
     await click(/^Pesquisa$/) // an example fills in what it will do
-    await click(/^Continuar$/) // the agent is drafted from it
+    await click(/^Continuar$/) // the agent is drafted from it, and studies before starting
     await click(/^Continuar$/)
-    await click(/^Continuar$/)
-    await click(/^Criar .* e enviar$/)
+    // An agent that studies is made here: its first task waits for the study to end.
+    await click(/^Criar e começar o estudo$/)
     expect(saveAgent).toHaveBeenCalled()
     expect(text()).toContain(REFUSED)
     expect(document.querySelector('.note--error')?.textContent).toContain(REFUSED)
-    expect(button(/^Criar .* e enviar$/)).toBeTruthy() // can try again
+    expect(button(/^Criar e começar o estudo$/)).toBeTruthy() // can try again
     expect(crashes).toEqual([])
   })
 })

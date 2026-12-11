@@ -79,6 +79,7 @@ export interface Api {
   draftAgentFromJob(p: { job: string }): Promise<{ name: string; role: string; area: string; topics: string[] }> // the new-agent screen: who it'd be and what it'd study, from what it's going to do
   specializeAgent(p: { id: string; area: string; topics: string[]; sources: string[] }): Specialty
   addToSpecialty(p: { id: string; text: string }): Specialty // one more thing to study, now or after: a link to read, or a topic
+  addFileToSpecialty(p: { id: string; name: string; data: string }): Promise<Specialty> // a file to study (PDF, Word, a spreadsheet, text), base64
   stopSpecialty(p: { id: string }): void
   setSpecialtyWeekly(p: { id: string; weekly: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes

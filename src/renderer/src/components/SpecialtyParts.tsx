@@ -4,34 +4,118 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import { L } from '../../../shared/lang'
-import { SPECIALTY_MAX_SOURCES, SPECIALTY_MAX_TOPICS, type Agent, type Specialty } from '../../../shared/types'
+import { SPECIALTY_MAX_SOURCES, SPECIALTY_MAX_TOPICS, type Agent, type FileUpload, type Specialty } from '../../../shared/types'
 import { call } from '../rpc'
 import { amAdmin, openDm, openThread, toast, useStore } from '../store'
 import { Modal } from './Modal'
 import { Toggle } from './Pages'
-import { AgentAvatar } from './ui'
+import { AgentAvatar, Icon } from './ui'
+import { prepareFile } from './Attachments'
 
 export interface SpecialtyChoice {
   area: string
   topics: string[]
-  sources: string[]
+  sources: string[] // links
+  files: FileUpload[] // documents, sent once the agent exists
 }
 
-export const emptyChoice = (area = ''): SpecialtyChoice => ({ area, topics: [], sources: [] })
+export const emptyChoice = (area = ''): SpecialtyChoice => ({ area, topics: [], sources: [], files: [] })
 
-export function specialize(agentId: string, c: SpecialtyChoice): Promise<Specialty> {
-  return call('specializeAgent', { id: agentId, area: c.area.trim(), topics: c.topics, sources: c.sources })
+// Starts the study, then hands over each file (its text is taken out in the core, and read as a topic of its own).
+export async function specialize(agentId: string, c: SpecialtyChoice): Promise<Specialty> {
+  let s = await call('specializeAgent', { id: agentId, area: c.area.trim(), topics: c.topics, sources: c.sources })
+  for (const f of c.files) s = await call('addFileToSpecialty', { id: agentId, name: f.name, data: f.data }).catch((e: unknown) => (toast(e instanceof Error ? e.message : String(e)), s))
+  return s
 }
 
-// The subject, the topics (suggested once the subject is there, each one the person's to take out) and the links.
+export const STUDY_FILES = '.pdf,.docx,.xlsx,.csv,.txt,.md'
+const isLink = (t: string): boolean => /^https?:\/\/\S+$/i.test(t)
+
+// Files picked for the study, as the core takes them; one that can't be read says why.
+export async function pickedFiles(list: FileList | null): Promise<FileUpload[]> {
+  const out: FileUpload[] = []
+  for (const f of Array.from(list ?? [])) {
+    const r = await prepareFile(f)
+    if (typeof r === 'string') toast(r)
+    else out.push({ name: r.name, data: r.data })
+  }
+  return out
+}
+
+// One field for everything it can study: a topic typed in, a link pasted, a file picked. `onText`: what was
+// typed (a topic or a link); `onFiles`: the files picked.
+export function StudyInput({ onText, onFiles, placeholder, action, busy }: { onText: (text: string) => void; onFiles: (files: FileUpload[]) => void; placeholder: string; action?: string; busy?: boolean }): ReactNode {
+  const [text, setText] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  const add = (): void => {
+    const t = text.trim()
+    if (!t) return
+    onText(t)
+    setText('')
+  }
+  return (
+    <div className="study-input">
+      <input value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
+      <input
+        ref={picker}
+        type="file"
+        hidden
+        multiple
+        accept={STUDY_FILES}
+        onChange={(e) => {
+          const list = e.target.files
+          void pickedFiles(list).then((fs) => fs.length && onFiles(fs))
+          e.target.value = ''
+        }}
+      />
+      <button type="button" className="btn study-input__file" disabled={busy} onClick={() => picker.current?.click()}>
+        <Icon name="clip" size={14} /> {L('ui.specialty.file')}
+      </button>
+      {action && (
+        <button type="button" className="btn" disabled={!text.trim() || busy} onClick={add}>
+          {action}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// What it'll study, before the study starts: the topics, the links and the files, each one to take out, and
+// one field to add any of them.
+export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void }): ReactNode {
+  const set = (patch: Partial<SpecialtyChoice>): void => onChange({ ...value, ...patch })
+  const addText = (t: string): void => {
+    if (isLink(t)) {
+      if (!value.sources.includes(t) && value.sources.length < SPECIALTY_MAX_SOURCES) set({ sources: [...value.sources, t] })
+    } else if (!value.topics.includes(t) && value.topics.length < SPECIALTY_MAX_TOPICS) set({ topics: [...value.topics, t] })
+  }
+  const tag = (key: string, label: string, icon: 'link' | 'doc' | undefined, remove: () => void): ReactNode => (
+    <span key={key} className="spec-tag">
+      {icon && <Icon name={icon} size={12} />}
+      <span>{label}</span>
+      <button type="button" className="spec-tag__x" aria-label={L('ui.specialty.removeName', { name: label })} onClick={remove}>
+        ×
+      </button>
+    </span>
+  )
+  return (
+    <div className="spec-topics-pick">
+      <div className="spec-tags">
+        {value.topics.map((t) => tag(`t:${t}`, t, undefined, () => set({ topics: value.topics.filter((x) => x !== t) })))}
+        <span className="spec-tag spec-tag--own">{L('ui.specialty.yourCase')}</span>
+        {value.sources.map((s) => tag(`s:${s}`, s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 44), 'link', () => set({ sources: value.sources.filter((x) => x !== s) })))}
+        {value.files.map((f, i) => tag(`f:${i}:${f.name}`, f.name, 'doc', () => set({ files: value.files.filter((_, j) => j !== i) })))}
+      </div>
+      <StudyInput placeholder={L('ui.specialty.addTopicLinkOrFile')} onText={addText} onFiles={(fs) => set({ files: [...value.files, ...fs].slice(0, SPECIALTY_MAX_SOURCES) })} />
+    </div>
+  )
+}
+
+// The subject, and what it'll study on it: the topics come suggested once the subject is there.
 // `role`, `instructions`: what the agent is for, so the suggestion fits it.
-// `bare`: without the subject's own field (the new agent's summary already has it, from what it'll do).
-export function SpecialtyFields({ value, onChange, role = '', instructions = '', known = [], bare = false }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; role?: string; instructions?: string; known?: string[]; bare?: boolean }): ReactNode {
-  const [topic, setTopic] = useState('')
-  const [source, setSource] = useState('')
+export function SpecialtyFields({ value, onChange, role = '', instructions = '', known = [] }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; role?: string; instructions?: string; known?: string[] }): ReactNode {
   const [suggesting, setSuggesting] = useState(false)
   const asked = useRef('')
-  const set = (patch: Partial<SpecialtyChoice>): void => onChange({ ...value, ...patch })
   const suggest = async (area: string): Promise<void> => {
     if (!area.trim() || asked.current === area.trim()) return
     asked.current = area.trim()
@@ -51,132 +135,17 @@ export function SpecialtyFields({ value, onChange, role = '', instructions = '',
     const t = setTimeout(() => void suggest(value.area), 900)
     return () => clearTimeout(t)
   }, [value.area])
-  const addTopic = (): void => {
-    const t = topic.trim()
-    if (t && !value.topics.includes(t) && value.topics.length < SPECIALTY_MAX_TOPICS) set({ topics: [...value.topics, t] })
-    setTopic('')
-  }
-  const addSource = (): void => {
-    const s = source.trim()
-    if (s && !value.sources.includes(s) && value.sources.length < SPECIALTY_MAX_SOURCES) set({ sources: [...value.sources, s] })
-    setSource('')
-  }
   return (
-    <div className={`spec-fields ${bare ? 'spec-fields--bare' : ''}`}>
-      {!bare && (
-        <label className="lrow lrow--field">
-          <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
-          <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => set({ area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
-        </label>
-      )}
+    <div className="spec-fields">
+      <label className="lrow lrow--field">
+        <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
+        <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => onChange({ ...value, area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
+      </label>
       <div className="spec-block">
         <span className="spec-label">{L('ui.specialty.whatItStudies')}</span>
-        {suggesting && !value.topics.length ? (
-          <p className="hint">{L('ui.specialty.suggesting')}</p>
-        ) : !value.area.trim() && !value.topics.length ? (
-          <p className="hint">{L('ui.specialty.sayTheSubjectFirst')}</p>
-        ) : null}
-        <div className="spec-chips">
-          {value.topics.map((t) => (
-            <span key={t} className="spec-chip">
-              {t}
-              <button type="button" aria-label={L('ui.specialty.removeName', { name: t })} onClick={() => set({ topics: value.topics.filter((x) => x !== t) })}>
-                ×
-              </button>
-            </span>
-          ))}
-          <span className="spec-chip spec-chip--own">{L('ui.specialty.yourCase')}</span>
-          <span className="spec-add">
-            <input value={topic} placeholder={L('ui.specialty.addTopic')} aria-label={L('ui.specialty.addTopic')} onChange={(e) => setTopic(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTopic())} />
-          </span>
-        </div>
+        {suggesting && !value.topics.length ? <p className="hint">{L('ui.specialty.suggesting')}</p> : !value.area.trim() && !value.topics.length ? <p className="hint">{L('ui.specialty.sayTheSubjectFirst')}</p> : null}
+        <SpecialtyTopics value={value} onChange={onChange} />
       </div>
-      <div className="spec-block">
-        <span className="spec-label">{L('ui.specialty.sources')}</span>
-        <div className="spec-source">
-          <input value={source} placeholder={L('ui.specialty.pasteALink')} aria-label={L('ui.specialty.pasteALink')} onChange={(e) => setSource(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSource())} />
-          <button type="button" className="btn btn--sm" onClick={addSource} disabled={!source.trim()}>
-            {L('ui.specialty.add')}
-          </button>
-        </div>
-        {value.sources.length > 0 && (
-          <div className="spec-chips">
-            {value.sources.map((s) => (
-              <span key={s} className="spec-chip">
-                {s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}
-                <button type="button" aria-label={L('ui.specialty.removeName', { name: s })} onClick={() => set({ sources: value.sources.filter((x) => x !== s) })}>
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <p className="hint">{L('ui.specialty.withoutSourcesItSearches')}</p>
-      </div>
-    </div>
-  )
-}
-
-// The topics alone, for the new agent's screen: chips to take out, one more to type in, and the links
-// behind a line of their own until the person wants to give some.
-export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void }): ReactNode {
-  const [topic, setTopic] = useState('')
-  const [source, setSource] = useState('')
-  const [open, setOpen] = useState(value.sources.length > 0)
-  const set = (patch: Partial<SpecialtyChoice>): void => onChange({ ...value, ...patch })
-  const addTopic = (): void => {
-    const t = topic.trim()
-    if (t && !value.topics.includes(t) && value.topics.length < SPECIALTY_MAX_TOPICS) set({ topics: [...value.topics, t] })
-    setTopic('')
-  }
-  const addSource = (): void => {
-    const s = source.trim()
-    if (s && !value.sources.includes(s) && value.sources.length < SPECIALTY_MAX_SOURCES) set({ sources: [...value.sources, s] })
-    setSource('')
-  }
-  return (
-    <div className="spec-topics-pick">
-      <div className="spec-tags">
-        {value.topics.map((t) => (
-          <span key={t} className="spec-tag">
-            <span>{t}</span>
-            <button type="button" className="spec-tag__x" aria-label={L('ui.specialty.removeName', { name: t })} onClick={() => set({ topics: value.topics.filter((x) => x !== t) })}>
-              ×
-            </button>
-          </span>
-        ))}
-        <span className="spec-tag spec-tag--own">{L('ui.specialty.yourCase')}</span>
-        <input className="spec-tag-add" value={topic} placeholder={L('ui.specialty.addTopic')} aria-label={L('ui.specialty.addTopic')} onChange={(e) => setTopic(e.target.value)} onBlur={addTopic} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTopic())} />
-      </div>
-      {open ? (
-        <div className="spec-sources">
-          <div className="spec-source">
-            <input autoFocus value={source} placeholder={L('ui.specialty.pasteALink')} aria-label={L('ui.specialty.pasteALink')} onChange={(e) => setSource(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSource())} />
-            <button type="button" className="btn btn--sm" onClick={addSource} disabled={!source.trim()}>
-              {L('ui.specialty.add')}
-            </button>
-          </div>
-          {value.sources.length > 0 && (
-            <div className="spec-tags">
-              {value.sources.map((s) => (
-                <span key={s} className="spec-tag">
-                  <span>{s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}</span>
-                  <button type="button" className="spec-tag__x" aria-label={L('ui.specialty.removeName', { name: s })} onClick={() => set({ sources: value.sources.filter((x) => x !== s) })}>
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <p className="spec-sources-line">
-          {L('ui.specialty.itFindsTheMaterial')}{' '}
-          <button type="button" className="link" onClick={() => setOpen(true)}>
-            {L('ui.specialty.giveSources')}
-          </button>
-        </p>
-      )}
     </div>
   )
 }
@@ -269,7 +238,6 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
   const admin = useStore(amAdmin)
   const live = useLiveStep(agent)
   const [open, setOpen] = useState<string | null>(null)
-  const [more, setMore] = useState('')
   const [busy, setBusy] = useState(false)
   const s = agent?.specialty
   if (!agent || !s)
@@ -286,13 +254,12 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
   const studying = s.state === 'studying'
   const done = s.topics.filter((t) => t.state === 'done')
   const sources = done.reduce((n, t) => n + (t.sources ?? 0), 0)
-  const add = async (): Promise<void> => {
-    const text = more.trim()
-    if (!text || busy) return
+  const add = async (what: { text?: string; files?: FileUpload[] }): Promise<void> => {
+    if (busy) return
     setBusy(true)
     try {
-      await call('addToSpecialty', { id: agent.id, text })
-      setMore('')
+      if (what.text) await call('addToSpecialty', { id: agent.id, text: what.text })
+      for (const f of what.files ?? []) await call('addFileToSpecialty', { id: agent.id, name: f.name, data: f.data })
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e))
     } finally {
@@ -365,23 +332,23 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
               </ol>
               {admin && (
                 <div className="study-add">
-                  <input value={more} placeholder={L('ui.specialty.giveALinkOrATopic')} aria-label={L('ui.specialty.giveALinkOrATopic')} onChange={(e) => setMore(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
-                  <button className="btn" disabled={!more.trim() || busy} onClick={() => void add()}>
-                    {L('ui.specialty.studyThisToo')}
-                  </button>
+                  <StudyInput placeholder={L('ui.specialty.giveALinkOrATopic')} action={L('ui.specialty.studyThisToo')} busy={busy} onText={(text) => void add({ text })} onFiles={(files) => void add({ files })} />
                 </div>
               )}
               <div className="onb__nav onb__nav--pinned">
                 {admin && studying ? (
-                  <button className="btn btn--ghost" onClick={() => void call('stopSpecialty', { id: agent.id })}>
-                    {L('ui.specialty.stopStudying')}
+                  <button className="btn btn--ghost" title={L('ui.specialty.stopAndFreeHint', { name: agent.name })} onClick={() => void call('stopSpecialty', { id: agent.id })}>
+                    {L('ui.specialty.stopAndFree')}
                   </button>
                 ) : (
                   <span />
                 )}
-                <button className="btn btn--primary btn--lg" onClick={talk}>
-                  {L('ui.specialty.talkToName', { name: agent.name })}
-                </button>
+                <span className="study__go">
+                  {studying && <span className="muted small">{L('ui.specialty.freeOnceItsDone')}</span>}
+                  <button className="btn btn--primary btn--lg" disabled={studying} onClick={talk}>
+                    {L('ui.specialty.talkToName', { name: agent.name })}
+                  </button>
+                </span>
               </div>
             </section>
             <aside className="onb__aside">
