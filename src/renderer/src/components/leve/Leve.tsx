@@ -13,6 +13,7 @@ import { Lightbox } from '../Lightbox'
 import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { WhatsNew } from '../Update'
+import { UsageAsk } from '../UsageSetting'
 import { UsagePage } from '../Usage'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
@@ -54,6 +55,7 @@ export function LeveApp(): ReactNode {
       <Dialogs />
       <NameModal />
       <WhatsNew />
+      <UsageAsk />
       <Lightbox />
       <Toasts />
       <CoreDown />

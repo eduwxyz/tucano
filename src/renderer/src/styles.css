@@ -20348,3 +20348,119 @@ button.agent-card__now:hover {
 .intro-share__more .intro-link {
   font-size: 13px;
 }
+
+/* "Ajuda a gente a melhorar o Tucano?": the one-time ask over the app (UsageSetting.tsx UsageAsk). */
+.modal:has(> .usage-ask) {
+  padding: 24px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.form-modal.usage-ask {
+  width: min(640px, calc(100vw - 32px));
+  padding: 36px 40px 28px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.usage-ask__head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.usage-ask__head .avatar--tuca {
+  flex: none;
+  border-radius: 16px;
+}
+.usage-ask__head h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.usage-ask__lead {
+  margin: 6px 0 22px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.usage-ask__cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+.usage-ask__col {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.usage-ask__col h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.usage-ask__col ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usage-ask__col li {
+  display: flex;
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.usage-ask__col li b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 11px;
+}
+.usage-ask__col--yes li b {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.usage-ask__col--no li b {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.usage-ask__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.usage-ask__actions .btn {
+  height: auto;
+  padding: 11px 20px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.usage-ask__later {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-2);
+}
+.usage-ask__actions .usage-ask__on {
+  padding: 11px 26px;
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .usage-ask__cols {
+    grid-template-columns: 1fr;
+  }
+  .form-modal.usage-ask {
+    padding: 26px 22px 22px;
+  }
+}

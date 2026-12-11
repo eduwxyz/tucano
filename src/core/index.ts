@@ -3791,7 +3791,7 @@ const api: Handlers = {
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
     // Whether this Tucano sends usage data is the owner's to say.
-    if (all.telemetry !== undefined && ctx.person.role !== 'owner') throw new Error(ownerError())
+    if ((all.telemetry !== undefined || all.telemetryAsked !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')

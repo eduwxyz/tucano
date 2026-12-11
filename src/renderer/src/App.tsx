@@ -28,6 +28,7 @@ import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
 import { WhatsNew } from './components/Update'
+import { UsageAsk } from './components/UsageSetting'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
@@ -193,6 +194,7 @@ export function App(): ReactNode {
       <InviteDialogs />
       <NameModal />
       <WhatsNew />
+      <UsageAsk />
       <Lightbox />
       <ImageMenu />
       <JoinedNotice />

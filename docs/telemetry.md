@@ -57,7 +57,7 @@ One setting per Tucano, `telemetry` (the core's settings), changed by the **owne
 |---|---|
 | A new install | The introduction's last screen asks, with the box **checked**. Finishing saves `true` or `false`. |
 | Before that answer | Events are kept in memory (200 at most) and sent only on a yes; a no throws them away. |
-| An install that **updated** (no setting) | **Off.** |
+| An install that **updated** (no setting) | **Off.** A few seconds after the app opens (never during the introduction or over another window), its owner is asked once, full screen: "Ligar" saves `true`; "Agora não", Esc or a click outside saves only `telemetryAsked`, which says nothing about consent, so it stays off and never asks again. |
 | Introduction closed before its last screen | Nothing was asked: what was kept is thrown away, and it stays off. |
 | `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, with notice in the plan's terms; the owner can turn it off. |
 | `DO_NOT_TRACK=1` or `true`, or `TUCANO_TELEMETRY=off` | **Off**, whatever is saved. Settings shows the switch off and disabled, with the reason. |
