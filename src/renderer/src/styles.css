@@ -20464,7 +20464,6 @@ button.agent-card__now:hover {
     padding: 26px 22px 22px;
   }
 }
-||||||| parent of b8eb90a3 (Specialize an agent: it studies a subject and keeps what it learned as skills)
 
 /* Specializing an agent (SpecialtyParts.tsx): its fields, the study as it goes, what it knows. */
 .spec-fields { display: flex; flex-direction: column; gap: 4px; }
