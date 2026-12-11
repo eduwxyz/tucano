@@ -3328,6 +3328,16 @@ function CallApprovalCard({ approval, compact }: { approval: Approval; compact?:
 
 // "Ana Souza" → "ana" (or "anasouza" when another Ana is here): how the core finds a person by @.
 const fold = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+// Words in a name or a handle. Spaces, hyphens and underscores are all breaks a typed query can cross.
+const words = (t: string): string[] => fold(t).split(/[\s_-]+/).filter(Boolean)
+// "@mar sil" reaches "Maria Silva": every typed word starts the word in the same place.
+const startsWithWords = (text: string, typed: string[]): boolean => {
+  const have = words(text)
+  return typed.length > 0 && typed.length <= have.length && typed.every((w, i) => have[i]!.startsWith(w))
+}
+
+type MentionOption = { key: string; handle: string; name: string; agent?: Agent; person?: Person; outsider?: boolean }
+
 export function peopleHandles(people: Person[]): { person: Person; handle: string }[] {
   const words = people.map((p) => fold(p.name).split(/\s+/).map((w) => w.replace(/[^a-z0-9_-]/g, '')).filter(Boolean))
   return people.map((person, i) => {
@@ -3618,6 +3628,8 @@ export function RecordingClock({ since }: { since: number }): ReactNode {
 // The field sizes itself to its text where CSS can (styles.css: field-sizing).
 const FIELD_SIZING = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
 const TYPE = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'word-spacing', 'tab-size', 'text-transform', 'text-indent', 'padding']
+// Keys that change no text: pressing one while a handle rotates doesn't end the rotation.
+const HELD_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Dead', 'Process', 'Unidentified'])
 
 // `threadId`: it answers in the thread that message started, not in the conversation.
 // `tools`: a screen's own control in the bar (the Tuca's model, on his builder screen), in place of the hint.
@@ -3628,8 +3640,12 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // The field starts with the conversation's draft, not empty: StrictMode (in dev) unmounts
   // and mounts again at once, and saving an empty first render would wipe the draft.
   const [text, setText] = useState(() => drafts.get(key)?.text ?? '')
-  const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
+  const [mention, setMention] = useState<{ query: string; start: number; end: number } | null>(null)
   const [active, setActive] = useState(0)
+  // While Tab rotates, the matches stay the ones the first Tab chose, whatever handle is in the field.
+  const [rotation, setRotation] = useState<MentionOption[] | null>(null)
+  // The handle a Tab or Enter committed: typing prose after its space must not reopen the menu.
+  const committed = useRef<{ start: number; handle: string } | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const focusField = useCallback((): void => void (touchScreen() || ref.current?.focus()), [])
   const { items: images, setItems: setImages, note, setNote, add: addFiles } = useAttachments(focusField, setText, drafts.get(key)?.images)
@@ -3707,6 +3723,9 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     setText(draft?.text ?? '')
     setImages(draft?.images ?? [])
     setNote('')
+    setMention(null)
+    setRotation(null)
+    committed.current = null
     if (!touchScreen()) ref.current?.focus()
     return () => {
       const { text, images } = live.current
@@ -3780,35 +3799,114 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     )
   })
 
-  const agentOptions = mention
-    ? members.filter((a) => a.handle.startsWith(mention.query.toLowerCase()) || a.name.toLowerCase().startsWith(mention.query.toLowerCase()))
-    : []
-  // With a team, the people too (not in a DM: no one else reads it), by the handle the core knows them by.
-  const personOptions = mention && !isDm && team ? peopleHandles(people).filter((x) => x.person.id !== you && (readers === undefined || readers.split(' ').includes(x.person.id)) && x.handle.startsWith(fold(mention.query))) : []
-  const options: { key: string; handle: string; agent?: Agent; person?: Person }[] = [...agentOptions.map((a) => ({ key: a.id, handle: a.handle, agent: a })), ...personOptions.map((x) => ({ key: x.person.id, handle: x.handle, person: x.person }))]
-  const outsiders = mention ? allAgents.filter((a) => !members.includes(a) && a.handle.startsWith(mention.query.toLowerCase())) : []
+  // Members first, then people, then agents outside this conversation: one list, one Tab order.
+  const memberIds = new Set(members.map((a) => a.id))
+  const candidates: MentionOption[] = [
+    ...members.map((a) => ({ key: a.id, handle: a.handle, name: a.name, agent: a })),
+    ...(!isDm && team
+      ? peopleHandles(people)
+          .filter((x) => x.person.id !== you && (readers === undefined || readers.split(' ').includes(x.person.id)))
+          .map((x) => ({ key: x.person.id, handle: x.handle, name: x.person.name, person: x.person }))
+      : []),
+    ...allAgents.filter((a) => !memberIds.has(a.id)).map((a) => ({ key: a.id, handle: a.handle, name: a.name, agent: a, outsider: true }))
+  ]
+  const matchesOf = (query: string): MentionOption[] => {
+    const typed = words(query)
+    if (!typed.length) return candidates
+    return candidates.filter((o) => startsWithWords(o.name, typed) || startsWithWords(o.handle, typed))
+  }
+  const shown = rotation ?? (mention ? matchesOf(mention.query) : [])
+  const hasOutsider = shown.some((o) => o.outsider)
 
   const updateMention = (value: string, caret: number): void => {
     const before = value.slice(0, caret)
-    const m = /(^|\s)@([a-z0-9_-]*)$/i.exec(before)
-    if (m) {
-      setMention({ query: m[2] ?? '', start: caret - (m[2]?.length ?? 0) - 1 })
-      setActive(0)
-    } else setMention(null)
+    let at = -1
+    for (let i = before.length - 1; i >= 0; i -= 1)
+      if (before[i] === '@' && (i === 0 || /\s/.test(before[i - 1]!))) {
+        at = i
+        break
+      }
+    if (at < 0) {
+      committed.current = null
+      setMention(null)
+      return
+    }
+    const typed = before.slice(at + 1)
+    if (!/^[\p{L}\p{N}\s_-]*$/u.test(typed)) {
+      setMention(null)
+      return
+    }
+    const done = committed.current
+    if (done && at === done.start && fold(typed.slice(0, done.handle.length)) === fold(done.handle) && /^\s/.test(typed.slice(done.handle.length))) {
+      setMention(null)
+      return
+    }
+    committed.current = null
+    // Extend through a space only while the whole prefix still finds someone: "mar sil" reaches
+    // Maria Silva, but "mar sil please" stops at the name and leaves the rest of the prose alone.
+    let query = ''
+    let matched = false
+    for (const word of typed.matchAll(/\S+/g)) {
+      const next = typed.slice(0, (word.index ?? 0) + word[0].length)
+      if (!matchesOf(next).length) break
+      query = next
+      matched = true
+    }
+    if (!matched && typed.trim()) {
+      setMention(null)
+      return
+    }
+    setMention({ query, start: at, end: at + 1 + query.length })
+    setActive(0)
+    setRotation(null)
   }
 
-  const pick = (a: { handle: string }): void => {
+  const pick = (o: MentionOption, rotate = false): void => {
     if (!mention) return
-    const caret = ref.current?.selectionStart ?? text.length
-    const next = `${text.slice(0, mention.start)}@${a.handle} ${text.slice(caret)}`
+    const after = text.slice(mention.end)
+    const glue = /^\s/.test(after) ? '' : ' '
+    const next = `${text.slice(0, mention.start)}@${o.handle}${glue}${after}`
+    // The @ and the space after the handle are both one character past the handle's own length.
+    const caret = mention.start + o.handle.length + 2
+    committed.current = { start: mention.start, handle: o.handle }
     setText(next)
-    setMention(null)
+    if (rotate) {
+      setMention({ query: mention.query, start: mention.start, end: mention.start + 1 + o.handle.length })
+      setRotation(shown)
+    } else {
+      setMention(null)
+      setRotation(null)
+    }
     requestAnimationFrame(() => {
-      const pos = mention.start + a.handle.length + 2
-      ref.current?.setSelectionRange(pos, pos)
+      ref.current?.setSelectionRange(caret, caret)
       ref.current?.focus()
     })
   }
+
+  const endRotation = (): void => {
+    setMention(null)
+    setRotation(null)
+  }
+  // A click anywhere but on a row ends a rotation, keeping the handle already in the field.
+  useEffect(() => {
+    if (!rotation) return
+    const down = (e: MouseEvent): void => {
+      const target = e.target as { closest?: (selector: string) => unknown } | null
+      if (target?.closest?.('.mention-menu')) return
+      endRotation()
+    }
+    document.addEventListener('mousedown', down)
+    return () => document.removeEventListener('mousedown', down)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rotation])
+
+  const rowContent = (o: MentionOption): ReactNode => (
+    <>
+      {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} picture={o.person!.picture} size={20} />}
+      <strong>{o.name}</strong>
+      <span className="muted">@{o.handle}</span>
+    </>
+  )
 
   const insert = (said: string): void => {
     const el = ref.current
@@ -3875,44 +3973,58 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
         </div>
       )}
       {dragging && !inThread && <DropOverlay who={L('ui.conversation.agentsSeeTheContentAlong')} />}
-      {mention && (options.length > 0 || outsiders.length > 0) && (
+      {mention && shown.length > 0 && (
         <div className="mention-menu" role="listbox">
-          {options.map((o, i) => (
-            <button
-              key={o.key}
-              className={`mention-menu__item ${i === active ? 'is-active' : ''}`}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                pick(o)
-              }}
-            >
-              {o.agent ? <AgentAvatar agent={o.agent} size={20} /> : <MeAvatar initials={initials(o.person!.name)} picture={o.person!.picture} size={20} />}
-              <strong>{o.agent?.name ?? o.person!.name}</strong>
-              <span className="muted">@{o.handle}</span>
-              <span className="mention-menu__role">{o.agent ? o.agent.role : o.person!.about || L('ui.conversation.person')}</span>
-            </button>
-          ))}
-          {outsiders.length > 0 && (
-            <>
-              <div className={`mention-menu__hint ${options.length > 0 ? 'has-divider' : ''}`}>
-                {isDm
-                  ? L('ui.conversation.onlyTheAgentRepliesHereMentioning', { name: members[0]?.name, hasName: members[0]?.name != null })
-                  : L('ui.conversation.notInThisChannel')}
+          {shown.map((o, i) =>
+            o.outsider ? (
+              <div
+                key={o.key}
+                className={`mention-menu__item mention-menu__outsider ${i === active ? 'is-active' : ''}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(o)
+                }}
+              >
+                {rowContent(o)}
+                <span className="mention-menu__role">
+                  <button
+                    type="button"
+                    className="link"
+                    onMouseDown={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                    }}
+                    onClick={() => {
+                      endRotation()
+                      void openDm(o.agent!.id)
+                    }}
+                  >
+                    {L('ui.conversation.openDm')}
+                  </button>
+                </span>
               </div>
-              <div className="mention-menu__outsiders">
-                {outsiders.map((a) => (
-                  <div key={a.id} className="mention-menu__outsider">
-                    <AgentAvatar agent={a} size={20} />
-                    <span className="mention-menu__who">
-                      <strong>{a.name}</strong> <span className="muted">@{a.handle}</span>
-                    </span>
-                    <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => void openDm(a.id)}>
-                      {L('ui.conversation.openDm')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </>
+            ) : (
+              <button
+                key={o.key}
+                className={`mention-menu__item ${i === active ? 'is-active' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pick(o)
+                }}
+              >
+                {rowContent(o)}
+                <span className="mention-menu__role">{o.agent ? o.agent.role : o.person!.about || L('ui.conversation.person')}</span>
+              </button>
+            )
+          )}
+          {hasOutsider && (
+            <div className="mention-menu__hint has-divider">
+              {isDm
+                ? L('ui.conversation.onlyTheAgentRepliesHereMentioning', { name: members[0]?.name, hasName: members[0]?.name != null })
+                : L('ui.conversation.notInThisChannel')}
+            </div>
           )}
         </div>
       )}
@@ -3950,11 +4062,26 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
                 return
               }
               if (e.key === 'Escape' && voice !== 'idle') return voiceControls.cancel()
-              if (mention && options.length > 0) {
-                if (e.key === 'ArrowDown') return (e.preventDefault(), setActive((active + 1) % options.length))
-                if (e.key === 'ArrowUp') return (e.preventDefault(), setActive((active - 1 + options.length) % options.length))
-                if (e.key === 'Enter' || e.key === 'Tab') return (e.preventDefault(), pick(options[active]!))
-                if (e.key === 'Escape') return setMention(null)
+              if (mention && shown.length > 0) {
+                if (e.key === 'ArrowDown') return (e.preventDefault(), setActive((active + 1) % shown.length))
+                if (e.key === 'ArrowUp') return (e.preventDefault(), setActive((active - 1 + shown.length) % shown.length))
+                if (e.key === 'Tab') {
+                  e.preventDefault()
+                  const list = rotation ?? shown
+                  const next = rotation ? (active + 1) % list.length : active
+                  setActive(next)
+                  pick(list[next]!, true)
+                  return
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (rotation) endRotation()
+                  else pick(shown[active]!)
+                  return
+                }
+                if (e.key === 'Escape') return endRotation()
+                // Another key commits the handle in the field, then does what it always does.
+                if (rotation && !HELD_KEYS.has(e.key) && !e.nativeEvent.isComposing) endRotation()
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
