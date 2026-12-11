@@ -277,6 +277,16 @@ describe('the side panel over the whole page', () => {
     expect(store.getState().panel).toBe(null)
   })
 
+  it('back out of the Tuca builder reopens the thread that was under it, like clicking the channel', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.navigate({ kind: 'tuca', from: { kind: 'conversation', id: 'c2' } }) // the builder covers the thread
+    expect(store.getState().panel).toBe(null)
+    store.goBack() // closing the builder returns to c2, where the thread comes back
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    expect(store.getState().panelUnder).toBe(null)
+  })
+
   it('a file opened over the thread is dropped on the way out, so the first close on return closes for real', () => {
     store.navigate({ kind: 'conversation', id: 'c2' })
     store.openThread('x1')

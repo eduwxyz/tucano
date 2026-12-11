@@ -1126,7 +1126,18 @@ export const navigate = (view: View): void =>
 export const goBack = (): void =>
   set((s) => {
     // On the Tuca's screen, back closes it: to where it was opened from, which was never a step.
-    if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, panel: null, panelWide: false }
+    if (s.view?.kind === 'tuca' && s.view.from) {
+      const from = s.view.from
+      const reopen = from.kind === 'conversation' ? s.openThreads[from.id] : undefined
+      return {
+        ...s,
+        view: from,
+        navOpen: false,
+        panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null,
+        panelWide: false,
+        panelUnder: null
+      }
+    }
     const prev = s.navBack.at(-1)
     if (!prev || !s.view) return s
     // Coming back to a conversation, its thread comes back too, like navigation (Slack's memory).
