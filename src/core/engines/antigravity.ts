@@ -180,16 +180,18 @@ const imagesLeftOut = (): string =>
 // allow in Antigravity.
 //
 // When `home` is given (every real turn), agy offloads images returned by `view_image` (and
-// large tool outputs) into `<home>/.gemini/antigravity/brain/<id>/.system_generated/...` and
-// tells the model to `read_file` them. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
-// + `allowNonWorkspaceAccess: false` keeps arbitrary outside-workspace `read_file` calls
-// soft-denied in headless mode while allowing only the turn's own `brain` folder (and still
-// denying the turn home's CLI config/OAuth token and Keychains symlink). Checked with agy 1.5.25.
+// large tool outputs) into the turn's brain folder and tells the model to `read_file` them; the
+// model also reads an MCP tool's schema from the CLI folder before calling it. The brain was
+// `<home>/.gemini/antigravity/brain` up to agy 1.5.25; 1.5.29 keeps it, and the schemas, in
+// `<home>/.gemini/antigravity-cli/{brain,mcp}`. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
+// + `allowNonWorkspaceAccess: false` keeps every other `read_file` soft-denied in headless mode while
+// allowing only those folders. Deny wins over allow, so the CLI folder itself can't be denied: only
+// the login in it is, with the turn home's CLI config and Keychains symlink. Checked with agy 1.5.29.
 const permPath = (p: string): string => p.replace(/\\/g, '/')
 
 export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string): Record<string, unknown> {
-  const brain = home ? permPath(join(home, '.gemini', 'antigravity', 'brain')) : undefined
   const cli = home ? permPath(join(home, '.gemini', 'antigravity-cli')) : undefined
+  const readable = home ? [join(home, '.gemini', 'antigravity', 'brain'), join(home, '.gemini', 'antigravity-cli', 'brain'), join(home, '.gemini', 'antigravity-cli', 'mcp')].map(permPath) : []
   const config = home ? permPath(join(home, '.gemini', 'config')) : undefined
   const library = home ? permPath(join(home, 'Library')) : undefined
   return {
@@ -200,12 +202,12 @@ export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: s
       allow: [
         ...(turn.mcpUrl ? [`mcp(${GATEWAY_NAME}/*)`] : []),
         ...(turn.web ? ['read_url(*)'] : []),
-        ...(brain ? [`read_file(${brain})`] : [])
+        ...readable.map((p) => `read_file(${p})`)
       ],
       deny: [
         'command(*)',
         'unsandboxed(*)',
-        ...(brain ? [`read_file(${cli})`, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
+        ...(home ? [`read_file(${cli}/antigravity-oauth-token)`, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
         'write_file(*)',
         'execute_url(*)',
         ...(turn.web ? [] : ['read_url(*)'])

@@ -340,11 +340,19 @@ describe('Antigravity config', () => {
     expect(s.permissions.deny).toEqual(['command(*)', 'unsandboxed(*)', 'read_file(*)', 'write_file(*)', 'execute_url(*)', 'read_url(*)'])
   })
 
-  it("allows reading only the turn's own brain folder so offloaded view_image media can be opened", () => {
+  it("allows reading only the turn's own brain and MCP schema folders so offloaded view_image media can be opened", () => {
     const s = antigravitySettings({ mcpUrl: 'http://127.0.0.1:1/mcp/x', web: false }, '/tmp/turn/home') as { permissions: { allow: string[]; deny: string[] } }
-    expect(s.permissions.allow).toEqual(['mcp(tucano/*)', 'read_file(/tmp/turn/home/.gemini/antigravity/brain)'])
+    // agy up to 1.5.25 kept a turn's brain in .gemini/antigravity; 1.5.29 keeps it (and the MCP tools' schemas) in .gemini/antigravity-cli.
+    expect(s.permissions.allow).toEqual([
+      'mcp(tucano/*)',
+      'read_file(/tmp/turn/home/.gemini/antigravity/brain)',
+      'read_file(/tmp/turn/home/.gemini/antigravity-cli/brain)',
+      'read_file(/tmp/turn/home/.gemini/antigravity-cli/mcp)'
+    ])
     expect(s.permissions.deny).not.toContain('read_file(*)')
-    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli)')
+    // Deny wins over allow: the whole CLI folder can't be denied, only the login in it.
+    expect(s.permissions.deny).not.toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli)')
+    expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/antigravity-cli/antigravity-oauth-token)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/.gemini/config)')
     expect(s.permissions.deny).toContain('read_file(/tmp/turn/home/Library)')
     expect(s.permissions.deny).toContain('write_file(*)')
