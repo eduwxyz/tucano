@@ -11,7 +11,7 @@ import { basename, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { L, lang, locale } from '../shared/lang'
 import { UserError } from '../shared/errors'
-import type { WikiChange, WikiFinding, WikiHit, WikiImport, WikiOp, WikiPage, WikiPageInfo, WikiSource, WikiVersion } from '../shared/types'
+import type { WikiAccess, WikiChange, WikiFinding, WikiHit, WikiImport, WikiOp, WikiPage, WikiPageInfo, WikiSource, WikiVersion } from '../shared/types'
 import { unsynced } from './db'
 import type { ToolDef } from './gateway'
 
@@ -626,17 +626,24 @@ export class Wiki {
     this.db.prepare('DELETE FROM links WHERE src = ?').run(file)
     this.db.prepare('DELETE FROM fts WHERE file = ?').run(file)
   }
-  private version(title: string, by: string, action: WikiVersion['action'], before: string | null, after: string | null, reason?: string, sourceId?: string): void {
+  private version(title: string, by: string, action: WikiVersion['action'], before: string | null, after: string | null, reason?: string, sourceId?: string, conversationId?: string): void {
     const at = Date.now()
     this.db.prepare('INSERT INTO versions (title, key, at, by, action, before, after, reason, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(title, pageKey(title), at, by, action, before, after, reason ?? null, sourceId ?? null)
     if (action === 'delete') return
-    const [origin, privateTo] = this.originOf(by, sourceId)
+    const [origin, privateTo] = this.originOf(by, sourceId, conversationId)
     this.db.prepare('INSERT INTO provenance (title, at, origin, private_to) VALUES (?, ?, ?, ?)').run(pageKey(title), at, origin, privateTo)
+    // Agent writes carry their conversation without making a second copy as a curator source.
+    // Hold a team's DM page before onWrite can queue it for git or onChange can announce it.
+    if (conversationId && privateTo && this.getMeta('logAtSwitch')) this.hold(pageKey(title), privateTo)
   }
 
   // Where a version came from: a DM (whose: only they read it), a channel, a file, a link or a note
   // brought in, a hand, another app. '?' is "may have come from a DM": not known any more.
-  private originOf(by: string, sourceId?: string): [string, string | null] {
+  private originOf(by: string, sourceId?: string, conversationId?: string): [string, string | null] {
+    if (conversationId) {
+      const dm = this.deps.dmOf?.(conversationId)
+      return dm ? ['dm', dm] : dm === null ? ['channel', null] : ['conversation', '?']
+    }
     if (sourceId) {
       const src = this.source(sourceId)
       if (!src) return ['source', '?']
@@ -946,7 +953,7 @@ export class Wiki {
   // ---------- writing ----------
 
   // Creates or changes a page. expectedHash: the copy the change was made on; a page that moved on since is refused.
-  save(p: { title: string; body: string; kind?: string; by: string; byName: string; expectedHash?: string; rename?: string; reason?: string; sourceId?: string }): WikiPage {
+  save(p: { title: string; body: string; kind?: string; by: string; byName: string; expectedHash?: string; rename?: string; reason?: string; sourceId?: string; conversationId?: string }): WikiPage {
     this.writable()
     const title = cleanTitle(p.title)
     if (!title) throw new Error(L('core.wiki.pageNeedsATitle'))
@@ -1007,7 +1014,7 @@ export class Wiki {
     writeFileSync(join(this.pagesDir, file), text)
     this.indexFile(file, text, Math.round(statSync(join(this.pagesDir, file)).mtimeMs), p.by)
     const before = existing !== undefined ? parsePage(existing).body : null
-    this.version(title, p.by, existing === undefined ? 'create' : 'edit', before, parsePage(text).body, p.reason, p.sourceId)
+    this.version(title, p.by, existing === undefined ? 'create' : 'edit', before, parsePage(text).body, p.reason, p.sourceId, p.conversationId)
     this.appendLog(existing === undefined ? L('core.wiki.bynameCreatedTitle', { byName: p.byName, title }) : p.rename && p.rename !== title ? L('core.wiki.bynameRenamedRenameToTitle', { byName: p.byName, rename: p.rename, title }) : L('core.wiki.bynameEditedTitle', { byName: p.byName, title }))
     this.writeIndex()
     this.deps.onWrite?.({ title, byName: p.byName })
@@ -1568,4 +1575,111 @@ export function wikiCall(wiki: Pick<Wiki, 'indexText' | 'search' | 'page' | 'cou
   const body = p.body.length > MAX_READ ? `${p.body.slice(0, MAX_READ)}\n…` : p.body
   const extra = [p.backlinks.length && L('core.wiki.citedByBacklinks', { backlinks: p.backlinks.map((t) => `[[${t}]]`).join(', ') })].filter(Boolean)
   return { text: `# ${p.title}\n(${p.kind}, ${new Date(p.updatedAt).toLocaleDateString(locale())})\n\n${body}${extra.length ? `\n\n${extra.join('\n')}` : ''}`, step: { label: L('core.wiki.readInTheWiki'), detail: p.title } }
+}
+
+// ---------- the agents' tools: writing pages (an agent set to "read and write") ----------
+
+// A page is the unit. A title that's already there is written into, one that isn't is created; nothing
+// replaces a page whole, so an agent can't quietly drop what was there. An append goes at the end or
+// under a section (made when missing) and a swap only lands while its passage is still in the page.
+// Each write is a version like any other, so the person undoes it from the page's history.
+const MAX_WRITE = 12_000
+
+export const WIKI_WRITE: ToolDef = {
+  name: 'wiki_write',
+  get description() {
+    return L('core.wiki.writesToTheWikiCreatesThe')
+  },
+  get inputSchema() {
+    return {
+      type: 'object' as const,
+      properties: {
+        page: { type: 'string', description: L('core.wiki.pageTitleAsInTheIndex') },
+        text: { type: 'string', description: L('core.wiki.whatToWriteInMarkdownASummary') },
+        section: { type: 'string', description: L('core.wiki.sectionItGoesInWithoutOne') },
+        kind: { type: 'string', description: L('core.wiki.kindOnlyWhenThePageIsNew') }
+      },
+      required: ['page', 'text']
+    }
+  }
+}
+export const WIKI_EDIT: ToolDef = {
+  name: 'wiki_edit',
+  get description() {
+    return L('core.wiki.correctsAPassageOfAPageThat')
+  },
+  get inputSchema() {
+    return {
+      type: 'object' as const,
+      properties: {
+        page: { type: 'string', description: L('core.wiki.pageTitle') },
+        old: { type: 'string', description: L('core.wiki.exactPassageThatGoesCopied') },
+        new: { type: 'string', description: L('core.wiki.whatTakesItsPlace') }
+      },
+      required: ['page', 'old', 'new']
+    }
+  }
+}
+export const WIKI_WRITE_TOOLS = [WIKI_WRITE, WIKI_EDIT]
+export const WIKI_WRITE_TOOL_NAMES = new Set(WIKI_WRITE_TOOLS.map((t) => t.name))
+
+// The tools an agent gets for its level: the three that read, and the two that write on top of them.
+export function wikiToolsFor(access: WikiAccess): ToolDef[] {
+  if (access === 'none') return []
+  return access === 'read_write' ? [...WIKI_TOOLS, ...WIKI_WRITE_TOOLS] : [...WIKI_TOOLS]
+}
+
+// One write: the text for the agent, and the step the reply shows. `canSee` is what this conversation
+// may read: a page held for someone else stays unwritten and unnamed.
+export function wikiWrite(
+  wiki: Pick<Wiki, 'page' | 'save' | 'readOnly'>,
+  author: { id: string; name: string },
+  name: string,
+  args: Record<string, unknown>,
+  canSee: (title: string) => boolean,
+  origin: { conversationId?: string } = {}
+): { text: string; error?: boolean; step: { label: string; detail: string } } {
+  const writes = name === WIKI_WRITE.name
+  const raw = typeof args['page'] === 'string' ? args['page'].replace(/^\[\[|\]\]$/g, '') : ''
+  const title = cleanTitle(raw)
+  const step = { label: writes ? L('core.wiki.wroteInTheWiki') : L('core.wiki.correctedInTheWiki'), detail: title }
+  if (!title) return { text: L('core.wiki.pageNeedsATitle'), error: true, step }
+  const why = wiki.readOnly()
+  if (why) return { text: L('core.wiki.wikiTakesNoWritesNowWhy', { why }), error: true, step }
+  const page = wiki.page(title)
+  if (page && !canSee(page.title)) return { text: L('core.wiki.theresNoPagePaginaSeeThe', { page: title }), error: true, step }
+  try {
+    if (!writes) {
+      const old = typeof args['old'] === 'string' ? args['old'] : ''
+      const next = typeof args['new'] === 'string' ? args['new'] : ''
+      if (!old.trim()) return { text: L('core.wiki.passageThatGoesIsMissing'), error: true, step }
+      if (!page) return { text: L('core.wiki.theresNoPageTitleYetWrite', { title }), error: true, step }
+      if (next.trim().length > MAX_WRITE) return { text: L('core.wiki.newPassageIsTooLongSendUp'), error: true, step }
+      const body = applyOp(page.body, { op: 'replace', page: page.title, old, new: next })
+      wiki.save({ title: page.title, body, expectedHash: page.hash, by: author.id, byName: author.name, ...origin })
+      return { text: L('core.wiki.correctedTitle', { title: page.title }), step }
+    }
+    const text = typeof args['text'] === 'string' ? args['text'].trim() : ''
+    const section = typeof args['section'] === 'string' ? args['section'].trim() : ''
+    const kind = typeof args['kind'] === 'string' ? args['kind'].trim() : ''
+    if (!text) return { text: L('core.wiki.whatToWriteIsMissing'), error: true, step }
+    if (text.length > MAX_WRITE) return { text: L('core.wiki.textIsTooLongSendUpTo12000'), error: true, step }
+    if (!page) {
+      const made = wiki.save({ title, body: text, by: author.id, byName: author.name, ...(kind ? { kind } : {}), ...origin })
+      return { text: L('core.wiki.createdTitleKind', { title: made.title, kind: made.kind }), step: { label: L('core.wiki.createdInTheWiki'), detail: made.title } }
+    }
+    const body = applyOp(page.body, { op: 'append', page: page.title, ...(section ? { section } : {}), text })
+    wiki.save({ title: page.title, body, expectedHash: page.hash, by: author.id, byName: author.name, ...origin })
+    return {
+      text: section ? L('core.wiki.wroteInTitleInTheSection', { title: page.title, section }) : L('core.wiki.wroteAtTheEndOfTitle', { title: page.title }),
+      step
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    return {
+      text: e instanceof WikiConflict ? L('core.wiki.thisPageChangedSinceItWas') : msg,
+      error: true,
+      step
+    }
+  }
 }

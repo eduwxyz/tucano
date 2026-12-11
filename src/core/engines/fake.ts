@@ -358,6 +358,20 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         const [, nome, data, horario, once, pedido] = /agend\w* `([^`]+)`(?: em (\d{4}-\d{2}-\d{2}))? às (\d{1,2}:\d{2})( uma vez)?: (.+)/i.exec(last)!
         const r = await callTool(turn.mcpUrl, 'schedule_routine', { name: nome, time: horario, request: pedido, once: !!once, ...(data ? { date: data } : {}) })
         reply = textOf(r)
+      } else if (turn.mcpUrl && /(?:corrija|fix) (?:na |in the )wiki:\s*(.+)/is.test(last)) {
+        // "corrija na wiki: Page | old => new": the same agent corrects a passage it wrote.
+        const spec = /(?:corrija|fix) (?:na |in the )wiki:\s*(.+?)\s*\|\s*(.+?)\s*=>\s*(.+)/is.exec(last)
+        const r = spec
+          ? await callTool(turn.mcpUrl, 'wiki_edit', { page: spec[1]!.trim(), old: spec[2]!.trim(), new: spec[3]!.trim() }).catch((e: unknown) => `Erro: ${(e as Error).message}`)
+          : L('core.engines.fake.pageAndTheTextWereMissing')
+        reply = typeof r === 'string' ? r : textOf(r)
+      } else if (turn.mcpUrl && /(?:anote|escreva|note|write) (?:na |in the )wiki:\s*(.+)/is.test(last)) {
+        // "anote na wiki: Page | text": an agent set to read and write keeps the wiki itself.
+        const spec = /(?:anote|escreva|note|write) (?:na |in the )wiki:\s*(.+?)\s*\|\s*(.+)/is.exec(last)
+        const r = spec
+          ? await callTool(turn.mcpUrl, 'wiki_write', { page: spec[1]!.trim(), text: spec[2]!.trim() }).catch((e: unknown) => `Erro: ${(e as Error).message}`)
+          : L('core.engines.fake.pageAndTheTextWereMissing')
+        reply = typeof r === 'string' ? r : textOf(r).toLowerCase().includes('erro') || textOf(r).toLowerCase().includes('error') ? textOf(r) : L('core.engines.fake.iNotedItInTheWiki')
       } else if (turn.mcpUrl && /proponha a skill `([^`]+)` \(quando: ([^)]+)\): (.+)/is.test(last)) {
         const [, nome, quando_usar, receita] = /proponha a skill `([^`]+)` \(quando: ([^)]+)\): (.+)/is.exec(last)!
         const r = await callTool(turn.mcpUrl, 'propose_skill', { name: nome, when_to_use: quando_usar, recipe: receita, reason: 'Faço isso sempre do mesmo jeito.' })
