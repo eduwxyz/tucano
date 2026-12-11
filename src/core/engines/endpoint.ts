@@ -17,7 +17,6 @@ export interface EndpointTarget {
   key?: string // none for a local server that asks for none
 }
 
-export const MAX_STEPS = 60 // model calls in one turn; past it, the turn ends saying so
 const MAX_TOOL_RESULT = 60_000 // characters of one tool's result sent back to the model
 
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } }
@@ -151,7 +150,8 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
       const usage: Usage = { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
       let cost = 0
       try {
-        for (let step = 0; step < MAX_STEPS; step++) {
+        // No cap on the calls: the model goes on until it answers in words, or the person stops it.
+        for (let step = 0; ; step++) {
           let res: Response
           try {
             res = await f(url, { method: 'POST', headers, body: JSON.stringify({ model: turn.model, messages, ...(tools.length ? { tools } : {}), stream: true, stream_options: { include_usage: true } }), signal: turn.signal })
@@ -223,7 +223,6 @@ export function endpointEngine(target: () => Promise<EndpointTarget | undefined>
           }
           yield { type: 'progress', tokens: usage.inputTokens + usage.outputTokens, cacheRead: usage.cacheReadTokens }
         }
-        yield { type: 'error', message: L('core.engines.endpoint.iStoppedMaxstepsModelCalls', { maxSteps: MAX_STEPS }) }
       } finally {
         await client?.close().catch(() => {})
       }

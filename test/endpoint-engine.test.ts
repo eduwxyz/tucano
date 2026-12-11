@@ -100,6 +100,17 @@ describe('an agent on an endpoint, with no harness', () => {
     expect(p.sent[0]!.headers['authorization']).toBeUndefined()
   })
 
+  it('puts no cap on the model calls: past 60 it goes on until it answers in words', async () => {
+    db.saveAgent(agent('lia'))
+    db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
+    const p = provider([...Array.from({ length: 70 }, (_, i) => () => call('no_such_tool', {}, `c${i}`)), () => words('Pronto.')])
+    const r = runner(endpointEngine(async () => ({ baseUrl: 'http://localhost:11434/v1' }), p.f))
+    await r.send('d1', 'arruma tudo')
+    await r.idle()
+    expect(p.sent).toHaveLength(71)
+    expect(reply()).toMatchObject({ text: 'Pronto.', run: { status: 'done' } })
+  })
+
   it('searches the web and reads a page with the app\'s own tools, only for an agent with Web on', async () => {
     db.saveAgent(agent('lia', { web: true }))
     db.createConversation({ id: 'd1', kind: 'dm', name: 'lia', members: ['lia'] })
