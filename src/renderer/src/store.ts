@@ -1129,13 +1129,15 @@ export const goBack = (): void =>
     if (s.view?.kind === 'tuca' && s.view.from) return { ...s, view: s.view.from, navOpen: false, panel: null, panelWide: false }
     const prev = s.navBack.at(-1)
     if (!prev || !s.view) return s
+    // Coming back to a conversation, its thread comes back too, like navigation (Slack's memory).
+    const reopen = prev.kind === 'conversation' ? s.openThreads[prev.id] : undefined
     return {
       ...s,
       view: prev,
       navBack: s.navBack.slice(0, -1),
       navForward: [...s.navForward, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
+      panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null,
       panelWide: false,
       panelUnder: null,
       conversations:
@@ -1148,13 +1150,14 @@ export const goForward = (): void =>
   set((s) => {
     const next = s.navForward.at(-1)
     if (!next || !s.view) return s
+    const reopen = next.kind === 'conversation' ? s.openThreads[next.id] : undefined
     return {
       ...s,
       view: next,
       navForward: s.navForward.slice(0, -1),
       navBack: [...s.navBack, cleanView(s.view)].slice(-NAV_STEPS),
       navOpen: false,
-      panel: null,
+      panel: reopen ? ({ kind: 'thread', id: reopen } as Panel) : null,
       panelWide: false,
       panelUnder: null,
       conversations:

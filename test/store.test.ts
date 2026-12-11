@@ -256,11 +256,23 @@ describe('the side panel over the whole page', () => {
     store.openThread('x1')
     store.navigate({ kind: 'routines' })
     store.navigate({ kind: 'conversation', id: 'c2' })
-    // The thread comes back on return now: the file closes to it, not to nothing.
+    // The thread comes back on return now.
     expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
     store.openPanel({ kind: 'artifact', id: 'video' })
     store.closePanel()
+    // A file opened over it still closes back to the thread, not to nothing.
     expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+  })
+
+  it('the ← and → buttons reopen the thread left open, like navigation does', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.navigate({ kind: 'conversation', id: 'c3' }) // leave c2: its thread stays remembered
+    expect(store.getState().panel).toBe(null)
+    store.goBack() // back to c2: its thread reopens
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    store.goForward() // forward to c3: nothing there to reopen
+    expect(store.getState().panel).toBe(null)
   })
 })
 
