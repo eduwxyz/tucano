@@ -63,6 +63,9 @@ import { EngineProblem } from './EngineProblem'
 import { explainEngineError } from '../../../shared/engine-errors'
 import { ENGINE_LOGOS } from '../engine-logos'
 import { AgentAvatar, Icon, TucaMark } from './ui'
+import { finishOnboarding, onboardingStep } from '../usage-onboarding'
+import { UsageLockNote } from './UsageSetting'
+import { USAGE_PRIVACY_URL } from '../../../shared/usage-telemetry'
 
 // The opening plays once per run of the app, not again when the language changes.
 let opened = false
@@ -114,7 +117,16 @@ export function Intro(): ReactNode {
   useEffect(() => {
     if (settings.onboarding?.fresh) openSavedServer()
   }, [settings.onboarding?.fresh])
-  const go = (s: Step): void => (setDir(DOT[s] < DOT[step] ? 'back' : 'next'), setStep(s), setError(''))
+  // Each screen seen and which way the person left it, kept for the usage data until the last screen asks.
+  useEffect(() => onboardingStep('welcome', 'viewed'), [])
+  const go = (s: Step): void => {
+    const back = DOT[s] < DOT[step]
+    onboardingStep(step, back ? 'back' : 'next')
+    onboardingStep(s, 'viewed')
+    setDir(back ? 'back' : 'next')
+    setStep(s)
+    setError('')
+  }
 
   const pick = (g: Goal): void => {
     setGoal(g)
@@ -150,7 +162,8 @@ export function Intro(): ReactNode {
     }
   }
 
-  const close = (): void => updateSettings({ onboarding: { ...settings.onboarding, done: true } })
+  // Closed before its last screen: nothing was asked, so what was kept for the usage data goes away.
+  const close = (): void => (finishOnboarding(false, 'completo', undefined), updateSettings({ onboarding: { ...settings.onboarding, done: true } }))
 
   // Last: Leve or Completo. Completo lands in #geral, where the first message types itself and goes;
   // Leve on its Início, the new agent just arrived. The tour isn't started: it waits in the sidebar.
@@ -162,7 +175,7 @@ export function Intro(): ReactNode {
   // Once: a second click on "Entrar" while the preview grows does nothing.
   const [leaving, setLeaving] = useState(false)
   const left = useRef(false)
-  function enter(mode: 'leve' | 'completo', shot: HTMLElement | null): void {
+  function enter(mode: 'leve' | 'completo', shot: HTMLElement | null, share: boolean): void {
     if (!made || left.current) return
     left.current = true
     setLeaving(true)
@@ -173,8 +186,11 @@ export function Intro(): ReactNode {
         workspaceName: name.trim() || settings.workspaceName,
         ...(models ? { routerModel: models.router, memoryModel: models.memory } : {}),
         viewMode: mode,
+        // Saved either way, ticked or not: the answer is the person's, not a default.
+        telemetry: share,
         onboarding: { ...o, done: true, channel: channelId }
       })
+      finishOnboarding(share && !getState().settings.telemetryLock, mode, modelInfo(agent.modelId)?.engine)
       navigate(mode === 'leve' ? { kind: 'home' } : { kind: 'conversation', id: channelId })
     })
     if (mode === 'completo') typeFirstMessage(channelId, first, settle + 250)
@@ -589,8 +605,11 @@ function useDark(): boolean {
 // The last step: how the app shows itself. Leve is the day to day without the technical parts;
 // Completo is everything, as Tucano has always been. Beside the choice, a picture of the face picked;
 // "Entrar" grows it into the real app. Either can be changed later in Settings.
-function PickView({ recommend, onEnter }: { recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo', shot: HTMLElement | null) => void }): ReactNode {
+export function PickView({ recommend, onEnter }: { recommend: 'leve' | 'completo'; onEnter: (mode: 'leve' | 'completo', shot: HTMLElement | null, share: boolean) => void }): ReactNode {
   const [mode, setMode] = useState<'leve' | 'completo'>(recommend)
+  // Ticked unless the person said no before (seeing the introduction again), or the computer asks not to be tracked.
+  const lock = useStore((s) => s.settings.telemetryLock)
+  const [share, setShare] = useState(() => getState().settings.telemetry !== false)
   const language = useStore((s) => s.settings.language)
   const dark = useDark()
   const shot = useRef<HTMLDivElement>(null)
@@ -628,14 +647,36 @@ function PickView({ recommend, onEnter }: { recommend: 'leve' | 'completo'; onEn
               </button>
             ))}
           </div>
+          <ShareUsage on={share && !lock} lock={lock} onChange={setShare} />
           <div className="intro-actions">
-            <button className="intro-btn" autoFocus onClick={() => onEnter(mode, shot.current)}>
+            <button className="intro-btn" autoFocus onClick={() => onEnter(mode, shot.current, share && !lock)}>
               {L('ui.intro.enter')}
             </button>
           </div>
           <p className="intro-muted intro-views__note">{L('ui.intro.youCanChangeItAnytimeInSettings')}</p>
         </div>
       </section>
+    </div>
+  )
+}
+
+// "Ajudar a melhorar o Tucano": the usage data, asked once, on the introduction's last screen.
+function ShareUsage({ on, lock, onChange }: { on: boolean; lock?: 'do_not_track' | 'env'; onChange: (v: boolean) => void }): ReactNode {
+  return (
+    <div className="intro-share">
+      <label className="intro-share__row">
+        <input type="checkbox" checked={on} disabled={!!lock} onChange={(e) => onChange(e.target.checked)} />
+        <span className="intro-share__text">
+          <b>{L('ui.intro.helpImproveTucano')}</b>
+          <span>{L('ui.intro.sendsUsageNumbersHowMany')}</span>
+        </span>
+      </label>
+      <p className="intro-share__more">
+        <button type="button" className="intro-link" onClick={() => openExternal(USAGE_PRIVACY_URL)}>
+          {L('ui.intro.seeEverythingThatIsSent')}
+        </button>{' '}
+        {lock ? <UsageLockNote lock={lock} /> : L('ui.intro.youCanChangeItAnytimeInSettings2')}
+      </p>
     </div>
   )
 }

@@ -55,6 +55,9 @@ jobs:
           sudo gem install --no-document fpm
       - run: npm ci
       - run: npm run build
+        env:
+          # The usage data's write-only key (docs/telemetry.md): without it the build sends none.
+          TUCANO_TELEMETRY_SECRET: ${{ secrets.TUCANO_TELEMETRY_SECRET }}
       - run: node scripts/whisper.mjs linux ${{ matrix.arch }} # dictation's whisper-cli, packed in the app
       - uses: actions/setup-go@v7
         with:

@@ -1,0 +1,156 @@
+# Usage data (telemetry)
+
+Tucano can send anonymous usage numbers to the people who make it, so they can see how many people use it,
+whether they come back, where the introduction loses them, which harnesses and models are used, how long
+agent turns take, and which kinds of errors show up. It is **opt-in** (except on Tucano Pro, see below),
+carries **nothing anyone wrote or named**, and can be turned off at any time.
+
+This is not the same as [traces](../src/core/telemetry.ts) (OpenTelemetry), which go only to an endpoint the
+person running Tucano configures.
+
+The code: `src/core/usage-telemetry.ts` (consent, queue, transport), `src/shared/usage-telemetry.ts` (the
+events and what each may carry), with the events emitted from `src/core/index.ts`, `src/core/runs.ts`,
+`src/core/routines.ts` and the introduction (`src/renderer/src/usage-onboarding.ts`).
+
+## Who sends it
+
+The **core** sends it: the desktop's core for a desktop Tucano, the server for a server. Windows (the desktop
+app, a browser, the phone) never send usage data themselves, so:
+
+- the same person on the desktop and the phone counts once (the host emits their events), and
+- a desktop app connected to someone else's server sends nothing of its own for that server.
+
+The one exception is the introduction's screens, which only the window sees: the window keeps them in memory
+and hands them to its core (the `trackUsage` call) when the introduction ends with a yes. The core checks them
+against the same lists as everything else and accepts only `onboarding_step` and `onboarding_completed` that way.
+
+## Where it goes
+
+`POST https://dados.pro.tucano.sh/api/track`, Tucano's own [OpenPanel](https://openpanel.dev) (v2.3.0),
+self-hosted on a server in Brazil. One event per request, in OpenPanel's track shape:
+
+```json
+{ "type": "track", "payload": { "name": "turn_completed", "profileId": "<person's usage id>", "properties": { "...": "..." } } }
+```
+
+with the headers `openpanel-client-id` (the project's id), `openpanel-client-secret` and
+`user-agent: Tucano/<version> (<os>)`. The secret is a **write-only** key: it can add events and read nothing,
+and it ships in the app on purpose, like any analytics key. It is never in the repository: the build takes
+it from `TUCANO_TELEMETRY_SECRET` (`electron.vite.config.ts`; the release workflows and the Docker image pass
+it in). A build without it sends nothing.
+
+OpenPanel works out the country, region and city from the IP address when an event arrives; the IP itself is
+not stored. Tucano never sends an IP (OpenPanel's `__ip`) and adds only `__timestamp`, the time the event
+happened, since events are sent in batches. Events are deleted on their own after 2 years (a TTL on
+OpenPanel's events table).
+
+Events are queued in memory and sent every 30 seconds, and when the app quits (it waits for them one second
+at most, never more). The queue keeps the newest 500. A request that fails is tried once more, then dropped.
+Nothing is ever written to disk, nothing waits on it, and a failure never reaches a person.
+
+## Consent
+
+One setting per Tucano, `telemetry` (the core's settings), changed by the **owner** in Settings › General
+("Ajudar a melhorar o Tucano", next to Surveys), or in Leve's Settings.
+
+| Situation | Result |
+|---|---|
+| A new install | The introduction's last screen asks, with the box **checked**. Finishing saves `true` or `false`. |
+| Before that answer | Events are kept in memory (200 at most) and sent only on a yes; a no throws them away. |
+| An install that **updated** (no setting) | **Off.** A few seconds after the app opens (never during the introduction or over another window), its owner is asked once, full screen: "Ligar" saves `true`; "Agora não", Esc or a click outside saves only `telemetryAsked`, which says nothing about consent, so it stays off and never asks again. |
+| Introduction closed before its last screen | Nothing was asked: what was kept is thrown away, and it stays off. |
+| `TUCANO_TELEMETRY_DEFAULT=on` (Tucano Pro), no setting | **On**, with notice in the plan's terms; the owner can turn it off. |
+| `DO_NOT_TRACK=1` or `true`, or `TUCANO_TELEMETRY=off` | **Off**, whatever is saved. Settings shows the switch off and disabled, with the reason. |
+| A saved value that isn't `true` or `false` | **Off.** |
+| Turned off | One last `telemetry_disabled` event, then nothing. |
+| Turned on again | A fresh install id and fresh person ids: nothing ties it to before. |
+
+Development and unpackaged builds send nothing, and neither do test runs with fake engines, unless
+`TUCANO_TELEMETRY_URL` points at a loopback address (below).
+
+## Identity
+
+- `install_id`: a random UUID per Tucano (each core's database, `meta` table), sent on every event. Each
+  desktop workspace has its own core and so its own id.
+- A person's usage id: a random UUID per person, in its own table (`telemetry_people`), made the first time
+  it's needed. It is not derived from anything of theirs (email, name, internal id), no RPC returns it, and it
+  is used only as OpenPanel's `profileId`. On a desktop the person is the owner. Events a person triggers carry
+  it; system events (routine runs, the daily inventory, an update) carry none.
+- Both are replaced when the data is turned back on. A person's id is deleted when they are purged; a duplicated
+  workspace starts with none.
+
+## The events
+
+Every event carries `install_id`, `surface` (`desktop`, `server`, or `pro` on a server with
+`TUCANO_TELEMETRY_DEFAULT=on`), `app_version`, `os` (`mac`, `windows`, `linux`) and `schema` (`1`).
+
+Every property is checked as the event leaves (`cleanUsageEvent`): a value from a closed list, a whole number
+that is finite, not negative and within a bound, a version like `0.3.9`, or a yes/no. Anything else, and any
+property not listed for its event, is dropped. A model outside the app's own catalog (`sonnet`, `opus`,
+`fable`, `haiku`, `gpt-5.6-luna`, `gpt-5.6-terra`, `gpt-5.6-sol`) is sent as `custom`; a connector outside the
+catalog as `custom`.
+
+| Event | Sent by | When | Properties |
+|---|---|---|---|
+| `app_opened` | core | A person's window or phone connects, at most once per person per local day | `client` (desktop, web, ios, android, unknown), `mode` (leve, completo), `lang` |
+| `person_action` | core | A person sends a message (from the app, Telegram or a harness over MCP), decides an approval, or answers a question. This is what "active" means | `kind` (message, approval, answer), `where` (dm, channel, thread, telegram, other; `whatsapp` and `phone` are reserved), `attachment_kinds` (image, document, spreadsheet, zip, audio, other) |
+| `onboarding_step` | window → core | Each introduction screen seen and left, sent only on a yes at the end | `step` (welcome, ai, goal, agent, adjust, manual, view), `action` (viewed, next, back; `skipped` reserved), `flow` (leve, completo: what the person picked at the end) |
+| `onboarding_completed` | window → core | The introduction ends with a yes | `flow`, `engine` (the first agent's harness, or none) |
+| `engine_connected` | core | A harness becomes signed in, or the introduction's setup fails or is cancelled | `engine`, `method` (subscription, api_key, oauth, none), `result` (ok, failed, cancelled) |
+| `agent_created` | core | An agent is made | `engine`, `model`, `computer` (none, linux, mac), `source` (tuca, manual, import; `store` and `template` reserved) |
+| `turn_completed` | core | Each agent reply ends | `engine`, `model`, `effort` (low, medium, high, xhigh, none), `origin` (person, routine, agent, webhook, other), `status` (done, error, stopped), `duration_ms`, `first_output_ms`, `queue_ms`, `start_ms`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `tool_calls`, `compacted` |
+| `routine_run` | core | A routine run ends | `trigger` (schedule, webhook, manual, event), `status` (done, error, stopped), `duration_ms` |
+| `connector_added` | core | A connector is added | `type` (a catalog id, or custom), `result` (ok, failed) |
+| `error_shown` | core | A reply fails, or a call from a window is refused | `area` (turn, action, connector, engine), `code` (see below) |
+| `inventory_daily` | core | Once per local day | `agents`, `channels`, `routines_enabled`, `connectors`, `skills`, `people`, `workspaces`, `mode` |
+| `app_updated` | core | The first start of a new version | `from_version`, `to_version` |
+| `unclean_exit` | core | A start after a run that didn't end with a clean quit (a marker file in the data folder) | none |
+| `telemetry_disabled` | core | The data is turned off | none |
+
+`turn_completed` in detail: `duration_ms` is the reply's run, start to end; `first_output_ms`, from its start
+to the first text it wrote; `queue_ms`, from the person's message to the reply starting (first tries only);
+`start_ms`, from starting the harness to its first event; tokens come from the reply's receipt
+(`cache_write_tokens` only when a harness reports it, which none does today); `tool_calls` counts its tool
+steps and web searches; `compacted` says the harness summed the conversation up during it. A reply a person
+asked for carries their usage id.
+
+`error_shown` codes, from `errorKind` in `src/shared/errors.ts` and the app's own stops: `auth`, `quota`,
+`offline`, `timeout`, `service_down`, `busy`, `missing_command`, `permission`, `not_found`, `disk_full`,
+`network`, `refused` (a refusal written for people, such as a name already taken), `limit` (the agent's
+monthly limit), `loop`, `stalled`, `computer`, `unexpected`.
+
+## Never sent
+
+What anyone wrote (messages, prompts, answers, instructions), any name a person gave (agents, channels,
+routines, skills, connectors, custom MCP servers, files, people, the workspace), file paths, URLs, commands,
+raw error text, emails, phone numbers, IP addresses, internal ids (agents, conversations, messages, people),
+tokens and keys. `test/usage-telemetry-core.test.ts` runs the real core against a capture server with a marker
+in an agent's name, a channel's, a routine's, a connector's, a message and a file name, and fails if any
+request carries it or an internal id.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `TUCANO_TELEMETRY_SECRET` | At **build** time: the write-only key put in the build. Without it, nothing is ever sent. |
+| `TUCANO_TELEMETRY_DEFAULT=on` | On a server: on unless the owner turned it off (Tucano Pro), and `surface` is `pro`. |
+| `TUCANO_TELEMETRY=off` | Off, whatever is saved. |
+| `DO_NOT_TRACK=1` | Off, whatever is saved. |
+| `TUCANO_TELEMETRY_URL` | Another base address, only a loopback `http://` one (`http://127.0.0.1:<port>/api`): events go to `<base>/track`. For tests and checking by hand; it also works in a development build, with or without a key. |
+
+## Checking it by hand
+
+A capture server that prints what arrives:
+
+```bash
+node -e "require('http').createServer((q, s) => { let b = ''; q.on('data', (c) => (b += c)); q.on('end', () => { console.log(q.url, b); s.end('{}') }) }).listen(4318, '127.0.0.1')"
+```
+
+Then run Tucano against it, on a fresh data folder:
+
+```bash
+TUCANO_TELEMETRY_URL=http://127.0.0.1:4318/api TUCANO_DATA=$(mktemp -d) npm run dev
+```
+
+Finish the introduction with the box checked (or turn it on in Settings), use the app, and quit it: what was
+queued is sent as it quits, and every 30 seconds before that.

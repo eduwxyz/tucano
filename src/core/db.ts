@@ -742,6 +742,14 @@ export const MIGRATIONS = [
     at INTEGER NOT NULL,
     PRIMARY KEY (routine_id, delivery)
   );
+  `,
+  // Each person's id for the usage data (src/core/usage-telemetry.ts): random, made the first time it's
+  // needed and made again when the data is turned back on. Nothing else reads it, and no call returns it.
+  `
+  CREATE TABLE IF NOT EXISTS telemetry_people (
+    person_id TEXT PRIMARY KEY,
+    telemetry_id TEXT NOT NULL
+  );
   `
 ]
 
@@ -998,6 +1006,8 @@ export class Db {
           DELETE FROM tasks;
           DELETE FROM activity;
           DELETE FROM kept_sessions;
+          DELETE FROM telemetry_people;
+          DELETE FROM meta WHERE key LIKE 'telemetry.%';
         `)
         target.keepOnly(parts)
         if (!parts.wiki) target.db.prepare("DELETE FROM settings WHERE key = 'wikiDir'").run() // its own, empty
@@ -1132,6 +1142,8 @@ export class Db {
         DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
         UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
         UPDATE routines SET enabled = 0;
+        DELETE FROM telemetry_people;
+        DELETE FROM meta WHERE key LIKE 'telemetry.%';
       `)
     })
     this.ownerCache = ''
@@ -1175,6 +1187,18 @@ export class Db {
 
   setMeta(key: string, value: string): void {
     this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value)
+  }
+
+  // ---------- usage data ----------
+
+  // This person's id for the usage data, made the first time: random, never derived from anything of theirs.
+  telemetryId(personId: string): string {
+    this.db.prepare('INSERT OR IGNORE INTO telemetry_people (person_id, telemetry_id) VALUES (?, ?)').run(personId, randomUUID())
+    return str((this.db.prepare('SELECT telemetry_id FROM telemetry_people WHERE person_id = ?').get(personId) as Row)['telemetry_id'])
+  }
+
+  resetTelemetryIds(): void {
+    this.db.exec('DELETE FROM telemetry_people')
   }
 
   // ---------- settings ----------
@@ -3062,6 +3086,7 @@ export class Db {
       for (const id of dms) this.deleteConversation(id) // messages, members, questions, read state go with it
       this.db.prepare('DELETE FROM read_state WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM unread WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM telemetry_people WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
       this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)

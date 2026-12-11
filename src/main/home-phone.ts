@@ -77,7 +77,7 @@ export function homePhone(deps: {
       // The core closed it: the device was disconnected (hub.closeDevice).
       port2.on('close', () => o?.onClose?.())
       port2.start()
-      child?.postMessage({ person, ...(o?.device ? { device: o.device } : {}) }, [port1])
+      child?.postMessage({ person, client: 'ios', ...(o?.device ? { device: o.device } : {}) }, [port1])
       return { post: (data) => port2.postMessage(data), close: () => port2.close() }
     },
     docFile: async (person, doc, v) => {
