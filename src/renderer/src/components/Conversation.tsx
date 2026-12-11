@@ -587,14 +587,16 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
       // The rows lay out a little late (code blocks, images): hold the spot for a few frames, but let go
       // the moment the user scrolls off it, so their own scroll isn't fought back to the saved spot.
       let frames = 0
+      let raf = 0
       const apply = (): void => {
         if (stick.current || top.current !== savedTop) return
         el.scrollTop = savedTop
-        if (++frames < 6) requestAnimationFrame(apply)
+        if (++frames < 6) raf = requestAnimationFrame(apply)
       }
-      requestAnimationFrame(apply)
+      raf = requestAnimationFrame(apply)
       // What came in since this list was last left at the end sits below: already counted.
       if (seenUntil !== undefined) setNewBelow(messages.reduce((n, m) => (m.at > seenUntil ? n + 1 : n), 0))
+      return () => cancelAnimationFrame(raf)
     } else {
       stick.current = true
       el.scrollTop = el.scrollHeight

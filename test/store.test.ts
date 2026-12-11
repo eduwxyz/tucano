@@ -271,7 +271,22 @@ describe('the side panel over the whole page', () => {
     expect(store.getState().panel).toBe(null)
     store.goBack() // back to c2: its thread reopens
     expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    store.closePanel() // closing it by hand forgets it, so a later return opens at the end
+    expect(store.getState().panel).toBe(null)
     store.goForward() // forward to c3: nothing there to reopen
+    expect(store.getState().panel).toBe(null)
+  })
+
+  it('a file opened over the thread is dropped on the way out, so the first close on return closes for real', () => {
+    store.navigate({ kind: 'conversation', id: 'c2' })
+    store.openThread('x1')
+    store.openPanel({ kind: 'artifact', id: 'video' }) // the thread sits under the file
+    expect(store.getState().panelUnder).toEqual({ kind: 'thread', id: 'x1' })
+    store.navigate({ kind: 'conversation', id: 'c3' }) // leaving must not leak the under-thread
+    store.goBack() // back to c2: the thread reopens with nothing under it
+    expect(store.getState().panel).toEqual({ kind: 'thread', id: 'x1' })
+    expect(store.getState().panelUnder).toBe(null)
+    store.closePanel() // the first close closes for real, not back to the same thread
     expect(store.getState().panel).toBe(null)
   })
 })
