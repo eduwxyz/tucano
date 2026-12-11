@@ -763,6 +763,11 @@ export interface Settings {
   accounts?: Account[] // more logins of Claude Code or Codex, beside the one each already has
   primaryAccounts?: Partial<Record<AccountEngine, string>> // the primary login of a harness with accounts (its id, or unset: the usual login); the reply goes there first
   surveys?: boolean // the owner sees the small surveys in the sidebar's foot (core/feedback.ts); unset: on
+  // Anonymous usage data to the people who make Tucano (core/usage-telemetry.ts, docs/telemetry.md): the
+  // owner's choice, asked on the introduction's last screen. Unset: off (on where TUCANO_TELEMETRY_DEFAULT=on).
+  telemetry?: boolean
+  telemetryLock?: 'do_not_track' | 'env' // computed: the environment keeps it off (DO_NOT_TRACK, TUCANO_TELEMETRY=off)
+  telemetryOn?: boolean // computed: whether it is on now (the setting, its default and the environment together)
   tucaApplyNow?: boolean // what the Tuca changes inside the app (agents, teams, channels, routines) applies at once, with Desfazer; access waits for a click. Unset: on
 }
 

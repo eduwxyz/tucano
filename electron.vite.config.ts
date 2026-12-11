@@ -18,6 +18,9 @@ const catalogPart = (groups: string[]): Plugin => ({
 export default defineConfig({
   main: {
     plugins: [catalogPart(['core', 'main', 'server', 'shared'])],
+    // The usage data's write-only key (src/core/usage-telemetry.ts), from the environment the build runs
+    // in. Never in the repository: a build without it sends no usage data at all.
+    define: { __TUCANO_TELEMETRY_SECRET__: JSON.stringify(process.env['TUCANO_TELEMETRY_SECRET'] ?? '') },
     build: {
       rolldownOptions: {
         input: { index: 'src/main/index.ts', core: 'src/core/index.ts', server: 'src/server/index.ts' }

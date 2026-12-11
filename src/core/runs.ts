@@ -317,6 +317,7 @@ export interface RunnerDeps {
   computers?: Pick<Computers, 'call'> & Partial<Pick<Computers, 'mac' | 'unavailable'>> // without it, no agent has a computer
   vault?: Pick<Vault, 'usable' | 'pick' | 'open' | 'mask' | 'maskAll' | 'warm' | 'loginSites'> // the Cofre's keys, for bash and start_service, and its logins (src/core/vault.ts)
   traceText?: (reply: Pick<Message, 'conversationId' | 'at'>) => boolean // Settings › Traces: whether this reply's text goes with its trace
+  turnEnded?: (t: TurnReport) => void // each reply that ended, for the usage data (src/core/usage-telemetry.ts): numbers only
   browser?: Pick<Browser, 'call' | 'approved'> & Partial<Pick<Browser, 'loginSites'>> // without it, no agent has a browser
   apps?: Pick<DesktopApps, 'call' | 'approved'> // without it, no agent uses the person's apps
   whatsapp?: Pick<WhatsApp, 'has' | 'tools' | 'call' | 'approved' | 'always' | 'what'> // without it, no agent has WhatsApp
@@ -446,7 +447,32 @@ const tracedTools = (session: Session, reply: ReplyTrace, where: { sessionId: st
 // `replyTo`: the message a person wrote that this reply answers (a mention's, a DM's), kept on its run.
 // `routineAsk`: on a routine's run, the message the routine posted (the reply keeps it, so the conversation shows them together).
 // `askedIn`: the agent's reply that handed this one the turn or called it in, for its trace's link.
-type ReplyOpts = { askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; outside?: boolean; whatsapp?: string; handed?: string } // for: whom it's for, when it isn't read from the conversation (an answer back); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
+// What a reply that ended is, in numbers, for the usage data: never what it said or whose it was beyond
+// the person who asked (an internal id that stays in the core).
+export interface TurnReport {
+  engine: EngineId
+  model: string // the model id it ran on (the agent's, or the reserve's)
+  effort?: string
+  origin: 'person' | 'routine' | 'agent' | 'webhook' | 'other'
+  person?: string // who asked, when a person did
+  status: RunStatus
+  error?: unknown // what it failed on, to say what kind of error it was (never sent as it is)
+  reason?: string // why it was stopped by the app (a loop, a stall, a limit)
+  durationMs: number
+  firstOutputMs?: number
+  queueMs?: number
+  startMs?: number
+  inputTokens?: number
+  outputTokens?: number
+  cacheReadTokens?: number
+  toolCalls: number
+  compacted: boolean
+}
+
+// Filled in as the reply goes: when its harness started and first said something, whether its history was summed up.
+type TurnStats = { engine: EngineId; model: string; runAt?: number; firstEventAt?: number; firstTextAt?: number; compacted: boolean; webCalls: number; reason?: string; error?: unknown }
+
+type ReplyOpts = { webhook?: boolean; askedIn?: string; depth: number; job?: string; autoContinued?: number; existing?: Message; task?: string; work?: string; routine?: boolean; routineAsk?: string; threadId?: string; trigger?: string; replyTo?: string; for?: Person; outside?: boolean; whatsapp?: string; handed?: string } // for: whom it's for, when it isn't read from the conversation (an answer back); whatsapp: woken by messages of that WhatsApp conversation (chatKey)
 
 // What a person wrote into a reply that was already running (`send` with mode 'steer'): the agent
 // reads it with its next tool result, and the reply's own chain carries it, in their words, from the
@@ -1178,7 +1204,7 @@ export class Runner {
 
     // Beside whatever replies there, like a message of the person's: a routine that waits its turn
     // arrives after the reply the person is already reading, and reads as an answer to it.
-    return this.startReply(agent, conv, { depth: 1, task: this.routineTask(r, when, me), work: event ? workIn(event.title) : undefined, routine: true, routineAsk: ask.id }, { parallel: true })
+    return this.startReply(agent, conv, { depth: 1, task: this.routineTask(r, when, me), work: event ? workIn(event.title) : undefined, routine: true, routineAsk: ask.id, ...(r.trigger?.kind === 'webhook' ? { webhook: true } : {}) }, { parallel: true })
   }
 
   // WhatsApp messages arrived for an agent: a note in its conversation (what people read) and a reply
@@ -1596,12 +1622,15 @@ export class Runner {
     this.clearWaiting(opts.replyTo)
     this.followups.start(key, reserved)
     let msg: Message
-    const traced: { reply?: ReplyTrace | undefined } = {}
+    const traced: { reply?: ReplyTrace | undefined; turn?: TurnStats } = {}
+    const queuedAt = Date.now()
     try {
       msg = await this.reply(agent, conv, rest, traced)
       traced.reply?.end({ status: msg.run?.status ?? 'failed', usage: msg.run?.receipt, text: traced.reply && this.textOf(msg) })
+      this.reportTurn(agent, rest, msg, traced.turn, queuedAt)
     } catch (e) {
       traced.reply?.end({ status: 'failed' })
+      if (traced.turn) traced.turn.error = e
       this.followups.end(key)
       this.followups.take(key) // taken even when the reply threw: a stale follow-up must not wait for the next one
       this.startWaiting(key)
@@ -1622,8 +1651,43 @@ export class Runner {
     return msg
   }
 
+  // The reply in numbers, for the usage data. Never fails the reply.
+  private reportTurn(agent: Agent, opts: ReplyOpts, msg: Message, t: TurnStats | undefined, queuedAt: number): void {
+    if (!this.deps.turnEnded || !t || !msg.run) return
+    try {
+      const run = msg.run
+      const started = run.startedAt ?? msg.at
+      const ended = run.endedAt ?? Date.now()
+      const asked = run.replyTo ? this.deps.db.message(run.replyTo) : undefined
+      const person = asked?.author.kind === 'person' ? asked.author.id : undefined
+      const origin: TurnReport['origin'] = opts.routine || run.routineAsk ? (opts.webhook ? 'webhook' : 'routine') : person && (opts.depth ?? 1) <= 1 ? 'person' : asked?.author.kind === 'agent' || run.handed || (opts.depth ?? 1) > 1 ? 'agent' : 'other'
+      // From the person's message to the reply starting: how long they waited for it to begin (a first try only).
+      const queueMs = asked && !opts.existing && asked.conversationId === msg.conversationId ? Math.max(0, queuedAt - asked.at) : undefined
+      const r = run.receipt
+      this.deps.turnEnded({
+        engine: t.engine,
+        model: t.model,
+        ...(agent.effort ? { effort: agent.effort } : {}),
+        origin,
+        ...(origin === 'person' && person ? { person } : {}),
+        status: run.status,
+        ...(t.error !== undefined ? { error: t.error } : {}),
+        ...(t.reason ? { reason: t.reason } : {}),
+        durationMs: Math.max(0, ended - started),
+        ...(t.firstTextAt ? { firstOutputMs: Math.max(0, t.firstTextAt - started) } : {}),
+        ...(queueMs !== undefined ? { queueMs } : {}),
+        ...(t.runAt && t.firstEventAt ? { startMs: Math.max(0, t.firstEventAt - t.runAt) } : {}),
+        ...(r ? { inputTokens: r.inputTokens, outputTokens: r.outputTokens, cacheReadTokens: r.cacheReadTokens } : {}),
+        toolCalls: run.steps.filter((s) => !!s.tool).length + t.webCalls,
+        compacted: t.compacted
+      })
+    } catch (e) {
+      console.error('[usage] turn', e instanceof Error ? e.message : e)
+    }
+  }
+
   // `threadId`: the reply goes in that thread (an existing reply keeps its own).
-  private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined }): Promise<Message> {
+  private async reply(agent: Agent, conv: Conversation, opts: ReplyOpts, traced: { reply?: ReplyTrace | undefined; turn?: TurnStats }): Promise<Message> {
     const { db, emit, engines } = this.deps
     let settings = await this.deps.settings()
     agent = db.agent(agent.id) ?? agent // limits or instructions may have changed while queued
@@ -1671,6 +1735,7 @@ export class Runner {
     // Tried again, it stays linked to who asked, however it was asked.
     const linkedTo = tracing() ? (this.askingSpan(opts.askedIn ?? (handedId ? db.delegation(handedId)?.originMessageId : undefined)) ?? opts.existing?.run?.trace?.linkedTo) : undefined
     const replyTrace = (traced.reply = traceReply({ agent: { id: agent.id, name: agent.name }, engine: engineId, model: modelName, effort: agent.effort, conversationId: conv.id, jobId, ...(linkedTo ? { linkedTo } : {}) }))
+    const stats: TurnStats = (traced.turn = { engine: engineId, model: modelId, compacted: false, webCalls: 0 })
     const spanOn = replyTrace ? { trace: { ...replyTrace.ref, ...(linkedTo ? { linkedTo } : {}) } } : {} // where a reply this one asks for links back to
     msg.run = { status: 'working', depth: opts.depth, steps: [thinking()], ...again, ...(replyTo ? { replyTo } : {}), ...(routineAskId ? { routineAsk: routineAskId } : {}), job: jobId, ...spanOn, ...decidedCards(opts.existing?.run) }
     // Only a new execution replaces this reply's reasoning; tool/steering updates do not.
@@ -1734,6 +1799,8 @@ export class Runner {
         modelName = reserve.model.id
         engineId = reserve.model.engine
         replyTrace?.movedTo(engineId, modelName)
+        stats.engine = engineId
+        stats.model = modelId
         engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
         account = reserve.account
         const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
@@ -3743,6 +3810,8 @@ ${note}`,
     try {
       for (;;) {
         try {
+          stats.runAt ??= Date.now()
+          if (plan?.compact) stats.compacted = true
           const events = engines[engineId].run({
             model: modelName,
             effort: agent.effort,
@@ -3758,7 +3827,9 @@ ${note}`,
           })
           for await (const ev of events) {
             sign()
+            stats.firstEventAt ??= Date.now()
             if (ev.type === 'text') {
+              if (ev.delta) stats.firstTextAt ??= Date.now()
               msg.text += ev.delta
               pending += ev.delta
               timer ??= setTimeout(flush, DELTA_FLUSH_MS)
@@ -3780,6 +3851,7 @@ ${note}`,
             } else if (ev.type === 'quota') {
               this.deps.onQuota?.(ev.quota, account?.id) // each login's windows, shown apart
             } else if (ev.type === 'compacted') {
+              stats.compacted = true
               const size = ev.after !== undefined ? `${ev.before !== undefined ? `${tokenCount(ev.before)} → ` : ''}${tokenCount(ev.after)} tokens` : ''
               addSteps({ id: randomUUID(), label: L('core.runs.summedUpTheConversationTo'), ...(size ? { detail: size } : {}), status: 'done' })
             } else if (ev.type === 'web') {
@@ -3787,6 +3859,7 @@ ${note}`,
               acted = true
               sawOutside() // a search or a page is someone else's text
               replyTrace?.tool(ev.action === 'search' ? 'web_search' : 'web_fetch').end({ ok: true })
+              stats.webCalls++
               addSteps({ id: randomUUID(), label: ev.action === 'search' ? L('core.runs.searchedTheWeb2') : L('core.runs.readAPage'), detail: ev.detail, status: 'done' })
               if (repeated(`web ${ev.action} ${ev.detail}`, '') >= REPEAT_STOP) halt('loop')
             } else if (ev.type === 'done') {
@@ -3841,6 +3914,8 @@ ${note}`,
         modelName = reserve.model.id
         engineId = reserve.model.engine
         replyTrace?.movedTo(engineId, modelName)
+        stats.engine = engineId
+        stats.model = modelId
         engineLabel = `${ENGINES[engineId].label} · ${reserve.model.label}`
         account = reserve.account
         const to = `${engineLabel}${account ? ` (${account.name})` : ''}`
@@ -3865,6 +3940,8 @@ ${note}`,
 
     const endedAt = Date.now()
     const ms = endedAt - started
+    stats.reason = control.reason
+    stats.error = thrown ?? error ?? undefined
     const receipt: Receipt | undefined = result
       ? { model: modelId, ms, ...result.usage }
       : progress.tokens > 0

@@ -362,6 +362,15 @@ export interface Api {
   survey(p: { lang?: Lang }): Promise<SurveyView | null>
   // A choice (kept the moment it's clicked), the same choice with its comment, or dismiss: "Não quero responder".
   answerSurvey(p: { survey: string; choice?: string; comment?: string; dismiss?: boolean; lang?: Lang }): Promise<void>
+  // What the window saw that only it sees (the introduction's screens), for the usage data: checked against
+  // the events a window may send (shared/usage-telemetry.ts) and dropped unless it's on.
+  trackUsage(p: { events: UsageEventInput[] }): void
+}
+
+// An event as a window hands it to the core (trackUsage): checked there, never trusted as it comes.
+export interface UsageEventInput {
+  name: string
+  props?: Record<string, unknown>
 }
 
 // A survey as the app shows it, already in the person's language (core/feedback.ts).

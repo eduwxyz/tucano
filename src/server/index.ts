@@ -166,6 +166,15 @@ function fromCore(msg: CoreRequest): void {
   }
 }
 
+// The app a page's connection comes from, by its user agent: only the kind, nothing else of it is kept.
+function clientKind(ua: string | undefined): 'desktop' | 'web' | 'ios' | 'android' | 'unknown' {
+  if (!ua) return 'unknown'
+  if (/\bElectron\//.test(ua)) return 'desktop'
+  if (/iPhone|iPad|iPod/.test(ua)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  return /Mozilla\//.test(ua) ? 'web' : 'unknown'
+}
+
 // The page's connections: each one a port of the core, events down its stream, and someone's.
 type Client = Stream & { port: Port }
 const streams = new Streams<Client>()
@@ -507,7 +516,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
     const cookie = cookieToken(req)
-    toCore(who.owner ? null : { person: who.person, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
+    const client = clientKind(req.headers['user-agent'])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)

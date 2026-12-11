@@ -15,14 +15,14 @@ import type { MessagePortMain } from 'electron'
 import { L, inLang, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { isPersonPicture } from '../shared/person-picture'
 import { validateWorkspacePicture } from '../shared/workspace-picture'
-import { errorFor, UserError } from '../shared/errors'
+import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
-import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
+import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
 import { cleanEndpoint, listModels, quietClaude, quietCodex, withChoice } from './harness'
@@ -117,6 +117,8 @@ import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
 import { briefSteps } from '../shared/run-brief'
+import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
+import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -231,6 +233,7 @@ const engineCheck = new EngineCheck({
     return { status: fakeFindings().engines[e], listed: fakeFindings().listed[e] }
   },
   after: async (found, engine) => {
+    usageSignedIn(found.engines)
     ;({ engines, listed, codexCatalog } = found)
     await checkAccounts(undefined, engine)
     rememberModels(codexCatalog.map((m) => ({ id: m.slug, engine: 'codex', label: m.label, hint: m.description ?? '' })))
@@ -242,6 +245,21 @@ const engineCheck = new EngineCheck({
 // The models OpenCode and Pi list (what the person has logins for), and Codex's own catalog for
 // this login (names and what each model is for), from the last check.
 let { engines, listed, codexCatalog } = engineCheck.current
+// A harness that is signed in now and wasn't at the last check: connected, by the way it signs in.
+const signedInBefore = new Set(ENGINE_IDS.filter((e) => engines[e]?.loggedIn && !engines[e]?.checking))
+function usageSignedIn(now: Record<EngineId, EngineStatus>): void {
+  for (const e of ENGINE_IDS) {
+    const st = now[e]
+    if (!st?.loggedIn) {
+      signedInBefore.delete(e)
+      continue
+    }
+    if (signedInBefore.has(e)) continue
+    signedInBefore.add(e)
+    const method = st.route === 'plan' ? 'subscription' : st.route === 'apikey' || st.route === 'endpoint' || st.route === 'gateway' ? 'api_key' : st.route === 'providers' ? 'oauth' : 'none'
+    usageData.track('engine_connected', { engine: e, method, result: 'ok' })
+  }
+}
 // Everything checked again; a call while a check runs gets that one.
 const detect = (): Promise<unknown> => engineCheck.detect().catch((e: unknown) => console.error('[engines]', e))
 // The harness's own sign-in, in a terminal, with the variables that say which login it is.
@@ -299,7 +317,11 @@ const engineSetup = new EngineSetup({
   status: (e) => engines[e],
   recheck: async (e) => (await engineCheck.recheck(e)).engines[e],
   env: (e) => (e === 'codex' ? codexEnv(codexHome) : { ...process.env, DISABLE_AUTOUPDATER: '1' }),
-  changed: () => {}
+  // A setup from the introduction that failed or was cancelled (one that worked shows up as signed in).
+  changed: () => {
+    const now = engineSetup.current
+    if (now && (now.state === 'error' || now.state === 'cancelled')) usageData.track('engine_connected', { engine: now.engine, method: 'subscription', result: now.state === 'error' ? 'failed' : 'cancelled' })
+  }
 })
 
 // A harness's sign-in from the page or the phone, on a server: its login command in a terminal of the
@@ -451,8 +473,14 @@ const settings = (): Settings => {
     ...(s.endpoint ? { endpoint: { ...s.endpoint, hasKey: db.getSecret(ENDPOINT_SECRET) !== undefined } } : {}),
     jevKey: classifiers.some((c) => c.provider === 'typesafe' && classifierKeySaved(c)),
     telegram: telegram?.info(),
-    accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) }))
+    accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) })),
+    ...telemetryView(s)
   }
+}
+// The usage data's switch as the screens show it: whether it's on now, and what keeps it off if anything.
+function telemetryView(s: Omit<Settings, 'engines'>): Pick<Settings, 'telemetryOn' | 'telemetryLock'> {
+  const lock = usageLock()
+  return { telemetryOn: consentOf(s.telemetry, process.env, s.onboarding?.done) === 'on', ...(lock ? { telemetryLock: lock } : {}) }
 }
 
 // More logins of Claude Code, Codex and Antigravity (Settings › Accounts): each in its own folder, checked with
@@ -727,6 +755,8 @@ type ToMain =
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
+  | { type: 'usage-pending'; any: boolean } // usage data waits to leave: the app gives it a second when it quits
+  | { type: 'usage-flushed' }
 const toMain = (msg: ToMain): void =>
   process.parentPort.postMessage(msg)
 // The menu is the main process's: it follows the language picked here.
@@ -735,13 +765,110 @@ if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettin
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
 
+// ---------- usage data (src/core/usage-telemetry.ts, docs/telemetry.md) ----------
+
+// Only when the owner said yes, and only numbers and choices from closed lists. A server Tucano Pro runs
+// says so with TUCANO_TELEMETRY_DEFAULT=on (on unless turned off, as its terms say).
+const usageSurface: Surface = !serverMode ? 'desktop' : process.env['TUCANO_TELEMETRY_DEFAULT']?.trim().toLowerCase() === 'on' ? 'pro' : 'server'
+const usageTransportNow = usageTransport(process.env, { packaged: !fake && (serverMode || process.env['TUCANO_PACKAGED'] === '1'), secret: BUILD_SECRET })
+const usageData = new UsageTelemetry({
+  consent: () => {
+    const s = db.getSettings(DEFAULTS)
+    return consentOf(s.telemetry, process.env, s.onboarding?.done)
+  },
+  store: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
+  personId: (person) => db.telemetryId(person),
+  forgetPeople: () => db.resetTelemetryIds(),
+  about: { surface: usageSurface, version: appVersion, os: osOf() },
+  transport: usageTransportNow,
+  // The desktop waits for what's queued (a second at most) before it closes this process.
+  pending: (any) => void (!serverMode && toMain({ type: 'usage-pending', any }))
+})
+usageData.start()
+// A start after one that didn't end well (the app crashed, the computer lost power): said once, here.
+const RUNNING_MARK = join(dataDir, 'usage-running')
+if (existsSync(RUNNING_MARK)) usageData.track('unclean_exit')
+try {
+  writeFileSync(RUNNING_MARK, String(Date.now()))
+} catch {}
+// The app is closing on purpose: the next start isn't after a crash.
+const cleanQuit = (): void => rmSync(RUNNING_MARK, { force: true })
+// The first start of a new version.
+{
+  const before = db.meta('telemetry.version')
+  if (before && appVersion && before !== appVersion) usageData.track('app_updated', { from_version: before, to_version: appVersion })
+  if (appVersion) db.setMeta('telemetry.version', appVersion)
+}
+// An error a person was shown, by its kind (never its text).
+const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string): void => usageData.track('error_shown', { area, code: errorKind(e) }, person)
+// The first time today a person opens a window (or the phone) on this Tucano.
+function usageOpened(person: Person, data: unknown): void {
+  if (!usageData.firstToday(`open:${person.id}`)) return
+  const said = (data as { client?: unknown } | null | undefined)?.client
+  const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
+  const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
+  usageData.track('app_opened', { client, mode: s.viewMode ?? 'completo', lang: s.language }, person.id)
+}
+// A person did something here: wrote, decided an approval, answered a question.
+function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
+  usageData.track('person_action', { kind, where, attachment_kinds: attachments.map((a) => attachmentKind(a.name, a.mime)) }, person)
+}
+// An agent made here: on which harness and model, with which computer, and how it came to be.
+function usageAgent(agent: Agent, source: 'tuca' | 'manual' | 'import' | 'template', person?: string): void {
+  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
+}
+// Agents an import brought: whatever wasn't here before it.
+function usageImported(before: Set<string>, person: string): void {
+  for (const a of db.agents()) if (!before.has(a.id) && a.kind !== 'tuca') usageAgent(a, 'import', person)
+}
+// A connector added: which one of the catalog's (any other is 'custom', never its name or address), and whether it went.
+function usageConnector<T>(type: string | undefined, ctx: { person: Person }, adding: Promise<T>): Promise<T> {
+  return adding.then(
+    (made) => (usageData.track('connector_added', { type: type ?? 'custom', result: 'ok' }, ctx.person.id), made),
+    (e: unknown) => {
+      usageData.track('connector_added', { type: type ?? 'custom', result: 'failed' }, ctx.person.id)
+      throw e
+    }
+  )
+}
+// Once a day: how big this Tucano is, in counts.
+function usageInventory(): void {
+  try {
+    if (!usageData.firstToday('inventory')) return
+    const owner = db.owner()
+    usageData.track('inventory_daily', {
+      agents: db.agents().filter(isTeam).length,
+      channels: db.conversations(owner.id).filter((c) => c.kind === 'channel' && !c.archived).length,
+      routines_enabled: db.routines().filter((r) => r.enabled).length,
+      connectors: db.connectors().length,
+      skills: db.skills().filter((k) => k.state === 'active').length,
+      people: db.people().length,
+      workspaces: Number(process.env['TUCANO_WORKSPACES']) || 1,
+      mode: db.getSettings(DEFAULTS).viewMode ?? 'completo'
+    })
+  } catch (e) {
+    console.error('[usage] inventory', e instanceof Error ? e.message : e)
+  }
+}
+setInterval(usageInventory, 60 * 60_000).unref()
+const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversation(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
+const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
+  const m = db.message(messageId)
+  return m ? placeOf(m.conversationId, m.threadId) : 'other'
+}
+
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
   const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
-  if (r?.type === 'flush-traces') return void flushTelemetry()
+  if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
+  // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
+  if (r?.type === 'usage-flush') {
+    cleanQuit()
+    return void usageData.quit().finally(() => toMain({ type: 'usage-flushed' }))
+  }
   if (r?.type === 'workspace-pause') {
     try {
       if (closing || typeof r.paused !== 'boolean') throw new Error('Workspace cannot change pause state right now')
@@ -1203,7 +1330,9 @@ const routines = new Routines({
     if (e.type === 'routine_removed') void outsideHooks.forget(e.id)
     else if (e.type === 'routine' && e.routine.trigger?.kind !== 'webhook') void outsideHooks.sync()
   },
-  notify: (title, body, conversationId, fullText, to) => notifyAll(title, body, conversationId, fullText, to ? { to } : {})
+  notify: (title, body, conversationId, fullText, to) => notifyAll(title, body, conversationId, fullText, to ? { to } : {}),
+  ran: ({ trigger, status, ms }) =>
+    usageData.track('routine_run', { trigger, status: status === 'stopped' ? 'stopped' : status === 'failed' || status === 'limit_reached' || status === 'interrupted' || status === 'none' ? 'error' : 'done', duration_ms: ms })
 })
 
 // "Receber de fora" (hooks-outside.ts): a server with an https address takes the calls itself
@@ -1511,6 +1640,33 @@ const runner = new Runner({
     const by = s.text && s.textBy ? db.person(s.textBy) : undefined // gone, or no longer an admin: it goes nowhere until another admin turns it on
     return !!by && isAdmin(by) && readsFor(by)(reply)
   },
+  turnEnded: (t) => {
+    const status = t.status === 'stopped' ? 'stopped' : t.status === 'failed' || t.status === 'limit_reached' || t.status === 'interrupted' ? 'error' : 'done'
+    usageData.track(
+      'turn_completed',
+      {
+        engine: t.engine,
+        model: modelForUsage(t.model),
+        effort: t.effort ?? 'none',
+        origin: t.origin,
+        status,
+        duration_ms: t.durationMs,
+        first_output_ms: t.firstOutputMs,
+        queue_ms: t.queueMs,
+        start_ms: t.startMs,
+        input_tokens: t.inputTokens,
+        output_tokens: t.outputTokens,
+        cache_read_tokens: t.cacheReadTokens,
+        tool_calls: t.toolCalls,
+        compacted: t.compacted
+      },
+      t.person
+    )
+    if (status !== 'error') return
+    // What the person saw it fail on, by kind: the app's own stops have their own code.
+    const reason = t.reason === 'limit' || t.status === 'limit_reached' ? 'limit' : t.reason === 'loop' || t.reason === 'sleeping' || t.reason === 'errors' ? 'loop' : t.reason === 'stall' ? 'stalled' : t.reason === 'computer' ? 'computer' : undefined
+    usageData.track('error_shown', { area: 'turn', code: reason ?? (t.error !== undefined ? errorKind(t.error) : 'unexpected') }, t.person)
+  },
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
   ...(whatsapp ? { whatsapp } : {}),
@@ -1562,13 +1718,14 @@ if (interrupted.length) void enginesReady.then(() => runner.resumeInterrupted(in
 // Installs from before the Tuca get him at the first start after the introduction.
 void enginesReady.then(() => {
   if (settings().onboarding?.done) ensureTuca()
+  usageInventory()
 })
 
 if (defaultWorkspace) telegram = new Telegram({
   secrets,
-  decide: (id, decision, reason) => runner.decide(id, decision, reason),
+  decide: (id, decision, reason) => (usageAction(db.ownerId(), 'approval', 'telegram'), runner.decide(id, decision, reason)),
   approval: (id) => db.approval(id),
-  answer: (conversationId, text, threadId) => void runner.send(conversationId, text, [], threadId),
+  answer: (conversationId, text, threadId) => (usageAction(db.ownerId(), 'answer', 'telegram'), void runner.send(conversationId, text, [], threadId)),
   changed: () => emit({ type: 'settings', settings: settings() })
 })
 
@@ -1955,6 +2112,7 @@ function createDraft(ctx: Ctx, messageId: string, auto = false): { agentId: stri
   db.saveAgent(agent)
   emit({ type: 'agent', agent })
   record(ctx, 'agent.created', agent.id, { name: agent.name })
+  usageAgent(agent, 'tuca', ctx.person.id)
   settleDraft(messageId, agent.id, { ...(auto ? { auto: true as const } : {}), undo: { until: Date.now() + UNDO_MS, stamps: { [agent.id]: agentStamp(db.agent(agent.id)!) } } })
   const conversationId = randomUUID()
   db.createConversation({ id: conversationId, kind: 'dm', name: agent.id, members: [agent.id], owner: ctx.person.id })
@@ -2153,6 +2311,7 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
       db.saveAgent(agent)
       emit({ type: 'agent', agent })
       record(ctx, 'agent.created', agent.id, { name: agent.name })
+      usageAgent(agent, 'tuca', ctx.person.id)
       api.openDm({ agentId: agent.id }, ctx)
       made.push(agent.id)
     }
@@ -2802,6 +2961,7 @@ const api: Handlers = {
     if (db.conversationOwner(conversationId)?.archived) throw new Error(L('core.index.thisGroupIsSetAsideBring'))
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
     bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+    usageAction(ctx.person.id, 'message', placeOf(conversationId, threadId), [...(images ?? []), ...(files ?? [])])
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -2879,6 +3039,7 @@ const api: Handlers = {
     const linux = (a?: Agent): boolean => !!a?.computer && a.computerKind !== 'mac'
     const mac = (a?: Agent): boolean => !!a?.computer && a.computerKind === 'mac'
     db.saveAgent(clean)
+    if (!before && clean.kind !== 'tuca') usageAgent(clean, 'manual', ctx.person.id)
     if (before?.reportsTo !== clean.reportsTo || !!before?.entry !== !!clean.entry) refreshRestricted() // a sector's reach moves with whom it answers to, and with whether it is an entry point
     // A Linux computer starts right away when turned on (the first time downloads the system) and stops when
     // turned off or moved to the Mac; a computer on the Mac has nothing to start, only its services to stop.
@@ -3373,7 +3534,9 @@ const api: Handlers = {
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {
+    const had = new Set(db.agents().map((a) => a.id))
     const r = importTeam(db, text, settings().defaultLimit, ctx.person.id)
+    usageImported(had, ctx.person.id)
     record(ctx, 'team.imported')
     for (const a of db.agents()) emit({ type: 'agent', agent: a })
     emitConversations()
@@ -3389,6 +3552,7 @@ const api: Handlers = {
       const s = settings()
       const r = applyForeignTeam(db, readForeignZip(zip), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s) })
       for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
+      for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
       emitConversations()
       for (const k of db.skills()) emit({ type: 'skill', skill: k })
       for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
@@ -3406,6 +3570,7 @@ const api: Handlers = {
     const s = settings()
     const r = applyForeignTeam(db, hermesTeam(readHermes(path), profiles), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s), personId: ctx.person.id })
     for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
+    for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
     emitConversations()
     for (const k of db.skills()) emit({ type: 'skill', skill: k })
     for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
@@ -3609,7 +3774,7 @@ const api: Handlers = {
   },
   cancelTranscribe: ({ id }) => transcriber.cancel(id),
 
-  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
+  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryLock: _usageLock, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
@@ -3625,6 +3790,8 @@ const api: Handlers = {
       if (clean.length > MAX_NAME) throw new Error(nameLongError())
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
+    // Whether this Tucano sends usage data is the owner's to say.
+    if (all.telemetry !== undefined && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
@@ -3653,13 +3820,15 @@ const api: Handlers = {
     if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
+    // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
+    if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
     emit({ type: 'settings', settings: settings() })
   },
 
   // Validation errors come back to the form; connecting continues in the background.
   // Alone, every connector is the team's; with people, mail, calendar and documents are each person's (the catalog says which).
   addConnector: async ({ input }, ctx) => {
-    const id = await connectors.add(input, !serverMode, defaultScope(input, db.teamMode())) // a server hands the sign-in page over with Authorize instead
+    const id = await usageConnector(entryOf(input)?.id, ctx, connectors.add(input, !serverMode, defaultScope(input, db.teamMode()))) // a server hands the sign-in page over with Authorize instead
     record(ctx, 'connector.created', id, { name: input.name })
     return id
   },
@@ -3689,7 +3858,7 @@ const api: Handlers = {
   githubSignInCheck: ({ attempt }, ctx) => connectors.githubSignInCheck(attempt, ctx.person.id),
   addGitHubConnector: async ({ attempt }, ctx) => {
     const entry = CATALOG.find((e) => e.id === 'github')!
-    const made = await connectors.addGitHub(attempt, ctx.person.id, defaultScope({ kind: 'remote', url: entry.url }, db.teamMode()))
+    const made = await usageConnector('github', ctx, connectors.addGitHub(attempt, ctx.person.id, defaultScope({ kind: 'remote', url: entry.url }, db.teamMode())))
     record(ctx, 'connector.created', made.id, { name: entry.name })
     return made
   },
@@ -3716,7 +3885,7 @@ const api: Handlers = {
     const entry = CATALOG.find((c) => c.id === id)
     if (!entry) throw new Error(L('core.index.thatConnectorIsNoLongerIn'))
     const input = catalogInput(entry, Object.fromEntries(Object.entries(values ?? {}).filter((v): v is [string, string] => typeof v[1] === 'string')))
-    const added = await connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team')
+    const added = await usageConnector(entry.id, ctx, connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team'))
     record(ctx, 'connector.created', added, { name: input.name })
     return added
   },
@@ -3748,7 +3917,7 @@ const api: Handlers = {
     const m = (await foundMcps()).find((x) => x.key === key)
     if (!m) throw new Error(L('core.index.thatServerIsNoLongerInThe'))
     if (m.added) throw new Error(L('core.index.nameIsAlreadyAConnector', { name: m.name }))
-    const id = await connectors.add(m.input, false, defaultScope(m.input, db.teamMode()))
+    const id = await usageConnector(entryOf(m.input)?.id, ctx, connectors.add(m.input, false, defaultScope(m.input, db.teamMode())))
     record(ctx, 'connector.created', id, { name: m.name })
     return id
   },
@@ -3774,6 +3943,7 @@ const api: Handlers = {
     // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
     if (a.tool === CONNECT_ACCOUNT && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
     bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
+    usageAction(ctx.person.id, 'approval', a.conversationId ? placeOf(a.conversationId) : 'other')
   },
 
   // "About me" ('me', from screens of before people) is the person's own scope; no one writes in another's.
@@ -3967,6 +4137,13 @@ const api: Handlers = {
   },
   // "Me avise": told of a channel routine's runs (one's own routine always tells its person).
   sendFeedback: ({ kind, message, image, lang: l }) => feedback.send({ kind, message, ...(image ? { image } : {}), lang: l ?? lang() }),
+  trackUsage: ({ events }, ctx) => {
+    for (const e of events.slice(0, 100)) {
+      const name = (e as { name?: unknown } | null)?.name
+      if (!CLIENT_EVENTS.includes(name as never)) continue
+      usageData.track(name as (typeof CLIENT_EVENTS)[number], (e as { props?: Record<string, unknown> }).props ?? {}, ctx.person.id)
+    }
+  },
   // Off in the settings: no survey, and nothing asked of tucano.sh.
   survey: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : feedback.survey({ lang: l ?? lang() })),
   answerSurvey: ({ survey, choice, comment, dismiss, lang: l }) => feedback.answer({ survey, ...(choice ? { choice } : {}), ...(comment ? { comment } : {}), ...(dismiss ? { dismiss } : {}), lang: l ?? lang() }),
@@ -4413,14 +4590,22 @@ const api: Handlers = {
   },
   activity: ({ personId, kind, before }) => db.activity({ personId, kind, before }),
   inbox: (_, ctx) => people.inbox(ctx.person),
-  answerQuestion: ({ id, text }, ctx) => runner.answer(id, text, ctx.person),
+  answerQuestion: async ({ id, text }, ctx) => {
+    const r = await runner.answer(id, text, ctx.person)
+    usageAction(ctx.person.id, 'answer', usagePlaceOfMessage(id))
+    return r
+  },
   removeTucaLeave: ({ id }, ctx) => {
     if (db.removeTucaLeave(id, ctx.person.id)) emit({ type: 'leaves' })
   },
   confirmQuestion: ({ id, ok }, ctx) => runner.confirm(id, ok, ctx.person),
   // A question's decisions, answered on the card one at a time and then sent: by whoever may answer it (Runner.decidable).
   answerDecision: ({ messageId, index, answer }, ctx) => runner.answerDecision(messageId, index, answer, ctx.person),
-  submitDecisions: ({ messageId }, ctx) => runner.submitDecisions(messageId, ctx.person),
+  submitDecisions: async ({ messageId }, ctx) => {
+    const r = await runner.submitDecisions(messageId, ctx.person)
+    usageAction(ctx.person.id, 'answer', usagePlaceOfMessage(messageId))
+    return r
+  },
   cancelQuestion: ({ messageId }, ctx) => runner.cancelQuestion(messageId, ctx.person),
   runRoutine: ({ id }, ctx) => {
     const r = db.routine(id)
@@ -4616,6 +4801,7 @@ const mcpDoor = new McpDoor({
     reach(ctx, conversationId)
     record(ctx, 'mcp.sent', conversationId)
     await runner.send(conversationId, text, [], threadId, ctx.person.id, { id, via: who.key.name })
+    usageAction(ctx.person.id, 'message', 'other')
   },
   message: (id) => db.message(id),
   messagesAfter: (conversationId, at) => db.messagesAfter(conversationId, at),
@@ -4688,6 +4874,7 @@ function handle(port: MessagePortMain, req: Request): void {
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
         reply({ error: errorFor(e, person.role === 'owner') })
+        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id)
       }
     )
 }
@@ -4703,7 +4890,9 @@ process.parentPort.on('message', (e) => {
     nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, device: link.device, name: link.name })
     return
   }
-  if (!hub.add(port, e.data)) return
+  const person = hub.add(port, e.data)
+  if (!person) return
+  usageOpened(person, e.data)
   port.on('message', (m) => handle(port, m.data as Request))
   port.on('close', () => hub.delete(port))
   port.start()
@@ -4719,6 +4908,13 @@ process.on('exit', () => {
 // On a server, what's queued gets a moment to leave first (its shutdown caps the wait). A desktop exits
 // at once: the app doesn't wait for this process, and the cleanup above has to run. It flushed on before-quit.
 process.on('SIGTERM', () => {
-  if (!serverMode || !tracing()) process.exit(0)
-  void stopTelemetry().finally(() => process.exit(0))
+  cleanQuit()
+  if (!serverMode) process.exit(0)
+  void Promise.all([usageData.quit(), tracing() ? stopTelemetry() : undefined]).finally(() => process.exit(0))
 })
+// Ctrl+C on a server run by hand stops it as cleanly as SIGTERM does (with the code a shell expects).
+if (serverMode)
+  process.on('SIGINT', () => {
+    cleanQuit()
+    void Promise.all([usageData.quit(), tracing() ? stopTelemetry() : undefined]).finally(() => process.exit(130))
+  })

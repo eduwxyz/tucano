@@ -17,6 +17,7 @@ export class Updates {
   private state: UpdateState
   private timer: NodeJS.Timeout | null = null
   private downloaded: string | null = null
+  installing = false // quitAndInstall was called: the quit that follows goes through untouched
   // Made when first used: making it reads the app's version, and an unpacked build's may not be one
   // it accepts, which would stop the app from opening. With updates off it's never used.
   private get updater() {
@@ -79,6 +80,7 @@ export class Updates {
       return
     }
     // On Windows the installer runs without its window, then opens the app again.
+    this.installing = true
     if (process.platform === 'win32') this.updater.quitAndInstall(true, true)
     else this.updater.quitAndInstall()
   }
