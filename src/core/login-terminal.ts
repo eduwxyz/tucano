@@ -99,7 +99,13 @@ export class LoginTerminal {
     // no sign-in at all): "signed in" is true from the start, so done is a model that wasn't there.
     const before = this.deps.models?.(engine, account)
     const adding = !!before?.length
+    // Signing in again over a login that's still there (a plan that hit its limit, another account in the
+    // same place): "signed in" is true from the start too, and taking it for done ended the CLI while the
+    // person was still copying the code, so the code they pasted next belonged to a sign-in already gone.
+    // Then only the CLI ending well says the new login landed.
+    const again = adding ? Promise.resolve(false) : this.deps.signedIn(engine, account).catch(() => false)
     const landed = async (): Promise<boolean> => {
+      if (await again) return false
       const yes = await this.deps.signedIn(engine, account)
       if (!yes || !adding) return yes
       const had = new Set(before)
@@ -115,8 +121,9 @@ export class LoginTerminal {
     void pty.exit.then(async (code) => {
       if (this.session?.id !== id || this.session.state !== 'running') return
       const yes = await landed().catch(() => false)
-      // A provider signed in again (its new key) lists no new model: the CLI ending well says it.
-      if (yes || (adding && code === 0)) return this.finish(id, 'done')
+      // A provider signed in again (its new key) lists no new model, and a login signed in again was signed
+      // in before: the CLI ending well says it.
+      if (yes || ((adding || (await again)) && code === 0)) return this.finish(id, 'done')
       const last = screen.lines().filter(Boolean).slice(-2).join(' ').trim()
       this.finish(id, 'failed', last ? L('core.loginTerminal.signInDidntFinishLast', { last }) : L('core.loginTerminal.signInDidntFinish'))
     })
