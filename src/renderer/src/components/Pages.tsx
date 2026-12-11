@@ -24,6 +24,7 @@ import {
   refreshEngines,
   saveAgent,
   settleDraft,
+  toast,
   slug,
   computerAction,
   computerOf,
@@ -109,6 +110,7 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
+import { emptyChoice, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, type SpecialtyChoice } from './SpecialtyParts'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
@@ -496,6 +498,9 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   const [saveError, setSaveError] = useState('') // why the core refused it (a person's name, a taken @)
   const [handleTyped, setHandleTyped] = useState(false)
   const [menu, setMenu] = useState<MenuState>(null)
+  // Specializing: on a new agent, what it studies once created (null: it isn't); on one there is, the window.
+  const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
+  const [specOpen, setSpecOpen] = useState(false)
   const isNew = !existing
 
   // Saving by itself: what changed waits in `pending` and goes out merged over the stored agent,
@@ -596,6 +601,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     } catch (e) {
       return setSaveError(e instanceof Error ? e.message : String(e))
     }
+    // Made: the study starts, and its page shows it going.
+    if (spec?.area.trim()) await specialize(draft.id, spec).catch((e: unknown) => toast(`${L('ui.specialty.couldntStart')} ${e instanceof Error ? e.message : ''}`.trim()))
     if (fromMessage) settleDraft(fromMessage, draft.id) // the Tuca's card shows it was created
     navigate({ kind: 'agent', id: draft.id })
   }
@@ -648,6 +655,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
     })
   const menuItems: MenuItem[] = [
     ...(!isNew && !archived ? [{ label: L('ui.pages.openDm'), icon: 'thread' as const, onClick: () => void openDm(draft.id) }] : []),
+    ...(admin && !isNew && !archived && existing?.kind !== 'tuca' && existing?.specialty?.state !== 'studying' ? [{ label: L('ui.specialty.specialize'), icon: 'book' as const, onClick: () => setSpecOpen(true) }] : []),
     ...(admin && !isNew && !archived ? [{ label: L('ui.pages.archive'), icon: 'archive' as const, onClick: archive }] : [])
   ]
   const used = existing?.used ?? 0
@@ -685,6 +693,11 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             <span className="agent-head__sub">
               @{draft.handle}
               {draft.role ? ` · ${draft.role}` : ''}
+            </span>
+          )}
+          {existing?.specialty && existing.specialty.state !== 'stopped' && (
+            <span className={`spec-badge ${existing.specialty.state === 'studying' ? 'is-studying' : ''}`}>
+              {existing.specialty.state === 'studying' ? L('ui.specialty.studying') : L('ui.specialty.specialistInArea', { area: existing.specialty.area })}
             </span>
           )}
         </span>
@@ -729,6 +742,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           )}
           {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
           {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
+          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => setSpecOpen(false)} />, document.body)}
         </>
       }
     >
@@ -813,6 +827,18 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               />
               <p className="hint">{L('ui.pages.workspaceContextIsIncluded', { hasName: !!draft.name, name: draft.name, hasName2: !!draft.name })}</p>
               {instructionLengthNote(draft.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(draft.instructions.length)}</p>}
+            </Section>
+          )}
+
+          {pane('perfil') && existing?.kind !== 'tuca' && (isNew ? admin : !!existing?.specialty) && (
+            <Section
+              title={L('ui.specialty.title')}
+              help={L('ui.specialty.help', { name })}
+              aside={isNew ? <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!spec} onChange={(v) => setSpec(v ? emptyChoice(draft.role) : null)} /> : undefined}
+              lead={isNew && !spec ? L('ui.specialty.newLead', { name }) : undefined}
+              bare={isNew && !spec}
+            >
+              {isNew ? spec && <SpecialtyFields value={spec} onChange={setSpec} role={draft.role} instructions={draft.instructions} /> : <SpecialtyStatus agent={existing!} admin={admin} onMore={() => setSpecOpen(true)} />}
             </Section>
           )}
 

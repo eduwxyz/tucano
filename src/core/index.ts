@@ -64,6 +64,7 @@ import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
+import { Specializer } from './specialty'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
 import { COPY_SUFFIX, WikiGit } from './wiki-git'
 import { settingsPatchError } from './settings-patch'
@@ -1490,7 +1491,7 @@ const backgroundReady = (): boolean => {
   const st = model && settings().engines[model.engine]
   return !!st && st.installed && st.loggedIn
 }
-const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs', timeoutMs = 180_000): Promise<string> => {
+const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs' | 'specialty', timeoutMs = 180_000): Promise<string> => {
   await enginesReady
   const model = backgroundModel()!
   const st = settings().engines[model.engine]
@@ -1704,6 +1705,19 @@ const runner = new Runner({
     emit({ type: 'settings', settings: settings() })
   }
 })
+
+// Agents made specialists (src/core/specialty.ts): each topic studied as a reply of its own in a thread of
+// the DM of whoever started it, and what it learned kept as a skill of the agent's.
+const specializer = new Specializer({
+  db,
+  skills,
+  emit,
+  workspaceName: () => settings().workspaceName,
+  dm: (agentId, personId) => dmWith(agentId, personId),
+  reply: (agent, conv, threadId, note, task) => runner.runInThread(agent, conv, threadId, note, task),
+  stop: (id) => runner.stop(id),
+  ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined)
+})
 runner.setPaused(!!settings().paused)
 // With the text going in traces, the Vault's values are known before the first reply, so each is masked.
 let vaultWarm = false
@@ -1814,6 +1828,9 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
+  specializer.resume()
+  setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -3081,6 +3098,7 @@ const api: Handlers = {
     if (archived) {
       for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
       routines.pauseAgent(id)
+      specializer.stop(id)
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
       whatsapp?.agentGone(id) // its numbers and conversations go back to nobody
@@ -3090,6 +3108,16 @@ const api: Handlers = {
     emit({ type: 'agent', agent: db.agent(id)! })
     emitConversations()
   },
+  suggestSpecialtyTopics: ({ area, role, instructions }) => specializer.suggest(area, role ?? '', instructions ?? ''),
+  specializeAgent: ({ id, area, topics, sources }, ctx) => {
+    assertAgentVisible(db, ctx.person, id)
+    const agent = db.agent(id)
+    if (agent?.deleted) throw new Error(deletedError(agent.name))
+    if (agent?.kind === 'tuca') throw new Error(L('core.specialty.notTheTuca'))
+    return specializer.start(id, { area, topics, sources, by: ctx.person.id })
+  },
+  stopSpecialty: ({ id }) => specializer.stop(id),
+  setSpecialtyWeekly: ({ id, weekly }) => specializer.setWeekly(id, weekly),
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,
   // signed by its name the way Slack keeps a deactivated person's messages, and so do its receipts
   // (Usage keeps adding up) and its DMs' history; everything else goes (db.retireAgent), with its

@@ -2,7 +2,7 @@
 import type { Answer } from './questions'
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
-import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit } from './types'
+import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
 import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
@@ -72,7 +72,13 @@ export interface Api {
   restoreChannel(p: { id: string }): void // a channel set aside comes back, with its routines as they were
   openPair(p: { personId: string }): string // my conversation with this person, made when there is none: only the two of us read it
   setAgentOwner(p: { id: string; owner: string }): void // who looks after an agent (its approvals are theirs): any person who sees it
-  archiveAgent(p: { id: string; archived: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
+  archiveAgent(p: { id: string; archived: boolean }): void
+  // Making an agent a specialist (src/core/specialty.ts): the topics suggested for a subject, then the study
+  // itself (topics and links the person chose), stopping it, and keeping it going once a week.
+  suggestSpecialtyTopics(p: { area: string; role?: string; instructions?: string }): Promise<string[]>
+  specializeAgent(p: { id: string; area: string; topics: string[]; sources: string[] }): Specialty
+  stopSpecialty(p: { id: string }): void
+  setSpecialtyWeekly(p: { id: string; weekly: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void
   setChannelMembers(p: { id: string; agentIds: string[] }): void

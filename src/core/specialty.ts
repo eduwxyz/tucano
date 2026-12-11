@@ -1,0 +1,240 @@
+// An agent made a specialist: it studies a subject before (or while) it works, and keeps what it learned.
+// The person names the subject, the topics come suggested by a cheap model and stay theirs to change, and
+// links they trust are read first. The agent studies one topic at a time, as replies of its own in a thread
+// of its DM with whoever started it (the person sees every page it read, as with any reply), using the web
+// tools it already has. What it writes on each topic becomes a skill of its own: its line goes in every
+// prompt, its body is read only when the work calls for it, so what it knows grows without making every
+// reply dearer. The last topic is always this business (its context, wiki and documents). Nothing waits on
+// the study: the agent answers meanwhile with what it knows so far. Kept weekly, it looks for what changed.
+import { randomUUID } from 'node:crypto'
+import { L } from '../shared/lang'
+import type { CoreEvent } from '../shared/rpc'
+import { SPECIALTY_MAX_SOURCES, SPECIALTY_MAX_TOPICS, type Agent, type Conversation, type Message, type Specialty, type SpecialtyTopic } from '../shared/types'
+import type { Db } from './db'
+import { skillName, type Skills } from './skills'
+
+export const WEEK_MS = 7 * 24 * 3_600_000
+const MAX_AREA = 200
+const MAX_TOPIC = 120
+const MAX_SOURCE = 2_000
+const MIN_LEARNED = 80 // a reply shorter than this taught nothing worth keeping
+
+export interface SpecialtyDeps {
+  db: Db
+  skills: Skills
+  emit: (e: CoreEvent) => void
+  workspaceName: () => string
+  // The DM between this agent and this person: the one there is, or a new one.
+  dm: (agentId: string, personId: string) => string
+  // One reply of the agent's in that thread, on `task`, after a note people read; resolves when it ends.
+  reply: (agent: Agent, conv: Conversation, threadId: string, note: string, task: string) => Promise<Message | undefined>
+  stop: (messageId: string) => void
+  // A cheap model's answer, for the suggested topics; undefined when there's none to ask.
+  ask?: (system: string, prompt: string) => Promise<string | undefined>
+  now?: () => number
+}
+
+export interface SpecialtyInput {
+  area: string
+  topics: string[]
+  sources: string[]
+  by: string // the person starting it
+}
+
+const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const linksIn = (text: string): number => new Set(text.match(/https?:\/\/[^\s)\]>"']+/g) ?? []).size
+
+// The topics a specialist in `area` would study, when there's no model to ask.
+export const defaultTopics = (): string[] => L('core.specialty.defaultTopics').split('|').map((t) => t.trim()).filter(Boolean)
+
+// What the model answered, as topics: one per line, no bullets or numbers, none repeated, at most six.
+export function topicsFrom(text: string): string[] {
+  const seen = new Set<string>()
+  return text
+    .split('\n')
+    .map((l) => clean(l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').replace(/^["“]|["”]$/g, ''), MAX_TOPIC))
+    .filter((t) => t && t.length >= 3 && !seen.has(t.toLowerCase()) && (seen.add(t.toLowerCase()), true))
+    .slice(0, 6)
+}
+
+export class Specializer {
+  // Agents studying now; `stopped` once the person stops it.
+  private studying = new Map<string, { stopped: boolean }>()
+
+  constructor(private deps: SpecialtyDeps) {}
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
+  }
+
+  // What a specialist in `area` would study, suggested from what the agent is for. Never fails: with no
+  // model, or an answer that reads as nothing, it's a general list to change.
+  async suggest(area: string, role = '', instructions = ''): Promise<string[]> {
+    const what = clean(area, MAX_AREA)
+    if (!what || !this.deps.ask) return defaultTopics()
+    const prompt = L('core.specialty.suggestPrompt', { area: what, role: clean(role, 200), instructions: clean(instructions, 1_500) })
+    const text = await this.deps.ask(L('core.specialty.suggestSystem'), prompt).catch(() => undefined)
+    const topics = text ? topicsFrom(text) : []
+    return topics.length >= 2 ? topics : defaultTopics()
+  }
+
+  private save(agentId: string, s: Specialty | undefined): void {
+    this.deps.db.setSpecialty(agentId, s)
+    const a = this.deps.db.agent(agentId)
+    if (a) this.deps.emit({ type: 'agent', agent: a })
+  }
+
+  // Starts studying. On an agent that studied before, the topics not studied yet are added to what it knows.
+  start(agentId: string, input: SpecialtyInput): Specialty {
+    const { db } = this.deps
+    const agent = db.agent(agentId)
+    if (!agent || agent.archived) throw new Error(L('core.specialty.agentIsGone'))
+    if (this.studying.has(agentId)) throw new Error(L('core.specialty.alreadyStudying', { name: agent.name }))
+    const area = clean(input.area, MAX_AREA)
+    if (!area) throw new Error(L('core.specialty.sayWhatIn'))
+    const prev = agent.specialty
+    const known = new Set((prev?.topics ?? []).filter((t) => t.state === 'done').map((t) => t.title.toLowerCase()))
+    const asked = [...new Set(input.topics.map((t) => clean(t, MAX_TOPIC)).filter(Boolean))].filter((t) => !known.has(t.toLowerCase()))
+    const own = L('core.specialty.ownTopic', { workspace: this.deps.workspaceName() })
+    const fresh: SpecialtyTopic[] = asked.filter((t) => t.toLowerCase() !== own.toLowerCase()).map((title) => ({ title, state: 'pending' as const }))
+    // This business is always studied, once.
+    const ownDone = prev?.topics.some((t) => t.own && t.state === 'done')
+    if (!ownDone) fresh.push({ title: own, state: 'pending', own: true })
+    const kept = (prev?.topics ?? []).filter((t) => t.state === 'done')
+    const topics = [...kept, ...fresh].slice(0, SPECIALTY_MAX_TOPICS + 1)
+    if (!topics.some((t) => t.state === 'pending')) throw new Error(L('core.specialty.pickATopic'))
+    const sources = [...new Set(input.sources.map((s) => clean(s, MAX_SOURCE)).filter(Boolean))].slice(0, SPECIALTY_MAX_SOURCES)
+    const conv = this.deps.dm(agentId, input.by)
+    const root: Message = { id: randomUUID(), conversationId: conv, author: { kind: 'system' }, text: L('core.specialty.threadTitle', { area }), at: this.now() }
+    db.saveMessage(root)
+    this.deps.emit({ type: 'message', message: root })
+    const s: Specialty = { area, topics, sources, state: 'studying', by: input.by, threadId: root.id, startedAt: this.now(), ...(prev?.weekly ? { weekly: true } : {}), ...(prev?.lastStudiedAt ? { lastStudiedAt: prev.lastStudiedAt } : {}) }
+    this.save(agentId, s)
+    void this.study(agentId)
+    return s
+  }
+
+  // Stops the study: the topic it's on goes back to waiting, and what's done stays known.
+  stop(agentId: string): void {
+    const run = this.studying.get(agentId)
+    if (run) run.stopped = true
+    const a = this.deps.db.agent(agentId)
+    const s = a?.specialty
+    if (!s) return
+    // The reply studying now, ended where it is.
+    if (s.threadId) {
+      const conv = this.deps.db.messageConversation(s.threadId)
+      for (const m of conv ? this.deps.db.recentMessages(conv, 50, s.threadId) : []) if (m.author.kind === 'agent' && m.run?.status === 'working') this.deps.stop(m.id)
+    }
+    if (s.state === 'studying') this.save(agentId, { ...s, state: 'stopped', topics: s.topics.map((t) => (t.state === 'studying' ? { ...t, state: 'pending' } : t)), endedAt: this.now() })
+  }
+
+  setWeekly(agentId: string, weekly: boolean): void {
+    const s = this.deps.db.agent(agentId)?.specialty
+    if (!s) return
+    const { weekly: _was, ...rest } = s
+    this.save(agentId, weekly ? { ...rest, weekly: true } : rest)
+  }
+
+  // After a restart: what was studying goes on from the topic it was on.
+  resume(): void {
+    for (const a of this.deps.db.agents()) if (a.specialty?.state === 'studying' && !a.archived && !this.studying.has(a.id)) void this.study(a.id)
+  }
+
+  // Once a week, the specialists kept studying look for what changed.
+  sweepWeekly(): void {
+    const now = this.now()
+    for (const a of this.deps.db.agents()) {
+      const s = a.specialty
+      if (!s?.weekly || s.state !== 'done' || a.archived || this.studying.has(a.id)) continue
+      if (now - (s.lastStudiedAt ?? s.endedAt ?? s.startedAt) < WEEK_MS) continue
+      void this.news(a.id)
+    }
+  }
+
+  private conv(s: Specialty): Conversation | undefined {
+    const id = s.threadId ? this.deps.db.messageConversation(s.threadId) : undefined
+    return id ? this.deps.db.conversation(id) : undefined
+  }
+
+  private async study(agentId: string): Promise<void> {
+    const run = { stopped: false }
+    this.studying.set(agentId, run)
+    try {
+      for (;;) {
+        const agent = this.deps.db.agent(agentId)
+        const s = agent?.specialty
+        if (!agent || !s || s.state !== 'studying' || run.stopped || agent.archived) return
+        const conv = this.conv(s)
+        const i = s.topics.findIndex((t) => t.state === 'pending' || t.state === 'studying')
+        if (i < 0 || !conv || !s.threadId) {
+          const at = this.now()
+          return this.save(agentId, { ...s, state: 'done', endedAt: at, lastStudiedAt: at })
+        }
+        const topic = s.topics[i]!
+        this.save(agentId, { ...s, topics: s.topics.map((t, j) => (j === i ? { ...t, state: 'studying' } : t)) })
+        const task = topic.own ? L('core.specialty.ownTask', { area: s.area }) : this.topicTask(s, topic.title)
+        const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.studyingTopic', { topic: topic.title }), task)
+        if (run.stopped) return
+        const now = this.deps.db.agent(agentId)
+        const cur = now?.specialty
+        if (!now || !cur || cur.state !== 'studying') return
+        const text = reply?.text.trim() ?? ''
+        const learned = !!reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED
+        const skillId = learned ? this.keep(now, cur.area, topic.title, text, cur.topics[i]?.skillId) : undefined
+        this.save(agentId, { ...cur, topics: cur.topics.map((t, j) => (j === i ? { ...t, state: skillId ? 'done' : 'failed', ...(skillId ? { skillId, sources: linksIn(text) } : {}) } : t)) })
+      }
+    } finally {
+      if (this.studying.get(agentId) === run) this.studying.delete(agentId)
+    }
+  }
+
+  private topicTask(s: Specialty, topic: string): string {
+    return L('core.specialty.topicTask', { area: s.area, topic, hasSources: s.sources.length > 0, sources: s.sources.join(' · ') })
+  }
+
+  // What it learned on a topic, as a skill of its own (the same one again when it studies it again).
+  private keep(agent: Agent, area: string, topic: string, text: string, id?: string, description?: string): string | undefined {
+    const { db, skills } = this.deps
+    const base = skillName(`${agent.handle} ${topic}`) || skillName(agent.handle) || 'especialista'
+    const taken = (name: string): boolean => db.skills().some((k) => k.state === 'active' && k.name === name && k.id !== id)
+    let name = base
+    for (let n = 2; taken(name); n++) name = `${base.slice(0, 36)}-${n}`
+    try {
+      return skills.save({ ...(id && db.skill(id) ? { id } : {}), name, description: description ?? L('core.specialty.skillDescription', { area, topic }), body: `# ${topic}\n\n${text}`, agents: [agent.id] }).id
+    } catch (e) {
+      console.error('[specialty] keep', e)
+      return undefined
+    }
+  }
+
+  // The weekly look at what changed: one reply, kept as its own skill (replaced each week).
+  private async news(agentId: string): Promise<void> {
+    const run = { stopped: false }
+    this.studying.set(agentId, run)
+    try {
+      const agent = this.deps.db.agent(agentId)
+      const s = agent?.specialty
+      const conv = s && this.conv(s)
+      if (!agent || !s || !conv || !s.threadId) return
+      const task = L('core.specialty.newsTask', { area: s.area, topics: s.topics.filter((t) => t.state === 'done' && !t.own).map((t) => t.title).join(' · ') })
+      const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.lookingForNews', { area: s.area }), task)
+      const now = this.deps.db.agent(agentId)
+      if (run.stopped || !now?.specialty) return
+      const text = reply?.text.trim() ?? ''
+      const old = now.specialty.topics.find((t) => t.title === L('core.specialty.newsTitle'))
+      if (reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED) {
+        const skillId = this.keep(now, now.specialty.area, L('core.specialty.newsTitle'), text, old?.skillId, L('core.specialty.newsSkillDescription', { area: now.specialty.area }))
+        if (skillId && !old) now.specialty.topics.push({ title: L('core.specialty.newsTitle'), state: 'done', skillId, sources: linksIn(text) })
+        else if (skillId && old) Object.assign(old, { sources: linksIn(text) })
+      }
+      this.save(agentId, { ...now.specialty, lastStudiedAt: this.now() })
+    } finally {
+      if (this.studying.get(agentId) === run) this.studying.delete(agentId)
+    }
+  }
+
+  isStudying(agentId: string): boolean {
+    return this.studying.has(agentId)
+  }
+}

@@ -36,6 +36,7 @@ import {
   type Effort,
   type Invite,
   type LentFolder,
+  type Specialty,
   type Memory,
   type MemoryMode,
   type MemoryState,
@@ -772,6 +773,15 @@ const moreReserves = (v: unknown): Reserve[] => {
     return []
   }
 }
+// A Specialty as kept (JSON); anything that doesn't read as one is none.
+const specialtyOf = (v: unknown): Specialty | undefined => {
+  try {
+    const o = typeof v === 'string' && v ? (JSON.parse(v) as Specialty) : undefined
+    return o && typeof o.area === 'string' && Array.isArray(o.topics) && Array.isArray(o.sources) ? o : undefined
+  } catch {
+    return undefined
+  }
+}
 // The same reserves on the harnesses' usual logins: for a workspace copied to where its accounts aren't.
 const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
 
@@ -779,6 +789,8 @@ const COLUMNS: [string, string, string][] = [
   // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
   ['people', 'picture', 'TEXT'],
   ['agents', 'action_rules', "TEXT NOT NULL DEFAULT '{}'"],
+  // What the agent studied to be a specialist in (Specialty, as JSON; src/core/specialty.ts).
+  ['agents', 'specialty', 'TEXT'],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
   // A phone's push handle (src/core/push.ts), on its device key: {"handle", "tag"} as JSON.
@@ -1268,7 +1280,11 @@ export class Db {
       ...(r['sector_does'] ? { sectorDoes: str(r['sector_does']) } : {}),
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
-      ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {})
+      ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
+      ...(() => {
+        const sp = specialtyOf(r['specialty'])
+        return sp ? { specialty: sp } : {}
+      })()
     }
   }
 
@@ -1304,6 +1320,11 @@ export class Db {
   }
 
   // Kept apart from saveAgent: folders change only after the core checks them.
+  // What the agent studied to be a specialist in, on its own: saving the agent never touches it.
+  setSpecialty(agentId: string, specialty: Specialty | undefined): void {
+    this.db.prepare('UPDATE agents SET specialty = ? WHERE id = ?').run(specialty ? JSON.stringify(specialty) : null, agentId)
+  }
+
   setFolders(agentId: string, folders: LentFolder[]): void {
     this.db.prepare('UPDATE agents SET folders = ? WHERE id = ?').run(JSON.stringify(folders), agentId)
   }
@@ -1594,7 +1615,7 @@ export class Db {
       this.db
         .prepare(
           `UPDATE agents SET deleted_at = ?, archived = 1, handle = ?, role = '', instructions = '', grants = '{}', computer = 0, browser = 0, apps = '[]',
-             auto_approve = '[]', action_rules = '{}', folders = '[]', reports_to = NULL, sector_name = NULL, sector_does = NULL, entry = NULL WHERE id = ?`
+             auto_approve = '[]', action_rules = '{}', folders = '[]', reports_to = NULL, sector_name = NULL, sector_does = NULL, entry = NULL, specialty = NULL WHERE id = ?`
         )
         .run(Date.now(), `~${id}`, id)
     })

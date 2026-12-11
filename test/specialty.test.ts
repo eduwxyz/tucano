@@ -1,0 +1,179 @@
+// An agent made a specialist: each topic studied as a reply in a thread of its DM, what it learned kept as a
+// skill of its own, the business itself always studied last, and nothing lost when it stops or the app closes.
+import { beforeEach, describe, expect, it } from 'vitest'
+import { Db } from '../src/core/db'
+import { Skills } from '../src/core/skills'
+import { Specializer, WEEK_MS, defaultTopics, topicsFrom, type SpecialtyDeps } from '../src/core/specialty'
+import { setLang } from '../src/shared/lang'
+import type { Agent, Conversation, Message } from '../src/shared/types'
+
+const agent = (id: string, handle = 'bia'): Agent => ({ id, name: 'Bia', handle, role: 'Distribuição', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 0, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
+const LEARNED = (topic: string): string => `- No começo, comunidade pequena vale mais que anúncio (https://a.example/${encodeURIComponent(topic)}).\n- Lançamento rende poucos dias (https://b.example/x).\n\nFontes: https://a.example https://b.example`
+
+let db: Db
+let skills: Skills
+let asked: { note: string; task: string; threadId: string; conv: string }[]
+let answer: (task: string) => Promise<string | undefined>
+let now: number
+let stopped: string[]
+
+function specializer(extra: Partial<SpecialtyDeps> = {}): Specializer {
+  return new Specializer({
+    db,
+    skills,
+    emit: () => {},
+    workspaceName: () => 'Tucano',
+    dm: (agentId) => {
+      const id = `dm-${agentId}`
+      if (!db.conversation(id)) db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId] })
+      return id
+    },
+    reply: async (a: Agent, conv: Conversation, threadId: string, note: string, task: string): Promise<Message | undefined> => {
+      asked.push({ note, task, threadId, conv: conv.id })
+      const text = await answer(task)
+      if (text === undefined) return undefined
+      const m: Message = { id: `r${asked.length}`, conversationId: conv.id, threadId, author: { kind: 'agent', id: a.id }, text, at: now, run: { status: 'done' } as Message['run'] }
+      db.saveMessage(m)
+      return m
+    },
+    stop: (id) => void stopped.push(id),
+    now: () => now,
+    ...extra
+  })
+}
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+async function until(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 50 && !check(); i++) await settle()
+}
+
+beforeEach(() => {
+  setLang('pt')
+  db = new Db(':memory:')
+  skills = new Skills({ db, emit: () => {} })
+  db.saveAgent(agent('a1'))
+  asked = []
+  stopped = []
+  now = 1_000_000
+  answer = async (task) => LEARNED(task.slice(0, 20))
+})
+
+describe('studying to be a specialist', () => {
+  it('studies each topic in a thread of the DM, keeps each as a skill of its own, and the business last', async () => {
+    const sp = specializer()
+    const s = sp.start('a1', { area: 'distribuição pro Tucano', topics: ['O mapa dos canais', 'Lançamentos'], sources: ['https://lennysnewsletter.com/p/x'], by: db.ownerId() })
+    expect(s.state).toBe('studying')
+    expect(s.topics.map((t) => t.title)).toEqual(['O mapa dos canais', 'Lançamentos', 'O seu caso: Tucano'])
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    const done = db.agent('a1')!.specialty!
+    expect(done.topics.every((t) => t.state === 'done' && t.skillId)).toBe(true)
+    expect(done.topics[0]!.sources).toBe(4) // every distinct link in what it wrote
+    // One thread, one note per topic, the given links in the first tasks and the business studied apart.
+    expect(new Set(asked.map((a) => a.threadId))).toEqual(new Set([s.threadId]))
+    expect(asked.map((a) => a.note)).toEqual(['Estudando: O mapa dos canais', 'Estudando: Lançamentos', 'Estudando: O seu caso: Tucano'])
+    expect(asked[0]!.task).toContain('https://lennysnewsletter.com/p/x')
+    expect(asked[2]!.task).toContain('o contexto do workspace')
+    // Skills only this agent follows, with what it wrote.
+    const mine = db.skills().filter((k) => k.agents.includes('a1'))
+    expect(mine).toHaveLength(3)
+    const map = mine.find((k) => k.name === 'bia-o-mapa-dos-canais')!
+    expect(map).toMatchObject({ state: 'active', agents: ['a1'] })
+    expect(map.description).toContain('distribuição pro Tucano')
+    expect(map.body).toContain('comunidade pequena')
+  })
+
+  it('a topic that taught nothing is marked failed and the rest goes on', async () => {
+    answer = async (task) => (task.includes('Lançamentos') ? 'nada' : LEARNED(task))
+    const sp = specializer()
+    sp.start('a1', { area: 'distribuição', topics: ['O mapa dos canais', 'Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(db.agent('a1')!.specialty!.topics.map((t) => t.state)).toEqual(['done', 'failed', 'done'])
+  })
+
+  it('stopping ends the reply studying, the topic goes back to waiting, and what was learned stays', async () => {
+    let release!: () => void
+    answer = async (task) => (task.includes('Lançamentos') ? new Promise<string>((r) => (release = () => r(LEARNED('x')))) : LEARNED(task))
+    const sp = specializer()
+    const s = sp.start('a1', { area: 'distribuição', topics: ['O mapa dos canais', 'Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.topics[1]!.state === 'studying')
+    db.saveMessage({ id: 'working', conversationId: `dm-a1`, threadId: s.threadId, author: { kind: 'agent', id: 'a1' }, text: '', at: now, run: { status: 'working' } as Message['run'] })
+    sp.stop('a1')
+    release()
+    await settle()
+    const after = db.agent('a1')!.specialty!
+    expect(after.state).toBe('stopped')
+    expect(after.topics.map((t) => t.state)).toEqual(['done', 'pending', 'pending'])
+    expect(stopped).toEqual(['working'])
+    expect(db.skills().filter((k) => k.agents.includes('a1'))).toHaveLength(1)
+  })
+
+  it('studying again adds the new topics to what it knows, and never twice the same', async () => {
+    const sp = specializer()
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(() => sp.start('a1', { area: 'distribuição', topics: ['Lançamentos', 'O seu caso: Tucano'], sources: [], by: db.ownerId() })).toThrow(/pelo menos um tema/)
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos', 'SEO'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(db.agent('a1')!.specialty!.topics.map((t) => t.title)).toEqual(['Lançamentos', 'O seu caso: Tucano', 'SEO'])
+    expect(db.skills().filter((k) => k.agents.includes('a1'))).toHaveLength(3)
+  })
+
+  it('refuses a second study at once, and one with no subject', async () => {
+    answer = () => new Promise(() => {})
+    const sp = specializer()
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    expect(() => sp.start('a1', { area: 'distribuição', topics: ['SEO'], sources: [], by: db.ownerId() })).toThrow(/já está estudando/)
+    db.saveAgent(agent('a2', 'bia2'))
+    expect(() => sp.start('a2', { area: '  ', topics: ['SEO'], sources: [], by: db.ownerId() })).toThrow(/Diga em que/)
+  })
+
+  it('goes on after a restart from the topic it was on', async () => {
+    answer = () => new Promise(() => {}) // the app closes while it studies
+    specializer().start('a1', { area: 'distribuição', topics: ['O mapa dos canais', 'Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.topics[0]!.state === 'studying')
+    answer = async (task) => LEARNED(task)
+    asked = []
+    specializer().resume()
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(asked.map((a) => a.note)).toEqual(['Estudando: O mapa dos canais', 'Estudando: Lançamentos', 'Estudando: O seu caso: Tucano'])
+  })
+
+  it('kept weekly, it looks for what changed a week after, and keeps it as one skill replaced each time', async () => {
+    const sp = specializer()
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    sp.setWeekly('a1', true)
+    asked = []
+    sp.sweepWeekly()
+    await settle()
+    expect(asked).toHaveLength(0) // not a week yet
+    now += WEEK_MS + 1
+    sp.sweepWeekly()
+    await until(() => asked.length === 1 && db.agent('a1')!.specialty!.lastStudiedAt === now)
+    expect(asked[0]!.note).toBe('Procurando o que mudou em distribuição')
+    now += WEEK_MS + 1
+    sp.sweepWeekly()
+    await until(() => asked.length === 2 && db.agent('a1')!.specialty!.lastStudiedAt === now)
+    const news = db.skills().filter((k) => k.name.startsWith('bia-o-que-mudou'))
+    expect(news).toHaveLength(1)
+    expect(db.agent('a1')!.specialty!.topics.filter((t) => t.title === 'O que mudou')).toHaveLength(1)
+  })
+
+  it('saving the agent never touches its specialty', async () => {
+    specializer().start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    db.saveAgent({ ...db.agent('a1')!, role: 'Outro papel' })
+    expect(db.agent('a1')!.specialty?.area).toBe('distribuição')
+  })
+})
+
+describe('the topics suggested', () => {
+  it('reads one topic per line, without bullets, numbers or repeats', () => {
+    expect(topicsFrom('1. O mapa dos canais\n- Lançamentos\n• lançamentos\n\n"Como medir"\nok')).toEqual(['O mapa dos canais', 'Lançamentos', 'Como medir'])
+  })
+
+  it('falls back to a general list with no model, or an answer that reads as nothing', async () => {
+    expect(await specializer().suggest('distribuição')).toEqual(defaultTopics())
+    expect(await specializer({ ask: async () => 'hmm' }).suggest('distribuição')).toEqual(defaultTopics())
+    expect(await specializer({ ask: async () => 'Canais\nLançamentos\nMétricas' }).suggest('distribuição')).toEqual(['Canais', 'Lançamentos', 'Métricas'])
+  })
+})

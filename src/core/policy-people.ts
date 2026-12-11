@@ -251,6 +251,10 @@ export const NEEDS: Record<Method, Need> = {
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
+  suggestSpecialtyTopics: 'admin',
+  specializeAgent: 'admin',
+  stopSpecialty: 'admin',
+  setSpecialtyWeekly: 'admin',
   archiveAgent: 'admin',
   setAgentOwner: 'admin',
   deleteAgent: 'admin',

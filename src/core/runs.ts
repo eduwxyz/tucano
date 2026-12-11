@@ -1220,6 +1220,14 @@ export class Runner {
     return this.startReply(agent, conv, { depth: 1, task, outside: true, ...(threadId ? { threadId } : {}), ...(chat ? { whatsapp: chat } : {}) })
   }
 
+  // One reply of the agent's in a thread, on `task`, after a note people read there (an agent studying to be
+  // a specialist, src/core/specialty.ts). Resolves with the reply once it ends, or undefined when it can't run.
+  async runInThread(agent: Agent, conv: Conversation, threadId: string, note: string, task: string): Promise<Message | undefined> {
+    if (this.paused || agent.archived) return undefined
+    this.post(conv.id, threadId, note)
+    return this.startReply(agent, conv, { depth: 1, task, threadId }, { parallel: true })
+  }
+
   // The thread a WhatsApp conversation's wakes go to in this DM: found by an id made from both, or started.
   private inboundThread(conversationId: string, chat: string, title: string): string {
     const id = `wa-${createHash('sha256').update(`${conversationId}\n${chat}`).digest('hex').slice(0, 32)}`
