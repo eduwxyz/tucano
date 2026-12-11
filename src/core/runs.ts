@@ -12,7 +12,7 @@ import type { GrantLevel, LeaveAsk, TucaLeave } from '../shared/types'
 import { ACCESS_REQUEST, reservesOf, CONNECT_ACCOUNT, REQUEST_ACCOUNT, CONTINUE_IN_DM, CACHE_READ_WEIGHT, inChannel, describeSchedule, workIn, ENGINES, ERRORS_STOP, usable, modelInfo, PENDING_WAIT_MINUTES, REPEAT_STOP, REPEAT_WARN, SAME_TOOL_STOP, SAME_TOOL_WARN, SLEEPS_FREE, SLEEPS_STOP, RUN_BUDGET_PCT, AUTO_CONTINUES, RUN_STALL_MINUTES, IMAGE_MIMES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_MESSAGE, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, type FileUpload, type Account, type Agent, type Approval, type Artifact, type ImageUpload, type Connector, type ConnectorTool, type Conversation, type EngineId, type Message, type Quota, type Receipt, type Person, type Question, type Routine, type Run, type RunStatus, type Settings, type Step, wikiAccess, MAX_PROPOSALS, proposalKey, proposalsOf, isAccessChange, onlyAccessChanges } from '../shared/types'
 import { SEARCH_THREADS, clock, HISTORY_LIMIT, READ_THREAD, liveContext, mentioned, NO_LIVE, snip, systemPrompt, transcript, transcriptBlocks, type GitHubAccess, type PromptOpts } from './context'
 import { SEARCH_MEMORIES, contextWindow, REMEMBER, searchThreads, type Memories } from './memory'
-import { WIKI_TOOL_NAMES, WIKI_TOOLS, wikiCall, type Wiki } from './wiki'
+import { WIKI_TOOL_NAMES, WIKI_WRITE_TOOL_NAMES, wikiCall, wikiToolsFor, wikiWrite, type Wiki } from './wiki'
 import { BROWSER_TOOL_NAMES, browserStep, browserTools, NAVEGADOR, type Browser } from './browser'
 import { APP_TOOL_NAMES, APPS, appStep, appTools, type DesktopApps } from './apps'
 import { chatKey, WHATSAPP, WHATSAPP_TOOL_NAMES, type WhatsApp } from './whatsapp'
@@ -330,7 +330,7 @@ export interface RunnerDeps {
   skills?: Pick<Skills, 'forAgent' | 'read' | 'propose'> // without it, agents have no skills
   models?: () => { id: string; label: string }[] // what the Tuca may propose; without it, the plans' listed models
   applyNow?: (messageId: string, personId: string) => void // a Tuca reply ended: what it proposed inside the app is applied for that person (Settings.tucaApplyNow); without it, everything stays a card
-  wiki?: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count' | 'kinds' | 'view' | 'heldTitles' | 'outOfReach'> // without it, agents have no wiki
+  wiki?: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count' | 'kinds' | 'view' | 'heldTitles' | 'outOfReach' | 'save' | 'readOnly'> // without it, agents have no wiki
   docs?: Docs // Documentos, for the agents' document tools; without it, agents have none
   wikiCurator?: { afterReply(conversationId: string): void } // reads the conversation after a reply, to keep what lasts
   timers?: { wait(ms: number, signal?: AbortSignal): Promise<void>; now(): number } // how the app waits on a pending result; tests pass a fake clock
@@ -1932,8 +1932,10 @@ export class Runner {
     const routines = this.deps.gateway ? this.deps.routines : undefined
     const skills = this.deps.gateway ? this.deps.skills : undefined
     const mySkills = skills?.forAgent(agent.id) ?? []
-    // The wiki: for agents that may read it, once it has a page.
-    // A page held for one person (see Wiki.inherit) is read only in their own DM: anywhere else the reply reaches others.
+    // The wiki: for agents that may read it, once it has a page. An agent that may write it gets the tools
+    // even with no page yet: the first one is theirs. A page held for one person (see Wiki.inherit) is read
+    // and written only in their own DM: anywhere else the reply reaches others.
+    // Read again at each call: access may have changed since the reply started.
     const wikiNow = () => {
       const current = db.agent(agent.id)
       const conversation = db.conversation(conv.id)
@@ -1945,7 +1947,9 @@ export class Runner {
       return w.view(new Set([...w.heldTitles(dmOwner(conversation, db.ownerId())), ...cut]), cut.size ? { everHidden: cut } : {})
     }
     const wikiShown = wikiNow()
-    const wiki = this.deps.gateway && wikiShown && wikiAccess(agent) !== 'none' && wikiShown.count() > 0 ? wikiShown : undefined
+    const wikiLevel = wikiAccess(agent)
+    const wikiWritable = this.deps.gateway && wikiLevel === 'read_write' ? this.deps.wiki : undefined
+    const wiki = this.deps.gateway && wikiShown && wikiLevel !== 'none' && (wikiShown.count() > 0 || !!wikiWritable) ? wikiShown : undefined
     // Documentos: for an agent that reaches at least one folder, working for this person (a routine of the team's: for no one).
     // A DM is read by its person alone. Any other conversation is read by everyone who sees it, so its documents are only the folders all of them may see.
     const docsAsker: Person | null = opts.routine ? (routinePerson(db, routineOf) ?? null) : requester
@@ -2247,7 +2251,7 @@ ${note}`,
       ...(whatsapp?.has(agent.id) ? whatsapp.tools() : []),
       ...(routines ? [SCHEDULE_ROUTINE, CANCEL_ROUTINE] : []),
       ...(skills ? [...(mySkills.length ? [READ_SKILL] : []), PROPOSE_SKILL] : []),
-      ...(wiki ? WIKI_TOOLS : []),
+      ...(wiki ? wikiToolsFor(wikiLevel) : []),
       ...(docs ? DOCS_TOOLS : []),
       ...(ownSearch ? [SEARCH_WEB] : []),
       ...(ownRead ? [READ_WEB_PAGE] : [])
@@ -2845,6 +2849,16 @@ ${note}`,
           if (!current) return textResult(L('core.runs.youDoNotHaveWikiAccessNow'), true)
           const r = wikiCall(current, name, args)
           addSteps({ id: randomUUID(), label: r.step.label, detail: r.step.detail, status: 'done' })
+          return textResult(r.text, r.error)
+        }
+
+        if (wikiWritable && WIKI_WRITE_TOOL_NAMES.has(name)) {
+          // Its level may have changed mid-turn: read again before a page is touched.
+          const current = db.agent(agent.id)
+          const view = wikiNow()
+          if (!current || !view || wikiAccess(current) !== 'read_write') return textResult(L('core.runs.youDoNotHaveWikiAccessNow'), true)
+          const r = wikiWrite(wikiWritable, { id: current.id, name: current.name }, name, args, (title) => !!view.page(title), { conversationId: conv.id })
+          addSteps({ id: randomUUID(), label: r.step.label, detail: r.step.detail, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.text } : {}) })
           return textResult(r.text, r.error)
         }
 
@@ -3673,7 +3687,7 @@ ${note}`,
       ...(ownRead && !ownSearch ? { pageTool: READ_WEB_PAGE.name } : {}),
       routines: routines?.forAgent(agent.id).filter((r) => visible(r.conversationId)),
       skills: skills && mySkills,
-      wiki: wiki ? { pages: wiki.count(), kinds: wiki.kinds() } : undefined,
+      wiki: wiki ? { pages: wiki.count(), kinds: wiki.kinds(), ...(wikiWritable ? { write: true } : {}) } : undefined,
       docs: docs?.foldersFor(agent, docsRequester, 'read').map((f) => ({ path: f.path, rule: f.rule })),
       docsRoutine: !!routineOf,
       connectors: exposed.size > 0,

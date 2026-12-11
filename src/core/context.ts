@@ -45,7 +45,7 @@ export type PromptOpts = {
   builder?: string // the Tuca's view of the workspace: models, connectors, the team (live)
   team?: string // the agents that answer to this one and what it has asked of them (src/core/delegations.ts, live)
   builderGuide?: string // how to propose agents, teams, routines and channels, and the Tuca's guide (stable)
-  wiki?: { pages: number; kinds: string[] } // the wiki it may read
+  wiki?: { pages: number; kinds: string[]; write?: boolean } // the wiki it may read, and whether it may write it
   docs?: { path: string; rule: string }[] // the Documentos folders it reaches (docs-tools.ts)
   docsRoutine?: boolean // this run is a routine's: the Documentos section adds the living-document advice
   connectors?: boolean // it has connector tools (Slack, Databricks…)
@@ -169,7 +169,11 @@ export function liveContext(opts: Pick<PromptOpts, 'settings' | 'memories' | 'of
     team,
     memories && (memories.aboutMe.length > 0 || memories.own.length > 0 || !!memories.searchable) && memorySection(me, memories, people),
     wiki &&
-      L('core.context.wikiMeHasAWikiWithPagesPages', { me, pages: wiki.pages, kinds: wiki.kinds.join(', ') }),
+      (wiki.write
+        ? wiki.pages === 0
+          ? L('core.context.wikiMeHasAWikiWithNoPages', { me })
+          : L('core.context.wikiMeHasAWikiWithPagesPages2', { me, pages: wiki.pages, kinds: wiki.kinds.join(', ') })
+        : L('core.context.wikiMeHasAWikiWithPagesPages', { me, pages: wiki.pages, kinds: wiki.kinds.join(', ') })),
     docs && docs.length > 0 && docsSection(docs, docsRoutine),
     skills &&
       skills.length > 0 &&
