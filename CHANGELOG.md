@@ -4,6 +4,27 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-11
+
+> **Em português:**
+> - **Novo:** o ⌘K busca nas mensagens. A partir de 2 letras aparece o grupo "Mensagens", com o trecho achado, quem escreveu e onde; clicar abre a conversa naquela mensagem (ou a thread). Ignora acento e mostra só o que você pode ver.
+> - **Melhorado:** agente novo vem sem limite de tokens no mês. Quem quiser um teto liga "Pôr limite no mês", na página do agente ou nas Configurações.
+> - **Melhorado:** agentes no Endpoint próprio (OpenRouter, Ollama, LM Studio…) não param mais depois de 60 chamadas ao modelo numa resposta.
+> - **Corrigido:** num servidor, entrar de novo no Claude Code (ou em outro programa) com o login antigo ainda lá não fecha mais a tela antes de você colar o código.
+
+### Added
+
+- **⌘K finds messages.** From two letters on, a **Messages** group lists the messages that have the words, with the words around them, who wrote it and where; a click opens the conversation on that message, and a reply in a thread opens the thread. It ignores accents and case, shows only what each person may see (the history's rule in a team), and covers the newest 20,000 messages of the last 180 days, one search at a time, so it never holds the app up for others. (#833)
+
+### Changed
+
+- **New agents come with no monthly token limit.** The default used to be 2 million, and the field read 0 as "no limit". A switch, **Cap the month**, now sits on the agent's page and in Settings › Agents › Limits: off, the agent uses what it needs; on, the figure appears, starting at 2 million. Agents that already exist keep the limit they have. (#831)
+- **Agents on an endpoint have no cap on model calls.** An agent on OpenRouter, Ollama, LM Studio, vLLM or a company proxy stopped after 60 model calls in one reply; it now goes on until it answers, or until you stop it. (#830)
+
+### Fixed
+
+- **Signing in again on a server waits for the code.** With the old login still there (a Claude plan at its weekly limit, say), the sign-in screen counted as done after a few seconds and ended the CLI while the code was being copied, so the next try's code was refused ("That code wasn't accepted"). Now it waits for the CLI to finish, and a refused code shows the CLI's words. (#835)
+
 ## [0.3.8] - 2026-12-10
 
 > **Em português:**
