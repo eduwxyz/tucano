@@ -50,7 +50,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   startTask: { id: 's' },
   ensureTuca: { modelId: 's?', fresh: 'b?' },
   createFromDraft: { messageId: 's' },
-  applyProposal: { messageId: 's', index: 'n?' },
+  applyProposal: { messageId: 's', index: 'n?', instructions: 's?' },
   dismissProposal: { messageId: 's', index: 'n?' },
   applyProposals: { messageId: 's', draft: 'b?' },
   dismissProposals: { messageId: 's', draft: 'b?' },
@@ -348,6 +348,7 @@ export const MAX_WIKI_FILE = 20 * 1024 * 1024
 const MAX_WIKI_FILE_B64 = Math.ceil(MAX_WIKI_FILE / 3) * 4
 export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   suggestSpecialtyTopics: { area: 200, role: 300, instructions: 20_000 },
+  applyProposal: { instructions: 20_000 },
   draftAgentFromJob: { job: 2_000 },
   addToSpecialty: { text: 2_000 },
   addFileToSpecialty: { name: 300, data: MAX_WIKI_FILE_B64 },

@@ -17,7 +17,7 @@ export function viewToHash(view: View): string | undefined {
     case 'conversation':
       return `#/c/${part(view.id)}`
     case 'agent':
-      return `#/agent/${part(view.id)}`
+      return `#/agent/${part(view.id)}${view.study ? '/study' : ''}`
     case 'wiki':
       if (view.source) return `#/wiki/source/${part(view.source)}`
       if (view.title) return `#/wiki/page/${part(view.title)}`
@@ -49,7 +49,7 @@ export function hashToView(hash: string): View | undefined {
   const [kind, a, ...rest] = parts
   const tail = [a, ...rest].filter((p) => p !== undefined).join('/')
   if (kind === 'c' && a) return { kind: 'conversation', id: a }
-  if (kind === 'agent' && a) return { kind: 'agent', id: a }
+  if (kind === 'agent' && a) return rest[0] === 'study' ? { kind: 'agent', id: a, study: true } : { kind: 'agent', id: a }
   if (kind === 'wiki') {
     if (!a) return { kind: 'wiki' }
     const value = rest.join('/')

@@ -74,6 +74,19 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
         reply = JSON.stringify(fakeAnswer(turn.prompt))
       } else if (opts.reply) {
         reply = opts.reply(turn)
+      } else if (STUDY.test(turn.prompt)) {
+        // Studying to be a specialist (src/core/specialty.ts): a search and a page read, each taking
+        // TUCANO_FAKE_STUDY_MS (none by default), then a few points with their links, as a real study writes them.
+        const topic = /(?:Estude agora este tema|Study this topic now): ([^\n]+?)\.?\n/.exec(turn.prompt)?.[1] ?? /(?:especialista em|specialist in) ([^.\n]+)/.exec(turn.prompt)?.[1] ?? ''
+        const wait = Number(process.env['TUCANO_FAKE_STUDY_MS'] ?? 0)
+        for (const step of [{ action: 'search' as const, detail: topic }, { action: 'fetch' as const, detail: `https://example.com/${encodeURIComponent(topic.toLowerCase().replace(/\s+/g, '-'))}` }]) {
+          yield { type: 'web', ...step }
+          for (let t = 0; t < wait && !turn.signal.aborted; t += 100) await new Promise((r) => setTimeout(r, 100))
+          if (turn.signal.aborted) return
+        }
+        reply = L('core.engines.fake.studiedTopic', { topic })
+      } else if (/(?:Você terminou de estudar pra ser especialista|You finished studying to be a specialist)/.test(turn.prompt)) {
+        reply = L('core.engines.fake.myOwnInstructions')
       } else if (turn.mcpUrl && !back && !HANDS.test(last) && (`${turn.system}\n${turn.prompt}`.includes('## Pra montar agentes') || `${turn.system}\n${turn.prompt}`.includes('## For building agents'))) {
         // The Tuca: asks once, then proposes a support agent. A migration: everything at once, in one
         // reply (a new agent, a change to each of the seed's, a routine and a channel that need the new one).
@@ -478,6 +491,9 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
     }
   }
 }
+
+// A study's task (src/core/specialty.ts): a topic, a link, a file or the business itself.
+const STUDY = /(?:Você está estudando pra ser especialista em|You're studying to become a specialist in) /
 
 // The text of the last message in a transcript or router prompt.
 function lastMessage(prompt: string): string {

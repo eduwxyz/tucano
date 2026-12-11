@@ -132,7 +132,10 @@ export function useDone(days: number): { done: Done[]; loading: boolean } {
   }, [admin, days])
   const done = useMemo(() => {
     const tuca = new Set(agents.filter((a) => a.kind === 'tuca').map((a) => a.id))
-    const recent = doneOf(messages, agents, since)
+    // A colleague's study (src/core/specialty.ts) is no work done for anyone: its replies, in its thread, stay out.
+    const studies = new Set(agents.flatMap((a) => (a.specialty?.threadId ? [a.specialty.threadId] : [])))
+    const studied = new Set(studies.size ? Object.values(messages).flatMap((list) => list.filter((m) => m.threadId && studies.has(m.threadId)).map((m) => m.id)) : [])
+    const recent = doneOf(messages, agents, since).filter((d) => !studied.has(d.id))
     // A reply the app holds was already judged above (one with no news, or one that only asked for an ok, is
     // left out on purpose): the run list doesn't bring it back.
     const have = new Set(Object.values(messages).flatMap((list) => list.map((m) => m.id)))

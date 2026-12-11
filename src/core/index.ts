@@ -2053,7 +2053,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; changes?: AgentChanges }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -3349,8 +3349,13 @@ const api: Handlers = {
   },
   settleDraft: ({ messageId, agentId }, ctx) => (reachMessage(ctx, messageId), settleDraft(messageId, agentId)),
   // What a Tuca's card proposed, done the way the screens do it (and checked the same way).
-  applyProposal: ({ messageId, index = 0 }, ctx) => {
+  applyProposal: ({ messageId, index = 0, instructions }, ctx) => {
     if (!people.forwarded(ctx.person, messageId, index)) reachMessage(ctx, messageId)
+    // Instructions proposed for an agent, changed by an admin before applying them: the card takes the new
+    // words first, so what it applies, shows and takes back on Desfazer is what was applied.
+    const p = proposalsOf(db.message(messageId)?.run)[index]
+    if (instructions !== undefined && p?.kind === 'agent' && p.changes.instructions !== undefined && !p.state && isAdmin(ctx.person) && instructions.trim())
+      patchProposal(messageId, index, { changes: { ...p.changes, instructions: instructions.trim() } })
     try {
       return applyOne(ctx, messageId, index)
     } catch (e) {

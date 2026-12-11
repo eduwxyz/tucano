@@ -44,7 +44,8 @@ export async function pickedFiles(list: FileList | null): Promise<FileUpload[]> 
 
 // One field for everything it can study: a topic typed in, a link pasted, a file picked. `onText`: what was
 // typed (a topic or a link); `onFiles`: the files picked.
-export function StudyInput({ onText, onFiles, placeholder, action, busy }: { onText: (text: string) => void; onFiles: (files: FileUpload[]) => void; placeholder: string; action?: string; busy?: boolean }): ReactNode {
+// `leve`: drawn with Leve's buttons (components/leve).
+export function StudyInput({ onText, onFiles, placeholder, action, busy, leve }: { onText: (text: string) => void; onFiles: (files: FileUpload[]) => void; placeholder: string; action?: string; busy?: boolean; leve?: boolean }): ReactNode {
   const [text, setText] = useState('')
   const picker = useRef<HTMLInputElement>(null)
   const add = (): void => {
@@ -54,7 +55,7 @@ export function StudyInput({ onText, onFiles, placeholder, action, busy }: { onT
     setText('')
   }
   return (
-    <div className="study-input">
+    <div className={`study-input ${leve ? 'study-input--leve' : ''}`}>
       <input value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())} />
       <input
         ref={picker}
@@ -68,11 +69,11 @@ export function StudyInput({ onText, onFiles, placeholder, action, busy }: { onT
           e.target.value = ''
         }}
       />
-      <button type="button" className="btn study-input__file" disabled={busy} onClick={() => picker.current?.click()}>
+      <button type="button" className={`${leve ? 'lv-btn' : 'btn'} study-input__file`} disabled={busy} onClick={() => picker.current?.click()}>
         <Icon name="clip" size={14} /> {L('ui.specialty.file')}
       </button>
       {action && (
-        <button type="button" className="btn" disabled={!text.trim() || busy} onClick={add}>
+        <button type="button" className={leve ? 'lv-btn lv-btn--go' : 'btn'} disabled={!text.trim() || busy} onClick={add}>
           {action}
         </button>
       )}
@@ -82,7 +83,7 @@ export function StudyInput({ onText, onFiles, placeholder, action, busy }: { onT
 
 // What it'll study, before the study starts: the topics, the links and the files, each one to take out, and
 // one field to add any of them.
-export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void }): ReactNode {
+export function SpecialtyTopics({ value, onChange, leve }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; leve?: boolean }): ReactNode {
   const set = (patch: Partial<SpecialtyChoice>): void => onChange({ ...value, ...patch })
   const addText = (t: string): void => {
     if (isLink(t)) {
@@ -106,7 +107,7 @@ export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; o
         {value.sources.map((s) => tag(`s:${s}`, s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 44), 'link', () => set({ sources: value.sources.filter((x) => x !== s) })))}
         {value.files.map((f, i) => tag(`f:${i}:${f.name}`, f.name, 'doc', () => set({ files: value.files.filter((_, j) => j !== i) })))}
       </div>
-      <StudyInput placeholder={L('ui.specialty.addTopicLinkOrFile')} onText={addText} onFiles={(fs) => set({ files: [...value.files, ...fs].slice(0, SPECIALTY_MAX_SOURCES) })} />
+      <StudyInput leve={leve} placeholder={L('ui.specialty.addTopicLinkOrFile')} onText={addText} onFiles={(fs) => set({ files: [...value.files, ...fs].slice(0, SPECIALTY_MAX_SOURCES) })} />
     </div>
   )
 }
@@ -114,6 +115,25 @@ export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; o
 // The subject, and what it'll study on it: the topics come suggested once the subject is there.
 // `role`, `instructions`: what the agent is for, so the suggestion fits it.
 export function SpecialtyFields({ value, onChange, role = '', instructions = '', known = [] }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; role?: string; instructions?: string; known?: string[] }): ReactNode {
+  const { suggesting, suggest } = useSuggestedTopics(value, onChange, role, instructions, known)
+  return (
+    <div className="spec-fields">
+      <label className="lrow lrow--field">
+        <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
+        <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => onChange({ ...value, area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
+      </label>
+      <div className="spec-block">
+        <span className="spec-label">{L('ui.specialty.whatItStudies')}</span>
+        {suggesting && !value.topics.length ? <p className="hint">{L('ui.specialty.suggesting')}</p> : !value.area.trim() && !value.topics.length ? <p className="hint">{L('ui.specialty.sayTheSubjectFirst')}</p> : null}
+        <SpecialtyTopics value={value} onChange={onChange} />
+      </div>
+    </div>
+  )
+}
+
+// The topics suggested for the subject, once there is one and none were picked yet (a pause after the
+// typing, or at once with `suggest`); the ones it already knows (`known`) left out.
+export function useSuggestedTopics(value: SpecialtyChoice, onChange: (c: SpecialtyChoice) => void, role = '', instructions = '', known: string[] = []): { suggesting: boolean; suggest: (area: string) => Promise<void> } {
   const [suggesting, setSuggesting] = useState(false)
   const asked = useRef('')
   const suggest = async (area: string): Promise<void> => {
@@ -135,19 +155,7 @@ export function SpecialtyFields({ value, onChange, role = '', instructions = '',
     const t = setTimeout(() => void suggest(value.area), 900)
     return () => clearTimeout(t)
   }, [value.area])
-  return (
-    <div className="spec-fields">
-      <label className="lrow lrow--field">
-        <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
-        <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => onChange({ ...value, area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
-      </label>
-      <div className="spec-block">
-        <span className="spec-label">{L('ui.specialty.whatItStudies')}</span>
-        {suggesting && !value.topics.length ? <p className="hint">{L('ui.specialty.suggesting')}</p> : !value.area.trim() && !value.topics.length ? <p className="hint">{L('ui.specialty.sayTheSubjectFirst')}</p> : null}
-        <SpecialtyTopics value={value} onChange={onChange} />
-      </div>
-    </div>
-  )
+  return { suggesting, suggest }
 }
 
 // The window an existing agent opens from its "…" menu: the same fields, then the study starts.
@@ -215,18 +223,91 @@ export function learnedLines(body: string, max = 2): string[] {
 }
 
 // What it's doing this moment: the last step of the reply studying now ("Searched the web", and what for).
-function useLiveStep(agent: Agent | undefined): { label: string; detail: string } | null {
+export function useLiveStep(agent: Agent | undefined): { label: string; detail: string; tool: string } | null {
   const line = useStore((s) => {
     const t = agent?.specialty?.threadId
     if (!t || agent?.specialty?.state !== 'studying') return ''
     const list = Object.values(s.messages).find((l) => l.some((m) => m.id === t))
     const working = list?.findLast((m) => m.threadId === t && m.author.kind === 'agent' && m.run?.status === 'working')
     const step = working?.run?.steps.at(-1)
-    return step ? `${step.label}\n${(step.input ?? step.detail ?? '').replace(/\s+/g, ' ').slice(0, 140)}` : working ? '\n' : ''
+    return step ? `${step.label}\n${(step.input ?? step.detail ?? '').replace(/\s+/g, ' ').slice(0, 140)}\n${step.tool ?? ''}` : working ? '\n\n' : ''
   })
   if (!line) return null
-  const [label = '', detail = ''] = line.split('\n')
-  return { label, detail }
+  const [label = '', detail = '', tool = ''] = line.split('\n')
+  return { label, detail, tool }
+}
+
+// How far the study is: the topics done, and the sources read for them.
+export function studyCounts(s: Specialty): { done: number; sources: number } {
+  const done = s.topics.filter((t) => t.state === 'done')
+  return { done: done.length, sources: done.reduce((n, t) => n + (t.sources ?? 0), 0) }
+}
+
+// One more thing for it to study, while it studies or after: a topic or a link typed, or files.
+export function useStudyAdd(agentId: string): { busy: boolean; add: (what: { text?: string; files?: FileUpload[] }) => Promise<boolean> } {
+  const [busy, setBusy] = useState(false)
+  const add = async (what: { text?: string; files?: FileUpload[] }): Promise<boolean> => {
+    if (busy) return false
+    setBusy(true)
+    try {
+      if (what.text) await call('addToSpecialty', { id: agentId, text: what.text })
+      for (const f of what.files ?? []) await call('addFileToSpecialty', { id: agentId, name: f.name, data: f.data })
+      return true
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, add }
+}
+
+// Each topic as it goes, as a line down the page: the one it's on, the ones done with the first things it
+// learned (all of it a click away), the ones still to come.
+export function StudyTopicList({ agent }: { agent: Agent }): ReactNode {
+  const skills = useStore((s) => s.skills)
+  const [open, setOpen] = useState<string | null>(null)
+  const s = agent.specialty
+  if (!s) return null
+  return (
+    <ol className="study-list">
+      {s.topics.map((t) => {
+        const skill = t.skillId ? skills.find((k) => k.id === t.skillId) : undefined
+        const lines = skill ? learnedLines(skill.body) : []
+        return (
+          <li key={t.title} className={`study-item is-${t.state}`}>
+            <span className="study-item__mark" aria-hidden />
+            <div className="study-item__body">
+              <div className="study-item__head">
+                <strong>{t.title}</strong>
+                {t.state === 'studying' && <span className="spec-now">{L('ui.specialty.now')}</span>}
+                {t.state === 'failed' && <span className="muted small">{L('ui.specialty.learnedNothing')}</span>}
+                {t.state === 'done' && !!t.sources && <span className="muted small">{L('ui.specialty.nSources', { n: t.sources })}</span>}
+              </div>
+              {t.state === 'done' && open !== t.title && lines.length > 0 && (
+                <ul className="study-item__lines">
+                  {lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              )}
+              {skill && open === t.title && (
+                <div className="spec-learned md">
+                  <Markdown>{skill.body}</Markdown>
+                </div>
+              )}
+              {skill && (
+                <button className="link study-item__more" aria-expanded={open === t.title} onClick={() => setOpen(open === t.title ? null : t.title)}>
+                  {open === t.title ? L('ui.specialty.showLess') : L('ui.specialty.seeAllItLearned')}
+                </button>
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
 
 // The study, on a screen of its own: what it's doing right now, each topic as it goes and what it took from
@@ -234,11 +315,9 @@ function useLiveStep(agent: Agent | undefined): { label: string; detail: string 
 // made, and from its page afterwards; nothing waits on it, so it closes at any time.
 export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: () => void }): ReactNode {
   const agent = useStore((s) => s.agents.find((a) => a.id === agentId))
-  const skills = useStore((s) => s.skills)
   const admin = useStore(amAdmin)
   const live = useLiveStep(agent)
-  const [open, setOpen] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, add } = useStudyAdd(agentId)
   const s = agent?.specialty
   if (!agent || !s)
     return (
@@ -252,20 +331,7 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
       </div>
     )
   const studying = s.state === 'studying'
-  const done = s.topics.filter((t) => t.state === 'done')
-  const sources = done.reduce((n, t) => n + (t.sources ?? 0), 0)
-  const add = async (what: { text?: string; files?: FileUpload[] }): Promise<void> => {
-    if (busy) return
-    setBusy(true)
-    try {
-      if (what.text) await call('addToSpecialty', { id: agent.id, text: what.text })
-      for (const f of what.files ?? []) await call('addFileToSpecialty', { id: agent.id, name: f.name, data: f.data })
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { done, sources } = studyCounts(s)
   const talk = (): void => {
     onClose()
     void openDm(agent.id)
@@ -294,42 +360,7 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
                   </span>
                 </div>
               )}
-              <ol className="study-list">
-                {s.topics.map((t) => {
-                  const skill = t.skillId ? skills.find((k) => k.id === t.skillId) : undefined
-                  const lines = skill ? learnedLines(skill.body) : []
-                  return (
-                    <li key={t.title} className={`study-item is-${t.state}`}>
-                      <span className="study-item__mark" aria-hidden />
-                      <div className="study-item__body">
-                        <div className="study-item__head">
-                          <strong>{t.title}</strong>
-                          {t.state === 'studying' && <span className="spec-now">{L('ui.specialty.now')}</span>}
-                          {t.state === 'failed' && <span className="muted small">{L('ui.specialty.learnedNothing')}</span>}
-                          {t.state === 'done' && !!t.sources && <span className="muted small">{L('ui.specialty.nSources', { n: t.sources })}</span>}
-                        </div>
-                        {t.state === 'done' && open !== t.title && lines.length > 0 && (
-                          <ul className="study-item__lines">
-                            {lines.map((l) => (
-                              <li key={l}>{l}</li>
-                            ))}
-                          </ul>
-                        )}
-                        {skill && open === t.title && (
-                          <div className="spec-learned md">
-                            <Markdown>{skill.body}</Markdown>
-                          </div>
-                        )}
-                        {skill && (
-                          <button className="link study-item__more" aria-expanded={open === t.title} onClick={() => setOpen(open === t.title ? null : t.title)}>
-                            {open === t.title ? L('ui.specialty.showLess') : L('ui.specialty.seeAllItLearned')}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
+              <StudyTopicList agent={agent} />
               {admin && (
                 <div className="study-add">
                   <StudyInput placeholder={L('ui.specialty.giveALinkOrATopic')} action={L('ui.specialty.studyThisToo')} busy={busy} onText={(text) => void add({ text })} onFiles={(files) => void add({ files })} />
@@ -361,7 +392,7 @@ export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: ()
                 </span>
                 <div className="study-card__stats">
                   <span>
-                    <strong>{done.length}</strong> {L('ui.specialty.ofNTopics', { all: s.topics.length })}
+                    <strong>{done}</strong> {L('ui.specialty.ofNTopics', { all: s.topics.length })}
                   </span>
                   <span>
                     <strong>{sources}</strong> {L('ui.specialty.sourcesRead')}
