@@ -25,6 +25,9 @@ const launch = async (width, height) => {
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await win.setViewportSize({ width, height })
   await win.waitForSelector('.sidebar', { timeout: 30000 })
+  // 0.4.0 asks about anonymous usage data on a fresh workspace; answer no so it never covers a frame.
+  const later = win.locator('.modal button').filter({ hasText: 'Not now' }).first()
+  if (await later.count().catch(() => 0)) await later.click({ timeout: 5000 }).catch(() => {})
   await win.waitForTimeout(900)
   return { app, win }
 }
