@@ -1,7 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
-import { emptyChoice, specialize, SpecialtyFields, type SpecialtyChoice } from './SpecialtyParts'
+import { emptyChoice, specialize, SpecialtyFields, SpecialtyTopics, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
@@ -1074,58 +1074,24 @@ function MakeAgentByJob(p: {
             <span className="onb__kicker">{L('ui.onboarding.newAgent')}</span>
             <h1>{L('ui.onboarding.whatWillItDo')}</h1>
             <textarea className="onb-job__field onb-job__field--small" rows={2} value={p.job} aria-label={L('ui.onboarding.whatWillItDo')} onChange={(e) => p.setJob(e.target.value)} />
-            <div className="onb-sum__head">
-              <span>{L('ui.onboarding.tucanoSetItUpLikeThis')}</span>
-              {job && job !== p.drafted ? (
-                <button type="button" className="link" disabled={busy} onClick={() => void draft()}>
-                  {busy ? L('ui.onboarding.assembling') : L('ui.onboarding.assembleAgain')}
-                </button>
-              ) : (
-                <button type="button" className="link" onClick={() => setAdjust(true)}>
-                  {L('ui.onboarding.adjustItAll')}
-                </button>
-              )}
-            </div>
-            <div className="onb-sum">
-              <div className="onb-sum__row">
-                <span className="onb-sum__key">{L('ui.onboarding.who')}</span>
-                <span className="onb-sum__val onb-sum__who">
-                  <AgentAvatar agent={{ ...agent, name: agent.name.trim() || '?' }} size={26} still />
-                  <span>
-                    <strong>{agent.name.trim() || '?'}</strong>
-                    {agent.role.trim() ? ` · ${agent.role.trim()}` : ''}
-                  </span>
-                </span>
-                <button type="button" className="link" onClick={() => setAdjust(true)}>
-                  {L('ui.onboarding.change')}
-                </button>
-              </div>
-              <div className="onb-sum__row">
-                <span className="onb-sum__key">{L('ui.onboarding.model')}</span>
-                <span className="onb-sum__val">{model ? `${ENGINES[model.engine].label} · ${model.label}` : agent.modelId}</span>
-                <button type="button" className="link" onClick={() => setAdjust(true)}>
-                  {L('ui.onboarding.change')}
-                </button>
-              </div>
-              <div className="onb-sum__row">
-                <span className="onb-sum__key">{L('ui.onboarding.canUse')}</span>
-                <span className="onb-sum__val onb-sum__powers">
-                  <Power on={agent.web !== false} icon="globe" label="Web" />
-                  <Power on={!!agent.browser} icon="pointer" label={L('ui.onboarding.browser')} />
-                  <Power on={p.computer !== 'none'} icon="terminal" label={L('ui.onboarding.computer')} />
-                </span>
-                <span className="onb-sum__note">{L('ui.onboarding.inTheNextStep')}</span>
-              </div>
-              <div className={`onb-sum__row onb-sum__row--study ${spec ? 'is-on' : ''}`}>
-                <span className="onb-sum__key">{L('ui.onboarding.willStudy')}</span>
-                <span className="onb-sum__val">{spec ? <SpecialtyFields bare value={spec} onChange={p.setSpec} role={agent.role} instructions={agent.instructions} /> : <span className="onb-sum__off">{L('ui.onboarding.studyIsOff', { name })}</span>}</span>
+            {job && job !== p.drafted && (
+              <button type="button" className="btn btn--sm onb-job__again" disabled={busy} onClick={() => void draft()}>
+                {busy ? L('ui.onboarding.assembling') : L('ui.onboarding.assembleAgain')}
+              </button>
+            )}
+            <div className="onb-study">
+              <div className="onb-study__head">
+                <div>
+                  <strong>{L('ui.onboarding.beforeStartingNameStudies', { name })}</strong>
+                  <p>{spec ? L('ui.onboarding.oneTopicAtATime') : L('ui.onboarding.offItStartsWithWhatYouWrote', { name })}</p>
+                </div>
                 <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!spec} onChange={(v) => p.setSpec(v ? emptyChoice(agent.role) : null)} />
               </div>
-              <div className="onb-sum__row">
-                <span className="onb-sum__key">{L('ui.onboarding.instructions')}</span>
-                <span className="onb-sum__val onb-sum__off">{spec ? L('ui.onboarding.nameWritesItsOwn', { name }) : agent.instructions.trim().slice(0, 140) || L('ui.onboarding.noneYet')}</span>
+              {spec && <SpecialtyTopics value={spec} onChange={p.setSpec} />}
+              <div className="onb-study__foot">
+                <span>{spec ? L('ui.onboarding.nameWritesItsOwn', { name }) : L('ui.onboarding.youCanWriteMore')}</span>
                 <button type="button" className="link" onClick={() => (spec && p.setSpec(null), setAdjust(true))}>
-                  {spec ? L('ui.onboarding.idRatherWriteThem') : L('ui.onboarding.edit')}
+                  {spec ? L('ui.onboarding.idRatherWriteThem') : L('ui.onboarding.writeTheInstructions')}
                 </button>
               </div>
             </div>
@@ -1134,13 +1100,19 @@ function MakeAgentByJob(p: {
         <Nav pinned onBack={() => (adjust ? setAdjust(false) : p.setDrafted(null))} onNext={p.onNext} disabled={!ok} />
       </section>
       <aside className="onb__aside">
-        <AgentCard agent={agent} handle={p.handle} computer={p.computer} />
+        <AgentCard agent={agent} handle={p.handle} computer={p.computer} says={spec ? L('ui.onboarding.illStudyFirst') : undefined} />
+        {!adjust && (
+          <button type="button" className="btn btn--sm onb-job__adjust" onClick={() => setAdjust(true)}>
+            {L('ui.onboarding.adjustNameModelLook')}
+          </button>
+        )}
       </aside>
     </div>
   )
 }
 
-function AgentCard({ agent, handle, computer }: { agent: Agent; handle: string; computer: Computer }): ReactNode {
+// `says`: what its bubble says after the hello, instead of the first line of its instructions.
+function AgentCard({ agent, handle, computer, says }: { agent: Agent; handle: string; computer: Computer; says?: string }): ReactNode {
   const model = modelInfo(agent.modelId)
   const name = agent.name.trim() || L('ui.onboarding.yourAgent')
   const first = agent.instructions.trim().split(/(?<=\.)\s/)[0]
@@ -1165,7 +1137,7 @@ function AgentCard({ agent, handle, computer }: { agent: Agent; handle: string; 
       <div className="onb-card__bubble">
         <AgentAvatar agent={{ ...agent, name }} size={22} />
         <p>
-          {L('ui.onboarding.hiImYourAgent', { hasName: !!agent.name.trim(), name: agent.name.trim() })}{first ? ` ${first}` : L('ui.onboarding.tellMeWhatIDoAndIllGetStarted')}
+          {L('ui.onboarding.hiImYourAgent', { hasName: !!agent.name.trim(), name: agent.name.trim() })}{says ? ` ${says}` : first ? ` ${first}` : L('ui.onboarding.tellMeWhatIDoAndIllGetStarted')}
         </p>
       </div>
     </div>

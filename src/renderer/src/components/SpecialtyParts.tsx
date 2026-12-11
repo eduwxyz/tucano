@@ -116,6 +116,70 @@ export function SpecialtyFields({ value, onChange, role = '', instructions = '',
   )
 }
 
+// The topics alone, for the new agent's screen: chips to take out, one more to type in, and the links
+// behind a line of their own until the person wants to give some.
+export function SpecialtyTopics({ value, onChange }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void }): ReactNode {
+  const [topic, setTopic] = useState('')
+  const [source, setSource] = useState('')
+  const [open, setOpen] = useState(value.sources.length > 0)
+  const set = (patch: Partial<SpecialtyChoice>): void => onChange({ ...value, ...patch })
+  const addTopic = (): void => {
+    const t = topic.trim()
+    if (t && !value.topics.includes(t) && value.topics.length < SPECIALTY_MAX_TOPICS) set({ topics: [...value.topics, t] })
+    setTopic('')
+  }
+  const addSource = (): void => {
+    const s = source.trim()
+    if (s && !value.sources.includes(s) && value.sources.length < SPECIALTY_MAX_SOURCES) set({ sources: [...value.sources, s] })
+    setSource('')
+  }
+  return (
+    <div className="spec-topics-pick">
+      <div className="spec-tags">
+        {value.topics.map((t) => (
+          <span key={t} className="spec-tag">
+            <span>{t}</span>
+            <button type="button" className="spec-tag__x" aria-label={L('ui.specialty.removeName', { name: t })} onClick={() => set({ topics: value.topics.filter((x) => x !== t) })}>
+              ×
+            </button>
+          </span>
+        ))}
+        <span className="spec-tag spec-tag--own">{L('ui.specialty.yourCase')}</span>
+        <input className="spec-tag-add" value={topic} placeholder={L('ui.specialty.addTopic')} aria-label={L('ui.specialty.addTopic')} onChange={(e) => setTopic(e.target.value)} onBlur={addTopic} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTopic())} />
+      </div>
+      {open ? (
+        <div className="spec-sources">
+          <div className="spec-source">
+            <input autoFocus value={source} placeholder={L('ui.specialty.pasteALink')} aria-label={L('ui.specialty.pasteALink')} onChange={(e) => setSource(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSource())} />
+            <button type="button" className="btn btn--sm" onClick={addSource} disabled={!source.trim()}>
+              {L('ui.specialty.add')}
+            </button>
+          </div>
+          {value.sources.length > 0 && (
+            <div className="spec-tags">
+              {value.sources.map((s) => (
+                <span key={s} className="spec-tag">
+                  <span>{s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}</span>
+                  <button type="button" className="spec-tag__x" aria-label={L('ui.specialty.removeName', { name: s })} onClick={() => set({ sources: value.sources.filter((x) => x !== s) })}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="spec-sources-line">
+          {L('ui.specialty.itFindsTheMaterial')}{' '}
+          <button type="button" className="link" onClick={() => setOpen(true)}>
+            {L('ui.specialty.giveSources')}
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+
 // The window an existing agent opens from its "…" menu: the same fields, then the study starts.
 export function SpecializeDialog({ agent, onClose }: { agent: Agent; onClose: () => void }): ReactNode {
   const known = (agent.specialty?.topics ?? []).filter((t) => t.state === 'done').map((t) => t.title)
