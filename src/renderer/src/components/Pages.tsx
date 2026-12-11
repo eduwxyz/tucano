@@ -132,7 +132,7 @@ import { searchSettings, settingsGroups, settingsGroupLabel, settingsStructure, 
 import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
-import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -2837,10 +2837,9 @@ function AgentSkills({ agentId, name }: { agentId: string; name: string }): Reac
       setError(e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '').replace(/^Error: /, '') : String(e))
     )
   }
-  // One that only this agent follows can't be unticked here: taking it off would leave an empty list,
-  // which means everyone. That's the last follower, and also a skill for all when this agent is the
-  // whole team. Archiving it in Skills is the way out, and the tooltip says so.
-  const last = (k: Skill): boolean => skillApplies(k, agentId) && skillAgentsFor(k, agentId, false, everyone).length === 0
+  // One this agent can't be taken off (shared/types.ts, the same rule the Tuca's card checks) stays ticked
+  // here. Archiving it in Skills is the way out, and the tooltip says so.
+  const last = (k: Skill): boolean => skillApplies(k, agentId) && lastFollower(k, agentId, everyone)
   const groupOf = (k: Skill): string => skillGroup(k.source)
   const counts = new Map<string, number>()
   for (const k of skills) counts.set(groupOf(k), (counts.get(groupOf(k)) ?? 0) + 1)

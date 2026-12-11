@@ -515,7 +515,7 @@ function skillsFrom(agent: Agent, args: Record<string, unknown>, ctx: ProposalCt
     if (typeof o['on'] !== 'boolean') return { assignments, error: L('core.tucaHelp.eachSkillNeedsOnTrueToFollow') }
     const k = (ctx.skills ?? []).find((s) => s.state === 'active' && (s.name.toLowerCase() === raw.toLowerCase() || s.id === raw))
     if (!k) return { assignments, error: L('core.tucaHelp.theresNoActiveSkillRawUse', { raw }) }
-    if (!o['on'] && lastFollower(k, agent.id)) return { assignments, error: lastFollowerError(agent.name, k.name) }
+    if (!o['on'] && lastFollower(k, agent.id, everyone)) return { assignments, error: lastFollowerError(agent.name, k.name) }
     const next = skillAgentsFor(k, agent.id, o['on'] as boolean, everyone)
     if (JSON.stringify(next) !== JSON.stringify(k.agents)) assignments.push({ skillId: k.id, on: o['on'] as boolean })
   }
