@@ -4,6 +4,22 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
+> **Em português:**
+> - **Novo:** agente especialista. Ao criar um agente (ou um colega, no Leve), você diz o que ele vai fazer e ele estuda antes de começar: pesquisa o assunto, lê os links e arquivos que você passar e guarda o que aprendeu como habilidades. Você acompanha numa tela o que ele está lendo e aprendendo, e pode passar mais fontes no meio. Enquanto estuda ele não atende ninguém. No fim, ele escreve como vai trabalhar e você aprova. Um agente que já existe também pode se especializar, e dá pra deixar ele estudando toda semana.
+> - **Novo:** "Ajudar a melhorar o Tucano": números de uso anônimos, nunca o que você escreve, nomes, arquivos ou quem você é. Vem desligado pra quem atualiza (o app pergunta uma vez) e marcado no fim da introdução de quem instala. Dá pra mudar em Configurações.
+> - **Corrigido:** agentes no Antigravity (Gemini) voltaram a ver a imagem anexada.
+
+### Added
+
+- **Specialist agents.** Creating an agent (or a colleague in Leve) starts from what it will do. Tucano drafts the agent and the topics to study, and with **Study before starting** on, the agent researches each topic, reads the links and files you give it (PDF, Word, spreadsheets, CSV, text), and keeps what it learned as skills. "Your case" is always one of the topics. A screen of its own shows what it's reading and what it learned, and takes more sources while it studies. A studying agent answers no one until it's done, or until you stop it. At the end it proposes its own instructions in its DM, which you apply, edit or undo. Existing agents can be specialized from their page, and **Keep studying** re-studies every week. (#840)
+- **Opt-in anonymous usage data.** **Help improve Tucano** sends counts, durations and choices from closed lists to Tucano's own server in Brazil: how many agents and routines there are, how many replies they make and how long they take, which engine and model, which kind of error. It never sends what anyone wrote, a name, a file, an address or who someone is. It's off for installs that update (the owner is asked once), checked on the last screen of a new install's introduction, and can be changed in Settings. `DO_NOT_TRACK=1` or `TUCANO_TELEMETRY=off` force it off. Everything sent is listed in `docs/telemetry.md`. (#839)
+
+### Fixed
+
+- **Antigravity agents see attached images again.** agy 1.5.29 keeps the images it hands the model in a new folder, which Tucano's permissions blocked, so a screenshot never reached a Gemini agent. (#838)
+
 ## [0.3.9] - 2026-12-11
 
 > **Em português:**
