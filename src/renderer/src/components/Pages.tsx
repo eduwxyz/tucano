@@ -98,6 +98,7 @@ import {
 } from '../store'
 import { ActivityPane, AdminOnly, OpenInAppButton, PeoplePane } from './People'
 import { WhatsAppPane } from './WhatsApp'
+import { UsageRow } from './UsageSetting'
 import { AgentWhatsApp } from './WhatsAppAgent'
 import { HarnessesPane } from './HarnessKeys'
 import { TracesPane } from './Traces'
@@ -4166,6 +4167,7 @@ export function SettingsPage(): ReactNode {
                   <Toggle on={settings.surveys !== false} onChange={(v) => updateSettings({ surveys: v })} label={L('ui.pages.surveys')} />
                 </div>
               )}
+              {owner && <UsageRow />}
               <div className="key-row">
                 <Icon name="send" />
                 <div className="grow">

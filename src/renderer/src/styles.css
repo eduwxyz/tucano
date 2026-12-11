@@ -20305,3 +20305,46 @@ button.agent-card__now:hover {
   text-transform: uppercase;
   color: var(--text-3);
 }
+
+/* "Ajudar a melhorar o Tucano": the usage data's box on the introduction's last screen (Intro.tsx). */
+.intro-share {
+  margin: 18px 0 4px;
+  max-width: 520px;
+}
+.intro-share__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.intro-share__row input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--i-accent);
+  flex-shrink: 0;
+}
+.intro-share__row input:disabled {
+  cursor: not-allowed;
+}
+.intro-share__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--i-ink-2, inherit);
+}
+.intro-share__text b {
+  font-size: 15px;
+  color: var(--i-ink, inherit);
+}
+.intro-share__more {
+  margin: 6px 0 0 30px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--i-ink-3);
+}
+.intro-share__more .intro-link {
+  font-size: 13px;
+}

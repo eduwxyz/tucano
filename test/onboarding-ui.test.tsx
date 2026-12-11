@@ -198,7 +198,9 @@ describe('the first run', () => {
     // Normal, the recommended answer, untouched: the agent follows Settings ("Padrão").
     expect(saved.autonomy).toBeUndefined()
     // The models picked behind the scenes, and no tour: it waits in the sidebar until asked for.
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', onboarding: { fresh: true, done: true, channel: 'ch1' } }))
+    // "Ajudar a melhorar o Tucano" came ticked and was left so: saved as a yes, not left unset.
+    expect(text()).toContain('Ajudar a melhorar o Tucano')
+    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', telemetry: true, onboarding: { fresh: true, done: true, channel: 'ch1' } }))
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
   })
 
