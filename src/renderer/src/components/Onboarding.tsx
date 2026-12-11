@@ -1,7 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
-import { emptyChoice, specialize, SpecialtyFields, SpecialtyTopics, type SpecialtyChoice } from './SpecialtyParts'
+import { emptyChoice, specialize, SpecialtyTopics, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
@@ -41,7 +41,7 @@ import {
   type View
 } from '../store'
 import { ModelPicker, usableEngines } from './Harness'
-import { ColorPicker, LookPicker, lookSummary, Toggle } from './Pages'
+import { ColorPicker, LookPicker, lookSummary, Popover, Toggle } from './Pages'
 import { Composer, MessageList } from './Conversation'
 import { draftAgent, EFFORT, UseDraft } from './Tuca'
 import { describeRoutine } from './Routines'
@@ -333,6 +333,7 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
                 pick={pick}
                 patch={patch}
                 computer={computer}
+                setComputer={setComputer}
                 spec={spec}
                 setSpec={setSpec}
                 job={job}
@@ -911,6 +912,7 @@ function MakeAgentByJob(p: {
   pick: (t: Template) => void
   patch: (a: Partial<Agent>) => void
   computer: Computer
+  setComputer: (c: Computer) => void
   spec: SpecialtyChoice | null
   setSpec: (c: SpecialtyChoice | null) => void
   job: string
@@ -923,10 +925,6 @@ function MakeAgentByJob(p: {
 }): ReactNode {
   const { agent, patch, spec } = p
   const [busy, setBusy] = useState(false)
-  const [adjust, setAdjust] = useState(false)
-  const [looks, setLooks] = useState(false)
-  const lookId = useId()
-  const [color, face] = lookSummary(agent)
   const name = agent.name.trim() || L('ui.onboarding.it')
   const examples = TEMPLATES().filter((t) => t.id !== 'zero')
   const zero = TEMPLATES().find((t) => t.id === 'zero')!
@@ -998,115 +996,141 @@ function MakeAgentByJob(p: {
     )
 
   const ok = !!agent.name.trim() && !!usable(model) && (!spec || !!spec.area.trim())
-  const learn = (
-    <div className="onb-learn">
-      <span className="field__label">{L('ui.onboarding.howNameLearnsTheWork', { name })}</span>
-      <div className="segmented segmented--wide" role="radiogroup" aria-label={L('ui.onboarding.howNameLearnsTheWork', { name })}>
-        <button type="button" role="radio" aria-checked={!!spec} className={spec ? 'is-active' : ''} onClick={() => !spec && p.setSpec(emptyChoice(agent.role))}>
-          {L('ui.onboarding.studiesTheSubject')}
-        </button>
-        <button type="button" role="radio" aria-checked={!spec} className={!spec ? 'is-active' : ''} onClick={() => p.setSpec(null)}>
-          {L('ui.onboarding.iWriteTheInstructions')}
-        </button>
-      </div>
-      {spec ? (
-        <SpecialtyFields value={spec} onChange={p.setSpec} role={agent.role} instructions={agent.instructions} />
-      ) : (
-        <>
-          <textarea rows={4} value={agent.instructions} aria-label={L('ui.onboarding.whatTheAgentDoes', { name: agent.name.trim(), hasName: !!agent.name.trim() })} placeholder={L('ui.onboarding.writeItAsYoudExplainItTo')} onChange={(e) => patch({ instructions: e.target.value })} />
-          {instructionLengthNote(agent.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(agent.instructions.length)}</p>}
-        </>
-      )}
-      <p className="hint">{spec ? L('ui.onboarding.itWritesItsOwnAtTheEnd', { name }) : L('ui.onboarding.itStartsWithWhatYouWrote', { name })}</p>
-    </div>
-  )
-
+  // 2 · the agent as drafted: who it is, on its card, each piece changed right there; what it studies, here.
   return (
     <div className="onb__split">
       <section className="onb__main">
-        {adjust ? (
-          <>
-            <div className="onb-job__top">
-              <div>
-                <span className="onb__kicker">{L('ui.onboarding.newAgentAdjust')}</span>
-                <h1>{L('ui.onboarding.nameYourWay', { name })}</h1>
-              </div>
-              <button type="button" className="link" onClick={() => setAdjust(false)}>
-                {L('ui.onboarding.backToTheSummary')}
-              </button>
-            </div>
-            <div className="onb__row">
-              <label className="onb__field">
-                <span>{L('ui.onboarding.name')}</span>
-                <input value={agent.name} placeholder={L('ui.onboarding.eGIris')} onChange={(e) => patch({ name: e.target.value })} />
-              </label>
-              <label className="onb__field">
-                <span>{L('ui.onboarding.role')}</span>
-                <input value={agent.role} placeholder={L('ui.onboarding.eGResearch')} onChange={(e) => patch({ role: e.target.value })} />
-              </label>
-            </div>
-            <div className={`onb-look ${looks ? 'is-open' : ''}`}>
-              <button type="button" className="onb-look__head" aria-expanded={looks} aria-controls={lookId} onClick={() => setLooks(!looks)}>
-                <AgentAvatar agent={{ ...agent, name: agent.name.trim() || '?' }} size={28} still />
-                <strong>{L('ui.onboarding.look')}</strong>
-                <span className="onb-look__sum">
-                  · {color.toLocaleLowerCase()} · {face}
-                </span>
-                <Icon name="chevron" size={14} />
-              </button>
-              {looks && (
-                <div className="onb-look__body" id={lookId}>
-                  <span className="field__label">{L('ui.onboarding.color')}</span>
-                  <ColorPicker agent={agent} patch={patch} />
-                  <span className="field__label">{L('ui.onboarding.face')}</span>
-                  <LookPicker agent={agent} patch={patch} tile />
-                </div>
-              )}
-            </div>
-            <div className="onb__field onb__field--model">
-              <span>{L('ui.onboarding.model')}</span>
-              <ModelPicker value={agent.modelId} onChange={(modelId) => patch({ modelId })} />
-            </div>
-            {learn}
-          </>
-        ) : (
-          <>
-            <span className="onb__kicker">{L('ui.onboarding.newAgent')}</span>
-            <h1>{L('ui.onboarding.whatWillItDo')}</h1>
-            <textarea className="onb-job__field onb-job__field--small" rows={2} value={p.job} aria-label={L('ui.onboarding.whatWillItDo')} onChange={(e) => p.setJob(e.target.value)} />
-            {job && job !== p.drafted && (
-              <button type="button" className="btn btn--sm onb-job__again" disabled={busy} onClick={() => void draft()}>
-                {busy ? L('ui.onboarding.assembling') : L('ui.onboarding.assembleAgain')}
-              </button>
-            )}
-            <div className="onb-study">
-              <div className="onb-study__head">
-                <div>
-                  <strong>{L('ui.onboarding.beforeStartingNameStudies', { name })}</strong>
-                  <p>{spec ? L('ui.onboarding.oneTopicAtATime') : L('ui.onboarding.offItStartsWithWhatYouWrote', { name })}</p>
-                </div>
-                <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!spec} onChange={(v) => p.setSpec(v ? emptyChoice(agent.role) : null)} />
-              </div>
-              {spec && <SpecialtyTopics value={spec} onChange={p.setSpec} />}
-              <div className="onb-study__foot">
-                <span>{spec ? L('ui.onboarding.nameWritesItsOwn', { name }) : L('ui.onboarding.youCanWriteMore')}</span>
-                <button type="button" className="link" onClick={() => (spec && p.setSpec(null), setAdjust(true))}>
-                  {spec ? L('ui.onboarding.idRatherWriteThem') : L('ui.onboarding.writeTheInstructions')}
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-        <Nav pinned onBack={() => (adjust ? setAdjust(false) : p.setDrafted(null))} onNext={p.onNext} disabled={!ok} />
-      </section>
-      <aside className="onb__aside">
-        <AgentCard agent={agent} handle={p.handle} computer={p.computer} says={spec ? L('ui.onboarding.illStudyFirst') : undefined} />
-        {!adjust && (
-          <button type="button" className="btn btn--sm onb-job__adjust" onClick={() => setAdjust(true)}>
-            {L('ui.onboarding.adjustNameModelLook')}
+        <span className="onb__kicker">{L('ui.onboarding.newAgent')}</span>
+        <h1>{L('ui.onboarding.whatWillItDo')}</h1>
+        <textarea className="onb-job__field onb-job__field--small" rows={2} value={p.job} aria-label={L('ui.onboarding.whatWillItDo')} onChange={(e) => p.setJob(e.target.value)} />
+        {job && job !== p.drafted && (
+          <button type="button" className="btn btn--sm onb-job__again" disabled={busy} onClick={() => void draft()}>
+            {busy ? L('ui.onboarding.assembling') : L('ui.onboarding.assembleAgain')}
           </button>
         )}
+        <div className="onb-study">
+          <div className="onb-study__head">
+            <div>
+              <strong>{L('ui.onboarding.beforeStartingNameStudies', { name })}</strong>
+              <p>{spec ? L('ui.onboarding.oneTopicAtATime') : L('ui.onboarding.offItStartsWithTheInstructions', { name })}</p>
+            </div>
+            <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!spec} onChange={(v) => p.setSpec(v ? emptyChoice(agent.role) : null)} />
+          </div>
+          {spec ? (
+            <SpecialtyTopics value={spec} onChange={p.setSpec} />
+          ) : (
+            <div className="onb-study__write">
+              <textarea rows={4} value={agent.instructions} aria-label={L('ui.onboarding.whatTheAgentDoes', { name: agent.name.trim(), hasName: !!agent.name.trim() })} placeholder={L('ui.onboarding.writeItAsYoudExplainItTo')} onChange={(e) => patch({ instructions: e.target.value })} />
+              {instructionLengthNote(agent.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(agent.instructions.length)}</p>}
+            </div>
+          )}
+          {spec && (
+            <div className="onb-study__foot">
+              <span>{L('ui.onboarding.nameWritesItsOwn', { name })}</span>
+              <button type="button" className="link" onClick={() => p.setSpec(null)}>
+                {L('ui.onboarding.idRatherWriteThem')}
+              </button>
+            </div>
+          )}
+        </div>
+        <Nav pinned onBack={() => p.setDrafted(null)} onNext={p.onNext} disabled={!ok} />
+      </section>
+      <aside className="onb__aside">
+        <EditableAgentCard agent={agent} handle={p.handle} patch={patch} computer={p.computer} setComputer={p.setComputer} says={spec ? L('ui.onboarding.illStudyFirst') : undefined} />
+        <p className="onb-card__tip">{L('ui.onboarding.clickToChange')}</p>
       </aside>
+    </div>
+  )
+}
+
+// The agent's card, each piece changed where it is: the face opens its look, the name and the role are typed
+// in place, the model opens its list, and what it can use turns on and off at a click.
+function EditableAgentCard({ agent, handle, patch, computer, setComputer, says }: { agent: Agent; handle: string; patch: (a: Partial<Agent>) => void; computer: Computer; setComputer: (c: Computer) => void; says?: string }): ReactNode {
+  const isolated = useStore((s) => s.isolatedComputers)
+  const model = modelInfo(agent.modelId)
+  const name = agent.name.trim() || L('ui.onboarding.yourAgent')
+  const first = agent.instructions.trim().split(/(?<=\.)\s/)[0]
+  return (
+    <div className="onb-card onb-card--edit">
+      <Popover label={<AgentAvatar agent={{ ...agent, name }} size={64} />} title={L('ui.onboarding.look')} className="onb-card__face" panelClass="look-pop onb-card__pop onb-card__pop--look">
+        {() => (
+          <>
+            <span className="field__label">{L('ui.onboarding.color')}</span>
+            <ColorPicker agent={agent} patch={patch} />
+            <span className="field__label">{L('ui.onboarding.face')}</span>
+            <LookPicker agent={agent} patch={patch} />
+          </>
+        )}
+      </Popover>
+      <input className="onb-card__name" value={agent.name} aria-label={L('ui.onboarding.name')} placeholder={L('ui.onboarding.name')} onChange={(e) => patch({ name: e.target.value })} />
+      <span className="onb-card__sub muted">
+        @{handle} ·
+        <input className="onb-card__role" value={agent.role} aria-label={L('ui.onboarding.role')} placeholder={L('ui.onboarding.role')} onChange={(e) => patch({ role: e.target.value })} />
+      </span>
+      <Popover
+        label={
+          <>
+            {model ? `${ENGINES[model.engine].label} · ${model.label}` : L('ui.onboarding.model')} <Icon name="caret" size={11} />
+          </>
+        }
+        title={L('ui.onboarding.model')}
+        className="onb-card__model onb-card__model--pick"
+        panelClass="onb-card__pop onb-card__pop--model"
+      >
+        {() => <ModelPicker value={agent.modelId} onChange={(modelId) => patch({ modelId })} />}
+      </Popover>
+      <div className="onb-card__powers">
+        <button type="button" className={`onb-power onb-power--pick ${agent.web !== false ? 'is-on' : ''}`} aria-pressed={agent.web !== false} onClick={() => patch({ web: agent.web === false })}>
+          <Icon name="globe" size={12} /> Web
+        </button>
+        <Popover
+          label={
+            <>
+              <Icon name={computer === 'mac' ? 'laptop' : 'terminal'} size={12} /> {computer === 'mac' ? L('ui.onboarding.yourComputer') : L('ui.onboarding.computer')}
+            </>
+          }
+          title={L('ui.onboarding.computer')}
+          className={`onb-power onb-power--pick ${computer !== 'none' ? 'is-on' : ''}`}
+          panelClass="onb-card__pop onb-card__pop--computer"
+        >
+          {() => (
+            <>
+              <div className="segmented segmented--wide">
+                {(
+                  [
+                    ['none', L('ui.onboarding.none')],
+                    ['linux', L('ui.onboarding.isolatedLinux')],
+                    ['mac', L('ui.onboarding.thisComputer')]
+                  ] as const
+                )
+                  .filter(([k]) => k !== 'linux' || isolated)
+                  .map(([k, label]) => (
+                    <button key={k} type="button" className={computer === k ? 'is-active' : ''} onClick={() => setComputer(k)}>
+                      {label}
+                    </button>
+                  ))}
+              </div>
+              {computer === 'none' && <p className="hint">{L('ui.onboarding.justChatWebAndBrowserYou')}</p>}
+              {computer === 'linux' && <p className="hint">{L('ui.onboarding.computerOfItsOwnApartFrom')}</p>}
+              {computer === 'mac' && (
+                <p className="hint hint--warn">
+                  <Icon name="lock" size={13} /> {L('ui.onboarding.agentRunsCommandsOnYourComputer', { name: agent.name.trim(), hasName: !!agent.name.trim() })}
+                </p>
+              )}
+            </>
+          )}
+        </Popover>
+        <button type="button" className={`onb-power onb-power--pick ${agent.browser ? 'is-on' : ''}`} aria-pressed={!!agent.browser} onClick={() => patch({ browser: !agent.browser })}>
+          <Icon name="pointer" size={12} /> {L('ui.onboarding.browser')}
+        </button>
+      </div>
+      <div className="onb-card__bubble">
+        <AgentAvatar agent={{ ...agent, name }} size={22} />
+        <p>
+          {L('ui.onboarding.hiImYourAgent', { hasName: !!agent.name.trim(), name: agent.name.trim() })}
+          {says ? ` ${says}` : first ? ` ${first}` : L('ui.onboarding.tellMeWhatIDoAndIllGetStarted')}
+        </p>
+      </div>
     </div>
   )
 }

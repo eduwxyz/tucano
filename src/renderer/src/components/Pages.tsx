@@ -1899,13 +1899,15 @@ export function ApprovalsPage(): ReactNode {
 }
 
 // A small panel under its button: open on click, gone on a click outside or Escape.
-function Popover({ label, title, className = '', panelClass = '', disabled, children }: { label: ReactNode; title?: string; className?: string; panelClass?: string; disabled?: boolean; children: (close: () => void) => ReactNode }): ReactNode {
+export function Popover({ label, title, className = '', panelClass = '', disabled, children }: { label: ReactNode; title?: string; className?: string; panelClass?: string; disabled?: boolean; children: (close: () => void) => ReactNode }): ReactNode {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const id = useId()
   useEffect(() => {
     if (!open) return
     const out = (e: MouseEvent): void => {
+      // A select's menu opens in a portal, outside the box: picking from it isn't a click away.
+      if (e.target instanceof Element && e.target.closest('.select__menu')) return
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
     const esc = (e: KeyboardEvent): void => {
