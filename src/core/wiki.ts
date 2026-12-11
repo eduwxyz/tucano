@@ -11,7 +11,7 @@ import { basename, join, relative, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { L, lang, locale } from '../shared/lang'
 import { UserError } from '../shared/errors'
-import type { WikiAccess, WikiChange, WikiFinding, WikiHit, WikiImport, WikiOp, WikiPage, WikiPageInfo, WikiSource, WikiVersion } from '../shared/types'
+import type { WikiAccess, WikiAsked, WikiChange, WikiFinding, WikiHit, WikiImport, WikiOp, WikiPage, WikiPageInfo, WikiSource, WikiVersion } from '../shared/types'
 import { unsynced } from './db'
 import type { ToolDef } from './gateway'
 
@@ -1320,9 +1320,45 @@ export class Wiki {
     for (const r of rows) {
       const change = r['change_id'] ? this.change(String(r['change_id'])) : undefined
       if (r['change_id'] && (!change || (change.state !== 'pending' && change.state !== 'conflict'))) continue
-      out.push({ id: String(r['id']), at: Number(r['at']), kind: String(r['kind']) as WikiFinding['kind'], pages: JSON.parse(String(r['pages'])) as string[], text: String(r['text']), ...(r['name'] ? { name: String(r['name']) } : {}), ...(change ? { change } : {}) })
+      const key = String(r['key'])
+      out.push({ id: String(r['id']), at: Number(r['at']), kind: String(r['kind']) as WikiFinding['kind'], pages: JSON.parse(String(r['pages'])) as string[], text: String(r['text']), ...(r['name'] ? { name: String(r['name']) } : {}), ...(change ? { change } : {}), ...(this.asked(key) ? { asked: this.asked(key) } : {}) })
     }
     return out
+  }
+
+  finding(id: string): WikiFinding | undefined {
+    return this.findings().find((f) => f.id === id)
+  }
+
+  // The finding's key is its identity across reviews: its id changes when the next review inserts it again.
+  findingKey(id: string): string | undefined {
+    const r = this.db.prepare('SELECT key FROM findings WHERE id = ?').get(id) as { key: string } | undefined
+    return r?.key
+  }
+
+  private askedKey(key: string): string {
+    return `finding_asked:${key}`
+  }
+
+  asked(key: string): WikiAsked | undefined {
+    const raw = this.getMeta(this.askedKey(key))
+    if (!raw) return undefined
+    try {
+      const a = JSON.parse(raw) as WikiAsked
+      return a && a.agentId && a.handle && a.at ? a : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  setAsked(key: string, asked: WikiAsked): void {
+    this.setMeta(this.askedKey(key), JSON.stringify(asked))
+    this.onChange()
+  }
+
+  clearAsked(key: string): void {
+    this.db.prepare('DELETE FROM meta WHERE key = ?').run(this.askedKey(key))
+    this.onChange()
   }
 
   // A new review's findings take the place of the old ones; what was dismissed, or still waits, isn't said again.
@@ -1355,8 +1391,9 @@ export class Wiki {
   }
 
   dismissFinding(id: string): void {
-    const r = this.db.prepare('SELECT change_id FROM findings WHERE id = ?').get(id) as { change_id: string | null } | undefined
+    const r = this.db.prepare('SELECT change_id, key FROM findings WHERE id = ?').get(id) as { change_id: string | null; key: string } | undefined
     if (!r) return
+    this.clearAsked(r.key)
     this.db.prepare("UPDATE findings SET state = 'dismissed' WHERE id = ?").run(id)
     if (r.change_id) this.refuseChange(r.change_id)
     this.onChange()

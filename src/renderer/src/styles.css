@@ -10274,6 +10274,17 @@ button.wk-pill.is-on { box-shadow: 0 0 0 1.5px var(--k); background: color-mix(i
 .wk-finding__text { font-size: 14px; line-height: 1.55; }
 .wk-finding__actions { display: flex; gap: 8px; }
 .wk-finding .wiki-change { padding: 0; border: 0; box-shadow: none; background: transparent; }
+.wk-handoff { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, var(--tone)); min-width: 0; }
+.wk-handoff__head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; min-width: 0; }
+.wk-handoff__label { font-size: 11px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-2); }
+.wk-handoff__asked { font-size: 12.5px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.wk-handoff__actions { flex-wrap: wrap; align-items: end; }
+.wk-handoff__pick { display: grid; gap: 4px; min-width: 0; }
+.wk-handoff__pick span { font-size: 11px; color: var(--text-2); }
+.wk-handoff__pick select { max-width: min(240px, 100%); }
+.wk-handoff__left, .wk-handoff__empty, .wk-handoff__reason, .wk-handoff__note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.wk-handoff__reason { color: var(--warn); }
+.wk-settings .wk-handoff__pick select { max-width: 240px; }
 
 .wk-add { display: grid; gap: 10px; }
 .wk-add__tile { display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); }

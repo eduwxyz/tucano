@@ -18,11 +18,12 @@ import { validateWorkspacePicture } from '../shared/workspace-picture'
 import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource, wikiAccess } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
 import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
+import { buildHandoffTask, canHandoff, findingPages, writerCandidates } from './wiki-handoff'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
 import { cleanEndpoint, listModels, quietClaude, quietCodex, withChoice } from './harness'
@@ -4430,6 +4431,41 @@ const api: Handlers = {
     emit({ type: 'wiki' })
   },
   wikiDismissFinding: ({ id }) => wiki.dismissFinding(id),
+  // Who can resolve this finding: checked again here at send time, not only in the picker.
+  wikiHandoffCandidates: ({ id }, ctx) => {
+    const f = wiki.finding(id)
+    if (!f || !canHandoff(f.kind)) throw new UserError(L('core.wikiHandoff.findingNotAvailable'))
+    const pages = findingPages(f)
+    const hidden = (agentId: string): Set<string> => new Set([...wiki.heldTitles(agentId), ...outOfReach(ctx)])
+    return writerCandidates(db.agents(), pages, hidden, settings().wikiManager, wiki.getMeta('handoff.last_agent'))
+  },
+  wikiAskFinding: ({ id, agentId, reassign }, ctx) => {
+    const f = wiki.finding(id)
+    if (!f || !canHandoff(f.kind)) throw new UserError(L('core.wikiHandoff.findingNotAvailable'))
+    const key = wiki.findingKey(id)!
+    const previous = wiki.asked(key)
+    if (previous && !reassign) throw new UserError(L('core.wikiHandoff.alreadyAsked', { handle: previous.handle }))
+    const agent = db.agent(agentId)
+    if (!agent || !isTeam(agent) || agent.kind === 'tuca' || wikiAccess(agent) !== 'read_write') throw new UserError(L('core.wikiHandoff.agentCannotWrite'))
+    const pages = findingPages(f)
+    const hidden = (id: string): Set<string> => new Set([...wiki.heldTitles(id), ...outOfReach(ctx)])
+    const candidate = writerCandidates([agent], pages, hidden).find((c) => c.agentId === agentId)
+    if (!candidate?.ok) throw new UserError(candidate?.reason ?? L('core.wikiHandoff.agentCannotWrite'))
+    const conversationId = dmFor(ctx, agentId)
+    const task = buildHandoffTask(f, { handle: agent.handle, change: !!f.change })
+    bg(runner.send(conversationId, task, [], undefined, ctx.person.id), 'wikiAskFinding')
+    wiki.setAsked(key, { agentId, handle: agent.handle, at: Date.now(), conversationId })
+    wiki.setMeta('handoff.last_agent', agentId)
+    emit({ type: 'wiki' })
+    return { conversationId }
+  },
+  wikiCancelFinding: ({ id }) => {
+    const key = wiki.findingKey(id)
+    if (key && wiki.asked(key)) {
+      wiki.clearAsked(key)
+      emit({ type: 'wiki' })
+    }
+  },
   wikiImport: ({ dir }, ctx) => wiki.importVault(dir, nameOf(ctx)),
   // On a server: a vault zipped on the person's computer and sent up. Only from the uploads folder
   // the server writes to; unpacked apart, copied in as any vault, then both go.
