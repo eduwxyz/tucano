@@ -20504,3 +20504,35 @@ button.agent-card__now:hover {
 .onb-spec { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding: 4px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); }
 .onb-spec.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; padding-bottom: 12px; }
 .onb-spec .onb-power-row { border: 0; padding-left: 0; padding-right: 0; }
+/* The new agent, from what it will do (Onboarding.tsx, MakeAgentByJob). */
+.onb-job__h1 { font-size: 38px; }
+.onb-job__field { width: 100%; box-sizing: border-box; padding: 16px 18px; border-radius: 14px; border: 2px solid var(--text); background: var(--panel); font-size: 17px; line-height: 1.5; resize: vertical; }
+.onb-job__field--small { padding: 12px 14px; border: 1px solid var(--border-strong); font-size: 15px; }
+.onb-job__examples { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.onb-job__examples > span { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.onb-job__examples > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.onb-job__ex { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel); font-size: 14px; font-weight: 500; }
+.onb-job__ex:hover { background: var(--hover); }
+.onb-job__ex.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.onb-job__empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 28px; border-radius: 20px; border: 2px dashed var(--border-strong); text-align: center; }
+.onb-job__empty > span:last-child { font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.onb-job__ghost { width: 72px; height: 72px; border-radius: 22px; border: 2px dashed var(--border-strong); }
+.onb-job__empty.is-busy .onb-job__ghost { border-style: solid; border-color: var(--accent); border-top-color: transparent; border-radius: 50%; animation: spec-spin 1s linear infinite; }
+.onb-job__top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.onb-sum__head { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 13px; font-weight: 650; color: var(--text-2); }
+.onb-sum { border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-panel); }
+.onb-sum__row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14.5px; }
+.onb-sum__row:first-child { border-top: 0; }
+.onb-sum__key { flex: none; width: 96px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.onb-sum__val { flex: 1; min-width: 0; }
+.onb-sum__who { display: flex; align-items: center; gap: 10px; }
+.onb-sum__powers { display: flex; flex-wrap: wrap; gap: 6px; }
+.onb-sum__note { flex: none; font-size: 12.5px; color: var(--text-3); }
+.onb-sum__off { color: var(--text-2); }
+.onb-sum__row--study { align-items: flex-start; }
+.onb-sum__row--study.is-on { background: var(--accent-soft); }
+.onb-sum__row--study .onb-sum__key { padding-top: 6px; }
+.spec-fields--bare .spec-block:first-child { border-top: 0; padding-top: 0; }
+.spec-fields--bare .spec-block:first-child > .spec-label { display: none; }
+.onb-learn { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-panel); }
+.onb-learn textarea { width: 100%; box-sizing: border-box; }

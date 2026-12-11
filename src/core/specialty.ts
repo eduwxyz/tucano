@@ -31,6 +31,8 @@ export interface SpecialtyDeps {
   stop: (messageId: string) => void
   // A cheap model's answer, for the suggested topics; undefined when there's none to ask.
   ask?: (system: string, prompt: string) => Promise<string | undefined>
+  // The instructions it wrote for itself once it studied, left in the conversation as a card to approve.
+  propose?: (agent: Agent, conversationId: string, instructions: string) => void
   now?: () => number
 }
 
@@ -40,6 +42,18 @@ export interface SpecialtyInput {
   sources: string[]
   by: string // the person starting it
 }
+
+// An agent as a cheap model drafts it from what it's going to do (the new-agent screen).
+export interface JobDraft {
+  name: string
+  role: string
+  area: string
+  topics: string[]
+}
+
+const MAX_INSTRUCTIONS = 8_000
+// Names for an agent drafted with no model to ask.
+const NAMES = ['Bia', 'Leo', 'Duda', 'Caio', 'Iara', 'Tom', 'Malu', 'Davi', 'Lina', 'Raul']
 
 const clean = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const linksIn = (text: string): number => new Set(text.match(/https?:\/\/[^\s)\]>"']+/g) ?? []).size
@@ -76,6 +90,26 @@ export class Specializer {
     const text = await this.deps.ask(L('core.specialty.suggestSystem'), prompt).catch(() => undefined)
     const topics = text ? topicsFrom(text) : []
     return topics.length >= 2 ? topics : defaultTopics()
+  }
+
+  // An agent drafted from what it's going to do: a name no one has, its role in a few words, the subject it
+  // would study and the topics. Never fails: with no model, a free name, the job's first words and a general list.
+  async draft(job: string, taken: string[]): Promise<JobDraft> {
+    const what = clean(job, 2_000)
+    const has = new Set(taken.map((n) => n.toLowerCase()))
+    const free = NAMES.find((n) => !has.has(n.toLowerCase())) ?? `${NAMES[0]} ${taken.length + 1}`
+    const first = clean(what.split(/[.:;\n]/)[0], 60)
+    const plain: JobDraft = { name: free, role: first.split(' ').slice(0, 4).join(' '), area: first, topics: defaultTopics() }
+    if (!what || !this.deps.ask) return plain
+    const text = await this.deps.ask(L('core.specialty.draftSystem'), L('core.specialty.draftPrompt', { job: what, taken: taken.join(', ') })).catch(() => undefined)
+    try {
+      const o = JSON.parse(text?.slice(text.indexOf('{'), text.lastIndexOf('}') + 1) ?? '') as Partial<JobDraft>
+      const name = clean(o.name, 30)
+      const topics = Array.isArray(o.topics) ? topicsFrom(o.topics.join('\n')) : []
+      return { name: name && !has.has(name.toLowerCase()) ? name : free, role: clean(o.role, 40) || plain.role, area: clean(o.area, MAX_AREA) || plain.area, topics: topics.length >= 2 ? topics : plain.topics }
+    } catch {
+      return plain
+    }
   }
 
   private save(agentId: string, s: Specialty | undefined): void {
@@ -160,6 +194,7 @@ export class Specializer {
   private async study(agentId: string): Promise<void> {
     const run = { stopped: false }
     this.studying.set(agentId, run)
+    let fresh = 0 // topics learned in this go
     try {
       for (;;) {
         const agent = this.deps.db.agent(agentId)
@@ -168,8 +203,18 @@ export class Specializer {
         const conv = this.conv(s)
         const i = s.topics.findIndex((t) => t.state === 'pending' || t.state === 'studying')
         if (i < 0 || !conv || !s.threadId) {
+          // Everything studied: it writes how it's going to work from what it learned, for the person to approve.
+          if (conv && s.threadId && fresh > 0 && this.deps.propose) {
+            const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.writingInstructions'), L('core.specialty.instructionsTask', { area: s.area, current: agent.instructions.slice(0, 2_000) }))
+            if (run.stopped) return
+            const text = reply?.text.trim() ?? ''
+            const still = this.deps.db.agent(agentId)
+            if (still && reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED) this.deps.propose(still, conv.id, text.slice(0, MAX_INSTRUCTIONS))
+          }
+          const cur = this.deps.db.agent(agentId)?.specialty
+          if (!cur || cur.state !== 'studying') return
           const at = this.now()
-          return this.save(agentId, { ...s, state: 'done', endedAt: at, lastStudiedAt: at })
+          return this.save(agentId, { ...cur, state: 'done', endedAt: at, lastStudiedAt: at })
         }
         const topic = s.topics[i]!
         this.save(agentId, { ...s, topics: s.topics.map((t, j) => (j === i ? { ...t, state: 'studying' } : t)) })
@@ -182,6 +227,7 @@ export class Specializer {
         const text = reply?.text.trim() ?? ''
         const learned = !!reply && reply.run?.status !== 'failed' && text.length >= MIN_LEARNED
         const skillId = learned ? this.keep(now, cur.area, topic.title, text, cur.topics[i]?.skillId) : undefined
+        if (skillId) fresh++
         this.save(agentId, { ...cur, topics: cur.topics.map((t, j) => (j === i ? { ...t, state: skillId ? 'done' : 'failed', ...(skillId ? { skillId, sources: linksIn(text) } : {}) } : t)) })
       }
     } finally {

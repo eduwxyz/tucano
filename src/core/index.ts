@@ -1716,7 +1716,20 @@ const specializer = new Specializer({
   dm: (agentId, personId) => dmWith(agentId, personId),
   reply: (agent, conv, threadId, note, task) => runner.runInThread(agent, conv, threadId, note, task),
   stop: (id) => runner.stop(id),
-  ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined)
+  ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined),
+  // The same card the Tuca leaves to change an agent: the person applies it, or not, and can undo it.
+  propose: (agent, conversationId, instructions) => {
+    const message: Message = {
+      id: randomUUID(),
+      conversationId,
+      author: { kind: 'agent', id: agent.id },
+      text: L('core.specialty.iWroteMyInstructions'),
+      at: Date.now(),
+      run: { status: 'done', steps: [], proposals: [{ kind: 'agent', agentId: agent.id, changes: { instructions }, before: { instructions: agent.instructions }, id: randomUUID(), reason: L('core.specialty.fromWhatIStudied') }] }
+    }
+    db.saveMessage(message)
+    emit({ type: 'message', message })
+  }
 })
 runner.setPaused(!!settings().paused)
 // With the text going in traces, the Vault's values are known before the first reply, so each is masked.
@@ -3109,6 +3122,7 @@ const api: Handlers = {
     emitConversations()
   },
   suggestSpecialtyTopics: ({ area, role, instructions }) => specializer.suggest(area, role ?? '', instructions ?? ''),
+  draftAgentFromJob: ({ job }) => specializer.draft(job, db.agents().filter((a) => !a.deleted).map((a) => a.name)),
   specializeAgent: ({ id, area, topics, sources }, ctx) => {
     assertAgentVisible(db, ctx.person, id)
     const agent = db.agent(id)

@@ -32,6 +32,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   openPair: { personId: 's' },
   archiveAgent: { id: 's', archived: 'b' },
   suggestSpecialtyTopics: { area: 's', role: 's?', instructions: 's?' },
+  draftAgentFromJob: { job: 's' },
   specializeAgent: { id: 's', area: 's', topics: 'S', sources: 'S' },
   stopSpecialty: { id: 's' },
   setSpecialtyWeekly: { id: 's', weekly: 'b' },
@@ -345,6 +346,7 @@ export const MAX_WIKI_FILE = 20 * 1024 * 1024
 const MAX_WIKI_FILE_B64 = Math.ceil(MAX_WIKI_FILE / 3) * 4
 export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   suggestSpecialtyTopics: { area: 200, role: 300, instructions: 20_000 },
+  draftAgentFromJob: { job: 2_000 },
   specializeAgent: { area: 200 },
   routineHookSecret: { secret: 1_000 },
   createHarnessKey: { name: 200 },

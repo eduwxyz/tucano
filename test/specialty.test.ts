@@ -166,6 +166,47 @@ describe('studying to be a specialist', () => {
   })
 })
 
+describe('its own instructions, once it studied', () => {
+  it('writes them from what it learned and leaves them as a card to approve, after the last topic', async () => {
+    const proposed: { conv: string; text: string }[] = []
+    const INSTRUCTIONS = '**O que eu faço.** Cuido da distribuição do Tucano. **Como eu trabalho.** Vídeo curto antes de texto. **O que eu evito.** Anúncio pago cedo. **Quando eu pergunto.** Antes de publicar.'
+    answer = async (task) => (task.includes('suas próprias instruções') ? INSTRUCTIONS : LEARNED(task))
+    db.saveAgent({ ...agent('a1'), instructions: 'Cuidar da distribuição do Tucano.' })
+    const sp = specializer({ propose: (a, conv, text) => void proposed.push({ conv, text }) })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(asked.map((a) => a.note)).toEqual(['Estudando: Lançamentos', 'Estudando: O seu caso: Tucano', 'Escrevendo as próprias instruções'])
+    expect(asked[2]!.task).toContain('Cuidar da distribuição do Tucano.')
+    expect(proposed).toEqual([{ conv: 'dm-a1', text: INSTRUCTIONS }])
+    // The agent's instructions stay as they were until the person applies the card.
+    expect(db.agent('a1')!.instructions).toBe('Cuidar da distribuição do Tucano.')
+  })
+
+  it('proposes nothing when no topic taught anything', async () => {
+    const proposed: string[] = []
+    answer = async () => 'nada'
+    const sp = specializer({ propose: (_a, _c, text) => void proposed.push(text) })
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(proposed).toEqual([])
+    expect(asked).toHaveLength(2)
+  })
+})
+
+describe('an agent drafted from what it will do', () => {
+  it('takes the name, role, subject and topics the model gives, and never a name already taken', async () => {
+    const ask = async (): Promise<string> => 'Aqui: {"name": "Bia", "role": "Distribuição", "area": "distribuição de apps de IA", "topics": ["O mapa dos canais", "Lançamentos", "Como medir"]}'
+    expect(await specializer({ ask }).draft('Cuidar da distribuição do Tucano', ['Lia'])).toEqual({ name: 'Bia', role: 'Distribuição', area: 'distribuição de apps de IA', topics: ['O mapa dos canais', 'Lançamentos', 'Como medir'] })
+    expect((await specializer({ ask }).draft('Cuidar da distribuição do Tucano', ['bia'])).name).toBe('Leo')
+  })
+
+  it('still drafts one with no model, or an answer that is not JSON', async () => {
+    const plain = await specializer().draft('Cuidar da distribuição do Tucano: onde divulgar e o que medir', ['Bia'])
+    expect(plain).toEqual({ name: 'Leo', role: 'Cuidar da distribuição do', area: 'Cuidar da distribuição do Tucano', topics: defaultTopics() })
+    expect(await specializer({ ask: async () => 'não sei' }).draft('Cuidar da distribuição do Tucano: onde divulgar e o que medir', ['Bia'])).toEqual(plain)
+  })
+})
+
 describe('the topics suggested', () => {
   it('reads one topic per line, without bullets, numbers or repeats', () => {
     expect(topicsFrom('1. O mapa dos canais\n- Lançamentos\n• lançamentos\n\n"Como medir"\nok')).toEqual(['O mapa dos canais', 'Lançamentos', 'Como medir'])

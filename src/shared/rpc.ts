@@ -76,6 +76,7 @@ export interface Api {
   // Making an agent a specialist (src/core/specialty.ts): the topics suggested for a subject, then the study
   // itself (topics and links the person chose), stopping it, and keeping it going once a week.
   suggestSpecialtyTopics(p: { area: string; role?: string; instructions?: string }): Promise<string[]>
+  draftAgentFromJob(p: { job: string }): Promise<{ name: string; role: string; area: string; topics: string[] }> // the new-agent screen: who it'd be and what it'd study, from what it's going to do
   specializeAgent(p: { id: string; area: string; topics: string[]; sources: string[] }): Specialty
   stopSpecialty(p: { id: string }): void
   setSpecialtyWeekly(p: { id: string; weekly: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false

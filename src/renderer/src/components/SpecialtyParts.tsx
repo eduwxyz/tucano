@@ -24,7 +24,8 @@ export function specialize(agentId: string, c: SpecialtyChoice): Promise<Special
 
 // The subject, the topics (suggested once the subject is there, each one the person's to take out) and the links.
 // `role`, `instructions`: what the agent is for, so the suggestion fits it.
-export function SpecialtyFields({ value, onChange, role = '', instructions = '', known = [] }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; role?: string; instructions?: string; known?: string[] }): ReactNode {
+// `bare`: without the subject's own field (the new agent's summary already has it, from what it'll do).
+export function SpecialtyFields({ value, onChange, role = '', instructions = '', known = [], bare = false }: { value: SpecialtyChoice; onChange: (c: SpecialtyChoice) => void; role?: string; instructions?: string; known?: string[]; bare?: boolean }): ReactNode {
   const [topic, setTopic] = useState('')
   const [source, setSource] = useState('')
   const [suggesting, setSuggesting] = useState(false)
@@ -60,11 +61,13 @@ export function SpecialtyFields({ value, onChange, role = '', instructions = '',
     setSource('')
   }
   return (
-    <div className="spec-fields">
-      <label className="lrow lrow--field">
-        <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
-        <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => set({ area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
-      </label>
+    <div className={`spec-fields ${bare ? 'spec-fields--bare' : ''}`}>
+      {!bare && (
+        <label className="lrow lrow--field">
+          <span className="lrow__key">{L('ui.specialty.inWhat')}</span>
+          <input value={value.area} placeholder={L('ui.specialty.inWhatPlaceholder')} onChange={(e) => set({ area: e.target.value })} onBlur={() => !value.topics.length && void suggest(value.area)} />
+        </label>
+      )}
       <div className="spec-block">
         <span className="spec-label">{L('ui.specialty.whatItStudies')}</span>
         {suggesting && !value.topics.length ? (
