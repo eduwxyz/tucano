@@ -888,7 +888,6 @@
   "core.engines.endpoint.endpointRefusedTheKey": "the endpoint refused the key",
   "core.engines.endpoint.iCouldntOpenTheAppsTools": "I couldn't open the app's tools: {message}",
   "core.engines.endpoint.iCouldntReachTheEndpoint": "I couldn't reach the endpoint ({host}): {message}",
-  "core.engines.endpoint.iStoppedMaxstepsModelCalls": "I stopped: {maxSteps} model calls in this reply without it finishing.",
   "core.engines.endpoint.noEndpointSetUpAddItsAddress": "No endpoint set up: add its address and key in Settings › Models.",
   "core.engines.endpoint.thereAreNoToolsInThisTurn": "There are no tools in this turn.",
   "core.engines.fake.accountsAndClosing": "Accounts and closing",
