@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { newestDraft } from '../../tuca-screen'
 import { L } from '../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../shared/types'
-import { ensureTuca, getState, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
+import { ensureTuca, getState, loadOlder, markRead, messagesIn, navigate, sendMessage, useStore } from '../../store'
 import { lastSaid, tucaConversations, tucaOf, tucaTitle } from '../../tuca-conversations'
 import { Composer, MessageList } from '../Conversation'
 import { AgentAvatar, Icon, TucaMark } from '../ui'
@@ -98,6 +98,11 @@ export function LeveConversation({ id, focus }: { id: string; focus?: string }):
   // A colleague's own conversation: their face and name open their page, as a contact's do in a chat app.
   const colleague = useStore((s) => (conv?.kind === 'dm' && !isTuca ? s.agents.find((a) => conv.members.includes(a.id) && isTeam(a)) : undefined))
   useEffect(() => markRead(id), [id, messages.length])
+  // Opened on a message from before what's here (found by ⌘K, say): it's fetched backwards, as in Completo.
+  const focusHere = !!focus && messages.some((m) => m.id === focus)
+  useEffect(() => {
+    if (focus && !focusHere) void loadOlder(id, focus)
+  }, [id, focus, focusHere])
   // The Tuca's hello opens every new request; once something was asked, it's only in the way.
   const shown = isTuca && messages.length > 1 && messages[0]?.author.kind === 'agent' && !messages[0].run ? messages.slice(1) : messages
   if (!conv)

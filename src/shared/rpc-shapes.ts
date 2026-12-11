@@ -238,6 +238,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   docRestoreVersion: { id: 's', n: 'n' },
   docToWiki: { id: 's' },
   docSearch: { q: 's', folderId: 's?' },
+  searchMessages: { q: 's' },
   docByArtifact: {},
   docDecide: { id: 's', ok: 'b', note: 's?', version: 'n?' },
   docMakeOfficial: { id: 's' },
@@ -372,6 +373,7 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   docMove: { name: 300 },
   docRename: { name: 300 },
   docSearch: { q: 1_000 },
+  searchMessages: { q: 1_000 },
   docDecide: { note: 2_000 },
   docInboxAdd: { name: 300, data: MAX_WIKI_FILE_B64 }, // up to the same 20 MB as docAdd
   docAsk: { q: 2_000 },

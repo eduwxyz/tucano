@@ -1832,3 +1832,14 @@ export interface BackupSummary {
   files: number
   filesLeftOut: number // the agents' files that didn't fit in one upload
 }
+
+// A message the ⌘K search found (core/message-search.ts).
+export interface MessageHit {
+  conversationId: string
+  messageId: string
+  threadId?: string // a reply in a thread: the message that started it
+  at: number
+  author: string // empty for an agent this person doesn't see
+  where: string // "#channel", the DM's agent, or the other person
+  snippet: string // the words around what was found, on one line
+}

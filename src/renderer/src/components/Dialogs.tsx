@@ -2,14 +2,15 @@
 // right-click menu. Which window is open lives in the store, so the sidebar's
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
+import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
 import { call } from '../rpc'
+import type { MessageHit } from '../../../shared/types'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
 
@@ -478,7 +479,8 @@ function Archived({ onClose }: { onClose: () => void }): ReactNode {
 
 // ---------- ⌘K: go anywhere by typing ----------
 
-type Hit = { key: string; label: string; detail: string; icon?: IconName; agent?: string; go: () => void }
+// `group`: the heading over a run of hits (the messages found).
+type Hit = { key: string; label: string; detail: string; icon?: IconName; agent?: string; go: () => void; group?: string }
 
 const fold = (s: string): string =>
   s
@@ -526,19 +528,28 @@ function hits(s: State): Hit[] {
   ]
 }
 
-// Wiki pages and documents I see, by their words: the core's own searches, asked a moment after the last key.
-// What's in the trash stays out. A search that fails finds nothing; the rest of the list still shows. Hits are
-// kept with the words they answer, so a quick Enter after more typing never opens what an older search found.
+// Wiki pages, documents and messages I see, by their words: the core's own searches, asked a moment after the
+// last key (the core takes one message search per person every 250 ms, so the wait is longer than that). What's
+// in the trash stays out. A search that fails finds nothing; the rest of the list still shows. One held back
+// ('busy': someone else's search was running) is asked again once. Hits are kept with the words they answer, so
+// a quick Enter after more typing never opens what an older search found.
 const FOUND_EACH = 6
-export function useFoundHits(q: string): Hit[] {
+const MESSAGES_SHOWN = 8
+const FIND_WAIT_MS = 300
+const messagesFor = (q: string): Promise<MessageHit[]> =>
+  call('searchMessages', { q }).catch((e: unknown) =>
+    e instanceof Error && /busy/.test(e.message) ? new Promise<MessageHit[]>((done) => setTimeout(() => done(call('searchMessages', { q }).catch(() => [])), 600)) : []
+  )
+export function useFoundHits(q: string): { hits: Hit[]; pending: boolean } {
   const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
   const words = q.trim()
   useEffect(() => {
     if (!words) return
     let live = true
     const t = setTimeout(() => {
-      void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => [])]).then(([pages, docs]) => {
+      void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => []), words.length >= 2 ? messagesFor(words) : Promise.resolve([])]).then(([pages, docs, messages]) => {
         if (!live) return
+        const said = L('ui.dialogs.messages')
         setFound({
           words,
           hits: [
@@ -546,17 +557,32 @@ export function useFoundHits(q: string): Hit[] {
             ...(docs ?? [])
               .filter((h) => !h.doc.trashedAt)
               .slice(0, FOUND_EACH)
-              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('ui.dialogs.document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) }))
+              .map((h): Hit => ({ key: `doc-${h.doc.id}`, label: h.doc.name, detail: L('ui.dialogs.document'), icon: 'folder', go: () => navigate({ kind: 'documents', folder: h.doc.folderId, doc: h.doc.id }) })),
+            // A message opens its conversation on it; a reply in a thread opens the thread too.
+            ...(messages ?? []).slice(0, MESSAGES_SHOWN).map(
+              (h): Hit => ({
+                key: `msg-${h.messageId}`,
+                group: said,
+                label: h.snippet,
+                detail: [h.author, h.where].filter(Boolean).join(' · '),
+                icon: 'bubble',
+                go: () => {
+                  navigate({ kind: 'conversation', id: h.conversationId, message: h.threadId ?? h.messageId })
+                  if (h.threadId) openThread(h.threadId)
+                }
+              })
+            )
           ]
         })
       })
-    }, 150)
+    }, FIND_WAIT_MS)
     return () => {
       live = false
       clearTimeout(t)
     }
   }, [words])
-  return words && found.words === words ? found.hits : []
+  const ready = !!words && found.words === words
+  return { hits: ready ? found.hits : [], pending: !!words && !ready }
 }
 
 function Search({ onClose }: { onClose: () => void }): ReactNode {
@@ -564,7 +590,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
   const state = useStore((s) => s)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
-  const found = useFoundHits(q)
+  const { hits: found, pending } = useFoundHits(q)
   const query = fold(q.trim().replace(/^[#@]/, ''))
   const near = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, query && found.length ? 8 : 12)
   const list = query ? [...near, ...found] : near
@@ -598,15 +624,19 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           <kbd>esc</kbd>
         </div>
         <div className="search__list">
-          {list.length === 0 && <p className="muted small search__none">{L('ui.dialogs.nothingMatching')} “{q}”.</p>}
+          {list.length === 0 && <p className="muted small search__none">{pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
           {list.map((h, i) => {
             const agent = h.agent ? agentById(state, h.agent) : undefined
+            const head = h.group && h.group !== list[i - 1]?.group ? h.group : null
             return (
-              <button key={h.key} className={`search__hit ${i === at ? 'is-on' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
-                {agent ? <AgentAvatar agent={agent} size={18} /> : <Icon name={h.icon ?? 'hash'} size={15} />}
-                <span className="grow">{h.label}</span>
-                <span className="muted small">{h.detail}</span>
-              </button>
+              <Fragment key={h.key}>
+                {head && <div className="search__group">{head}</div>}
+                <button className={`search__hit ${i === at ? 'is-on' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
+                  {agent ? <AgentAvatar agent={agent} size={18} /> : <Icon name={h.icon ?? 'hash'} size={15} />}
+                  <span className="grow">{h.label}</span>
+                  <span className="muted small">{h.detail}</span>
+                </button>
+              </Fragment>
             )
           })}
         </div>

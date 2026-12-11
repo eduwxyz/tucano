@@ -20295,3 +20295,13 @@ button.agent-card__now:hover {
 .limit-field__none {
   color: var(--text-3);
 }
+
+/* ⌘K: the heading over the messages found. */
+.search__group {
+  padding: 10px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
