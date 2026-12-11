@@ -166,6 +166,33 @@ describe('studying to be a specialist', () => {
   })
 })
 
+describe('one more thing to study', () => {
+  it('a link given while it studies joins the line and is read as a source of its own', async () => {
+    let release!: () => void
+    answer = async (task) => (task.includes('Lançamentos') ? new Promise<string>((r) => (release = () => r(LEARNED('x')))) : LEARNED(task))
+    const sp = specializer()
+    sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.topics[0]!.state === 'studying')
+    sp.add('a1', 'https://www.lennysnewsletter.com/p/first-users?utm=x', db.ownerId())
+    release()
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    const s = db.agent('a1')!.specialty!
+    expect(s.topics.map((t) => [t.title, t.state])).toEqual([['Lançamentos', 'done'], ['O seu caso: Tucano', 'done'], ['Fonte: lennysnewsletter.com/p/first-users', 'done']])
+    expect(asked.at(-1)!.task).toContain('https://www.lennysnewsletter.com/p/first-users?utm=x')
+  })
+
+  it('a topic given after it finished starts the study again, in the same thread', async () => {
+    const sp = specializer()
+    const first = sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    asked = []
+    expect(sp.add('a1', 'SEO pra apps', db.ownerId()).state).toBe('studying')
+    await until(() => db.agent('a1')!.specialty!.state === 'done')
+    expect(asked.map((a) => [a.note, a.threadId])).toEqual([['Estudando: SEO pra apps', first.threadId]])
+    expect(db.agent('a1')!.specialty!.topics.map((t) => t.title)).toEqual(['Lançamentos', 'O seu caso: Tucano', 'SEO pra apps'])
+  })
+})
+
 describe('its own instructions, once it studied', () => {
   it('writes them from what it learned and leaves them as a card to approve, after the last topic', async () => {
     const proposed: { conv: string; text: string }[] = []

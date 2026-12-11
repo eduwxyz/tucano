@@ -1,7 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
-import { emptyChoice, specialize, SpecialtyTopics, type SpecialtyChoice } from './SpecialtyParts'
+import { emptyChoice, specialize, SpecialtyTopics, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { call } from '../rpc'
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
@@ -183,6 +183,8 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
   // The builder's form starts from what the agent will do: the sentence, and the one the agent shown was drafted from.
   const [job, setJob] = useState('')
   const [drafted, setDrafted] = useState<string | null>(null)
+  // Made, and studying: its study takes the screen (the agent just created).
+  const [studyOf, setStudyOf] = useState<string | null>(null)
   // The agent comes from the Tuca's card, or from the form for who prefers it (always, from the introduction).
   const [hand, setManual] = useState(!!manual || byHand)
   // Whether the form was reached from the Tuca's conversation ("Prefiro montar eu mesmo"): its "Voltar"
@@ -287,9 +289,14 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
       }
       // From the builder screen: the agent, then a DM with it and its first task.
       await saveAgent(a, [])
-      await study()
+      const studies = await study()
       if (fromTuca) settleDraft(fromTuca.messageId, a.id)
       const dm = await dmWith(a.id)
+      // An agent that studies shows its study first; the conversation, with its first task in it, is a click away.
+      if (studies && typeof studies === 'object') {
+        sendMessage(dm, task.trim())
+        return setStudyOf(a.id)
+      }
       navigate({ kind: 'conversation', id: dm })
       sendMessage(dm, task.trim())
     } catch (e) {
@@ -299,6 +306,7 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
     }
   }
 
+  if (studyOf) return <StudyScreen agentId={studyOf} onClose={leave} />
   return (
     <div className="onb">
       <div className="onb__drag" />

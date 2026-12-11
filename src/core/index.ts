@@ -3130,6 +3130,7 @@ const api: Handlers = {
     if (agent?.kind === 'tuca') throw new Error(L('core.specialty.notTheTuca'))
     return specializer.start(id, { area, topics, sources, by: ctx.person.id })
   },
+  addToSpecialty: ({ id, text }, ctx) => specializer.add(id, text, ctx.person.id),
   stopSpecialty: ({ id }) => specializer.stop(id),
   setSpecialtyWeekly: ({ id, weekly }) => specializer.setWeekly(id, weekly),
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,

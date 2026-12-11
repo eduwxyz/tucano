@@ -254,6 +254,7 @@ export const NEEDS: Record<Method, Need> = {
   suggestSpecialtyTopics: 'admin',
   draftAgentFromJob: 'admin',
   specializeAgent: 'admin',
+  addToSpecialty: 'admin',
   stopSpecialty: 'admin',
   setSpecialtyWeekly: 'admin',
   archiveAgent: 'admin',

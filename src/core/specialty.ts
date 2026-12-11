@@ -148,6 +148,27 @@ export class Specializer {
     return s
   }
 
+  // One more thing to study, given while it studies or after: a link to read, or a topic. It joins the line
+  // (the study going on picks it up), or starts the study again where it was.
+  add(agentId: string, text: string, by: string): Specialty {
+    const agent = this.deps.db.agent(agentId)
+    const s = agent?.specialty
+    if (!agent || agent.archived || !s) throw new Error(L('core.specialty.agentIsGone'))
+    const given = clean(text, MAX_SOURCE)
+    if (!given) throw new Error(L('core.specialty.pickATopic'))
+    const link = /^https?:\/\/\S+$/i.test(given) ? given : undefined
+    const title = link ? L('core.specialty.sourceTitle', { source: link.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 70) }) : given.slice(0, MAX_TOPIC)
+    if (s.topics.some((t) => t.title.toLowerCase() === title.toLowerCase() && t.state !== 'failed')) return s
+    if (s.topics.length > SPECIALTY_MAX_TOPICS * 3) throw new Error(L('core.specialty.tooManyTopics'))
+    const topics: SpecialtyTopic[] = [...s.topics.filter((t) => t.title.toLowerCase() !== title.toLowerCase()), { title, state: 'pending', ...(link ? { source: link } : {}) }]
+    const going = s.state === 'studying' && this.studying.has(agentId)
+    const { endedAt: _ended, ...rest } = s
+    const next: Specialty = going ? { ...s, topics } : { ...rest, topics, state: 'studying', by: s.by ?? by }
+    this.save(agentId, next)
+    if (!going) void this.study(agentId)
+    return next
+  }
+
   // Stops the study: the topic it's on goes back to waiting, and what's done stays known.
   stop(agentId: string): void {
     const run = this.studying.get(agentId)
@@ -218,7 +239,7 @@ export class Specializer {
         }
         const topic = s.topics[i]!
         this.save(agentId, { ...s, topics: s.topics.map((t, j) => (j === i ? { ...t, state: 'studying' } : t)) })
-        const task = topic.own ? L('core.specialty.ownTask', { area: s.area }) : this.topicTask(s, topic.title)
+        const task = topic.own ? L('core.specialty.ownTask', { area: s.area }) : topic.source ? L('core.specialty.sourceTask', { area: s.area, source: topic.source }) : this.topicTask(s, topic.title)
         const reply = await this.deps.reply(agent, conv, s.threadId, L('core.specialty.studyingTopic', { topic: topic.title }), task)
         if (run.stopped) return
         const now = this.deps.db.agent(agentId)

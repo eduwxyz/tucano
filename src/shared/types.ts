@@ -138,6 +138,7 @@ export interface SpecialtyTopic {
   skillId?: string // the skill it became, once done
   sources?: number // the links it read and cited
   own?: true // the topic about this business: the workspace's context, its wiki and its documents
+  source?: string // a link the person gave while it studied: this topic is reading it
 }
 export interface Specialty {
   area: string // what it's a specialist in, as the person said it: "distribution for Tucano"

@@ -110,7 +110,7 @@ import { HermesImport } from './HermesImport'
 import { AccountPicker, AccountsCard, HarnessList, HarnessMcps, ModelPicker, onGateway, OutsideGateway, usableEngines } from './Harness'
 import { AppsCard } from './Apps'
 import { AgentModelsPanel } from './AgentModelsPanel'
-import { emptyChoice, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, type SpecialtyChoice } from './SpecialtyParts'
+import { emptyChoice, specialize, SpecialtyFields, SpecialtyStatus, SpecializeDialog, StudyScreen, type SpecialtyChoice } from './SpecialtyParts'
 import { connectedCount, ConnectorGrid, ConnectorIconPicker, ConnectorTile, MemberConnectors, MyAccount, OwnAppSetup, ThirdPartyWarning } from './ConnectorStore'
 import { entryOf, GITHUB_APP, isBuiltin, MS365_VERSION } from '../../../shared/connector-catalog'
 import { GitHubSignIn } from './GitHubSignIn'
@@ -501,6 +501,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
   // Specializing: on a new agent, what it studies once created (null: it isn't); on one there is, the window.
   const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
   const [specOpen, setSpecOpen] = useState(false)
+  const [studyOpen, setStudyOpen] = useState(false)
   const isNew = !existing
 
   // Saving by itself: what changed waits in `pending` and goes out merged over the stored agent,
@@ -742,7 +743,8 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
           )}
           {/* On the page's body, not in the head: the tabs bar, on top, would cover it. */}
           {menu && createPortal(<ContextMenu menu={menu} onClose={() => setMenu(null)} />, document.body)}
-          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => setSpecOpen(false)} />, document.body)}
+          {specOpen && existing && createPortal(<SpecializeDialog agent={existing} onClose={() => (setSpecOpen(false), setStudyOpen(true))} />, document.body)}
+          {studyOpen && existing?.specialty && createPortal(<StudyScreen agentId={existing.id} onClose={() => setStudyOpen(false)} />, document.body)}
         </>
       }
     >
@@ -838,7 +840,7 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
               lead={isNew && !spec ? L('ui.specialty.newLead', { name }) : undefined}
               bare={isNew && !spec}
             >
-              {isNew ? spec && <SpecialtyFields value={spec} onChange={setSpec} role={draft.role} instructions={draft.instructions} /> : <SpecialtyStatus agent={existing!} admin={admin} onMore={() => setSpecOpen(true)} />}
+              {isNew ? spec && <SpecialtyFields value={spec} onChange={setSpec} role={draft.role} instructions={draft.instructions} /> : <SpecialtyStatus agent={existing!} onOpen={() => setStudyOpen(true)} />}
             </Section>
           )}
 

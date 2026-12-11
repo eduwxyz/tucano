@@ -6,9 +6,10 @@ import Markdown from 'react-markdown'
 import { L } from '../../../shared/lang'
 import { SPECIALTY_MAX_SOURCES, SPECIALTY_MAX_TOPICS, type Agent, type Specialty } from '../../../shared/types'
 import { call } from '../rpc'
-import { openDm, openThread, toast, useStore } from '../store'
+import { amAdmin, openDm, openThread, toast, useStore } from '../store'
 import { Modal } from './Modal'
 import { Toggle } from './Pages'
+import { AgentAvatar } from './ui'
 
 export interface SpecialtyChoice {
   area: string
@@ -225,77 +226,220 @@ const openStudy = (agent: Agent): void => {
   void openDm(agent.id).then(() => t && openThread(t))
 }
 
-// On the agent's page: the study as it goes, or what it knows once it's done.
-export function SpecialtyStatus({ agent, admin, onMore }: { agent: Agent; admin: boolean; onMore: () => void }): ReactNode {
-  const s = agent.specialty!
-  const skills = useStore((st) => st.skills)
+// The first things it learned on a topic, as plain lines: the list items of what it wrote, without their links.
+export function learnedLines(body: string, max = 2): string[] {
+  return body
+    .split('\n')
+    .filter((l) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(l))
+    .map((l) =>
+      l
+        .replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\s*\((?:[^()]*https?:\/\/[^()]*)\)/g, '')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/[*_`]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter((l) => l.length > 12)
+    .slice(0, max)
+}
+
+// What it's doing this moment: the last step of the reply studying now ("Searched the web", and what for).
+function useLiveStep(agent: Agent | undefined): { label: string; detail: string } | null {
+  const line = useStore((s) => {
+    const t = agent?.specialty?.threadId
+    if (!t || agent?.specialty?.state !== 'studying') return ''
+    const list = Object.values(s.messages).find((l) => l.some((m) => m.id === t))
+    const working = list?.findLast((m) => m.threadId === t && m.author.kind === 'agent' && m.run?.status === 'working')
+    const step = working?.run?.steps.at(-1)
+    return step ? `${step.label}\n${(step.input ?? step.detail ?? '').replace(/\s+/g, ' ').slice(0, 140)}` : working ? '\n' : ''
+  })
+  if (!line) return null
+  const [label = '', detail = ''] = line.split('\n')
+  return { label, detail }
+}
+
+// The study, on a screen of its own: what it's doing right now, each topic as it goes and what it took from
+// the ones done, and a place to hand it one more thing (a link, a topic). Opened right after the agent is
+// made, and from its page afterwards; nothing waits on it, so it closes at any time.
+export function StudyScreen({ agentId, onClose }: { agentId: string; onClose: () => void }): ReactNode {
+  const agent = useStore((s) => s.agents.find((a) => a.id === agentId))
+  const skills = useStore((s) => s.skills)
+  const admin = useStore(amAdmin)
+  const live = useLiveStep(agent)
   const [open, setOpen] = useState<string | null>(null)
+  const [more, setMore] = useState('')
+  const [busy, setBusy] = useState(false)
+  const s = agent?.specialty
+  if (!agent || !s)
+    return (
+      <div className="onb study">
+        <header className="onb__top">
+          <span />
+          <button className="btn btn--ghost btn--sm" onClick={onClose}>
+            {L('ui.specialty.close')}
+          </button>
+        </header>
+      </div>
+    )
+  const studying = s.state === 'studying'
+  const done = s.topics.filter((t) => t.state === 'done')
+  const sources = done.reduce((n, t) => n + (t.sources ?? 0), 0)
+  const add = async (): Promise<void> => {
+    const text = more.trim()
+    if (!text || busy) return
+    setBusy(true)
+    try {
+      await call('addToSpecialty', { id: agent.id, text })
+      setMore('')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const talk = (): void => {
+    onClose()
+    void openDm(agent.id)
+  }
+  return (
+    <div className="onb study">
+      <div className="onb__drag" />
+      <header className="onb__top">
+        <span />
+        <button className="btn btn--ghost btn--sm" onClick={onClose}>
+          {L('ui.specialty.close')}
+        </button>
+      </header>
+      <div className="onb__scroll">
+        <div className="onb__stage">
+          <div className="onb__split">
+            <section className="onb__main">
+              <span className="onb__kicker">{studying ? L('ui.specialty.nameIsStudying', { name: agent.name }) : s.state === 'stopped' ? L('ui.specialty.studyStopped') : L('ui.specialty.nameFinishedStudying', { name: agent.name })}</span>
+              <h1 className="study__area">{s.area}</h1>
+              {studying && (
+                <div className="study-live" role="status">
+                  <span className="spec-spin" aria-hidden />
+                  <span className="study-live__text">
+                    <strong>{live?.label || L('ui.specialty.gettingStarted')}</strong>
+                    {live?.detail && <span>{live.detail}</span>}
+                  </span>
+                </div>
+              )}
+              <ol className="study-list">
+                {s.topics.map((t) => {
+                  const skill = t.skillId ? skills.find((k) => k.id === t.skillId) : undefined
+                  const lines = skill ? learnedLines(skill.body) : []
+                  return (
+                    <li key={t.title} className={`study-item is-${t.state}`}>
+                      <span className="study-item__mark" aria-hidden />
+                      <div className="study-item__body">
+                        <div className="study-item__head">
+                          <strong>{t.title}</strong>
+                          {t.state === 'studying' && <span className="spec-now">{L('ui.specialty.now')}</span>}
+                          {t.state === 'failed' && <span className="muted small">{L('ui.specialty.learnedNothing')}</span>}
+                          {t.state === 'done' && !!t.sources && <span className="muted small">{L('ui.specialty.nSources', { n: t.sources })}</span>}
+                        </div>
+                        {t.state === 'done' && open !== t.title && lines.length > 0 && (
+                          <ul className="study-item__lines">
+                            {lines.map((l) => (
+                              <li key={l}>{l}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {skill && open === t.title && (
+                          <div className="spec-learned md">
+                            <Markdown>{skill.body}</Markdown>
+                          </div>
+                        )}
+                        {skill && (
+                          <button className="link study-item__more" aria-expanded={open === t.title} onClick={() => setOpen(open === t.title ? null : t.title)}>
+                            {open === t.title ? L('ui.specialty.showLess') : L('ui.specialty.seeAllItLearned')}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+              {admin && (
+                <div className="study-add">
+                  <input value={more} placeholder={L('ui.specialty.giveALinkOrATopic')} aria-label={L('ui.specialty.giveALinkOrATopic')} onChange={(e) => setMore(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
+                  <button className="btn" disabled={!more.trim() || busy} onClick={() => void add()}>
+                    {L('ui.specialty.studyThisToo')}
+                  </button>
+                </div>
+              )}
+              <div className="onb__nav onb__nav--pinned">
+                {admin && studying ? (
+                  <button className="btn btn--ghost" onClick={() => void call('stopSpecialty', { id: agent.id })}>
+                    {L('ui.specialty.stopStudying')}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button className="btn btn--primary btn--lg" onClick={talk}>
+                  {L('ui.specialty.talkToName', { name: agent.name })}
+                </button>
+              </div>
+            </section>
+            <aside className="onb__aside">
+              <div className="onb-card study-card">
+                <AgentAvatar agent={agent} size={64} busy={studying} />
+                <h2>{agent.name}</h2>
+                <span className="muted">
+                  @{agent.handle}
+                  {agent.role ? ` · ${agent.role}` : ''}
+                </span>
+                <div className="study-card__stats">
+                  <span>
+                    <strong>{done.length}</strong> {L('ui.specialty.ofNTopics', { all: s.topics.length })}
+                  </span>
+                  <span>
+                    <strong>{sources}</strong> {L('ui.specialty.sourcesRead')}
+                  </span>
+                </div>
+                <p className="study-card__note">{studying ? L('ui.specialty.itAnswersMeanwhile', { name: agent.name }) : L('ui.specialty.instructionsWaitInTheChat', { name: agent.name })}</p>
+                {admin && !studying && (
+                  <label className="study-card__weekly">
+                    <Toggle label={L('ui.specialty.keepsStudying')} on={!!s.weekly} onChange={(v) => void call('setSpecialtyWeekly', { id: agent.id, weekly: v })} />
+                    <span>{L('ui.specialty.keepsStudyingWeekly')}</span>
+                  </label>
+                )}
+              </div>
+              {s.by === undefined || s.threadId === undefined ? null : (
+                <button className="link study__thread" onClick={() => (onClose(), openStudy(agent))}>
+                  {L('ui.specialty.seeEveryPageItRead')}
+                </button>
+              )}
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// On the agent's page: one line of how the study stands, and the way into its screen.
+export function SpecialtyStatus({ agent, onOpen }: { agent: Agent; onOpen: () => void }): ReactNode {
+  const s = agent.specialty!
   const done = s.topics.filter((t) => t.state === 'done')
   const sources = done.reduce((n, t) => n + (t.sources ?? 0), 0)
   const studying = s.state === 'studying'
-  const mine = s.by === useStore((st) => st.you)
   return (
     <div className="spec-status">
-      <div className="spec-status__head">
-        {studying && <span className="spec-spin" aria-hidden />}
-        <strong className="grow">{studying ? L('ui.specialty.studyingArea', { area: s.area }) : L('ui.specialty.specialistInArea', { area: s.area })}</strong>
+      {studying ? <span className="spec-spin" aria-hidden /> : <span className={`spec-status__dot is-${s.state}`} aria-hidden />}
+      <div className="spec-status__text">
+        <strong>{studying ? L('ui.specialty.studyingArea', { area: s.area }) : L('ui.specialty.specialistInArea', { area: s.area })}</strong>
         <span className="muted small">
           {s.state === 'stopped' ? L('ui.specialty.stopped') + ' · ' : ''}
           {L('ui.specialty.topicsAndSources', { done: done.length, all: s.topics.length, sources })}
         </span>
       </div>
-      <ul className="spec-topics">
-        {s.topics.map((t) => {
-          const skill = t.skillId ? skills.find((k) => k.id === t.skillId) : undefined
-          return (
-            <li key={t.title} className={`spec-topic is-${t.state}`}>
-              <span className="spec-topic__mark" aria-hidden />
-              <span className="grow">{t.title}</span>
-              {t.state === 'studying' && <span className="spec-now">{L('ui.specialty.now')}</span>}
-              {t.state === 'failed' && <span className="muted small">{L('ui.specialty.learnedNothing')}</span>}
-              {t.state === 'done' && <span className="muted small">{L('ui.specialty.nSources', { n: t.sources ?? 0 })}</span>}
-              {skill && (
-                <button className="text-btn" aria-expanded={open === t.title} onClick={() => setOpen(open === t.title ? null : t.title)}>
-                  {open === t.title ? L('ui.specialty.hide') : L('ui.specialty.see')}
-                </button>
-              )}
-              {skill && open === t.title && (
-                <div className="spec-learned md">
-                  <Markdown>{skill.body}</Markdown>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      <div className="spec-status__foot">
-        {mine && s.threadId && (
-          <button className="text-btn" onClick={() => openStudy(agent)}>
-            {studying ? L('ui.specialty.watchItStudy') : L('ui.specialty.seeTheStudy')}
-          </button>
-        )}
-        <span className="grow" />
-        {admin && studying && (
-          <button className="btn btn--sm" onClick={() => void call('stopSpecialty', { id: agent.id })}>
-            {L('ui.specialty.stopStudying')}
-          </button>
-        )}
-        {admin && !studying && (
-          <button className="btn btn--sm" onClick={onMore}>
-            {s.state === 'stopped' ? L('ui.specialty.studyTheRest') : L('ui.specialty.studyMore')}
-          </button>
-        )}
-      </div>
-      {studying && <p className="hint">{L('ui.specialty.itAnswersMeanwhile', { name: agent.name })}</p>}
-      {admin && !studying && (
-        <div className="spec-weekly">
-          <Toggle label={L('ui.specialty.keepsStudying')} on={!!s.weekly} onChange={(v) => void call('setSpecialtyWeekly', { id: agent.id, weekly: v })} />
-          <div>
-            <strong>{L('ui.specialty.keepsStudying')}</strong>
-            <p className="hint">{L('ui.specialty.onceAWeek', { name: agent.name })}</p>
-          </div>
-        </div>
-      )}
+      <button className="btn btn--sm" onClick={onOpen}>
+        {studying ? L('ui.specialty.watchItStudy') : L('ui.specialty.openTheStudy')}
+      </button>
     </div>
   )
 }

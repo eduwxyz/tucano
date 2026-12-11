@@ -20483,9 +20483,10 @@ button.agent-card__now:hover {
 .spec-badge { margin-left: 4px; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--toast-ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .spec-badge.is-studying { background: var(--warn-soft); color: var(--warn); }
 .nav-item__studying { flex: none; font-size: 11px; font-weight: 600; color: var(--toast-ink); }
-.spec-status { display: flex; flex-direction: column; gap: 10px; }
-.spec-status__head { display: flex; align-items: center; gap: 10px; }
-.spec-status__foot { display: flex; align-items: center; gap: 10px; }
+.spec-status { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.spec-status__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.spec-status__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.spec-status__dot.is-stopped { background: var(--warn); }
 .spec-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent-soft); border-top-color: var(--accent); animation: spec-spin 1s linear infinite; }
 @keyframes spec-spin { to { transform: rotate(360deg); } }
 .spec-topics { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -20498,8 +20499,6 @@ button.agent-card__now:hover {
 .spec-topic.is-pending { color: var(--text-3); }
 .spec-now { font-size: 12px; font-weight: 650; color: var(--toast-ink); }
 .spec-learned { flex-basis: 100%; margin: 4px 0 2px 24px; padding: 10px 14px; border-radius: 10px; background: var(--code-bg); font-size: 13px; max-height: 320px; overflow: auto; }
-.spec-weekly { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); }
-.spec-weekly p { margin: 2px 0 0; }
 /* The step-by-step new agent: specializing, under what it does. */
 .onb-spec { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding: 4px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); }
 .onb-spec.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; padding-bottom: 12px; }
@@ -20566,3 +20565,35 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .onb-card__pop--computer { width: 320px; margin-left: -160px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .onb-card__pop--computer .hint { margin: 0; }
 .onb-card__tip { margin: 12px 0 0; text-align: center; font-size: 12.5px; color: var(--text-3); }
+/* The study, on its own screen (StudyScreen): what it's doing now, each topic, what it took from the ones done. */
+.study .onb__main h1.study__area { margin-bottom: 18px; }
+.study .onb__main h1.study__area::first-letter { text-transform: uppercase; }
+.study-live { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 18px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-panel); }
+.study-live .spec-spin { flex: none; width: 18px; height: 18px; }
+.study-live__text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.study-live__text strong { font-size: 15px; }
+.study-live__text span { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.study-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.study-item { position: relative; display: flex; gap: 14px; padding-bottom: 16px; }
+.study-item:not(:last-child)::before { content: ''; position: absolute; left: 9px; top: 24px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--border); }
+.study-item__mark { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--border-strong); background: var(--bg); }
+.study-item.is-done .study-item__mark { border: 0; background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 12.5l3.7 3.7L17.5 8.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.study-item.is-studying .study-item__mark { border-color: var(--accent); border-top-color: transparent; animation: spec-spin 1s linear infinite; }
+.study-item.is-failed .study-item__mark { border-color: var(--danger); }
+.study-item__body { flex: 1; min-width: 0; }
+.study-item__head { display: flex; align-items: baseline; gap: 10px; font-size: 15px; }
+.study-item__head strong { font-weight: 600; }
+.study-item.is-pending .study-item__head strong { font-weight: 500; color: var(--text-3); }
+.study-item__lines { margin: 6px 0 0; padding: 0 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.study-item__lines li { margin: 2px 0; }
+.study-item__more { margin-top: 4px; font-size: 13px; }
+.study-item .spec-learned { margin: 8px 0 0; }
+.study-add { display: flex; gap: 8px; margin-top: 4px; }
+.study-add input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 11px; font-size: 14.5px; }
+.study-add .btn { flex: none; }
+.study-card__stats { display: flex; gap: 22px; margin: 16px 0 4px; font-size: 13px; color: var(--text-2); }
+.study-card__stats span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.study-card__stats strong { font-size: 24px; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.study-card__note { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.study-card__weekly { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); width: 100%; font-size: 13px; text-align: left; color: var(--text-2); }
+.study__thread { display: block; margin: 12px auto 0; font-size: 13px; }
