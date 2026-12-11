@@ -20500,3 +20500,7 @@ button.agent-card__now:hover {
 .spec-learned { flex-basis: 100%; margin: 4px 0 2px 24px; padding: 10px 14px; border-radius: 10px; background: var(--code-bg); font-size: 13px; max-height: 320px; overflow: auto; }
 .spec-weekly { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); }
 .spec-weekly p { margin: 2px 0 0; }
+/* The step-by-step new agent: specializing, under what it does. */
+.onb-spec { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding: 4px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); }
+.onb-spec.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; padding-bottom: 12px; }
+.onb-spec .onb-power-row { border: 0; padding-left: 0; padding-right: 0; }

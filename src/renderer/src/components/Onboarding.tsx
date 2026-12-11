@@ -1,6 +1,7 @@
 // A new agent, step by step: the Tuca's builder screen (from the sidebar), where he proposes one beside
 // the chat and the person makes it at once or first sets what it can use and its first task; and the introduction's "Prefiro configurar do
 // zero" (Intro.tsx), the same form from a template, which hands the agent back to the introduction.
+import { emptyChoice, specialize, SpecialtyFields, type SpecialtyChoice } from './SpecialtyParts'
 import { L } from '../../../shared/lang'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -25,6 +26,7 @@ import {
   ensureTuca,
   removeTucaLeave,
   settleDraft,
+  toast,
   isTeam,
   messagesIn,
   proposalsOf,
@@ -175,6 +177,8 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('') // why the agent wasn't created (a person's name, a taken @)
   const [grants, setGrants] = useState<Record<string, GrantLevel>>({})
+  // What it studies once created, to arrive knowing it (src/core/specialty.ts); null: it doesn't.
+  const [spec, setSpec] = useState<SpecialtyChoice | null>(null)
   // The agent comes from the Tuca's card, or from the form for who prefers it (always, from the introduction).
   const [hand, setManual] = useState(!!manual || byHand)
   // Whether the form was reached from the Tuca's conversation ("Prefiro montar eu mesmo"): its "Voltar"
@@ -272,9 +276,14 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
     try {
       const a: Agent = { ...agent, name: agent.name.trim(), role: agent.role.trim(), handle, computer: computer !== 'none', computerKind: computer === 'mac' ? 'mac' : 'linux', grants: Object.fromEntries(connectors.map((c) => [c.id, grants[c.id] ?? 'read'])) }
       // From the introduction: it makes #geral and leaves the first message there, unsent.
-      if (manual) return await manual.onCreate(a, task.trim())
+      const study = (): Promise<unknown> | undefined => (spec?.area.trim() ? specialize(a.id, spec).catch((e: unknown) => toast(`${L('ui.specialty.couldntStart')} ${e instanceof Error ? e.message : ''}`.trim())) : undefined)
+      if (manual) {
+        await manual.onCreate(a, task.trim())
+        return void (await study())
+      }
       // From the builder screen: the agent, then a DM with it and its first task.
       await saveAgent(a, [])
+      await study()
       if (fromTuca) settleDraft(fromTuca.messageId, a.id)
       const dm = await dmWith(a.id)
       navigate({ kind: 'conversation', id: dm })
@@ -318,6 +327,8 @@ export function Onboarding({ build = false, from, manual, making = false, byHand
                 pick={pick}
                 patch={patch}
                 computer={computer}
+                spec={spec}
+                setSpec={setSpec}
                 onBack={() => (manual ? manual.onBack() : byHand && !handFromTuca ? leave() : setManual(false))}
                 onTuca={build && !manual ? () => (setManual(false), setWant({ build: { asked: lastAsk() } })) : undefined}
                 onNext={next}
@@ -802,6 +813,8 @@ function MakeAgent(p: {
   pick: (t: Template) => void
   patch: (a: Partial<Agent>) => void
   computer: Computer
+  spec: SpecialtyChoice | null
+  setSpec: (c: SpecialtyChoice | null) => void
   onBack: () => void
   onTuca?: () => void // the Tuca's conversation, to describe the agent to him instead
   onNext: () => void
@@ -870,7 +883,20 @@ function MakeAgent(p: {
           <textarea rows={3} value={agent.instructions} placeholder={L('ui.onboarding.writeItAsYoudExplainItTo')} onChange={(e) => patch({ instructions: e.target.value })} />
           {instructionLengthNote(agent.instructions.length) && <p className="hint hint--warn">{instructionLengthNote(agent.instructions.length)}</p>}
         </label>
-        <Nav pinned onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId))} />
+        <div className={`onb-spec ${p.spec ? 'is-on' : ''}`}>
+          <div className="onb-power-row">
+            <span className="onb-power-row__icon">
+              <Icon name="book" size={18} />
+            </span>
+            <div>
+              <strong>{L('ui.specialty.specializeBeforeStarting')}</strong>
+              <p>{L('ui.specialty.newLead', { name: agent.name.trim() || L('ui.onboarding.it') })}</p>
+            </div>
+            <Toggle label={L('ui.specialty.specializeBeforeStarting')} on={!!p.spec} onChange={(v) => p.setSpec(v ? emptyChoice(agent.role) : null)} />
+          </div>
+          {p.spec && <SpecialtyFields value={p.spec} onChange={p.setSpec} role={agent.role} instructions={agent.instructions} />}
+        </div>
+        <Nav pinned onBack={p.onBack} onNext={p.onNext} disabled={!agent.name.trim() || !usable(modelInfo(agent.modelId)) || (!!p.spec && !p.spec.area.trim())} />
       </section>
       <aside className="onb__aside">
         <AgentCard agent={agent} handle={p.handle} computer={p.computer} />
