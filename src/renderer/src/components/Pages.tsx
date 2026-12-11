@@ -5,7 +5,7 @@ import { SidebarParts, WorkspaceMark } from './Workspaces'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
-import { hasMonthlyLimit, safeLimit } from '../../../shared/limits'
+import { hasMonthlyLimit, safeLimit, SUGGESTED_LIMIT } from '../../../shared/limits'
 import { instructionLengthNote } from '../../../shared/instructions'
 import { skillGroup, skillOrigin } from '../../../shared/skill-groups'
 import { Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -853,13 +853,18 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
                   />
                 </Row>
               )}
-              <Row label={L('ui.pages.monthlyLimit')} sub={L('ui.pages.checkedBeforeEveryTurnAt', { name })}>
-                {/* Still a number in millions: the unit sits inside the same box, after it. */}
-                <span className="unit-input">
-                  <NumberInput aria-label={L('ui.pages.monthlyLimitMillionsOfTokens')} min={0} step={0.5} value={draft.limit / 1_000_000} onChange={(n) => patch({ limit: safeLimit(n * 1_000_000) })} onBlur={() => timer.current && void flush()} />
-                  <span className="unit-input__unit" aria-hidden>
-                    {L('ui.pages.mTokens')}
-                  </span>
+              <Row label={L('ui.pages.monthlyLimit')} sub={hasMonthlyLimit(draft.limit) ? L('ui.pages.checkedBeforeEveryTurnAt', { name }) : L('ui.pages.noLimitNameUsesWhatItNeeds', { name })}>
+                {/* No limit unless the person sets one: a switch, and the figure only once it's on. */}
+                <span className="limit-field">
+                  <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(draft.limit)} onChange={(v) => patch({ limit: v ? SUGGESTED_LIMIT : 0 }, true)} />
+                  {hasMonthlyLimit(draft.limit) && (
+                    <span className="unit-input">
+                      <NumberInput aria-label={L('ui.pages.monthlyLimitMillionsOfTokens')} min={0.1} step={0.5} value={draft.limit / 1_000_000} onChange={(n) => n > 0 && patch({ limit: safeLimit(n * 1_000_000) })} onBlur={() => timer.current && void flush()} />
+                      <span className="unit-input__unit" aria-hidden>
+                        {L('ui.pages.mTokens')}
+                      </span>
+                    </span>
+                  )}
                 </span>
               </Row>
               <Row label={L('ui.pages.maxEnabledRoutines')} sub={L('ui.pages.howManyRoutinesItCanHave')}>
@@ -4217,13 +4222,20 @@ export function SettingsPage(): ReactNode {
           <SectionAnchor id="agents-limits" sections={structure}>
             <Card title={L('ui.pages.limits')} section="agents-limits">
               <div className="grid2">
-                <Field label={L('ui.pages.defaultLimitPerAgentMillions')}>
-                  <NumberInput
-                    min={0}
-                    step={0.5}
-                    value={settings.defaultLimit / 1_000_000}
-                    onChange={(n) => updateSettings({ defaultLimit: safeLimit(n * 1_000_000) })}
-                  />
+                <Field label={L('ui.pages.monthlyLimitForNewAgents')} hint={L('ui.pages.forAgentsCreatedFromNowOn')}>
+                  <span className="limit-field">
+                    <Toggle label={L('ui.pages.capTheMonth')} on={hasMonthlyLimit(settings.defaultLimit)} onChange={(v) => updateSettings({ defaultLimit: v ? SUGGESTED_LIMIT : 0 })} />
+                    {hasMonthlyLimit(settings.defaultLimit) ? (
+                      <span className="unit-input">
+                        <NumberInput aria-label={L('ui.pages.monthlyLimitMillionsOfTokens')} min={0.1} step={0.5} value={settings.defaultLimit / 1_000_000} onChange={(n) => n > 0 && updateSettings({ defaultLimit: safeLimit(n * 1_000_000) })} />
+                        <span className="unit-input__unit" aria-hidden>
+                          {L('ui.pages.mTokens')}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="limit-field__none">{L('ui.ui.noLimit')}</span>
+                    )}
+                  </span>
                 </Field>
                 <Field label={L('ui.pages.limitPerReplyOfTheMonthly')} hint={L('ui.pages.pausesAtTheLimitWithNoMonthly')}>
                   <NumberInput

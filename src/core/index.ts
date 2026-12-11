@@ -169,7 +169,7 @@ const DEFAULTS: Omit<Settings, 'engines'> = {
   routerModel: 'haiku',
   memoryModel: 'haiku',
   memoryLearning: 'approve',
-  defaultLimit: 2_000_000,
+  defaultLimit: 0, // agents come with no monthly limit; the person sets one if they want
   approvalTtlHours: 24,
   theme: 'system',
   language: langOf(process.env['TUCANO_LOCALE'])

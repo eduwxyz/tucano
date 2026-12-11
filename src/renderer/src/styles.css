@@ -20284,3 +20284,14 @@ button.agent-card__now:hover {
 .guest-start__idea { padding: 7px 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel); color: var(--text); font: 13px/1.3 var(--font); cursor: pointer; transition: var(--transition-ui); }
 .guest-start__idea:hover { border-color: var(--accent); background: var(--accent-soft); }
 .guest-start__idea:active { transform: scale(0.98); }
+
+/* A monthly limit: a switch, and the figure beside it only once it's on. */
+.limit-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+}
+.limit-field__none {
+  color: var(--text-3);
+}

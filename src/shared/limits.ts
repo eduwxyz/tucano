@@ -23,6 +23,9 @@ export const safeLimit = (limit: unknown): number => {
   return Number.isFinite(n) && n > 0 && n <= MAX_MONTHLY_LIMIT ? n : 0
 }
 
+/** Where the figure starts when the person turns a monthly limit on: agents come with none. */
+export const SUGGESTED_LIMIT = 2_000_000
+
 /** Whether the agent has a monthly ceiling at all. */
 export const hasMonthlyLimit = (limit: number): boolean => limit > 0
 

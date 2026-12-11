@@ -230,7 +230,7 @@ let state: State = {
     routerModel: 'haiku',
     memoryModel: 'haiku',
     memoryLearning: 'approve',
-    defaultLimit: 2_000_000,
+    defaultLimit: 0,
     approvalTtlHours: 24,
     theme: 'system',
     language: 'pt'
