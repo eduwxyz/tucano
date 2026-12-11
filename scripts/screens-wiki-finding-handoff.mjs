@@ -13,7 +13,7 @@ const out = process.argv[2] ?? 'C:/tmp/frames/wiki-finding-handoff'
 mkdirSync(out, { recursive: true })
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: process.cwd(), encoding: 'utf8' }).trim()
 const data = mkdtempSync(join(tmpdir(), 'tucano-wiki-handoff-'))
-const env = { ...process.env, TUCANO_DATA: data, TUCANO_SEED: '1', TUCANO_FAKE_ENGINES: '1', TUCANO_LOCALE: 'en-US' }
+const env = { ...process.env, TUCANO_DATA: data, TUCANO_SEED: '1', TUCANO_FAKE_ENGINES: '1', TUCANO_TELEMETRY: 'off', TUCANO_LOCALE: 'en-US' }
 delete env.ELECTRON_RUN_AS_NODE
 delete env.ELECTRON_RENDERER_URL
 const errors = []
