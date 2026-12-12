@@ -1139,30 +1139,30 @@ export class Db {
   // someone turns them on here. What this server had of its own stays, from `previous` (its
   // database before the swap): the owner's devices (so whoever restored stays signed in), the
   // secrets, the harnesses picked and Telegram. Returns how many routines were turned off.
-  adoptRestore(previous?: string): number {
-    const routines = Number((this.db.prepare('SELECT count(*) AS n FROM routines WHERE enabled = 1').get() as Row)['n'] ?? 0)
-    this.tx(() => {
-      this.db.exec(`
-        DELETE FROM secrets;
-        DELETE FROM connector_accounts;
-        DELETE FROM browser_sites;
-        DELETE FROM person_keys;
-        DELETE FROM harness_keys;
-        DELETE FROM mcp_creations;
-        DELETE FROM removed_keys;
-        DELETE FROM invites;
-        DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
-        UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
-        UPDATE routines SET enabled = 0;
-        DELETE FROM telemetry_people;
-        DELETE FROM meta WHERE key LIKE 'telemetry.%';
-      `)
-    })
+  adoptRestore(id: string, previous?: string): number {
+    // A crash after COMMIT but before retiring finish.json must not repeat adoption.
+    if (this.meta('restoreId') === id) return Number(this.meta('restoredRoutines'))
     this.ownerCache = ''
-    if (previous) {
-      this.db.prepare('ATTACH DATABASE ? AS old').run(previous)
-      try {
-        this.tx(() => {
+    if (previous) this.db.prepare('ATTACH DATABASE ? AS old').run(previous)
+    try {
+      return this.tx(() => {
+        const routines = Number((this.db.prepare('SELECT count(*) AS n FROM routines WHERE enabled = 1').get() as Row)['n'] ?? 0)
+        this.db.exec(`
+          DELETE FROM secrets;
+          DELETE FROM connector_accounts;
+          DELETE FROM browser_sites;
+          DELETE FROM person_keys;
+          DELETE FROM harness_keys;
+          DELETE FROM mcp_creations;
+          DELETE FROM removed_keys;
+          DELETE FROM invites;
+          DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
+          UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
+          UPDATE routines SET enabled = 0;
+          DELETE FROM telemetry_people;
+          DELETE FROM meta WHERE key LIKE 'telemetry.%';
+        `)
+        if (previous) {
           const owner = this.ownerId()
           const was = (sql: string): void => {
             try {
@@ -1182,12 +1182,15 @@ export class Db {
             console.warn('[restore] kept no harness keys:', e instanceof Error ? e.message : e)
           }
           was("INSERT OR REPLACE INTO settings (key, value) SELECT key, value FROM old.settings WHERE key IN ('harnesses', 'telegram')")
-        })
-      } finally {
-        this.db.exec('DETACH DATABASE old')
-      }
+        }
+        this.setMeta('restoreId', id)
+        this.setMeta('restoredAt', String(Date.now()))
+        this.setMeta('restoredRoutines', String(routines))
+        return routines
+      })
+    } finally {
+      if (previous) this.db.exec('DETACH DATABASE old')
     }
-    return routines
   }
 
   // ---------- the core's own notes ----------

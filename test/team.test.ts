@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { examples } from 'open-bot-avatar'
 import type { Agent } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -117,4 +117,28 @@ describe('the starter team', () => {
     first.close()
     expect(new Db(file).created).toBe(false)
   })
+})
+
+it('preserves the last backup if the next write fails and gives simultaneous backups distinct names', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bk-'))
+  const db = new Db(':memory:')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const a = backup(db, dir)
+    const bytes = readFileSync(a)
+    vi.spyOn(db, 'backupTo').mockImplementationOnce((file) => {
+      writeFileSync(file, 'partial')
+      throw new Error('disk full')
+    })
+    expect(() => backup(db, dir)).toThrow('disk full')
+    expect(readdirSync(dir)).toHaveLength(1)
+    expect(readFileSync(a)).toEqual(bytes)
+    const b = backup(db, dir)
+    expect(b).not.toBe(a)
+    expect(existsSync(a)).toBe(true)
+  } finally {
+    vi.useRealTimers()
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

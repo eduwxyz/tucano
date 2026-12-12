@@ -1,25 +1,13 @@
 // Writes a .zip that zip.ts reads back: each entry stored or deflated, whole in memory one at a time,
 // with the sizes and CRC in its local header. No ZIP64: the whole file stays under 4 GB.
 import { closeSync, openSync, readFileSync, writeSync } from 'node:fs'
-import { deflateRawSync } from 'node:zlib'
+import { crc32, deflateRawSync } from 'node:zlib'
+
+export { crc32 }
 
 const LIMIT = 0xffffffff
 
-const TABLE = (() => {
-  const t = new Uint32Array(256)
-  for (let n = 0; n < 256; n++) {
-    let c = n
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    t[n] = c >>> 0
-  }
-  return t
-})()
-
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff
-  for (let i = 0; i < data.length; i++) c = TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
+export const entryBytes = (name: string, bytes: number): number => 30 + 46 + 2 * Buffer.byteLength(name) + bytes
 
 interface Written {
   name: Buffer
@@ -33,20 +21,26 @@ interface Written {
 export class ZipWriter {
   private fd: number
   private at = 0
+  private directoryBytes = 22 // end record plus one central header per entry
   private written: Written[] = []
 
   constructor(path: string) {
     this.fd = openSync(path, 'w', 0o600)
   }
 
-  // Bytes so far: what the next entry would start at.
-  get size(): number {
-    return this.at
+  // Upper bound on the finished archive, before compressing the next entry.
+  sizeWith(name: string, bytes: number): number {
+    return this.at + this.directoryBytes + entryBytes(name, bytes)
   }
 
   private write(b: Buffer): void {
-    writeSync(this.fd, b, 0, b.length, this.at)
-    this.at += b.length
+    let offset = 0
+    while (offset < b.length) {
+      const n = writeSync(this.fd, b, offset, b.length - offset, this.at)
+      if (!n) throw new Error('Incomplete ZIP write')
+      offset += n
+      this.at += n
+    }
   }
 
   addFile(name: string, path: string, compress = true): void {
@@ -59,7 +53,7 @@ export class ZipWriter {
     const method = deflated && deflated.length < data.length ? 8 : 0
     const body = method === 8 ? deflated! : data
     const nameBytes = Buffer.from(name, 'utf8')
-    if (this.at + 30 + nameBytes.length + body.length + 46 + nameBytes.length + 22 > LIMIT) throw new Error('zip too big')
+    if (this.sizeWith(name, body.length) > LIMIT) throw new Error('zip too big')
     const crc = crc32(data)
     const head = Buffer.alloc(30)
     head.writeUInt32LE(0x04034b50, 0)
@@ -76,6 +70,7 @@ export class ZipWriter {
     this.write(head)
     this.write(nameBytes)
     this.write(body)
+    this.directoryBytes += 46 + nameBytes.length
     this.written.push({ name: nameBytes, crc, size: data.length, compressed: body.length, method, offset })
   }
 

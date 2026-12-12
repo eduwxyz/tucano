@@ -3,13 +3,14 @@
 // small file that claims to unpack into gigabytes is refused. No ZIP64 (files over 4 GB), no encryption.
 import { closeSync, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
-import { inflateRawSync } from 'node:zlib'
+import { crc32, inflateRawSync } from 'node:zlib'
 import { L } from '../shared/lang'
 
 export interface ZipEntry {
   name: string
   size: number // uncompressed
   compressed: number
+  crc: number
   method: number // 0 stored, 8 deflate
   offset: number // of its local header
 }
@@ -49,6 +50,7 @@ function open(size: number, at: At, close: () => void): Zip {
     if (p + 46 > dir.length || dir.readUInt32LE(p) !== CENTRAL) throw broken()
     const flags = dir.readUInt16LE(p + 8)
     const method = dir.readUInt16LE(p + 10)
+    const crc = dir.readUInt32LE(p + 16)
     const compressed = dir.readUInt32LE(p + 20)
     const usize = dir.readUInt32LE(p + 24)
     const nameLen = dir.readUInt16LE(p + 28)
@@ -58,7 +60,7 @@ function open(size: number, at: At, close: () => void): Zip {
     const name = dir.subarray(p + 46, p + 46 + nameLen).toString(flags & 0x800 ? 'utf8' : 'latin1')
     p += 46 + nameLen + extraLen + commentLen
     if (flags & 1) continue // encrypted: never read
-    if (!name.endsWith('/')) entries.set(name, { name, size: usize, compressed, method, offset })
+    if (!name.endsWith('/')) entries.set(name, { name, size: usize, compressed, crc, method, offset })
   }
   return {
     entries,
@@ -70,14 +72,17 @@ function open(size: number, at: At, close: () => void): Zip {
       if (head.readUInt32LE(0) !== LOCAL) throw broken()
       const start = z.offset + 30 + head.readUInt16LE(26) + head.readUInt16LE(28)
       if (start + z.compressed > size) throw broken()
+      if (z.method === 0 && z.compressed !== z.size) throw broken()
+      if (z.method !== 0 && z.method !== 8) throw new Error(L('core.zip.nameUsesACompressionTucano', { name }))
       const raw = at(start, z.compressed)
-      if (z.method === 0) return raw
-      if (z.method !== 8) throw new Error(L('core.zip.nameUsesACompressionTucano', { name }))
+      let data: Buffer
       try {
-        return inflateRawSync(raw, { maxOutputLength: Math.max(1, z.size) })
+        data = z.method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: Math.max(1, z.size) })
       } catch {
         throw broken()
       }
+      if (data.length !== z.size || crc32(data) !== z.crc) throw broken()
+      return data
     },
     close
   }
