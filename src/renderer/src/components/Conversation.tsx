@@ -4500,8 +4500,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
 
   return (
     <div className="composer-wrap">
-      {/* The work this conversation is carrying, attached to the field it belongs to. A thread has
-          no drawer of its own: what runs inside one is a row of its conversation's. */}
+      {/* The work this conversation is carrying, attached to the field it belongs to. An open thread
+          gets the same drawer above its own field, scoped to that thread. */}
       {/* One strip over the field at a time, the most pressing: an approval of mine, then a question, then the
           work this conversation carries. Three stacked bars read as a wall, and each says less. */}
       {/* (In a DM the chat itself is the list: what runs shows live where it'll answer.) */}
@@ -4511,6 +4511,14 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           conversationId={conversationId}
           {...(onJump ? { onJump } : {})}
           onThread={(rootId) => openThread(rootId)}
+        />
+      )}
+      {threadId && !plain && !isDm && !reminding && !(strip && onJump) && (
+        <WorkDrawer
+          key={`${conversationId}::thread:${threadId}`}
+          conversationId={conversationId}
+          threadId={threadId}
+          {...(onJump ? { onJump } : {})}
         />
       )}
       {reminding && (
