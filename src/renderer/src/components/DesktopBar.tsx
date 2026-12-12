@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { readSession, writeSession } from '../session'
-import { getState, openDialog, shortcut, useStore } from '../store'
+import { getState, openDialog, shortcut, toggleFavorite, useStore } from '../store'
 import { Icon } from './ui'
 
 export function useLayout(ready: boolean, mac: boolean) {
@@ -57,6 +57,8 @@ export function useLayout(ready: boolean, mac: boolean) {
 
 export function DesktopBar({ layout }: { layout: ReturnType<typeof useLayout> }): ReactNode {
   const platform = useStore((s) => s.platform)
+  const id = useStore((s) => s.view?.kind === 'conversation' ? s.view.id : undefined)
+  const pinned = useStore((s) => !!id && s.favorites.includes(id))
   const bar = layout.peek || (!layout.rail && !layout.focus) ? L('ui.desktop.collapse') : L('ui.desktop.expand')
   const focus = layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')
   return (
@@ -65,7 +67,12 @@ export function DesktopBar({ layout }: { layout: ReturnType<typeof useLayout> })
       <button className="desk-search" onClick={() => openDialog({ kind: 'search' })}>
         <Icon name="search" size={14} /> {L('ui.dialogs.goTo')} <kbd>{shortcut(platform, 'K')}</kbd>
       </button>
+      {id && <>
+        <button className="icon-btn" aria-pressed={pinned} title={pinned ? L('ui.desktop.unpin') : L('ui.desktop.pin')} onClick={() => toggleFavorite(id)}><Icon name="star" size={15} /></button>
+        <button className="icon-btn" title={L('ui.desktop.find') + ' · ' + shortcut(platform, 'F')} onClick={() => openDialog({ kind: 'search', conversationId: id })}><Icon name="search" size={15} /></button>
+      </>}
       <div className="grow" />
+      <button className="icon-btn" title={L('ui.desktop.keys')} onClick={() => openDialog({ kind: 'shortcuts' })}><Icon name="keyboard" size={16} /></button>
       <select aria-label={L('ui.desktop.density')} title={L('ui.desktop.density')} value={layout.density} onChange={(e) => layout.resize(e.target.value)}>
         <option value="compact">{L('ui.desktop.compact')}</option>
         <option value="normal">{L('ui.desktop.normal')}</option>

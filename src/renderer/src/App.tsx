@@ -79,7 +79,9 @@ export function App(): ReactNode {
       if (!mod || e.altKey || intro) return
       const s = getState()
       const channel = /^[1-9]$/.test(e.key) && Array.from(document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item, .desk-rail .nav-item')).filter((el) => el.getClientRects().length)[Number(e.key) - 1]
-      if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
+      if (e.code === 'Slash' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'shortcuts' })
+      else if (e.key === 'f' && !e.shiftKey && s.view?.kind === 'conversation' && !s.dialog) openDialog({ kind: 'search', conversationId: s.view.id })
+      else if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
       else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
       else if (e.key === '[') goBack()
