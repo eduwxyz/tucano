@@ -1819,15 +1819,17 @@ export function FindingHandoff({ f }: { f: WikiFinding }): ReactNode {
         <p className="wk-handoff__empty">{L('ui.wikiHandoff.noWriter')}</p>
       ) : (
         <div className="wk-finding__actions wk-handoff__actions">
-          <label className="wk-handoff__pick">
-            <span>{L('ui.wikiHandoff.chooseWriter')}</span>
-            <select aria-label={L('ui.wikiHandoff.chooseWriter')} value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
-              {writable.map((c) => <option key={c.agentId} value={c.agentId}>{label(c)}</option>)}
-            </select>
-          </label>
-          <button className="btn btn--primary btn--sm" disabled={busy || !choice} onClick={() => send(reassigning)}>
-            {busy ? <span className="wk-spin" /> : null} {busy ? L('ui.wikiHandoff.busy') : reassigning ? L('ui.wikiHandoff.reassign') : L('ui.wikiHandoff.askAgent')}
-          </button>
+          <div className="wk-handoff__pick-row">
+            <label className="wk-handoff__pick">
+              <span>{L('ui.wikiHandoff.chooseWriter')}</span>
+              <select aria-label={L('ui.wikiHandoff.chooseWriter')} value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
+                {writable.map((c) => <option key={c.agentId} value={c.agentId}>{label(c)}</option>)}
+              </select>
+            </label>
+            <button className="btn btn--primary btn--sm" disabled={busy || !choice} onClick={() => send(reassigning)}>
+              {busy ? <span className="wk-spin" /> : null} {busy ? L('ui.wikiHandoff.busy') : reassigning ? L('ui.wikiHandoff.reassign') : L('ui.wikiHandoff.askAgent')}
+            </button>
+          </div>
           {reassigning && <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setReassigning(false)}>{L('ui.wikiHandoff.cancel')}</button>}
         </div>
       )}
