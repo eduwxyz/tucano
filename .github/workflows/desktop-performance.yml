@@ -1,0 +1,63 @@
+# Compare two builds on the same runner. Timings on different runners are not comparable.
+name: Desktop performance
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Branch, tag or commit to compare against
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.baseline }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build both revisions
+        run: |
+          (cd baseline && npm ci && npm run build)
+          (cd current && npm ci && npm run build)
+      - name: Measure the desktop
+        working-directory: current
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a node scripts/bench-desktop.mjs 20 ../baseline > results.json
+          else
+            node scripts/bench-desktop.mjs 20 ../baseline > results.json
+          fi
+          node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import { readFileSync } from 'node:fs'
+          const { versions: [before, after] } = JSON.parse(readFileSync('results.json', 'utf8'))
+          console.log('| Measurement (ms) | Median before | Median after | p95 before | p95 after |')
+          console.log('| --- | ---: | ---: | ---: | ---: |')
+          for (const [metric, a] of Object.entries(before.summary)) {
+            const b = after.summary[metric]
+            console.log('|', metric, '|', a.median, '|', b.median, '|', a.p95, '|', b.p95, '|')
+          }
+          JS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-performance-${{ matrix.os }}
+          path: current/results.json

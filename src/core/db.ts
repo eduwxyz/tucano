@@ -898,6 +898,8 @@ export function freshSchema(): Shape {
     for (const sql of MIGRATIONS) mem.exec(sql)
     // Additive indexes are installed by the schema reconciliation pass on new and existing files.
     mem.exec(`
+      CREATE INDEX IF NOT EXISTS messages_recent_threads ON messages (conversation_id, at DESC, thread_id) WHERE thread_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS messages_routine_asks ON messages (author_id) WHERE author_kind = 'routine';
       CREATE INDEX IF NOT EXISTS approvals_report_time ON approvals (created_at);
       CREATE INDEX IF NOT EXISTS receipts_report_work ON receipts (at) WHERE work IS NOT NULL;
     `)
@@ -1867,24 +1869,39 @@ export class Db {
   // still going wherever they started, and every routine's request with its reply (Routines draws what
   // ran), each with all its replies. `since`: per conversation with older ones left, from when it's whole.
   openingMessages(n: number): { messages: Message[]; since: Record<string, number> } {
-    const ranked = 'ranked AS (SELECT id, conversation_id, thread_id, at, ROW_NUMBER() OVER (PARTITION BY conversation_id, thread_id IS NULL ORDER BY at DESC) AS n FROM messages)'
+    // Two bounded index walks per conversation. The extra timeline row tells us whether
+    // to offer another page. Count recent replies before deduplicating their thread ids.
+    const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
+    const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
+    const roots = new Set<string>()
+    const cut: [string, number][] = []
+    for (const { id } of this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]) {
+      const page = latest.all(id, n + 1) as { id: string; at: number }[]
+      const extra = page.length > n ? page.pop() : undefined
+      for (const m of page) roots.add(m.id)
+      const at = page.at(-1)?.at
+      if (extra && at !== undefined) {
+        // Older pages start strictly before this time. Keep the entire millisecond together.
+        if (extra.at === at) {
+          const tied = this.db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at)
+          for (const row of tied) roots.add(str(row['id']))
+        }
+        if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) cut.push([id, at])
+      }
+      for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
+    }
     const rows = this.db
       .prepare(
-        `WITH ${ranked},
-         asks AS (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
-         roots AS (
-           SELECT id FROM ranked WHERE thread_id IS NULL AND n <= ?
-           UNION SELECT thread_id FROM ranked WHERE thread_id IS NOT NULL AND n <= ?
-           UNION SELECT id FROM asks
-           UNION SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
+         roots(id) AS (
+           SELECT value FROM json_each(?)
+           UNION ALL SELECT id FROM asks
+           UNION ALL SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
          )
-         SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at`
+         SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
-      .all(n, n) as Row[]
-    const cut = this.db
-      .prepare(`WITH ${ranked} SELECT conversation_id, at FROM ranked WHERE thread_id IS NULL AND n = ? AND conversation_id IN (SELECT conversation_id FROM ranked WHERE thread_id IS NULL AND n = ?)`)
-      .all(n, n + 1) as Row[]
-    return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut.map((r) => [str(r['conversation_id']), Number(r['at'])])) }
+      .all(JSON.stringify([...roots])) as Row[]
+    return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
   }
 
   // Messages whose text has `q`, without accents or case (%, _ and \ are plain letters), newest first, in these

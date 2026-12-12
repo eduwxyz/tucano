@@ -37,6 +37,7 @@ export default defineConfig({
     }
   },
   renderer: {
-    plugins: [catalogPart(['ui', 'shared']), react()]
+    plugins: [catalogPart(['ui', 'shared']), react()],
+    build: { minify: true }
   }
 })
