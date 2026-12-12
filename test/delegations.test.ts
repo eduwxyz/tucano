@@ -1,5 +1,4 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { testDir } from './helpers/temp'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
@@ -33,7 +32,7 @@ function runner(): Runner {
   claude = counted({ id: 'claude', run: (t) => (t.system.includes('Você é Clara') && /quebre de vez/.test(t.prompt) ? (async function* () { yield { type: 'error' as const, message: 'quebrou' } })() : fake.run(t)) })
   codex = counted(fakeEngine('codex', { delayMs: 1 }))
   const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
-  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway })
+  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: testDir('ad-work-'), gateway })
 }
 
 // What I wrote in a conversation, and the thread under it where whoever I asked closes the subject.
@@ -51,7 +50,7 @@ const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
 
 // orion (on Codex) ← clara, bento; bento ← nico. Orion is in no channel: I talk to it in its DM.
 beforeEach(async () => {
-  db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
+  db = new Db(join(testDir('ad-db-'), 'test.db'))
   events = []
   settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   db.saveAgent(agent('orion', { modelId: 'gpt-5.6-luna' }))
@@ -65,7 +64,7 @@ beforeEach(async () => {
   db.createConversation({ id: 'eng', kind: 'channel', name: 'engenharia', members: ['bento', 'nico'] })
   gateway = new Gateway()
   await gateway.start()
-  return () => gateway.stop()
+  return async () => { await gateway.stop(); db.close() }
 })
 
 describe('work handed down the tree', () => {
@@ -87,7 +86,7 @@ describe('work handed down the tree', () => {
   })
 
   it('takes who answers to whom along in a team file', () => {
-    const other = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'other.db'))
+    const other = new Db(join(testDir('ad-db-'), 'other.db'))
     importTeam(other, exportTeam(db), 1000)
     const id = (handle: string): string | undefined => other.agents().find((a) => a.handle === handle)?.id
     const boss = (handle: string): string | undefined => other.agents().find((a) => a.handle === handle)?.reportsTo
@@ -95,6 +94,7 @@ describe('work handed down the tree', () => {
     expect(boss('nico')).toBe(id('bento'))
     expect(boss('orion')).toBeUndefined()
     expect(boss('solo')).toBeUndefined()
+    other.close()
   })
 
   it('opens a thread in the DM of whoever does it, when they are not in the conversation, and brings the answer back to where it was asked', async () => {
