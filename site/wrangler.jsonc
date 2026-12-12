@@ -26,10 +26,10 @@
   ],
   // The relay for routines' addresses from outside (hook-relay.js): one object per address, which keeps
   // the calls the app couldn't take yet, sealed, for 24 h at most. SQLite-backed, as new classes are.
-  "durable_objects": { "bindings": [{ "name": "HOOK_RELAY", "class_name": "HookRelay" }] },
+  "durable_objects": { "bindings": [{ "name": "HOOK_RELAY", "class_name": "HookRelay" }, { "name": "STRIPE_ALERTS", "class_name": "StripeAlert" }] },
   // The class's first appearance. A migration runs once per tag: a later change to the class (renamed,
   // deleted) adds a new entry here and never edits this one.
-  "migrations": [{ "tag": "v1-hook-relay", "new_sqlite_classes": ["HookRelay"] }],
+  "migrations": [{ "tag": "v1-hook-relay", "new_sqlite_classes": ["HookRelay"] }, { "tag": "v2-stripe-alerts", "new_sqlite_classes": ["StripeAlert"] }],
   // Daily at 04:00 UTC: feedback pictures older than 90 days are deleted (feedback.js, sweep).
   "triggers": { "crons": ["0 4 * * *"] },
   "vars": { "SUPABASE_URL": "https://ykfspxqsoahrwrneqovc.supabase.co" },

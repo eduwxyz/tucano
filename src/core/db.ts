@@ -751,6 +751,19 @@ export const MIGRATIONS = [
     person_id TEXT PRIMARY KEY,
     telemetry_id TEXT NOT NULL
   );
+  `,
+  // Accepted webhook events survive a restart until their first reply is recorded.
+  `
+  CREATE TABLE IF NOT EXISTS routine_inbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    routine_id TEXT NOT NULL,
+    ask_id TEXT NOT NULL UNIQUE,
+    at INTEGER NOT NULL,
+    event TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS routine_inbox_order ON routine_inbox (routine_id, seq);
+  CREATE TRIGGER IF NOT EXISTS cancel_disabled_inbox AFTER UPDATE OF enabled ON routines
+    WHEN NEW.enabled = 0 BEGIN DELETE FROM routine_inbox WHERE routine_id = NEW.id; END;
   `
 ]
 
@@ -1011,6 +1024,7 @@ export class Db {
           UPDATE routines SET owner = (SELECT id FROM people WHERE role = 'owner');
           UPDATE people SET delegate_to = NULL, delegate_until = NULL;
           DELETE FROM routine_watchers;
+          DELETE FROM routine_inbox;
           DELETE FROM questions;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
@@ -2498,6 +2512,15 @@ export class Db {
   }
 
   saveRoutine(r: Routine): void {
+    // A new trigger or destination must never receive the previous one's backlog.
+    if (this.nextRoutineEvent(r.id)) {
+      const prev = this.routine(r.id)
+      if (prev?.trigger?.kind !== 'webhook' || r.trigger?.kind !== 'webhook' ||
+          prev.trigger.outside?.id !== r.trigger.outside?.id || prev.prompt !== r.prompt ||
+          prev.agentId !== r.agentId || prev.conversationId !== r.conversationId) {
+        this.db.prepare('DELETE FROM routine_inbox WHERE routine_id = ?').run(r.id)
+      }
+    }
     this.db
       .prepare(
         `INSERT INTO routines (id, name, agent_id, conversation_id, prompt, days, time, once, date, month_day, enabled, next_at, last_at, last_message_id, created_by, created_at, trigger, times)
@@ -2537,6 +2560,23 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
+  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+    const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
+    if (count >= limit) return false
+    this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
+    return true
+  }
+
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+    const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
+    if (!row) return undefined
+    return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
+  }
+
+  consumeRoutineEvent(askId: string): void {
+    this.db.prepare('DELETE FROM routine_inbox WHERE ask_id = ?').run(askId)
+  }
+
   addRoutineCall(routineId: string, c: RoutineCall, keep = 50): void {
     this.db.prepare('INSERT INTO routine_calls (routine_id, at, result, source, ip, waited) VALUES (?, ?, ?, ?, ?, ?)').run(routineId, c.at, c.result, c.from ?? null, c.ip ?? null, c.waited ? 1 : 0)
     this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ? AND seq NOT IN (SELECT seq FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC LIMIT ?)').run(routineId, routineId, keep)
@@ -2565,6 +2605,7 @@ export class Db {
   }
 
   forgetRoutineCalls(routineId: string): void {
+    this.db.prepare('DELETE FROM routine_inbox WHERE routine_id = ?').run(routineId)
     this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ?').run(routineId)
     this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ?').run(routineId)
   }

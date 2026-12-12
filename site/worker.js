@@ -17,6 +17,7 @@ import { stripe } from './stripe.js'
 import { hookRelay } from './hook-relay.js'
 
 // The relay for routines' addresses from outside: one Durable Object per address (hook-relay.js).
+export { StripeAlert } from './notify.js'
 export { HookRelay } from './hook-relay.js'
 
 const MAX_BODY = 8 * 1024
