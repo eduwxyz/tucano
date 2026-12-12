@@ -883,6 +883,11 @@ export function freshSchema(): Shape {
   const mem = new DatabaseSync(':memory:')
   try {
     for (const sql of MIGRATIONS) mem.exec(sql)
+    // Additive indexes are installed by the schema reconciliation pass on new and existing files.
+    mem.exec(`
+      CREATE INDEX IF NOT EXISTS approvals_report_time ON approvals (created_at);
+      CREATE INDEX IF NOT EXISTS receipts_report_work ON receipts (at) WHERE work IS NOT NULL;
+    `)
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
@@ -1742,6 +1747,30 @@ export class Db {
 
   messages(): Message[] {
     return (this.db.prepare('SELECT * FROM messages ORDER BY at').all() as Row[]).map((r) => this.toMessage(r))
+  }
+
+  reportReplies(since: number, until: number): Message[] {
+    const rows = this.db.prepare(`
+      SELECT id, conversation_id, author_kind, author_id, at, run FROM messages
+      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL ORDER BY at
+    `).all(since, until)
+    return rows.map((r) => this.toMessage(r)).filter((m) => m.run?.status !== 'working')
+  }
+
+  reportApprovals(since: number, until: number): Pick<Approval, 'agentId' | 'conversationId' | 'messageId' | 'createdAt' | 'state' | 'connectorName' | 'tool'>[] {
+    const rows = this.db.prepare(`
+      SELECT agent_id, conversation_id, message_id, created_at, state, connector_name, tool
+      FROM approvals WHERE created_at >= ? AND created_at < ? ORDER BY created_at
+    `).all(since, until)
+    return rows.map((r) => ({
+      agentId: str(r['agent_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']),
+      createdAt: Number(r['created_at']), state: r['state'] as Approval['state'], connectorName: str(r['connector_name']), tool: str(r['tool'])
+    }))
+  }
+
+  lastSkillChange(skillId: string): number | undefined {
+    const at = this.db.prepare('SELECT MAX(at) AS at FROM skill_versions WHERE skill_id = ?').get(skillId)?.['at']
+    return at == null ? undefined : Number(at)
   }
 
   // Agents' replies since a moment, newest first: how each ended and how long it took, without

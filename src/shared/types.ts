@@ -7,7 +7,7 @@ import type { ChannelLayout } from './channel-layout'
 import type { Answer, Decision } from './questions'
 import type { InboxDoc, InboxDocDate } from './docs'
 import type { PageSigns } from './wall'
-import { L, lang, locale, type Lang } from './lang'
+import { L, locale, type Lang } from './lang'
 
 export type AgentColor = 'sky' | 'indigo' | 'violet' | 'rose' | 'amber' | 'green' | 'teal' | 'graphite'
 // A drawn avatar's finish (open-bot-avatar's materials). Flat is the default and isn't stored.
@@ -224,6 +224,8 @@ export const channelName = (s: string): string =>
 
 export type StepStatus = 'running' | 'done' | 'error'
 export interface Step {
+  action?: 'skill.read'
+  skillId?: string
   id: string
   label: string
   detail?: string
@@ -293,6 +295,7 @@ export interface FeedbackDraft {
 }
 
 export interface Run {
+  cutReason?: 'loop' | 'errors' | 'stall' | 'sleeping'
   status: RunStatus
   steps: Step[]
   brief?: true // its steps came without what each sent and got back (src/shared/run-brief.ts): runSteps brings them whole

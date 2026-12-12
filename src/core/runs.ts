@@ -3002,7 +3002,7 @@ ${note}`,
         if (skills && SKILL_TOOL_NAMES.has(name)) {
           const r = name === READ_SKILL.name ? skills.read(agent, args) : skills.propose(db.agent(agent.id) ?? agent, args)
           const file = name === READ_SKILL.name && typeof args['file'] === 'string' && args['file'].trim() ? ` · ${args['file'].trim()}` : ''
-          if (r.skill) addSteps({ id: randomUUID(), label: name === READ_SKILL.name ? L('core.runs.readTheSkill') : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
+          if (r.skill) addSteps({ id: randomUUID(), ...(name === READ_SKILL.name ? { action: 'skill.read' as const, skillId: r.skill.id } : {}), label: name === READ_SKILL.name ? L('core.runs.readTheSkill') : L('core.runs.proposedASkill'), detail: r.skill.name + file, status: r.error ? 'error' : 'done', ...(r.error ? { error: r.reply } : {}) })
           else if (name === READ_SKILL.name && r.error) addSteps({ id: randomUUID(), label: L('core.runs.readTheSkill'), detail: String(args['name'] ?? '') + file, status: 'error', error: r.reply })
           return textResult(r.reply, r.error)
         }
@@ -3998,7 +3998,7 @@ ${note}`,
       }[control.reason]
       save({
         text: msg.text ? `${msg.text} …` : '',
-        run: { ...base, ...again, status: 'failed', steps: closeThinking('error', L('core.runs.stopped2')), error: L('core.runs.iStoppedWhy', { why }) }
+        run: { ...base, ...again, status: 'failed', cutReason: control.reason, steps: closeThinking('error', L('core.runs.stopped2')), error: L('core.runs.iStoppedWhy', { why }) }
       })
     } else if (control.reason === 'computer') {
       save({
