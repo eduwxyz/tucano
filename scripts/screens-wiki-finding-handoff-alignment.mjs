@@ -24,7 +24,7 @@ if (mode === 'report') {
       button: '.wk-finding[data-kind="stale"] .wk-handoff .btn--primary'
     },
     expected: 'The dropdown and Ask agent button have equal rendered height and equal vertical centre, with no overflow.',
-    computed: { before: before[viewport], after: after[viewport] }
+    computed: { before: before.result[viewport], after: after.result[viewport] }
   }))
   writeFileSync(join(out, 'frames.json'), JSON.stringify({ story: 'wiki-finding-handoff-alignment', commit, rows }, null, 2) + '\n')
   console.log(JSON.stringify({ commit, rows }, null, 2))
