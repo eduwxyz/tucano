@@ -1,4 +1,4 @@
-// tucano.sh: the static pages (dist/, served as assets), the push relay for the iPhone app (push.js,
+// tucano.sh: the static pages (dist/, served as assets), the push relay for iPhone and Android (push.js,
 // /api/push/*), the app's feedback and surveys (feedback.js, /api/feedback and /api/surveys*) and
 // /api/empresa (the company form, below), /api/stripe (payments, to the owner: stripe.js), /api/gatilho/*
 // (the relay for routines' addresses from outside: hook-relay.js) and /api/lista, where
@@ -168,7 +168,7 @@ export default {
     if (url.pathname === '/api/empresa') return empresa(request, env)
     // Stripe's webhook: new payments, failed ones and cancellations, to the owner (stripe.js).
     if (url.pathname === '/api/stripe') return stripe(request, env)
-    // The push relay for the iPhone app (push.js).
+    // The push relay for iPhone and Android (push.js).
     if (url.pathname === '/api/push/register') return pushRegister(request, env)
     if (url.pathname === '/api/push/send') return pushSend(request, env)
     // What the app sends from "Enviar feedback", and its surveys (feedback.js).

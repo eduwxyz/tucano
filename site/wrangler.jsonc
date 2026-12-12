@@ -5,7 +5,7 @@
 // else never reaches the worker.
 //   cd site && npx wrangler deploy
 // which first runs build.mjs. The worker's secrets: SUPABASE_SECRET_KEY, TURNSTILE_SECRET, and for the
-// push relay APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, PUSH_SEAL
+// push relay APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, PUSH_SEAL, FCM_SERVICE_ACCOUNT
 // (`npx wrangler secret put <name>`).
 {
   "name": "tucano-site",
