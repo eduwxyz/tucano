@@ -456,7 +456,19 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
   )
 }
 
-export function MessageList({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }): ReactNode {
+// A snapshot may hold hundreds of rows. Mount a screenful plus a buffer, then
+// prepend small batches as the reader approaches the top. A thread keeps its lead
+// contiguous with its replies, and a jump must be able to find its row immediately.
+const MESSAGE_BATCH = 16
+const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id : row.key)
+
+type MessageListProps = { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
+
+export function MessageList(props: MessageListProps): ReactNode {
+  return <ConversationRows key={props.conversationId} {...props} />
+}
+
+function ConversationRows({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -509,7 +521,20 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   // Opened on a message (a routine's run, say): scroll to it and flash it once. It may come a moment
   // later, from further back. Folded into a routine's line, the line opens on it and is what flashes.
   const holder = focus ? shown.find((x) => idsOf(x).includes(focus)) : undefined
-  const focusAt = holder ? (holder.kind === 'message' ? holder.message.id : holder.key) : undefined
+  const focusAt = holder && rowKey(holder)
+  // Anchor by id, not distance from the end: arrivals must never push a row being read off the list.
+  const [anchor, setAnchor] = useState(() => {
+    const row = shown.at(-MESSAGE_BATCH)
+    return row && !lead && !focus ? rowKey(row) : undefined
+  })
+  // Finishing a reply can reorder it. Never let a moving anchor hide the latest batch.
+  const position = anchor && !focus && !lead ? shown.findIndex((row) => rowKey(row) === anchor) : 0
+  const start = Math.max(0, Math.min(position, shown.length - MESSAGE_BATCH))
+  const visible = start ? shown.slice(start) : shown
+  const first = visible[0] && rowKey(visible[0])
+  useEffect(() => {
+    if (focus) setAnchor(undefined)
+  }, [focus])
   useEffect(() => {
     const el = focusAt ? ref.current?.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(focusAt)}"]`) : null
     if (!el) return
@@ -520,12 +545,6 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, conversationId, focusAt, focusKey])
-
-  useEffect(() => {
-    if (!lead) stick.current = true
-    setFarFromBottom(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId])
 
   // To the end when a message arrives or changes there; the rows growing on their own (a reply
   // streaming, an image loading) are watched below, so a word streamed doesn't lay the list out again.
@@ -545,7 +564,6 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   })
 
   // Older messages came in above: what was on screen stays where it was (unless the browser kept it already).
-  const first = messages[0]?.id
   useLayoutEffect(() => {
     const el = ref.current
     const was = before.current
@@ -556,18 +574,23 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
   }, [first])
 
   const more = (el: HTMLDivElement): void => {
-    if (!older || loading || el.scrollTop > 800) return
-    setLoading(true)
+    if (loading || el.scrollTop > 800 || (!start && !older)) return
     before.current = { height: el.scrollHeight, top: el.scrollTop }
+    if (start > 0) {
+      setAnchor(rowKey(shown[Math.max(0, start - MESSAGE_BATCH)]!))
+      return
+    }
+    setLoading(true)
     void loadOlder(conversationId).finally(() => setLoading(false))
   }
   // Too little to scroll: the page before comes without waiting for a scroll (once per page, so a
   // failure doesn't ask again and again).
-  const tried = useRef<string | undefined>(undefined)
+  const tried = useRef<{ first?: string; oldest?: string } | null>(null)
   useEffect(() => {
     const el = ref.current
-    if (!el || tried.current === first) return
-    tried.current = first
+    const oldest = messages[0]?.id
+    if (!el || loading || (tried.current?.first === first && tried.current?.oldest === oldest)) return
+    tried.current = { first, oldest }
     more(el)
   })
 
@@ -631,11 +654,11 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     >
       {loading && <div className="messages__older muted small">{L('ui.conversation.loadingEarlierMessages')}</div>}
       {lead}
-      {shown.map((item, i) => {
+      {visible.map((item, i) => {
         if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
         const m = item.message
         if (obvious.has(m.id)) return null
-        const above = shown[i - 1]
+        const above = visible[i - 1]
         const prev = above?.kind === 'message' ? above.message : undefined
         const grouped =
           !!prev &&
