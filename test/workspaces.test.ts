@@ -165,3 +165,27 @@ it.skipIf(process.platform === 'win32')('rejects a symlinked workspace parent be
   symlinkSync(root(), join(dir, 'workspaces'))
   expect(() => registry.create()).toThrow('Invalid workspaces.json')
 })
+
+it('reserves all three ports and migrates an old collision without changing public endpoints', () => {
+  const dir = root()
+  const registry = new Workspaces(dir)
+  for (let i = 0; i < 60; i++) registry.create()
+  const allPorts = (w: Workspaces) => w.list().flatMap((x) => [x.webhookPort, x.gitPort, x.mcpPort])
+  expect(new Set(allPorts(registry)).size).toBe(61 * 3)
+  const file = join(dir, 'workspaces.json')
+  const old = JSON.parse(readFileSync(file, 'utf8'))
+  for (const [i, w] of old.workspaces.entries()) {
+    delete w.mcpPort
+    w.webhookPort = 47717 + 2 * i
+    w.gitPort = w.webhookPort + 1
+  }
+  writeFileSync(file, JSON.stringify(old))
+  const migrated = new Workspaces(dir)
+  expect(migrated.list()[50]?.webhookPort).toBe(47817)
+  expect(new Set(allPorts(migrated)).size).toBe(61 * 3)
+  expect(allPorts(new Workspaces(dir))).toEqual(allPorts(migrated))
+  const broken = JSON.parse(readFileSync(file, 'utf8'))
+  broken.workspaces[0].mcpPort = broken.workspaces[1].gitPort
+  writeFileSync(file, JSON.stringify(broken))
+  expect(() => new Workspaces(dir)).toThrow()
+})

@@ -251,7 +251,7 @@ describe('a Composio call through the runner', () => {
   it('asking only how the linked accounts are is a read: it runs at once, with no card', async () => {
     db.saveAgent(agent('read'))
     const status = { toolkits: [{ name: 'googlecalendar', action: 'list' }] }
-    const r = runner((prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
+    const r = runner((_prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
     await r.send('d1', 'a agenda está ligada?')
     await r.idle()
     expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: status }])

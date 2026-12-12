@@ -3,7 +3,7 @@ import { act } from 'react'
 import type { ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Conversation, Delegation, Message, Person, Settings } from '../src/shared/types'
+import type { Agent, Delegation, Message, Person, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 

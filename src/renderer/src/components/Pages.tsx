@@ -3281,7 +3281,6 @@ export function BackupCard(): ReactNode {
   }, [web, owner])
   if (!owner) return null
   const failed = (e: unknown): void => setNote(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
-  const n = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
   const what = (s: BackupSummary): string =>
     L('ui.pages.nAgentsNChannelsNMessages', { agents: s.agents, channels: s.channels, messages: s.messages, memories: s.memories, wikiPages: s.wikiPages, files: s.files })
   const day = (at: number): string => new Date(at).toLocaleDateString(locale())

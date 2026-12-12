@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { act } from 'react'
-import type { ReactNode } from 'react'
+
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Agent, Conversation, Message, Person, RunStatus, Settings, Step } from '../src/shared/types'

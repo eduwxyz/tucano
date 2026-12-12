@@ -14,7 +14,7 @@ import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
 import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
-import { LATE_GRACE_MS, MAX_AGENT_ROUTINES, Routines } from '../src/core/routines'
+import { Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
 
 import { plainCipher, Secrets } from '../src/core/secrets'

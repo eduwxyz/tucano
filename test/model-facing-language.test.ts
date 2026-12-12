@@ -57,7 +57,7 @@ describe('an English workspace, and what a model reads in it', () => {
     const slugs = Object.keys(SCREENS)
     for (const slug of slugs) leak(`screen id "${slug}"`, slug)
     // the aliases are Portuguese on purpose, and none of them is a screen of its own
-    for (const [alias, canonical] of Object.entries(SCREEN_ALIASES)) expect(slugs).toContain(canonical)
+    for (const [, canonical] of Object.entries(SCREEN_ALIASES)) expect(slugs).toContain(canonical)
     expect(Object.keys(SCREEN_ALIASES).filter((a) => slugs.includes(a))).toEqual([])
 
     // Every line of the Tuca's prompt that isn't the guide index (those carry a Portuguese file slug),

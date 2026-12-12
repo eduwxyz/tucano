@@ -28,9 +28,17 @@ describe.skipIf(!hasChrome())('a windowless browser driven from the panel', () =
   })
 
   afterAll(async () => {
-    await chrome.run('a', 'close').catch(() => {})
-    await new Promise((r) => server.close(r))
-  })
+    // Stop accepting connections first. Chrome can keep a speculative socket open
+    // without ever sending a request, which server.close() alone waits for.
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()))
+    server.closeAllConnections()
+    try {
+      await chrome.run('a', 'close')
+    } finally {
+      chrome.quit()
+      await closed
+    }
+  }, 35_000) // shutDown allows 2 s for CDP, 15 s for exit and 10 s for termination
 
   it('takes clicks, typing and keys while taken over, and refuses them after', async () => {
     await chrome.run('a', 'open', { url })

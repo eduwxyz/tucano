@@ -145,7 +145,7 @@ function triageAgent(): Engine {
 function runner(connectors: ReturnType<typeof world>, engine: Engine = triageAgent()): Runner {
   const engines: Record<EngineId, Engine> = { claude: engine, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   const computers = {
-    call: async (_a: Agent, name: string, args: Record<string, unknown>) => {
+    call: async (_a: Agent, _name: string, args: Record<string, unknown>) => {
       const command = String(args['command'] ?? '')
       const s = Number(/^\s*sleep\s+(\d+)/.exec(command)?.[1] ?? 0)
       clock += s * 1000
