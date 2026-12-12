@@ -133,12 +133,12 @@ const shot = async (name, selector) => {
 }
 
 const states = {}
-const shotSet = async (tag, width, height) => {
+const shotSet = async (tag, width, height, kinds = true) => {
   await win.setViewportSize({ width, height })
   await win.waitForTimeout(700)
   const measured = await measure()
   const cards = {}
-  for (const k of ['contradiction', 'stale', 'duplicate', 'link', 'broken', 'missing', 'orphan', 'log', 'git']) {
+  for (const k of kinds ? ['contradiction', 'stale', 'duplicate', 'link', 'broken', 'missing', 'orphan', 'log', 'git'] : []) {
     cards[k] = await shot(`${tag}-${width}-${k}`, `.wk-finding[data-kind="${k}"]`)
   }
   states[`${tag}-${width}`] = {
@@ -171,8 +171,8 @@ await win.locator('.wk-settings header button').first().click()
 await win.setViewportSize({ width: 1440, height: 900 })
 await win.locator('.wk-finding[data-kind="stale"] .wk-handoff button').first().click()
 await win.waitForTimeout(900)
-await shotSet('after', 1440, 900)
-await shotSet('after', 420, 900)
+await shotSet('after', 1440, 900, false)
+await shotSet('after', 420, 900, false)
 await win.setViewportSize({ width: 1440, height: 900 })
 await win.waitForTimeout(500)
 await win.locator('.wk-finding[data-kind="stale"] .wk-handoff button').first().click()
