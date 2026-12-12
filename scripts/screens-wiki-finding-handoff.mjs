@@ -218,7 +218,7 @@ const rows = [
   row('.wk-finding[data-kind="stale"] .wk-handoff select', 'Labelled picker with the manager picked first', (w) => ({ label: stale(w)?.picker, selected: stale(w)?.selected, options: stale(w)?.options })),
   row('.wk-finding[data-kind="stale"] .wk-handoff__asked', 'After asking, @lia and Reassign and Cancel are on the card', (w) => ({ asked: stale(w)?.asked, agent: stale(w)?.askedAgent, buttons: stale(w)?.buttons.map((b) => b.label) })),
   row('.wk-finding[data-kind="link"] .wk-handoff__reason', 'A held page is a reason on the card, not a dead button', (w) => ({ reasons: link(w)?.reason, buttons: link(w)?.buttons.map((b) => b.label) })),
-  row('.wk-finding[data-kind="stale"] .wk-handoff__empty', 'With no eligible writer, the card names Settings > Tools', (w, n, e) => ({ empty: e.cards.find((c) => c.kind === 'stale')?.empty, narrow: n.cards.find((c) => c.kind === 'stale')?.empty })),
+  row('.wk-finding[data-kind="stale"] .wk-handoff__empty', 'With no eligible writer, the card names Settings > Tools', (w, n, e) => ({ empty: e?.cards?.find((c) => c.kind === 'stale')?.empty ?? null, narrow: n?.cards?.find((c) => c.kind === 'stale')?.empty ?? null })),
   row('.wk-finding[data-kind="stale"] .wiki-change', 'A proposed change stays beside the handoff', (w) => ({ changeCard: stale(w)?.changeCard, note: stale(w)?.note })),
   row('.wk-finding[data-kind="git"] .wk-handoff__left', 'A git finding stays with the person', (w) => ({ left: w.cards.find((c) => c.kind === 'git')?.left })),
   row('.wk-panel', 'No horizontal overflow at either viewport', (w, n) => ({ wide: { page: w.pageOverflow, pane: w.paneOverflow }, narrow: { page: n.pageOverflow, pane: n.paneOverflow } }))
