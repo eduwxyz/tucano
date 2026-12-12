@@ -1,7 +1,7 @@
-// Before/after frames for the wiki finding handoff warning lines, on a launched test build.
+// Before/after frames for the wiki finding handoff, on a launched test build.
 //   node scripts/screens-wiki-handoff-no-warnings.mjs before|after|report [out-dir]
 // A scratch TUCANO_DATA, the seed, fake engines, telemetry off and English locale keep the
-// installed profile alone. Every count in frames.json is read from the rendered window.
+// installed profile alone. Every count in frames.json is read from the rendered window or its DB.
 import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -48,13 +48,30 @@ if (mode === 'report') {
       }
     })),
     read('.wk-handoff__asked with eligible writer', 'An asked finding offers Reassign and Cancel while a writer exists', (m) => ({
-      buttons: m.askedBeforeRightsRemoved?.cards?.find((c) => c.kind === 'stale')?.buttons ?? []
+      buttons: m.asked?.['1440x900']?.askedActions?.map((b) => b.text) ?? []
     })),
     read('.wk-handoff__asked', 'An asked finding keeps @handle; with no eligible writer only Cancel remains', (m) => ({
       asked: card(m.askedNoWriter?.['1440x900'], 'stale')?.asked ?? null,
       buttonsNarrow: card(m.askedNoWriter?.['420x900'], 'stale')?.buttons ?? [],
       reasonCount: count(m.askedNoWriter?.['1440x900'], 'reasonCount'),
       selectCount: count(m.askedNoWriter?.['420x900'], 'selectCount')
+    })),
+    read('.wk-handoff__actions button', 'Dismiss sits on the same action row after Cancel, with equal top and centre', (m) => ({
+      '1440x900': m.asked?.['1440x900']?.askedActions ?? [],
+      '420x900': m.asked?.['420x900']?.askedActions ?? [],
+      expectedOrder: m.asked?.expectedOrder ?? null
+    })),
+    read('.wk-pane .wk-finding', 'An assigned finding renders after unassigned findings in the Care pane', (m) => ({
+      '1440x900': m.listOrder?.['1440x900'] ?? null,
+      '420x900': m.listOrder?.['420x900'] ?? null
+    })),
+    read('wiki_finding_done', 'The assigned agent closes the finding; a wrong agent is refused and nothing is removed', (m) => ({
+      successReply: m.tool?.success?.reply ?? null,
+      successOpen: { before: m.tool?.success?.before ?? null, after: m.tool?.success?.after ?? null },
+      successCardGone: m.tool?.success?.cardGone ?? null,
+      wrongReply: m.tool?.wrong?.reply ?? null,
+      wrongOpen: { before: m.tool?.wrong?.before ?? null, after: m.tool?.wrong?.after ?? null },
+      wrongCardStillThere: m.tool?.wrong?.cardStillThere ?? null
     })),
     read('.wk-panel', 'No horizontal overflow at either width', (m) => ({
       '1440x900': { page: m.states?.['1440x900']?.pageOverflow, pane: m.states?.['1440x900']?.paneOverflow },
@@ -67,15 +84,15 @@ if (mode === 'report') {
     beforeCommit: before.commit,
     afterCommit: after.commit,
     data: { scratch: true, seed: true, fakeEngines: true, locale: 'en-US', telemetry: 'off' },
-    tool: 'Counts, labels, selected values, bounding boxes and overflow read from the launched test build',
+    tool: 'Counts, labels, selected values, bounding boxes, DOM order and tool results from the launched test build',
     rows,
     errors: [...(before.errors ?? []), ...(after.errors ?? [])].slice(0, 10)
   }, null, 2) + '\n')
-  const readme = `# Wiki finding handoff: no per-agent warnings
+  const readme = `# Wiki finding handoff: no per-agent warnings, Dismiss order, assigned last, agent resolution
 
 Test build launched from the driver worktree with scratch TUCANO_DATA, seeded workspace,
 fake engines, TUCANO_TELEMETRY=off and English locale. Before commit ${before.commit}, after
-commit ${after.commit}. Frames are at 1440x900 and 420x900; counts are in frames.json.
+commit ${after.commit}. Frames are at 1440x900 and 420x900; values are in frames.json.
 
 - before-1440-pane.png / before-420-pane.png: the shipped fault, a finding list carrying a
   line for every agent without wiki write rights.
@@ -84,16 +101,26 @@ commit ${after.commit}. Frames are at 1440x900 and 420x900; counts are in frames
 - after-1440-pane.png / after-420-pane.png: the corrected list, no per-agent warning lines.
 - after-1440-handoff.png / after-420-handoff.png: the corrected card, picker limited to the
   one agent with wiki Read and write access and the Ask agent button beside it.
+- asked-1440-handoff.png / asked-420-handoff.png: asked finding proving Reassign, Cancel and
+  Dismiss on one row, in that order, with the same top and centre for all three buttons.
 - no-writer-1440-handoff.png / no-writer-420-handoff.png: every agent demoted to read-only;
   no select, no Ask agent button, no reason line and no handoff block at all.
 - asked-no-writer-1440-handoff.png / asked-no-writer-420-handoff.png: finding asked before
   rights were removed; @handle stays, Cancel stays, Reassign and the picker are gone.
+- list-order-1440-pane.png / list-order-420-pane.png: the Care pane with assigned findings
+  below unassigned ones; frames.json records the DOM order and which cards carry Asked.
+- tool-success-1440-pane.png / tool-success-420-pane.png: the launched fake engine replied
+  with a wiki_finding_done call for the assigned agent; the finding left the review pane and
+  the open-finding count fell.
+- tool-wrong-1440-pane.png / tool-wrong-420-pane.png: the same call from another agent was
+  refused and the finding stayed in the pane with the open count unchanged.
 
-frames.json records the selector, expected value and computed value for each rule, including
-counts of .wk-handoff__reason and .wk-handoff select at both widths.
+frames.json records selector, expected and computed values for every claim, including counts
+of .wk-handoff__reason and .wk-handoff select at both widths, the three-button order and
+geometry, the Care-pane card order, and the two tool result texts with before/after counts.
 `
   writeFileSync(join(out, 'README.md'), readme)
-  console.log(JSON.stringify({ beforeCommit: before.commit, afterCommit: after.commit, rows }, null, 2))
+  console.log(JSON.stringify({ beforeCommit: before.commit, afterCommit: after.commit, rows: rows.map((r) => ({ selector: r.selector, computed: r.computed })) }, null, 2))
   process.exit(0)
 }
 
@@ -125,11 +152,28 @@ for (const [file, title] of [['release-discipline', 'Release discipline'], ['set
   writeFileSync(join(pagesDir, `${file}.md`), `---\ntipo: Topic\n---\n\n# ${title}\n\nA short page for the handoff proof.\n`)
 }
 
+const setAccess = (handles, level) => {
+  const db = new DatabaseSync(join(data, 'tucano.db'))
+  db.prepare(`UPDATE agents SET wiki = ? WHERE handle IN (${handles.map(() => '?').join(', ')})`).run(level, ...handles)
+  db.close()
+}
+const openCount = () => {
+  const db = new DatabaseSync(join(data, 'wiki.db'))
+  const n = db.prepare("SELECT COUNT(*) AS n FROM findings WHERE state = 'open'").get().n
+  db.close()
+  return n
+}
+const lastAgentReply = () => {
+  const db = new DatabaseSync(join(data, 'tucano.db'))
+  const row = db.prepare("SELECT m.text FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.kind = 'dm' AND m.author_kind = 'agent' ORDER BY m.at DESC, m.rowid DESC LIMIT 1").get()
+  db.close()
+  return row?.text ?? null
+}
+
 const main = new DatabaseSync(join(data, 'tucano.db'))
 const lia = main.prepare("SELECT id FROM agents WHERE handle = 'lia'").get()?.id
-main.prepare("UPDATE agents SET wiki = 'read_write' WHERE handle = 'lia'").run()
-main.prepare("UPDATE agents SET wiki = 'read' WHERE handle IN ('theo', 'nina')").run()
-// Extra agents without rights make the shipped per-agent warning list unmistakably long.
+setAccess(['lia'], 'read_write')
+setAccess(['theo', 'nina'], 'read')
 const add = main.prepare('INSERT INTO agents (id, name, handle, role, color, instructions, model, effort, limit_tokens, grants, archived, wiki, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
 for (const [handle, name] of [['omar', 'Omar'], ['pavel', 'Pavel'], ['quinn', 'Quinn'], ['rita', 'Rita'], ['sami', 'Sami']]) {
   add.run(`extra-${handle}`, name, handle, 'Reviewer', 'sky', '', 'sonnet', 'low', 100000, '{}', 0, 'read', Date.now())
@@ -140,6 +184,7 @@ main.close()
 const wiki = new DatabaseSync(join(data, 'wiki.db'))
 const findings = [
   ['stale', 'stale:release-discipline', ['Release discipline'], 'The date on this page is out of date.'],
+  ['contradiction', 'contradiction:the-wiki-graph', ['The wiki graph'], 'Two pages disagree about the release status.'],
   ['missing', 'missing:the-install-lock', ['Release discipline'], 'The install lock is mentioned but has no page.', 'The install lock'],
   ['orphan', 'orphan:the-wiki-graph', ['The wiki graph'], 'No page links to [[The wiki graph]].'],
   ['git', 'git:remote', ['Release discipline'], 'The push was refused by the repository host.']
@@ -157,24 +202,33 @@ const openWiki = async (win) => {
   await win.waitForSelector('.wk-stage', { timeout: 20000 })
   await win.waitForTimeout(900)
   await win.locator('.hub__tab-count').first().click()
-  await win.waitForSelector('.wk-panel .wk-finding', { timeout: 20000 })
+  await win.waitForSelector('.wk-pane .wk-finding', { timeout: 20000 })
   await win.waitForTimeout(700)
 }
 
 const measure = () => ({
-  cards: [...document.querySelectorAll('.wk-finding')].map((el) => ({
+  cards: [...document.querySelectorAll('.wk-pane .wk-finding')].map((el) => ({
     kind: el.getAttribute('data-kind'),
     handoff: !!el.querySelector('.wk-handoff'),
     reasonCount: el.querySelectorAll('.wk-handoff__reason').length,
     reasons: [...el.querySelectorAll('.wk-handoff__reason')].map((n) => n.textContent?.trim()),
     selectCount: el.querySelectorAll('select').length,
     options: [...(el.querySelector('select')?.options ?? [])].map((o) => o.textContent?.trim()),
-    selected: el.querySelector('select')?.selectedOptions[0]?.textContent?.trim() ?? null,
     buttons: [...el.querySelectorAll('.wk-handoff button')].map((b) => b.textContent?.trim()),
     asked: el.querySelector('.wk-handoff__asked')?.textContent?.trim() ?? null,
     empty: el.querySelector('.wk-handoff__empty')?.textContent?.trim() ?? null,
     left: el.querySelector('.wk-handoff__left')?.textContent?.trim() ?? null
   })),
+  askedActions: [...document.querySelectorAll('.wk-pane .wk-finding[data-kind="stale"] .wk-handoff__actions button')].map((b) => {
+    const r = b.getBoundingClientRect()
+    return {
+      text: (b.textContent ?? '').trim(),
+      top: Math.round(r.top * 100) / 100,
+      height: Math.round(r.height * 100) / 100,
+      centre: Math.round((r.top + r.height / 2) * 100) / 100
+    }
+  }),
+  reviewOrder: [...document.querySelectorAll('.wk-pane .wk-finding')].map((el) => ({ kind: el.getAttribute('data-kind'), asked: !!el.querySelector('.wk-handoff__asked') })),
   counts: {
     handoffCount: document.querySelectorAll('.wk-handoff').length,
     reasonCount: document.querySelectorAll('.wk-handoff__reason').length,
@@ -183,7 +237,7 @@ const measure = () => ({
     askButtonCount: [...document.querySelectorAll('.wk-handoff button')].filter((b) => (b.textContent ?? '').includes('Ask agent')).length
   },
   pageOverflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
-  paneOverflow: (() => { const p = document.querySelector('.wk-panel'); return p ? Math.max(0, p.scrollWidth - p.clientWidth) : null })()
+  paneOverflow: (() => { const p = document.querySelector('.wk-pane'); return p ? Math.max(0, p.scrollWidth - p.clientWidth) : null })()
 })
 
 const shot = async (win, name, selector) => {
@@ -203,8 +257,8 @@ const captureStates = async (tag) => {
     await win.waitForTimeout(600)
     const key = `${width}x${height}`
     result.states[key] = await win.evaluate(measure)
-    result.frames[`${tag}-${width}-pane`] = await shot(win, `${tag}-${width}-pane`, null)
-    result.frames[`${tag}-${width}-handoff`] = await shot(win, `${tag}-${width}-handoff`, '.wk-finding[data-kind="stale"] .wk-handoff')
+    result.frames[`${tag}-${width}-pane`] = await shot(win, `${tag}-${width}-pane`)
+    result.frames[`${tag}-${width}-handoff`] = await shot(win, `${tag}-${width}-handoff`, '.wk-pane .wk-finding[data-kind="stale"] .wk-handoff')
   }
   await win.setViewportSize({ width: 1440, height: 900 })
   await win.waitForTimeout(300)
@@ -213,13 +267,32 @@ const captureStates = async (tag) => {
 await captureStates(mode === 'before' ? 'before' : 'after')
 
 if (mode === 'after') {
-  // Ask while an eligible writer exists, then remove rights without touching the pending ask.
-  await win.locator('.wk-finding[data-kind="stale"] .wk-handoff .btn--primary').first().click()
+  // Ask while an eligible writer exists: this gives the Reassign, Cancel, Dismiss row.
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.locator('.wk-pane .wk-finding[data-kind="stale"] .wk-handoff .btn--primary').first().click()
   await win.waitForTimeout(900)
-  const asked = await win.evaluate(measure)
-  const main2 = new DatabaseSync(join(data, 'tucano.db'))
-  main2.prepare("UPDATE agents SET wiki = 'read' WHERE handle = 'lia'").run()
-  main2.close()
+  result.asked = {}
+  for (const [width, height] of VIEWPORTS) {
+    await win.setViewportSize({ width, height })
+    await win.waitForTimeout(600)
+    result.asked[`${width}x${height}`] = await win.evaluate(measure)
+    result.frames[`asked-${width}-handoff`] = await shot(win, `asked-${width}-handoff`, '.wk-pane .wk-finding[data-kind="stale"] .wk-handoff')
+  }
+  result.asked.expectedOrder = ['Reassign', 'Cancel', 'Dismiss']
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.waitForTimeout(400)
+  result.listOrder = {}
+  for (const [width, height] of VIEWPORTS) {
+    await win.setViewportSize({ width, height })
+    await win.waitForTimeout(600)
+    result.listOrder[`${width}x${height}`] = (await win.evaluate(measure)).reviewOrder
+    result.frames[`list-order-${width}-pane`] = await shot(win, `list-order-${width}-pane`)
+  }
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.waitForTimeout(300)
+
+  // No eligible writer and no ask: no handoff block. The asked finding keeps Cancel and Dismiss.
+  setAccess(['lia'], 'read')
   await win.reload()
   await win.waitForSelector('.sidebar', { timeout: 30000 })
   await openWiki(win)
@@ -230,13 +303,64 @@ if (mode === 'after') {
     await win.waitForTimeout(600)
     const key = `${width}x${height}`
     result.noRights[key] = await win.evaluate(measure)
-    result.frames[`no-writer-${width}-handoff`] = await shot(win, `no-writer-${width}-handoff`, '.wk-finding[data-kind="orphan"]')
+    result.frames[`no-writer-${width}-handoff`] = await shot(win, `no-writer-${width}-handoff`, '.wk-pane .wk-finding[data-kind="orphan"]')
     result.askedNoWriter[key] = await win.evaluate(measure)
-    result.frames[`asked-no-writer-${width}-handoff`] = await shot(win, `asked-no-writer-${width}-handoff`, '.wk-finding[data-kind="stale"]')
+    result.frames[`asked-no-writer-${width}-handoff`] = await shot(win, `asked-no-writer-${width}-handoff`, '.wk-pane .wk-finding[data-kind="stale"] .wk-handoff')
   }
-  result.askedBeforeRightsRemoved = asked
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.waitForTimeout(300)
+
+  // Restore rights: the pending ask survives, so the assigned agent can close it. Theo also
+  // writes, so his later refusal is about the assignment, not about access.
+  setAccess(['lia', 'theo'], 'read_write')
+  await win.reload()
+  await win.waitForSelector('.sidebar', { timeout: 30000 })
+  await openWiki(win)
+  result.tool = {}
+  const speak = async (agentName) => {
+    await win.locator('.nav-item').filter({ hasText: agentName }).first().click()
+    await win.waitForSelector('.composer__field textarea', { timeout: 15000 })
+    await win.waitForTimeout(400)
+  }
+  const send = async (findingId) => {
+    await win.locator('.composer__field textarea').first().fill(`call wiki_finding_done with {"id":"${findingId}"}`)
+    await win.locator('.composer__field textarea').first().press('Enter')
+    await win.waitForTimeout(1800)
+  }
+  const countCard = async (kind) => win.locator(`.wk-pane .wk-finding[data-kind="${kind}"]`).count()
+
+  await speak('Lia')
+  const beforeSuccess = openCount()
+  await send('seed-stale')
+  await openWiki(win)
+  await win.waitForTimeout(500)
+  result.tool.success = { before: beforeSuccess, after: openCount(), reply: lastAgentReply(), cardGone: (await countCard('stale')) === 0 }
+  for (const [width, height] of VIEWPORTS) {
+    await win.setViewportSize({ width, height })
+    await win.waitForTimeout(500)
+    result.frames[`tool-success-${width}-pane`] = await shot(win, `tool-success-${width}-pane`)
+  }
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.waitForTimeout(300)
+
+  // A fresh finding assigned to Lia, then the same call from Theo: refused, nothing removed.
+  await win.locator('.wk-pane .wk-finding[data-kind="orphan"] .wk-handoff .btn--primary').first().click()
+  await win.waitForTimeout(900)
+  const beforeWrong = openCount()
+  await speak('Theo')
+  await send('seed-orphan')
+  await openWiki(win)
+  await win.waitForTimeout(500)
+  result.tool.wrong = { before: beforeWrong, after: openCount(), reply: lastAgentReply(), cardStillThere: (await countCard('orphan')) === 1 }
+  for (const [width, height] of VIEWPORTS) {
+    await win.setViewportSize({ width, height })
+    await win.waitForTimeout(500)
+    result.frames[`tool-wrong-${width}-pane`] = await shot(win, `tool-wrong-${width}-pane`)
+  }
+  await win.setViewportSize({ width: 1440, height: 900 })
+  await win.waitForTimeout(300)
 }
 
 writeFileSync(join(out, `measure-${mode}.json`), JSON.stringify(result, null, 2) + '\n')
-console.log(JSON.stringify({ mode, commit, states: Object.keys(result.states), counts: Object.fromEntries(Object.entries(result.states).map(([k, v]) => [k, v.counts])), noRights: result.noRights && Object.fromEntries(Object.entries(result.noRights).map(([k, v]) => [k, v.counts])), errors: errors.slice(0, 5) }, null, 2))
+console.log(JSON.stringify({ mode, commit, states: Object.keys(result.states), counts: Object.fromEntries(Object.entries(result.states).map(([k, v]) => [k, v.counts])), asked: result.asked && Object.fromEntries(Object.entries(result.asked).filter(([k]) => k !== 'expectedOrder').map(([k, v]) => [k, v.askedActions.map((b) => b.text)])), listOrder: result.listOrder, tool: result.tool, errors: errors.slice(0, 5) }, null, 2))
 await app.close()
