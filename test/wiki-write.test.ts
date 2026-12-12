@@ -42,10 +42,10 @@ describe('the level an agent has, and the tools that come with it', () => {
     db.close()
   })
 
-  it('hands out three tools for reading and five for reading and writing', () => {
+  it('hands out three tools for reading and six for reading and writing', () => {
     expect(wikiToolsFor('none').map((t) => t.name)).toEqual([])
     expect(wikiToolsFor('read').map((t) => t.name)).toEqual(['wiki_index', 'wiki_search', 'wiki_read'])
-    expect(wikiToolsFor('read_write').map((t) => t.name)).toEqual(['wiki_index', 'wiki_search', 'wiki_read', 'wiki_write', 'wiki_edit'])
+    expect(wikiToolsFor('read_write').map((t) => t.name)).toEqual(['wiki_index', 'wiki_search', 'wiki_read', 'wiki_write', 'wiki_edit', 'wiki_finding_done'])
     for (const t of WIKI_WRITE_TOOLS) expect(t.description.length).toBeGreaterThan(40)
   })
 })
