@@ -124,6 +124,7 @@ export interface State {
   view: View | null
   favorites: string[]
   recents: string[]
+  openChats: string[]
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
   navForward: View[] // the screens ahead after going back, newest last: the → button walks forward
   me: { name: string; initials: string }
@@ -216,7 +217,7 @@ let state: State = {
   voiceRev: 0,
   navOpen: false,
   view: null,
-  favorites: [], recents: [],
+  favorites: [], recents: [], openChats: [],
   navBack: [],
   navForward: [],
   me: { name: 'Eu', initials: 'EU' },
@@ -275,12 +276,14 @@ function set(update: (s: State) => State): void {
   state = update(state)
   if (previous.view !== state.view && state.view?.kind === 'conversation' && state.ready) {
     const id = state.view.id
+    if (!state.openChats.includes(id)) state = { ...state, openChats: [...state.openChats, id].slice(-12) }
     if (state.recents[0] !== id) {
       const recents = [id, ...state.recents.filter((c) => c !== id)].slice(0, 12)
       state = { ...state, recents }
       writeSession('recent', JSON.stringify(recents))
     }
   }
+  if (state.openChats !== previous.openChats) writeSession('tabs', JSON.stringify(state.openChats))
   listeners.forEach((l) => l())
 }
 
@@ -893,6 +896,7 @@ export async function start(): Promise<void> {
       ready: true,
       favorites: restoredIds('favorites', snap.conversations),
       recents: restoredIds('recent', snap.conversations),
+      openChats: restoredIds('tabs', snap.conversations),
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
@@ -1118,16 +1122,26 @@ const NAV_STEPS = 50 // how far back the history goes
 // back lands on the conversation itself, not on some old message.
 const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conversation', id: v.id } : v)
 
-// Every navigation goes here: the current screen steps into the back stack, and the forward
-// stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
-// The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
-// (back to `from`) isn't a step either, and leaving it for somewhere else steps from `from`.
+export function closeChat(id: string): void {
+  const openChats = state.openChats.filter((v) => v !== id && state.conversations.some((c) => c.id === v && !c.archived))
+  if (state.view?.kind === 'conversation' && state.view.id === id) {
+    const next = openChats[Math.min(state.openChats.indexOf(id), openChats.length - 1)]
+    if (!next) return
+    navigate({ kind: 'conversation', id: next })
+  }
+  set((s) => ({ ...s, openChats }))
+}
+
 export function toggleFavorite(id: string): void {
   const favorites = state.favorites.includes(id) ? state.favorites.filter((v) => v !== id) : [...state.favorites, id]
   writeSession('favorites', JSON.stringify(favorites))
   set((s) => ({ ...s, favorites }))
 }
 
+// Every navigation goes here: the current screen steps into the back stack, and the forward
+// stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
+// The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
+// (back to `from`) isn't a step either, and leaving it for somewhere else steps from `from`.
 export const navigate = (view: View): void =>
   set((s) => {
     const same = sameView(s.view, view)

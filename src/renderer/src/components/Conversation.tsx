@@ -3449,6 +3449,12 @@ try {
 } catch {}
 // What a conversation's field starts with next time it opens (the introduction leaves the first message there, unsent).
 export const setComposerDraft = (key: string, text: string): void => draftFor(key).setText(text)
+export function dropOnChat(id: string, files: File[]): void {
+  if (!files.length) return
+  navigate({ kind: 'conversation', id })
+  openPanel(null)
+  void draftFor(id).add(files, window.tucano?.upload)
+}
 export const composerDraft = (key: string): string => drafts.get(key)?.read().text ?? ''
 const keepForReload = (): void => {
   const texts: Record<string, string> = {}
@@ -3781,7 +3787,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // With a thread open there are two fields: a drop on the thread goes to its own.
   const inThread = !!threadId
   const dragging = useFileDrop(
-    (e) => !!(e.target instanceof Element && e.target.closest('.side-panel--thread')) === inThread,
+    (e) => !(e.target instanceof Element && e.target.closest('[data-drop-chat]')) && !!(e.target instanceof Element && e.target.closest('.side-panel--thread')) === inThread,
     (files) => void addFiles(files)
   )
 

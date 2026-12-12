@@ -594,6 +594,7 @@ function Shortcuts({ onClose }: { onClose: () => void }): ReactNode {
     ['N', L('ui.dialogs.newChannel')], [',', L('ui.dialogs.settings')], ['/', L('ui.desktop.keys')]
   ] as const
   return <Modal title={L('ui.desktop.keys')} onClose={onClose}>
+    <div className="desk-key"><span>{L('ui.desktop.changeTab')}</span><kbd>Ctrl+Tab</kbd></div>
     {keys.map(([key, title]) => <div key={key} className="desk-key"><span>{title}</span><kbd>{shortcut(platform, key)}</kbd></div>)}
   </Modal>
 }
