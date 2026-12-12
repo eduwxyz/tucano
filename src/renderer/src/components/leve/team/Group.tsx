@@ -370,6 +370,7 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
           key={rootId}
           messages={replies}
           conversationId={conv.id}
+          threadId={rootId}
           lead={
             root && (
               <div className="lvt-replies__root">

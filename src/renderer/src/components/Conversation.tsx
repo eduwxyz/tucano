@@ -57,10 +57,12 @@ import { canEditChannel,
   ENGINES,
   forgetMemory,
   modelById,
+  markSeen,
   navigate,
   openExternal,
   openDm,
   openPanel,
+  rememberScroll,
   widenPanel,
   getState,
   windowless,
@@ -456,7 +458,7 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
   )
 }
 
-export function MessageList({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }): ReactNode {
+export function MessageList({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead, threadId }: { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode; threadId?: string }): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -495,9 +497,15 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     return !!c && canEditChannel(s, c)
   })
   const calledOnly = useStore((s) => mentionsOnly(s) && s.conversations.find((x) => x.id === conversationId)?.kind === 'channel')
+  // The list's identity for remembering where it was: the conversation, or one thread inside it.
+  const listKey = threadId ? `t:${conversationId}:${threadId}` : `c:${conversationId}`
+  const savedTop = useStore((s) => s.scrolls[listKey])
+  const seenUntil = useStore((s) => s.seenUntil[listKey])
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
-  const [farFromBottom, setFarFromBottom] = useState(false)
+  const top = useRef(0)
+  const lastAt = useRef<number | undefined>(undefined)
+  const [newBelow, setNewBelow] = useState(0)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
@@ -521,19 +529,27 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, conversationId, focusAt, focusKey])
 
-  useEffect(() => {
-    if (!lead) stick.current = true
-    setFarFromBottom(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId])
-
   // To the end when a message arrives or changes there; the rows growing on their own (a reply
   // streaming, an image loading) are watched below, so a word streamed doesn't lay the list out again.
   const last = messages.at(-1)
   useLayoutEffect(() => {
     const el = ref.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
+    if (!el) return
+    if (stick.current) {
+      el.scrollTop = el.scrollHeight
+      top.current = el.scrollTop
+    }
   }, [last, messages.length])
+  // New messages while reading further up stay below: counted on the floating button, until it's pulled.
+  // Counted by the last message's time, not the list's length: older messages paging in at the top
+  // grow the list without being new below.
+  useLayoutEffect(() => {
+    const at = last?.at
+    const prev = lastAt.current
+    lastAt.current = at
+    if (stick.current || at === undefined) return
+    if (prev !== undefined && at > prev) setNewBelow((n) => n + messages.filter((m) => m.at > prev).length)
+  }, [messages.length, last])
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -571,19 +587,56 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
     more(el)
   })
 
-  // A thread opens at its latest message, like Slack: the message that started it is a scroll up.
+  // Where the list starts: back where it was left, or — first open, or a thread's own first open — at the end.
   // Once more on the next frame, for what lays out a little late (code blocks, images).
   useLayoutEffect(() => {
     const el = ref.current
-    if (!lead || !el) return
-    stick.current = true
-    el.scrollTop = el.scrollHeight
-    const frame = requestAnimationFrame(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight
-    })
-    return () => cancelAnimationFrame(frame)
+    if (!el) return
+    if (savedTop !== undefined) {
+      stick.current = false
+      el.scrollTop = savedTop
+      top.current = savedTop
+      // The rows lay out a little late (code blocks, images): hold the spot for a few frames, but let go
+      // the moment the user scrolls off it, so their own scroll isn't fought back to the saved spot.
+      let frames = 0
+      let raf = 0
+      const apply = (): void => {
+        if (stick.current || top.current !== savedTop) return
+        el.scrollTop = savedTop
+        if (++frames < 6) raf = requestAnimationFrame(apply)
+      }
+      raf = requestAnimationFrame(apply)
+      // What came in since this list was last left at the end sits below: already counted.
+      if (seenUntil !== undefined) setNewBelow(messages.reduce((n, m) => (m.at > seenUntil ? n + 1 : n), 0))
+      return () => cancelAnimationFrame(raf)
+    } else {
+      stick.current = true
+      el.scrollTop = el.scrollHeight
+      top.current = el.scrollTop
+      if (lead) {
+        const frame = requestAnimationFrame(() => {
+          if (stick.current) {
+            el.scrollTop = el.scrollHeight
+            top.current = el.scrollTop
+          }
+        })
+        return () => cancelAnimationFrame(frame)
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Remember where the list was when it goes away, so coming back lands there. Only away from the end:
+  // someone who left at the end wants the end again, with whatever came after. A layout effect, so the
+  // node is still there on the way out and its real scroll position (not a ref a frame behind) is saved.
+  useLayoutEffect(
+    () => () => {
+      const el = ref.current
+      if (el && !stick.current) rememberScroll(listKey, el.scrollTop)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listKey]
+  )
 
   if (messages.length === 0 && empty && !lead) {
     return (
@@ -624,8 +677,13 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
       onScroll={(e) => {
         const el = e.currentTarget
         const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-        stick.current = fromBottom < 60
-        setFarFromBottom(fromBottom > el.clientHeight / 2)
+        const atEnd = fromBottom < 60
+        stick.current = atEnd
+        top.current = el.scrollTop
+        if (atEnd) {
+          if (last?.at) markSeen(listKey, last.at)
+          setNewBelow(0)
+        }
         more(el)
       }}
     >
@@ -648,10 +706,11 @@ export function MessageList({ messages: all, replies, older, conversationId, emp
           m.author.kind !== 'routine'
         return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} />
       })}
-      {farFromBottom && (
+      {newBelow > 0 && (
         <div className="messages__jump">
-          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' })}>
-            <Icon name="down" size={15} />
+          <button className="messages__jump-btn" title={L('ui.conversation.newMessagesBelow', { n: newBelow })} aria-label={L('ui.conversation.newMessagesBelow', { n: newBelow })} onClick={() => { ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' }); setNewBelow(0) }}>
+            <Icon name="down" size={13} />
+            <span className="messages__jump-n">{newBelow}</span>
           </button>
         </div>
       )}
@@ -1815,7 +1874,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
       {root?.conversationId === conv.id ? (
         <>
           {showSummary && <ThreadSummaryPanel root={root} replies={replies} onClose={() => setShowSummary(false)} />}
-          <MessageList key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
+          <MessageList key={rootId} messages={replies} conversationId={conv.id} lead={lead} threadId={rootId} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
           <Composer conversationId={conv.id} threadId={rootId} members={members} {...(onJump ? { onJump } : {})} placeholder={L('ui.conversation.replyInThread2')} />
         </>
       ) : looked === rootId || root ? (
