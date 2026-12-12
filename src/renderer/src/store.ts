@@ -652,6 +652,8 @@ export function useLiveText(m: Message, every = 0): string {
     (l: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       let last = 0
+      let cadence = every
+      let frame: number | undefined
       const resume = (): void => { if (!document.hidden) l() }
       if (every && typeof document !== 'undefined') document.addEventListener('visibilitychange', resume)
       const off = listen(liveListeners, m.id, () => {
@@ -663,12 +665,22 @@ export function useLiveText(m: Message, every = 0): string {
             timer = undefined
             last = Date.now()
             l()
+            // Leave breathing room for input when the last batch took several frames.
+            // Recover gradually, and only sample while words are arriving.
+            if (frame === undefined && typeof requestAnimationFrame === 'function') {
+              const sent = last
+              frame = requestAnimationFrame(() => {
+                frame = undefined
+                cadence = Date.now() - sent > 32 ? Math.min(160, cadence + 40) : Math.max(every, cadence - 8)
+              })
+            }
           },
-          Math.max(0, last + every - Date.now())
+          Math.max(0, last + cadence - Date.now())
         )
       })
       return () => {
         clearTimeout(timer)
+        if (frame !== undefined) cancelAnimationFrame(frame)
         if (every && typeof document !== 'undefined') document.removeEventListener('visibilitychange', resume)
         off()
       }
