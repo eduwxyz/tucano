@@ -354,6 +354,18 @@ it('takes a restore already confirmed by the previous version', () => {
   db.close()
 })
 
+it('drops a restore confirmed by the previous version whose upload is gone, and starts as before', () => {
+  const srv = tmp()
+  server(srv)
+  const dir = join(srv, 'restore')
+  mkdirSync(join(dir, 'incoming'), { recursive: true })
+  writeFileSync(join(dir, 'ready.json'), JSON.stringify({ at: Date.now() }))
+  expect(applyRestore(srv)).toBe(false)
+  expect(existsSync(join(dir, 'ready.json'))).toBe(false)
+  expect(existsSync(join(dir, 'incoming'))).toBe(false)
+  expect(existsSync(join(srv, 'tucano.db'))).toBe(true)
+})
+
 it('rolls back adoption on a database error, retaining the marker and both snapshots for retry', () => {
   const srv = tmp()
   server(srv)

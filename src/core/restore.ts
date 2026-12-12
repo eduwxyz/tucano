@@ -332,6 +332,13 @@ export function applyRestore(dataDir: string): boolean {
   const id = legacy && !plan.id ? randomUUID() : plan.id
   if (!validId(id)) throw retry()
   const incoming = legacy ? join(dir, 'incoming') : incomingDir(dir, id)
+  // Confirmed on the previous version with nothing left to install, and nothing moved yet: as that
+  // version did, it's dropped and the server starts as it was, instead of failing at every start.
+  if (legacy && plan.old === undefined && !existsSync(join(incoming, 'tucano.db'))) {
+    rmSync(ready, { force: true })
+    rmSync(incoming, { recursive: true, force: true })
+    return false
+  }
   const parts = inventory(plan.parts ?? (legacy ? partsIn(incoming) : undefined))
   if (!parts.includes('tucano.db')) throw retry()
   const before = join(dir, 'before-' + id)
