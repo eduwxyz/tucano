@@ -4,7 +4,7 @@
 // Portuguese titles and summaries in an English workspace. This table is that index in English.
 //
 // One entry per page in src/core/guide/. A page with no entry here is a page the English prompt would
-// still show in Portuguese, so test/guide-i18n.test.ts fails on a slug that exists in one and not the
+// still show in Portuguese, so test/model-facing-language.test.ts fails on a slug that exists in one and not the
 // other, in either direction.
 export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
   agentes: {
