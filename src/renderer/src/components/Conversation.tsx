@@ -580,8 +580,17 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     stick.current = false
     const restore = (): void => { el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset }
     restore()
-    const frame = requestAnimationFrame(restore)
-    return () => cancelAnimationFrame(frame)
+    // Chromium replaces content-visibility estimates during the next layout. Its own scroll
+    // anchoring runs after the first frame and can move the saved row a second time.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(restore) })
+    const cancel = (): void => cancelAnimationFrame(frame)
+    el.addEventListener('wheel', cancel, { once: true, passive: true })
+    el.addEventListener('pointerdown', cancel, { once: true })
+    return () => {
+      cancel()
+      el.removeEventListener('wheel', cancel)
+      el.removeEventListener('pointerdown', cancel)
+    }
   }, [saved, shown, older, focus, rootId])
 
   // To the end when a message arrives or changes there; the rows growing on their own (a reply
