@@ -75,7 +75,7 @@ import { covers } from '../../shared/access'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
-import { scopeSession, readSession, writeSession } from './session'
+import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
@@ -122,6 +122,8 @@ export interface State {
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
+  favorites: string[]
+  recents: string[]
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
   navForward: View[] // the screens ahead after going back, newest last: the → button walks forward
   me: { name: string; initials: string }
@@ -177,7 +179,7 @@ export interface Toast {
 // 'invite': a new invite (its form, and first the team's name when it has none); 'invite-ready': an invite's
 // link to send, shown once (`summary`: its role, what they do and what they see); 'person-access': what a
 // member sees, by their id.
-export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' | 'invite' } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'shortcuts' | 'invite' } | { kind: 'search'; conversationId?: string } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
 export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number }
@@ -214,6 +216,7 @@ let state: State = {
   voiceRev: 0,
   navOpen: false,
   view: null,
+  favorites: [], recents: [],
   navBack: [],
   navForward: [],
   me: { name: 'Eu', initials: 'EU' },
@@ -268,7 +271,16 @@ let state: State = {
 const listeners = new Set<() => void>()
 
 function set(update: (s: State) => State): void {
+  const previous = state
   state = update(state)
+  if (previous.view !== state.view && state.view?.kind === 'conversation' && state.ready) {
+    const id = state.view.id
+    if (state.recents[0] !== id) {
+      const recents = [id, ...state.recents.filter((c) => c !== id)].slice(0, 12)
+      state = { ...state, recents }
+      writeSession('recent', JSON.stringify(recents))
+    }
+  }
   listeners.forEach((l) => l())
 }
 
@@ -879,6 +891,8 @@ export async function start(): Promise<void> {
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
+      favorites: restoredIds('favorites', snap.conversations),
+      recents: restoredIds('recent', snap.conversations),
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
@@ -1108,6 +1122,12 @@ const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conve
 // stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
 // The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
 // (back to `from`) isn't a step either, and leaving it for somewhere else steps from `from`.
+export function toggleFavorite(id: string): void {
+  const favorites = state.favorites.includes(id) ? state.favorites.filter((v) => v !== id) : [...state.favorites, id]
+  writeSession('favorites', JSON.stringify(favorites))
+  set((s) => ({ ...s, favorites }))
+}
+
 export const navigate = (view: View): void =>
   set((s) => {
     const same = sameView(s.view, view)

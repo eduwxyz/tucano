@@ -8,6 +8,7 @@ import type { AvatarFinish } from '../../../shared/types'
 import gallery from '../assets/bot-avatars.json'
 
 const PATHS: Record<string, ReactNode> = {
+  star: <path d="m12 3 2.9 5.9 6.5 1-4.7 4.5 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.5 6.5-1Z" />,
   hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   at: (
