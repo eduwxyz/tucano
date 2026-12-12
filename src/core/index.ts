@@ -2254,11 +2254,12 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     if (!agent || agent.archived) throw new Error(L('core.index.thatAgentNoLongerExists'))
     // A skill is checked before the agent fields: a missing one refuses the card whole, instead of
     // leaving the fields applied and the skill not.
+    const everyone = db.agents().filter(isTeam).map((a) => a.id)
     for (const sc of p.skills ?? []) {
       const k = db.skill(sc.skillId)
       if (!k) throw new Error(L('core.index.thatSkillNoLongerExists'))
       // Checked again here: another card may have taken the others off since this one was proposed.
-      if (!sc.on && lastFollower(k, agent.id)) throw new Error(lastFollowerError(agent.name, k.name))
+      if (!sc.on && lastFollower(k, agent.id, everyone)) throw new Error(lastFollowerError(agent.name, k.name))
     }
     const channelIds = db.conversations().filter((c) => c.kind === 'channel' && c.members.includes(agent.id)).map((c) => c.id)
     const prior = Object.fromEntries(Object.keys(p.changes).map((k) => [k, agent[k as keyof AgentChanges]])) as AgentChanges
@@ -2268,7 +2269,6 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     // A new @handle: what calls the old one (routine requests, instructions) calls the new one.
     const mentions = p.changes.handle && p.changes.handle !== agent.handle ? renameMentions(ctx, agent.handle, p.changes.handle, p.changes.instructions !== undefined ? agent.id : undefined) : undefined
     if (p.skills?.length) {
-      const everyone = db.agents().filter(isTeam).map((a) => a.id)
       const skillPriors: Record<string, { before: string[]; after: string[] }> = {}
       for (const sc of p.skills) {
         const k = db.skill(sc.skillId)!
