@@ -111,6 +111,21 @@ try {
   await win.setViewportSize({ width: 1280, height: 820 })
   const channel = (id) => win.locator('.channel-row .nav-item').filter({ hasText: id }).first().click()
   await channel('produto')
+  const reading = () => win.locator('.messages').first().evaluate(async (el) => {
+    for (let frame = 0; frame < 8; frame++) await new Promise((done) => requestAnimationFrame(done))
+    const top = el.getBoundingClientRect().top
+    const row = [...el.querySelectorAll(':scope > [data-id]')].find((r) => r.getBoundingClientRect().bottom > top)
+    return { id: row.dataset.id, offset: row.getBoundingClientRect().top - top }
+  })
+  await win.locator('.messages').first().evaluate((el) => { el.scrollTop -= 1130 })
+  const before = await reading()
+  await channel('design')
+  await channel('produto')
+  const after = await reading()
+  assert.equal(after.id, before.id)
+  assert.ok(Math.abs(after.offset - before.offset) < 2, JSON.stringify({ before, after }))
+  console.log('reading position restored', after)
+  await win.locator('.messages').first().evaluate((el) => { el.scrollTop = el.scrollHeight })
 
   await win.locator('.desktop-bar select').selectOption('compact')
   await win.waitForSelector('[data-density=compact]')

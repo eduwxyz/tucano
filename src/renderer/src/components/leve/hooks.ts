@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { useVisibleClock } from '../../visible-clock'
 import { windowNow } from '../../../../shared/quota-window'
 import type { Approval } from '../../../../shared/types'
 import { amAdmin, canDecide, loadExecutions, teamMode, useStore } from '../../store'
@@ -8,12 +9,7 @@ import { callsOf, decidedForMe, waitingOn } from './team/home-data'
 
 // The clock, a minute at a time: "há 5 min" and the day line move on their own.
 export function useNow(every = 60_000): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), every)
-    return () => clearInterval(t)
-  }, [every])
-  return now
+  return useVisibleClock(true, every)
 }
 
 // A menu that is open closes on a click outside `box` and on Escape, as the app's other menus do;

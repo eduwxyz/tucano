@@ -18,7 +18,7 @@ import {
 import { readSession, writeSession } from '../session'
 import { Modal } from './Modal'
 import { Icon, duration } from './ui'
-import { useNow } from './leve/hooks'
+import { useVisibleClock } from '../visible-clock'
 
 type Section = 'attention' | 'activity' | 'files' | 'away'
 type Entry = {
@@ -106,7 +106,7 @@ function entries(s: State, since: number, until: number, reviewed: number): Reco
 }
 
 function Progress({ message }: { message: Message }): ReactNode {
-  const now = useNow(1000)
+  const now = useVisibleClock(true)
   const run = message.run!
   const done = run.steps.filter((step) => step.status === 'done').length
   return (
