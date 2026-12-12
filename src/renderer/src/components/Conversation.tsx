@@ -3854,14 +3854,22 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
 
   return (
     <div className="composer-wrap">
-      {/* The work this conversation is carrying, attached to the field it belongs to. A thread has
-          no drawer of its own: what runs inside one is a row of its conversation's. */}
-      {!threadId && !plain && (
+      {/* The work this conversation carries, attached to the field it belongs to. An open thread
+          gets the same drawer above its own field, scoped to that thread. */}
+      {!plain && !threadId && (
         <WorkDrawer
           key={conversationId}
           conversationId={conversationId}
           {...(onJump ? { onJump } : {})}
           onThread={(rootId) => openThread(rootId)}
+        />
+      )}
+      {!plain && threadId && (
+        <WorkDrawer
+          key={`${conversationId}::thread:${threadId}`}
+          conversationId={conversationId}
+          threadId={threadId}
+          {...(onJump ? { onJump } : {})}
         />
       )}
       {waiting.length > 0 && !plain && (
