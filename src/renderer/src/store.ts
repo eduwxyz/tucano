@@ -652,8 +652,11 @@ export function useLiveText(m: Message, every = 0): string {
     (l: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       let last = 0
+      const resume = (): void => { if (!document.hidden) l() }
+      if (every && typeof document !== 'undefined') document.addEventListener('visibilitychange', resume)
       const off = listen(liveListeners, m.id, () => {
         if (!every) return l()
+        if (typeof document !== 'undefined' && document.hidden) return
         if (timer) return
         timer = setTimeout(
           () => {
@@ -666,6 +669,7 @@ export function useLiveText(m: Message, every = 0): string {
       })
       return () => {
         clearTimeout(timer)
+        if (every && typeof document !== 'undefined') document.removeEventListener('visibilitychange', resume)
         off()
       }
     },

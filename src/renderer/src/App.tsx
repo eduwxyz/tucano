@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
@@ -13,18 +13,12 @@ import { ImageMenu } from './components/ImageMenu'
 import { AgentPage, ApprovalsPage, ConnectorsPage, SettingsPage } from './components/Pages'
 import { VaultPage } from './components/Vault'
 import { UsagePage } from './components/Usage'
-import { MemoryPage } from './components/Memory'
-import { WikiView } from './components/Wiki'
+import { MissionsPage } from './components/Missions'
 import { RoutinesPage } from './components/Routines'
-import { SkillsPage } from './components/Skills'
-import { ReportPage } from './components/Report'
-import { BoardPage } from './components/Board'
-import { OrgPage } from './components/OrgChart'
+import { WikiView } from './components/Wiki'
 import { Onboarding } from './components/Onboarding'
 import { Intro } from './components/Intro'
-import { MissionsPage } from './components/Missions'
 import { Hub, hubTab } from './components/Hubs'
-import { DocumentsView } from './components/docs/Documents'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
@@ -35,6 +29,13 @@ import { Icon } from './components/ui'
 import { NameModal } from './components/People'
 import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { paintOmarchy, useOmarchy } from './omarchy'
+
+const BoardPage = lazy(() => import('./components/Board').then((m) => ({ default: m.BoardPage })))
+const OrgPage = lazy(() => import('./components/OrgChart').then((m) => ({ default: m.OrgPage })))
+const ReportPage = lazy(() => import('./components/Report').then((m) => ({ default: m.ReportPage })))
+const SkillsPage = lazy(() => import('./components/Skills').then((m) => ({ default: m.SkillsPage })))
+const MemoryPage = lazy(() => import('./components/Memory').then((m) => ({ default: m.MemoryPage })))
+const DocumentsView = lazy(() => import('./components/docs/Documents').then((m) => ({ default: m.DocumentsView })))
 
 export function App(): ReactNode {
   const view = useStore((s) => s.view)
@@ -170,29 +171,31 @@ export function App(): ReactNode {
       <main className="main">
         <DesktopBar layout={layout} />
         {!layout.focus && <HolidayLights />}
-        {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
-        {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
-        {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
-        {view.kind === 'approvals' && <ApprovalsPage />}
-        {view.kind === 'connectors' && <ConnectorsPage />}
-        {view.kind === 'vault' && <VaultPage tab={view.tab} />}
-        {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
-        {tab && (
-          <Hub tab={tab}>
-            {tab === 'memory' && <MemoryPage />}
-            {tab === 'wiki' && <WikiView />}
-            {tab === 'skills' && <SkillsPage />}
-            {tab === 'documents' && <DocumentsView />}
-            {tab === 'routines' && <RoutinesPage />}
-            {tab === 'report' && <ReportPage />}
-            {tab === 'usage' && <UsagePage />}
-          </Hub>
-        )}
-        {view.kind === 'wiki' && !tab && <WikiView />}
-        {view.kind === 'org' && <OrgPage />}
-        {view.kind === 'board' && <BoardPage />}
-        {view.kind === 'settings' && <SettingsPage />}
-        {view.kind === 'missions' && <MissionsPage />}
+        <Suspense fallback={<div role="status" className="muted small">{L('ui.workspaceManager.loading')}</div>}>
+          {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
+          {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
+          {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
+          {view.kind === 'approvals' && <ApprovalsPage />}
+          {view.kind === 'connectors' && <ConnectorsPage />}
+          {view.kind === 'vault' && <VaultPage tab={view.tab} />}
+          {/* Conhecimento and Operação: one header with tabs over the page (Hubs.tsx). */}
+          {tab && (
+            <Hub tab={tab}>
+              {tab === 'memory' && <MemoryPage />}
+              {tab === 'wiki' && <WikiView />}
+              {tab === 'skills' && <SkillsPage />}
+              {tab === 'documents' && <DocumentsView />}
+              {tab === 'routines' && <RoutinesPage />}
+              {tab === 'report' && <ReportPage />}
+              {tab === 'usage' && <UsagePage />}
+            </Hub>
+          )}
+          {view.kind === 'wiki' && !tab && <WikiView />}
+          {view.kind === 'org' && <OrgPage />}
+          {view.kind === 'board' && <BoardPage />}
+          {view.kind === 'settings' && <SettingsPage />}
+          {view.kind === 'missions' && <MissionsPage />}
+        </Suspense>
       </main>
       <CoachLayer />
       <AgentCardLayer />

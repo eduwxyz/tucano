@@ -43,15 +43,23 @@ jobs:
         working-directory: current
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a node scripts/bench-desktop.mjs 20 ../baseline > results.json
+            prefix=(xvfb-run -a)
           else
-            node scripts/bench-desktop.mjs 20 ../baseline > results.json
+            prefix=()
           fi
+          "${prefix[@]}" node scripts/check-desktop-ux.mjs
+          "${prefix[@]}" node scripts/bench-desktop.mjs 20 ../baseline > results.json
+          "${prefix[@]}" node scripts/bench-interactions.mjs ../baseline > interactions.json
           node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
           import { readFileSync } from 'node:fs'
           const { versions: [before, after] } = JSON.parse(readFileSync('results.json', 'utf8'))
-          console.log('| Measurement (ms) | Median before | Median after | p95 before | p95 after |')
+          console.log('| Measurement | Median before | Median after | p95 before | p95 after |')
           console.log('| --- | ---: | ---: | ---: | ---: |')
+          const interactions = JSON.parse(readFileSync('interactions.json', 'utf8'))
+          for (const key of ['sendMs', 'streamLagMs', 'frameMs']) {
+            before.summary[key] = interactions.before[key]
+            after.summary[key] = interactions.current[key]
+          }
           for (const [metric, a] of Object.entries(before.summary)) {
             const b = after.summary[metric]
             console.log('|', metric, '|', a.median, '|', b.median, '|', a.p95, '|', b.p95, '|')
@@ -60,4 +68,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-performance-${{ matrix.os }}
-          path: current/results.json
+          path: |
+            current/results.json
+            current/interactions.json

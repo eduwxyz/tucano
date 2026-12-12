@@ -1,3 +1,5 @@
+import { useVisibleClock as useNow } from '../visible-clock'
+import { useVirtualRows } from '../virtual-rows'
 import { readingPosition, rememberReading } from '../session'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
@@ -209,7 +211,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
     if (focus && !focusHere) void loadOlder(id, focus)
   }, [id, focus, focusHere])
   const target = useStore((s) => s.panel?.kind === 'thread' ? s.panel : null)
-  const thread = useStore((s) => (s.panel?.kind === 'thread' ? s.panel.id : undefined))
+  const thread = target?.id
   const wide = useStore((s) => s.panelWide)
   // Something above the field pressed to go to a reply: open its thread first when it lives in one.
   // The count is what makes pressing the same one again move again.
@@ -529,7 +531,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   }, [saved, rootId, conversationId, older])
   const [farFromBottom, setFarFromBottom] = useState(false)
   const [loading, setLoading] = useState(false)
-  const before = useRef<{ height: number; top: number } | null>(null) // the list as it was, while older messages come
+  const before = useRef<{ height: number; top: number; row?: HTMLElement; y?: number } | null>(null) // the list as it was, while older messages come
   // In a DM, whose it is (for the empty state).
   const dmName = useStore((s) => {
     const c = s.conversations.find((x) => x.id === conversationId)
@@ -548,8 +550,10 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
   // Finishing a reply can reorder it. Never let a moving anchor hide the latest batch.
   const position = anchor && !focus && !lead ? shown.findIndex((row) => rowKey(row) === anchor) : 0
   const start = Math.max(0, Math.min(position, shown.length - MESSAGE_BATCH))
-  const visible = start ? shown.slice(start) : shown
-  const first = visible[0] && rowKey(visible[0])
+  const keys = useMemo(() => shown.map(rowKey), [shown])
+  const windowed = useVirtualRows(ref, keys, start, focusAt, focusKey, saved?.id, stick)
+  const visible = shown.slice(windowed.from, windowed.to)
+  const first = keys[start]
   useEffect(() => {
     if (focus) setAnchor(undefined)
   }, [focus])
@@ -595,7 +599,7 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     })
     for (const row of el.children) watch.observe(row)
     return () => watch.disconnect()
-  })
+  }, [shown, windowed.from, windowed.to, lead, replies, loading])
 
   // Older messages came in above: what was on screen stays where it was (unless the browser kept it already).
   useLayoutEffect(() => {
@@ -603,13 +607,18 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
     const was = before.current
     before.current = null
     if (!el || !was) return
+    if (was.row?.isConnected && was.y !== undefined) {
+      el.scrollTop += was.row.getBoundingClientRect().top - was.y
+      return
+    }
     const grown = el.scrollHeight - was.height
     if (grown > 0 && Math.abs(el.scrollTop - was.top) < 2) el.scrollTop = was.top + grown
   }, [first])
 
   const more = (el: HTMLDivElement): void => {
-    if (loading || el.scrollTop > 800 || (!start && !older)) return
-    before.current = { height: el.scrollHeight, top: el.scrollTop }
+    if (loading || windowed.top || el.scrollTop > 800 || (!start && !older)) return
+    const row = el.querySelector<HTMLElement>(':scope > [data-id]') ?? undefined
+    before.current = { height: el.scrollHeight, top: el.scrollTop, row, y: row?.offsetHeight ? row.getBoundingClientRect().top : undefined }
     if (start > 0) {
       setAnchor(rowKey(shown[Math.max(0, start - MESSAGE_BATCH)]!))
       return
@@ -683,16 +692,18 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
         const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
         stick.current = fromBottom < 60
         setFarFromBottom(fromBottom > el.clientHeight / 2)
+        windowed.track(el)
         more(el)
       }}
     >
       {loading && <div className="messages__older muted small">{L('ui.conversation.loadingEarlierMessages')}</div>}
       {lead}
+      {windowed.top > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.top }} />}
       {visible.map((item, i) => {
         if (item.kind === 'no-news') return <NoNewsLine key={item.key} line={item} focus={holder === item ? focus : undefined} replies={replies} />
         const m = item.message
         if (obvious.has(m.id)) return null
-        const above = visible[i - 1]
+        const above = shown[windowed.from + i - 1]
         const prev = above?.kind === 'message' ? above.message : undefined
         const grouped =
           !!prev &&
@@ -705,9 +716,10 @@ function ConversationRows({ rootId, messages: all, replies, older, conversationI
           m.author.kind !== 'routine'
         return <MessageRow key={m.id} message={m} grouped={grouped} replies={replies && (replies.get(m.id) ?? NO_REPLIES)} ask={item.ask} askReplies={item.ask && replies?.get(item.ask.id)} fold={m.id !== latestReply} />
       })}
+      {windowed.bottom > 0 && <div aria-hidden="true" className="row-space" style={{ height: windowed.bottom }} />}
       {farFromBottom && (
         <div className="messages__jump">
-          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' })}>
+          <button className="messages__jump-btn" title={L('ui.conversation.goToTheEnd')} aria-label={L('ui.conversation.goToTheEndOfTheConversation')} onClick={() => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: windowed.bottom || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
             <Icon name="down" size={15} />
           </button>
         </div>
@@ -723,8 +735,20 @@ const AGENT_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions, remarkLocalPaths
 const PLAIN_PLUGINS = [remarkGfm, remarkBreaks, remarkMentions]
 
 // Parsing is by far the most expensive part of drawing a message, so it only runs when the text changes.
-const MessageMarkdown = memo(Markdown)
-const STREAM_MS = 140 // a streaming reply's Markdown, about 7 times a second
+// The synchronous Markdown parser returns an immutable element tree. The message identity
+// scopes local-link components to their source. Avoid retaining partial streams and large trees.
+const parsed = new Map<Message, { text: string; plugins: unknown; tree: ReactNode }>()
+const MessageMarkdown = memo(function MessageMarkdown({ source, ...props }: ComponentProps<typeof Markdown> & { source?: Message }) {
+  const text = props.children ?? ''
+  if (!source || source.run?.status === 'working' || text.length > 8192) return <Markdown {...props} />
+  const cached = parsed.get(source)
+  if (cached && cached.text === text && cached.plugins === props.remarkPlugins) return cached.tree
+  const tree = Markdown(props)
+  if (parsed.size >= 128) parsed.delete(parsed.keys().next().value!)
+  parsed.set(source, { text, plugins: props.remarkPlugins, tree })
+  return tree
+})
+const STREAM_MS = 80 // Coalesce words while keeping short replies responsive.
 const NO_ATTACHED: Artifact[] = []
 
 // `replies`: in a timeline with threads, the replies to this message (none yet: empty).
@@ -799,20 +823,16 @@ function ReadingText({ fold, children }: { fold: boolean; children: ReactNode })
 // `fold`: a long reply shows its start and "Read all" (every reply in the timeline but the newest one).
 // `plain`: as a thread's own heading, where a request reads whole.
 export const MessageRow = memo(function MessageRow({ message, grouped, replies, plain, ask, askReplies, fold = false }: { message: Message; grouped: boolean; replies?: Message[]; plain?: boolean; ask?: Message; askReplies?: Message[]; fold?: boolean }): ReactNode {
-  const me = useStore((s) => s.me)
-  // In the timeline (not as the thread's own heading), lit while its thread is open on the side.
-  const threadOpen = useStore((s) => !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id)
-  const agent = useStore((s) => (message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined))
-  const approval = useStore((s) => (message.run?.approvalId ? s.approvals.find((a) => a.id === message.run!.approvalId) : undefined))
-  const team = useStore(teamMode)
-  // In a DM, a request another agent made to this one: a folded line, not that agent's voice.
-  const folded = useStore((s) => !plain && isRequestRow(s, message))
-  // Someone else's message reads with their name and initials; mine, as always.
-  const other = useStore((s) => (message.author.kind === 'person' && !isMine(s, message.author) ? personName(s, message.author.id) : undefined))
+  const { me, team, leve, agent, approval, folded, other, liveBrowser, threadOpen } = useStore((s) => ({
+    me: s.me, team: teamMode(s), leve: isLeve(s),
+    agent: message.author.kind === 'agent' ? agentById(s, message.author.id) : undefined,
+    approval: message.run?.approvalId ? s.approvals.find((a) => a.id === message.run!.approvalId) : undefined,
+    folded: !plain && isRequestRow(s, message),
+    other: message.author.kind === 'person' && !isMine(s, message.author) ? personName(s, message.author.id) : undefined,
+    liveBrowser: message.author.kind === 'agent' && liveBrowserOn(s, message),
+    threadOpen: !!replies && s.panel?.kind === 'thread' && s.panel.id === message.id
+  }))
   const attached = useStore((s) => (message.author.kind === 'person' ? attachedTo(s, message.id) : NO_ATTACHED))
-  // The browser shows live on the agent's latest message that used it while there is something to watch (store.ts).
-  const liveBrowser = useStore((s) => !!agent && liveBrowserOn(s, message))
-  const leve = useStore(isLeve) // Leve draws the same message its own way (leve/Message.tsx)
   const askedHere = useStore((s) =>
     !message.threadId && message.author.kind === 'person'
       ? s.delegations.filter((d) => d.originConversationId === message.conversationId && d.originThreadId === message.id)
@@ -880,9 +900,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
     const words = text ? (
       <div className="md lvm__text">
         {agent && message.run?.status !== 'working' ? (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
+          <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
         ) : (
-          <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
+          <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
         )}
       </div>
     ) : null
@@ -894,7 +914,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
           {own && (
             <div className="lvm__bubble">
               <div className="md lvm__text">
-                <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toUpperCase() + own.slice(1))}</MessageMarkdown>
+                <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(own.charAt(0).toUpperCase() + own.slice(1))}</MessageMarkdown>
               </div>
             </div>
           )}
@@ -1047,9 +1067,9 @@ export const MessageRow = memo(function MessageRow({ message, grouped, replies, 
         ) : text ? (
           <ReadingText fold={fold && message.author.kind === 'agent' && message.run?.status !== 'working'}>
             {agent && message.run?.status !== 'working' ? (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
+              <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={AGENT_PLUGINS} components={agentMarkdown}>{wikiLinks(readable(text))}</MessageMarkdown>
             ) : (
-              <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
+              <MessageMarkdown source={message} urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(message.author.kind === 'agent' ? readable(text) : text)}</MessageMarkdown>
             )}
             {ytIds.length > 0 && (
               <div className="yt-cards">
@@ -2554,17 +2574,6 @@ export function ReplyText({ text }: { text: string }): ReactNode {
   return <MessageMarkdown urlTransform={safeUrl} remarkPlugins={PLAIN_PLUGINS} components={plainMarkdown}>{wikiLinks(text)}</MessageMarkdown>
 }
 const plainMarkdown = { pre: CodeBlock, a: (p: { href?: string; children?: ReactNode }) => <WikiLink href={p.href}>{p.children}</WikiLink>, span: MentionSpan }
-
-// Now, every second while `on`: the clock of a reply at work.
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    if (!on) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [on])
-  return now
-}
 
 // While the whole steps come (a finished reply sends them in brief): one muted line, and a retry if they did not.
 export function StepsLoading({ failed, retry }: { failed: boolean; retry: () => void }): ReactNode {

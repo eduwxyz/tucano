@@ -40,7 +40,7 @@ async function prepare(name, cwd) {
       })
       db.markRead(id, person.id)
     }
-    return { name, cwd, db, profile, samples: { historyMs: [], launchMs: [], switchMs: [] } }
+    return { name, cwd, db, profile, samples: { historyMs: [], launchMs: [], switchMs: [], readBackMs: [], mountedRows: [] } }
   } catch (error) {
     db.close()
     throw error
@@ -102,6 +102,11 @@ async function run({ cwd, profile, samples }, warmup, verify) {
       return times
     }, channels)
     if (!warmup) samples.switchMs.push(...times)
+    const history = await readBack(win)
+    if (!warmup) {
+      samples.readBackMs.push(history.ms)
+      samples.mountedRows.push(history.rows)
+    }
     if (verify) await checkHistory(win)
     assert.deepEqual(errors, [])
   } finally {
@@ -109,21 +114,37 @@ async function run({ cwd, profile, samples }, warmup, verify) {
   }
 }
 
-// Untimed. Read far enough back to cross a core page, open a thread, then jump
-// to a search result outside the initially mounted rows of a different channel.
+// Traverse at least one core page. A virtual list removes its tail while moving up.
+async function readBack(win) {
+  return win.evaluate(async () => {
+    const el = document.querySelector('.messages')
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const mounted = () => [...el.querySelectorAll(':scope > [data-id]')].map(r => Number(r.dataset.id.split('-').at(-1)))
+    const t = performance.now()
+    let ids = mounted()
+    for (let step = 0; step < 16 && ids[0] >= 9889; step++) {
+      const first = ids[0]
+      el.scrollTop = 0
+      while (mounted()[0] === first && performance.now() - t < 10000) await frame()
+      await frame()
+      ids = mounted()
+      for (let i = 1; i < ids.length; i++) {
+        if (ids[i] !== ids[i-1] + (ids[i-1] % 10 === 2 ? 2 : 1)) throw Error('Gap in history ' + ids)
+      }
+    }
+    if (!(ids[0] < 9889)) throw Error('Earlier history unreachable ' + ids)
+    const result = { ms: performance.now() - t, rows: ids.length }
+    el.scrollTop = el.scrollHeight
+    for (let i = 0; i < 60 && mounted().at(-1) !== 9999; i++) await frame()
+    await frame()
+    if (mounted().at(-1) !== 9999) throw Error('Could not return to the latest message')
+    return result
+  })
+}
+
 async function checkHistory(win) {
   const list = win.locator('.messages').first()
   const rows = list.locator(':scope > [data-id]')
-  for (let i = 0; i < 15 && (await rows.count()) <= 100; i++) {
-    const previous = await rows.count()
-    await list.evaluate(el => { el.scrollTop = 0 })
-    await rows.nth(previous).waitFor({ state: 'attached' })
-    await win.waitForFunction(() => document.querySelector('.messages').scrollTop > 0)
-  }
-  assert.ok(await rows.count() > 100)
-  const ids = await rows.evaluateAll(nodes => nodes.map(el => Number(el.dataset.id.split('-').at(-1))))
-  const expected = Array.from({ length: count - ids[0] }, (_, i) => ids[0] + i).filter(i => i % 10 !== 3)
-  assert.deepEqual(ids, expected)
   await list.locator('[data-id$="-9992"] + .thread-reply-row .thread-reply__main').click()
   await win.waitForSelector('.side-panel [data-id$="-9993"]')
   await win.keyboard.press('Escape')

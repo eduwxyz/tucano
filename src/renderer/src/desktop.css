@@ -110,3 +110,4 @@
 .desk-event span, .desk-event small { color: var(--text-2) }
 .desk-progress { display: grid; gap: 5px }
 .desk-progress progress { width: 100%; height: 5px; accent-color: var(--accent) }
+.messages > .row-space { flex: none; pointer-events: none; overflow-anchor: none }
