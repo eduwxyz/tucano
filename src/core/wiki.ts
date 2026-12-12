@@ -1336,6 +1336,21 @@ export class Wiki {
     return r?.key
   }
 
+  findingState(id: string): string | undefined {
+    const r = this.db.prepare('SELECT state FROM findings WHERE id = ?').get(id) as { state: string } | undefined
+    return r?.state
+  }
+
+  // An agent closes only the finding it was sent, after the pages really changed. The person's
+  // dismissal path is separate; this one leaves no asked state and no stale change card behind.
+  resolveFinding(id: string): void {
+    const key = this.findingKey(id)
+    if (!key) return
+    this.clearAsked(key)
+    this.db.prepare("UPDATE findings SET state = 'resolved' WHERE id = ?").run(id)
+    this.onChange()
+  }
+
   private askedKey(key: string): string {
     return `finding_asked:${key}`
   }
@@ -1657,13 +1672,24 @@ export const WIKI_EDIT: ToolDef = {
     }
   }
 }
+export const WIKI_FINDING_DONE: ToolDef = {
+  name: 'wiki_finding_done',
+  get description() {
+    return L('core.wikiHandoff.findingDoneTool')
+  },
+  get inputSchema() {
+    return { type: 'object' as const, properties: { id: { type: 'string', description: L('core.wikiHandoff.findingIdArg') } }, required: ['id'] }
+  }
+}
 export const WIKI_WRITE_TOOLS = [WIKI_WRITE, WIKI_EDIT]
 export const WIKI_WRITE_TOOL_NAMES = new Set(WIKI_WRITE_TOOLS.map((t) => t.name))
+export const WIKI_FINDING_DONE_TOOLS = [WIKI_FINDING_DONE]
+export const WIKI_FINDING_DONE_TOOL_NAMES = new Set(WIKI_FINDING_DONE_TOOLS.map((t) => t.name))
 
-// The tools an agent gets for its level: the three that read, and the two that write on top of them.
+// The tools an agent gets for its level: the three that read, the two that write and the closing call on top of them.
 export function wikiToolsFor(access: WikiAccess): ToolDef[] {
   if (access === 'none') return []
-  return access === 'read_write' ? [...WIKI_TOOLS, ...WIKI_WRITE_TOOLS] : [...WIKI_TOOLS]
+  return access === 'read_write' ? [...WIKI_TOOLS, ...WIKI_WRITE_TOOLS, ...WIKI_FINDING_DONE_TOOLS] : [...WIKI_TOOLS]
 }
 
 // One write: the text for the agent, and the step the reply shows. `canSee` is what this conversation

@@ -31,6 +31,8 @@ describe('the eight handoff kinds', () => {
     expect(task).toContain('@lia')
     for (const tool of Object.values(HANDOFF_TOOLS)) expect(task).toContain(tool)
     expect(task).toContain('Release discipline')
+    expect(task).toContain('Finding id: f1')
+    expect(task.trimEnd().split('\n\n').at(-1)).toContain('wiki_finding_done')
     expect(task).toContain('Report in one line what you did and where you got the information.')
     expect(task).toContain('only when the pages actually changed')
     expect(task).not.toContain('wiki_ler')

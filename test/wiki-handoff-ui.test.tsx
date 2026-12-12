@@ -42,6 +42,7 @@ const show = async (f: WikiFinding): Promise<void> => {
 }
 const buttons = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('button')]
 const byText = (text: string): HTMLButtonElement | undefined => buttons().find((b) => (b.textContent ?? '').includes(text))
+const order = (): string[] => [...document.querySelectorAll<HTMLButtonElement>('.wk-handoff__actions button')].map((b) => (b.textContent ?? '').trim())
 
 beforeEach(() => {
   setLang('en')
@@ -65,6 +66,7 @@ describe('the handoff on the finding card', () => {
     expect([...picker.options].map((o) => o.textContent)).not.toContain('Nina')
     expect(document.querySelector('.wk-handoff__reason')).toBeNull()
     expect(byText('Ask agent')).toBeDefined()
+    expect(order()).toEqual(['Ask agent', 'Dismiss'])
     await act(async () => byText('Ask agent')!.click())
     expect(call).toHaveBeenCalledWith('wikiAskFinding', { id: 'f1', agentId: 'lia', reassign: false })
   })
@@ -75,9 +77,11 @@ describe('the handoff on the finding card', () => {
     expect(document.querySelector('.wk-handoff__asked')?.getAttribute('data-agent')).toBe('lia')
     expect(byText('Reassign')).toBeDefined()
     expect(byText('Cancel')).toBeDefined()
+    expect(order()).toEqual(['Reassign', 'Cancel', 'Dismiss'])
     expect(document.querySelector('.wk-handoff select')).toBeNull()
     await act(async () => byText('Reassign')!.click())
     expect(document.querySelector<HTMLSelectElement>('.wk-handoff select')!.value).toBe('lia')
+    expect(order()).toEqual(['Reassign', 'Cancel', 'Dismiss'])
     await act(async () => byText('Reassign')!.click())
     expect(call).toHaveBeenCalledWith('wikiAskFinding', { id: 'f1', agentId: 'lia', reassign: true })
   })
@@ -89,6 +93,8 @@ describe('the handoff on the finding card', () => {
     expect(document.querySelector('.wk-handoff__reason')).toBeNull()
     expect(document.querySelector('.wk-handoff select')).toBeNull()
     expect(byText('Ask agent')).toBeUndefined()
+    expect(order()).toEqual([])
+    expect(document.querySelector('.wk-handoff__solo button')?.textContent?.trim()).toBe('Dismiss')
   })
 
   it('keeps Cancel and drops Reassign when the asked agent loses rights', async () => {
@@ -99,6 +105,7 @@ describe('the handoff on the finding card', () => {
     expect(byText('Reassign')).toBeUndefined()
     expect(document.querySelector('.wk-handoff select')).toBeNull()
     expect(document.querySelector('.wk-handoff__reason')).toBeNull()
+    expect(order()).toEqual(['Cancel', 'Dismiss'])
   })
 
   it('closes an open reassign row when eligibility disappears', async () => {
@@ -109,6 +116,7 @@ describe('the handoff on the finding card', () => {
     await show(finding('stale', { id: 'f2', asked: { agentId: 'lia', handle: 'lia', at: Date.now(), conversationId: 'dm-1' } }))
     expect(document.querySelector('.wk-handoff select')).toBeNull()
     expect(byText('Cancel')).toBeDefined()
+    expect(order()).toEqual(['Cancel', 'Dismiss'])
     expect(document.querySelector('[role="alert"]')).toBeNull()
   })
 
@@ -118,6 +126,7 @@ describe('the handoff on the finding card', () => {
     expect(document.querySelector('.wk-handoff__reason')).toBeNull()
     expect(document.querySelector('.wk-handoff select')).toBeTruthy()
     expect(byText('Ask agent')).toBeDefined()
+    expect(order()).toEqual(['Ask agent', 'Dismiss'])
     call.mockImplementationOnce(async () => [])
     await show(finding('stale', { id: 'f2' }))
     expect(document.querySelector('.wk-handoff select')).toBeNull()
@@ -129,9 +138,11 @@ describe('the handoff on the finding card', () => {
     await show(finding('contradiction', { change: { id: 'c1', at: 1, by: 'review', state: 'pending', ops: [{ op: 'replace', page: 'Release discipline', old: 'a', new: 'b' }] } }))
     expect(document.querySelector('.wk-handoff__note')?.textContent).toContain('proposed change')
     expect(document.querySelector('.wk-handoff')).toBeTruthy()
+    expect(byText('Dismiss')).toBeUndefined()
     await show(finding('git'))
     expect(document.querySelector('.wk-handoff__left')?.textContent).toContain('credentials')
     expect(document.querySelector('.wk-handoff select')).toBeNull()
+    expect(order()).toEqual(['Dismiss'])
   })
 
   it('reports a refused ask on the card', async () => {

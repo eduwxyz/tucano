@@ -3,7 +3,7 @@
 // never closes a finding.
 import { L } from '../shared/lang'
 import { isTeam, wikiAccess, type Agent, type Settings, type WikiFinding } from '../shared/types'
-import { pageKey } from './wiki'
+import { pageKey, type Wiki } from './wiki'
 
 // git findings are sync failures with credentials, host keys or repository setup. A person handles
 // those; the eight others can be handed to an agent who can write the wiki.
@@ -13,7 +13,7 @@ export const canHandoff = (kind: WikiFinding['kind']): boolean => (HANDOFF_KINDS
 
 // The exact English names, as the agent's tool list names them (Portuguese aliases stay in
 // src/shared/tool-aliases.ts).
-export const HANDOFF_TOOLS = { index: 'wiki_index', search: 'wiki_search', read: 'wiki_read', write: 'wiki_write', edit: 'wiki_edit' } as const
+export const HANDOFF_TOOLS = { index: 'wiki_index', search: 'wiki_search', read: 'wiki_read', write: 'wiki_write', edit: 'wiki_edit', done: 'wiki_finding_done' } as const
 
 export function findingPages(f: WikiFinding): string[] {
   return [...new Set([...f.pages, ...(f.name ? [f.name] : [])].filter((p) => !!p && p.trim()))]
@@ -103,10 +103,35 @@ export function buildHandoffTask(f: WikiFinding, o: TaskOptions): string {
   const pages = findingPages(f)
   return [
     L('core.wikiHandoff.askedToResolve', { handle: o.handle }),
+    L('core.wikiHandoff.findingId', { id: f.id }),
     L('core.wikiHandoff.finding', { kind: KIND_LABEL[f.kind as HandoffKind](), text: f.text, pages: pages.join(', ') }),
     instruction[f.kind as HandoffKind](t),
     ...(o.change && f.change ? [L('core.wikiHandoff.changeWaiting', { ops: JSON.stringify(f.change.ops) })] : []),
     L('core.wikiHandoff.reportLine'),
-    L('core.wikiHandoff.notResolved')
+    L('core.wikiHandoff.notResolved'),
+    L('core.wikiHandoff.callWhenDone', { tool: HANDOFF_TOOLS.done, id: f.id })
   ].join('\n\n')
+}
+
+// The agent's own way to close a finding it was asked to resolve. The person's admin RPC is not
+// used here: this checks the assignment and the agent's rights again at the moment of the call.
+export function resolveFindingHandoff(
+  wiki: Pick<Wiki, 'finding' | 'findingKey' | 'findingState' | 'asked' | 'resolveFinding'>,
+  agent: Agent,
+  id: string | undefined
+): { text: string; error?: boolean; step: { label: string; detail: string } } {
+  const step = { label: L('core.wikiHandoff.markingFindingDone'), detail: id ?? '' }
+  if (!id) return { text: L('core.wikiHandoff.missingFindingId'), error: true, step }
+  const key = wiki.findingKey(id)
+  if (!key) return { text: L('core.wikiHandoff.findingNotAvailable'), error: true, step }
+  if (wiki.findingState(id) !== 'open') return { text: L('core.wikiHandoff.findingNotOpen'), error: true, step }
+  const f = wiki.finding(id)
+  if (!f || !canHandoff(f.kind)) return { text: L('core.wikiHandoff.findingNotAvailable'), error: true, step }
+  const asked = wiki.asked(key)
+  if (!asked) return { text: L('core.wikiHandoff.findingNotAssigned'), error: true, step }
+  if (asked.agentId !== agent.id) return { text: L('core.wikiHandoff.findingNotYours'), error: true, step }
+  if (!isTeam(agent) || agent.archived || agent.kind === 'tuca' || wikiAccess(agent) !== 'read_write') return { text: L('core.wikiHandoff.agentCannotWrite'), error: true, step }
+  if (f.change && (f.change.state === 'pending' || f.change.state === 'conflict')) return { text: L('core.wikiHandoff.changeBlocksDone'), error: true, step }
+  wiki.resolveFinding(id)
+  return { text: L('core.wikiHandoff.findingDone', { id }), step }
 }
