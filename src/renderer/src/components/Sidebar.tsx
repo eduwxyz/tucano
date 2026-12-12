@@ -308,6 +308,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 }
 
 export function Sidebar(): ReactNode {
+  const view = useStore((s) => s.view)
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -559,6 +560,16 @@ export function Sidebar(): ReactNode {
   return (
     <aside className="sidebar">
       <div className="sidebar__drag" />
+      <nav className="desk-rail" aria-label={L('ui.sidebar.channels')}>
+        {arranged.loose.concat(arranged.groups.flatMap((g) => g.channels)).filter((c) => channelShows(c.id)).map((c) => (
+          <div className="desk-rail__row" key={c.id}>
+            <button title={'#' + c.name} aria-label={c.name} className={`nav-item ${view?.kind === 'conversation' && view.id === c.id ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: c.id })}>
+              {Array.from(c.name).slice(0, 2).join('').toUpperCase()}
+            </button>
+          </div>
+        ))}
+        <button className="icon-btn" title={L('ui.dialogs.newChannel')} onClick={() => openDialog({ kind: 'new-channel' })}><Icon name="plus" size={15} /></button>
+      </nav>
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
       <div className="workspace">
         <WorkspaceMenu />
