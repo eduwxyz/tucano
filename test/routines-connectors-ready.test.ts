@@ -52,6 +52,28 @@ describe('routines and connectors that are still connecting', () => {
   })
   afterEach(() => warn.mockRestore())
 
+  it.each(['delete', 'edit', 'disable'])('cancels a pending run after %s', async (action) => {
+    const routines = build({ connectorsReady })
+    const r = create(routines)
+    routines.runNow(r.id)
+    if (action === 'delete') routines.remove(r.id)
+    else if (action === 'edit') routines.setPrompt(r.id, 'Changed')
+    else routines.setEnabled(r.id, false)
+    release()
+    await routines.idle()
+    expect(log).toEqual(['waiting-for-connectors', 'connectors-ready'])
+  })
+
+  it('still allows an explicit run of an already disabled routine', async () => {
+    const routines = build({ connectorsReady })
+    const r = create(routines)
+    routines.setEnabled(r.id, false)
+    routines.runNow(r.id)
+    release()
+    await routines.idle()
+    expect(log.at(-1)).toBe('ran')
+  })
+
   it('a late routine waits for the connectors, then runs with them connected', async () => {
     const routines = build({ connectorsReady })
     create(routines)

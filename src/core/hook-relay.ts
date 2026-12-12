@@ -182,13 +182,15 @@ export class RelayLink {
     if (m.type === 'limited') return this.o.onLimited?.(typeof m.at === 'number' ? m.at : Date.now())
     if (m.type !== 'call' || typeof m.id !== 'string' || !m.k || !m.iv || !m.c) return
     let out: { status: number; text: string }
+    let opened = false
     try {
       const open = openSealed({ k: m.k, iv: m.iv, c: m.c }, this.o.creds.key)
+      opened = true
       out = await this.o.onCall({ id: m.id, at: typeof m.at === 'number' ? m.at : Date.now(), ...(m.late ? { late: true } : {}), ...open })
     } catch (e) {
       // One that doesn't open was sealed with another key (an address made again): nothing to do with it.
-      console.warn('[relay] a call did not open:', e instanceof Error ? e.message : e)
-      out = { status: 400, text: '' }
+      console.warn('[relay] call failed:', e instanceof Error ? e.message : e)
+      out = { status: opened ? 503 : 400, text: '' }
     }
     if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ack', id: m.id, status: out.status, text: out.text }))
   }
