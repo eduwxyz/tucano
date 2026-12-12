@@ -17,10 +17,10 @@ const SHOW = 8 // hits handed back (what the screen shows)
 // doesn't say so.
 const WINDOW_DAYS = 180
 
-export function searchMessages(db: Db, people: People, person: Person, q: string, max = SHOW): MessageHit[] {
+export function searchMessages(db: Db, people: People, person: Person, q: string, max = SHOW, conversationId?: string): MessageHit[] {
   const query = q.trim().slice(0, MAX_QUERY)
   if (query.length < MIN) return []
-  const convs = db.conversations(person.id).filter((c) => people.canSeeConversation(person, c))
+  const convs = db.conversations(person.id).filter((c) => (conversationId === undefined || conversationId === c.id) && people.canSeeConversation(person, c))
   const byId = new Map(convs.map((c) => [c.id, c]))
   const found = db.searchMessages(query, convs.map((c) => c.id), SCAN, Date.now() - WINDOW_DAYS * 86_400_000)
   // Each conversation goes through the history's rule; the "earlier history" line it adds isn't a hit.

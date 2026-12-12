@@ -85,3 +85,8 @@
 @media (prefers-reduced-motion: reduce) {
   .app *, .app *::before, .app *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important }
 }
+.desk-pins { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border) }
+.desk-pins h3 { font-size: 12px; margin: 6px 9px; color: var(--text-3) }
+.desk-pins svg, .desktop-bar [aria-pressed=true] svg { color: var(--accent) }
+.desk-key { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px; font-size: 13px }
+.desk-key kbd { background: var(--bg); border: 1px solid var(--border); padding: 3px 7px; border-radius: 6px }

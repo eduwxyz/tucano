@@ -26,6 +26,18 @@ const say = (db: Db, conversationId: string, text: string, author: Message['auth
 }
 
 describe('searching the messages', () => {
+  it('limits a conversation search before ranking and still checks membership', () => {
+    const { db, people, ana, bia } = team()
+    for (const id of ['a', 'b']) {
+      db.createConversation({ id, kind: 'channel', name: id, members: ['lia'], createdBy: ana.id })
+      say(db, id, 'girassol', { kind: 'person', id: ana.id })
+    }
+    db.setChannelPeople('a', [ana.id])
+    expect(searchMessages(db, people, ana, 'girassol', 1, 'a').map((h) => h.conversationId)).toEqual(['a'])
+    expect(searchMessages(db, people, bia, 'girassol', 1, 'a')).toEqual([])
+    expect(searchMessages(db, people, ana, 'girassol', 1, 'missing')).toEqual([])
+  })
+
   it('finds the text, with the words around it, who wrote it and where', () => {
     const { db, people, ana } = team()
     db.createConversation({ id: 'g', kind: 'channel', name: 'geral', members: ['lia'] })

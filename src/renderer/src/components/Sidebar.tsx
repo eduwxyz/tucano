@@ -4,7 +4,7 @@ import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
-  agentById,
+  agentById, conversationTitle, toggleFavorite,
   archiveAgent,
   isWorking,
   messagesIn,
@@ -309,6 +309,11 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 
 export function Sidebar(): ReactNode {
   const view = useStore((s) => s.view)
+  const favorites = useStore((s) => s.favorites ?? [])
+  const pinned = useStore((s) => favorites.flatMap((id) => {
+    const c = s.conversations.find((c) => c.id === id && !c.archived)
+    return c ? [conversationTitle(s, c)] : ['']
+  }))
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -423,6 +428,7 @@ export function Sidebar(): ReactNode {
   // Its "•••", on hover like the top items': open it, or take it out of the sidebar (or put it back).
   const channelShort = (c: (typeof channels)[number]): MenuItem[] => [
     { label: L('ui.sidebar.open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
+    { label: favorites.includes(c.id) ? L('ui.desktop.unpin') : L('ui.desktop.pin'), icon: 'star', onClick: () => toggleFavorite(c.id) },
     channelHide(c)
   ]
   const channelHide = (c: (typeof channels)[number]): MenuItem =>
@@ -590,6 +596,12 @@ export function Sidebar(): ReactNode {
         </button>
       )}
       <nav className="sidebar__scroll">
+        {pinned.some(Boolean) && <section className="desk-pins">
+          <h3>{L('ui.desktop.favorites')}</h3>
+          {favorites.map((id, i) => pinned[i] && <button key={id} className="nav-item" onClick={() => navigate({ kind: 'conversation', id })}>
+            <Icon name="star" size={14} /><span className="nav-item__label">{pinned[i]}</span>
+          </button>)}
+        </section>}
         {navShown.map((item) => (
           <TopRow key={item} item={item} back={back(item)} onMenu={menuAt} sort={navSort}>
             {item === 'approvals' ? (
