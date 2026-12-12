@@ -44,14 +44,15 @@ let n = 0
 const nextConv = (): string => `conv${++n}`
 
 let root: Root
-const render = async (conversationId: string, messages: Message[]): Promise<void> => {
+const render = async (conversationId: string, messages: Message[], threadId?: string): Promise<void> => {
   fake = { ...getState(), ready: true, you: 'ana', people: [{ id: 'ana', name: 'Ana', role: 'owner', about: '' }], messages: { [conversationId]: messages } } as State
   await act(async () =>
     root.render(
       <WorkDrawer
-        key={conversationId}
+        key={`${conversationId}:${threadId ?? 'main'}`}
         conversationId={conversationId}
-        onJump={(id, threadId) => void stopped.push(`jump:${id}${threadId ? `@${threadId}` : ''}`)}
+        {...(threadId ? { threadId } : {})}
+        onJump={(id, jumpedThread) => void stopped.push(`jump:${id}${jumpedThread ? `@${jumpedThread}` : ''}`)}
         onThread={(rootId) => void stopped.push(`thread:${rootId}`)}
       />
     )
@@ -278,5 +279,85 @@ describe('the work drawer', () => {
     // A third reply while it's closed doesn't reopen it: the person said no.
     await render(conv, [said('m1', 'primeiro pedido', 1), said('m2', 'segundo pedido', 3), said('m3', 'terceiro', 4), reply('r1', 'm1'), reply('r2', 'm2'), reply('r3', 'm3')])
     expect(text()).toContain('3 respondendo')
+  })
+})
+
+describe('a thread\'s own work drawer', () => {
+  const agentRoot = (id: string, text: string, at = 1, status: 'working' | 'done' = 'done'): Message => ({
+    ...said(id, text, at),
+    author: { kind: 'agent', id: 'lia' },
+    run: { status, steps: [], work: text }
+  })
+  const rows = (): HTMLElement[] => [...document.querySelectorAll('.work-row')] as HTMLElement[]
+
+  it('lists only that thread\'s running and finished rows, root included', async () => {
+    const conv = nextConv()
+    await render(conv, [
+      agentRoot('t-root', 'root que terminou', 1),
+      inThread(reply('t-run', 't-root'), 't-root'),
+      said('u-root', 'outra thread', 2),
+      inThread(reply('u-run', 'u-root'), 'u-root'),
+      said('p-prompt', 'pedido do canal', 3),
+      reply('p-run', 'p-prompt')
+    ], 't-root')
+    expect(text()).toContain('1 respondendo')
+    expect(text()).toContain('1 terminada')
+    expect(text()).not.toContain('outra thread')
+    expect(text()).not.toContain('pedido do canal')
+    await act(async () => button('1 respondendo').click())
+    expect(text()).toContain('root que terminou')
+    expect(rows().length).toBe(2)
+  })
+
+  it('counts the root as one session and jumps to it inside the open thread', async () => {
+    const conv = nextConv()
+    await render(conv, [agentRoot('t-root', 'root que terminou', 1)], 't-root')
+    expect(text()).toContain('1 terminada')
+    await act(async () => button('1 terminada').click())
+    expect(rows().length).toBe(1)
+    expect(text()).toContain('root que terminou')
+    await act(async () => button('Ir para esta resposta').click())
+    expect(stopped).toEqual(['jump:t-root@t-root'])
+  })
+
+  it('jumps to a reply with the thread root, and shows no thread-open button', async () => {
+    const conv = nextConv()
+    await render(conv, [said('t-root', 'root da thread', 1), inThread(reply('t-run', 't-root'), 't-root')], 't-root')
+    await act(async () => button('1 respondendo').click())
+    expect(document.querySelectorAll('.work-row__thread-btn').length).toBe(0)
+    await act(async () => button('Ir para esta resposta').click())
+    expect(stopped).toEqual(['jump:t-run@t-root'])
+  })
+
+  it('leaves the parent drawer unchanged: it still shows both the channel and thread work', async () => {
+    const conv = nextConv()
+    const messages = [
+      said('t-root', 'root da thread', 1),
+      inThread(reply('t-run', 't-root'), 't-root'),
+      said('p-prompt', 'pedido do canal', 2),
+      reply('p-run', 'p-prompt')
+    ]
+    await render(conv, messages)
+    expect(text()).toContain('2 respondendo')
+    expect(document.querySelectorAll('.work-row__thread-btn').length).toBe(2)
+    await render(conv, messages, 't-root')
+    expect(text()).toContain('1 respondendo')
+    expect(text()).not.toContain('pedido do canal')
+    expect(document.querySelectorAll('.work-row__thread-btn').length).toBe(0)
+  })
+
+  it('keeps a finished root off the list after its trash takes it off', async () => {
+    const conv = nextConv()
+    const messages = [agentRoot('t-root', 'root que terminou', 1)]
+    await render(conv, messages, 't-root')
+    await act(async () => button('1 terminada').click())
+    const trash = button('Tirar da lista')
+    await act(async () => trash.click())
+    await act(async () => trash.click())
+    expect(document.querySelector('.work-drawer')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(document.getElementById('root')!)
+    await render(conv, messages, 't-root')
+    expect(document.querySelector('.work-drawer')).toBeNull()
   })
 })
