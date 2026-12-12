@@ -1,3 +1,4 @@
+import { chatDrop } from './ChatTabs'
 import { L } from '../../../shared/lang'
 import { usedShare } from '../../../shared/limits'
 import { headsOf, sectorName, sectorOf } from '../../../shared/org'
@@ -569,7 +570,7 @@ export function Sidebar(): ReactNode {
       <nav className="desk-rail" aria-label={L('ui.sidebar.channels')}>
         {arranged.loose.concat(arranged.groups.flatMap((g) => g.channels)).filter((c) => channelShows(c.id)).map((c) => (
           <div className="desk-rail__row" key={c.id}>
-            <button title={'#' + c.name} aria-label={c.name} className={`nav-item ${view?.kind === 'conversation' && view.id === c.id ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: c.id })}>
+            <button {...chatDrop(c.id)} title={'#' + c.name} aria-label={c.name} className={`nav-item ${view?.kind === 'conversation' && view.id === c.id ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => navigate({ kind: 'conversation', id: c.id })}>
               {Array.from(c.name).slice(0, 2).join('').toUpperCase()}
             </button>
           </div>
@@ -598,7 +599,7 @@ export function Sidebar(): ReactNode {
       <nav className="sidebar__scroll">
         {pinned.some(Boolean) && <section className="desk-pins">
           <h3>{L('ui.desktop.favorites')}</h3>
-          {favorites.map((id, i) => pinned[i] && <button key={id} className="nav-item" onClick={() => navigate({ kind: 'conversation', id })}>
+          {favorites.map((id, i) => pinned[i] && <button {...chatDrop(id)} key={id} className="nav-item" onClick={() => navigate({ kind: 'conversation', id })}>
             <Icon name="star" size={14} /><span className="nav-item__label">{pinned[i]}</span>
           </button>)}
         </section>}
@@ -872,7 +873,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
   // A question or approval waits on the person here: the row stays in place while its folder is folded.
   const attention = !!waiting
   return (
-    <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
+    <button {...chatDrop(id)} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
       <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
@@ -925,7 +926,7 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
   const settingsLabel = L('ui.sidebar.nameSSettings', { name: agent.name })
   return (
     <>
-      <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
+      <button {...(dm && chatDrop(dm))} className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : agent.archived ? navigate({ kind: 'agent', id }) : void openDm(id))}>
         <AgentAvatar agent={agent} size={18} busy={working} />
         <span className="nav-item__label">{agent.name}</span>
         <RoleMeta role={agent.role} owner={owner} />

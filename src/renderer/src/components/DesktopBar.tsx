@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { L } from '../../../shared/lang'
 import { readSession, writeSession } from '../session'
 import { getState, openDialog, shortcut, toggleFavorite, useStore } from '../store'
+import { ActivityButton } from './Activity'
+import { ChatTabs } from './ChatTabs'
 import { Icon } from './ui'
 
 export function useLayout(ready: boolean, mac: boolean) {
@@ -71,7 +73,8 @@ export function DesktopBar({ layout }: { layout: ReturnType<typeof useLayout> })
         <button className="icon-btn" aria-pressed={pinned} title={pinned ? L('ui.desktop.unpin') : L('ui.desktop.pin')} onClick={() => toggleFavorite(id)}><Icon name="star" size={15} /></button>
         <button className="icon-btn" title={L('ui.desktop.find') + ' · ' + shortcut(platform, 'F')} onClick={() => openDialog({ kind: 'search', conversationId: id })}><Icon name="search" size={15} /></button>
       </>}
-      <div className="grow" />
+      <ChatTabs />
+      <ActivityButton />
       <button className="icon-btn" title={L('ui.desktop.keys')} onClick={() => openDialog({ kind: 'shortcuts' })}><Icon name="keyboard" size={16} /></button>
       <select aria-label={L('ui.desktop.density')} title={L('ui.desktop.density')} value={layout.density} onChange={(e) => layout.resize(e.target.value)}>
         <option value="compact">{L('ui.desktop.compact')}</option>
