@@ -80,6 +80,7 @@ import {
   type MemoryMode,
   type Skill,
   type ToolClass,
+  type WikiAccess,
   isTeam,
   reachable,
   voiceDownload,
@@ -348,6 +349,12 @@ const MEMORY_MODES = (): { value: MemoryMode; label: string; hint: string }[] =>
   { value: 'auto', label: L('ui.pages.savesOnItsOwn'), hint: L('ui.pages.keepsItAndSaysSoInTheMessage') },
   { value: 'approve', label: L('ui.pages.asksForApproval'), hint: L('ui.pages.eachNewMemoryWaitsForYou') },
   { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.usesMemoriesButDoesntKeep') }
+]
+// What an agent may do with the wiki: read it, or keep it with its own write tools, on the Tools tab.
+const WIKI_LEVELS = (): { value: WikiAccess; label: string; hint: string }[] => [
+  { value: 'none', label: L('ui.pages.noAccess'), hint: L('ui.pages.wikiIsntPartOfTheConversation') },
+  { value: 'read', label: L('ui.pages.readOnly'), hint: L('ui.pages.itLooksPagesUpAndCitesThem') },
+  { value: 'read_write', label: L('ui.pages.readAndWrite2'), hint: L('ui.pages.itCreatesPagesAndCorrects') }
 ]
 const LEVELS = (): { value: GrantLevel; label: string }[] => [
   { value: 'none', label: L('ui.pages.noAccess') },
@@ -1023,6 +1030,39 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
 
           {pane('ferramentas') && (
             <Section
+              title="Wiki"
+              help={
+                <>
+                  <p>{L('ui.pages.wikiIsWhatYouAndTheTeamKnow')}</p>
+                  <p>{L('ui.pages.pagesHeldForOnePersonAre')}</p>
+                </>
+              }
+            >
+              <Row label={L('ui.pages.wikiAccess')} sub={WIKI_LEVELS().find((l) => l.value === (draft.wiki ?? 'read'))?.hint}>
+                <div className="segmented segmented--quiet" role="radiogroup" aria-label="Wiki">
+                  {WIKI_LEVELS().map((l) => (
+                    <button
+                      key={l.value}
+                      role="radio"
+                      aria-checked={(draft.wiki ?? 'read') === l.value}
+                      className={(draft.wiki ?? 'read') === l.value ? 'is-active' : ''}
+                      onClick={() => patch({ wiki: l.value }, true)}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <Row label={L('ui.pages.pages')}>
+                <button className="link link--quiet" onClick={() => navigate({ kind: 'wiki' })}>
+                  {L('ui.pages.openTheWiki')}
+                </button>
+              </Row>
+            </Section>
+          )}
+
+          {pane('ferramentas') && (
+            <Section
               title={L('ui.pages.autonomy')}
               help={L('ui.pages.howFarNameGoesOnItsOwnAnd', { name })}
             >
@@ -1202,18 +1242,6 @@ export function AgentPage({ id, draft: proposed, fromMessage }: { id?: string; d
             </Section>
           )}
 
-          {pane('memoria') && (
-            <Section title="Wiki" help={L('ui.pages.wikiHoldsYourTeamsShared')}>
-              <Row label={L('ui.pages.readsTheWiki')}>
-                <Toggle label={L('ui.pages.readsTheWiki')} on={(draft.wiki ?? 'read') === 'read'} onChange={(v) => patch({ wiki: v ? 'read' : 'none' }, true)} />
-              </Row>
-              <Row label={L('ui.pages.pages')}>
-                <button className="link link--quiet" onClick={() => navigate({ kind: 'wiki' })}>
-                  {L('ui.pages.openTheWiki')}
-                </button>
-              </Row>
-            </Section>
-          )}
         </div>
       </fieldset>
     </Page>

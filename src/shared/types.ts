@@ -731,6 +731,7 @@ export interface Settings {
   wikiCapture?: boolean // the curator reads the conversations and keeps what lasts; on when unset
   wikiEdits?: 'approve' | 'auto' // changing a page that exists: waits for me (the default) or goes in
   wikiReview?: 'weekly' | 'off' // reviews the wiki on its own once a week; by hand only otherwise (the default)
+  wikiManager?: string // the agent picked first for a wiki finding handoff; the last used one when unset
   wikiDir?: string // where the wiki's folder is (an Obsidian vault, say); inside the app's data when unset
   defaultLimit: number
   approvalTtlHours: number
@@ -1727,8 +1728,12 @@ export interface Report {
 }
 
 // ---------- the wiki ----------
-export type WikiAccess = 'none' | 'read'
-export const wikiAccess = (a: Pick<Agent, 'wiki' | 'kind'>): WikiAccess => a.wiki ?? 'read'
+// 'read' opens the pages and the search; 'read_write' adds wiki_write and wiki_edit, so the
+// agent keeps the wiki itself instead of waiting for the curator.
+export type WikiAccess = 'none' | 'read' | 'read_write'
+export const wikiAccess = (a: Pick<Agent, 'wiki' | 'kind'>): WikiAccess => (a.kind === 'tuca' ? 'none' : (a.wiki ?? 'read'))
+// Whether it may change pages, not only read them.
+export const wikiWrites = (a: Pick<Agent, 'wiki' | 'kind'>): boolean => wikiAccess(a) === 'read_write'
 export interface WikiPageInfo {
   title: string
   kind: string // the page's tipo, from its frontmatter
@@ -1793,6 +1798,13 @@ export interface WikiChange {
   source?: { id: string; title: string; file: string }
   decidedAt?: number
 }
+// A handoff waiting on an agent, kept by the finding's key so a new review keeps it.
+export interface WikiAsked {
+  agentId: string
+  handle: string
+  at: number
+  conversationId: string
+}
 // What a review of the wiki found: something broken, missing or that no longer adds up.
 export interface WikiFinding {
   id: string
@@ -1802,6 +1814,16 @@ export interface WikiFinding {
   text: string // what's wrong, in a sentence (Markdown, with [[links]])
   name?: string // broken, missing: the page it would take
   change?: WikiChange // the fix it suggests, waiting for approval
+  asked?: WikiAsked // an agent has it; the finding stays until the pages actually change
+}
+export interface WikiWriter {
+  agentId: string
+  name: string
+  handle: string
+  ok: boolean
+  reason?: string
+  manager?: boolean
+  last?: boolean
 }
 // What came in from an Obsidian vault.
 export interface WikiImport {

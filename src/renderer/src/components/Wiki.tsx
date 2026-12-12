@@ -11,7 +11,7 @@ import Markdown from 'react-markdown'
 import { safeUrl } from '../links'
 import remarkGfm from 'remark-gfm'
 import { call } from '../rpc'
-import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion } from '../store'
+import { agentById, amAdmin, navigate, openExternal, personName, setTab, updateSettings, useStore, type State, type View, type WikiChange, type WikiFinding, type WikiGitStatus, type WikiGitTest, type WikiHit, type WikiImport, type WikiPage, type WikiPageInfo, type WikiReview, type WikiSource, type WikiVersion, type WikiWriter } from '../store'
 import { Sheet, Toggle } from './Pages'
 import { AdminOnly } from './People'
 import { confirmDialog } from './Dialogs'
@@ -1223,6 +1223,7 @@ function WikiSearch({ pages, onClose }: { pages: WikiPageInfo[]; onClose: () => 
 
 function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null; onClose: () => void; onImport: () => void }): ReactNode {
   const s = useStore((st) => st.settings)
+  const agents = useStore((st) => st.agents)
   const capture = s.wikiCapture !== false
   const edits = s.wikiEdits ?? 'approve'
   const [dir, setDir] = useState(data?.dir ?? '')
@@ -1273,6 +1274,16 @@ function WikiSettingsDialog({ data, onClose, onImport }: { data: WikiData | null
               <small>{L('ui.wiki.findConflictsOutdatedFacts')}</small>
             </span>
             <Toggle on={s.wikiReview === 'weekly'} onChange={(v) => updateSettings({ wikiReview: v ? 'weekly' : 'off' })} />
+          </div>
+          <div className="wk-setting">
+            <span>
+              <b>{L('ui.wikiHandoff.handoffTitle')}</b>
+              <small>{L('ui.wikiHandoff.managerHint')}</small>
+            </span>
+            <select aria-label={L('ui.wikiHandoff.handoffTitle')} value={s.wikiManager ?? ''} onChange={(e) => updateSettings({ wikiManager: e.target.value || undefined })}>
+              <option value="">{L('ui.wikiHandoff.noDefault')}</option>
+              {agents.map((a) => <option key={a.id} value={a.id}>@{a.handle}</option>)}
+            </select>
           </div>
         </section>
 
@@ -1746,6 +1757,132 @@ function WikiPending(): ReactNode {
 
 // ---------- looking after the wiki ----------
 
+// The handoff sits on the finding card. The agent's DM gets the task; the card keeps the finding
+// and shows who was asked until a later review sees the pages really changed.
+export function FindingHandoff({ f }: { f: WikiFinding }): ReactNode {
+  const [candidates, setCandidates] = useState<WikiWriter[]>([])
+  const [choice, setChoice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [reassigning, setReassigning] = useState(false)
+  useEffect(() => {
+    let live = true
+    void call('wikiHandoffCandidates', { id: f.id }).then(
+      (list) => {
+        if (!live) return
+        setCandidates(list)
+        const pick = list.find((c) => c.ok && c.manager) ?? list.find((c) => c.ok && c.last) ?? list.find((c) => c.ok)
+        setChoice(pick?.agentId ?? '')
+      },
+      (e: Error) => live && setError(e.message)
+    )
+    return () => {
+      live = false
+    }
+  }, [f.id])
+  // A reassign row has no place once the last eligible writer loses access.
+  useEffect(() => {
+    if (reassigning && !candidates.some((c) => c.ok)) setReassigning(false)
+  }, [reassigning, candidates])
+  const asked = f.asked
+  const dismiss = (): void => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    void call('wikiDismissFinding', { id: f.id }).then(
+      () => setBusy(false),
+      (e: Error) => (setError(e.message), setBusy(false))
+    )
+  }
+  const dismissButton = <button className="btn btn--ghost btn--sm" disabled={busy} onClick={dismiss}>{L('ui.wiki.dismiss')}</button>
+  if (f.kind === 'git') return (
+    <div className="wk-handoff">
+      <p className="wk-handoff__left">{L('ui.wikiHandoff.leftForYou')}</p>
+      {!f.change && <div className="wk-finding__actions wk-handoff__actions">{dismissButton}</div>}
+    </div>
+  )
+  const send = (reassign: boolean): void => {
+    if (!choice || busy) return
+    setBusy(true)
+    setError('')
+    void call('wikiAskFinding', { id: f.id, agentId: choice, reassign }).then(
+      () => {
+        setBusy(false)
+        setReassigning(false)
+      },
+      (e: Error) => (setError(e.message), setBusy(false))
+    )
+  }
+  const cancel = (): void => {
+    setBusy(true)
+    setError('')
+    void call('wikiCancelFinding', { id: f.id }).then(
+      () => (setBusy(false), setReassigning(false)),
+      (e: Error) => (setError(e.message), setBusy(false))
+    )
+  }
+  const label = (c: WikiWriter): string => c.manager ? L('ui.wikiHandoff.defaultManager', { name: c.name }) : c.last ? L('ui.wikiHandoff.lastUsed', { name: c.name }) : c.name
+  const writable = candidates.filter((c) => c.ok)
+  // No eligible writer and no pending ask: the finding card carries no handoff at all.
+  if (!asked && writable.length === 0) return !f.change ? <div className="wk-finding__actions wk-handoff__solo">{dismissButton}</div> : null
+  const canReassign = writable.length > 0
+  const reassignOpen = reassigning && canReassign
+  return (
+    <div className="wk-handoff">
+      <div className="wk-handoff__head">
+        <span className="wk-handoff__label">{L('ui.wikiHandoff.handoffTitle')}</span>
+        {asked && <span className="wk-handoff__asked" data-agent={asked.agentId}>{L('ui.wikiHandoff.asked', { handle: asked.handle, at: rel(asked.at) })}</span>}
+      </div>
+      {asked && !reassignOpen && (
+        <div className="wk-finding__actions wk-handoff__actions">
+          {canReassign && <button className="btn btn--sm" disabled={busy} onClick={() => setReassigning(true)}>{L('ui.wikiHandoff.reassign')}</button>}
+          <button className="btn btn--ghost btn--sm" disabled={busy} onClick={cancel}>{L('ui.wikiHandoff.cancel')}</button>
+          {!f.change && dismissButton}
+        </div>
+      )}
+      {(!asked || reassignOpen) && (
+        <div className="wk-finding__actions wk-handoff__actions">
+          <div className="wk-handoff__pick-row">
+            <label className="wk-handoff__pick">
+              <span>{L('ui.wikiHandoff.chooseWriter')}</span>
+              <select aria-label={L('ui.wikiHandoff.chooseWriter')} value={choice} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
+                {writable.map((c) => <option key={c.agentId} value={c.agentId}>{label(c)}</option>)}
+              </select>
+            </label>
+            <button className="btn btn--primary btn--sm" disabled={busy || !choice} onClick={() => send(reassignOpen)}>
+              {busy ? <span className="wk-spin" /> : null} {busy ? L('ui.wikiHandoff.busy') : reassignOpen ? L('ui.wikiHandoff.reassign') : L('ui.wikiHandoff.askAgent')}
+            </button>
+            {asked && <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setReassigning(false)}>{L('ui.wikiHandoff.cancel')}</button>}
+            {!f.change && dismissButton}
+          </div>
+        </div>
+      )}
+      {f.change && <p className="wk-handoff__note">{L('ui.wikiHandoff.reviewAlso')}</p>}
+      {error && <p className="field__error" role="alert">{L('ui.wikiHandoff.error', { error })}</p>}
+    </div>
+  )
+}
+
+export function FindingCard({ f, md }: { f: WikiFinding; md: (t: string) => ReactNode }): ReactNode {
+  return (
+    <section data-kind={f.kind} className={`wk-finding wk-finding--${FINDING_TONE[f.kind]}`}>
+      <div className="wk-finding__head">
+        <span className="wk-finding__kind">{FINDING_LABEL[f.kind]()}</span>
+        <div className="wk-finding__text md">{md(f.text)}</div>
+      </div>
+      {f.change && <ChangeCard change={f.change} bare />}
+      <FindingHandoff f={f} />
+      {!f.change && f.name && (f.kind === 'broken' || f.kind === 'missing') && (
+        <div className="wk-finding__actions">
+          <button className="btn btn--sm" onClick={() => navigate({ kind: 'wiki', title: f.name!, edit: true })}>
+            <Icon name="edit" size={13} /> {L('ui.wiki.writeThePage')}
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 const FINDING_LABEL: Record<WikiFinding['kind'], () => string> = {
   contradiction: () => L('ui.wiki.conflictingFacts'),
   stale: () => L('ui.wiki.outOfDate'),
@@ -1765,7 +1902,7 @@ function WikiReviewPane(): ReactNode {
   const [r, setR] = useState<WikiReview | null>(null)
   useEffect(() => void call('wikiReview').then(setR), [rev])
   if (!r) return null
-  const sorted = [...r.findings].sort((a, b) => FINDING_ORDER.indexOf(a.kind) - FINDING_ORDER.indexOf(b.kind))
+  const sorted = [...r.findings].sort((a, b) => Number(!!a.asked) - Number(!!b.asked) || FINDING_ORDER.indexOf(a.kind) - FINDING_ORDER.indexOf(b.kind))
   const md = (t: string): ReactNode => (
     <Markdown urlTransform={safeUrl} components={{ ...mdLinks(), p: (p) => <span>{p.children}</span> }}>{wikiLinks(t)}</Markdown>
   )
@@ -1814,28 +1951,7 @@ function WikiReviewPane(): ReactNode {
           <span>{L('ui.wiki.nothingNeedsAttention')}</span>
         </div>
       )}
-      {sorted.map((f) => (
-        <section key={f.id} className={`wk-finding wk-finding--${FINDING_TONE[f.kind]}`}>
-          <div className="wk-finding__head">
-            <span className="wk-finding__kind">{FINDING_LABEL[f.kind]()}</span>
-            <div className="wk-finding__text md">{md(f.text)}</div>
-          </div>
-          {f.change ? (
-            <ChangeCard change={f.change} bare />
-          ) : (
-            <div className="wk-finding__actions">
-              {f.name && (f.kind === 'broken' || f.kind === 'missing') && (
-                <button className="btn btn--sm" onClick={() => navigate({ kind: 'wiki', title: f.name!, edit: true })}>
-                  <Icon name="edit" size={13} /> {L('ui.wiki.writeThePage')}
-                </button>
-              )}
-              <button className="btn btn--ghost btn--sm" onClick={() => void call('wikiDismissFinding', { id: f.id })}>
-                {L('ui.wiki.dismiss')}
-              </button>
-            </div>
-          )}
-        </section>
-      ))}
+      {sorted.map((f) => <FindingCard key={f.id} f={f} md={md} />)}
     </div>
   )
 }
