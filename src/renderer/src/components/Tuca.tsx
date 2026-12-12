@@ -125,8 +125,11 @@ function FullProposal({ message }: { message: Message }): ReactNode {
   async function tryIt(): Promise<void> {
     if (!created || !d.task) return
     setTried(true)
-    const id = await askAgent(created.id, d.task)
-    navigate({ kind: 'conversation', id })
+    try {
+      navigate({ kind: 'conversation', id: await askAgent(created.id, d.task) })
+    } catch {
+      setTried(false) // the send already said why; the button comes back to try again
+    }
   }
 
   return (

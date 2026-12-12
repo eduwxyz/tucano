@@ -10,7 +10,7 @@
 //   node out/main/server.js pair [minutes]   a one-time link for the owner's phone (or a browser)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { homedir } from 'node:os'
@@ -18,6 +18,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep }
 import { pathToFileURL } from 'node:url'
 import { serveArtifact } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
+import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
@@ -473,25 +474,19 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // folder of their own under Enviados: no name of theirs lands beside the owner's files.
     if (!forMessage && who.role === 'member') return void res.writeHead(403, BASE_HEADERS).end()
     const dir = forMessage ? (who.person && who.role !== 'owner' ? join(homedir(), 'Enviados', who.person) : join(homedir(), 'Enviados')) : join(dataDir, 'uploads')
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    let path = forMessage ? join(dir, name) : join(dir, `${randomUUID()}-${name}`)
-    for (let n = 2; forMessage && existsSync(path); n++) path = join(dir, name.replace(/(\.[^.]*)?$/, ` (${n})$1`))
-    const out = createWriteStream(path, { mode: 0o600 })
-    let size = 0
-    const fail = (code: number): void => {
-      out.destroy()
-      rmSync(path, { force: true })
-      if (!res.headersSent) res.writeHead(code, BASE_HEADERS).end()
-    }
-    req.on('data', (c: Buffer) => {
-      size += c.length
-      if (size > MAX_UPLOAD) {
-        req.destroy()
-        fail(413)
+    // The client can disconnect while mkdir/open is pending, before the iterator takes over.
+    req.on('error', () => {})
+    void saveUpload(req, dir, forMessage ? name : `${randomUUID()}-${name}`, MAX_UPLOAD).then(
+      (path) => json(res, 200, { path }),
+      (err) => {
+        // Past the limit, the rest isn't read: the 413 goes out and the connection closes.
+        const tooLarge = err instanceof UploadTooLarge
+        if (tooLarge) res.once('finish', () => req.destroy())
+        else req.resume()
+        if (!res.destroyed) res.writeHead(tooLarge ? 413 : req.aborted ? 400 : 500, { ...BASE_HEADERS, ...(tooLarge ? { connection: 'close' } : {}) }).end()
+        else if (tooLarge) req.destroy()
       }
-    })
-    req.on('error', () => fail(400))
-    req.pipe(out).on('finish', () => !res.headersSent && res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'application/json' }).end(JSON.stringify({ path })))
+    )
     return
   }
 
@@ -716,10 +711,15 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     }
     ch.port2.onmessage = (m) => {
       if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
-      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.data) }).then((r) => {
+      const { id } = m.data
+      const fail = (status) => ch.port2.postMessage({ id, transport: status })
+      const body = JSON.stringify(m.data)
+      if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
+      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(120000) }).then((r) => {
+        if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
-      })
+      }, () => fail(0))
     }
   }
   // A notification of the system, as the desktop app shows, unless the person is reading that

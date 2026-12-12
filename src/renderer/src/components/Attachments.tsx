@@ -2,7 +2,7 @@
 // conversation's composer and the Team page's ask box share it, so both take the same things.
 import { L } from '../../../shared/lang'
 import { withMessage } from '../../../shared/attach'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SetStateAction, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IMAGE_MIMES, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, MAX_IMAGES_PER_MESSAGE, type FileUpload, type ImageUpload } from '../../../shared/types'
 import { Icon } from './ui'
@@ -56,7 +56,7 @@ export async function prepareImage(file: File): Promise<Attached | string> {
     }
     if (blob.size > MAX_RAW) return L('ui.attachments.nameIsTooBig', { name: file.name })
     const url = blob === file ? src : await dataUrlOf(blob)
-    return { name: file.name || L('ui.attachments.image'), mime: blob.type, data: url.slice(url.indexOf(',') + 1), url }
+    return { name: file.name || L('ui.attachments.image'), mime: blob.type, data: url.slice(url.indexOf(',') + 1), url, size: blob.size }
   } catch {
     return L('ui.attachments.nameCouldntBeOpenedTrySaving', { name: file.name })
   }
@@ -85,54 +85,101 @@ export function uploadsOf(items: Attached[]): { images: ImageUpload[]; files: Fi
   }
 }
 
-// The attached things of one message, the warning about them, and how to add more. `focus` returns
-// the caret to the field after an add; `onText` lets an upload to a server write where the file went.
-export function useAttachments(focus: () => void, onText: (update: (text: string) => string) => void, initial: Attached[] = []) {
-  const [items, setItems] = useState<Attached[]>(initial)
-  const [note, setNote] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const held = useRef(items)
-  held.current = items
-  const add = useCallback(
-    async (all: File[]): Promise<void> => {
-      if (!all.length) return
-      // On a server too, a file goes with the message, and its text to the agents. Only one too big for
-      // that (or for what a browser's request holds) goes up to the server (~/Enviados) and the message
-      // says where: an agent with a computer opens it there, and the link brings it back down.
-      const upload = window.tucano?.upload
-      const bytes = held.current.filter(isFile).reduce((n, a) => n + (a.size ?? 0), 0)
-      const goes = upload ? withMessage(all, bytes) : all.map(() => true)
-      const files = all.filter((_, i) => goes[i])
-      const others = all.filter((_, i) => !goes[i])
-      if (others.length && upload) {
-        setNote(L('ui.attachments.sendingOtherscountFiles', { othersCount: others.length, name: (others.length === 1) ? others[0]!.name : undefined }))
-        setUploading(true)
-        const sent = await Promise.allSettled(others.map((f) => upload(f, 'message'))).finally(() => setUploading(false))
-        const paths = sent.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-        if (paths.length) onText((t) => `${t.trim() ? `${t.trimEnd()}\n` : ''}${paths.map((p) => L('ui.attachments.fileSentP', { p })).join('\n')}`)
-        const failed = sent.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-        setNote(failed ? String(failed.reason instanceof Error ? failed.reason.message : failed.reason) : '')
-        if (!files.length) return void focus()
-      }
-      if (!files.length) return
-      // In the app, a file that isn't an image goes with the message, and its text to the agents.
-      const done = await Promise.all(files.map((f) => (f.type.startsWith('image/') ? prepareImage(f) : prepareFile(f))))
-      const ok = done.filter((d): d is Attached => typeof d !== 'string')
-      const errors = done.filter((d): d is string => typeof d === 'string')
-      let over = ''
-      setItems((cur) => {
-        const all = [...cur, ...ok]
-        const pics = all.filter((a) => !isFile(a))
-        const docs = all.filter(isFile)
-        over = pics.length > MAX_IMAGES_PER_MESSAGE ? L('ui.attachments.upToMaximagespermessageImages', { maxImagesPerMessage: MAX_IMAGES_PER_MESSAGE }) : docs.length > MAX_FILES_PER_MESSAGE ? L('ui.attachments.upToMaxfilespermessageFiles', { maxFilesPerMessage: MAX_FILES_PER_MESSAGE }) : ''
-        return [...pics.slice(0, MAX_IMAGES_PER_MESSAGE), ...docs.slice(0, MAX_FILES_PER_MESSAGE)]
+// A draft owns outstanding reads, uploads and the send acknowledgement. Keeping these together
+// lets a completion update its original conversation even after the field has been unmounted.
+type DraftState = { text: string; items: Attached[]; pending: number; note: string; sending: boolean }
+const empty = (): DraftState => ({ text: '', items: [], pending: 0, note: '', sending: false })
+export class MessageDraft {
+  private state = empty()
+  private listeners = new Set<() => void>()
+  read = (): DraftState => this.state
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+  private update(patch: Partial<DraftState>): void {
+    this.state = { ...this.state, ...patch }
+    this.listeners.forEach((fn) => fn())
+  }
+  setText = (text: SetStateAction<string>): void => this.update({ text: typeof text === 'function' ? text(this.state.text) : text })
+  setItems = (items: SetStateAction<Attached[]>): void => this.update({ items: typeof items === 'function' ? items(this.state.items) : items })
+  setNote = (note: string): void => this.update({ note })
+
+  async send(deliver: (text: string, uploads: ReturnType<typeof uploadsOf>) => Promise<boolean>): Promise<boolean> {
+    const { text, items, pending, sending } = this.state
+    if (pending || sending || (!text.trim() && !items.length)) return false
+    this.update({ sending: true })
+    try {
+      if (!(await deliver(text, uploadsOf(items)))) return false
+      // Preserve edits made while the acknowledgement was in flight.
+      this.update({
+        text: this.state.text === text ? '' : this.state.text,
+        items: this.state.items.filter((a) => !items.includes(a)),
+        ...(this.state.pending ? {} : { note: '' })
       })
-      setNote([...errors, over].filter(Boolean).join(' '))
-      focus()
-    },
-    [focus, onText]
-  )
-  return { items, setItems, note, setNote, add, uploading }
+      return true
+    } finally {
+      this.update({ sending: false })
+    }
+  }
+
+  async add(files: File[], upload?: Window['tucano']['upload']): Promise<void> {
+    if (!files.length) return
+    this.update({ pending: this.state.pending + 1, ...(this.state.pending ? {} : { note: '' }) })
+    const errors: string[] = []
+    try {
+      // Avoid reading an entire multi-file drop into memory when only a few can fit.
+      const fits = upload ? withMessage(files.map((f) => ({ size: f.type.startsWith('image/') ? 0 : f.size, type: f.type }))) : undefined
+      const prepared = await Promise.all(files.map(async (file, i) => {
+        if (file.type.startsWith('image/')) return prepareImage(file)
+        if (fits && !fits[i]) return null
+        return prepareFile(file)
+      }))
+      // Commit the reservation before awaiting any upload. Another batch sees the new total.
+      const items = [...this.state.items]
+      let bytes = items.reduce((sum, item) => sum + (item.size ?? Math.ceil(item.data.length * 3 / 4)), 0)
+      const remote: File[] = []
+      for (const [i, item] of prepared.entries()) {
+        if (typeof item === 'string') { errors.push(item); continue }
+        const size = item?.size ?? files[i]!.size
+        if (!item || (upload && !withMessage([{ size, type: files[i]!.type }], bytes)[0])) {
+          remote.push(files[i]!)
+          continue
+        }
+        const count = items.filter((a) => isFile(a) === isFile(item)).length
+        if (isFile(item) && count >= MAX_FILES_PER_MESSAGE) errors.push(L('ui.attachments.upToMaxfilespermessageFiles', { maxFilesPerMessage: MAX_FILES_PER_MESSAGE }))
+        else if (!isFile(item) && count >= MAX_IMAGES_PER_MESSAGE) errors.push(L('ui.attachments.upToMaximagespermessageImages', { maxImagesPerMessage: MAX_IMAGES_PER_MESSAGE }))
+        else { items.push(item); bytes += size }
+      }
+      this.setItems(items)
+      if (upload && remote.length) {
+        const sent = await Promise.allSettled(remote.map(async (f) => upload(f, 'message')))
+        const lines: string[] = []
+        for (const r of sent) {
+          if (r.status === 'fulfilled') lines.push(L('ui.attachments.fileSentP', { p: r.value }))
+          else errors.push(r.reason instanceof Error ? r.reason.message : String(r.reason))
+        }
+        if (lines.length) this.setText((text) => [...(text.trim() ? [text.trimEnd()] : []), ...lines].join('\n'))
+      }
+    } finally {
+      this.update({ pending: this.state.pending - 1, note: [this.state.note, ...new Set(errors)].filter(Boolean).join(' ') })
+    }
+  }
+}
+
+export function useAttachments(focus: () => void, draft: MessageDraft) {
+  const state = useSyncExternalStore(draft.subscribe, draft.read, draft.read)
+  const active = useRef(draft)
+  active.current = draft
+  const add = useCallback(async (files: File[]): Promise<void> => {
+    await draft.add(files, window.tucano?.upload)
+    if (active.current === draft) focus()
+  }, [draft, focus])
+  return {
+    ...state, note: state.pending ? L('ui.attachments.preparing') : state.note,
+    setText: draft.setText, setItems: draft.setItems, setNote: draft.setNote, add,
+    uploading: state.pending > 0 || state.sending
+  }
 }
 
 // A file dragged over the window shows the overlay, and one dropped where `claim` says comes to

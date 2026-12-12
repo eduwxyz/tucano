@@ -771,7 +771,7 @@ function ProposalSide({ message, model, onUse, onTeam }: { message?: Message; mo
             <>
               {/* Made by itself as he proposed it: its first test waits for this click, as "Criar agente" would send it. */}
               {d?.auto && d.task ? (
-                <button className="btn btn--primary onb-tc__go" onClick={() => void askAgent(created.id, d.task!).then((id) => navigate({ kind: 'conversation', id }))}>
+                <button className="btn btn--primary onb-tc__go" onClick={() => void askAgent(created.id, d.task!).then((id) => navigate({ kind: 'conversation', id }), () => undefined)}>
                   {L('ui.onboarding.tryName', { name: created.name })}
                 </button>
               ) : (
