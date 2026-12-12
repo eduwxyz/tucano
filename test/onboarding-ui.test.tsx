@@ -621,7 +621,7 @@ describe('taking items out of the top of the sidebar', () => {
     await render(<Sidebar />)
     const rowOf = (name: string): Element => [...document.querySelectorAll('.channel-row')].find((r) => r.querySelector('.nav-item__label')?.textContent === name)!
     await click(rowOf('dados').querySelector('.channel-row__more')!)
-    expect([...document.querySelectorAll('.menu [role="menuitem"]')].map((x) => x.textContent)).toEqual(['Abrir', 'Tirar da barra'])
+    expect([...document.querySelectorAll('.menu [role="menuitem"]')].map((x) => x.textContent)).toEqual(['Abrir', 'Adicionar aos favoritos', 'Tirar da barra'])
     await click(/^Tirar da barra$/)
     // Kept beside the top items taken out, by id.
     expect(store.updateSettings).toHaveBeenCalledWith({ sidebarHidden: ['board', 'channel:ch2'] })
