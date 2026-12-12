@@ -145,6 +145,14 @@ Then run `sudo systemctl enable --now tucano`. The logs are in `journalctl -u tu
 
 To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl restart tucano`.
 
+## Restoring a backup
+
+In the desktop app, use **Settings → General → Export everything**. The ZIP includes the database, wiki and documents, including document versions and trash. The exporter stops if those cannot fit. It includes the newest agent files that fit and reports how many it left out. Limits are 700 MiB per file, 1,536 MiB unpacked and 950 MiB for the archive.
+
+As the server owner, upload the ZIP in **Settings → General**, check the summary and confirm. A daily `.db` backup contains only the database. Restoring it also moves the server’s current wiki, documents and agent files aside, so use a full ZIP to bring those files with you. Preparing a different valid backup replaces the preview. A tab showing an older preview must load the file again.
+
+The server restarts on confirmation. If you started it without a service supervisor, start it again yourself. If the process stops during the swap, the next start resumes it. Leave the contents of `restore/` in the data directory in place. After a successful restore, the previous workspace is in `restore/before-…/`. A later successful restore can remove that copy. Keep an independent backup if you need it longer.
+
 ## Settings
 
 | Variable | Default | |

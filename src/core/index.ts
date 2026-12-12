@@ -3664,12 +3664,12 @@ const api: Handlers = {
     return stageRestore({ file: path, dataDir, schemaMax: MIGRATIONS.length, app: appVersion })
   },
   // The swap happens at the next start (src/server applies it before the core opens anything).
-  restoreApply: () => {
+  restoreApply: ({ restoreId }) => {
     if (!serverMode) throw new Error(L('core.index.onlyATucanoOnAServerRestores'))
-    markRestoreReady(dataDir)
+    markRestoreReady(dataDir, restoreId)
     setTimeout(() => toMain({ type: 'restart' }), 500)
   },
-  restoreCancel: () => cancelRestore(dataDir),
+  restoreCancel: ({ restoreId }) => cancelRestore(dataDir, restoreId),
   restoreInfo: () => {
     const at = Number(db.meta('restoredAt') ?? 0)
     return at ? { at, routines: Number(db.meta('restoredRoutines') ?? 0) } : null

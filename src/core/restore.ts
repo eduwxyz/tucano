@@ -8,35 +8,61 @@
 //                  what only worked on the other computer goes (finishRestore).
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { L } from '../shared/lang'
-import type { BackupSummary } from '../shared/types'
+import type { BackupSummary, RestorePreview } from '../shared/types'
 import type { Db } from './db'
 import { extractZip, zipFromFile } from './zip'
-import { ZipWriter } from './zip-write'
+import { entryBytes, ZipWriter } from './zip-write'
 
 export const MANIFEST = 'tucano-backup.json'
 // What one upload to a server takes (src/server's /upload), with room for the zip's own bytes.
 const BUDGET = 950 * 1024 * 1024
 const MAX_ENTRIES = 60_000
-
+const RESTORE_LIMITS = { file: 700 * 1024 * 1024, total: 1536 * 1024 * 1024 }
+const MAX_MANIFEST = 1024 * 1024
 
 const restoreDir = (dataDir: string): string => join(dataDir, 'restore')
-const incomingDir = (dataDir: string): string => join(restoreDir(dataDir), 'incoming')
+const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts', 'docs.db', 'docs.db-wal', 'docs.db-shm', 'documents']
+const partsIn = (dir: string): string[] => PARTS.filter((name) => existsSync(join(dir, name)))
+
+function writeMarker(file: string, value: object): void {
+  const temp = file + '.tmp'
+  writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flush: true })
+  renameSync(temp, file)
+}
+
+const retry = (): Error => new Error(L('core.restore.sendTheBackupAgain'))
+function readMarker(file: string): Record<string, unknown> {
+  const marker: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  if (!marker || typeof marker !== 'object' || Array.isArray(marker)) throw retry()
+  return marker as Record<string, unknown>
+}
+
+const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
+const locked = (dir: string): boolean => existsSync(join(dir, 'ready.json')) || existsSync(join(dir, 'finish.json'))
+const incomingDir = (dir: string, id: string): string => join(dir, 'incoming-' + id)
+function previewId(dir: string): string | undefined {
+  const file = join(dir, 'preview.json')
+  if (!existsSync(file)) return undefined
+  const { id } = readMarker(file)
+  if (!validId(id)) throw retry()
+  return id
+}
 
 // Every file under a folder, with its path inside it ('/' between parts); a repository's .git and
 // Obsidian's trash stay out.
 // `all`: Documentos' own folders (.trash, .versions, .private) come along: they hold files that matter.
-function walk(dir: string, all = false): { rel: string; path: string; size: number }[] {
-  const out: { rel: string; path: string; size: number }[] = []
+function walk(dir: string, all = false): { rel: string; path: string }[] {
+  const out: { rel: string; path: string }[] = []
   if (!existsSync(dir)) return out
   const go = (d: string): void => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       if (e.name === '.DS_Store' || (!all && (e.name === '.git' || e.name === '.trash'))) continue
       const p = join(d, e.name)
       if (e.isDirectory()) go(p)
-      else if (e.isFile()) out.push({ rel: relative(dir, p).split(sep).join('/'), path: p, size: statSync(p).size })
+      else if (e.isFile()) out.push({ rel: relative(dir, p).split(sep).join('/'), path: p })
     }
   }
   go(dir)
@@ -83,68 +109,69 @@ function snapshot(file: string, to: string): void {
 }
 
 // The backup: Settings › Geral › Exportar tudo. `out` is the .zip to write.
-export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; docsDir?: string; docsIndex?: string; out: string; app: string }): BackupSummary {
+export function writeBackup(p: { db: Db; dataDir: string; wikiDir: string; wikiIndex: string; docsDir?: string; docsIndex?: string; out: string; app: string }, limits = RESTORE_LIMITS): BackupSummary {
   const staging = join(p.dataDir, 'backups')
   mkdirSync(staging, { recursive: true, mode: 0o700 })
   const dbCopy = join(staging, `.export-${randomUUID()}.db`)
   const wikiCopy = join(staging, `.export-${randomUUID()}-wiki.db`)
   const docsCopy = join(staging, `.export-${randomUUID()}-docs.db`)
-  const zip = new ZipWriter(p.out)
+  const temp = p.out + '.' + randomUUID() + '.tmp'
+  const zip = new ZipWriter(temp)
+  let closed = false
   try {
     p.db.backupTo(dbCopy)
-    const c = counts(dbCopy)
-    zip.addFile('tucano.db', dbCopy)
-    let entries = 1
     const pages = walk(p.wikiDir)
-    for (const f of pages) {
-      if (entries >= MAX_ENTRIES || zip.size + f.size > BUDGET) throw new Error(L('core.restore.wikiIsTooBigForOneBackup'))
-      zip.addFile(`wiki/${f.rel}`, f.path)
-      entries++
+    const files = walk(join(p.dataDir, 'artifacts')).sort((a, b) => statSync(b.path).mtimeMs - statSync(a.path).mtimeMs)
+    const summary: BackupSummary = {
+      version: 1, madeAt: Date.now(), app: p.app, ...counts(dbCopy),
+      wikiPages: pages.filter((f) => f.rel.endsWith('.md')).length, files: 0, filesLeftOut: 0
     }
+    // Reserve the largest possible manifest, including both of its ZIP headers.
+    const manifestBytes = Buffer.byteLength(JSON.stringify({ ...summary, files: files.length, filesLeftOut: files.length }, null, 2))
+    const tooBig = (): Error => new Error(L('core.restore.backupTooLarge'))
+    if (manifestBytes > Math.min(MAX_MANIFEST, limits.file)) throw tooBig()
+    const budget = BUDGET - entryBytes(MANIFEST, manifestBytes)
+    let expanded = manifestBytes
+    let entries = 1
+    const add = (name: string, path: string, optional = false): boolean => {
+      const fits = (size: number): boolean => entries < MAX_ENTRIES && size <= limits.file && expanded + size <= limits.total && zip.sizeWith(name, size) <= budget
+      // A file can grow while the workspace is open. Check the actual bytes too.
+      if (fits(statSync(path).size)) {
+        const bytes = readFileSync(path)
+        if (fits(bytes.length)) {
+          zip.add(name, bytes)
+          expanded += bytes.length
+          entries++
+          return true
+        }
+      }
+      if (!optional) throw tooBig()
+      return false
+    }
+    add('tucano.db', dbCopy)
+    for (const f of pages) add(`wiki/${f.rel}`, f.path)
     if (existsSync(p.wikiIndex)) {
       snapshot(p.wikiIndex, wikiCopy)
-      zip.addFile('wiki.db', wikiCopy)
-      entries++
+      add('wiki.db', wikiCopy)
     }
-    // Documentos: its index and its folder (versions and trash too), as many files as fit; a bigger one is left out like an agent's file.
-    let docsLeft = 0
+    // The document index must travel with its files, versions and trash.
     if (p.docsIndex && existsSync(p.docsIndex)) {
       snapshot(p.docsIndex, docsCopy)
-      zip.addFile('docs.db', docsCopy)
-      entries++
+      add('docs.db', docsCopy)
     }
-    if (p.docsDir) {
-      for (const f of walk(p.docsDir, true)) {
-        if (entries >= MAX_ENTRIES || zip.size + f.size + 1024 > BUDGET) {
-          docsLeft++
-          continue
-        }
-        zip.addFile(`documents/${f.rel}`, f.path)
-        entries++
-      }
-    }
-    // The agents' files, newest first, as many as fit in one upload (a big one that doesn't fit is skipped, smaller ones still go).
-    const files = walk(join(p.dataDir, 'artifacts')).sort((a, b) => statSync(b.path).mtimeMs - statSync(a.path).mtimeMs)
-    let kept = 0
-    let left = 0
+    if (p.docsDir) for (const f of walk(p.docsDir, true)) add(`documents/${f.rel}`, f.path)
     for (const f of files) {
-      if (entries >= MAX_ENTRIES || zip.size + f.size + 1024 > BUDGET) {
-        left++
-        continue
-      }
-      zip.addFile(`artifacts/${f.rel}`, f.path)
-      entries++
-      kept++
+      if (add(`artifacts/${f.rel}`, f.path, true)) summary.files++
+      else summary.filesLeftOut++
     }
-    const summary: BackupSummary = { version: 1, madeAt: Date.now(), app: p.app, ...c, wikiPages: pages.filter((f) => f.rel.endsWith('.md')).length, files: kept, filesLeftOut: left + docsLeft }
     zip.add(MANIFEST, Buffer.from(JSON.stringify(summary, null, 2)))
     zip.close()
+    closed = true
+    renameSync(temp, p.out)
     return summary
-  } catch (e) {
-    zip.abort()
-    rmSync(p.out, { force: true })
-    throw e
   } finally {
+    if (!closed) zip.abort()
+    rmSync(temp, { force: true })
     rmSync(dbCopy, { force: true })
     rmSync(wikiCopy, { force: true })
     rmSync(docsCopy, { force: true })
@@ -167,42 +194,61 @@ const isSqlite = (file: string): boolean => {
 
 // Step 1, on the server: the uploaded file, checked and unpacked apart. A newer database than this
 // server reads is refused (the server is updated first); nothing of what's running is touched.
-export function stageRestore(p: { file: string; dataDir: string; schemaMax: number; app: string }): BackupSummary {
-  const incoming = incomingDir(p.dataDir)
-  rmSync(incoming, { recursive: true, force: true })
-  mkdirSync(incoming, { recursive: true, mode: 0o700 })
+export function stageRestore(p: { file: string; dataDir: string; schemaMax: number; app: string }): RestorePreview {
+  const dir = restoreDir(p.dataDir)
+  const restoreId = randomUUID()
+  const incoming = incomingDir(dir, restoreId)
   try {
+    if (locked(dir)) throw retry()
+    mkdirSync(incoming, { recursive: true, mode: 0o700 })
     let manifest: Partial<BackupSummary> = {}
-    if (isSqlite(p.file)) {
+    const databaseOnly = isSqlite(p.file)
+    if (databaseOnly) {
       // A daily backup (backups/tucano-….db): the database alone.
       renameSync(p.file, join(incoming, 'tucano.db'))
     } else {
       const zip = zipFromFile(p.file)
       try {
-        const m = zip.read(MANIFEST, 1024 * 1024)
+        const m = zip.read(MANIFEST, MAX_MANIFEST)
         if (!m || !zip.entries.has('tucano.db'))
           throw new Error(L('core.restore.thatFileIsntATucanoBackup'))
         manifest = JSON.parse(m.toString('utf8')) as Partial<BackupSummary>
-        extractZip(zip, incoming, { file: 700 * 1024 * 1024, total: 1536 * 1024 * 1024 })
+        extractZip(zip, incoming, RESTORE_LIMITS)
       } finally {
         zip.close()
       }
     }
     const db = join(incoming, 'tucano.db')
-    const check = new DatabaseSync(db, { readOnly: true })
-    let ok = false
-    try {
-      ok = (check.prepare('PRAGMA quick_check').get() as Record<string, string> | undefined)?.['quick_check'] === 'ok'
-    } catch {}
-    check.close()
-    if (!ok) throw new Error(L('core.restore.thatBackupsDatabaseIsCorrupted'))
+    for (const name of ['tucano.db', 'wiki.db', 'docs.db']) {
+      const file = join(incoming, name)
+      if (name !== 'tucano.db' && !existsSync(file)) continue
+      const check = new DatabaseSync(file, { readOnly: true })
+      try {
+        if (check.prepare('PRAGMA quick_check').get()?.['quick_check'] !== 'ok') throw new Error()
+      } catch {
+        throw new Error(L('core.restore.thatBackupsDatabaseIsCorrupted'))
+      } finally {
+        check.close()
+      }
+    }
     const c = counts(db)
     if (c.schema > p.schemaMax)
       throw new Error(
         L('core.restore.thatBackupIsFromANewerTucano', { hasApp: !!manifest.app, app: manifest.app, hasApp2: !!p.app, app2: p.app })
       )
+    // Every schema, including the first, has these tables. quick_check alone
+    // would also accept a perfectly healthy database from a different app.
+    const source = new DatabaseSync(db, { readOnly: true })
+    try {
+      const tables = source.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('settings', 'agents', 'conversations', 'messages')").get()
+      if (!c.schema || tables?.['n'] !== 4) throw new Error(L('core.restore.thatFileIsntATucanoBackup'))
+    } finally {
+      source.close()
+    }
     const pages = walk(join(incoming, 'wiki'))
-    return {
+    const summary: RestorePreview = {
+      restoreId,
+      databaseOnly,
       version: 1,
       madeAt: manifest.madeAt ?? statSync(db).mtimeMs,
       app: manifest.app ?? '',
@@ -211,6 +257,19 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
       files: walk(join(incoming, 'artifacts')).length,
       filesLeftOut: manifest.filesLeftOut ?? 0
     }
+    // Publish only after validation. A failed upload leaves the previous preview usable.
+    writeMarker(join(dir, 'preview.json'), { id: restoreId, parts: partsIn(incoming) })
+    // The preview marker now points to the new file. A cleanup failure must not invalidate it.
+    try {
+      for (const name of readdirSync(dir)) {
+        if (name.startsWith('incoming-') && validId(name.slice(9)) && name !== 'incoming-' + restoreId) {
+          rmSync(join(dir, name), { recursive: true, force: true })
+        }
+      }
+    } catch (error) {
+      console.warn('[restore] could not remove a superseded preview', error)
+    }
+    return summary
   } catch (e) {
     rmSync(incoming, { recursive: true, force: true })
     throw e
@@ -219,56 +278,108 @@ export function stageRestore(p: { file: string; dataDir: string; schemaMax: numb
   }
 }
 
-export const staged = (dataDir: string): boolean => existsSync(join(incomingDir(dataDir), 'tucano.db'))
-
-// Step 1 confirmed: the swap waits for the next start.
-export function markRestoreReady(dataDir: string): void {
-  if (!staged(dataDir)) throw new Error(L('core.restore.sendTheBackupAgain'))
-  writeFileSync(join(restoreDir(dataDir), 'ready.json'), JSON.stringify({ at: Date.now() }), { mode: 0o600 })
+export function staged(dataDir: string): boolean {
+  const dir = restoreDir(dataDir)
+  const id = previewId(dir)
+  return !!id && existsSync(join(incomingDir(dir, id), 'tucano.db'))
 }
 
-export function cancelRestore(dataDir: string): void {
-  rmSync(incomingDir(dataDir), { recursive: true, force: true })
-  rmSync(join(restoreDir(dataDir), 'ready.json'), { force: true })
+function checkedPreview(dir: string, id: string): string {
+  if (locked(dir) || !validId(id) || previewId(dir) !== id || !existsSync(join(incomingDir(dir, id), 'tucano.db'))) throw retry()
+  return join(dir, 'preview.json')
 }
 
-const PARTS = ['tucano.db', 'tucano.db-wal', 'tucano.db-shm', 'wiki.db', 'wiki.db-wal', 'wiki.db-shm', 'wiki', 'artifacts', 'docs.db', 'docs.db-wal', 'docs.db-shm', 'documents']
+export function markRestoreReady(dataDir: string, id: string): void {
+  const dir = restoreDir(dataDir)
+  renameSync(checkedPreview(dir, id), join(dir, 'ready.json'))
+}
 
-// Step 2, at the server's start, before the core: what was here goes to restore/before-<time>
-// (the newest one kept, to undo by hand), and the backup takes its place. Only file moves.
+export function cancelRestore(dataDir: string, id: string): void {
+  const dir = restoreDir(dataDir)
+  rmSync(checkedPreview(dir, id))
+  rmSync(incomingDir(dir, id), { recursive: true, force: true })
+}
+
+function moveParts(names: string[], from: string, to: string): void {
+  for (const name of names) {
+    const source = join(from, name)
+    const target = join(to, name)
+    // Exactly one side must exist. Never overwrite a saved copy on a retry.
+    if (existsSync(target)) {
+      if (existsSync(source)) throw retry()
+    } else {
+      renameSync(source, target)
+    }
+  }
+}
+
+function inventory(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((name) => PARTS.includes(name))) throw retry()
+  return value
+}
+
+// Each phase is published before its first move. At restart, the same inventory and
+// destination are used until finishRestore commits adoption of the new database.
 export function applyRestore(dataDir: string): boolean {
   const dir = restoreDir(dataDir)
   const ready = join(dir, 'ready.json')
+  const finish = join(dir, 'finish.json')
   if (!existsSync(ready)) return false
-  const incoming = incomingDir(dataDir)
-  if (!existsSync(join(incoming, 'tucano.db'))) {
+  if (existsSync(finish)) throw retry()
+  const plan = readMarker(ready)
+  // A restore confirmed on the previous version has only a timestamp and one incoming folder.
+  const legacy = plan.legacy === true || (plan.id === undefined && typeof plan.at === 'number')
+  const id = legacy && !plan.id ? randomUUID() : plan.id
+  if (!validId(id)) throw retry()
+  const incoming = legacy ? join(dir, 'incoming') : incomingDir(dir, id)
+  // Confirmed on the previous version with nothing left to install, and nothing moved yet: as that
+  // version did, it's dropped and the server starts as it was, instead of failing at every start.
+  if (legacy && plan.old === undefined && !existsSync(join(incoming, 'tucano.db'))) {
     rmSync(ready, { force: true })
+    rmSync(incoming, { recursive: true, force: true })
     return false
   }
-  const before = join(dir, `before-${new Date().toISOString().replace(/[:.]/g, '-')}`)
-  mkdirSync(before, { recursive: true, mode: 0o700 })
-  for (const name of PARTS) if (existsSync(join(dataDir, name))) renameSync(join(dataDir, name), join(before, name))
-  for (const name of PARTS) if (existsSync(join(incoming, name))) renameSync(join(incoming, name), join(dataDir, name))
-  writeFileSync(join(dir, 'finish.json'), JSON.stringify({ before }), { mode: 0o600 })
-  rmSync(ready, { force: true })
-  rmSync(incoming, { recursive: true, force: true })
-  for (const old of readdirSync(dir).filter((f) => f.startsWith('before-') && join(dir, f) !== before)) rmSync(join(dir, old), { recursive: true, force: true })
+  const parts = inventory(plan.parts ?? (legacy ? partsIn(incoming) : undefined))
+  if (!parts.includes('tucano.db')) throw retry()
+  const before = join(dir, 'before-' + id)
+  const old = plan.old === undefined ? partsIn(dataDir) : inventory(plan.old)
+  const state = { id, legacy, parts, old, before }
+  if (plan.installing !== undefined && (plan.installing !== true || plan.old === undefined)) throw retry()
+  if (!plan.installing) {
+    if (parts.some((name) => !existsSync(join(incoming, name)))) throw retry()
+    if (plan.old === undefined) writeMarker(ready, state)
+    mkdirSync(before, { recursive: true, mode: 0o700 })
+    moveParts(old, dataDir, before)
+    writeMarker(ready, { ...state, installing: true })
+  }
+  moveParts(parts, incoming, dataDir)
+  renameSync(ready, finish)
   return true
 }
 
 // Step 3, once the core has opened the restored database (and brought it up to this version).
-// Returns how many routines were turned off, or undefined when there was nothing to finish.
 export function finishRestore(db: Db, dataDir: string): number | undefined {
-  const file = join(restoreDir(dataDir), 'finish.json')
+  const dir = restoreDir(dataDir)
+  const file = join(dir, 'finish.json')
   if (!existsSync(file)) return undefined
-  let before = ''
-  try {
-    before = String((JSON.parse(readFileSync(file, 'utf8')) as { before?: string }).before ?? '')
-  } catch {}
-  const previous = before ? join(before, 'tucano.db') : undefined
-  const routines = db.adoptRestore(previous && existsSync(previous) ? previous : undefined)
-  db.setMeta('restoredAt', String(Date.now()))
-  db.setMeta('restoredRoutines', String(routines))
-  rmSync(file, { force: true })
+  const { before, id, old, legacy } = readMarker(file)
+  if (typeof before !== 'string' || dirname(before) !== dir || !basename(before).startsWith('before-')) throw retry()
+  if (id !== undefined && (!validId(id) || before !== join(dir, 'before-' + id))) throw retry()
+  const previous = join(before, 'tucano.db')
+  if (old !== undefined && inventory(old).includes('tucano.db') && !existsSync(previous)) throw retry()
+  const routines = db.adoptRestore(id ?? basename(before), existsSync(previous) ? previous : undefined)
+  rmSync(file)
+  // Keep the last known-good rollback until adoption succeeded. Legacy restores may
+  // have split an earlier snapshot, so leave those directories alone on upgrade.
+  if (id && !legacy) {
+    try {
+      for (const name of readdirSync(dir)) {
+        const older = name.startsWith('before-') && validId(name.slice(7)) && join(dir, name) !== before
+        if (older || name === 'incoming-' + id) rmSync(join(dir, name), { recursive: true, force: true })
+      }
+    } catch (error) {
+      console.warn('[restore] could not remove old restore files', error)
+    }
+  }
   return routines
 }

@@ -67,6 +67,7 @@ import {
   type VoiceStatus,
   type ProposalsResult,
   type BackupSummary,
+  type RestorePreview,
   type NodeInfo,
   type FeedbackDraft
 } from '../../shared/types'
@@ -1553,9 +1554,9 @@ export const unpairTelegram = (): void => void fire(L('ui.store.iCouldntDisconne
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
-export const restoreCheck = (path: string): Promise<BackupSummary> => call('restoreCheck', { path })
-export const restoreApply = (): Promise<void> => call('restoreApply')
-export const restoreCancel = (): Promise<void> => call('restoreCancel')
+export const restoreCheck = (path: string): Promise<RestorePreview> => call('restoreCheck', { path })
+export const restoreApply = (restoreId: string): Promise<void> => call('restoreApply', { restoreId })
+export const restoreCancel = (restoreId: string): Promise<void> => call('restoreCancel', { restoreId })
 export const restoreInfo = (): Promise<{ at: number; routines: number } | null> => call('restoreInfo')
 export const importAgents = (p: { path?: string; data?: string }): Promise<string> => call('importAgents', p)
 export const hermesPreview = (path?: string): Promise<HermesPreview> => call('hermesPreview', { path })

@@ -2,9 +2,9 @@
 // routines, readable by a person and importable on another Mac. No credentials,
 // no memories, no conversations; grants and triggers point at connectors by
 // name, and imported routines come in turned off.
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { L, locale } from '../shared/lang'
 import { overlongSkillNote } from '../shared/skills'
 import { bossOf, possibleBosses } from '../shared/org'
@@ -255,13 +255,19 @@ export function backup(db: Db, dir: string, workspaceName?: string): string {
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
-  const file = join(dir, `tucano-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}${safe ? `-${safe}` : ''}.db`)
-  if (existsSync(file)) rmSync(file)
-  db.backupTo(file)
+  const stamp = new Date().toISOString().replace(/[:T.]/g, '-').slice(0, -1)
+  const file = join(dir, `tucano-${stamp}-${randomUUID()}${safe ? `-${safe}` : ''}.db`)
+  const temp = `${file}.tmp`
+  try {
+    db.backupTo(temp)
+    renameSync(temp, file)
+  } finally {
+    rmSync(temp, { force: true })
+  }
   const old = readdirSync(dir)
-    .filter((f) => /^(tucano|agent-desk)-.*\.db$/.test(f)) // and the ones from before the rename
+    .filter((f) => f !== basename(file) && /^(tucano|agent-desk)-.*\.db$/.test(f)) // and the ones from before the rename
     .sort()
-    .slice(0, -KEEP_BACKUPS)
+    .slice(0, 1 - KEEP_BACKUPS)
   for (const f of old) rmSync(join(dir, f), { force: true })
   return file
 }
