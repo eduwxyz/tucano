@@ -75,13 +75,13 @@ export function App(): ReactNode {
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (!mod || e.altKey || intro) return
       const s = getState()
-      const channels = s.conversations.filter((c) => c.kind === 'channel')
+      const channel = /^[1-9]$/.test(e.key) && document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item')[Number(e.key) - 1]
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
       else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
       else if (e.key === '[') goBack()
       else if (e.key === ']') goForward()
-      else if (/^[1-9]$/.test(e.key) && channels[Number(e.key) - 1] && !isLeve(s)) navigate({ kind: 'conversation', id: channels[Number(e.key) - 1]!.id })
+      else if (channel && !isLeve(s)) channel.click()
       else return
       e.preventDefault()
     }

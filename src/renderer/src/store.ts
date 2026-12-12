@@ -75,6 +75,7 @@ import { covers } from '../../shared/access'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
+import { scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
@@ -179,7 +180,7 @@ export interface Toast {
 export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' | 'invite' } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
-export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
+export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number }
 
 export const initials = (name: string): string =>
   name
@@ -836,7 +837,7 @@ export async function start(): Promise<void> {
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
-  // opens where it was. The desktop keeps it in memory, as before.
+  // opens where it was. Desktop sessions are scoped below.
   const web = windowless()
   if (web) {
     const write = (): void => {
@@ -853,15 +854,27 @@ export async function start(): Promise<void> {
       else write()
     })
   }
+  const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  scopeSession(workspace ? await workspace : undefined, snap.you)
+  const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
+  let route = ''
+  let thread = readSession('thread')
+  if (!web) subscribe(() => {
+    const next = state.view && viewToHash(state.view)
+    if (!next) return
+    const root = state.panel?.kind === 'thread' ? state.panel.id : ''
+    if (next !== route) writeSession('route', route = next)
+    if (root !== thread) writeSession('thread', thread = root)
+  })
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
   for (const b of snap.browsers) showFrame(b.lane, b.frame)
   // Someone who just came in with an invite opens once on their welcome (see arrivalView).
   const arrival = state.view ? undefined : arrivalView(snap)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
-    const there = web ? stillThere(hashToView(location.hash), snap) : undefined
+    const there = web ? stillThere(hashToView(location.hash), snap) : resume || undefined
     const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
@@ -870,6 +883,7 @@ export async function start(): Promise<void> {
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
       view,
+      ...(view === resume && view.kind === 'conversation' && thread ? { panel: { kind: 'thread' as const, id: thread } } : {}),
       agents: snap.agents,
       conversations: snap.conversations,
       messages: byConversation(snap.messages),
@@ -1478,7 +1492,7 @@ export const closePanel = (): void => {
 }
 // The panel over the whole page, or back beside the conversation. Closing it always brings the conversation back.
 export const widenPanel = (wide: boolean): void => set((s) => ({ ...s, panelWide: wide && !!s.panel }))
-export const openThread = (messageId: string): void => openPanel({ kind: 'thread', id: messageId })
+export const openThread = (messageId: string, focus?: string): void => openPanel({ kind: 'thread', id: messageId, ...(focus && { focus, token: Date.now() }) })
 // I've seen this thread up to now (it's open, or was just closed).
 export const seeThread = (rootId: string): void =>
   set((s) => {

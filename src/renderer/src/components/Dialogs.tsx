@@ -2,7 +2,7 @@
 // right-click menu. Which window is open lives in the store, so the sidebar's
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
@@ -568,7 +568,7 @@ export function useFoundHits(q: string): { hits: Hit[]; pending: boolean } {
                 icon: 'bubble',
                 go: () => {
                   navigate({ kind: 'conversation', id: h.conversationId, message: h.threadId ?? h.messageId })
-                  if (h.threadId) openThread(h.threadId)
+                  if (h.threadId) openThread(h.threadId, h.messageId)
                 }
               })
             )
@@ -594,6 +594,15 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
   const query = fold(q.trim().replace(/^[#@]/, ''))
   const near = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, query && found.length ? 8 : 12)
   const list = query ? [...near, ...found] : near
+  const input = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    input.current?.focus()
+    return () => previous?.focus?.({ preventScroll: true })
+  }, [])
+  useLayoutEffect(() => {
+    document.getElementById('hit-' + at)?.scrollIntoView?.({ block: 'nearest' })
+  }, [at, q, list.length])
   const pick = (h: Hit | undefined): void => {
     if (!h) return
     onClose()
@@ -605,7 +614,8 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
         <div className="search__input">
           <Icon name="spark" size={16} />
           <input
-            autoFocus
+            ref={input}
+            role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant={list[at] ? 'hit-' + at : undefined}
             value={q}
             placeholder={L('ui.dialogs.goToAChannelAgentPageWiki')}
             onChange={(e) => {
@@ -613,7 +623,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
               setAt(0)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setAt(Math.min(at + 1, list.length - 1))
+              if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(at + 1, list.length - 1)))
               else if (e.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
               else if (e.key === 'Enter') pick(list[at])
               else if (e.key === 'Escape') onClose()
@@ -623,7 +633,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           />
           <kbd>esc</kbd>
         </div>
-        <div className="search__list">
+        <div className="search__list" id="results" role="listbox">
           {list.length === 0 && <p className="muted small search__none">{pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
           {list.map((h, i) => {
             const agent = h.agent ? agentById(state, h.agent) : undefined
@@ -631,7 +641,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
             return (
               <Fragment key={h.key}>
                 {head && <div className="search__group">{head}</div>}
-                <button className={`search__hit ${i === at ? 'is-on' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
+                <button id={'hit-' + i} role="option" aria-selected={i === at} tabIndex={-1} className={`search__hit ${i === at ? 'is-on' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
                   {agent ? <AgentAvatar agent={agent} size={18} /> : <Icon name={h.icon ?? 'hash'} size={15} />}
                   <span className="grow">{h.label}</span>
                   <span className="muted small">{h.detail}</span>
