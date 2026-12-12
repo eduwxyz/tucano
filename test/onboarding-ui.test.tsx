@@ -7,7 +7,7 @@ import { act, useEffect, useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import type { Agent, EngineId, EngineStatus, Person, Settings } from '../src/shared/types'
+import type { Agent, EngineId, EngineStatus, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -72,7 +72,7 @@ const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['eng
 
 let root: Root
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
-const ana: Person = { id: 'ana', name: 'Eduardo', role: 'owner', about: '' }
+
 function state(p: Omit<Partial<State>, 'settings'> & { settings?: Partial<Settings> } = {}): State {
   return { ...base, ready: true, people: [], you: 'ana', agents: [], connectors: [], conversations: [], messages: {}, approvals: [], memories: [], routines: [], skills: [], tabs: {}, view: { kind: 'approvals' }, ...p, settings: { ...base.settings, workspaceName: 'Carol', engines: engines(), onboarding: { done: false, fresh: true }, ...p.settings } } as State
 }

@@ -13,7 +13,7 @@ import { askWay, SectorPanel, SectorZones, sectorLink } from './OrgSectors'
 import { OrgAsk } from './OrgAsk'
 import { Sheet } from './Pages'
 import { Select } from './Select'
-import { ago, AgentAvatar, Icon, MeAvatar, ownColor } from './ui'
+import { ago, AgentAvatar, Icon, ownColor } from './ui'
 import { MyAvatar } from './PersonPicture'
 
 const UNDO_MS = 9000 // how long a change to who answers to whom can be taken back from the board

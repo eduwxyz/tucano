@@ -223,7 +223,7 @@ describe('its own instructions, once it studied', () => {
     const INSTRUCTIONS = '**O que eu faço.** Cuido da distribuição do Tucano. **Como eu trabalho.** Vídeo curto antes de texto. **O que eu evito.** Anúncio pago cedo. **Quando eu pergunto.** Antes de publicar.'
     answer = async (task) => (task.includes('suas próprias instruções') ? INSTRUCTIONS : LEARNED(task))
     db.saveAgent({ ...agent('a1'), instructions: 'Cuidar da distribuição do Tucano.' })
-    const sp = specializer({ propose: (a, conv, text) => void proposed.push({ conv, text }) })
+    const sp = specializer({ propose: (_a, conv, text) => void proposed.push({ conv, text }) })
     sp.start('a1', { area: 'distribuição', topics: ['Lançamentos'], sources: [], by: db.ownerId() })
     await until(() => db.agent('a1')!.specialty!.state === 'done')
     expect(asked.map((a) => a.note)).toEqual(['Estudando: Lançamentos', 'Estudando: O seu caso: Tucano', 'Escrevendo as próprias instruções'])

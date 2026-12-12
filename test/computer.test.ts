@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { CoreEvent } from '../src/shared/rpc'
+
 import type { Agent, EngineId, Settings } from '../src/shared/types'
 import { artifactKind, checkFolder, clipOutput, Computers, containerPath, folderName, formatExec, HARDENING, hostUrl, lentProblem, lentWhereTheyAre, listening, mountArgs } from '../src/core/computer'
 import { Db } from '../src/core/db'

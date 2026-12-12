@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import { act, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import type { EngineStatus, Settings } from '../src/shared/types'
+import type { Settings } from '../src/shared/types'
 
 const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>')
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })

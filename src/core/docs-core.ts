@@ -3,7 +3,7 @@
 // <dir>/<its folders' names>/<name>, the versions it replaced are <dir>/.versions/<id>/<n>-<name>, a
 // trashed one is <dir>/.trash/<id>/<name>, and a personal folder lives in <dir>/.private/<person>.
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import { approvalNeeded, mayApprove, personMay } from '../shared/doc-access'
 import { acceptsDoc, docKind, folderPath, MAX_DOC_BYTES, OUTSIDE, parseActor, type Doc, type DocAction, type DocFolder, type DocKind, type DocLevel, type DocOrigin, type FolderAccess } from '../shared/docs'

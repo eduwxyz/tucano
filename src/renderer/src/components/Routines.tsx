@@ -2,7 +2,7 @@
 // time or when something happens (a new item in a connector, a call on the Mac).
 // Two ways to see them: the week (the default), where every run sits at its own hour, and a light
 // list that starts with what needs me.
-import { L, lang, locale } from '../../../shared/lang'
+import { L, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -354,7 +354,7 @@ export function RoutinesPage(): ReactNode {
         <RoutineList routines={routines.filter((r) => mine(r.agentId))} runs={runs} now={now} empty={routines.length === 0} onPick={pick} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onExample={fromExample} />
       )}
 
-      {open && <Popover occ={open.occ} rect={open.rect} now={now} onClose={() => setOpen(null)} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onDuplicate={(r) => (setOpen(null), setDraft(duplicateDraft(r)))} />}
+      {open && <Popover occ={open.occ} rect={open.rect} onClose={() => setOpen(null)} onEdit={(r) => (setOpen(null), setDraft({ ...r }))} onDuplicate={(r) => (setOpen(null), setDraft(duplicateDraft(r)))} />}
 
       {draft && (
         <Modal title={draft.id ? L('ui.routines.editRoutine') : L('ui.routines.newRoutine')} variant="form" onClose={() => setDraft(null)}>
@@ -831,7 +831,7 @@ function Hook({ token }: { token: string }): ReactNode {
 }
 
 // A routine's card, next to the block: what it does, how it's been going, and what to do with it.
-function Popover({ occ, rect, now, onClose, onEdit, onDuplicate }: { occ: Occ; rect: DOMRect; now: number; onClose: () => void; onEdit: (r: Routine) => void; onDuplicate: (r: Routine) => void }): ReactNode {
+function Popover({ occ, rect, onClose, onEdit, onDuplicate }: { occ: Occ; rect: DOMRect; onClose: () => void; onEdit: (r: Routine) => void; onDuplicate: (r: Routine) => void }): ReactNode {
   const r = useStore((s) => (occ.routine ? s.routines.find((x) => x.id === occ.routine!.id) : undefined))
   const agent = useStore((s) => agentById(s, occ.agentId))
   const conv = useStore((s) => s.conversations.find((c) => c.id === (r?.conversationId ?? occ.conversationId)))

@@ -4,7 +4,7 @@
 // the conversation transcript. Everything the agent knows comes from here; a
 // kept session (sessions.ts) gets it once, then only the blocks of what's new,
 // and the live context again only when it changed.
-import { L, lang, locale } from '../shared/lang'
+import { L, locale } from '../shared/lang'
 import { MENTION } from '../shared/mention-text'
 import { ACCESS_REQUEST, CODE_SPANS, describeSchedule, REQUEST_ACCOUNT, PROJECTS_DIR, proposalsOf, CONTINUE_IN_DM, type Agent, type AgentApp, type Conversation, type Memory, type Message, type Person, type Routine, type Settings, type Skill } from '../shared/types'
 import type { ToolDef } from './gateway'

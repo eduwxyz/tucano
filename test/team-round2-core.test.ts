@@ -12,14 +12,6 @@ let ids: { ana: string; bruno: string; carla: string }
 const crashes: unknown[] = []
 const onCrash = (e: unknown): void => void crashes.push(e)
 
-const until = async (ok: () => boolean | Promise<boolean>, ms = 4000): Promise<void> => {
-  const end = Date.now() + ms
-  while (!(await ok())) {
-    if (Date.now() > end) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 20))
-  }
-}
-
 async function join(role: 'member' | 'admin', name: string): Promise<Person> {
   const { code } = await ana.call<{ code: string }>('createInvite', { role })
   const r = await core.ask<{ data: { person?: Person; error?: string } }>({ type: 'join', code, name }, 'join-result')

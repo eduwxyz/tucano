@@ -243,11 +243,6 @@ describe('G. skills on and off through propose_agent_change, end to end', () => 
 describe('H. several changes in one reply that touch the same @handle', () => {
   const lia = (): Promise<Agent> => agent('lia')
   const ninaSays = async (): Promise<string> => (await snap()).agents.find((a) => a.name === 'Nina')!.instructions
-  const setNina = async (instructions: string): Promise<void> => {
-    const nina = await agent('nina')
-    await ana.call('saveAgent', { agent: { ...nina, instructions }, channelIds: (await snap()).conversations.filter((c) => c.kind === 'channel' && c.members.includes(nina.id)).map((c) => c.id) })
-  }
-
   it('1. one agent takes the @ another one leaves earlier in the same reply, and Desfazer tudo gives both back', async () => {
     const [l, t] = [await lia(), await agent('theo')]
     const m = await reply([call('propose_agent_change', { agent: 'lia', handle: 'lia-velha' }), call('propose_agent_change', { agent: 'theo', handle: 'lia' })].join('\n'))

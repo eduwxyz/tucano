@@ -378,7 +378,7 @@ describe('purging a removed person (8, 9, 10)', () => {
   })
 
   it("tells no one else the ids of what went (a DM's removal reaches only its person)", () => {
-    const { db, people, ana, bia } = team()
+    const { db, people, bia } = team()
     db.createConversation({ id: 'bia-dm', kind: 'dm', name: 'a1', members: [], owner: bia.id })
     const hub = new Hub<FakePort>(people, db)
     const ports = { ana: new FakePort(), bia: new FakePort() }
@@ -573,7 +573,7 @@ describe('unread, for one person (17)', () => {
 
 describe('the people who left (18)', () => {
   it("keep their names in the snapshot (apart), so their messages don't read as someone else's", () => {
-    const { db, people, ana, bia } = team()
+    const { people, ana, bia } = team()
     people.remove(ana, bia.id)
     const snap = people.snapshotFor(ana, { settings: settings(), agents: [], messages: [], connectors: [], approvals: [], memories: [], artifacts: [], computers: [], browsers: [], routines: [], skills: [] } as never)
     expect(snap.people.map((p) => p.name)).toEqual(['Ana', 'Dani'])

@@ -4,14 +4,14 @@
 // time (Agent.oneAtATime): its next reply waits for the one running, wherever that one is.
 // A steer is not a prompt: it comes from a running reply's own pill and goes into that reply's chain.
 // See `send` and `runIn` in src/core/runs.ts.
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
-import { customModel, type Agent, type EngineId, type GrantLevel, type Message, type Settings } from '../src/shared/types'
+import { type Agent, type EngineId, type GrantLevel, type Message, type Settings } from '../src/shared/types'
 import { ConnectorManager } from '../src/core/connectors'
 import { Db } from '../src/core/db'
 import { fakeEngine } from '../src/core/engines/fake'
@@ -58,7 +58,7 @@ const agent = (grant?: GrantLevel): Agent => ({
 
 const agentMessages = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
 const mine = (): Message[] => db.messages().filter((m) => m.author.kind === 'person')
-const textOf = (r: unknown): string => ((r as { content: { text: string }[] }).content[0]?.text ?? '')
+
 // Every text the agent gets back from the call, the steer handed over with it included.
 const allText = (r: unknown): string => ((r as { content: { text: string }[] }).content.map((c) => c.text ?? '').join('\n'))
 
