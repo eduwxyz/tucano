@@ -1,6 +1,7 @@
 // What agents make on their computers, in the chat: artifact cards and
 // service cards inside messages, and the side panel that opens them.
 import { L, locale } from '../../../shared/lang'
+import { timeOpts } from '../../../shared/clock'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { agentById, amAdmin, amOwner, canSaveArtifact, getState, isLeve, navigate, openLightbox, artifactUrl, saveArtifact, saveLabel, browserAction, browserInput, browserOf, browserProfile, browserWhose, conversationOnScreen, reachable, windowless, computerOf, openExternal, openPanel, closePanel, widenPanel, revealArtifact, stopService, toast, useFrame, useStore, workingAgents, type Artifact } from '../store'
 import { galleryLayout } from '../gallery'
@@ -228,7 +229,7 @@ const LOG_ICON: Record<string, IconName> = {
   Waited: 'clock'
 }
 const logIcon = (label: string): IconName => LOG_ICON[label] ?? (/assumiu|devolveu|took over|handed/i.test(label) ? 'hand' : 'spark')
-const clock = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const clock = (at: number): string => new Date(at).toLocaleTimeString(locale(), timeOpts({ hour: '2-digit', minute: '2-digit', second: '2-digit' }))
 
 // The agent's browser as a conversation has it: with several people an agent has a profile per person and one
 // for the team, and this is the one that conversation uses (the store's browserOf). `conversationId`: the

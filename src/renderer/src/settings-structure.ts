@@ -29,7 +29,7 @@ type Section = {
 export function settingsStructure({ admin, owner, team, servers }: SettingsAccess) {
   return [
     { id: 'workspace-context', page: 'geral', label: L('ui.settingsStructure.general'), icon: 'gear', color: 'var(--c-graphite)', keys: ['workspaceLabel', 'workspaceName', 'context', 'onboarding'], scope: 'workspace', visible: admin },
-    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
+    { id: 'app-appearance', page: 'geral', label: L('ui.settingsStructure.appearance'), icon: 'sun', color: 'var(--c-amber)', keys: ['theme', 'holidayDecor', 'language', 'clock', 'viewMode', 'menuBarOnly', 'sidebarHidden'], scope: 'mixed', visible: true },
     { id: 'app-notifications', page: 'geral', label: L('ui.settingsStructure.notifications'), icon: 'bell', color: 'var(--c-rose)', keys: ['sounds'], scope: 'personal', visible: true },
     { id: 'app-dictation', page: 'geral', label: L('ui.settingsStructure.dictation'), icon: 'mic', color: 'var(--c-sky)', keys: ['voice'], scope: 'mixed', visible: admin },
     { id: 'app-conversation', page: 'geral', label: L('ui.settingsStructure.conversations'), icon: 'thread', color: 'var(--c-indigo)', keys: ['stepsOpen', 'showThinking'], scope: 'personal', visible: true },
@@ -47,6 +47,7 @@ export function settingsStructure({ admin, owner, team, servers }: SettingsAcces
     { id: 'knowledge-memory', page: 'modelos', label: L('ui.settingsStructure.memory'), icon: 'book', color: 'var(--c-violet)', keys: ['memoryModel', 'memoryLearning'], scope: 'workspace', visible: admin },
     { id: 'connections-phone', page: 'conexoes', label: L('ui.settingsStructure.phoneAndTelegram'), icon: 'phone', color: 'var(--c-green)', keys: ['telegram'], scope: 'mixed', visible: owner },
     { id: 'connections-servers', page: 'conexoes', label: L('ui.settingsStructure.servers'), icon: 'server', color: 'var(--c-graphite)', keys: ['paused', 'node'], scope: 'computer', visible: admin && servers },
+
     { id: 'connections-traces', page: 'conexoes', label: 'Traces', icon: 'report', color: 'var(--c-violet)', keys: [], scope: 'workspace', visible: admin },
     { id: 'harnesses-keys', page: 'conexoes', label: L('ui.settingsStructure.mcpAccess'), icon: 'plug', color: 'var(--c-indigo)', keys: [], scope: 'workspace', visible: true },
     { id: 'workspace-people', page: 'workspace', label: L('ui.settingsStructure.people'), icon: 'users', color: 'var(--c-sky)', keys: [], scope: 'mixed', visible: team },
@@ -102,7 +103,7 @@ export const settingsTabAliases: Readonly<Record<string, SettingsSectionId>> = {
 function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>> {
   return {
     'workspace-context': [L('ui.settingsStructure.workspaceName'), L('ui.settingsStructure.whatTheAgentsCallYou'), L('ui.settingsStructure.language'), L('ui.settingsStructure.context'), L('ui.settingsStructure.seeTheIntroductionAgain'), L('ui.settingsStructure.showTheMissions'), L('ui.settingsStructure.showTheWholeSidebar')],
-    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
+    'app-appearance': [L('ui.settingsStructure.lightOrDarkTheme'), L('ui.settingsStructure.christmasDecoration'), L('ui.settingsStructure.language'), L('ui.pages.timeFormat'), '24h', '12h', L('ui.settingsStructure.howItLooksSimpleOrComplete'), L('ui.settingsStructure.simpleMode'), L('ui.settingsStructure.menuBar'), 'Dock', L('ui.settingsStructure.inTheSidebar'), L('ui.settingsStructure.takeOutOfTheSidebar'), L('ui.settingsStructure.hiddenItems')],
     'app-notifications': [L('ui.settingsStructure.sounds'), L('ui.settingsStructure.testANotification')],
     'app-dictation': [L('ui.settingsStructure.dictationModel'), L('ui.settingsStructure.microphone'), L('ui.settingsStructure.detectTheLanguage'), 'whisper'],
     'app-conversation': [L('ui.settingsStructure.showTheAgentsSteps'), L('ui.settingsStructure.showReasoning'), L('ui.settingsStructure.reasoning'), L('ui.settingsStructure.surveys'), L('ui.settingsStructure.sendFeedback'), L('ui.settingsStructure.helpImproveTucano'), L('ui.settingsStructure.usageData')],
@@ -128,6 +129,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'workspace-backups': [L('ui.settingsStructure.backup'), L('ui.settingsStructure.restore')],
     'app-updates': [L('ui.settingsStructure.version'), L('ui.settingsStructure.releaseNotes'), L('ui.settingsStructure.checkForUpdates')],
     'workspace-danger': [L('ui.settingsStructure.deleteTheWorkspace'), L('ui.settingsStructure.dangerArea')]
+
   }
 }
 
