@@ -479,8 +479,12 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     void saveUpload(req, dir, forMessage ? name : `${randomUUID()}-${name}`, MAX_UPLOAD).then(
       (path) => json(res, 200, { path }),
       (err) => {
-        req.resume()
-        if (!res.destroyed) res.writeHead(err instanceof UploadTooLarge ? 413 : req.aborted ? 400 : 500, BASE_HEADERS).end()
+        // Past the limit, the rest isn't read: the 413 goes out and the connection closes.
+        const tooLarge = err instanceof UploadTooLarge
+        if (tooLarge) res.once('finish', () => req.destroy())
+        else req.resume()
+        if (!res.destroyed) res.writeHead(tooLarge ? 413 : req.aborted ? 400 : 500, { ...BASE_HEADERS, ...(tooLarge ? { connection: 'close' } : {}) }).end()
+        else if (tooLarge) req.destroy()
       }
     )
     return
