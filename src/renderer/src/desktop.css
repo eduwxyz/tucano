@@ -1,0 +1,87 @@
+.desktop-bar, .desk-rail, .desk-shade { display: none }
+@media (min-width: 761px) {
+  .main > .desktop-bar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 6px;
+    height: 37px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-2);
+    -webkit-app-region: drag;
+    animation: none;
+  }
+  .desktop-bar :is(button, select) { -webkit-app-region: no-drag; flex: none }
+  .desktop-bar :is(select, .desk-search) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-2);
+    background: var(--panel);
+    font-size: 12px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding-inline: 6px;
+    cursor: pointer;
+  }
+  .desktop-bar :is(select, button):hover, .desktop-bar [aria-pressed=true] { background: var(--hover); color: var(--text) }
+  .desktop-bar select { width: auto; max-width: 120px; appearance: auto; padding-block: 0 }
+  .desktop-bar kbd { font-size: 11px; color: var(--text-3) }
+  .app.is-rail { grid-template-columns: 56px minmax(0, 1fr) }
+  .app:is(.is-rail, .is-focused) .sidebar-resize { display: none }
+  .app.is-rail:not(.is-peeking) .sidebar > :not(.desk-rail, .sidebar__drag) { display: none }
+  .app.is-rail:not(.is-peeking) .desk-rail {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    overflow-y: auto;
+    gap: 4px;
+    padding: 8px 0;
+    scrollbar-width: none;
+  }
+  .desk-rail .nav-item { width: 36px; height: 36px; justify-content: center; padding: 0; font-size: 12px }
+  .desk-rail .is-unread { box-shadow: inset 3px 0 var(--accent) }
+  .app.is-focused { grid-template-columns: 0 minmax(0, 1fr) }
+  .app.is-focused:not(.is-peeking) .sidebar { visibility: hidden }
+  .app.is-focused .main { margin-left: 8px }
+  .app.is-focused .desktop-bar :is(select,.desk-search) { display: none }
+  :root[data-os=mac] .is-rail .desktop-bar { padding-left: 38px }
+  :root[data-os=mac] .is-focused .desktop-bar { padding-left: 84px }
+  .app.is-peeking .desk-shade { display: block; position: absolute; inset: 0; background: #0002; z-index: 6 }
+  .app.is-peeking .sidebar { position: absolute; inset: 0 auto 0 0; width: var(--sidebar-w,248px); z-index: 7; box-shadow: var(--shadow-panel) }
+  .app.is-peeking .main { grid-column: 2 }
+  .app .split { flex: 1 }
+  .app .split > .conversation { container: chat / inline-size }
+  .app .split > .side-panel:not(.is-wide) { max-width: max(360px, 100% - 400px) }
+  .app .topbar__name h1 { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+  .app .topbar__name svg, .app .topbar__actions { flex-shrink: 0 }
+  .app .topbar__actions .stack__item:nth-child(n+6) { display: none }
+  @container chat (max-width: 680px) {
+    .app .topbar { padding-inline: 12px; gap: 8px }
+    .app .topbar__actions .btn { font-size: 0; gap: 0; padding: 6px }
+    .app .topbar__actions .stack__item:nth-child(n+3), .app .stack__count,
+    .app .topbar__topic, .app .topbar__role { display: none }
+    .app .topbar__mac { font-size: 0; gap: 0; padding: 3px }
+    .app .conversation .msg { padding-inline: 14px; gap: 8px }
+  }
+  @container chat (max-width: 460px) {
+    .app .topbar__actions .stack__item, .app .topbar__title > span.tag:not(.topbar__mac) { display: none }
+    .app .topbar__actions { gap: 3px }
+  }
+  .app[data-density=compact] .messages > .msg { padding-block: 3px }
+  .app[data-density=compact] .sidebar__scroll .nav-item { padding-block: 3px; min-height: 26px }
+  .app[data-density=compact] .topbar { height: 43px }
+  .app[data-density=roomy] .messages > .msg { padding-block: 12px }
+  .app[data-density=roomy] .sidebar__scroll .nav-item { padding-block: 8px; min-height: 37px }
+  .app[data-density=roomy] .messages .md { line-height: 1.7 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desktop-bar button, .desk-rail button { transition: background-color 120ms, transform 100ms }
+  .desktop-bar button:active, .desk-rail button:active { transform: scale(.96) }
+  .is-peeking .sidebar { animation: rise 130ms var(--ease-out) backwards }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *, .app *::before, .app *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important }
+}
