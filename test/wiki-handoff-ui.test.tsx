@@ -62,7 +62,9 @@ describe('the handoff on the finding card', () => {
     expect(picker.getAttribute('aria-label')).toBe('Agent to ask')
     expect(picker.value).toBe('lia')
     expect([...picker.options].map((o) => o.textContent)).toContain('Lia · default')
-    expect(document.querySelector('.wk-handoff__reason')?.textContent).toContain('cannot write')
+    expect([...picker.options].map((o) => o.textContent)).not.toContain('Nina')
+    expect(document.querySelector('.wk-handoff__reason')).toBeNull()
+    expect(byText('Ask agent')).toBeDefined()
     await act(async () => byText('Ask agent')!.click())
     expect(call).toHaveBeenCalledWith('wikiAskFinding', { id: 'f1', agentId: 'lia', reassign: false })
   })
@@ -80,11 +82,47 @@ describe('the handoff on the finding card', () => {
     expect(call).toHaveBeenCalledWith('wikiAskFinding', { id: 'f1', agentId: 'lia', reassign: true })
   })
 
-  it('names the route when nobody can write', async () => {
+  it('renders no handoff block at all when nobody can write', async () => {
     call.mockImplementationOnce(async () => [])
     await show(finding('orphan'))
-    expect(document.querySelector('.wk-handoff__empty')?.textContent).toContain('Settings > Tools')
+    expect(document.querySelector('.wk-handoff')).toBeNull()
+    expect(document.querySelector('.wk-handoff__reason')).toBeNull()
     expect(document.querySelector('.wk-handoff select')).toBeNull()
+    expect(byText('Ask agent')).toBeUndefined()
+  })
+
+  it('keeps Cancel and drops Reassign when the asked agent loses rights', async () => {
+    call.mockImplementationOnce(async () => [])
+    await show(finding('stale', { asked: { agentId: 'lia', handle: 'lia', at: Date.now(), conversationId: 'dm-1' } }))
+    expect(document.querySelector('.wk-handoff__asked')?.textContent).toContain('@lia')
+    expect(byText('Cancel')).toBeDefined()
+    expect(byText('Reassign')).toBeUndefined()
+    expect(document.querySelector('.wk-handoff select')).toBeNull()
+    expect(document.querySelector('.wk-handoff__reason')).toBeNull()
+  })
+
+  it('closes an open reassign row when eligibility disappears', async () => {
+    await show(finding('stale', { asked: { agentId: 'lia', handle: 'lia', at: Date.now(), conversationId: 'dm-1' } }))
+    await act(async () => byText('Reassign')!.click())
+    expect(document.querySelector('.wk-handoff select')).toBeTruthy()
+    call.mockImplementationOnce(async () => [])
+    await show(finding('stale', { id: 'f2', asked: { agentId: 'lia', handle: 'lia', at: Date.now(), conversationId: 'dm-1' } }))
+    expect(document.querySelector('.wk-handoff select')).toBeNull()
+    expect(byText('Cancel')).toBeDefined()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('keeps the same rule at a 420 px viewport', async () => {
+    window.innerWidth = 420
+    await show(finding('stale'))
+    expect(document.querySelector('.wk-handoff__reason')).toBeNull()
+    expect(document.querySelector('.wk-handoff select')).toBeTruthy()
+    expect(byText('Ask agent')).toBeDefined()
+    call.mockImplementationOnce(async () => [])
+    await show(finding('stale', { id: 'f2' }))
+    expect(document.querySelector('.wk-handoff select')).toBeNull()
+    expect(byText('Ask agent')).toBeUndefined()
+    window.innerWidth = 1440
   })
 
   it('keeps a proposed change on the card beside the handoff and leaves git to the person', async () => {

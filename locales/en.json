@@ -9855,7 +9855,6 @@
   "ui.wikiHandoff.leftForYou": "Left for you: a git sync problem needs credentials or repository setup.",
   "ui.wikiHandoff.managerHint": "The agent picked first when you hand a finding over. With none, the last agent used is picked.",
   "ui.wikiHandoff.noDefault": "None, use the last agent",
-  "ui.wikiHandoff.noWriter": "No agent can write these pages. Give one read and write access under Settings > Tools.",
   "ui.wikiHandoff.reassign": "Reassign",
   "ui.wikiHandoff.reviewAlso": "The proposed change stays on the card for review.",
   "ui.workDrawer.clickAgainToRemove": "Click again to remove",

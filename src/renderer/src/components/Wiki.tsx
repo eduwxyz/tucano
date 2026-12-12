@@ -1780,6 +1780,10 @@ export function FindingHandoff({ f }: { f: WikiFinding }): ReactNode {
       live = false
     }
   }, [f.id])
+  // A reassign row has no place once the last eligible writer loses access.
+  useEffect(() => {
+    if (reassigning && !candidates.some((c) => c.ok)) setReassigning(false)
+  }, [reassigning, candidates])
   if (f.kind === 'git') return <p className="wk-handoff__left">{L('ui.wikiHandoff.leftForYou')}</p>
   const asked = f.asked
   const send = (reassign: boolean): void => {
@@ -1804,20 +1808,23 @@ export function FindingHandoff({ f }: { f: WikiFinding }): ReactNode {
   }
   const label = (c: WikiWriter): string => c.manager ? L('ui.wikiHandoff.defaultManager', { name: c.name }) : c.last ? L('ui.wikiHandoff.lastUsed', { name: c.name }) : c.name
   const writable = candidates.filter((c) => c.ok)
+  // No eligible writer and no pending ask: the finding card carries no handoff at all.
+  if (!asked && writable.length === 0) return null
+  const canReassign = writable.length > 0
+  const reassignOpen = reassigning && canReassign
   return (
     <div className="wk-handoff">
       <div className="wk-handoff__head">
         <span className="wk-handoff__label">{L('ui.wikiHandoff.handoffTitle')}</span>
         {asked && <span className="wk-handoff__asked" data-agent={asked.agentId}>{L('ui.wikiHandoff.asked', { handle: asked.handle, at: rel(asked.at) })}</span>}
       </div>
-      {asked && !reassigning ? (
+      {asked && !reassignOpen && (
         <div className="wk-finding__actions wk-handoff__actions">
-          <button className="btn btn--sm" disabled={busy} onClick={() => setReassigning(true)}>{L('ui.wikiHandoff.reassign')}</button>
+          {canReassign && <button className="btn btn--sm" disabled={busy} onClick={() => setReassigning(true)}>{L('ui.wikiHandoff.reassign')}</button>}
           <button className="btn btn--ghost btn--sm" disabled={busy} onClick={cancel}>{L('ui.wikiHandoff.cancel')}</button>
         </div>
-      ) : writable.length === 0 ? (
-        <p className="wk-handoff__empty">{L('ui.wikiHandoff.noWriter')}</p>
-      ) : (
+      )}
+      {(!asked || reassignOpen) && (
         <div className="wk-finding__actions wk-handoff__actions">
           <div className="wk-handoff__pick-row">
             <label className="wk-handoff__pick">
@@ -1826,14 +1833,13 @@ export function FindingHandoff({ f }: { f: WikiFinding }): ReactNode {
                 {writable.map((c) => <option key={c.agentId} value={c.agentId}>{label(c)}</option>)}
               </select>
             </label>
-            <button className="btn btn--primary btn--sm" disabled={busy || !choice} onClick={() => send(reassigning)}>
-              {busy ? <span className="wk-spin" /> : null} {busy ? L('ui.wikiHandoff.busy') : reassigning ? L('ui.wikiHandoff.reassign') : L('ui.wikiHandoff.askAgent')}
+            <button className="btn btn--primary btn--sm" disabled={busy || !choice} onClick={() => send(reassignOpen)}>
+              {busy ? <span className="wk-spin" /> : null} {busy ? L('ui.wikiHandoff.busy') : reassignOpen ? L('ui.wikiHandoff.reassign') : L('ui.wikiHandoff.askAgent')}
             </button>
           </div>
-          {reassigning && <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setReassigning(false)}>{L('ui.wikiHandoff.cancel')}</button>}
+          {asked && <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setReassigning(false)}>{L('ui.wikiHandoff.cancel')}</button>}
         </div>
       )}
-      {candidates.filter((c) => !c.ok && c.reason).map((c) => <p key={c.agentId} className="wk-handoff__reason">{c.name}: {c.reason}</p>)}
       {f.change && <p className="wk-handoff__note">{L('ui.wikiHandoff.reviewAlso')}</p>}
       {error && <p className="field__error" role="alert">{L('ui.wikiHandoff.error', { error })}</p>}
     </div>

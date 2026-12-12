@@ -9855,7 +9855,6 @@
   "ui.wikiHandoff.leftForYou": "Fica com você: um problema de sincronização com git precisa de credenciais ou configuração do repositório.",
   "ui.wikiHandoff.managerHint": "O agente escolhido primeiro quando você passa um achado. Sem nenhum, o último agente usado é escolhido.",
   "ui.wikiHandoff.noDefault": "Nenhum, usar o último agente",
-  "ui.wikiHandoff.noWriter": "Nenhum agente pode escrever nestas páginas. Dê acesso de leitura e escrita a um em Configurações > Ferramentas.",
   "ui.wikiHandoff.reassign": "Reatribuir",
   "ui.wikiHandoff.reviewAlso": "A mudança proposta continua no cartão para revisão.",
   "ui.workDrawer.clickAgainToRemove": "Clique de novo para tirar",
