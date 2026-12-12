@@ -73,15 +73,26 @@ export function payload(n, tag) {
 export async function register(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
   const b = await request.json().catch(() => null)
+  // Keep preferences inside this device's sealed handle. Previous handles remain valid.
+  const muted = b?.muted ?? []
+  if (!Array.isArray(muted) || muted.length > 10 || muted.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(id))) {
+    return json(400, { error: 'muted' })
+  }
+  const filter = muted.length ? { muted: [...new Set(muted)] } : {}
+  const registered = async target => {
+    const handle = await seal({ ...target, ...filter }, env)
+    if (handle.length > 2000) return json(400, { error: 'handle' })
+    return json(200, { handle, ...(muted.length ? { filtered: true } : {}) })
+  }
   if (b?.platform === 'android') {
     if (typeof b.token !== 'string' || !/^[A-Za-z0-9_:-]{32,1024}$/.test(b.token)) return json(400, { error: 'token' })
     if (!env.FCM_SERVICE_ACCOUNT) return json(503, { error: 'Android push is not set up' })
-    return json(200, { handle: await seal({ t: b.token, e: 'fcm' }, env) })
+    return registered({ t: b.token, e: 'fcm' })
   }
   const token = typeof b?.token === 'string' ? b.token.toLowerCase() : ''
   const e = b?.env === 'sandbox' ? 'sandbox' : 'production'
   if (!/^[0-9a-f]{64,200}$/.test(token)) return json(400, { error: 'token' })
-  return json(200, { handle: await seal({ t: token, e }, env) })
+  return registered({ t: token, e })
 }
 
 export async function send(request, env, fetcher = fetch) {
@@ -108,6 +119,7 @@ export async function send(request, env, fetcher = fetch) {
       const handle = typeof x?.handle === 'string' ? x.handle : ''
       const t = handle && (await open(handle, env))
       if (!t) return void gone.push(handle)
+      if (t.muted?.includes(b.conversationId)) return
       // At most so many a minute per phone (a Tucano gone wrong doesn't flood it): counted by the phone the
       // handle opens to, not by its text, since sealing the same phone again gives another handle.
       if (env.PUSH_LIMIT && !(await env.PUSH_LIMIT.limit({ key: `${t.e}:${t.t}` })).success) return

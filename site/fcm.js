@@ -35,6 +35,7 @@ export function androidSender(secret, fetcher) {
     const bearer = await authorization
     const data = {
       ...(tag ? { server: tag.slice(0, 100) } : {}),
+      ...(typeof note.threadId === 'string' ? { threadId: note.threadId.slice(0, 100) } : {}),
       ...(typeof note.conversationId === 'string' ? { conversation: note.conversationId.slice(0, 100) } : {})
     }
     const message = {
