@@ -1291,7 +1291,7 @@ export const chatWith = (agentId: string): void =>
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
 export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
   const id = await call('openDm', { agentId })
-  sendMessage(id, text, images, undefined, files)
+  if (!(await sendMessage(id, text, images, undefined, files))) throw new Error(L('ui.store.iCouldntSendTheMessage'))
   return id
 }
 
@@ -1375,11 +1375,19 @@ export const markRead = (id: string): void => { void call('markRead', { conversa
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
 let openNext: { conversationId: string; until: number } | null = null
 // `threadId`: a reply in the thread that message started. `mode` 'steer': from a running reply's own pill, for it (`steerTo`).
-export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): void => {
-  if (!(text.trim() || images.length || files.length)) return
+export const sendMessage = async (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): Promise<boolean> => {
+  if (!(text.trim() || images.length || files.length)) return false
   const threads = !threadId && state.conversations.find((c) => c.id === conversationId)?.threads
   openNext = threads ? { conversationId, until: Date.now() + 15_000 } : null
-  void fire(L('ui.store.iCouldntSendTheMessage'), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+  const opening = openNext
+  try {
+    await call('sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+    return true
+  } catch (e) {
+    if (openNext === opening) openNext = null
+    if (!state.coreDown) toast(`${L('ui.store.iCouldntSendTheMessage')} ${e instanceof Error ? e.message : L('ui.store.tryAgain')}`)
+    return false
+  }
 }
 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>

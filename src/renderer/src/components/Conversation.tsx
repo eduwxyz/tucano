@@ -117,7 +117,7 @@ import { LeveAnswered, LeveApproval, LeveArranged, LeveHanded, LeveThinking, Lev
 import { LeveReplyLink } from './leve/team/ReplyLink'
 import { PersonAvatar } from './PersonPicture'
 import { PersonFace } from './leve/team/bits'
-import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, uploadsOf, useAttachments, useFileDrop, type Attached } from './Attachments'
+import { AttachButton, AttachedList, DropOverlay, isFile, pastedFiles, touchScreen, MessageDraft, useAttachments, useFileDrop, type Attached } from './Attachments'
 import { AgentAvatar, Icon, MeAvatar, ago, ownColor, duration, time, tokens, usd, useJustEnded } from './ui'
 import { WhatsAppBody, WhatsAppTitle, whatsappCanAlways } from './WhatsAppApproval'
 import { KeyRequestCard } from './Vault'
@@ -3374,22 +3374,29 @@ export { pastedFiles }
 
 // One draft per conversation (and per thread), kept while the app runs: leaving a
 // channel doesn't lose the message you were typing.
-const drafts = new Map<string, { text: string; images: Attached[] }>()
+const drafts = new Map<string, MessageDraft>()
+function draftFor(key: string): MessageDraft {
+  let draft = drafts.get(key)
+  if (!draft) {
+    draft = new MessageDraft()
+    drafts.set(key, draft)
+  }
+  return draft
+}
 // On a server the page reloads to reconnect (src/server's bridge): the texts are kept in this
 // tab for that moment, and come back once. Images aren't: attach them again.
 const RELOAD_KEY = 'tucano-drafts'
 try {
   const kept = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? '{}') as Record<string, string>
-  for (const [k, text] of Object.entries(kept)) if (typeof text === 'string' && text.trim()) drafts.set(k, { text, images: [] })
+  for (const [k, text] of Object.entries(kept)) if (typeof text === 'string' && text.trim()) draftFor(k).setText(text)
   sessionStorage.removeItem(RELOAD_KEY)
 } catch {}
 // What a conversation's field starts with next time it opens (the introduction leaves the first message there, unsent).
-export const setComposerDraft = (key: string, text: string): void => void drafts.set(key, { text, images: [] })
-export const composerDraft = (key: string): string => drafts.get(key)?.text ?? ''
-const keepForReload = (current?: { key: string; text: string }): void => {
+export const setComposerDraft = (key: string, text: string): void => draftFor(key).setText(text)
+export const composerDraft = (key: string): string => drafts.get(key)?.read().text ?? ''
+const keepForReload = (): void => {
   const texts: Record<string, string> = {}
-  for (const [k, d] of drafts) if (d.text.trim()) texts[k] = d.text
-  if (current?.text.trim()) texts[current.key] = current.text
+  for (const [k, d] of drafts) if (d.read().text.trim()) texts[k] = d.read().text
   try {
     sessionStorage.setItem(RELOAD_KEY, JSON.stringify(texts))
   } catch {}
@@ -3638,14 +3645,12 @@ const TYPE = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-
 // plain: Leve's field, one line with the send button at its end: no work drawer and no hint under it.
 export function Composer({ conversationId, threadId, members, placeholder, tools, notice, onJump, plain = false }: { conversationId: string; threadId?: string; members: Agent[]; placeholder: string; tools?: ReactNode; notice?: ReactNode; onJump?: (messageId: string, threadId?: string) => void; plain?: boolean }): ReactNode {
   const key = threadId ?? conversationId // the draft's
-  // The field starts with the conversation's draft, not empty: StrictMode (in dev) unmounts
-  // and mounts again at once, and saving an empty first render would wipe the draft.
-  const [text, setText] = useState(() => drafts.get(key)?.text ?? '')
+  const draft = draftFor(key)
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null)
   const [active, setActive] = useState(0)
   const ref = useRef<HTMLTextAreaElement>(null)
   const focusField = useCallback((): void => void (touchScreen() || ref.current?.focus()), [])
-  const { items: images, setItems: setImages, note, setNote, add: addFiles } = useAttachments(focusField, setText, drafts.get(key)?.images)
+  const { text, setText, items: images, setItems: setImages, note, setNote, add: addFiles, uploading } = useAttachments(focusField, draft)
   const mirror = useRef<HTMLDivElement>(null)
   const platform = useStore((s) => s.platform)
   const agents = useStore((s) => s.agents)
@@ -3688,13 +3693,11 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
 
   // What's typed but not sent, per conversation, so leaving a channel and coming
   // back keeps it (like a draft). In memory: closing the app drops the drafts.
-  const live = useRef({ text, images })
-  live.current = { text, images }
   useEffect(() => {
-    const save = (): void => keepForReload({ key, text: live.current.text })
+    const save = (): void => keepForReload()
     window.addEventListener('tucano:reloading', save)
     return () => window.removeEventListener('tucano:reloading', save)
-  }, [key])
+  }, [])
   // Opened: the agent that answers here gets its process up while the person reads.
   useEffect(() => typing(conversationId, threadId, true), [conversationId, threadId])
   // A picture right-clicked in a reply, "copy to prompt": it lands here as if it had been dropped,
@@ -3708,7 +3711,6 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
           const pics = all.filter((a) => !isFile(a))
           if (pics.length > MAX_IMAGES_PER_MESSAGE) setNote(L('ui.conversation.upToMaximagespermessageImages', { maxImagesPerMessage: MAX_IMAGES_PER_MESSAGE }))
           const room = [...pics.slice(0, MAX_IMAGES_PER_MESSAGE), ...all.filter(isFile)]
-          drafts.set(key, { text: live.current.text, images: room })
           return room
         })
         ref.current?.focus()
@@ -3716,16 +3718,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
     [key]
   )
   useEffect(() => {
-    const draft = drafts.get(key)
-    setText(draft?.text ?? '')
-    setImages(draft?.images ?? [])
-    setNote('')
     if (!touchScreen()) ref.current?.focus()
-    return () => {
-      const { text, images } = live.current
-      if (text.trim() || images.length) drafts.set(key, { text, images })
-      else drafts.delete(key)
-    }
   }, [key])
 
   // A file dropped anywhere in the window comes here (and never opens in place of the app).
@@ -3839,14 +3832,8 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // A prompt starts its own reply beside what runs here, up to the replies at once the workspace allows;
   // past them it waits its turn (see `send` in src/core/runs.ts). A running reply is steered from its own pill.
   const submit = (): void => {
-    if (!text.trim() && images.length === 0) return
-    const { images: pics, files } = uploadsOf(images)
-    sendMessage(conversationId, text, pics, threadId, files)
-    drafts.delete(key)
-    live.current = { text: '', images: [] } // gone with the message, even if the field goes before it draws again
-    setText('')
-    setImages([])
-    setNote('')
+    if (uploading) return
+    void draft.send((body, { images, files }) => sendMessage(conversationId, body, images, threadId, files))
     setMention(null)
   }
 
@@ -3988,7 +3975,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
               <Icon name="stop" size={12} /> {L('ui.conversation.stop')}
             </button>
           ) : null}
-          <button className="btn btn--primary btn--sm btn--icon composer__send" disabled={!text.trim() && images.length === 0} onClick={() => submit()} title={L('ui.conversation.sendEnter')}>
+          <button className="btn btn--primary btn--sm btn--icon composer__send" disabled={uploading || (!text.trim() && images.length === 0)} onClick={() => submit()} title={L('ui.conversation.sendEnter')}>
             <Icon name={plain ? 'up' : 'send'} size={plain ? 16 : 14} />
           </button>
         </div>

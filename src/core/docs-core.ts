@@ -307,14 +307,16 @@ export class DocsCore {
     return { name: clean, kind }
   }
 
-  async create(p: { folderId: string; name: string; data: Buffer; summary?: string; origin?: DocOrigin; by: string; note?: string; draft?: boolean; filing?: Doc['filing']; action?: Extract<DocAction, 'created' | 'saved-from-chat'> }): Promise<Doc> {
+  async create(p: { checkWrite?: (folderId: string) => void; folderId: string; name: string; data: Buffer; summary?: string; origin?: DocOrigin; by: string; note?: string; draft?: boolean; filing?: Doc['filing']; action?: Extract<DocAction, 'created' | 'saved-from-chat'> }): Promise<Doc> {
     const file = this.checkFile(p.name, p.data)
+    // Extraction yields to folder moves, deletion and sharing changes. Resolve the final path only now.
+    const text = await this.indexable(file.name, file.kind, p.data)
     const folders = this.index.folders()
     if (!folders.some((f) => f.id === p.folderId)) throw new UserError(L('core.docsCore.thatFolderNoLongerExists'))
-    const text = await this.indexable(file.name, file.kind, p.data)
+    p.checkWrite?.(p.folderId)
     const name = uniqueName(file.name, this.nameTaken(folders, p.folderId))
     const path = this.place(safeJoin(this.folderDir(folders, p.folderId), name))
-    writeFileSync(path, p.data, { mode: 0o600 })
+    writeFileSync(path, p.data, { mode: 0o600, flag: 'wx' })
     return this.record({ folderId: p.folderId, name, kind: file.kind, data: p.data, text, summary: p.summary, origin: p.origin ?? {}, by: p.by, note: p.note ?? '', action: p.action ?? 'created', ...(p.draft ? { draft: true } : {}), ...(p.filing ? { filing: p.filing } : {}) })
   }
 
@@ -334,7 +336,7 @@ export class DocsCore {
   }
 
   // New content for a document: the current file is kept as the version it was, then replaced.
-  async revise(stale: Doc, p: { data: Buffer; by: string; note?: string; name?: string; summary?: string; draft?: boolean; routineId?: string | null; action?: Extract<DocAction, 'version' | 'reverted'>; detail?: string }): Promise<Doc> {
+  async revise(stale: Doc, p: { checkWrite?: (folderId: string) => void; data: Buffer; by: string; note?: string; name?: string; summary?: string; draft?: boolean; routineId?: string | null; action?: Extract<DocAction, 'version' | 'reverted'>; detail?: string }): Promise<Doc> {
     const file = this.checkFile(p.name && cleanFileName(p.name) ? p.name : stale.name, p.data)
     const renamedBefore = !!p.name && sameName(file.name) !== sameName(stale.name)
     if (!renamedBefore && sha(p.data) === stale.hash) return stale
@@ -342,6 +344,7 @@ export class DocsCore {
     // Read again after the await: a save that came meanwhile has moved the version on (nothing runs between this read and the write).
     const d = this.index.doc(stale.id)
     if (!d || d.trashedAt) throw new UserError(L('core.docsCore.thatDocumentDoesntExistOr'))
+    p.checkWrite?.(d.folderId)
     // The bytes changed (the check above only saw `stale`): the new version is catalogued again, so its dates are found.
     const bytesChanged = sha(p.data) !== d.hash
     const folders = this.index.folders()
