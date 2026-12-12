@@ -51,7 +51,12 @@ export function fakeEngine(id: Engine['id'], opts: { delayMs?: number; reply?: (
       }
       let reply: string
       let spend = 0 // "gaste N tokens": a reply that costs that much, to see the budget pause
-      if (turn.system === routerSystem()) {
+      // The closing call a handed finding asks for: one explicit line, so a screenshot run can
+      // show the tool result instead of a generic reply.
+      if (turn.mcpUrl && /^(?:chame|call) wiki_finding_done (?:com|with) \{.+\}$/im.test(last)) {
+        const args = /^(?:chame|call) wiki_finding_done (?:com|with) (\{.+\})\s*$/im.exec(last)![1]!
+        reply = textOf(await callTool(turn.mcpUrl, 'wiki_finding_done', JSON.parse(args) as Record<string, unknown>))
+      } else if (turn.system === routerSystem()) {
         reply = JSON.stringify(fakeRoute(turn.prompt))
       } else if (turn.system === handoffSystem()) {
         reply = JSON.stringify(fakeHandoff(turn.prompt))
