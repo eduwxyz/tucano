@@ -245,7 +245,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   docRestoreVersion: { id: 's', n: 'n' },
   docToWiki: { id: 's' },
   docSearch: { q: 's', folderId: 's?' },
-  searchMessages: { q: 's' },
+  searchMessages: { q: 's', conversationId: 's?' },
   docByArtifact: {},
   docDecide: { id: 's', ok: 'b', note: 's?', version: 'n?' },
   docMakeOfficial: { id: 's' },

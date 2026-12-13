@@ -350,15 +350,25 @@ export function ConversationView({ id }: { id: string }): ReactNode {
               </button>
             )}
             {layout && (
-              <button
-                className={`icon-btn topbar__focus ${layout.focus ? 'is-active' : ''}`}
-                aria-label={layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')}
-                aria-pressed={layout.focus}
-                title={`${layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')} · ${shortcut(platform, 'Shift+F')}`}
-                onClick={layout.concentrate}
-              >
-                <Icon name={layout.focus ? 'shrink' : 'expand'} size={15} />
-              </button>
+              <>
+                <button
+                  className="icon-btn topbar__find"
+                  aria-label={L('ui.desktop.find')}
+                  title={`${L('ui.desktop.find')} · ${shortcut(platform, 'F')}`}
+                  onClick={() => openDialog({ kind: 'search', conversationId: id })}
+                >
+                  <Icon name="search" size={15} />
+                </button>
+                <button
+                  className={`icon-btn topbar__focus ${layout.focus ? 'is-active' : ''}`}
+                  aria-label={layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')}
+                  aria-pressed={layout.focus}
+                  title={`${layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')} · ${shortcut(platform, 'Shift+F')}`}
+                  onClick={layout.concentrate}
+                >
+                  <Icon name={layout.focus ? 'shrink' : 'expand'} size={15} />
+                </button>
+              </>
             )}
           </div>
         </header>

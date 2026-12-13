@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
@@ -94,7 +94,8 @@ function DialogBody(): ReactNode {
   const conv = useStore((s) => (s.dialog && 'id' in s.dialog ? s.conversations.find((c) => c.id === (s.dialog as { id: string }).id) : undefined))
   const close = (): void => openDialog(null)
   if (dialog?.kind === 'workspaces') return <WorkspaceManager onClose={close} create={dialog.create} />
-  if (dialog?.kind === 'search') return <Search onClose={close} />
+  if (dialog?.kind === 'shortcuts') return <Shortcuts onClose={close} />
+  if (dialog?.kind === 'search') return <Search key={dialog.conversationId} conversationId={dialog.conversationId} onClose={close} />
   if (dialog?.kind === 'archived') return <Archived onClose={close} />
   if (dialog?.kind === 'oauth') return <OAuthDialog id={dialog.id} url={dialog.url} onClose={close} />
   if (dialog?.kind === 'feedback') return <FeedbackDialog {...(dialog.image ? { image: dialog.image } : {})} {...(dialog.draft ? { draft: dialog.draft } : {})} {...(dialog.from ? { from: dialog.from } : {})} onClose={close} />
@@ -536,18 +537,18 @@ function hits(s: State): Hit[] {
 const FOUND_EACH = 6
 const MESSAGES_SHOWN = 8
 const FIND_WAIT_MS = 300
-const messagesFor = (q: string): Promise<MessageHit[]> =>
-  call('searchMessages', { q }).catch((e: unknown) =>
-    e instanceof Error && /busy/.test(e.message) ? new Promise<MessageHit[]>((done) => setTimeout(() => done(call('searchMessages', { q }).catch(() => [])), 600)) : []
+const messagesFor = (q: string, conversationId?: string): Promise<MessageHit[]> =>
+  call('searchMessages', { q, ...(conversationId && { conversationId }) }).catch((e: unknown) =>
+    e instanceof Error && /busy/.test(e.message) ? new Promise<MessageHit[]>((done) => setTimeout(() => done(call('searchMessages', { q, ...(conversationId && { conversationId }) }).catch(() => [])), 600)) : []
   )
-export function useFoundHits(q: string): { hits: Hit[]; pending: boolean } {
+export function useFoundHits(q: string, conversationId?: string): { hits: Hit[]; pending: boolean } {
   const [found, setFound] = useState<{ words: string; hits: Hit[] }>({ words: '', hits: [] })
   const words = q.trim()
   useEffect(() => {
     if (!words) return
     let live = true
     const t = setTimeout(() => {
-      void Promise.all([call('wikiSearch', { q: words }).catch(() => []), call('docSearch', { q: words }).catch(() => []), words.length >= 2 ? messagesFor(words) : Promise.resolve([])]).then(([pages, docs, messages]) => {
+      void Promise.all([conversationId ? [] : call('wikiSearch', { q: words }).catch(() => []), conversationId ? [] : call('docSearch', { q: words }).catch(() => []), words.length >= 2 ? messagesFor(words, conversationId) : Promise.resolve([])]).then(([pages, docs, messages]) => {
         if (!live) return
         const said = L('ui.dialogs.messages')
         setFound({
@@ -580,20 +581,74 @@ export function useFoundHits(q: string): { hits: Hit[]; pending: boolean } {
       live = false
       clearTimeout(t)
     }
-  }, [words])
+  }, [words, conversationId])
   const ready = !!words && found.words === words
   return { hits: ready ? found.hits : [], pending: !!words && !ready }
 }
 
-function Search({ onClose }: { onClose: () => void }): ReactNode {
+function Shortcuts({ onClose }: { onClose: () => void }): ReactNode {
+  const platform = useStore((s) => s.platform)
+  const groups = [
+    {
+      label: L('ui.desktop.navGroup'),
+      keys: [
+        ['K', L('ui.dialogs.goTo')],
+        ['F', L('ui.desktop.find')],
+        ['1–9', L('ui.desktop.number')],
+        ['[ / ]', L('ui.desktop.history')]
+      ] as const
+    },
+    {
+      label: L('ui.desktop.workspaceGroup'),
+      keys: [
+        ['Shift+B', L('ui.desktop.collapse')],
+        ['Shift+F', L('ui.desktop.focus')],
+        ['N', L('ui.dialogs.newChannel')],
+        [',', L('ui.dialogs.settings')],
+        ['/', L('ui.desktop.keys')]
+      ] as const
+    }
+  ]
+  return (
+    <Modal title={L('ui.desktop.keys')} onClose={onClose}>
+      <div className="desk-keys">
+        {groups.map((g) => (
+          <section key={g.label} className="desk-keys__group">
+            <h3 className="desk-keys__head">{g.label}</h3>
+            {g.keys.map(([key, title]) => (
+              <div key={key} className="desk-key">
+                <span>{title}</span>
+                <kbd>{shortcut(platform, key)}</kbd>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
+function Search({ onClose, conversationId }: { onClose: () => void; conversationId?: string }): ReactNode {
   const all = useStore(hits)
   const state = useStore((s) => s)
+  const [scopeId, setScopeId] = useState(conversationId)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
-  const { hits: found, pending } = useFoundHits(q)
+  const { hits: found, pending } = useFoundHits(q, scopeId)
+  const scopedConv = scopeId ? state.conversations.find((c) => c.id === scopeId) : undefined
+  const scopedName = scopedConv ? conversationTitle(state, scopedConv) : undefined
+  const active = state.view?.kind === 'conversation' ? state.view.id : undefined
+  const quick: Hit[] = [
+    ...(active ? [{ key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search' as IconName, go: () => openDialog({ kind: 'search', conversationId: active }) }] : []),
+    { key: 'keys', label: L('ui.desktop.keys'), detail: shortcut(state.platform, '/'), icon: 'keyboard', go: () => openDialog({ kind: 'shortcuts' }) }
+  ]
+  const recent = state.recents.flatMap((id): Hit[] => {
+    const c = state.conversations.find((v) => v.id === id && !v.archived)
+    return !c ? [] : [{ key: 'recent-' + id, label: conversationTitle(state, c), detail: c.topic ?? '', icon: 'clock', group: L('ui.desktop.recent'), go: () => navigate({ kind: 'conversation', id }) }]
+  })
   const query = fold(q.trim().replace(/^[#@]/, ''))
-  const near = (query ? all.filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : all).slice(0, query && found.length ? 8 : 12)
-  const list = query ? [...near, ...found] : near
+  const near = (query ? [...quick, ...all].filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : [...recent.slice(0, 5), ...quick.map((h) => ({ ...h, group: L('ui.desktop.actions') })), ...all.filter((h) => !recent.some((r) => r.key === 'recent-' + h.key)).map((h) => ({ ...h, group: h.group ?? L('ui.dialogs.goTo') }))]).slice(0, query && found.length ? 8 : 12)
+  const list = scopeId ? found : query ? [...near, ...found] : near
   const input = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null
@@ -612,18 +667,27 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
     <div className="modal modal--top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="search" role="dialog" aria-label={L('ui.dialogs.goTo')}>
         <div className="search__input">
-          <Icon name="spark" size={16} />
+          <Icon name={scopeId ? 'search' : 'spark'} size={16} />
+          {scopedName && (
+            <span className="desk-scope">
+              <span>{scopedConv?.kind === 'channel' && !scopedConv.pair ? `#${scopedName}` : scopedName}</span>
+              <button type="button" aria-label={L('ui.dialogs.goTo')} onClick={() => (setScopeId(undefined), input.current?.focus())}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          )}
           <input
             ref={input}
             role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant={list[at] ? 'hit-' + at : undefined}
             value={q}
-            placeholder={L('ui.dialogs.goToAChannelAgentPageWiki')}
+            placeholder={scopeId ? L('ui.desktop.scope') : L('ui.dialogs.goToAChannelAgentPageWiki')}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(at + 1, list.length - 1)))
+              if (e.key === 'Backspace' && !q && scopeId) setScopeId(undefined)
+              else if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(at + 1, list.length - 1)))
               else if (e.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
               else if (e.key === 'Enter') pick(list[at])
               else if (e.key === 'Escape') onClose()
@@ -634,7 +698,7 @@ function Search({ onClose }: { onClose: () => void }): ReactNode {
           <kbd>esc</kbd>
         </div>
         <div className="search__list" id="results" role="listbox">
-          {list.length === 0 && <p className="muted small search__none">{pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
+          {list.length === 0 && <p className="muted small search__none">{scopeId && !query ? L('ui.desktop.scope') : pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
           {list.map((h, i) => {
             const agent = h.agent ? agentById(state, h.agent) : undefined
             const head = h.group && h.group !== list[i - 1]?.group ? h.group : null

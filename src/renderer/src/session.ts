@@ -31,3 +31,11 @@ export function rememberReading(key: string, el: HTMLElement): void {
   if (row && row.dataset.id) next[key] = { id: row.dataset.id, offset: row.getBoundingClientRect().top - top }
   writeSession('reading', JSON.stringify(next))
 }
+
+export function restoredIds(key: string, available: { id: string; archived?: boolean }[]): string[] {
+  const valid = new Set(available.filter((c) => !c.archived).map((c) => c.id))
+  try {
+    const ids = JSON.parse(readSession(key))
+    return Array.isArray(ids) ? [...new Set<string>(ids.filter((id) => valid.has(id)))] : []
+  } catch { return [] }
+}
