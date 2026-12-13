@@ -612,9 +612,15 @@ function Shortcuts({ onClose }: { onClose: () => void }): ReactNode {
   return (
     <Modal title={L('ui.desktop.keys')} onClose={onClose}>
       <div className="desk-keys">
-        {groups.map((g) => (
+        {groups.map((g, gi) => (
           <section key={g.label} className="desk-keys__group">
             <h3 className="desk-keys__head">{g.label}</h3>
+            {gi === 0 && (
+              <div className="desk-key">
+                <span>{L('ui.desktop.changeRecent')}</span>
+                <kbd>Ctrl+Tab</kbd>
+              </div>
+            )}
             {g.keys.map(([key, title]) => (
               <div key={key} className="desk-key">
                 <span>{title}</span>
@@ -640,6 +646,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
   const active = state.view?.kind === 'conversation' ? state.view.id : undefined
   const quick: Hit[] = [
     ...(active ? [{ key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search' as IconName, go: () => openDialog({ kind: 'search', conversationId: active }) }] : []),
+    { key: 'activity', label: L('ui.desktop.activity'), detail: '', icon: 'bell', go: () => window.dispatchEvent(new CustomEvent('tucano:open-activity')) },
     { key: 'keys', label: L('ui.desktop.keys'), detail: shortcut(state.platform, '/'), icon: 'keyboard', go: () => openDialog({ kind: 'shortcuts' }) }
   ]
   const recent = state.recents.flatMap((id): Hit[] => {

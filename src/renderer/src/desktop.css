@@ -151,6 +151,35 @@
   .app .split > .side-panel:not(.is-wide) {
     max-width: max(360px, 100% - 400px);
   }
+  .app .split > .side-panel {
+    container: panel / inline-size;
+    overflow: hidden;
+  }
+  .app .side-panel__head {
+    gap: 6px;
+  }
+  .app .side-panel__head > :is(button, .icon-btn, .btn, svg) {
+    flex-shrink: 0;
+  }
+  .app .side-panel__title {
+    flex: 1 1 80px;
+    min-width: 60px;
+    max-width: none;
+  }
+  .app .side-panel__head > .grow {
+    flex: 0 1 auto;
+  }
+  @container panel (max-width: 560px) {
+    .app .side-panel__head {
+      padding-inline: 10px;
+      gap: 4px;
+    }
+    .app .side-panel__head .btn:has(svg) {
+      font-size: 0;
+      gap: 0;
+      padding: 6px;
+    }
+  }
   .app .topbar__name h1 {
     display: block;
     min-width: 0;
@@ -343,4 +372,186 @@
   padding: 3px 7px;
   border-radius: 6px;
   white-space: nowrap;
+}
+
+/* ---------- file drop on sidebar channels/agents ---------- */
+[data-drop-chat].is-file-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+/* ---------- activity bell & inbox modal ---------- */
+.desk-bell {
+  position: relative;
+}
+.desk-bell i {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--sidebar);
+  animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
+}
+.desk-bell b {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--sidebar);
+}
+.desk-activity {
+  width: min(640px, 92vw);
+}
+.desk-activity__bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.desk-sections {
+  width: 100%;
+  display: flex;
+}
+.desk-sections > button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.desk-sections__n {
+  font-size: 11px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+.desk-sections > button.is-active .desk-sections__n {
+  color: var(--accent);
+}
+.desk-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-3);
+}
+.desk-filter:focus-within {
+  border-color: var(--accent);
+}
+.desk-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  padding: 0;
+}
+.desk-activity__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.desk-events {
+  max-height: 48vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.desk-events__empty {
+  text-align: center;
+  padding: 28px 12px;
+}
+.desk-events__head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 12px 0 6px;
+}
+.desk-event {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+.desk-event:first-child {
+  border-top: 0;
+}
+.desk-event > button:first-child {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  padding: 10px 8px;
+  margin: 2px 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.desk-event > button:first-child:hover {
+  background: var(--hover);
+}
+.desk-event__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.desk-event__top strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.desk-event__top small {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.desk-event__detail {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.desk-events__more {
+  width: 100%;
+  margin-top: 8px;
+}
+.desk-progress {
+  display: grid;
+  gap: 5px;
+  margin-top: 2px;
+}
+.desk-progress__meta {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.desk-progress__step {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.desk-progress progress {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  accent-color: var(--accent);
 }

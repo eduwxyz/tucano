@@ -75,6 +75,17 @@ export function App(): ReactNode {
   // ⌘K go anywhere · ⌘N new channel · ⌘1–9 the channels in order · ⌘, settings · ⌘[ back · ⌘] forward (Ctrl off a Mac)
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab' && !intro) {
+        const s = getState()
+        if (s.dialog || isLeve(s)) return
+        const ids = s.recents.filter((id) => s.conversations.some((c) => c.id === id && !c.archived))
+        if (ids.length < 2) return
+        e.preventDefault()
+        const active = s.view?.kind === 'conversation' ? s.view.id : undefined
+        const i = active ? ids.indexOf(active) : -1
+        navigate({ kind: 'conversation', id: ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length]! })
+        return
+      }
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (!mod || e.altKey || intro) return
       const s = getState()
