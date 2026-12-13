@@ -231,9 +231,8 @@ export interface AntigravityTurnDirs {
 // Where agy keeps its login in a home it can't reach a keychain from.
 // agy up to 1.5.29 wrote `antigravity-oauth-token`; 1.5.30 switched fresh logins
 // to `antigravity-oauth-token-unified` (beside `antigravity-oauth-token-unified-session`).
-export const ANTIGRAVITY_TOKEN = join('.gemini', 'antigravity-cli', 'antigravity-oauth-token')
 export const ANTIGRAVITY_TOKENS = [
-  ANTIGRAVITY_TOKEN,
+  join('.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified'),
   join('.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified-session')
 ] as const
