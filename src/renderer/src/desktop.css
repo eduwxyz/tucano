@@ -1,9 +1,9 @@
-/* Desktop adaptive layout, compact rail, immersive focus mode, and reading density.
-   Designed to integrate natively into Tucano's single-topbar floating-panel aesthetic. */
+/* Desktop adaptive layout, clean sidebar collapse, immersive focus mode, and reading density.
+   Follows the native Linear / Arc / Notion desktop pattern: single unified topbar, full-hide
+   sidebar collapse (0px) with generous macOS traffic-light clearance, and density in Appearance. */
 
-.desk-rail,
 .desk-shade,
-.focus-pill {
+.desk-corner {
   display: none;
 }
 
@@ -37,7 +37,7 @@
     color: var(--text);
   }
 
-  /* Subtle focus toggle integrated into the conversation's single topbar. */
+  /* Subtle focus & sidebar-toggle controls integrated into the conversation's single topbar. */
   .topbar__focus,
   .topbar__peek {
     color: var(--text-3);
@@ -52,201 +52,65 @@
     color: var(--accent);
   }
 
-  /* ---------- compact rail ---------- */
-  .app.is-rail:not(.is-focused) {
-    grid-template-columns: 64px minmax(0, 1fr);
-  }
-  /* On macOS, keep all three traffic lights (x: 16..68) cleanly inside the rail's drag header. */
-  :root[data-os='mac'] .app.is-rail:not(.is-focused) {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
-  .app:is(.is-rail, .is-focused) .sidebar-resize {
-    display: none;
-  }
-  .app.is-rail:not(.is-peeking) .sidebar > :not(.desk-rail, .sidebar__drag) {
-    display: none;
-  }
-  .app.is-rail:not(.is-peeking) .desk-rail {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    flex: 1;
-    min-height: 0;
-    padding: 4px 0 12px;
-    gap: 6px;
-  }
-
-  .desk-rail__top,
-  .desk-rail__foot,
-  .desk-rail__group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    width: 100%;
-  }
-  .desk-rail__top,
-  .desk-rail__foot {
-    flex: none;
-  }
-  .desk-rail__scroll {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 0;
-    scrollbar-width: none;
-  }
-  .desk-rail__scroll::-webkit-scrollbar {
-    display: none;
-  }
-  .desk-rail__sep {
-    width: 24px;
-    height: 1px;
-    flex: none;
-    margin: 2px 0;
-    background: var(--border);
-  }
-
-  .desk-rail__tool,
-  .desk-rail__channel,
-  .desk-rail__agent {
-    position: relative;
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text-2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    cursor: pointer;
-    flex: none;
-    -webkit-app-region: no-drag;
-  }
-  .desk-rail__tool {
-    color: var(--text-3);
-  }
-  .desk-rail__tool:hover,
-  .desk-rail__channel:hover,
-  .desk-rail__agent:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-  .desk-rail__channel {
-    gap: 1px;
-  }
-  .desk-rail__glyph {
-    display: inline-flex;
-    align-items: center;
-    color: var(--text-3);
-    opacity: 0.75;
-  }
-  .desk-rail__letter {
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1;
-  }
-  .desk-rail__channel.is-unread .desk-rail__letter {
-    font-weight: 700;
-    color: var(--text);
-  }
-  .desk-rail__channel.is-active,
-  .desk-rail__agent.is-active,
-  .desk-rail__tool.is-active {
-    background: var(--panel);
-    color: var(--text);
-    border-color: color-mix(in srgb, var(--border) 80%, transparent);
-    box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.06), 0 2px 6px rgba(var(--shadow-tint), 0.04);
-  }
-  .desk-rail__channel.is-active .desk-rail__glyph {
-    color: var(--accent);
-    opacity: 1;
-  }
-  /* Left-edge indicator pill for the active channel or agent in the compact rail. */
-  .desk-rail__channel.is-active::before,
-  .desk-rail__agent.is-active::before {
-    content: '';
-    position: absolute;
-    left: -8px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3px;
-    height: 16px;
-    border-radius: 99px;
-    background: var(--accent);
-  }
-  .desk-rail__dot {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 2px var(--sidebar);
-  }
-  .desk-rail__dot--live {
-    animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
-  }
-  .desk-rail__add {
-    margin-top: 2px;
-    color: var(--text-3);
-  }
-
-  /* ---------- immersive focus mode ---------- */
-  .app.is-focused {
+  /* ---------- collapsed sidebar & immersive focus mode ---------- */
+  .app:is(.is-collapsed, .is-focused) {
     grid-template-columns: 0px minmax(0, 1fr);
   }
-  .app.is-focused:not(.is-peeking) .sidebar {
+  .app:is(.is-collapsed, .is-focused) .sidebar-resize {
+    display: none;
+  }
+  .app:is(.is-collapsed, .is-focused):not(.is-peeking) .sidebar {
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
   }
-  .app.is-focused .main {
+  .app:is(.is-collapsed, .is-focused) .main {
     margin: 8px;
   }
-  /* On macOS, leave clean breathing room on the left of the unified topbar for traffic lights. */
-  :root[data-os='mac'] .app.is-focused .topbar {
-    padding-left: 78px;
+
+  /* On macOS, traffic lights sit at x: 16..68, y: 18..30 in the window (x: 8..60 inside .main).
+     Leave 28px of crisp breathing room before the topbar's sidebar toggle & title. */
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
+    padding-left: 88px;
   }
-  :root[data-os='mac'] .app.is-focused .hub__head {
-    padding-left: 78px;
-  }
-  /* Simplify the conversation topbar in focus mode: title, peek, and exit focus only. */
+
+  /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
   .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .btn--ghost, .tag) {
     display: none;
   }
-  /* Minimal floating exit pill on non-conversation views in focus mode. */
-  .app.is-focused .focus-pill {
+
+  /* Subtle floating controls on non-conversation views (Settings, Hubs, Board, etc.) when sidebar is hidden. */
+  .app:is(.is-collapsed, .is-focused) .desk-corner {
     display: flex;
     align-items: center;
     gap: 2px;
     position: absolute;
     top: 12px;
-    right: 16px;
+    left: 16px;
     z-index: 5;
-    padding: 3px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    padding: 2px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
     backdrop-filter: blur(10px);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow);
     -webkit-app-region: no-drag;
   }
-  .app.is-focused .focus-pill .icon-btn {
-    color: var(--text-2);
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .desk-corner {
+    top: 10px;
+    left: 82px;
   }
-  .app.is-focused .focus-pill .icon-btn:hover {
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn {
+    color: var(--text-3);
+  }
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn:hover {
     color: var(--text);
+  }
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  /* Ensure non-conversation page headers have clean breathing room below traffic lights & corner toggle on macOS. */
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .hub__drag {
+    height: 44px;
   }
 
   /* ---------- peeking sidebar drawer ---------- */
@@ -303,6 +167,9 @@
     .app .topbar {
       padding-inline: 14px;
       gap: 8px;
+    }
+    :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
+      padding-left: 88px;
     }
     .app .topbar__actions .btn {
       font-size: 0;
@@ -369,19 +236,15 @@
   body:not(.is-resizing) .main {
     transition: margin var(--dur-base) var(--ease-out);
   }
-  .desk-rail__tool,
-  .desk-rail__channel,
-  .desk-rail__agent,
   .topbar__focus,
   .topbar__peek,
+  .desk-corner .icon-btn,
   .workspace__actions .icon-btn {
     transition: var(--transition-ui);
   }
-  .desk-rail__tool:active,
-  .desk-rail__channel:active,
-  .desk-rail__agent:active,
   .topbar__focus:active,
   .topbar__peek:active,
+  .desk-corner .icon-btn:active,
   .workspace__actions .icon-btn:active {
     transform: scale(0.94);
   }

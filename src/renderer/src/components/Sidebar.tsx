@@ -309,7 +309,6 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 }
 
 export function Sidebar(): ReactNode {
-  const view = useStore((s) => s.view)
   const desktop = useDesktopLayout()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
@@ -559,75 +558,11 @@ export function Sidebar(): ReactNode {
     )
   }
 
-  const railChannels = arranged.loose.concat(arranged.groups.flatMap((g) => g.channels)).filter((c) => channelShows(c.id))
-  const railAgents = teamShown.filter((a) => !a.archived && !a.deleted)
-  const sidebarToggleLabel = desktop && (desktop.peek || (!desktop.rail && !desktop.focus)) ? L('ui.desktop.collapse') : L('ui.desktop.expand')
+  const sidebarToggleLabel = desktop && (desktop.peek || (!desktop.collapsed && !desktop.focus)) ? L('ui.desktop.collapse') : L('ui.desktop.expand')
 
   return (
     <aside className="sidebar">
       <div className="sidebar__drag" />
-      <nav className="desk-rail" aria-label={L('ui.sidebar.channels')}>
-        <div className="desk-rail__top">
-          {desktop && (
-            <button
-              className="desk-rail__tool"
-              aria-label={L('ui.desktop.expand')}
-              title={`${L('ui.desktop.expand')} · ${shortcut(platform, 'Shift+B')}`}
-              onClick={desktop.toggle}
-            >
-              <Icon name="panel" size={16} />
-            </button>
-          )}
-          <button
-            className="desk-rail__tool"
-            aria-label={L('ui.dialogs.goTo')}
-            title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`}
-            onClick={() => openDialog({ kind: 'search' })}
-          >
-            <Icon name="search" size={15} />
-          </button>
-        </div>
-        <div className="desk-rail__sep" aria-hidden />
-        <div className="desk-rail__scroll">
-          <div className="desk-rail__group">
-            {railChannels.map((c) => (
-              <RailChannel key={c.id} id={c.id} name={c.name} closed={!!c.people} unread={c.unread ?? 0} />
-            ))}
-            {parts.shows('channels') && (
-              <button
-                className="desk-rail__tool desk-rail__add"
-                aria-label={L('ui.dialogs.newChannel')}
-                title={L('ui.sidebar.newChannelShortcut', { shortcut: shortcut(platform, 'N') })}
-                onClick={() => (parts.seen('channels'), openDialog({ kind: 'new-channel' }))}
-              >
-                <Icon name="plus" size={15} />
-              </button>
-            )}
-          </div>
-          {railAgents.length > 0 && (
-            <>
-              <div className="desk-rail__sep" aria-hidden />
-              <div className="desk-rail__group">
-                {railAgents.map((a) => {
-                  const dm = dmOf.get(a.id)
-                  return <RailAgent key={a.id} id={a.id} dm={dm?.id} unread={dm?.unread ?? 0} />
-                })}
-              </div>
-            </>
-          )}
-        </div>
-        <div className="desk-rail__foot">
-          <div className="desk-rail__sep" aria-hidden />
-          <button
-            className={`desk-rail__tool ${view?.kind === 'settings' ? 'is-active' : ''}`}
-            aria-label={L('ui.workspaces.settings')}
-            title={L('ui.workspaces.settingsShortcut', { shortcut: shortcut(platform, ',') })}
-            onClick={() => navigate({ kind: 'settings' })}
-          >
-            <Icon name="gear" size={16} />
-          </button>
-        </div>
-      </nav>
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
       <div className="workspace">
         <WorkspaceMenu />
@@ -1016,51 +951,5 @@ const AgentRow = memo(function AgentRow({ id, dm, unread, owner }: { id: string;
         </button>
       )}
     </>
-  )
-})
-
-// Compact rail channel tile: subtle # or lock glyph paired with a crisp initial,
-// active left-edge indicator, unread dot, and live working pulse.
-const RailChannel = memo(function RailChannel({ id, name, closed, unread }: { id: string; name: string; closed: boolean; unread: number }): ReactNode {
-  const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
-  const working = useStore((s) => isWorking(s, id))
-  const initial = (Array.from(name.trim())[0] ?? '#').toUpperCase()
-  return (
-    <button
-      className={`desk-rail__channel ${active ? 'is-active' : ''} ${unread > 0 ? 'is-unread' : ''} ${working ? 'is-working' : ''}`}
-      title={`#${name}`}
-      aria-label={name}
-      aria-current={active ? 'page' : undefined}
-      onClick={() => navigate({ kind: 'conversation', id })}
-    >
-      <span className="desk-rail__glyph" aria-hidden>
-        <Icon name={closed ? 'lock' : 'hash'} size={10} />
-      </span>
-      <span className="desk-rail__letter" aria-hidden>
-        {initial}
-      </span>
-      {unread > 0 ? <span className="desk-rail__dot" aria-hidden /> : working ? <span className="desk-rail__dot desk-rail__dot--live" aria-hidden /> : null}
-    </button>
-  )
-})
-
-// Compact rail agent tile: the agent's own avatar with live busy state and unread dot.
-const RailAgent = memo(function RailAgent({ id, dm, unread }: { id: string; dm?: string; unread: number }): ReactNode {
-  const agent = useStore((s) => agentById(s, id))
-  const active = useStore((s) => (s.view?.kind === 'conversation' && !!dm && s.view.id === dm) || (s.view?.kind === 'agent' && s.view.id === id))
-  const working = useStore((s) => !!dm && isWorking(s, dm))
-  if (!agent) return null
-  const label = agent.role ? `${agent.name} · ${agent.role}` : agent.name
-  return (
-    <button
-      className={`desk-rail__agent ${active ? 'is-active' : ''} ${unread > 0 ? 'is-unread' : ''}`}
-      title={label}
-      aria-label={agent.name}
-      aria-current={active ? 'page' : undefined}
-      onClick={() => (dm ? navigate({ kind: 'conversation', id: dm }) : void openDm(id))}
-    >
-      <AgentAvatar agent={agent} size={26} busy={working} />
-      {unread > 0 && <span className="desk-rail__dot" aria-hidden />}
-    </button>
   )
 })

@@ -4,7 +4,7 @@ import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
 import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
-import { DesktopFocusOverlay, DesktopLayoutProvider, useLayout } from './components/DesktopBar'
+import { DesktopCornerControls, DesktopLayoutProvider, useLayout } from './components/DesktopBar'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -78,7 +78,7 @@ export function App(): ReactNode {
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (!mod || e.altKey || intro) return
       const s = getState()
-      const channel = /^[1-9]$/.test(e.key) && Array.from(document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item, .desk-rail .desk-rail__channel')).filter((el) => el.getClientRects().length)[Number(e.key) - 1]
+      const channel = /^[1-9]$/.test(e.key) && document.querySelectorAll<HTMLButtonElement>('.channel-row .nav-item')[Number(e.key) - 1]
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
       else if (e.key === 'n' && !e.shiftKey && !isLeve(s)) openDialog({ kind: 'new-channel' })
       else if (e.key === ',') navigate({ kind: 'settings' })
@@ -157,7 +157,7 @@ export function App(): ReactNode {
 
   return (
     <DesktopLayoutProvider value={layout}>
-    <div data-density={layout.density} className={`app ${layout.rail ? 'is-rail' : ''} ${layout.focus ? 'is-focused' : ''} ${layout.peek ? 'is-peeking' : ''} ${navOpen ? 'is-nav-open' : ''}`}>
+    <div data-density={layout.density} className={`app ${layout.collapsed ? 'is-collapsed' : ''} ${layout.focus ? 'is-focused' : ''} ${layout.peek ? 'is-peeking' : ''} ${navOpen ? 'is-nav-open' : ''}`}>
       {/* On a phone the sidebar is a drawer: this opens it, the shade closes it. */}
       <button className="mobile-nav" aria-label={L('ui.app.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
@@ -167,7 +167,7 @@ export function App(): ReactNode {
       <Sidebar />
       <SidebarResize />
       <main className="main">
-        {view.kind !== 'conversation' && <DesktopFocusOverlay />}
+        {view.kind !== 'conversation' && <DesktopCornerControls />}
         {!layout.focus && <HolidayLights />}
         {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
         {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}

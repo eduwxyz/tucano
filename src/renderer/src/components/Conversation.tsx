@@ -273,7 +273,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
       <section className="conversation">
         <header className="topbar">
           <div className="topbar__title">
-            {layout?.focus && (
+            {layout && (layout.collapsed || layout.focus) && (
               <button
                 className="icon-btn topbar__peek"
                 aria-label={layout.peek ? L('ui.desktop.collapse') : L('ui.desktop.expand')}

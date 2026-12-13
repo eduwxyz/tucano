@@ -7,7 +7,7 @@ import { Icon } from './ui'
 export type Density = 'compact' | 'normal' | 'roomy'
 
 export interface DesktopLayout {
-  rail: boolean
+  collapsed: boolean
   focus: boolean
   peek: boolean
   density: Density
@@ -22,7 +22,7 @@ export const DesktopLayoutProvider = LayoutContext.Provider
 export const useDesktopLayout = (): DesktopLayout | null => useContext(LayoutContext)
 
 export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
-  const [collapsed, collapse] = useState(false)
+  const [manual, setManual] = useState(false)
   const [focus, concentrate] = useState(false)
   const [density, resize] = useState<Density>('normal')
   const [peek, show] = useState(false)
@@ -32,7 +32,8 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
 
   useEffect(() => {
     if (!ready) return
-    collapse(readSession('sidebar') === 'rail')
+    const saved = readSession('sidebar')
+    setManual(saved === 'hidden' || saved === 'rail')
     const value = readSession('density')
     resize(value === 'compact' || value === 'roomy' ? value : 'normal')
   }, [ready])
@@ -45,16 +46,16 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
 
   useEffect(() => show(false), [auto, focus])
 
-  const stateRef = useRef({ ready, mac, collapsed, focus, peek, auto })
-  stateRef.current = { ready, mac, collapsed, focus, peek, auto }
+  const stateRef = useRef({ ready, mac, manual, focus, peek, auto })
+  stateRef.current = { ready, mac, manual, focus, peek, auto }
 
   const toggle = (): void => {
     const s = stateRef.current
     if (s.auto || s.focus) show((p) => !p)
     else {
-      const next = !s.collapsed
-      collapse(next)
-      writeSession('sidebar', next ? 'rail' : '')
+      const next = !s.manual
+      setManual(next)
+      writeSession('sidebar', next ? 'hidden' : '')
     }
   }
 
@@ -82,7 +83,7 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
   }, [])
 
   return {
-    rail: collapsed || auto,
+    collapsed: manual || auto,
     focus,
     peek,
     density,
@@ -96,30 +97,33 @@ export function useLayout(ready: boolean, mac: boolean): DesktopLayout {
   }
 }
 
-// Floating controls shown ONLY in focus mode on non-conversation pages (which have no .topbar).
-export function DesktopFocusOverlay(): ReactNode {
+// Subtle floating corner controls shown ONLY on non-conversation pages (which have no .topbar)
+// when the sidebar is collapsed or focus mode is active.
+export function DesktopCornerControls(): ReactNode {
   const layout = useDesktopLayout()
   const platform = useStore((s) => s.platform)
-  if (!layout?.focus) return null
+  if (!layout || (!layout.collapsed && !layout.focus)) return null
   return (
-    <div className="focus-pill" role="toolbar" aria-label={L('ui.desktop.focus')}>
+    <div className="desk-corner" role="toolbar" aria-label={L('ui.desktop.expand')}>
       <button
         className="icon-btn"
-        aria-label={L('ui.desktop.expand')}
-        title={`${L('ui.desktop.expand')} · ${shortcut(platform, 'Shift+B')}`}
+        aria-label={layout.peek ? L('ui.desktop.collapse') : L('ui.desktop.expand')}
+        title={`${layout.peek ? L('ui.desktop.collapse') : L('ui.desktop.expand')} · ${shortcut(platform, 'Shift+B')}`}
         onClick={layout.toggle}
       >
-        <Icon name="panel" size={15} />
+        <Icon name="panel" size={16} />
       </button>
-      <button
-        className="icon-btn"
-        aria-label={L('ui.desktop.leaveFocus')}
-        aria-pressed="true"
-        title={`${L('ui.desktop.leaveFocus')} · ${shortcut(platform, 'Shift+F')}`}
-        onClick={layout.concentrate}
-      >
-        <Icon name="shrink" size={15} />
-      </button>
+      {layout.focus && (
+        <button
+          className="icon-btn is-active"
+          aria-label={L('ui.desktop.leaveFocus')}
+          aria-pressed="true"
+          title={`${L('ui.desktop.leaveFocus')} · ${shortcut(platform, 'Shift+F')}`}
+          onClick={layout.concentrate}
+        >
+          <Icon name="shrink" size={15} />
+        </button>
+      )}
     </div>
   )
 }
