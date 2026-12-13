@@ -132,7 +132,7 @@ export function cleanFolderAccess(access: unknown, personIds: string[], agentIds
   return { ...(everyone ? { everyone } : {}), ...(allAgents ? { allAgents } : {}), people: rec(a.people, personIds, ['view', 'edit']), sectors: rec(a.sectors, agentIds, ['read', 'write']), agents: rec(a.agents, agentIds, ['read', 'write']) }
 }
 
-const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs[xs.length - 1]}`)
+const list = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('shared.docAccess.and')} ${xs[xs.length - 1]}`)
 
 // Who sees a folder, in a sentence or two: "Só o setor Financeiro e você veem.", "Todo o time vê; só Ana e os admins editam."
 // `me`: who reads it (named "você"). `privateTo`: the folder is a personal one.
@@ -140,12 +140,12 @@ export function accessInWords(
   access: FolderAccess,
   ctx: { people: Pick<Person, 'id' | 'name'>[]; agents: (Pick<Agent, 'id' | 'name'> & Partial<Pick<Agent, 'sectorName'>>)[]; me?: string; privateTo?: string | null }
 ): string {
-  if (ctx.privateTo) return ctx.privateTo === ctx.me ? L('Só você vê.', 'Only you can see this.') : L('É uma pasta pessoal: só a pessoa dona vê.', 'A personal folder: only its owner sees it.')
-  const who = (id: string): string => (id === ctx.me ? L('você', 'you') : (ctx.people.find((p) => p.id === id)?.name ?? L('alguém que saiu', 'someone who left')))
+  if (ctx.privateTo) return ctx.privateTo === ctx.me ? L('shared.docAccess.onlyYouCanSeeThis') : L('shared.docAccess.personalFolderOnlyItsOwner')
+  const who = (id: string): string => (id === ctx.me ? L('shared.docAccess.you') : (ctx.people.find((p) => p.id === id)?.name ?? L('shared.docAccess.someoneWhoLeft')))
   const sector = (id: string): string => {
     const h = ctx.agents.find((a) => a.id === id)
     const name = h ? h.sectorName?.trim() || h.name : '?'
-    return L(`o setor ${name}`, `the ${name} sector`)
+    return L('shared.docAccess.nameSector', { name })
   }
   // The ones named, sectors first, "you" last.
   const named = (level: DocLevel | 'any'): string[] => {
@@ -155,14 +155,14 @@ export function accessInWords(
     return [...sectors, ...people, ...(ids.includes(ctx.me ?? '') ? [who(ctx.me!)] : [])]
   }
   const plural = (xs: string[]): boolean => xs.length > 1
-  const agentsLine = access.allAgents ? ` ${access.allAgents === 'write' ? L('Todos os agentes leem e escrevem.', 'Every agent reads and writes.') : L('Todos os agentes leem.', 'Every agent reads.')}` : ''
-  if (access.everyone === 'edit') return `${L('Todo o time vê e edita.', 'The whole team sees and edits.')}${agentsLine}`
+  const agentsLine = access.allAgents ? ` ${access.allAgents === 'write' ? L('shared.docAccess.everyAgentReadsAndWrites') : L('shared.docAccess.everyAgentReads')}` : ''
+  if (access.everyone === 'edit') return `${L('shared.docAccess.wholeTeamSeesAndEdits')}${agentsLine}`
   const editors = named('edit')
-  const editLine = editors.length ? L(`só ${list(editors)} e os admins editam`, `only ${list(editors)} and the admins edit`) : L('só os admins editam', 'only the admins edit')
-  if (access.everyone === 'view') return `${L(`Todo o time vê; ${editLine}.`, `The whole team sees it; ${editLine}.`)}${agentsLine}`
+  const editLine = editors.length ? L('shared.docAccess.onlyListAndTheAdminsEdit', { list: list(editors) }) : L('shared.docAccess.onlyTheAdminsEdit')
+  if (access.everyone === 'view') return `${L('shared.docAccess.wholeTeamSeesItEditline', { editLine })}${agentsLine}`
   const seen = named('any')
-  if (!seen.length) return `${L('Só os admins veem.', 'Only the admins see this.')}${agentsLine}`
-  const first = L(`Só ${list(seen)} ${plural(seen) ? 'veem' : 'vê'}.`, `Only ${list(seen)} can see this.`)
+  if (!seen.length) return `${L('shared.docAccess.onlyTheAdminsSeeThis')}${agentsLine}`
+  const first = L('shared.docAccess.onlyListCanSeeThis', { list: list(seen), hasPlural: !!plural(seen) })
   const readers = named('view')
-  return `${readers.length && editors.length ? `${first} ${L(`Editam: ${list(editors)}.`, `Editing: ${list(editors)}.`)}` : first}${agentsLine}`
+  return `${readers.length && editors.length ? `${first} ${L('shared.docAccess.editingList', { list: list(editors) })}` : first}${agentsLine}`
 }

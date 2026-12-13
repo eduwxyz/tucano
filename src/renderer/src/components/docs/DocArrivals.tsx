@@ -46,8 +46,8 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
   const undo = (d: Doc): void => {
     setBusy(d.id)
     call('docUnfile', { id: d.id }).then(
-      () => (toast(L('Voltou para Só meus.', 'Back in Only mine.')), setBusy(null)),
-      (e: unknown) => (toast(`${L('Não consegui desfazer.', "I couldn't undo it.")} ${message(e)}`.trim()), setBusy(null))
+      () => (toast(L('ui.docs.docArrivals.backInOnlyMine')), setBusy(null)),
+      (e: unknown) => (toast(`${L('ui.docs.docArrivals.iCouldntUndoIt')} ${message(e)}`.trim()), setBusy(null))
     )
   }
   const pick = (): void => input.current?.click()
@@ -58,7 +58,7 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
         className={`dc-arrival ${dropping ? 'is-over' : ''}`}
         role="button"
         tabIndex={0}
-        aria-label={L('Chegada: escolher arquivos para o Tuca guardar', 'Arrivals: choose files for Tuca to keep')}
+        aria-label={L('ui.docs.docArrivals.arrivalsChooseFilesForTuca')}
         onClick={pick}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick())}
       >
@@ -66,10 +66,10 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
           <Icon name="down" size={18} />
         </span>
         <span className="dc-arrival__text">
-          <strong>{L('Chegada', 'Arrivals')}</strong>
-          <span>{L('Solte qualquer arquivo aqui. O Tuca lê e guarda na pasta certa.', 'Drop any file here. Tuca reads it and files it in the right folder.')}</span>
+          <strong>{L('ui.docs.docArrivals.arrivals')}</strong>
+          <span>{L('ui.docs.docArrivals.dropAnyFileHereTucaReads')}</span>
         </span>
-        <span className="btn btn--ghost btn--sm">{L('Escolher arquivos', 'Choose files')}</span>
+        <span className="btn btn--ghost btn--sm">{L('ui.docs.docArrivals.chooseFiles')}</span>
       </div>
       <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (void upload.send([...(e.target.files ?? [])]), (e.target.value = ''))} />
       <Sending upload={upload} />
@@ -78,19 +78,19 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
         <section className="dc-arrivals" aria-live="polite">
           {pending.length > 0 && (
             <>
-              <h2 className="dc-eyebrow">{L('Guardando…', 'Keeping…')}</h2>
+              <h2 className="dc-eyebrow">{L('ui.docs.docArrivals.keeping')}</h2>
               {pending.map((d) => (
                 <div key={d.id} className="dc-arr">
                   <span className="dc-spinner" />
                   <span className="dc-arr__name">{d.name}</span>
-                  <span className="dc-arr__sub">{L('O Tuca está lendo', 'Tuca is reading it')}</span>
+                  <span className="dc-arr__sub">{L('ui.docs.docArrivals.tucaIsReadingIt')}</span>
                 </div>
               ))}
             </>
           )}
           {rows.length > 0 && (
             <>
-              <h2 className="dc-eyebrow">{L('Guardados agora', 'Just kept')}</h2>
+              <h2 className="dc-eyebrow">{L('ui.docs.docArrivals.justKept')}</h2>
               {shown.map(({ d, keep }) =>
                 keep ? (
                   <div key={d.id} className="dc-arr">
@@ -100,7 +100,7 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
                     </span>
                     <span className="dc-arr__acts">
                       <button className="btn btn--sm" onClick={() => setMoving({ doc: d, choose: true })}>
-                        {L('Escolher pasta', 'Choose a folder')}
+                        {L('ui.docs.docArrivals.chooseAFolder')}
                       </button>
                     </span>
                   </div>
@@ -112,18 +112,18 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
                     </span>
                     <span className="dc-arr__acts">
                       <button className="btn btn--sm" onClick={() => open(d)}>
-                        {L('Abrir', 'Open')}
+                        {L('ui.docs.docArrivals.open')}
                       </button>
                       <button
                         className="icon-btn"
-                        title={L('Mais opções', 'More options')}
-                        aria-label={L('Mais opções', 'More options')}
+                        title={L('ui.docs.docArrivals.moreOptions')}
+                        aria-label={L('ui.docs.docArrivals.moreOptions')}
                         disabled={busy === d.id}
                         onClick={(e) =>
                           setMenu(
                             menuAt(e, [
-                              { label: L('Mover', 'Move'), icon: 'folder', onClick: () => setMoving({ doc: d, choose: false }) },
-                              { label: L('Tirar daqui', 'Take back'), onClick: () => undo(d) }
+                              { label: L('ui.docs.docArrivals.move'), icon: 'folder', onClick: () => setMoving({ doc: d, choose: false }) },
+                              { label: L('ui.docs.docArrivals.takeBack'), onClick: () => undo(d) }
                             ])
                           )
                         }
@@ -136,7 +136,7 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
               )}
               {!all && rows.length > 3 && (
                 <button className="text-btn" onClick={() => setAll(true)}>
-                  {L(`Ver mais ${rows.length - 3}`, `See ${rows.length - 3} more`)}
+                  {L('ui.docs.docArrivals.seeRowscountMore', { rowsCount: rows.length - 3 })}
                 </button>
               )}
             </>
@@ -146,12 +146,12 @@ export function DocArrivals({ tree, upload, dropping }: { tree: DocsTree; upload
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
       {moving && (
         <FolderPicker
-          title={moving.choose ? L('Em que pasta guardar?', 'Which folder should it go in?') : L('Mover para onde?', 'Move it where?')}
-          confirm={moving.choose ? L('Guardar aqui', 'Keep here') : L('Mover para cá', 'Move here')}
+          title={moving.choose ? L('ui.docs.docArrivals.whichFolderShouldItGoIn') : L('ui.docs.docArrivals.moveItWhere')}
+          confirm={moving.choose ? L('ui.docs.docArrivals.keepHere') : L('ui.docs.docArrivals.moveHere')}
           current={moving.doc.folderId}
           onPick={async (folderId) => {
             await call('docMove', { id: moving.doc.id, folderId })
-            toast(L(`Guardado em ${pathText(tree, folderId) || 'a pasta'}.`, `Kept in ${pathText(tree, folderId) || 'the folder'}.`))
+            toast(L('ui.docs.docArrivals.keptInTheFolder', { pathText: pathText(tree, folderId), hasPathText: !!pathText(tree, folderId) }))
           }}
           onClose={() => setMoving(null)}
         />

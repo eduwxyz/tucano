@@ -26,12 +26,12 @@ export function hubTab(view: View | null | undefined): HubTab | undefined {
 }
 export const hubOf = (tab: HubTab | undefined): HubId | undefined => (tab ? (Object.keys(TABS) as HubId[]).find((h) => TABS[h].includes(tab)) : undefined)
 
-export const hubTitle = (hub: HubId): string => (hub === 'knowledge' ? L('Conhecimento', 'Knowledge') : L('Operação', 'Operations'))
+export const hubTitle = (hub: HubId): string => (hub === 'knowledge' ? L('ui.hubs.knowledge') : L('ui.hubs.operations'))
 const hubLede = (hub: HubId): string =>
-  hub === 'knowledge' ? L('O que o time sabe e consulta antes de trabalhar.', 'What the team knows and checks before working.') : L('O que roda sozinho e como o time está indo.', 'What runs on its own and how the team is doing.')
+  hub === 'knowledge' ? L('ui.hubs.whatTheTeamKnowsAndChecks') : L('ui.hubs.whatRunsOnItsOwnAndHowThe')
 
 const tabLabel = (tab: HubTab): string =>
-  ({ memory: L('Memória', 'Memory'), wiki: 'Wiki', skills: 'Skills', documents: L('Documentos', 'Documents'), routines: L('Rotinas', 'Routines'), report: L('Boletim', 'Report'), usage: L('Uso e limites', 'Usage and limits') })[tab]
+  ({ memory: L('ui.hubs.memory'), wiki: 'Wiki', skills: 'Skills', documents: L('ui.hubs.documents'), routines: L('ui.hubs.routines'), report: L('ui.hubs.report'), usage: L('ui.hubs.usageAndLimits') })[tab]
 
 export interface Tab {
   tab: HubTab
@@ -88,7 +88,7 @@ function useWikiFindings(on: boolean): number {
   return on ? findings : 0
 }
 
-const findingsLabel = (n: number): string => (n === 1 ? L('1 coisa pra cuidar', '1 thing to look after') : L(`${n} coisas pra cuidar`, `${n} things to look after`))
+const findingsLabel = (n: number): string => (n === 1 ? L('ui.wiki.n1ThingToLookAfter') : L('ui.wiki.findingsThingsToLookAfter', { findings: n }))
 
 // The tab each hub was last on, for this run of the app: the sidebar row goes back to it.
 const lastTab: Partial<Record<HubId, HubTab>> = {}
@@ -132,6 +132,7 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
         <h1 className="hub__title">{title}</h1>
         <p className="hub__lede">{hubLede(hub)}</p>
         <nav className="hub__tabs" role="tablist" aria-label={title} onKeyDown={keys}>
+
           {tabs.map((t) => {
             const tabButton = (
               <button
@@ -149,13 +150,13 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
                     {t.badge}
                   </span>
                 ) : t.fresh ? (
-                  <span className="nav-item__new">{L('NOVO', 'NEW')}</span>
+                  <span className="nav-item__new">{L('ui.hubs.new')}</span>
                 ) : null}
               </button>
             )
             if (t.tab !== 'wiki') return tabButton
             const label = findingsLabel(findings)
-            const name = L(`Abrir a revisão da wiki: ${label}`, `Open the wiki review: ${label}`)
+            const name = L('ui.hubs.openWikiReview', { label })
             return (
               <div className="hub__tab-wrap" key={t.tab}>
                 {tabButton}
@@ -177,6 +178,7 @@ export function Hub({ tab, children }: { tab: HubTab; children: ReactNode }): Re
               </div>
             )
           })}
+
         </nav>
       </header>
       <div className="hub__body" role="tabpanel" aria-label={tabLabel(tab)}>

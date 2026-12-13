@@ -310,11 +310,11 @@ export function Splash({ onDone }: { onDone: () => void }): ReactNode {
         <div className="sp-mark">
           <span className="sp-logo" dangerouslySetInnerHTML={{ __html: ICON }} />
           <h1 className="sp-name">Tucano</h1>
-          <p className="sp-line">{L('Seu time de agentes de IA.', 'Your team of AI agents.')}</p>
+          <p className="sp-line">{L('ui.splash.yourTeamOfAiAgents')}</p>
         </div>
       </div>
       <div className="splash__drag" />
-      <span className="splash__skip">{L('clique ou aperte uma tecla pra pular', 'click or press any key to skip')}</span>
+      <span className="splash__skip">{L('ui.splash.clickOrPressAnyKeyToSkip')}</span>
     </div>
   )
 }

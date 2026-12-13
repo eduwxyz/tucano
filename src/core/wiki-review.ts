@@ -18,7 +18,7 @@ const WEEK = 7 * 24 * 3600_000
 const MAX_CHARS = 60_000 // of pages shown to the model in one review
 const PAGE_CHARS = 4_000
 const link = (t: string): string => `[[${t}]]`
-const list = (ts: string[]): string => (ts.length <= 3 ? ts.map(link).join(', ') : `${ts.slice(0, 3).map(link).join(', ')} ${L(`e mais ${ts.length - 3}`, `and ${ts.length - 3} more`)}`)
+const list = (ts: string[]): string => (ts.length <= 3 ? ts.map(link).join(', ') : `${ts.slice(0, 3).map(link).join(', ')} ${L('core.wikiReview.andTscountMore', { tsCount: ts.length - 3 })}`)
 
 // Names written with capitals ("Construtora Alpha", "Dona Rita"), in the text outside links and code.
 const NAME = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}\p{N}]+(?:\s+(?:d[aeo]s?\s+|e\s+)?\p{Lu}[\p{L}\p{N}]+){1,3})(?![\p{L}\p{N}])/gu
@@ -82,7 +82,7 @@ export function lint(wiki: WikiView, owner?: string): Found[] {
   const broken = new Map<string, string[]>()
   for (const p of pages) for (const m of p.missing) broken.set(m, [...(broken.get(m) ?? []), p.title])
   for (const [name, from] of broken)
-    out.push({ key: `broken:${name.toLowerCase()}`, kind: 'broken', name, pages: from, text: L(`${list(from)} ${from.length === 1 ? 'liga' : 'ligam'} pra ${link(name)}, que ainda não existe.`, `${list(from)} ${from.length === 1 ? 'links' : 'link'} to ${link(name)}, which doesn't exist yet.`) })
+    out.push({ key: `broken:${name.toLowerCase()}`, kind: 'broken', name, pages: from, text: L('core.wikiReview.listLinkToLinkWhichDoesnt', { list: list(from), fromCount: from.length, link: link(name) }) })
   // pages nothing links to (in a wiki big enough for that to matter), as one finding
   const alone = pages.length >= 4 ? pages.filter((p) => !p.backlinks.length).map((p) => p.title) : []
   if (alone.length)
@@ -90,7 +90,7 @@ export function lint(wiki: WikiView, owner?: string): Found[] {
       key: `orphan:${[...alone].sort().join('|').toLowerCase()}`,
       kind: 'orphan',
       pages: alone,
-      text: alone.length === 1 ? L(`Nenhuma página liga pra ${link(alone[0]!)}.`, `No page links to ${link(alone[0]!)}.`) : L(`Nenhuma página liga pra ${alone.map(link).join(', ')}. Quem chega nelas só chega buscando.`, `No page links to ${alone.map(link).join(', ')}. They're only found by searching.`)
+      text: alone.length === 1 ? L('core.wikiReview.noPageLinksToLink', { link: link(alone[0]!) }) : L('core.wikiReview.noPageLinksToAloneTheyre', { alone: alone.map(link).join(', ') })
     })
   // a name several pages mention, with no page of its own
   const seen = new Map<string, { name: string; pages: string[] }>()
@@ -102,44 +102,17 @@ export function lint(wiki: WikiView, owner?: string): Found[] {
       if (!s.pages.includes(p.title)) s.pages.push(p.title)
       seen.set(k, s)
     }
-  for (const [k, s] of seen) if (s.pages.length >= 3) out.push({ key: `missing:${k}`, kind: 'missing', name: s.name, pages: s.pages, text: L(`**${s.name}** aparece em ${list(s.pages)}, e não tem página.`, `**${s.name}** shows up in ${list(s.pages)}, and has no page.`) })
+  for (const [k, s] of seen) if (s.pages.length >= 3) out.push({ key: `missing:${k}`, kind: 'missing', name: s.name, pages: s.pages, text: L('core.wikiReview.nameShowsUpInListAndHasNo', { name: s.name, list: list(s.pages) }) })
   // a history that grew into a diary of what was done
   for (const p of pages) {
     const n = readsLikeLog(p.body)
-    if (n >= LOG_ITEMS) out.push({ key: `log:${p.title.toLowerCase()}`, kind: 'log', pages: [p.title], text: L(`${link(p.title)} tem ${n} entradas no histórico: parece um registro do que foi feito. Vale resumir no que vale hoje.`, `${link(p.title)} has ${n} history entries: it reads like a record of what was done. Worth condensing into what holds today.`) })
+    if (n >= LOG_ITEMS) out.push({ key: `log:${p.title.toLowerCase()}`, kind: 'log', pages: [p.title], text: L('core.wikiReview.linkHasNHistoryEntriesIt', { link: link(p.title), n }) })
   }
   return out
 }
 
 export const reviewSystem = (): string =>
-  L(
-    `Você revisa a wiki de um time: páginas em Markdown ligadas por [[Título]]. Leia as páginas e procure só problemas reais:
-- "contradiction": duas páginas (ou uma página consigo mesma) dizem coisas diferentes sobre o mesmo fato (um valor, uma data, um contato, uma situação);
-- "stale": uma página diz algo que outra, mais nova, mostra que já mudou (ex.: "aguardando resposta" numa página, "contrato assinado" em outra);
-- "duplicate": duas páginas sobre a mesma coisa (mesma pessoa, mesmo projeto) com títulos diferentes;
-- "link": uma página sem ninguém ligando pra ela, que deveria ser citada em outra (diga onde);
-- "log": uma página que virou um diário do que foi feito (um histórico longo de ações, passos, tentativas e conversas) em vez de dizer como as coisas estão. A correção é um "replace" que troca a seção inteira por poucas linhas com o estado atual, mantendo só os marcos e todo fato que ainda vale, sem perder nenhum.
-Para cada problema, proponha a correção como mudanças:
-- "replace": troque um trecho exato ("old" tem que estar na página, letra por letra) pelo certo ("new");
-- "append": acrescente um trecho numa seção de uma página.
-Corrija pelo que é mais novo ou tem fonte; na dúvida, não troque: só aponte, sem mudanças. Pra duplicadas, fique com a página que mais páginas ligam (ou a mais completa), leve pra ela todo fato que só a outra tem, sem perder nenhum, e na outra deixe só "Ver [[Título]]". Não invente nada que não esteja nas páginas. Pouco e certo: se nada estiver errado, a lista vem vazia.
-
-Responda só com JSON:
-{"findings": [{"kind": "contradiction"|"stale"|"duplicate"|"link"|"log", "pages": ["Título"], "explanation": "uma frase, com [[links]]", "changes": [{"op": "replace"|"append", "page": "Título", "section": "Seção", "text": "markdown", "old": "trecho exato", "new": "trecho novo"}]}]}`,
-    `You review a team's wiki: Markdown pages linked with [[Title]]. Read the pages and look only for real problems:
-- "contradiction": two pages (or a page and itself) say different things about the same fact (an amount, a date, a contact, a status);
-- "stale": a page says something another, newer one shows has changed (e.g. "waiting for an answer" on one page, "contract signed" on another);
-- "duplicate": two pages about the same thing (same person, same project) under different titles;
-- "link": a page nothing links to, that another one should mention (say where);
-- "log": a page that turned into a diary of what was done (a long history of actions, steps, attempts and conversations) instead of saying how things stand. The fix is a "replace" that swaps the whole section for a few lines with the current state, keeping only the milestones and every fact that still holds, losing none.
-For each problem, write the fix as changes:
-- "replace": swap an exact passage ("old" must be on the page, letter by letter) for the right one ("new");
-- "append": add a passage under a section of a page.
-Fix toward what's newer or has a source; when unsure, don't swap: just point it out, with no changes. For duplicates, keep the page more pages link to (or the fuller one), bring into it every fact only the other has, losing none, and leave just "See [[Title]]" in the other. Don't make up anything the pages don't say. Little and right: if nothing is wrong, the list is empty.
-
-Reply with JSON only:
-{"findings": [{"kind": "contradiction"|"stale"|"duplicate"|"link"|"log", "pages": ["Title"], "explanation": "one sentence, with [[links]]", "changes": [{"op": "replace"|"append", "page": "Title", "section": "Section", "text": "markdown", "old": "exact passage", "new": "new passage"}]}]}`
-  )
+  L('core.wikiReview.youReviewATeamsWikiMarkdown')
 
 const KINDS: Record<string, WikiFinding['kind']> = { contradicao: 'contradiction', contradiction: 'contradiction', desatualizada: 'stale', stale: 'stale', duplicada: 'duplicate', duplicate: 'duplicate', ligacao: 'link', link: 'link', registro: 'log', log: 'log' }
 
@@ -215,7 +188,7 @@ export class WikiReviewer {
       if (orphan) {
         orphan.pages = orphan.pages.filter((t) => !linked.has(t.toLowerCase()))
         if (!orphan.pages.length) this.found = this.found.filter((f) => f !== orphan)
-        else if (linked.size) Object.assign(orphan, { key: `orphan:${[...orphan.pages].sort().join('|').toLowerCase()}`, text: L(`Nenhuma página liga pra ${orphan.pages.map(link).join(', ')}.`, `No page links to ${orphan.pages.map(link).join(', ')}.`) })
+        else if (linked.size) Object.assign(orphan, { key: `orphan:${[...orphan.pages].sort().join('|').toLowerCase()}`, text: L('core.wikiReview.noPageLinksToPages', { pages: orphan.pages.map(link).join(', ') }) })
       }
       // a page the model already proposed condensing isn't also listed by the count of its entries
       const condensed = new Set(asked.filter((f) => f.kind === 'log').flatMap((f) => f.pages.map((t) => t.toLowerCase())))
@@ -256,11 +229,11 @@ export class WikiReviewer {
     const orphans = shown.filter((p) => !p.backlinks.length).map((p) => link(p.title))
     const date = (ms: number): string => new Date(ms).toLocaleDateString(locale())
     const prompt = [
-      L('## Páginas', '## Pages'),
-      ...shown.map((p) => `### [[${p.title}]] (${p.kind}, ${L('atualizada em', 'updated')} ${date(p.updatedAt)})\n${p.body.slice(0, PAGE_CHARS)}`),
-      ...(orphans.length ? [L('## Páginas sem ninguém ligando pra elas', '## Pages nothing links to'), orphans.join(', ')] : []),
-      ...(logs.length ? [L('## Páginas com cara de registro (veja se é o caso de condensar)', '## Pages that read like a log (see whether to condense them)'), logs.map((p) => link(p.title)).join(', ')] : []),
-      L('Responda só com o JSON.', 'Reply with the JSON only.')
+      L('core.wikiReview.pages'),
+      ...shown.map((p) => `### [[${p.title}]] (${p.kind}, ${L('core.wikiReview.updated')} ${date(p.updatedAt)})\n${p.body.slice(0, PAGE_CHARS)}`),
+      ...(orphans.length ? [L('core.wikiReview.pagesNothingLinksTo'), orphans.join(', ')] : []),
+      ...(logs.length ? [L('core.wikiReview.pagesThatReadLikeALogSee'), logs.map((p) => link(p.title)).join(', ')] : []),
+      L('core.wikiReview.replyWithTheJsonOnly')
     ].join('\n\n')
     return parseReview(await this.deps.llm(reviewSystem(), prompt), wiki)
   }

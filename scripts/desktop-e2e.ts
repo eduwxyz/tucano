@@ -38,17 +38,17 @@ const call = async (tool: string, args: Record<string, unknown>): Promise<string
   return out
 }
 
-await call('app_abrir', {})
+await call('app_open', {})
 ok(`opened; agent-desktop knows it as "${await apps.target(editor.name, true)}"`)
 const open = await apps.foreground()
 if (!open.some((a) => a.name === editor.name)) fail(`not among the open apps: ${open.map((a) => a.name).join(', ')}`)
 ok(`among the open apps, by its menu name: ${open.map((a) => a.name).join(', ')}`)
 
-const seen = await call('app_ver', {})
+const seen = await call('app_read', {})
 const field = /#(\d+) (campo|field|campo de texto|text area|documento|document)\b/.exec(seen) ?? fail('no text field in the window')
 const marker = `Tucano e2e ${Date.now()}`
-await call('app_escrever', { alvo: `#${field[1]}`, texto: marker })
-const after = await call('app_ver', {})
+await call('app_type', { target: `#${field[1]}`, text: marker })
+const after = await call('app_read', {})
 if (!after.includes(marker)) fail('the text written is not in the window')
 ok('wrote into the editor and read it back')
 
@@ -56,7 +56,7 @@ await call('app_menu', {})
 ok('read the menus')
 
 // Return after writing asks first (it could send), here as everywhere.
-const r = await apps.call(nina, 'app_tecla', { app: editor.name, tecla: 'return' })
+const r = await apps.call(nina, 'app_key', { app: editor.name, key: 'return' })
 if (!r.approval) fail('Return after writing should ask for approval')
 ok('Return after writing asks for approval')
 

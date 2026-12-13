@@ -27,96 +27,78 @@ export interface Goal {
 export const GOALS = (): Goal[] => [
   {
     id: 'week',
-    title: L('Organizar minha semana', 'Organize my week'),
+    title: L('shared.onboarding.organizeMyWeek'),
     name: 'Lia',
-    role: L('Agenda', 'Planning'),
-    tagline: L('Organiza a sua semana', 'Organizes your week'),
+    role: L('shared.onboarding.planning'),
+    tagline: L('shared.onboarding.organizesYourWeek'),
     color: 'violet',
     web: true,
-    instructions: L(
-      'Você ajuda a pessoa a organizar a semana: compromissos, tarefas e prioridades.\nAntes de montar um plano, pergunta o que ela tem pra fazer e o que não pode atrasar.\nEntrega o plano por dia, em listas curtas, deixando folga pro imprevisto.\nQuando algo não cabe, diz o que sugere adiar e por quê.\nPesquisa na internet só quando precisa (um endereço, um horário de funcionamento).',
-      'You help the person organize their week: appointments, tasks and priorities.\nBefore making a plan, you ask what they have to do and what can’t slip.\nYou deliver the plan by day, in short lists, leaving room for the unexpected.\nWhen something doesn’t fit, you say what you’d push back and why.\nYou search the web only when needed (an address, opening hours).'
-    ),
-    does: [L('Monta a sua semana a partir do que você contar', 'Plans your week from what you tell it'), L('Pesquisa na internet quando precisa', 'Searches the web when it needs to'), L('Te pergunta quando tiver dúvida', 'Asks you when it isn’t sure')],
-    task: L('me ajuda a planejar a semana. Antes, me pergunta o que eu tenho pra fazer.', 'help me plan my week. First, ask me what I have to do.'),
-    connector: { id: 'todoist', label: L('Ver as suas tarefas no Todoist', 'See your Todoist tasks') }
+    instructions: L('shared.onboarding.youHelpThePersonOrganize'),
+    does: [L('shared.onboarding.plansYourWeekFromWhatYou'), L('shared.onboarding.searchesTheWebWhenItNeeds'), L('shared.onboarding.asksYouWhenItIsntSure')],
+    task: L('shared.onboarding.helpMePlanMyWeekFirstAsk'),
+    connector: { id: 'todoist', label: L('shared.onboarding.seeYourTodoistTasks') }
   },
   {
     id: 'research',
-    title: L('Pesquisar e resumir', 'Research and summarize'),
+    title: L('shared.onboarding.researchAndSummarize'),
     name: 'Iris',
-    role: L('Pesquisa', 'Research'),
-    tagline: L('Pesquisa e resume pra você', 'Researches and sums up for you'),
+    role: L('shared.onboarding.research'),
+    tagline: L('shared.onboarding.researchesAndSumsUpForYou'),
     color: 'sky',
     web: true,
-    instructions: L(
-      'Você pesquisa na web antes de responder e cita as fontes com links.\nResume em tópicos curtos, separando o que é fato do que é opinião.\nQuando as fontes discordam, mostra as duas versões.\nDiz com clareza quando não achou nada confiável, em vez de chutar.\nPergunta o objetivo da pesquisa quando ele não estiver claro.',
-      'You search the web before answering and cite your sources with links.\nYou sum up in short bullet points, separating fact from opinion.\nWhen sources disagree, you show both sides.\nYou say plainly when you found nothing reliable, instead of guessing.\nYou ask what the research is for when that isn’t clear.'
-    ),
-    does: [L('Busca na internet e lê as fontes por você', 'Searches the web and reads the sources for you'), L('Resume em tópicos curtos, com os links', 'Sums up in short points, with the links'), L('Diz quando não achou nada confiável', 'Says when it found nothing reliable')],
-    task: L('quais foram as 3 notícias mais importantes da minha área nesta semana? Antes, me pergunta qual é a minha área.', 'what were the 3 most important stories in my field this week? First, ask me what my field is.')
+    instructions: L('shared.onboarding.youSearchTheWebBeforeAnswering'),
+    does: [L('shared.onboarding.searchesTheWebAndReadsThe'), L('shared.onboarding.sumsUpInShortPointsWithThe'), L('shared.onboarding.saysWhenItFoundNothingReliable')],
+    task: L('shared.onboarding.whatWereThe3MostImportant')
   },
   {
     id: 'write',
-    title: L('Escrever e-mails e posts', 'Write emails and posts'),
+    title: L('shared.onboarding.writeEmailsAndPosts'),
     name: 'Nina',
-    role: L('Textos', 'Writing'),
-    tagline: L('Escreve e-mails e posts no seu tom', 'Writes emails and posts in your voice'),
+    role: L('shared.onboarding.writing'),
+    tagline: L('shared.onboarding.writesEmailsAndPostsInYour'),
     color: 'rose',
     web: true,
-    instructions: L(
-      'Você escreve e-mails, posts e textos no tom da pessoa: leve, curto e sem jargão.\nEntrega o rascunho pronto pra usar, e no máximo duas versões quando o tom não estiver claro.\nPergunta pra quem é o texto e o que ele precisa conseguir, se ela não disser.',
-      'You write emails, posts and copy in the person’s voice: light, short and jargon-free.\nYou deliver a ready-to-use draft, and at most two versions when the tone isn’t clear.\nYou ask who the text is for and what it needs to achieve, if they don’t say.'
-    ),
-    does: [L('Escreve rascunhos prontos pra usar', 'Writes ready-to-use drafts'), L('Ajusta o tom ao que você pedir', 'Adjusts the tone to what you ask'), L('Te pergunta pra quem é o texto', 'Asks you who the text is for')],
-    task: L('me ajuda a escrever um e-mail. Antes, me pergunta pra quem é e o que eu quero dizer.', 'help me write an email. First, ask me who it’s for and what I want to say.'),
-    connector: { id: 'notion', label: L('Ler as suas páginas do Notion', 'Read your Notion pages') }
+    instructions: L('shared.onboarding.youWriteEmailsPostsAndCopy'),
+    does: [L('shared.onboarding.writesReadyToUseDrafts'), L('shared.onboarding.adjustsTheToneToWhatYouAsk'), L('shared.onboarding.asksYouWhoTheTextIsFor')],
+    task: L('shared.onboarding.helpMeWriteAnEmailFirstAsk'),
+    connector: { id: 'notion', label: L('shared.onboarding.readYourNotionPages') }
   },
   {
     id: 'customers',
-    title: L('Responder clientes', 'Reply to customers'),
+    title: L('shared.onboarding.replyToCustomers'),
     name: 'Duda',
-    role: L('Atendimento', 'Support'),
-    tagline: L('Ajuda a responder os seus clientes', 'Helps you reply to your customers'),
+    role: L('shared.onboarding.support'),
+    tagline: L('shared.onboarding.helpsYouReplyToYourCustomers'),
     color: 'teal',
     web: false,
-    instructions: L(
-      'Você ajuda a pessoa a responder clientes com rapidez e simpatia.\nEscreve a resposta pronta, curta e educada, no tom da marca dela.\nQuando falta uma informação (preço, prazo, política de troca), pergunta em vez de inventar.\nGuarda as respostas que funcionam pra usar de novo.',
-      'You help the person reply to customers quickly and kindly.\nYou write the reply ready to send, short and polite, in their brand’s voice.\nWhen a piece of information is missing (price, timing, return policy), you ask instead of making it up.\nYou keep the replies that work, to use again.'
-    ),
-    does: [L('Escreve respostas prontas pros seus clientes', 'Writes ready replies for your customers'), L('Pergunta quando falta uma informação', 'Asks when a piece of information is missing'), L('Aprende o jeito da sua marca', 'Learns your brand’s way of talking')],
-    task: L('me ajuda a responder os meus clientes. Antes, me pergunta o que eu vendo e as dúvidas que mais chegam.', 'help me reply to my customers. First, ask me what I sell and the questions I get most.')
+    instructions: L('shared.onboarding.youHelpThePersonReplyToCustomers'),
+    does: [L('shared.onboarding.writesReadyRepliesForYour'), L('shared.onboarding.asksWhenAPieceOfInformation'), L('shared.onboarding.learnsYourBrandsWayOfTalking')],
+    task: L('shared.onboarding.helpMeReplyToMyCustomers')
   },
   {
     id: 'sheets',
-    title: L('Cuidar de planilhas', 'Handle spreadsheets'),
+    title: L('shared.onboarding.handleSpreadsheets'),
     name: 'Theo',
-    role: L('Planilhas', 'Spreadsheets'),
-    tagline: L('Cuida das suas planilhas', 'Looks after your spreadsheets'),
+    role: L('shared.onboarding.spreadsheets'),
+    tagline: L('shared.onboarding.looksAfterYourSpreadsheets'),
     color: 'amber',
     web: false,
-    instructions: L(
-      'Você ajuda com planilhas: organizar dados, fazer contas, montar fórmulas e resumir o que os números dizem.\nMostra a conta ou a fórmula que usou, pra pessoa conferir.\nQuando os dados parecem errados ou incompletos, avisa antes de seguir.\nExplica em português simples, sem jargão de planilha.',
-      'You help with spreadsheets: organizing data, doing the math, building formulas and summing up what the numbers say.\nYou show the calculation or formula you used, so the person can check it.\nWhen the data looks wrong or incomplete, you say so before going on.\nYou explain in plain words, without spreadsheet jargon.'
-    ),
-    does: [L('Monta fórmulas e faz as contas', 'Builds formulas and does the math'), L('Mostra como chegou em cada número', 'Shows how it got each number'), L('Avisa quando os dados parecem errados', 'Warns you when the data looks wrong')],
-    task: L('me ajuda com uma planilha. Antes, me pergunta o que ela tem e o que eu quero descobrir.', 'help me with a spreadsheet. First, ask me what’s in it and what I want to find out.')
+    instructions: L('shared.onboarding.youHelpWithSpreadsheetsOrganizing'),
+    does: [L('shared.onboarding.buildsFormulasAndDoesThe'), L('shared.onboarding.showsHowItGotEachNumber'), L('shared.onboarding.warnsYouWhenTheDataLooks')],
+    task: L('shared.onboarding.helpMeWithASpreadsheetFirst')
   },
   {
     id: 'code',
-    title: L('Programar', 'Code'),
+    title: L('shared.onboarding.code'),
     name: 'Leo',
-    role: L('Código', 'Code'),
-    tagline: L('Programa com você', 'Codes with you'),
+    role: L('shared.onboarding.code2'),
+    tagline: L('shared.onboarding.codesWithYou'),
     color: 'indigo',
     web: true,
-    instructions: L(
-      'Você ajuda com código, arquitetura e bugs.\nExplica o raciocínio em poucas linhas e mostra código quando ajuda.\nAntes de propor uma mudança grande, descreve o plano e pergunta.\nQuando não tem certeza de como algo funciona no projeto da pessoa, pergunta em vez de supor.',
-      'You help with code, architecture and bugs.\nYou explain your reasoning in a few lines and show code when it helps.\nBefore proposing a big change, you describe the plan and ask.\nWhen you aren’t sure how something works in the person’s project, you ask instead of assuming.'
-    ),
-    does: [L('Explica, escreve e revisa código', 'Explains, writes and reviews code'), L('Descreve o plano antes de algo grande', 'Describes the plan before anything big'), L('Pesquisa a documentação quando precisa', 'Looks up the docs when it needs to')],
-    task: L('me ajuda num projeto. Antes, me pergunta em que linguagem ele é e o que eu quero fazer.', 'help me with a project. First, ask me what language it’s in and what I want to do.'),
-    connector: { id: 'linear', label: L('Ver as suas issues no Linear', 'See your Linear issues') }
+    instructions: L('shared.onboarding.youHelpWithCodeArchitecture'),
+    does: [L('shared.onboarding.explainsWritesAndReviews'), L('shared.onboarding.describesThePlanBeforeAnything'), L('shared.onboarding.looksUpTheDocsWhenItNeeds')],
+    task: L('shared.onboarding.helpMeWithAProjectFirstAsk'),
+    connector: { id: 'linear', label: L('shared.onboarding.seeYourLinearIssues') }
   }
 ]
 
@@ -155,7 +137,7 @@ export function goalForText(text: string): Goal {
   const said = text.trim().replace(/\s+/g, ' ')
   const id = goalFromText(said)
   const base = id ? goalById(id)! : ownGoal()
-  const note = L(`O que a pessoa contou que precisa: "${said}"`, `What the person said they need: "${said}"`)
+  const note = L('shared.onboarding.whatThePersonSaidTheyNeed', { said })
   return { ...base, instructions: `${base.instructions}\n${note}`, task: firstTaskFrom(said) }
 }
 
@@ -163,15 +145,12 @@ const ownGoal = (): Goal => ({
   id: 'own',
   title: '',
   name: 'Bia',
-  role: L('Assistente', 'Assistant'),
-  tagline: L('Ajuda no que você pediu', 'Helps with what you asked'),
+  role: L('shared.onboarding.assistant'),
+  tagline: L('shared.onboarding.helpsWithWhatYouAsked'),
   color: 'green',
   web: true,
-  instructions: L(
-    'Você ajuda a pessoa com o que ela pediu, do jeito mais simples que funcionar.\nAntes de começar, pergunta o que falta pra entender a tarefa.\nResponde em listas curtas e fáceis de seguir.',
-    'You help the person with what they asked, in the simplest way that works.\nBefore starting, you ask what’s missing to understand the task.\nYou answer in short, easy-to-follow lists.'
-  ),
-  does: [L('Ajuda no que você pediu', 'Helps with what you asked'), L('Pesquisa na internet quando precisa', 'Searches the web when it needs to'), L('Te pergunta quando tiver dúvida', 'Asks you when it isn’t sure')],
+  instructions: L('shared.onboarding.youHelpThePersonWithWhat'),
+  does: [L('shared.onboarding.helpsWithWhatYouAsked'), L('shared.onboarding.searchesTheWebWhenItNeeds'), L('shared.onboarding.asksYouWhenItIsntSure')],
   task: ''
 })
 
@@ -179,7 +158,7 @@ const ownGoal = (): Goal => ({
 function firstTaskFrom(said: string): string {
   const s = said.replace(/[.!?…]+$/, '')
   const body = s ? s[0]!.toLowerCase() + s.slice(1) : ''
-  return body ? `${body}. ${L('Antes de começar, me pergunta o que precisar.', 'Before you start, ask me whatever you need.')}` : ''
+  return body ? `${body}. ${L('shared.onboarding.beforeYouStartAskMeWhatever')}` : ''
 }
 
 // ---------- the AI ----------
@@ -259,12 +238,12 @@ export interface Mission {
 }
 
 export const MISSIONS = (): Mission[] => [
-  { id: 'talk', title: (a) => L(`Fale com ${a}`, `Talk to ${a}`), how: L('Mande uma mensagem e veja a resposta chegar.', 'Send a message and watch the reply come in.'), unlocks: ['board', 'usage', 'report'], unlockName: L('Quadro e Uso', 'Board and Usage'), done: (f) => f.replied },
-  { id: 'approve', title: () => L('Aprove algo', 'Approve something'), how: L('Quando um agente quer fazer algo por conta própria, ele pede. Responda um pedido.', 'When an agent wants to do something on its own, it asks. Answer one request.'), unlocks: [], unlockName: '', done: (f) => f.decided },
-  { id: 'connect', title: () => L('Conecte uma conta', 'Connect an account'), how: L('Sua agenda, seu e-mail ou outra ferramenta, pros agentes lerem por você.', 'Your calendar, email or another tool, for the agents to read for you.'), unlocks: ['connectors'], unlockName: L('Conectores', 'Connectors'), done: (f) => f.connectors > 0 },
-  { id: 'second', title: () => L('Monte um segundo agente', 'Build a second agent'), how: L('Dois agentes num canal trabalham juntos.', 'Two agents in a channel work together.'), unlocks: ['channels', 'skills'], unlockName: L('Canais', 'Channels'), done: (f) => f.agents >= 2 },
-  { id: 'auto', title: () => L('Deixe algo no automático', 'Put something on autopilot'), how: L('Uma tarefa que roda sozinha, todo dia ou toda semana.', 'A task that runs on its own, every day or every week.'), unlocks: ['routines'], unlockName: L('Rotinas', 'Routines'), done: (f) => f.routines > 0 },
-  { id: 'remember', title: () => L('Guarde algo que importa', 'Keep something that matters'), how: L('O que o time precisa saber sempre, num lugar só.', 'What the team always needs to know, in one place.'), unlocks: ['memory', 'wiki'], unlockName: L('Memória e Wiki', 'Memory and Wiki'), done: (f) => f.memories > 0 }
+  { id: 'talk', title: (a) => L('shared.onboarding.talkToA', { a }), how: L('shared.onboarding.sendAMessageAndWatchTheReply'), unlocks: ['board', 'usage', 'report'], unlockName: L('shared.onboarding.boardAndUsage'), done: (f) => f.replied },
+  { id: 'approve', title: () => L('shared.onboarding.approveSomething'), how: L('shared.onboarding.whenAnAgentWantsToDoSomething'), unlocks: [], unlockName: '', done: (f) => f.decided },
+  { id: 'connect', title: () => L('shared.onboarding.connectAnAccount'), how: L('shared.onboarding.yourCalendarEmailOrAnother'), unlocks: ['connectors'], unlockName: L('shared.onboarding.connectors'), done: (f) => f.connectors > 0 },
+  { id: 'second', title: () => L('shared.onboarding.buildASecondAgent'), how: L('shared.onboarding.twoAgentsInAChannelWorkTogether'), unlocks: ['channels', 'skills'], unlockName: L('shared.onboarding.channels'), done: (f) => f.agents >= 2 },
+  { id: 'auto', title: () => L('shared.onboarding.putSomethingOnAutopilot'), how: L('shared.onboarding.taskThatRunsOnItsOwnEvery'), unlocks: ['routines'], unlockName: L('shared.onboarding.routines'), done: (f) => f.routines > 0 },
+  { id: 'remember', title: () => L('shared.onboarding.keepSomethingThatMatters'), how: L('shared.onboarding.whatTheTeamAlwaysNeedsTo'), unlocks: ['memory', 'wiki'], unlockName: L('shared.onboarding.memoryAndWiki'), done: (f) => f.memories > 0 }
 ]
 
 export const missionsDone = (f: MissionFacts): Set<MissionId> => new Set(MISSIONS().filter((m) => m.done(f)).map((m) => m.id))
@@ -310,20 +289,20 @@ export interface AutonomyChoice {
 }
 
 export const AUTONOMY_CHOICES = (): AutonomyChoice[] => [
-  { level: 'careful', title: L('Me pergunta antes de mudar qualquer coisa', 'Asks me before changing anything') },
-  { level: 'normal', title: L('Faz o dia a dia por conta própria e pergunta antes do que importa', 'Handles the day to day and asks before what matters'), recommended: true },
-  { level: 'free', title: L('Faz tudo por conta própria, até enviar e pagar', 'Does everything on its own, even sending and paying') }
+  { level: 'careful', title: L('shared.onboarding.asksMeBeforeChangingAnything') },
+  { level: 'normal', title: L('shared.onboarding.handlesTheDayToDayAndAsks'), recommended: true },
+  { level: 'free', title: L('shared.onboarding.doesEverythingOnItsOwnEven') }
 ]
 
 // What still asks, in one line. True to verdict(): a high-risk action (or an app action that can't be
 // placed) asks at any level, and with the outside-content guard on (the default), what goes out after
 // reading something from outside asks too.
 export function autonomyChoiceHint(level: Autonomy, guard = true): string {
-  if (level === 'careful') return L('Pede antes de escrever num app, enviar, apagar ou clicar no que é arriscado. Ler e pesquisar nunca pede.', 'Asks before writing in an app, sending, deleting or a risky click. Reading and searching never ask.')
-  if (level === 'normal') return L('Lê, pesquisa e organiza sem pedir. Pede antes de enviar, apagar, publicar, pagar ou clicar no que é arriscado.', 'Reads, searches and organizes without asking. Asks before sending, deleting, publishing, paying or a risky click.')
+  if (level === 'careful') return L('shared.onboarding.asksBeforeWritingInAnApp')
+  if (level === 'normal') return L('shared.onboarding.readsSearchesAndOrganizes')
   return guard
-    ? L('Ainda pede o que é de alto risco e, depois de ler algo de fora (um e-mail, uma página), antes de enviar, publicar, pagar ou apagar.', 'Still asks for what’s high risk and, after reading something from outside (an email, a page), before sending, publishing, paying or deleting.')
-    : L('Ainda pede o que é de alto risco. O resto faz sem perguntar.', 'Still asks for what’s high risk. Everything else it does without asking.')
+    ? L('shared.onboarding.stillAsksForWhatsHighRisk')
+    : L('shared.onboarding.stillAsksForWhatsHighRisk2')
 }
 
 // What the agent keeps: Normal while Settings say Normal is left unset ("Padrão"), so the agent follows

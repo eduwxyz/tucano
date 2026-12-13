@@ -46,7 +46,7 @@ describe('a schedule with several times', () => {
 
 describe('routines at several times', () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   const agent = (id: string, handle: string): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false })
 
   let db: Db
@@ -131,22 +131,22 @@ describe('routines at several times', () => {
     expect(() => create({ days: WEEKDAYS, time: '00:00', times: many })).toThrow(new RegExp(`até ${MAX_TIMES} horários`))
   })
 
-  it('an agent schedules one routine at several times with horarios', () => {
+  it('an agent schedules one routine at several times with times', () => {
     const lia = db.agent('a1')!
     const dm = db.conversation('d1')!
-    const out = routines.schedule(lia, dm, { nome: 'Pedidos', pedido: 'Olha os pedidos.', horarios: ['15:00', '9:00'], dias: ['seg', 'qua'] })
+    const out = routines.schedule(lia, dm, { name: 'Pedidos', request: 'Olha os pedidos.', times: ['15:00', '9:00'], days: ['seg', 'qua'] })
     expect(out.error).toBeFalsy()
     expect(out.routine?.schedule).toEqual({ days: [1, 3], time: '09:00', times: ['09:00', '15:00'] })
     expect(out.reply).toContain('seg e qua às 9h e 15h')
     // With a date, the first only.
-    expect(routines.schedule(lia, dm, { nome: 'Dia 17', pedido: 'x', horarios: ['09:00', '15:00'], data: '2026-11-17' }).routine?.schedule).toMatchObject({ time: '09:00', once: true, date: '2026-11-17' })
+    expect(routines.schedule(lia, dm, { name: 'Dia 17', request: 'x', times: ['09:00', '15:00'], date: '2026-11-17' }).routine?.schedule).toMatchObject({ time: '09:00', once: true, date: '2026-11-17' })
   })
 
   it('Tuca proposes one routine at several times with horas', () => {
     const ctx = { agents: [db.agent('a1')!], conversations: [db.conversation('d1')!] } as unknown as Parameters<typeof proposalFrom>[2]
-    const p = proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', horas: ['17:00', '09:00'], dias: [1, 2, 3, 4, 5] }, ctx)
+    const p = proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', times: ['17:00', '09:00'], days: [1, 2, 3, 4, 5] }, ctx)
     expect(p.proposal).toMatchObject({ routine: { schedule: { days: WEEKDAYS, time: '09:00', times: ['09:00', '17:00'] } } })
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', horas: ['9h'], dias: [1] }, ctx).error).toMatch(/HH:MM/)
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', times: ['9h'], days: [1] }, ctx).error).toMatch(/HH:MM/)
   })
 
   it('a team file brings the times along', () => {
@@ -156,10 +156,10 @@ describe('routines at several times', () => {
   it('an agent that sends one time with substitui takes the others off', () => {
     const lia = db.agent('a1')!
     const dm = db.conversation('d1')!
-    const r = routines.schedule(lia, dm, { nome: 'Pedidos', pedido: 'Olha os pedidos.', horarios: ['09:00', '15:00'], dias: ['seg'] }).routine!
-    expect(routines.schedule(lia, dm, { nome: 'Pedidos', pedido: 'Olha os pedidos.', horario: '09:00', dias: ['seg'], substitui: r.id }).routine?.schedule).toEqual({ days: [1], time: '09:00' })
-    const again = routines.schedule(lia, dm, { nome: 'Pedidos', pedido: 'Olha os pedidos.', horarios: ['09:00', '15:00'], dias: ['seg'], substitui: r.id }).routine!
-    expect(routines.schedule(lia, dm, { nome: 'Pedidos', pedido: 'Olha os pedidos.', horarios: ['09:00'], dias: ['seg', 'ter'], substitui: again.id }).routine?.schedule).toEqual({ days: [1, 2], time: '09:00' })
+    const r = routines.schedule(lia, dm, { name: 'Pedidos', request: 'Olha os pedidos.', times: ['09:00', '15:00'], days: ['seg'] }).routine!
+    expect(routines.schedule(lia, dm, { name: 'Pedidos', request: 'Olha os pedidos.', time: '09:00', days: ['seg'], replaces: r.id }).routine?.schedule).toEqual({ days: [1], time: '09:00' })
+    const again = routines.schedule(lia, dm, { name: 'Pedidos', request: 'Olha os pedidos.', times: ['09:00', '15:00'], days: ['seg'], replaces: r.id }).routine!
+    expect(routines.schedule(lia, dm, { name: 'Pedidos', request: 'Olha os pedidos.', times: ['09:00'], days: ['seg', 'ter'], replaces: again.id }).routine?.schedule).toEqual({ days: [1, 2], time: '09:00' })
   })
 
   it('after a long sleep, runs the latest time it missed (within 12 h), once, and says when that was', async () => {

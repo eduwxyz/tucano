@@ -25,13 +25,16 @@ export function PersonFace({ id, name, size = 36 }: { id: string; name?: string;
 }
 
 // What a person is here, in Leve's words (Completo says Dono, Admin, Membro).
-export const roleWords = (role: Person['role']): string => (role === 'owner' ? L('Dono', 'Owner') : role === 'admin' ? L('Cuida do Tucano', 'Looks after Tucano') : L('Trabalha aqui', 'Works here'))
+export const roleWords = (role: Person['role']): string => (role === 'owner' ? L('ui.leve.team.bits.owner') : role === 'admin' ? L('ui.leve.team.bits.looksAfterTucano') : L('ui.leve.team.bits.worksHere'))
 export const roleLine = (role: Person['role']): string =>
   role === 'owner'
-    ? L('Tudo, inclusive escolher quem cuida.', 'Everything, including picking who looks after it.')
+    ? L('ui.leve.team.bits.everythingIncludingPicking')
     : role === 'admin'
-      ? L('Monta colegas, liga serviços, chama e tira pessoas, decide qualquer ok.', 'Sets up colleagues, links services, invites and removes people, decides any ok.')
-      : L('Pede, cria grupos e rotinas pra si, decide o que é seu.', 'Asks, makes groups and routines of their own, decides what is theirs.')
+      ? L('ui.leve.team.bits.setsUpColleaguesLinksServices')
+      : L('ui.leve.team.bits.asksMakesGroupsAndRoutines')
+// "Trabalha aqui · cuida do comercial · vê tudo": an invite (or whoever came in with one) in a line.
+export const inviteLine = (role: Exclude<Person['role'], 'owner'>, about: string, picked: boolean): string =>
+  [roleWords(role), about.trim(), role === 'member' && picked ? L('ui.leve.team.inviteSheets.seesOnlyWhatYouPicked') : L('ui.leve.team.inviteSheets.seesEverything')].filter(Boolean).join(' · ')
 // The line under a person's name: what they do here ("Financeiro"), or what they are.
 export const personLine = (p: Pick<Person, 'role' | 'about'>): string => (p.role === 'owner' ? roleWords('owner') : p.about.trim() || roleWords(p.role))
 export const firstName = (name: string): string => name.trim().split(/\s+/)[0] || name

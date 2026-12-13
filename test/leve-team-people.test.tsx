@@ -2,13 +2,14 @@
 // person picked beside it; whoever works here, the same people read only. And the sheets, as they open.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Conversation, Person } from '../src/shared/types'
+import type { Agent, Conversation, Invite, Person } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 let fake: State
+let invites: Invite[] | null = []
 vi.mock('../src/renderer/src/store', async (original) => {
   const real = await original<typeof import('../src/renderer/src/store')>()
-  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake) }
+  return { ...real, useStore: <T,>(select: (s: State) => T): T => select(fake), useInvites: (on = true) => (on ? invites : []) }
 })
 const { getState } = await import('../src/renderer/src/store')
 const { PeoplePage } = await import('../src/renderer/src/components/leve/team/People')
@@ -36,7 +37,10 @@ const as = (you: string): void => {
 }
 const page = (id?: string): string => renderToStaticMarkup(<PeoplePage id={id} />)
 
-beforeEach(() => as('renata'))
+beforeEach(() => {
+  as('renata')
+  invites = []
+})
 
 describe('Pessoas, for whoever looks after the Tucano', () => {
   it('counts the people, offers to invite, and filters by the area people share', () => {
@@ -109,6 +113,64 @@ describe('Pessoas, for whoever looks after the Tucano', () => {
   })
 })
 
+describe('Pessoas, an invite waiting', () => {
+  const NOW = Date.now()
+  const invite = (id: string, extra: Partial<Invite> = {}): Invite => ({ id, role: 'member', about: 'cuida do comercial', name: 'Beatriz', createdBy: 'renata', createdAt: NOW - 1000, expiresAt: SOON, ...extra })
+
+  it('is a row of the list: a dashed face, whom for, "ainda não entrou" and the tag', () => {
+    invites = [invite('i1'), invite('old', { usedAt: NOW - 10 }), invite('late', { expiresAt: NOW - 1 })]
+    const html = page()
+    expect(html).toContain('5 pessoas e 1 convite enviado. Cada pessoa tem o próprio Início.')
+    expect(html).toContain('lvt-prow lvt-prow--invite')
+    expect(html).toContain('lvt-face lvt-face--invite')
+    expect(html).toContain('<strong>Beatriz</strong><span>cuida do comercial · ainda não entrou</span>')
+    expect(html).toContain('lvt-ptag lvt-ptag--invite">Convite enviado<')
+    expect(html.match(/lvt-prow--invite/g)).toHaveLength(1) // used and past ones aren't waiting
+    expect(html).not.toContain('lvt-pinv') // the old box over the list is gone
+  })
+
+  it('opens beside the list when picked: who made it, what it says, until when, another link and cancel', () => {
+    invites = [invite('i1')]
+    const html = page('invite:i1')
+    expect(html).toContain('aria-label="Beatriz"')
+    expect(html).toContain('Convite feito por você hoje')
+    expect(html).toContain('Trabalha aqui · cuida do comercial · vê tudo')
+    expect(html).toContain(`O link vale até ${day}.`)
+    expect(html).toContain('Gerar outro link')
+    expect(html).toContain('O link de antes deixa de valer e você manda o novo do mesmo jeito.')
+    expect(html).toContain('Cancelar o convite')
+    expect(html).not.toContain('Tirar do Tucano')
+  })
+
+  it('alone with an invite, the page lists me and it, and opens on the invite', () => {
+    fake = { ...fake, people: [people[0]!] }
+    invites = [invite('i1', { name: undefined, about: 'Financeiro', access: { mode: 'picked', sectors: [], agents: [], channels: [] } })]
+    const html = page()
+    expect(html).toContain('1 pessoa e 1 convite enviado.')
+    expect(html).toContain('<strong>Financeiro</strong><span>ainda não entrou</span>')
+    expect(html).toContain('Trabalha aqui · Financeiro · vê só o que você escolheu')
+  })
+
+  it('one someone else made, for whoever looks after the Tucano: says who, and an admin invite is the owner\'s alone', () => {
+    as('marcos')
+    invites = [invite('i1', { createdBy: 'renata', createdAt: NOW - 3 * 86_400_000 }), invite('i2', { role: 'admin', name: 'Caio' })]
+    const one = page('invite:i1')
+    const d = new Date(NOW - 3 * 86_400_000)
+    expect(one).toContain(`Convite feito por Renata em ${d.getDate()}/${d.getMonth() + 1}`)
+    expect(one).toContain('Gerar outro link')
+    const admin = page('invite:i2')
+    expect(admin).toContain('Cuida do Tucano · cuida do comercial · vê tudo')
+    expect(admin).not.toContain('Gerar outro link')
+    expect(admin).not.toContain('Cancelar o convite')
+  })
+
+  it('an invite back says whom it brings back', () => {
+    invites = [invite('i1', { name: 'Paulo Alves', restore: 'paulo' })]
+    const html = page('invite:i1')
+    expect(html).toContain('Pra Paulo Alves voltar')
+  })
+})
+
 describe('Pessoas, for whoever works here', () => {
   it('is read only: no invite, no detail, a way to talk to each one', () => {
     as('carla')
@@ -146,27 +208,42 @@ describe('Pessoas, for whoever works here', () => {
 describe('the sheets', () => {
   const nothing = (): void => {}
 
-  it('Chamar alguém: what the person does, the role (the owner picks), what they see', () => {
+  it('Chamar alguém: the name and what they do, the role as two cards (the owner picks), what they see folded into Tudo', () => {
     const html = renderToStaticMarkup(<InviteSheet onClose={nothing} onMade={nothing} />)
     expect(html).toContain('Chamar alguém')
-    expect(html).toContain('O que a pessoa faz')
+    expect(html).toContain('<span>Nome</span>')
+    expect(html).toContain('placeholder="Ex.: Júlia"')
+    expect(html).toContain('<span>O que faz</span>')
+    expect(html).toContain('A pessoa pode mudar ao entrar.')
+    expect(html).toContain('lvt-proles lvt-proles--row')
     expect(html).toContain('Cuida do Tucano')
-    expect(html).toContain('Só o que eu escolher')
+    expect(html).toContain('Tudo: todas as áreas e colegas')
+    expect(html).toContain('>Mudar</button>')
+    expect(html).not.toContain('Só o que eu escolher') // folded until Mudar
     expect(html).toContain('Criar o convite')
-    expect(html).not.toMatch(/R\$|plano/i)
+    expect(html).not.toMatch(/R\$|plano|convidad[oa]\b|\bela\b|\bele\b/i)
     as('marcos')
     const keeper = renderToStaticMarkup(<InviteSheet onClose={nothing} onMade={nothing} />)
     expect(keeper).not.toContain('role="radio" aria-checked="false" class="lvt-prole')
     expect(keeper).toContain('Só quem é dono do Tucano chama alguém pra cuidar dele.')
   })
 
-  it('O convite está pronto: the link, once, and how long it is good', () => {
-    const html = renderToStaticMarkup(<InviteReady link="https://x.tucano.sh/?invite=abc" summary="Financeiro · Trabalha aqui · vê tudo" onClose={nothing} />)
-    expect(html).toContain('O convite está pronto')
-    expect(html).toContain('value="https://x.tucano.sh/?invite=abc"')
-    expect(html).toContain('Vale uma vez, por 7 dias. A pessoa abre, diz o nome e entra.')
-    expect(html).toContain('Mandar por e-mail')
+  it('the invite ready: its message to the person, WhatsApp, E-mail, Copiar, and how to get another link', () => {
+    fake = { ...fake, settings: { ...fake.settings, workspaceLabel: 'Costa & Lima' } }
+    const html = renderToStaticMarkup(<InviteReady link="https://x.tucano.sh/?invite=abc" name="Júlia" summary="Trabalha aqui · Financeiro · vê tudo" onClose={nothing} />)
+    expect(html).toContain('Agora é só mandar pra Júlia')
+    expect(html).toContain('Trabalha aqui · Financeiro · vê tudo')
+    expect(html).toContain('Oi, Júlia! Te chamei pro Tucano da Costa &amp; Lima, onde a gente trabalha junto com o time de IA. Entra por aqui:\nhttps://x.tucano.sh/?invite=abc</textarea>')
+    expect(html).toContain('WhatsApp')
+    expect(html).toContain('E-mail')
+    expect(html).toContain('Copiar')
+    expect(html).toContain('Copiar só o link')
+    expect(html).toContain('Vale 7 dias e entra uma pessoa só. Até entrar, Júlia aparece em Pessoas com <strong>Gerar outro link</strong>, se esse se perder.')
     expect(html).toContain('Pronto')
+    const nameless = renderToStaticMarkup(<InviteReady link="https://x.tucano.sh/?invite=abc" summary="Trabalha aqui · vê tudo" onClose={nothing} />)
+    expect(nameless).toContain('Agora é só mandar o convite')
+    expect(nameless).toContain('Oi! Te chamei')
+    expect(nameless).toContain('Até alguém entrar, o convite aparece em Pessoas')
   })
 
   it('before the first invite: on a server, the three things and Continuar; on a computer alone, it ends at the server', () => {

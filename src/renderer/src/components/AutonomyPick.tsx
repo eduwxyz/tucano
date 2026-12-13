@@ -18,14 +18,14 @@ export function AutonomyPick({ name, value, guard, onPick, compact }: { name: st
   return (
     <div className={`autonomy-pick ${compact ? 'autonomy-pick--compact' : ''}`}>
       <b id={q} className="autonomy-pick__q">
-        {L(`Quanto ${name} faz por conta própria?`, `How much does ${name} do on its own?`)}
+        {L('ui.autonomyPick.howMuchDoesNameDoOnItsOwn', { name })}
       </b>
       <div className="autonomy-pick__rows" role="radiogroup" aria-labelledby={q}>
         {AUTONOMY_CHOICES().map((c) => (
           <button key={c.level} type="button" role="radio" aria-checked={value === c.level} className={`autonomy-pick__row ${value === c.level ? 'is-on' : ''}`} onClick={() => void pick(c.level)}>
             <span className="autonomy-pick__dot" aria-hidden />
             <span className="grow">{c.title}</span>
-            {c.recommended && <span className="autonomy-pick__tag">{L('Recomendado', 'Recommended')}</span>}
+            {c.recommended && <span className="autonomy-pick__tag">{L('ui.autonomyPick.recommended')}</span>}
           </button>
         ))}
       </div>

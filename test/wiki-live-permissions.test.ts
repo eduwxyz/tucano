@@ -12,9 +12,9 @@ import { pageKey, Wiki } from '../src/core/wiki'
 
 const agent: Agent = { id: 'lia', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1000000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, wiki: 'read' }
 const calls = [
-  { name: 'wiki_ler', args: { pagina: 'Projeto' } },
-  { name: 'wiki_buscar', args: { busca: 'Confidencial' } },
-  { name: 'wiki_indice', args: {} }
+  { name: 'wiki_read', args: { page: 'Projeto' } },
+  { name: 'wiki_search', args: { query: 'Confidencial' } },
+  { name: 'wiki_index', args: {} }
 ]
 
 for (const change of ['unchanged', 'hold', 'revoke'] as const) for (const call of calls) {
@@ -55,7 +55,7 @@ for (const change of ['unchanged', 'hold', 'revoke'] as const) for (const call o
       if (change === 'unchanged') expect(JSON.stringify(result)).toContain('detalhes novos')
       else expect(JSON.stringify(result)).not.toContain('detalhes novos')
       if (change === 'revoke') expect(result).toMatchObject({ isError: true })
-      else if (change === 'hold' && call.name !== 'wiki_ler') expect(JSON.stringify(result)).not.toContain('Projeto')
+      else if (change === 'hold' && call.name !== 'wiki_read') expect(JSON.stringify(result)).not.toContain('Projeto')
     } finally {
       await gateway.stop()
       wiki.close()

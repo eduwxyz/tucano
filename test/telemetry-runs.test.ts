@@ -59,9 +59,9 @@ describe('what the runner traces', () => {
     expect(attrsOf(asked)['session.id']).toBe(attrsOf(asking)['session.id'])
     expect(attrsOf(asking)).toMatchObject({ 'gen_ai.conversation.id': 'dm', 'tucano.run.status': 'done', 'tucano.harness': 'claude' })
     expect(asked.span.links).toEqual([expect.objectContaining({ traceId: asking.span.traceId, spanId: asking.span.spanId })])
-    const pedir = sink.spans.find((s) => s.span.name === 'execute_tool pedir')!
-    expect(pedir.span.traceId).toBe(asking.span.traceId)
-    expect(pedir.span.parentSpanId).toBe(asking.span.spanId)
+    const delegated = sink.spans.find((s) => s.span.name === 'execute_tool delegate')!
+    expect(delegated.span.traceId).toBe(asking.span.traceId)
+    expect(delegated.span.parentSpanId).toBe(asking.span.spanId)
   })
 
   it('traces the model that really answered, while the receipt keeps the one the agent asked for', async () => {

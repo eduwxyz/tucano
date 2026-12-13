@@ -10,7 +10,7 @@ Na primeira vez, o app guia em poucos passos: o seu nome; conectar a IA (o que j
 
 Depois, balões mostram o app enquanto você usa; **Pular tour** encerra. Na barra lateral ficam as **Missões** (Missions), que se marcam sozinhas. Numa instalação nova, a barra começa curta e cada missão libera uma parte (Conectores, Canais, Rotinas, Memória e Wiki); **Mostrar tudo de uma vez** mostra tudo. Escondidas, voltam em **Configurações › Geral** › **Mostrar as missões**.
 
-Quem entra num time por convite vê uma boas-vindas curta: quem convidou, os agentes, o nome e o combinado (o que se fala direto com um agente só a pessoa lê; nos canais, o time todo vê).
+Quem entra por convite vê uma tela só: o time, quem convidou, quem já está lá, os agentes, o nome preenchido e como funciona (o direto com um agente só a pessoa lê; num canal todos veem, e um agente só age marcado com @). Depois cai numa conversa com o Tuca, que diz por onde começar; no Leve, num Início de primeiro dia.
 
 ## O Tuca
 O Tuca fica no topo da barra lateral. Ele recebe os seus pedidos e passa cada um a quem do time faz; quando ninguém faz, pergunta se pode fazer ele mesmo (veja **tuca**). E monta agentes: você conta uma tarefa, ele faz poucas perguntas e cria o agente quando termina de responder, com **Desfazer** no card (veja **agentes**). Acesso a conectores espera você confirmar.

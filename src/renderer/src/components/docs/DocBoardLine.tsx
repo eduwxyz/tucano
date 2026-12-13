@@ -14,7 +14,7 @@ function Line({ docId }: { docId: string }): ReactNode {
   return (
     <button
       className="dc-board-doc"
-      title={L('Abrir em Documentos', 'Open in Documents')}
+      title={L('ui.docs.docBoardLine.openInDocuments')}
       onClick={(e) => (stop(e), navigate({ kind: 'documents', folder: doc.folderId, doc: doc.id }))}
       onKeyDown={stop}
     >

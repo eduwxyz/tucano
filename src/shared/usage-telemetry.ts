@@ -1,0 +1,205 @@
+// Anonymous usage data (Settings › "Ajudar a melhorar o Tucano"): what each event may carry, checked
+// right before it leaves. Every property is from a closed list, a bounded count, a version or a yes/no;
+// anything else is dropped, so a name, a text, a path, an id or an error message can't get through even
+// by mistake. docs/telemetry.md lists the same, for people.
+import { LANGS } from './lang'
+import { CATALOG } from './connector-catalog'
+import { ENGINE_IDS, MODELS } from './types'
+
+export const USAGE_SCHEMA = 1
+
+// Where the link the onboarding and Settings show goes.
+export const USAGE_PRIVACY_URL = 'https://tucano.sh/privacidade#telemetria'
+
+export const SURFACES = ['desktop', 'server', 'pro'] as const
+export const OSES = ['mac', 'windows', 'linux'] as const
+export const CLIENTS = ['desktop', 'web', 'ios', 'android', 'unknown'] as const
+export const MODES = ['leve', 'completo'] as const
+export const ACTION_KINDS = ['message', 'approval', 'answer'] as const
+export const WHERES = ['dm', 'channel', 'thread', 'whatsapp', 'telegram', 'phone', 'other'] as const
+export const ATTACHMENT_KINDS = ['image', 'document', 'spreadsheet', 'zip', 'audio', 'other'] as const
+// The introduction's screens (renderer/src/components/Intro.tsx).
+export const ONBOARDING_STEPS = ['welcome', 'ai', 'goal', 'agent', 'adjust', 'manual', 'view'] as const
+export const ONBOARDING_ACTIONS = ['viewed', 'next', 'back', 'skipped'] as const
+export const METHODS = ['subscription', 'api_key', 'oauth', 'none'] as const
+export const RESULTS = ['ok', 'failed', 'cancelled'] as const
+export const COMPUTERS = ['none', 'linux', 'mac'] as const
+export const SOURCES = ['tuca', 'store', 'manual', 'import', 'template'] as const
+export const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'none'] as const
+export const ORIGINS = ['person', 'routine', 'agent', 'webhook', 'other'] as const
+export const END_STATES = ['done', 'error', 'stopped'] as const
+// 'event': a routine a connector's new item set off (a poll trigger).
+export const TRIGGERS = ['schedule', 'webhook', 'manual', 'event'] as const
+export const ERROR_AREAS = ['turn', 'action', 'connector', 'engine'] as const
+// What kind of error a person was shown, never its text (shared/errors.ts errorKind).
+export const ERROR_CODES = [
+  'auth',
+  'quota',
+  'offline',
+  'timeout',
+  'service_down',
+  'busy',
+  'missing_command',
+  'permission',
+  'not_found',
+  'disk_full',
+  'network',
+  'refused',
+  'limit',
+  'loop',
+  'stalled',
+  'computer',
+  'unexpected'
+] as const
+
+export type ErrorCode = (typeof ERROR_CODES)[number]
+export type Client = (typeof CLIENTS)[number]
+export type Surface = (typeof SURFACES)[number]
+
+type Rule =
+  | { kind: 'enum'; values: readonly string[] }
+  | { kind: 'set'; values: readonly string[] }
+  | { kind: 'count'; max: number }
+  | { kind: 'bool' }
+  | { kind: 'version' }
+  | { kind: 'uuid' }
+
+const oneOf = (values: readonly string[]): Rule => ({ kind: 'enum', values })
+const count = (max: number): Rule => ({ kind: 'count', max })
+const HOUR_MS = 60 * 60_000
+const MS = count(24 * HOUR_MS) // a day, at most: a reply or a run longer than that is not a number worth sending
+const TOKENS = count(1_000_000_000)
+
+const engines = (): readonly string[] => ENGINE_IDS
+const models = (): readonly string[] => [...MODELS.map((m) => m.id), 'custom']
+
+// What every event carries, filled in by the core: never by a caller.
+const COMMON: Record<string, Rule> = {
+  install_id: { kind: 'uuid' },
+  surface: oneOf(SURFACES),
+  app_version: { kind: 'version' },
+  os: oneOf(OSES),
+  schema: count(1_000)
+}
+
+// The events and what each may carry. Read once, when first asked (the lists come from other modules).
+let events: Record<string, Record<string, Rule>> | undefined
+function eventRules(): Record<string, Record<string, Rule>> {
+  return (events ??= {
+    app_opened: { client: oneOf(CLIENTS), mode: oneOf(MODES), lang: oneOf(LANGS) },
+    person_action: { kind: oneOf(ACTION_KINDS), where: oneOf(WHERES), attachment_kinds: { kind: 'set', values: ATTACHMENT_KINDS } },
+    onboarding_step: { step: oneOf(ONBOARDING_STEPS), action: oneOf(ONBOARDING_ACTIONS), flow: oneOf(MODES) },
+    onboarding_completed: { flow: oneOf(MODES), engine: oneOf([...engines(), 'none']) },
+    engine_connected: { engine: oneOf(engines()), method: oneOf(METHODS), result: oneOf(RESULTS) },
+    agent_created: { engine: oneOf(engines()), model: oneOf(models()), computer: oneOf(COMPUTERS), source: oneOf(SOURCES) },
+    turn_completed: {
+      engine: oneOf(engines()),
+      model: oneOf(models()),
+      effort: oneOf(EFFORT_IDS),
+      origin: oneOf(ORIGINS),
+      status: oneOf(END_STATES),
+      duration_ms: MS,
+      first_output_ms: MS,
+      queue_ms: MS,
+      start_ms: MS,
+      input_tokens: TOKENS,
+      output_tokens: TOKENS,
+      cache_read_tokens: TOKENS,
+      cache_write_tokens: TOKENS,
+      tool_calls: count(100_000),
+      compacted: { kind: 'bool' }
+    },
+    routine_run: { trigger: oneOf(TRIGGERS), status: oneOf(END_STATES), duration_ms: MS },
+    connector_added: { type: oneOf([...CATALOG.map((c) => c.id), 'custom']), result: oneOf(['ok', 'failed']) },
+    error_shown: { area: oneOf(ERROR_AREAS), code: oneOf(ERROR_CODES) },
+    inventory_daily: {
+      agents: count(100_000),
+      channels: count(100_000),
+      routines_enabled: count(100_000),
+      connectors: count(100_000),
+      skills: count(100_000),
+      people: count(100_000),
+      workspaces: count(1_000),
+      mode: oneOf(MODES)
+    },
+    app_updated: { from_version: { kind: 'version' }, to_version: { kind: 'version' } },
+    unclean_exit: {},
+    telemetry_disabled: {}
+  })
+}
+
+export type UsageEventName =
+  | 'app_opened'
+  | 'person_action'
+  | 'onboarding_step'
+  | 'onboarding_completed'
+  | 'engine_connected'
+  | 'agent_created'
+  | 'turn_completed'
+  | 'routine_run'
+  | 'connector_added'
+  | 'error_shown'
+  | 'inventory_daily'
+  | 'app_updated'
+  | 'unclean_exit'
+  | 'telemetry_disabled'
+
+export const isUsageEvent = (name: unknown): name is UsageEventName => typeof name === 'string' && Object.hasOwn(eventRules(), name)
+
+// The only events a window may hand the core (trackUsage): the rest the core sees for itself.
+export const CLIENT_EVENTS: readonly UsageEventName[] = ['onboarding_step', 'onboarding_completed']
+
+export type UsageProps = Record<string, string | number | boolean | string[]>
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
+
+function clean(rule: Rule, v: unknown): string | number | boolean | string[] | undefined {
+  switch (rule.kind) {
+    case 'enum':
+      return typeof v === 'string' && rule.values.includes(v) ? v : undefined
+    case 'set': {
+      if (!Array.isArray(v)) return undefined
+      return [...new Set(v.filter((x): x is string => typeof x === 'string' && rule.values.includes(x)))].sort()
+    }
+    case 'count':
+      return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= rule.max ? Math.round(v) : undefined
+    case 'bool':
+      return typeof v === 'boolean' ? v : undefined
+    case 'version':
+      return typeof v === 'string' && VERSION.test(v) ? v : undefined
+    case 'uuid':
+      return typeof v === 'string' && UUID.test(v) ? v : undefined
+  }
+}
+
+// The event as it may leave: an event there is, with only the properties it may carry, each one
+// that passes its rule. Anything else (an unknown event, a property it doesn't have, a value out of
+// its list) is dropped, never sent. `common`: also the properties every event carries.
+export function cleanUsageEvent(name: unknown, props: unknown, common = false): { name: UsageEventName; properties: UsageProps } | undefined {
+  if (!isUsageEvent(name)) return undefined
+  const rules = common ? { ...eventRules()[name], ...COMMON } : eventRules()[name]!
+  const given = props && typeof props === 'object' && !Array.isArray(props) ? (props as Record<string, unknown>) : {}
+  const properties: UsageProps = {}
+  for (const [key, rule] of Object.entries(rules)) {
+    if (!Object.hasOwn(given, key)) continue
+    const v = clean(rule, given[key])
+    if (v !== undefined) properties[key] = v
+  }
+  return { name, properties }
+}
+
+// A model as it may be named: one of the app's own, or 'custom' (whatever someone typed or a gateway calls it).
+export const modelForUsage = (modelId: string | undefined): string => (modelId && MODELS.some((m) => m.id === modelId) ? modelId : 'custom')
+
+// A file's kind by its name's ending or its type: never the name itself.
+export function attachmentKind(name: string, mime?: string): (typeof ATTACHMENT_KINDS)[number] {
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? ''
+  const type = (mime ?? '').toLowerCase()
+  if (type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'svg', 'bmp'].includes(ext)) return 'image'
+  if (type.startsWith('audio/') || ['mp3', 'm4a', 'wav', 'ogg', 'opus', 'aac', 'flac', 'webm'].includes(ext)) return 'audio'
+  if (['xlsx', 'xls', 'csv', 'ods', 'tsv', 'numbers'].includes(ext) || /spreadsheet|excel|csv/.test(type)) return 'spreadsheet'
+  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar'].includes(ext) || /zip|compressed|tar/.test(type)) return 'zip'
+  if (['pdf', 'doc', 'docx', 'odt', 'txt', 'md', 'rtf', 'ppt', 'pptx', 'key', 'pages', 'json', 'html'].includes(ext) || type.startsWith('text/') || /pdf|document|word|presentation/.test(type)) return 'document'
+  return 'other'
+}

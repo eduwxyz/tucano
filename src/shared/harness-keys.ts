@@ -78,6 +78,6 @@ export function harnessSnippets(url: string, key: string, name = 'tucano'): Harn
     { id: 'cursor', label: 'Cursor', where: '~/.cursor/mcp.json', text: JSON.stringify({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }, null, 2) },
     { id: 'opencode', label: 'OpenCode', where: '~/.config/opencode/opencode.json', text: JSON.stringify({ mcp: { [name]: { type: 'remote', url, headers: { Authorization: auth }, enabled: true } } }, null, 2) },
     { id: 'antigravity', label: 'Antigravity', where: '~/.gemini/config/mcp_config.json', text: JSON.stringify({ mcpServers: { [name]: { url, headers: { Authorization: auth } } } }, null, 2) },
-    { id: 'other', label: L('Outro', 'Other'), where: 'MCP (HTTP)', text: `URL: ${url}\nHeader: Authorization: ${auth}` }
+    { id: 'other', label: L('shared.harnessKeys.other'), where: 'MCP (HTTP)', text: `URL: ${url}\nHeader: Authorization: ${auth}` }
   ]
 }

@@ -88,7 +88,7 @@ describe('a schedule on a date or a day of the month', () => {
 
 describe('routines on a date', () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   const agent = (id: string, handle: string): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false })
 
   let db: Db
@@ -192,15 +192,15 @@ describe('routines on a date', () => {
   it('the agent’s tool takes a date, with the time in it or apart, and refuses one past', () => {
     const lia = db.agent('a1')!
     const dm = db.conversation('d1')!
-    const one = routines.schedule(lia, dm, { nome: 'Dia 17', pedido: 'Me lembre.', data: '2026-11-17', horario: '9:00' })
+    const one = routines.schedule(lia, dm, { name: 'Dia 17', request: 'Me lembre.', date: '2026-11-17', time: '9:00' })
     expect(one.error).toBeFalsy()
     expect(one.routine).toMatchObject({ nextAt: at(2026, 11, 17, 9), schedule: { date: '2026-11-17', once: true } })
     expect(one.reply).toContain('17/11')
-    expect(routines.schedule(lia, dm, { nome: 'Dia 17', pedido: 'x', data: '2026-11-17T14:30' }).routine?.nextAt).toBe(at(2026, 11, 17, 14, 30))
-    expect(routines.schedule(lia, dm, { nome: 'Todo dia 5', pedido: 'x', horario: '08:00', dia_do_mes: 5 }).routine?.schedule).toEqual({ days: [0, 1, 2, 3, 4, 5, 6], time: '08:00', monthDay: 5 })
-    expect(routines.schedule(lia, dm, { nome: 'x', pedido: 'x', data: '2026-11-01', horario: '09:00' })).toMatchObject({ error: true, reply: expect.stringContaining('já passou') as string })
-    expect(routines.schedule(lia, dm, { nome: 'x', pedido: 'x', data: '17/11', horario: '09:00' })).toMatchObject({ error: true, reply: expect.stringContaining('Data inválida') as string })
-    expect(routines.schedule(lia, dm, { nome: 'x', pedido: 'x', data: '2026-11-17' })).toMatchObject({ error: true, reply: expect.stringContaining('horario') as string })
+    expect(routines.schedule(lia, dm, { name: 'Dia 17', request: 'x', date: '2026-11-17T14:30' }).routine?.nextAt).toBe(at(2026, 11, 17, 14, 30))
+    expect(routines.schedule(lia, dm, { name: 'Todo dia 5', request: 'x', time: '08:00', day_of_month: 5 }).routine?.schedule).toEqual({ days: [0, 1, 2, 3, 4, 5, 6], time: '08:00', monthDay: 5 })
+    expect(routines.schedule(lia, dm, { name: 'x', request: 'x', date: '2026-11-01', time: '09:00' })).toMatchObject({ error: true, reply: expect.stringContaining('já passou') as string })
+    expect(routines.schedule(lia, dm, { name: 'x', request: 'x', date: '17/11', time: '09:00' })).toMatchObject({ error: true, reply: expect.stringContaining('Data inválida') as string })
+    expect(routines.schedule(lia, dm, { name: 'x', request: 'x', date: '2026-11-17' })).toMatchObject({ error: true, reply: expect.stringContaining('time') as string })
   })
 
   it('an agent asked for the 17th schedules it through its tool, and the instructions say it can', async () => {
@@ -211,18 +211,18 @@ describe('routines on a date', () => {
     const reply = db.messages().find((m) => m.conversationId === 'd1' && m.author.kind === 'agent')!
     expect(reply.text).toContain('Próxima vez: ter, 17/11')
     expect(reply.text).toContain('17 de nov')
-    const { AGENDAR } = await import('../src/core/routines')
-    expect(AGENDAR.description).toContain('data específica')
-    expect(Object.keys((AGENDAR.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['data', 'dia_do_mes']))
+    const { SCHEDULE_ROUTINE } = await import('../src/core/routines')
+    expect(SCHEDULE_ROUTINE.description).toContain('data específica')
+    expect(Object.keys((SCHEDULE_ROUTINE.inputSchema as { properties: object }).properties)).toEqual(expect.arrayContaining(['date', 'day_of_month']))
   })
 
   it('the Tuca proposes a routine on a date or a day of the month', () => {
     const ctx = { agents: [db.agent('a1')!], conversations: [db.conversation('d1')!] } as unknown as Parameters<typeof proposalFrom>[2]
     const later = new Date(Date.now() + 30 * 86_400_000)
     const iso = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-${String(later.getDate()).padStart(2, '0')}`
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', data: `${iso}T09:00` }, ctx).proposal).toMatchObject({ routine: { schedule: { date: iso, time: '09:00', once: true } } })
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', hora: '08:00', dia_do_mes: 5 }, ctx).proposal).toMatchObject({ routine: { schedule: { monthDay: 5 } } })
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', data: '2020-01-01', hora: '09:00' }, ctx).error).toContain('já passou')
-    expect(proposalFrom('propor_rotina', { agente: 'lia', nome: 'R', pedido: 'p', hora: '09:00' }, ctx).error).toContain('pelo menos um dia')
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', date: `${iso}T09:00` }, ctx).proposal).toMatchObject({ routine: { schedule: { date: iso, time: '09:00', once: true } } })
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', time: '08:00', day_of_month: 5 }, ctx).proposal).toMatchObject({ routine: { schedule: { monthDay: 5 } } })
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', date: '2020-01-01', time: '09:00' }, ctx).error).toContain('já passou')
+    expect(proposalFrom('propose_routine', { agent: 'lia', name: 'R', request: 'p', time: '09:00' }, ctx).error).toContain('pelo menos um dia')
   })
 })

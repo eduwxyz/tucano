@@ -9,6 +9,8 @@ import { ByWeight } from './test/helpers/shards.ts'
 // worker was starved, not stuck. A real hang now costs 30 s more before it's called.
 export default defineConfig({
   test: {
+    globalSetup: ['./test/helpers/run-temp.ts'],
+    setupFiles: ['./test/helpers/worker-temp.ts'],
     exclude: [...configDefaults.exclude, 'site/**'],
     // Split across CI's machines by how long each file takes, not by how many there are.
     sequence: { sequencer: ByWeight },

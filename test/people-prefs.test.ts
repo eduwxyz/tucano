@@ -15,7 +15,7 @@ const ready = { installed: true, loggedIn: true }
 const base: Settings = {
   workspaceName: 'Ana',
   context: '',
-  engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready },
+  engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready },
   routerModel: 'haiku',
   memoryModel: 'haiku',
   memoryLearning: 'auto',
@@ -64,12 +64,13 @@ describe('display preferences per person', () => {
 
   it("someone else starts with the Tucano's theme and language, no sidebar or sounds of the owner's, and never the setup introduction", () => {
     const { people, bia } = team()
-    // Someone who joins gets their own short welcome (who invited them), never the setup introduction.
-    expect(people.settingsFor(bia, { ...base, onboarding: { done: false } }).onboarding).toEqual({ done: true, guest: { by: 'Ana' } })
+    // Someone who joins starts on the Tuca's welcome (who invited them), never the setup introduction.
+    const guest = { done: true, tour: { done: ['first'] }, guest: { by: 'Ana', byId: people.owner().id, at: expect.any(Number) } }
+    expect(people.settingsFor(bia, { ...base, onboarding: { done: false } }).onboarding).toEqual(guest)
     const s = people.settingsFor(bia, base)
     expect(s.theme).toBe('dark')
     expect(s.language).toBe('pt')
-    expect(s.onboarding).toEqual({ done: true, guest: { by: 'Ana' } })
+    expect(s.onboarding).toEqual(guest)
     // Once they're in, it's the plain done.
     people.takePrefs(bia, { onboarding: { done: true } })
     expect(people.settingsFor(bia, base).onboarding).toEqual({ done: true })

@@ -139,7 +139,7 @@ export function useMayApprove(tree: DocsTree | null, folderId: string): boolean 
 
 // A file's kind, for the line under its name.
 export const kindWords = (kind: DocKind): string =>
-  ({ pdf: 'PDF', docx: L('Documento Word', 'Word document'), xlsx: L('Planilha', 'Spreadsheet'), csv: L('Planilha', 'Spreadsheet'), markdown: L('Texto', 'Text'), text: L('Texto', 'Text'), html: L('Página', 'Page'), image: L('Imagem', 'Image') })[kind]
+  ({ pdf: 'PDF', docx: L('ui.docs.useDocs.wordDocument'), xlsx: L('ui.docs.useDocs.spreadsheet'), csv: L('ui.docs.useDocs.spreadsheet'), markdown: L('ui.docs.useDocs.text'), text: L('ui.docs.useDocs.text'), html: L('ui.docs.useDocs.page'), image: L('ui.docs.useDocs.image') })[kind]
 
 // What the page needs to say who sees a folder.
 function useAccessContext(): { people: State['people']; agents: Agent[]; me: string } {
@@ -165,15 +165,15 @@ export function useAccessWords(tree: DocsTree | null): AccessWords {
     return {
       short: (folderId) => {
         const { access, privateTo } = effectiveAccess(folders, folderId)
-        if (privateTo) return L('Particular', 'Private')
-        if (access.everyone === 'edit') return L('Todo o time edita', 'Whole team edits')
-        if (access.everyone === 'view') return L('Todo o time', 'Whole team')
+        if (privateTo) return L('ui.docs.useDocs.private')
+        if (access.everyone === 'edit') return L('ui.docs.useDocs.wholeTeamEdits')
+        if (access.everyone === 'view') return L('ui.docs.useDocs.wholeTeam')
         const sectors = Object.keys(access.sectors)
         const people = Object.keys(access.people)
-        if (sectors.length === 1 && !people.length) return L(`Só o setor ${sectorLabel(sectors[0]!)}`, `Only the ${sectorLabel(sectors[0]!)} sector`)
-        if (!sectors.length && people.length === 1) return people[0] === ctx.me ? L('Só você', 'Only you') : L(`Só ${ctx.people.find((p) => p.id === people[0])?.name.split(/\s+/)[0] ?? L('uma pessoa', 'one person')}`, `Only ${ctx.people.find((p) => p.id === people[0])?.name.split(/\s+/)[0] ?? 'one person'}`)
-        if (!sectors.length && !people.length) return L('Só os admins', 'Only admins')
-        return L('Só algumas pessoas', 'Only some people')
+        if (sectors.length === 1 && !people.length) return L('ui.docs.useDocs.onlyTheSectorlabelSector', { sectorLabel: sectorLabel(sectors[0]!) })
+        if (!sectors.length && people.length === 1) return people[0] === ctx.me ? L('ui.docs.useDocs.onlyYou') : L('ui.docs.useDocs.onlyOnePerson', { value: ctx.people.find((p) => p.id === people[0])?.name.split(/\s+/)[0] ?? L('ui.docs.useDocs.onePerson'), value2: ctx.people.find((p) => p.id === people[0])?.name.split(/\s+/)[0], hasValue: ctx.people.find((p) => p.id === people[0])?.name.split(/\s+/)[0] != null })
+        if (!sectors.length && !people.length) return L('ui.docs.useDocs.onlyAdmins')
+        return L('ui.docs.useDocs.onlySomePeople')
       },
       long: (folderId) => {
         const { access, privateTo } = effectiveAccess(folders, folderId)
@@ -199,10 +199,10 @@ export function useActors(): (actor: string) => Who {
   const state = useStore((s) => ({ you: s.you, people: s.people, me: s.me, former: s.former, agents: s.agents }))
   return (actor) => {
     const a = parseActor(actor)
-    if (a.kind === 'outside') return { name: L('Veio de fora do Tucano', 'Came from outside Tucano'), outside: true }
+    if (a.kind === 'outside') return { name: L('ui.docs.useDocs.cameFromOutsideTucano'), outside: true }
     if (a.kind === 'agent') {
       const agent = state.agents.find((x) => x.id === a.id)
-      return { name: agent?.name ?? L('Um agente', 'An agent'), ...(agent ? { agent } : {}), outside: false }
+      return { name: agent?.name ?? L('ui.docs.useDocs.agent'), ...(agent ? { agent } : {}), outside: false }
     }
     return { name: personName(state, a.id), person: a.id, outside: false }
   }

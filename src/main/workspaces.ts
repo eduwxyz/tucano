@@ -17,6 +17,14 @@ export function workspaceId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+function availableMcp(used: Set<number>, webhook: number): number {
+  const preferred = webhook + 100
+  if (preferred <= 65535 && !used.has(preferred)) return preferred
+  for (let port = 47817; port <= 65535; port++) if (!used.has(port)) return port
+  for (let port = 1024; port < 47817; port++) if (!used.has(port)) return port
+  throw new Error('No workspace ports available')
+}
+
 interface Registry {
   version: 1
   theme?: Settings['theme']
@@ -36,16 +44,27 @@ export class Workspaces {
     this.file = join(this.root, 'workspaces.json')
     if (existsSync(this.file)) {
       const state: unknown = JSON.parse(readFileSync(this.file, 'utf8'))
-      this.validate(state)
+      this.validate(state, true)
+      // Reserve every existing public port first. Only assign missing MCP ports, keeping
+      // webhook URLs and Git remotes stable even in registries that already overlap.
+      const used = new Set(state.workspaces.flatMap((w) => [w.webhookPort, w.gitPort, w.mcpPort]))
+      let migrated = false
+      for (const w of state.workspaces) {
+        if (w.mcpPort !== undefined) continue
+        w.mcpPort = availableMcp(used, w.webhookPort)
+        used.add(w.mcpPort)
+        migrated = true
+      }
       this.state = state
+      if (migrated) this.save(state)
     } else {
       const id = workspaceId()
-      this.state = { version: 1, selected: id, workspaces: [{ id, name: 'Workspace', dataDir: this.root, ...this.defaultPorts, isDefault: true }] }
+      this.state = { version: 1, selected: id, workspaces: [{ id, name: 'Workspace', dataDir: this.root, ...this.defaultPorts, mcpPort: availableMcp(new Set(Object.values(this.defaultPorts)), this.defaultPorts.webhookPort), isDefault: true }] }
       this.save(this.state)
     }
   }
 
-  private validate(raw: unknown): asserts raw is Registry {
+  private validate(raw: unknown, legacy = false): asserts raw is Registry {
     const fail = (): never => { throw new Error('Invalid workspaces.json. Your data has not been changed; restore the registry from a backup.') }
     if (!raw || typeof raw !== 'object') fail()
     const r = raw as Registry
@@ -61,7 +80,9 @@ export class Workspaces {
       ids.add(w.id)
       const expected = w.isDefault ? this.root : join(this.root, 'workspaces', w.id)
       if (w.dataDir !== expected || (existsSync(expected) && realpathSync(expected) !== expected)) fail()
-      for (const port of [w.webhookPort, w.gitPort]) {
+      const reserved = [w.webhookPort, w.gitPort]
+      if (!legacy || w.mcpPort !== undefined) reserved.push(w.mcpPort)
+      for (const port of reserved) {
         if (!Number.isInteger(port) || port < 1024 || port > 65535 || ports.has(port)) fail()
         ports.add(port)
       }
@@ -100,11 +121,12 @@ export class Workspaces {
   create(name = 'Workspace'): Workspace {
     // Names come from the existing onboarding, not another workspace wizard.
     const id = workspaceId()
-    const used = new Set(this.list().flatMap((w) => [w.webhookPort, w.gitPort]))
+    const used = new Set(this.list().flatMap((w) => [w.webhookPort, w.gitPort, w.mcpPort]))
     let port = 47719
     while (used.has(port) || used.has(port + 1)) port += 2
     if (port + 1 > 65535) throw new Error('No workspace ports available')
-    const workspace: Workspace = { id, name: name.trim() || 'Workspace', dataDir: join(this.root, 'workspaces', id), webhookPort: port, gitPort: port + 1, isDefault: false }
+    used.add(port).add(port + 1)
+    const workspace: Workspace = { id, name: name.trim() || 'Workspace', dataDir: join(this.root, 'workspaces', id), webhookPort: port, gitPort: port + 1, mcpPort: availableMcp(used, port), isDefault: false }
     this.save({ ...this.state, workspaces: [...this.list(), workspace] })
     return workspace
   }

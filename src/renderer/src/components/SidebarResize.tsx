@@ -68,12 +68,12 @@ export function SidebarResize(): ReactNode {
       className={`sidebar-resize ${dragging ? 'is-dragging' : ''}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={L('Largura da barra lateral', 'Sidebar width')}
+      aria-label={L('ui.sidebarResize.sidebarWidth')}
       aria-valuemin={SIDEBAR_MIN}
       aria-valuemax={SIDEBAR_MAX}
       aria-valuenow={shown}
       tabIndex={0}
-      title={L('Arraste pra ajustar a largura. Dois cliques voltam ao padrão.', 'Drag to change the width. Double-click for the default.')}
+      title={L('ui.sidebarResize.dragToChangeTheWidthDouble')}
       onPointerDown={down}
       onDoubleClick={() => keep(null)}
       onKeyDown={key}
@@ -134,11 +134,11 @@ export function PanelResize(): ReactNode {
       className={`panel-resize ${dragging ? 'is-dragging' : ''}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={L('Largura do painel', 'Panel width')}
+      aria-label={L('ui.sidebarResize.panelWidth')}
       aria-valuemin={PANEL_MIN}
       aria-valuenow={width ?? undefined}
       tabIndex={0}
-      title={L('Arraste pra ajustar a largura. Dois cliques voltam ao padrão.', 'Drag to change the width. Double-click for the default.')}
+      title={L('ui.sidebarResize.dragToChangeTheWidthDouble')}
       onPointerDown={down}
       onDoubleClick={() => keep(null)}
       onKeyDown={key}

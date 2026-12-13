@@ -9,7 +9,7 @@ import { isTeam, type Agent, type Conversation, type Invite, type Person, type P
 export const fold = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const first = (name: string): string => name.trim().split(/\s+/)[0] || name
 // "Ana", "Ana e Beto", "Ana, Beto e Clara".
-export const sentence = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('e', 'and')} ${xs[xs.length - 1]}`)
+export const sentence = (xs: string[]): string => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${L('ui.leve.team.peopleData.and')} ${xs[xs.length - 1]}`)
 
 // ---------- the list ----------
 
@@ -69,7 +69,7 @@ export interface Area {
 export const teamAreas = (agents: Agent[]): Area[] =>
   headsOf(agents)
     .filter(isTeam)
-    .map((head) => ({ head, name: sectorName(head, L('Área de', 'Area of')), members: [head, ...reportsOf(agents, head.id)].filter(isTeam) }))
+    .map((head) => ({ head, name: sectorName(head, L('ui.leve.team.peopleData.areaOf')), members: [head, ...reportsOf(agents, head.id)].filter(isTeam) }))
 
 // The groups a choice can open to someone: the ones open to the whole company. A closed group and a
 // conversation between two people are read by whoever is in them, whatever is picked here.
@@ -106,8 +106,8 @@ export const accessOf = (p: Pick<Person, 'access'>, agents: Pick<Agent, 'id'>[],
 
 // What a person sees, in Leve's words: "Tudo", or the areas, colleagues and open groups picked for them.
 export function seesWords(p: Pick<Person, 'role' | 'access'>, agents: Agent[], conversations: Conversation[]): string {
-  if (p.role !== 'member') return L('Tudo: todas as áreas e todos os colegas.', 'Everything: every area and every colleague.')
-  if (!restricted(p)) return L('Tudo: todas as áreas, todos os colegas e os grupos abertos a toda a empresa.', 'Everything: every area, every colleague and the groups open to the whole company.')
+  if (p.role !== 'member') return L('ui.leve.team.peopleData.everythingEveryAreaAndEvery')
+  if (!restricted(p)) return L('ui.leve.team.peopleData.everythingEveryAreaEvery')
   const access = p.access!
   const all = teamAreas(agents)
   const areas = all.filter((a) => access.sectors.includes(a.head.id))
@@ -119,11 +119,11 @@ export function seesWords(p: Pick<Person, 'role' | 'access'>, agents: Agent[], c
     .filter((c) => access.channels.includes(c.id))
     .map((c) => c.label || c.name)
   const parts = [
-    areas.length ? `${areas.length === 1 ? L('Área', 'Area') : L('Áreas', 'Areas')}: ${sentence(areas.map((a) => a.name))}` : '',
-    colleagues.length ? `${colleagues.length === 1 ? L('Colega', 'Colleague') : L('Colegas', 'Colleagues')}: ${sentence(colleagues)}` : '',
-    groups.length ? `${groups.length === 1 ? L('Grupo', 'Group') : L('Grupos', 'Groups')}: ${sentence(groups)}` : ''
+    areas.length ? `${areas.length === 1 ? L('ui.leve.team.peopleData.area') : L('ui.leve.team.peopleData.areas')}: ${sentence(areas.map((a) => a.name))}` : '',
+    colleagues.length ? `${colleagues.length === 1 ? L('ui.leve.team.peopleData.colleague') : L('ui.leve.team.peopleData.colleagues')}: ${sentence(colleagues)}` : '',
+    groups.length ? `${groups.length === 1 ? L('ui.leve.team.peopleData.group') : L('ui.leve.team.peopleData.groups')}: ${sentence(groups)}` : ''
   ].filter(Boolean)
-  return parts.length ? `${parts.join(' · ')}.` : L('Nenhum colega nem grupo aberto por enquanto.', 'No colleague or open group for now.')
+  return parts.length ? `${parts.join(' · ')}.` : L('ui.leve.team.peopleData.noColleagueOrOpenGroupFor')
 }
 
 // The colleagues this person looks after (their oks come to them). One from before people existed is the owner's.
@@ -137,7 +137,7 @@ export function caredBy(agents: Agent[], people: Pick<Person, 'id' | 'role'>[], 
 // "4/12": a day, the short way each language writes it.
 export function dayWords(t: number): string {
   const d = new Date(t)
-  return L(`${d.getDate()}/${d.getMonth() + 1}`, `${d.getMonth() + 1}/${d.getDate()}`)
+  return L('ui.leve.team.peopleData.getmonthGetdate', { getDate: d.getDate(), getMonth: d.getMonth() + 1 })
 }
 // A date field's value for a moment, and the end of the day a date field holds (NaN when it holds none).
 export function dateInput(t: number): string {
@@ -164,16 +164,16 @@ export function coverChoices<P extends Pick<Person, 'id' | 'role' | 'access' | '
 // Under a name in the list: "Carla responde até 4/12", or nothing.
 export function coverLine(p: Covered, people: Person[], now: number): string {
   const c = coverOf(p, people, now)
-  return c ? L(`${first(c.by.name)} responde até ${dayWords(c.until)}`, `${first(c.by.name)} answers until ${dayWords(c.until)}`) : ''
+  return c ? L('ui.leve.team.peopleData.firstAnswersUntilDaywords', { first: first(c.by.name), dayWords: dayWords(c.until) }) : ''
 }
 
 // Under a name in the list: that it is me, what the person does, and who answers for whom right now.
 export function rowLine(p: Person, s: { you: string; people: Person[] }, now: number): string {
   const cover = coverOf(p, s.people, now)
   return [
-    p.id === s.you ? L('Você', 'You') : '',
-    areaOf(p) || (p.role !== 'member' ? L('Todas as áreas', 'Every area') : ''),
-    cover ? (cover.by.id === s.you ? L(`você responde por ${first(p.name)} até ${dayWords(cover.until)}`, `you answer for ${first(p.name)} until ${dayWords(cover.until)}`) : coverLine(p, s.people, now)) : ''
+    p.id === s.you ? L('ui.leve.team.peopleData.you') : '',
+    areaOf(p) || (p.role !== 'member' ? L('ui.leve.team.peopleData.everyArea') : ''),
+    cover ? (cover.by.id === s.you ? L('ui.leve.team.peopleData.youAnswerForFirstUntilDaywords', { first: first(p.name), dayWords: dayWords(cover.until) }) : coverLine(p, s.people, now)) : ''
   ]
     .filter(Boolean)
     .join(' · ')
@@ -197,46 +197,39 @@ export function removalLines(p: Pick<Person, 'id' | 'name'>, s: { agents: Agent[
   const name = first(p.name)
   const { colleagues, routines, to } = handOverOf(p, s)
   const me = !!to && to.id === s.you
-  const whom = me ? L('você', 'you') : to ? first(to.name) : L('quem é dono do Tucano', "the Tucano's owner")
+  const whom = me ? L('ui.leve.team.peopleData.you2') : to ? first(to.name) : L('ui.leve.team.peopleData.tucanosOwner')
   const had = [
-    colleagues.length ? L(`Hoje ${name} cuida de ${sentence(colleagues.map((a) => a.name))}.`, `Today ${name} looks after ${sentence(colleagues.map((a) => a.name))}.`) : L(`Hoje ${name} não cuida de nenhum colega.`, `Today ${name} looks after no colleague.`),
-    routines ? (routines === 1 ? L('E tem 1 rotina de grupo.', 'And has 1 group routine.') : L(`E tem ${routines} rotinas de grupo.`, `And has ${routines} group routines.`)) : ''
+    colleagues.length ? L('ui.leve.team.peopleData.todayNameLooksAfterSentence', { name, sentence: sentence(colleagues.map((a) => a.name)) }) : L('ui.leve.team.peopleData.todayNameLooksAfterNoColleague', { name }),
+    routines ? (routines === 1 ? L('ui.leve.team.peopleData.andHas1GroupRoutine') : L('ui.leve.team.peopleData.andHasRoutinesGroupRoutines', { routines })) : ''
   ].filter(Boolean)
   return [
-    { icon: 'lock', title: L(`O acesso de ${name} acaba agora.`, `${name}'s access ends now.`), text: L(`${name} sai de todos os aparelhos em que entrou e não vê mais nada daqui.`, `${name} is signed out of every device and sees nothing here any more.`) },
+    { icon: 'lock', title: L('ui.leve.team.peopleData.nameSAccessEndsNow', { name }), text: L('ui.leve.team.peopleData.nameIsSignedOutOfEveryDevice', { name }) },
     {
       icon: 'clock',
-      title: L(`As conversas de ${name} ficam guardadas por 30 dias.`, `${name}'s conversations are kept for 30 days.`),
-      text: L(`Se ${name} voltar, voltam junto: é só chamar de volta em Pessoas, em Quem saiu. Depois dos 30 dias são apagadas. No Tucano, ninguém abre nesse tempo.`, `If ${name} comes back, they come back too: invite them back in People, under Who left. After the 30 days they are deleted. In Tucano, no one opens them meanwhile.`)
+      title: L('ui.leve.team.peopleData.nameSConversationsAreKept', { name }),
+      text: L('ui.leve.team.peopleData.ifNameComesBackTheyComeBack', { name })
     },
     {
       icon: 'user',
-      title: L(`Os colegas e as rotinas de grupo de ${name} passam pra ${whom}.`, `${name}'s colleagues and group routines pass to ${whom}.`),
-      text: [...had, me ? L('Você passa a cuidar e a receber os oks. Dá pra passar pra outra pessoa depois.', 'You get to look after them and receive their oks. You can pass them to someone else later.') : L(`${to ? first(to.name) : 'Quem é dono'} passa a cuidar e a receber os oks. Dá pra passar pra outra pessoa depois.`, `${to ? first(to.name) : 'The owner'} gets to look after them and receive their oks. They can be passed to someone else later.`)].join(' ')
+      title: L('ui.leve.team.peopleData.nameSColleaguesAndGroupRoutines', { name, whom }),
+      text: [...had, me ? L('ui.leve.team.peopleData.youGetToLookAfterThemAnd') : L('ui.leve.team.peopleData.ownerGetsToLookAfterThem', { hasTo: !!to, first: to ? first(to.name) : undefined })].join(' ')
     },
     {
       icon: 'bubble',
-      title: L(`Os grupos fechados de que ${name} cuidava passam pra quem está há mais tempo em cada um.`, `The closed groups ${name} looked after pass to whoever has been in each the longest.`),
-      text: L('A pessoa é avisada e passa a cuidar do grupo. Ninguém mais começa a ler esses grupos.', 'That person is told and looks after the group. No one else starts reading those groups.')
+      title: L('ui.leve.team.peopleData.closedGroupsNameLookedAfter', { name }),
+      text: L('ui.leve.team.peopleData.thatPersonIsToldAndLooks')
     }
   ]
 }
 
 // ---------- an invite ----------
 
-// What an invite waiting says: what the person does (or who it brings back), the role, and until when it is good.
-export function inviteWords(i: Pick<Invite, 'about' | 'role' | 'restore' | 'expiresAt'>, removed: Pick<Person, 'id' | 'name'>[] = []): { what: string; until: string } {
-  const back = i.restore ? removed.find((r) => r.id === i.restore)?.name : undefined
-  const what = i.restore ? (back ? L(`Pra ${back} voltar`, `For ${back} to come back`) : L('Pra alguém voltar', 'For someone to come back')) : i.about.trim() || L('Sem função dita', 'No job said')
+// What an invite waiting says: whom it is for (the name on it, else what they do, or who it brings back), and
+// until when it is good.
+export function inviteWords(i: Pick<Invite, 'about' | 'name' | 'role' | 'restore' | 'expiresAt'>, removed: Pick<Person, 'id' | 'name'>[] = []): { what: string; until: string } {
+  const back = i.restore ? removed.find((r) => r.id === i.restore)?.name || i.name?.trim() : undefined
+  const what = i.restore ? (back ? L('ui.leve.team.peopleData.forBackToComeBack', { back }) : L('ui.leve.team.peopleData.forSomeoneToComeBack')) : i.name?.trim() || i.about.trim() || L('ui.leve.team.peopleData.noJobSaid')
   return { what, until: dayWords(i.expiresAt) }
-}
-
-// The invite as an e-mail ready to send: a `mailto:` with the link in the body.
-export function inviteMail(link: string, place = ''): string {
-  const where = place.trim()
-  const subject = where ? L(`Convite pro Tucano de ${where}`, `Invite to ${where}'s Tucano`) : L('Convite pro Tucano', 'Invite to Tucano')
-  const body = L(`Oi! Este é o seu convite pra trabalhar com a gente no Tucano:\n\n${link}\n\nVale uma vez, por 7 dias. É só abrir, dizer o seu nome e entrar.`, `Hi! This is your invite to work with us on Tucano:\n\n${link}\n\nIt works once, for 7 days. Just open it, say your name and come in.`)
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
 // How long what was kept of someone who left still lasts: 30 days from when they were removed.

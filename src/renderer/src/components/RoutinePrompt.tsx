@@ -37,7 +37,7 @@ export function RoutinePrompt({
         {shown}
       </p>
       <button type="button" className={`rt-prompt__more ${buttonClass}`} aria-expanded={open} onClick={toggle}>
-        {open ? L('Ver menos', 'Show less') : L('Ver tudo', 'Show all')}
+        {open ? L('ui.routinePrompt.showLess') : L('ui.routinePrompt.showAll')}
       </button>
     </div>
   )

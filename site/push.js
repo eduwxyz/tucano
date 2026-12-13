@@ -1,10 +1,10 @@
-// The push relay: how a Tucano (on a server or on a computer) reaches the Tucano app on an iPhone that
-// is closed. Apple delivers only for whoever holds the app's push key (APNs), and that key stays here:
-// no Tucano gets it. So:
+import { androidSender } from './fcm.js'
+
+// The relay keeps both the APNs key and the Android FCM_SERVICE_ACCOUNT secret off every Tucano.
 //   1. The app gives its device token to /api/push/register and gets back a handle: the token sealed
 //      with a key only this worker has (AES-GCM). It hands the handle to its Tucano.
 //   2. The Tucano posts the handle and the notification to /api/push/send; this opens the handle and
-//      asks Apple to deliver. A Tucano can reach only the phones that gave it a handle.
+//      asks Apple or Google to deliver. A Tucano can reach only the phones that gave it a handle.
 // Nothing is stored here. The worker's secrets (`npx wrangler secret put <name>`):
 //   APNS_KEY      the .p8 key from developer.apple.com (Keys › Apple Push Notifications service), whole
 //   APNS_KEY_ID   its Key ID
@@ -39,7 +39,7 @@ export async function open(handle, env) {
     const all = unb64url(handle)
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, await sealKey(env), all.slice(12))
     const t = JSON.parse(new TextDecoder().decode(plain))
-    return typeof t?.t === 'string' && (t.e === 'production' || t.e === 'sandbox') ? t : undefined
+    return typeof t?.t === 'string' && (t.e === 'production' || t.e === 'sandbox' || t.e === 'fcm') ? t : undefined
   } catch {
     return undefined
   }
@@ -73,16 +73,32 @@ export function payload(n, tag) {
 export async function register(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
   const b = await request.json().catch(() => null)
+  // Keep preferences inside this device's sealed handle. Previous handles remain valid.
+  const muted = b?.muted ?? []
+  if (!Array.isArray(muted) || muted.length > 10 || muted.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(id))) {
+    return json(400, { error: 'muted' })
+  }
+  const filter = muted.length ? { muted: [...new Set(muted)] } : {}
+  const registered = async target => {
+    const handle = await seal({ ...target, ...filter }, env)
+    if (handle.length > 2000) return json(400, { error: 'handle' })
+    return json(200, { handle, ...(muted.length ? { filtered: true } : {}) })
+  }
+  if (b?.platform === 'android') {
+    if (typeof b.token !== 'string' || !/^[A-Za-z0-9_:-]{32,1024}$/.test(b.token)) return json(400, { error: 'token' })
+    if (!env.FCM_SERVICE_ACCOUNT) return json(503, { error: 'Android push is not set up' })
+    return registered({ t: b.token, e: 'fcm' })
+  }
   const token = typeof b?.token === 'string' ? b.token.toLowerCase() : ''
   const e = b?.env === 'sandbox' ? 'sandbox' : 'production'
   if (!/^[0-9a-f]{64,200}$/.test(token)) return json(400, { error: 'token' })
-  return json(200, { handle: await seal({ t: token, e }, env) })
+  return registered({ t: token, e })
 }
 
 export async function send(request, env, fetcher = fetch) {
   if (request.method !== 'POST') return json(405, { error: 'POST' })
   const text = await request.text()
-  if (text.length > 16 * 1024) return json(413, { error: 'too large' })
+  if (text.length > 48 * 1024) return json(413, { error: 'too large' })
   let b
   try {
     b = JSON.parse(text)
@@ -91,8 +107,11 @@ export async function send(request, env, fetcher = fetch) {
   }
   const targets = Array.isArray(b?.targets) ? b.targets.slice(0, MAX_TARGETS) : []
   if (!targets.length || typeof b?.title !== 'string') return json(400, { error: 'targets, title' })
-  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID) return json(503, { error: 'push is not set up' })
-  const auth = await bearer(env)
+  const apple = env.APNS_KEY && env.APNS_KEY_ID && env.APNS_TEAM_ID
+  if (!apple && !env.FCM_SERVICE_ACCOUNT) return json(503, { error: 'push is not set up' })
+  const android = androidSender(env.FCM_SERVICE_ACCOUNT, fetcher)
+  let appleAuth
+  let failed = false
   let sent = 0
   const gone = []
   await Promise.all(
@@ -100,9 +119,21 @@ export async function send(request, env, fetcher = fetch) {
       const handle = typeof x?.handle === 'string' ? x.handle : ''
       const t = handle && (await open(handle, env))
       if (!t) return void gone.push(handle)
+      if (t.muted?.includes(b.conversationId)) return
       // At most so many a minute per phone (a Tucano gone wrong doesn't flood it): counted by the phone the
       // handle opens to, not by its text, since sealing the same phone again gives another handle.
       if (env.PUSH_LIMIT && !(await env.PUSH_LIMIT.limit({ key: `${t.e}:${t.t}` })).success) return
+      if (t.e === 'fcm') {
+        const result = await android(t.t, b, typeof x.tag === 'string' ? x.tag : undefined).catch(() => 'failed')
+        if (result === 'sent') sent++
+        else if (result === 'gone') gone.push(handle)
+        else failed = true
+        return
+      }
+      if (!apple) { failed = true; return }
+      appleAuth ??= bearer(env).catch(() => null)
+      const auth = await appleAuth
+      if (!auth) { failed = true; return }
       const r = await fetcher(`${HOSTS[t.e]}/3/device/${t.t}`, {
         method: 'POST',
         headers: { authorization: `bearer ${auth}`, 'apns-topic': TOPIC, 'apns-push-type': 'alert', 'apns-priority': '10', 'content-type': 'application/json' },
@@ -110,10 +141,10 @@ export async function send(request, env, fetcher = fetch) {
       }).catch(() => undefined)
       if (r?.ok) sent++
       else if (r && (r.status === 410 || (r.status === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(await r.text().catch(() => ''))))) gone.push(handle)
-      else if (r) console.error('apns', r.status, (await r.text().catch(() => '')).slice(0, 200))
+      else { failed = true; console.error('apns', r?.status ?? 'offline') }
     })
   )
-  return json(200, { sent, gone })
+  return json(failed && !sent && !gone.length ? 502 : 200, { sent, gone })
 }
 
 // For the tests: the cached Apple token goes.

@@ -49,7 +49,7 @@ export interface ReplyText {
 
 // A model call Tucano makes for itself, outside a reply. A job's call carries its session; a background one has none.
 export interface Operation {
-  operation: 'router' | 'handoff' | 'chime' | 'title' | 'memory' | 'wiki' | 'classifier'
+  operation: 'router' | 'handoff' | 'chime' | 'title' | 'memory' | 'wiki' | 'classifier' | 'specialty'
   sessionId?: string
   conversationId?: string
 }

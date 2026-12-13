@@ -1,4 +1,4 @@
-// A reserve model for the whole team: the Tuca sets an agent's with propor_ajuste (he couldn't, and a
+// A reserve model for the whole team: the Tuca sets an agent's with propose_agent_change (he couldn't, and a
 // person with a dozen agents asked him for all of them), and Settings › Models has a default for every
 // agent without one of its own.
 import { describe, expect, it } from 'vitest'
@@ -14,12 +14,12 @@ const lia = agent('lia')
 const ctx = { agents: [lia], conversations: [], connectors: [], usable: (id: string) => ['sonnet', 'haiku', 'grok:grok-4.7'].includes(id) }
 
 describe('the Tuca sets a reserve model', () => {
-  it('on propor_ajuste, and "nenhum" takes it away', () => {
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', modelo_reserva: 'grok:grok-4.7' }, ctx).proposal).toMatchObject({ changes: { fallbackModelId: 'grok:grok-4.7' } })
+  it('on propose_agent_change, and "nenhum" takes it away', () => {
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', reserve_model: 'grok:grok-4.7' }, ctx).proposal).toMatchObject({ changes: { fallbackModelId: 'grok:grok-4.7' } })
     const has = agent('lia', { fallbackModelId: 'grok:grok-4.7' })
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', modelo_reserva: 'nenhum' }, { ...ctx, agents: [has] }).proposal).toMatchObject({ changes: { fallbackModelId: '' } })
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', modelo_reserva: 'gpt-9' }, ctx).error).toMatch(/não dá pra usar/)
-    expect(proposalFrom('propor_ajuste', { agente: 'lia', modelo_reserva: 'nenhum' }, ctx).error).toContain('Nada mudaria')
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', reserve_model: 'nenhum' }, { ...ctx, agents: [has] }).proposal).toMatchObject({ changes: { fallbackModelId: '' } })
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', reserve_model: 'gpt-9' }, ctx).error).toMatch(/não dá pra usar/)
+    expect(proposalFrom('propose_agent_change', { agent: 'lia', reserve_model: 'nenhum' }, ctx).error).toContain('Nada mudaria')
   })
 
   it('Desfazer reads "none" the same whether stored as empty or unset', () => {

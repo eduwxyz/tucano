@@ -24,48 +24,48 @@ export const OUTBOUND: readonly ActionKind[] = ['send', 'publish', 'pay', 'delet
 
 export const kindLabel = (k: ActionKind): string =>
   ({
-    commit: L('Fazer commit', 'Commit'),
-    push: L('Subir commits (push)', 'Push commits'),
-    pr: L('Abrir pull request', 'Open a pull request'),
-    merge: L('Fazer merge', 'Merge'),
-    delete: L('Apagar', 'Delete'),
-    send: L('Enviar mensagem', 'Send a message'),
-    publish: L('Publicar ou colocar no ar', 'Publish or deploy'),
-    pay: L('Pagar ou transferir', 'Pay or transfer'),
-    browser: L('Clique arriscado no navegador', "Risky browser clicks"),
-    apps: L('Ação arriscada nos apps', "Risky app actions")
+    commit: L('shared.actions.commit'),
+    push: L('shared.actions.pushCommits'),
+    pr: L('shared.actions.openAPullRequest'),
+    merge: L('shared.actions.merge'),
+    delete: L('shared.actions.delete'),
+    send: L('shared.actions.sendAMessage'),
+    publish: L('shared.actions.publishOrDeploy'),
+    pay: L('shared.actions.payOrTransfer'),
+    browser: L('shared.actions.riskyBrowserClicks'),
+    apps: L('shared.actions.riskyAppActions')
   })[k]
 
 export const actionHint = (k: ActionKind): string =>
   ({
     commit: 'git commit',
     push: 'git push',
-    pr: L('gh pr create, criar PR num conector', 'gh pr create, creating a PR in a connector'),
-    merge: L('git merge, gh pr merge, merge num conector', 'git merge, gh pr merge, merging in a connector'),
-    delete: L('rm -r, apagar branch, git reset --hard, apagar num conector', 'rm -r, deleting a branch, git reset --hard, deleting in a connector'),
-    send: L('e-mail, Slack, comentário: num conector', 'email, Slack, a comment: in a connector'),
-    publish: L('npm publish, deploy, release', 'npm publish, deploy, release'),
-    pay: L('pagamento, transferência, reembolso: num conector', 'payment, transfer, refund: in a connector'),
-    browser: L('enviar, comprar, confirmar, um botão sem nome: no navegador do agente', 'send, buy, confirm, a button with no name: in the agent’s browser'),
-    apps: L('enviar, apagar, confirmar: nos apps do computador', 'send, delete, confirm: in the computer’s apps')
+    pr: L('shared.actions.ghPrCreateCreatingAPrInA'),
+    merge: L('shared.actions.gitMergeGhPrMergeMerging'),
+    delete: L('shared.actions.rmRDeletingABranchGitReset'),
+    send: L('shared.actions.emailSlackACommentInAConnector'),
+    publish: L('shared.actions.npmPublishDeployRelease'),
+    pay: L('shared.actions.paymentTransferRefundInA'),
+    browser: L('shared.actions.sendBuyConfirmAButtonWith'),
+    apps: L('shared.actions.sendDeleteConfirmInTheComputers')
   })[k]
 
 // What the agent does, in its own words for the approval card: "quer fazer commit".
 export const actionVerb = (k: ActionKind): string =>
   ({
-    commit: L('fazer commit', 'commit'),
-    push: L('subir commits (push)', 'push commits'),
-    pr: L('abrir uma pull request', 'open a pull request'),
-    merge: L('fazer merge', 'merge'),
-    delete: L('apagar', 'delete'),
-    send: L('enviar uma mensagem', 'send a message'),
-    publish: L('publicar', 'publish'),
-    pay: L('pagar', 'pay'),
-    browser: L('clicar no navegador', 'click in the browser'),
-    apps: L('agir num app', 'act in an app')
+    commit: L('shared.actions.commit2'),
+    push: L('shared.actions.pushCommits2'),
+    pr: L('shared.actions.openAPullRequest2'),
+    merge: L('shared.actions.merge2'),
+    delete: L('shared.actions.delete2'),
+    send: L('shared.actions.sendAMessage2'),
+    publish: L('shared.actions.publish'),
+    pay: L('shared.actions.pay'),
+    browser: L('shared.actions.clickInTheBrowser'),
+    apps: L('shared.actions.actInAnApp')
   })[k]
 
-export const modeLabel = (m: ActionMode): string => ({ ask: L('Pede aprovação', "Ask first"), auto: L('Faz sozinho', "Automatic"), off: L('Nunca', 'Never') })[m]
+export const modeLabel = (m: ActionMode): string => ({ ask: L('shared.actions.askFirst'), auto: L('shared.actions.automatic'), off: L('shared.actions.never') })[m]
 
 // Only known kinds with known modes: what a saved rule set may hold.
 export function cleanRules(value: unknown): ActionRules {
@@ -86,12 +86,12 @@ export type Autonomy = 'careful' | 'normal' | 'free'
 export const AUTONOMY_LEVELS: readonly Autonomy[] = ['careful', 'normal', 'free']
 export const isAutonomy = (v: unknown): v is Autonomy => typeof v === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(v)
 
-export const autonomyLabel = (a: Autonomy): string => ({ careful: L('Cuidadoso', 'Careful'), normal: L('Normal', 'Normal'), free: L('Sem travas', 'No guardrails') })[a]
+export const autonomyLabel = (a: Autonomy): string => ({ careful: L('shared.actions.careful'), normal: L('shared.actions.normal'), free: L('shared.actions.noGuardrails') })[a]
 export const autonomyHint = (a: Autonomy): string =>
   ({
-    careful: L('Pede aprovação antes de qualquer coisa que mude algo: escrever num conector, commit, push, um clique arriscado.', "Ask before changes, including connector writes, commits, pushes, and risky clicks."),
-    normal: L('Lê e escreve sozinho; pede antes do que é sensível: enviar, apagar, publicar, pagar, um clique arriscado.', "Allow reads and writes; ask before sending, deleting, publishing, paying, or risky clicks."),
-    free: L('Faz tudo sozinho, sem pedir. O que você marcou como alto risco ainda pede.', "Act without approval, except for tools marked high risk.")
+    careful: L('shared.actions.askBeforeChangesIncluding'),
+    normal: L('shared.actions.allowReadsAndWritesAskBefore'),
+    free: L('shared.actions.actWithoutApprovalExcept')
   })[a]
 
 // What a level says about a kind; undefined: the tool's class decides (sensitive asks), as before levels.

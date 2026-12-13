@@ -65,8 +65,8 @@ export const exceptionCount = (approvals: readonly Approval[]): number => approv
 // "Hoje", "Ontem", "Sexta, 13 de nov" (a date with its year only when it isn't this one).
 export function dayLabel(day: number, now = Date.now()): string {
   const today = midnight(now)
-  if (day === today) return L('Hoje', 'Today')
-  if (day === midnight(today - 12 * 3_600_000)) return L('Ontem', 'Yesterday')
+  if (day === today) return L('ui.approvalHistory.today')
+  if (day === midnight(today - 12 * 3_600_000)) return L('ui.approvalHistory.yesterday')
   const d = new Date(day)
   const sameYear = d.getFullYear() === new Date(now).getFullYear()
   const text = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).replace('.', '')
@@ -76,10 +76,10 @@ export function dayLabel(day: number, now = Date.now()): string {
 // "6 aprovadas", "5 aprovadas, 1 recusada": what a day came to, the approved first.
 export function daySummary(counts: Record<HistoryStatus, number>): string {
   const word: Record<HistoryStatus, (n: number) => string> = {
-    approved: (n) => L(`${n} ${n === 1 ? 'aprovada' : 'aprovadas'}`, `${n} approved`),
-    refused: (n) => L(`${n} ${n === 1 ? 'recusada' : 'recusadas'}`, `${n} refused`),
-    failed: (n) => L(`${n} ${n === 1 ? 'falhou' : 'falharam'}`, `${n} failed`),
-    expired: (n) => L(`${n} ${n === 1 ? 'expirada' : 'expiradas'}`, `${n} expired`)
+    approved: (n) => L('ui.approvalHistory.nApproved', { n }),
+    refused: (n) => L('ui.approvalHistory.nRefused', { n }),
+    failed: (n) => L('ui.approvalHistory.nFailed', { n }),
+    expired: (n) => L('ui.approvalHistory.nExpired', { n })
   }
   return (['approved', 'refused', 'failed', 'expired'] as const)
     .filter((s) => counts[s] > 0)

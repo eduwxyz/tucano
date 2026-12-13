@@ -2,7 +2,7 @@
 // as the person set it up: their plan, their company's gateway or the
 // providers they have logins for. Here they pick which ones the agents use,
 // test them, and pick models from what each harness offers.
-import { L } from '../../../shared/lang'
+import { L, lang } from '../../../shared/lang'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   ACCOUNT_ENGINES,
@@ -106,10 +106,10 @@ export function useEngineModels(engine: EngineId | undefined): { options: ModelO
   // Codex on a plan or a key: its catalog, the app's own list until it comes (or if it can't).
   if (plan)
     return mine?.models.length
-      ? { options: mine.models.map((slug) => ({ value: codexValue(slug), label: mine.labels?.[slug]?.label ?? slug, hint: L('', mine.labels?.[slug]?.hint ?? '') || undefined })), loading: false }
+      ? { options: mine.models.map((slug) => ({ value: codexValue(slug), label: mine.labels?.[slug]?.label ?? slug, hint: (lang() === 'en' && mine.labels?.[slug]?.hint) || undefined })), loading: false }
       : { options: app(), loading: false }
   // OpenCode's free models (opencode/…-free) run on its free tier, up to its usage limit.
-  const free = (m: string): string | undefined => (engine === 'opencode' && /^opencode\/.+-free$/.test(m) ? L('grátis', 'free') : undefined)
+  const free = (m: string): string | undefined => (engine === 'opencode' && /^opencode\/.+-free$/.test(m) ? L('ui.harness.free') : undefined)
   return { options: (mine?.models ?? []).map((m) => ({ value: customModel(engine, m), label: m, hint: free(m) })), loading: !!id && !mine, error: mine?.error }
 }
 
@@ -122,7 +122,7 @@ const providerOf = (value: string): string => {
   if (parts.length > 1) return parts[0]!
   const colon = value.split(':')
   if (colon.length > 1) return colon[0]!
-  return L('Outros', 'Others')
+  return L('ui.harness.others')
 }
 
 // A model to run with: the harness, then its model from the list, or another by name.
@@ -148,7 +148,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
   // "Other model…" last either way.
   const modelChoices = useMemo((): { groups?: Record<string, Record<string, string>>; options?: { value: string; label: string }[] } => {
     const label = (o: (typeof options)[number]): string => (o.hint ? `${o.label} · ${o.hint}` : o.label)
-    const otherOne = { value: OTHER, label: L('Outro modelo…', 'Other model…') }
+    const otherOne = { value: OTHER, label: L('ui.harness.otherModel') }
     const byProvider: Record<string, Record<string, string>> = {}
     for (const o of options) (byProvider[providerOf(o.value)] ??= {})[o.value] = label(o)
     if (Object.keys(byProvider).length < 2) return { options: [...options.map((o) => ({ value: o.value, label: label(o) })), otherOne] }
@@ -160,9 +160,9 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
   if (!engine && !jev)
     return (
       <p className="hint hint--warn">
-        {L('Nenhum Claude Code ou Codex pronto ainda.', 'No Claude Code or Codex ready yet.')}{' '}
+        {L('ui.harness.noClaudeCodeOrCodexReady')}{' '}
         <button className="link" onClick={() => (setTab('settings', 'modelos'), navigate({ kind: 'settings' }))}>
-          {L('Configurar', 'Set up')}
+          {L('ui.harness.setUp')}
         </button>
       </p>
     )
@@ -188,7 +188,7 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
             value={other ? OTHER : inList ? value : null}
             searchable
             {...modelChoices}
-            placeholder={loading ? L('Buscando os modelos…', 'Fetching the models…') : options.length ? L('Escolha um modelo…', 'Pick a model…') : L('Sem lista: use Outro modelo', 'No list: use Other model')}
+            placeholder={loading ? L('ui.harness.fetchingTheModels') : options.length ? L('ui.harness.pickAModel') : L('ui.harness.noListUseOtherModel')}
             onChange={(v) => {
               if (v === OTHER) {
                 setTyping(true)
@@ -200,11 +200,11 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
             }}
           />
           {other && (
-            <input className="model-name grow" autoFocus={typing && !name} value={name} spellCheck={false} placeholder={L('O nome exato do modelo', 'The exact model name')} onChange={(e) => onChange(customModel(engine, e.target.value))} />
+            <input className="model-name grow" autoFocus={typing && !name} value={name} spellCheck={false} placeholder={L('ui.harness.exactModelName')} onChange={(e) => onChange(customModel(engine, e.target.value))} />
           )}
         </>
       )}
-      {error && other && <span className="hint">{L('Não deu pra pegar a lista', 'Couldn’t get the list')}: {error}</span>}
+      {error && other && <span className="hint">{L('ui.harness.couldntGetTheList')}: {error}</span>}
     </div>
   )
 }
@@ -212,10 +212,10 @@ export function ModelPicker({ value, onChange, engines, jev }: { value: string; 
 // ---------- the harnesses ----------
 
 const ROUTE = (): Record<NonNullable<EngineStatus['route']>, { label: string; tone: string }> => ({
-  plan: { label: L('plano', 'plan'), tone: 'tag--ok' },
+  plan: { label: L('ui.harness.plan'), tone: 'tag--ok' },
   gateway: { label: 'gateway', tone: 'tag--ok' },
-  apikey: { label: L('chave de API', 'API key'), tone: 'tag--warn' },
-  providers: { label: L('provedores', 'providers'), tone: 'tag--ok' },
+  apikey: { label: L('ui.harness.apiKey'), tone: 'tag--warn' },
+  providers: { label: L('ui.harness.providers'), tone: 'tag--ok' },
   endpoint: { label: 'endpoint', tone: 'tag--ok' }
 })
 
@@ -270,91 +270,91 @@ function HarnessRow({ engine, st, picked, toggle }: { engine: EngineId; st: Engi
   return (
     <div className={`harness ${picked ? 'is-picked' : ''} ${st.soon ? 'is-soon' : ''}`}>
       <div className="harness__head">
-        <button id={checkId} className={`harness__check ${picked ? 'is-on' : ''}`} disabled={!!st.soon || !st.installed} onClick={toggle} aria-label={L(`Usar o ${ENGINES[engine].label}`, `Use ${ENGINES[engine].label}`)}>
+        <button id={checkId} className={`harness__check ${picked ? 'is-on' : ''}`} disabled={!!st.soon || !st.installed} onClick={toggle} aria-label={L('ui.harness.useLabel', { label: ENGINES[engine].label })}>
           {picked && <Icon name="check" size={12} />}
         </button>
         {/* The name is the check's label: a click on it is a click on the check, disabled when it is. */}
         <label className="grow harness__name" htmlFor={checkId}>
           <strong>{ENGINES[engine].label}</strong>
           <span className="harness__account">
-            {st.checking ? L('Conferindo…', 'Checking…') : !st.installed ? L('Não instalado', 'Not installed') : st.account ?? (st.loggedIn ? L('Pronto', 'Ready') : L('Falta entrar', 'Not signed in'))}
+            {st.checking ? L('ui.harness.checking') : !st.installed ? L('ui.harness.notInstalled') : st.account ?? (st.loggedIn ? L('ui.harness.ready') : L('ui.harness.notSignedIn'))}
           </span>
         </label>
         {st.soon ? (
-          <span className="tag">{L('em breve', 'coming soon')}</span>
+          <span className="tag">{L('ui.harness.comingSoon')}</span>
         ) : found && st.route ? (
           <span className={`tag ${ROUTE()[st.route].tone}`}>{ROUTE()[st.route].label}</span>
         ) : st.installed ? (
-          <span className="tag tag--warn">{L('falta entrar', 'not signed in')}</span>
+          <span className="tag tag--warn">{L('ui.harness.notSignedIn2')}</span>
         ) : null}
         {/* A harness that signs in to providers lists models already (OpenCode 2 its free ones, with no
             sign-in), so Entrar never shows: this adds one more, OpenCode Go or a key of the person's. */}
         {st.installed && st.route === 'providers' && !st.soon && (
-          <button className="btn btn--sm" title={L(`Abre um terminal com: ${ENGINES[engine].login}`, `Opens a terminal with: ${ENGINES[engine].login}`)} onClick={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))}>
-            {L('Adicionar provedor', 'Add a provider')}
+          <button className="btn btn--sm" title={L('ui.harness.opensATerminalWithLogin', { login: ENGINES[engine].login })} onClick={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))}>
+            {L('ui.harness.addAProvider')}
           </button>
         )}
         {picked && ready && (
           <button className="btn btn--sm" onClick={() => setTesting(!testing)}>
-            {L('Testar', 'Test')}
+            {L('ui.harness.test')}
           </button>
         )}
         {!st.installed && !st.soon && (
           <button
             className="btn btn--sm btn--primary"
-            title={L('Abre um terminal que instala pra você', 'Opens a terminal that installs it for you')}
+            title={L('ui.harness.opensATerminalThatInstalls')}
             onClick={() => void installEngine(engine).then((r) => setInstall(r.needsNode ? 'node' : r.opened ? 'started' : null))}
           >
-            {L('Instalar', 'Install')}
+            {L('ui.harness.install')}
           </button>
         )}
         {st.installed && !st.loggedIn && !st.soon && (
           <button
             className="btn btn--sm btn--primary"
-            title={L(`Abre um terminal com: ${ENGINES[engine].login}`, `Opens a terminal with: ${ENGINES[engine].login}`)}
+            title={L('ui.harness.opensATerminalWithLogin', { login: ENGINES[engine].login })}
             onClick={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))}
           >
-            {L('Entrar', 'Sign in')}
+            {L('ui.harness.signIn')}
           </button>
         )}
       </div>
       {manual && (!st.loggedIn || st.route === 'providers') && (
         <div className="harness__body">
-          <span className="hint">{L('Não deu pra abrir um terminal daqui. Pra entrar, cole isto no seu terminal:', "A terminal couldn't be opened from here. To sign in, paste this in your terminal:")}</span>
+          <span className="hint">{L('ui.harness.terminalCouldntBeOpenedFrom')}</span>
           <code className="harness__cmd">{manual}</code>
         </div>
       )}
-      {!st.installed && install === 'started' && <p className="hint harness__body">{L('Instalando no terminal que abriu. Quando terminar, ele aparece aqui sozinho.', "Finish installing in the terminal. Tucano picks it up on its own.")}</p>}
+      {!st.installed && install === 'started' && <p className="hint harness__body">{L('ui.harness.finishInstallingInTheTerminal')}</p>}
       {!st.installed && install === 'node' && (
         <p className="hint hint--warn harness__body">
-          {L(`O ${ENGINES[engine].label} precisa do Node.js. Instale o Node.js e depois clique em Instalar de novo.`, `${ENGINES[engine].label} needs Node.js. Install Node.js, then click Install again.`)}{' '}
+          {L('ui.harness.labelNeedsNodeJsInstallNode', { label: ENGINES[engine].label })}{' '}
           <button className="btn btn--ghost btn--sm" onClick={() => openExternal('https://nodejs.org/')}>
-            {L('Baixar o Node.js', 'Get Node.js')}
+            {L('ui.harness.getNodeJs')}
           </button>
         </p>
       )}
       {!st.installed && (
         <div className="harness__body">
           {/* npm.cmd: PowerShell blocks npm's .ps1 on a fresh Windows (scripts disabled). */}
-          <span className="hint">{windows ? L('Ou cole no PowerShell:', 'Or paste in PowerShell:') : L('Ou cole no terminal:', 'Or paste in a terminal:')}</span>
+          <span className="hint">{windows ? L('ui.harness.orPasteInPowershell') : L('ui.harness.orPasteInATerminal')}</span>
           <code className="harness__cmd">{windows ? (ENGINES[engine].windows ?? ENGINES[engine].install).replace(/^npm /, 'npm.cmd ') : ENGINES[engine].install}</code>
         </div>
       )}
       {st.warning && <p className="hint hint--warn harness__body">{st.warning}</p>}
-      {st.route === 'gateway' && picked && <p className="hint harness__body">{L(`Os agentes usam esse mesmo gateway. A telemetria do ${ENGINES[engine].label} fica desligada, pra nada sair por fora dele.`, `Agents use this same gateway. ${ENGINES[engine].label}'s telemetry stays off, so nothing leaves around it.`)}</p>}
-      {st.soon && st.installed && <p className="hint harness__body">{L(`A sua configuração já foi encontrada. O Tucano ainda não roda agentes no ${ENGINES[engine].label}: chega numa próxima versão.`, `Your setup was found. Tucano doesn't run agents on ${ENGINES[engine].label} yet: it's coming in a future version.`)}</p>}
+      {st.route === 'gateway' && picked && <p className="hint harness__body">{L('ui.harness.agentsUseThisSameGateway', { label: ENGINES[engine].label })}</p>}
+      {st.soon && st.installed && <p className="hint harness__body">{L('ui.harness.yourSetupWasFoundTucanoDoesnt', { label: ENGINES[engine].label })}</p>}
       {testing && (
         <div className="harness__body">
           <div className="harness__test">
             <ModelPicker value={model} onChange={setModel} engines={[engine]} />
             <button className="btn btn--primary btn--sm" disabled={!modelInfo(model)?.id} onClick={() => void test()}>
-              {L('Mandar teste', 'Send a test')}
+              {L('ui.harness.sendATest')}
             </button>
           </div>
           {result &&
             (result.ok ? (
               <p className="note note--ok">
-                <Icon name="check" size={14} /> {`${L('Funcionando.', 'Working.')} ${result.message}`}
+                <Icon name="check" size={14} /> {`${L('ui.harness.working')} ${result.message}`}
               </p>
             ) : (
               <EngineProblem engine={engine} message={result.message} onSignIn={() => void loginEngine(engine).then((r) => setManual(r.opened ? null : r.command))} onRetry={() => void test()} />
@@ -375,14 +375,11 @@ const ENDPOINT_PRESETS: EndpointPreset[] = [
     url: 'https://chat.maritaca.ai/api',
     note: () => (
       <>
-        {L('Modelos brasileiros da Maritaca. A chave sai em ', 'Brazilian models by Maritaca. Get a key at ')}
+        {L('ui.harness.brazilianModelsByMaritaca')}
         <button type="button" className="link" onClick={() => openExternal('https://plataforma.maritaca.ai/')}>
           plataforma.maritaca.ai
         </button>
-        {L(
-          ' › Chaves de API. Pros agentes, use o S5; o S5-br-sp roda todo no Brasil.',
-          ' › API keys. For agents, use S5; S5-br-sp runs entirely in Brazil.'
-        )}
+        {L('ui.harness.apiKeysForAgentsUseS5S5Br')}
       </>
     )
   },
@@ -443,30 +440,27 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
   return (
     <div className={`harness ${picked ? 'is-picked' : ''}`}>
       <div className="harness__head">
-        <button id={checkId} className={`harness__check ${picked ? 'is-on' : ''}`} disabled={!st.installed} onClick={toggle} aria-label={L('Usar o endpoint', 'Use the endpoint')}>
+        <button id={checkId} className={`harness__check ${picked ? 'is-on' : ''}`} disabled={!st.installed} onClick={toggle} aria-label={L('ui.harness.useTheEndpoint')}>
           {picked && <Icon name="check" size={12} />}
         </button>
         <label className="grow harness__name" htmlFor={checkId}>
-          <strong>{L('Endpoint próprio', 'Your own endpoint')}</strong>
-          <span className="harness__account">{st.installed ? st.account : L('OpenRouter, Maritaca, Ollama… sem instalar nada', 'OpenRouter, Maritaca, Ollama… nothing to install')}</span>
+          <strong>{L('ui.harness.yourOwnEndpoint')}</strong>
+          <span className="harness__account">{st.installed ? st.account : L('ui.harness.openrouterMaritacaOllama')}</span>
         </label>
         {st.installed && <span className="tag tag--ok">endpoint</span>}
         {picked && st.loggedIn && !open && (
           <button className="btn btn--sm" onClick={() => setTesting(!testing)}>
-            {L('Testar', 'Test')}
+            {L('ui.harness.test')}
           </button>
         )}
         <button className={`btn btn--sm ${st.installed ? '' : 'btn--primary'}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-          {st.installed ? L('Editar', 'Edit') : L('Configurar', 'Set up')}
+          {st.installed ? L('ui.harness.edit') : L('ui.harness.setUp')}
         </button>
       </div>
       {open && (
         <div className="harness__body endpoint">
           <p className="hint">
-            {L(
-              'Um endereço no padrão da OpenAI (/chat/completions) e a chave dele. Os agentes rodam direto nele, sem Claude Code nem Codex, e cada um usa um dos modelos que você marcar.',
-              'Enter an OpenAI-compatible address (/chat/completions) and its key. Agents run directly on the selected models, without Claude Code or Codex.'
-            )}
+            {L('ui.harness.enterAnOpenaiCompatibleAddress')}
           </p>
           <div className="endpoint__presets">
             {ENDPOINT_PRESETS.map((p) => (
@@ -477,20 +471,20 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
           </div>
           {note && <p className="hint"><span>{note()}</span></p>}
           <label className="field">
-            <span className="field__label">{L('Endereço', 'Address')}</span>
+            <span className="field__label">{L('ui.harness.address')}</span>
             <input value={url} spellCheck={false} placeholder="https://openrouter.ai/api/v1" onChange={(e) => setUrl(e.target.value)} />
           </label>
           <label className="field">
-            <span className="field__label">{L('Chave', 'Key')}</span>
-            <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={saved?.hasKey ? L('Salva. Digite pra trocar.', 'Saved. Type to replace it.') : L('Opcional num servidor local', 'Optional for a local server')} onChange={(e) => setKey(e.target.value)} />
+            <span className="field__label">{L('ui.harness.key')}</span>
+            <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={saved?.hasKey ? L('ui.harness.savedTypeToReplaceIt') : L('ui.harness.optionalForALocalServer')} onChange={(e) => setKey(e.target.value)} />
           </label>
           <div className="endpoint__actions">
             <button className="btn btn--sm" disabled={!url.trim() || busy !== null} onClick={() => void probe()}>
-              {busy === 'probe' ? L('Buscando…', 'Fetching…') : L('Buscar os modelos', 'Fetch the models')}
+              {busy === 'probe' ? L('ui.harness.fetching') : L('ui.harness.fetchTheModels')}
             </button>
             {saved && (
               <button className="btn btn--ghost btn--sm" disabled={busy !== null} onClick={() => void setEndpoint('', []).then(() => (setUrl(''), setListed(null), setChosen([]), setOpen(false)))}>
-                {L('Remover o endpoint', 'Remove the endpoint')}
+                {L('ui.harness.removeTheEndpoint')}
               </button>
             )}
           </div>
@@ -498,10 +492,10 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
           {listed && listed.length > 0 && (
             <>
               <div className="endpoint__head">
-                <span className="field__label">{L(`Modelos que os agentes podem usar (${chosen.length} de ${listed.length})`, `Models the agents may use (${chosen.length} of ${listed.length})`)}</span>
-                {listed.length > 8 && <input className="endpoint__filter" value={filter} placeholder={L('Filtrar…', 'Filter…')} onChange={(e) => setFilter(e.target.value)} />}
+                <span className="field__label">{L('ui.harness.modelsTheAgentsMayUseChosencount', { chosenCount: chosen.length, listedCount: listed.length })}</span>
+                {listed.length > 8 && <input className="endpoint__filter" value={filter} placeholder={L('ui.harness.filter')} onChange={(e) => setFilter(e.target.value)} />}
               </div>
-              <div className="endpoint__models" role="group" aria-label={L('Modelos', 'Models')}>
+              <div className="endpoint__models" role="group" aria-label={L('ui.harness.models')}>
                 {shown.map((m) => (
                   <label key={m} className="endpoint__model">
                     <input type="checkbox" checked={chosen.includes(m)} onChange={() => flip(m)} />
@@ -509,15 +503,15 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
                   </label>
                 ))}
               </div>
-              <p className="hint">{L('O modelo precisa saber chamar ferramentas: é por elas que um agente pede a outro, pergunta a você e usa os conectores.', 'The model must support tool calls so the agent can ask other agents or you, and use connectors.')}</p>
+              <p className="hint">{L('ui.harness.modelMustSupportToolCalls')}</p>
             </>
           )}
           <div className="endpoint__actions">
             <button className="btn btn--primary btn--sm" disabled={!url.trim() || busy !== null || (listed !== null && chosen.length === 0)} onClick={() => void save()}>
-              {busy === 'save' ? L('Salvando…', 'Saving…') : L('Salvar', 'Save')}
+              {busy === 'save' ? L('ui.harness.saving') : L('ui.harness.save')}
             </button>
             <button className="btn btn--ghost btn--sm" onClick={() => setOpen(false)}>
-              {L('Cancelar', 'Cancel')}
+              {L('ui.harness.cancel')}
             </button>
           </div>
         </div>
@@ -527,10 +521,10 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
           <div className="harness__test">
             <ModelPicker value={model} onChange={setModel} engines={['endpoint']} />
             <button className="btn btn--primary btn--sm" disabled={!modelInfo(model)?.id} onClick={() => void testEngine(model).then(setResult, (e: unknown) => setResult({ ok: false, message: e instanceof Error ? e.message : String(e) }))}>
-              {L('Mandar teste', 'Send a test')}
+              {L('ui.harness.sendATest')}
             </button>
           </div>
-          {result && (result.ok ? <p className="note note--ok"><Icon name="check" size={14} /> {`${L('Funcionando.', 'Working.')} ${result.message}`}</p> : <p className="hint hint--warn">{result.message}</p>)}
+          {result && (result.ok ? <p className="note note--ok"><Icon name="check" size={14} /> {`${L('ui.harness.working')} ${result.message}`}</p> : <p className="hint hint--warn">{result.message}</p>)}
         </div>
       )}
     </div>
@@ -541,7 +535,7 @@ function EndpointRow({ st, picked, toggle }: { st: EngineStatus; picked: boolean
 export function OutsideGateway({ what }: { what: string }): ReactNode {
   return (
     <p className="hint hint--warn">
-      <Icon name="shield" size={13} /> {L('Fora do gateway:', 'Outside the gateway:')} {what} {L('Ligue só se a empresa permitir.', 'Only turn it on if your company allows it.')}
+      <Icon name="shield" size={13} /> {L('ui.harness.outsideTheGateway')} {what} {L('ui.harness.onlyTurnItOnIfYourCompany')}
     </p>
   )
 }
@@ -579,8 +573,8 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
   return (
     <section className="card from-harness">
       <div className="from-harness__head">
-        <strong>{L('No Claude Code, Codex e outros que você usa', 'In Claude Code, Codex and others you use')}</strong>
-        <span className="muted small">{L('Os servidores MCP que você já configurou. Ao adicionar, os agentes passam a usar pelo Tucano, com as permissões e aprovações daqui.', 'The MCP servers you already set up. Once added, agents use them through Tucano, with the permissions and approvals set here.')}</span>
+        <strong>{L('ui.harness.inClaudeCodeCodexAndOthers')}</strong>
+        <span className="muted small">{L('ui.harness.mcpServersYouAlreadySetUp')}</span>
       </div>
       {found.map((m) => (
         <div key={m.key} className="from-harness__row">
@@ -590,7 +584,7 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
           <span className="grow">
             <strong>{m.name}</strong>
             <span className="muted small mono truncate">{m.address}</span>
-            {m.missing && !m.added && <span className="hint hint--warn">{L('Usa cabeçalhos que o Tucano não manda', 'Uses headers Tucano doesn’t send')} ({m.missing.join(', ')}){L(': pode não conectar.', ': it may not connect.')}</span>}
+            {m.missing && !m.added && <span className="hint hint--warn">{L('ui.harness.usesHeadersTucanoDoesntSend')} ({m.missing.join(', ')}){L('ui.harness.itMayNotConnect')}</span>}
             {error?.key === m.key && <span className="hint hint--warn">{error.message}</span>}
           </span>
           {m.harnesses.map((e) => (
@@ -599,10 +593,10 @@ export function HarnessMcps({ onAdded }: { onAdded: (id: string) => void }): Rea
             </span>
           ))}
           {m.added ? (
-            <span className="tag tag--ok">{L('adicionado', 'added')}</span>
+            <span className="tag tag--ok">{L('ui.harness.added')}</span>
           ) : (
             <button className="btn btn--sm" disabled={busy === m.key} onClick={() => void add(m)}>
-              {busy === m.key ? L('Adicionando…', 'Adding…') : L('Adicionar', 'Add')}
+              {busy === m.key ? L('ui.harness.adding') : L('ui.harness.add')}
             </button>
           )}
         </div>
@@ -644,39 +638,39 @@ export function AccountsCard(): ReactNode {
           <div className="grow">
             <strong>{a.name}</strong>
             <p className="muted small">
-              {ENGINES[a.engine].label} · {a.loggedIn ? (a.detail ?? L('Pronta', 'Ready')) : L('Falta entrar', 'Not signed in')}
+              {ENGINES[a.engine].label} · {a.loggedIn ? (a.detail ?? L('ui.harness.ready2')) : L('ui.harness.notSignedIn')}
             </p>
             {manual[a.id] && !a.loggedIn && (
               <>
-                <span className="hint">{L('Não deu pra abrir um terminal daqui. Pra entrar, cole isto no seu terminal:', "A terminal couldn't be opened from here. To sign in, paste this in your terminal:")}</span>
+                <span className="hint">{L('ui.harness.terminalCouldntBeOpenedFrom')}</span>
                 <code className="harness__cmd">{manual[a.id]}</code>
               </>
             )}
           </div>
           {!a.loggedIn && (
             <button className="btn btn--sm btn--primary" onClick={() => void loginAccount(a.id).then((r) => setManual((m) => ({ ...m, [a.id]: r.opened ? '' : r.command })))}>
-              {L('Entrar', 'Sign in')}
+              {L('ui.harness.signIn')}
             </button>
           )}
           {primaryAccountOf(settings, a.engine) === a.id ? (
             <>
-              <span className="muted small">{L('Principal', 'Primary')}</span>
+              <span className="muted small">{L('ui.harness.primary')}</span>
               <button className="btn btn--ghost btn--sm" onClick={() => setPrimary(a.engine, '')}>
-                {L('Tirar da principal', 'Unset as primary')}
+                {L('ui.harness.unsetAsPrimary')}
               </button>
             </>
           ) : (
             <button className="btn btn--ghost btn--sm" disabled={!a.loggedIn} onClick={() => setPrimary(a.engine, a.id)}>
-              {L('Definir como principal', 'Set as primary')}
+              {L('ui.harness.setAsPrimary')}
             </button>
           )}
           {removing === a.id ? (
             <button className="btn btn--sm btn--danger" onClick={() => void removeAccount(a.id).then(() => setRemoving(null))}>
-              {L('Remover mesmo', 'Remove it')}
+              {L('ui.harness.removeIt')}
             </button>
           ) : (
             <button className="btn btn--ghost btn--sm" onClick={() => setRemoving(a.id)}>
-              {L('Remover', 'Remove')}
+              {L('ui.harness.remove')}
             </button>
           )}
         </div>
@@ -686,24 +680,21 @@ export function AccountsCard(): ReactNode {
           value={engine}
           onChange={(v) => { if (v) void setEngine(v as AccountEngine) }}
           options={ACCOUNT_ENGINES.filter((e) => engines[e].installed && accountsOn(e, os)).map((e) => ({ value: e, label: ENGINES[e].label }))}
-          placeholder={L('Motor', 'Engine')}
+          placeholder={L('ui.harness.engine')}
         />
-        <input className="grow" placeholder={L('Nome da conta (ex.: Trabalho)', 'Account name (e.g. Work)')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
+        <input className="grow" placeholder={L('ui.harness.accountNameEGWork')} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />
         <button className="btn btn--sm" disabled={!engines[engine].installed} onClick={() => void add()}>
-          {L('Adicionar e entrar', 'Add and sign in')}
+          {L('ui.harness.addAndSignIn')}
         </button>
       </div>
       {engine === 'antigravity' && (
         <p className="hint">
-          {L('O login abre o Antigravity num terminal: entre com a outra conta Google, espere ele responder e saia com /quit.', 'Signing in opens Antigravity in a terminal: sign in with the other Google account, wait for it to answer and leave with /quit.')}
+          {L('ui.harness.signingInOpensAntigravity')}
         </p>
       )}
       {removing && (
         <p className="hint hint--warn">
-          {L(
-            `Os agentes dessa conta voltam pro login de sempre do ${ENGINES[accounts.find((a) => a.id === removing)?.engine ?? 'claude'].label}, e o login dela sai deste computador.`,
-            `Its agents go back to ${ENGINES[accounts.find((a) => a.id === removing)?.engine ?? 'claude'].label}’s usual login, and its sign-in leaves this computer.`
-          )}
+          {L('ui.harness.itsAgentsGoBackToLabelSUsual', { label: ENGINES[accounts.find((a) => a.id === removing)?.engine ?? 'claude'].label })}
         </p>
       )}
     </div>
@@ -717,20 +708,20 @@ export function AccountPicker({ draft, patch }: { draft: Agent; patch: (p: Parti
   if (!accounts.length || !engine) return null
   const value = accounts.some((a) => a.id === draft.accountId) ? draft.accountId! : ''
   const chosen = accounts.find((a) => a.id === value)
-  const usualLabel = L(`A de sempre do ${ENGINES[engine].label}`, `${ENGINES[engine].label}’s usual one`)
+  const usualLabel = L('ui.harness.labelSUsualOne', { label: ENGINES[engine].label })
   return (
     <label className="field">
-      <span className="field__label">{L('Conta', 'Account')}</span>
+      <span className="field__label">{L('ui.harness.account')}</span>
       <Select
         value={value || null}
         onChange={(v) => patch({ accountId: v || undefined })}
         options={[
           { value: '', label: usualLabel },
-          ...accounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L(' (falta entrar)', ' (not signed in)')) }))
+          ...accounts.map((a) => ({ value: a.id, label: a.name + (a.loggedIn ? '' : L('ui.harness.notSignedIn3')) }))
         ]}
         placeholder={usualLabel}
       />
-      {chosen && !chosen.loggedIn && <span className="hint hint--warn">{L('Essa conta ainda não entrou: o agente não responde até você entrar nela em Configurações › Modelos.', 'This account isn’t signed in yet: the agent won’t reply until you sign in under Settings › Models.')}</span>}
+      {chosen && !chosen.loggedIn && <span className="hint hint--warn">{L('ui.harness.thisAccountIsntSignedInYet')}</span>}
     </label>
   )
 }

@@ -149,14 +149,11 @@ export class Servers {
     const name = serverName(p.origin)
     const { response } = !ask ? { response: 0 } : await dialog.showMessageBox({
       type: 'question',
-      buttons: [L('Conectar', 'Connect'), L('Cancelar', 'Cancel')],
+      buttons: [L('main.servers.connect'), L('main.servers.cancel')],
       defaultId: 0,
       cancelId: 1,
-      message: L(`Conectar ao Tucano em ${name}?`, `Connect to the Tucano at ${name}?`),
-      detail: L(
-        'Esse link dá acesso a um Tucano num servidor: quem tem o link controla os agentes de lá. Conecte só se foi você quem criou esse servidor ou se confia em quem mandou o link.',
-        'This link gives access to a Tucano on a server: whoever has it controls the agents there. Connect only if you made that server or trust whoever sent the link.'
-      )
+      message: L('main.servers.connectToTheTucanoAtName', { name }),
+      detail: L('main.servers.thisLinkGivesAccessToATucano')
     })
     if (response !== 0) return 'cancelled'
     // A one-time code is spent here, after the click, never by opening the link: a key of this
@@ -171,8 +168,8 @@ export class Servers {
     if (!sealed) {
       await dialog.showMessageBox({
         type: 'error',
-        message: L('Não dá pra guardar esse acesso com segurança aqui', "This access can't be kept safely here"),
-        detail: L('O cofre de senhas do sistema não está disponível. Abra o endereço no navegador por enquanto.', "The system's password store isn't available. Open the address in a browser for now.")
+        message: L('main.servers.thisAccessCantBeKeptSafely'),
+        detail: L('main.servers.systemsPasswordStoreIsnt')
       })
       return 'unsafe'
     }
@@ -243,7 +240,7 @@ export class Servers {
     const token = this.deps.unseal(s.token)
     if (!token) {
       console.error('[servers] the saved access could not be unsealed')
-      if (!quiet) void dialog.showMessageBox({ type: 'error', message: L('Não consegui abrir o acesso guardado', "Couldn't open the saved access"), detail: L('Conecte de novo com o link do servidor.', "Connect again with the server's link.") })
+      if (!quiet) void dialog.showMessageBox({ type: 'error', message: L('main.servers.couldntOpenTheSavedAccess'), detail: L('main.servers.connectAgainWithTheServers') })
       return null
     }
     const ses = session.fromPartition(`persist:server-${s.id}`)
@@ -438,11 +435,11 @@ export class Servers {
     if (!s) return false
     const { response } = !ask ? { response: 0 } : await dialog.showMessageBox({
       type: 'warning',
-      buttons: [L('Esquecer', 'Forget'), L('Cancelar', 'Cancel')],
+      buttons: [L('main.servers.forget'), L('main.servers.cancel')],
       defaultId: 1,
       cancelId: 1,
-      message: L(`Esquecer o Tucano em ${serverName(s.origin)}?`, `Forget the Tucano at ${serverName(s.origin)}?`),
-      detail: L('Só este computador esquece o acesso. O Tucano do servidor continua lá, com tudo.', 'Only this computer forgets the access. The Tucano on the server stays there, with everything.')
+      message: L('main.servers.forgetTheTucanoAtServername', { serverName: serverName(s.origin) }),
+      detail: L('main.servers.onlyThisComputerForgetsThe')
     })
     if (response !== 0) return false
     if (this.active === id) this.showLocal()
@@ -473,12 +470,12 @@ export class Servers {
   menu(pasted: () => string | Promise<string>): MenuItemConstructorOptions[] {
     const list = this.list()
     return [
-      { label: L('Este computador', 'This computer'), click: () => (this.showLocal(), this.deps.showLocal()) },
+      { label: L('main.servers.thisComputer'), click: () => (this.showLocal(), this.deps.showLocal()) },
       ...this.windowsMenu(),
       { type: 'separator' },
-      { label: L('Conectar com o link copiado', 'Connect with the copied link'), click: () => void Promise.resolve(pasted()).then((t) => this.pairFromOutside(t)) },
+      { label: L('main.servers.connectWithTheCopiedLink'), click: () => void Promise.resolve(pasted()).then((t) => this.pairFromOutside(t)) },
       ...(list.length
-        ? [{ label: L('Esquecer um servidor', 'Forget a server'), submenu: list.map((s): MenuItemConstructorOptions => ({ label: serverName(s.origin), click: () => void this.forget(s.id, true) })) }]
+        ? [{ label: L('main.servers.forgetAServer'), submenu: list.map((s): MenuItemConstructorOptions => ({ label: serverName(s.origin), click: () => void this.forget(s.id, true) })) }]
         : [])
     ]
   }

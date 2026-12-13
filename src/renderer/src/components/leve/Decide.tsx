@@ -28,21 +28,21 @@ import { isPaying, keeperOf, otherThan, untilWords, whenWords, whyMine, type Why
 
 // The usual fields by the words people use for them.
 const KEYS = (): Record<string, string> => ({
-  recipient_email: L('Para', 'To'),
-  to: L('Para', 'To'),
-  cc: L('Cópia', 'Cc'),
-  subject: L('Assunto', 'Subject'),
-  body: L('Texto', 'Text'),
-  text: L('Texto', 'Text'),
-  message: L('Mensagem', 'Message'),
-  title: L('Título', 'Title'),
-  summary: L('Título', 'Title'),
-  start_datetime: L('Começa', 'Starts'),
-  start_time: L('Começa', 'Starts'),
-  end_datetime: L('Termina', 'Ends'),
-  end_time: L('Termina', 'Ends'),
-  location: L('Onde', 'Where'),
-  description: L('Descrição', 'Description')
+  recipient_email: L('ui.leve.decide.to'),
+  to: L('ui.leve.decide.to'),
+  cc: L('ui.leve.decide.cc'),
+  subject: L('ui.leve.decide.subject'),
+  body: L('ui.leve.decide.text'),
+  text: L('ui.leve.decide.text'),
+  message: L('ui.leve.decide.message'),
+  title: L('ui.leve.decide.title'),
+  summary: L('ui.leve.decide.title'),
+  start_datetime: L('ui.leve.decide.starts'),
+  start_time: L('ui.leve.decide.starts'),
+  end_datetime: L('ui.leve.decide.ends'),
+  end_time: L('ui.leve.decide.ends'),
+  location: L('ui.leve.decide.where'),
+  description: L('ui.leve.decide.description')
 })
 
 // What the call carries, as a few readable lines: the short text values, not ids or JSON.
@@ -112,7 +112,7 @@ function Asked({ person, ask, now }: { person: Person; ask?: Message; now: numbe
       <PersonFace id={person.id} name={person.name} size={32} />
       <div className="lvt-h-asked__body">
         <span className="lvt-h-asked__who">
-          <strong>{firstName(person.name)}</strong> {ask ? L(`pediu, ${whenWords(ask.at, now)}`, `asked, ${whenWords(ask.at, now)}`) : L('pediu', 'asked')}
+          <strong>{firstName(person.name)}</strong> {ask ? L('ui.leve.decide.askedWhenwords', { whenWords: whenWords(ask.at, now) }) : L('ui.leve.decide.asked')}
         </span>
         {ask?.text.trim() && <p className="lvt-h-asked__words">{ask.text.trim()}</p>}
       </div>
@@ -122,20 +122,17 @@ function Asked({ person, ask, now }: { person: Person; ask?: Message; now: numbe
 
 // Why someone else's request waits for me, in the orange note.
 function whyWords(why: Why, paying: boolean, colleague: string, keeper: Person | undefined, now: number): string {
-  const lead = paying ? L('pagar é sempre com quem cuida do colega', 'paying is always up to whoever looks after the colleague') : L('esse ok é de quem cuida do colega', 'this ok belongs to whoever looks after the colleague')
+  const lead = paying ? L('ui.leve.decide.payingIsAlwaysUpToWhoever') : L('ui.leve.decide.thisOkBelongsToWhoeverLooks')
   const who = keeper ? firstName(keeper.name) : ''
   if (why.why === 'cover')
-    return L(
-      `${lead}, e quem cuida de ${colleague} é ${who}. Você responde por ${who}${keeper?.delegateUntil ? ` até ${untilWords(keeper.delegateUntil, now)}` : ''}.`,
-      `${lead}, and ${who} looks after ${colleague}. You answer for ${who}${keeper?.delegateUntil ? ` until ${untilWords(keeper.delegateUntil, now)}` : ''}.`
-    )
-  if (why.why === 'admin') return L(`${lead}, e quem cuida de ${colleague} é ${who}. Você cuida do Tucano, então também pode decidir.`, `${lead}, and ${who} looks after ${colleague}. You look after Tucano, so you can decide too.`)
-  return L(`${lead}, e quem cuida de ${colleague} é você.`, `${lead}, and you look after ${colleague}.`)
+    return L('ui.leve.decide.leadAndWhoLooksAfterColleague', { lead, colleague, who, hasDelegateUntil: !!keeper?.delegateUntil, untilWords: keeper?.delegateUntil ? untilWords(keeper.delegateUntil, now) : undefined })
+  if (why.why === 'admin') return L('ui.leve.decide.leadAndWhoLooksAfterColleague2', { lead, colleague, who })
+  return L('ui.leve.decide.leadAndYouLookAfterColleague', { lead, colleague })
 }
 
 export function Decide({ id }: { id: string }): ReactNode {
   const approval = useStore((s) => s.approvals.find((a) => a.id === id) ?? s.inbox.approvals.find((a) => a.id === id))
-  const name = useStore((s) => s.agents.find((a) => a.id === approval?.agentId)?.name ?? L('O agente', 'The agent'))
+  const name = useStore((s) => s.agents.find((a) => a.id === approval?.agentId)?.name ?? L('ui.leve.decide.agent'))
   const browser = useStore((s) => (approval ? browserOf(s, approval.agentId, approval.conversationId) : undefined))
   // Whose profile of the browser the click waits in: mine when it was asked in my own conversation with the agent.
   const whose = useStore((s) => browserWhose(s, browser ?? (approval?.account ? { person: approval.account } : undefined)))
@@ -165,9 +162,9 @@ export function Decide({ id }: { id: string }): ReactNode {
   if (!approval || approval.state !== 'pending')
     return (
       <div className="lv-solo">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.decide.home')} />
         <div className="lv-solo__col">
-          <p className="lv-calm">{approval ? L('Isso já foi decidido.', 'This was already decided.') : L('Esse pedido não está mais aqui.', 'This request is no longer here.')}</p>
+          <p className="lv-calm">{approval ? L('ui.leve.decide.thisWasAlreadyDecided') : L('ui.leve.decide.thisRequestIsNoLongerHere')}</p>
         </div>
       </div>
     )
@@ -175,13 +172,13 @@ export function Decide({ id }: { id: string }): ReactNode {
   if (asksKey(approval))
     return (
       <div className="lv-solo">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.decide.home')} />
         <div className="lv-solo__col">
           <header className="lv-decide__who">
             <Face agentId={approval.agentId} size={52} />
             <div className="grow">
-              <h1 className="lv-decide__h1">{typeof approval.args['nome'] === 'string' ? L(`${name} precisa de uma chave`, `${name} needs a key`) : L(`${name} precisa de um login`, `${name} needs a login`)}</h1>
-              <p className="lv-decide__lead">{L('Cole aqui: fica guardado no Tucano, e ninguém do time vê o que você colar.', 'Paste it here: it is kept in Tucano, and no one on the team sees what you paste.')}</p>
+              <h1 className="lv-decide__h1">{typeof approval.args['name'] === 'string' ? L('ui.leve.decide.nameNeedsAKey', { name }) : L('ui.leve.decide.nameNeedsALogin', { name })}</h1>
+              <p className="lv-decide__lead">{L('ui.leve.decide.pasteItHereItIsKeptInTucano')}</p>
             </div>
           </header>
           <KeyRequestCard approval={approval} />
@@ -193,8 +190,8 @@ export function Decide({ id }: { id: string }): ReactNode {
   const app = leveApp(approval)
   const what = leveWhat(approval)
   const verb = verbOf(approval)
-  const yes = verb ? L(`Pode ${verb}`, 'Go ahead') : L('Pode fazer', 'Go ahead')
-  const no = verb ? L(`Não ${verb}`, `Don’t ${verb}`) : L('Não', 'No')
+  const yes = verb ? L('ui.leve.decide.goAhead', { verb }) : L('ui.leve.decide.goAhead2')
+  const no = verb ? L('ui.leve.decide.dontVerb', { verb }) : L('ui.leve.decide.no')
   const decide = (d: 'approved' | 'refused'): void => {
     setBusy(true)
     void decideApproval(approval.id, d).then((ok) => {
@@ -211,26 +208,26 @@ export function Decide({ id }: { id: string }): ReactNode {
   const ownBrowser = own && approval.connectorId === 'navegador'
   const ownWhy = (
     <p className="lv-why">
-      <strong>{L('Só você decide:', 'Only you decide:')}</strong>{' '}
+      <strong>{L('ui.leve.decide.onlyYouDecide')}</strong>{' '}
       {ownBrowser
-        ? L(`é no navegador de ${name} com você. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is in ${name}’s browser with you. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)
-        : L(`é uma ação na sua conta. Nem quem cuida de ${name} nem quem cuida do Tucano dão esse ok por você, e ninguém mais vê este pedido.`, `it is an action on your account. Neither whoever looks after ${name} nor whoever looks after Tucano gives this ok for you, and no one else sees this request.`)}
+        ? L('ui.leve.decide.itIsInNameSBrowserWithYou', { name })
+        : L('ui.leve.decide.itIsAnActionOnYourAccount', { name })}
     </p>
   )
   const asked = asker ? <Asked person={asker} ask={ask} now={now} /> : null
   const askThem = asker ? (
     <button className="lv-btn lv-btn--tall" onClick={() => talkTo(asker.id)}>
-      {L(`Perguntar pra ${firstName(asker.name)}`, `Ask ${firstName(asker.name)}`)}
+      {L('ui.leve.decide.askFirstname', { firstName: firstName(asker.name) })}
     </button>
   ) : null
   // Whoever asked sees it on their Início; and who else could decide it, said without naming anyone's part twice.
   const after = own ? null : asker ? (
     <span className="lvt-h-quiet">
-      {L(`${firstName(asker.name)} vê no Início o que você decidir.`, `${firstName(asker.name)} sees on Home what you decide.`)}{' '}
+      {L('ui.leve.decide.firstnameSeesOnHomeWhatYou', { firstName: firstName(asker.name) })}{' '}
       {why?.why === 'admin' && keeper
-        ? L(`${firstName(keeper.name)}, que cuida de ${name}, também pode decidir.`, `${firstName(keeper.name)}, who looks after ${name}, can decide too.`)
-        : L('Quem cuida do Tucano também pode decidir.', 'Whoever looks after Tucano can decide too.')}
-      {theirsToo && ` ${L(`${firstName(asker.name)} também: ${name} deixa esse tipo de ok com quem pediu.`, `So can ${firstName(asker.name)}: ${name} leaves this kind of ok to whoever asked.`)}`}
+        ? L('ui.leve.decide.firstnameWhoLooksAfterName', { firstName: firstName(keeper.name), name })
+        : L('ui.leve.decide.whoeverLooksAfterTucanoCan')}
+      {theirsToo && ` ${L('ui.leve.decide.soCanFirstnameNameLeaves', { firstName: firstName(asker.name), name })}`}
     </span>
   ) : null
 
@@ -239,22 +236,22 @@ export function Decide({ id }: { id: string }): ReactNode {
     return (
       <div className="lv-solo lv-solo--wide">
         <div className="lv-solo__top">
-          <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+          <Back to={{ kind: 'home' }} label={L('ui.leve.decide.home')} />
           <button className="lv-solo__later" onClick={() => navigate({ kind: 'home' })}>
-            {L('Decidir depois', 'Decide later')}
+            {L('ui.leve.decide.decideLater')}
           </button>
         </div>
         <div className="lv-solo__col lv-solo__col--wide">
           <header className="lv-decide__who">
             <Face agentId={approval.agentId} size={48} />
             <div className="grow">
-              <h1 className="lv-decide__h1 lv-decide__h1--risk">{verb ? L(`${name} parou antes de ${verb}.`, `${name} stopped before going ahead.`) : L(`${name} parou antes de continuar.`, `${name} stopped before going on.`)}</h1>
-              <p className="lv-decide__lead">{L('Está tudo pronto. Esse passo não tem volta, então ele é seu.', 'Everything is ready. This step can’t be undone, so it’s yours.')}</p>
+              <h1 className="lv-decide__h1 lv-decide__h1--risk">{verb ? L('ui.leve.decide.nameStoppedBeforeGoingAhead', { name, verb }) : L('ui.leve.decide.nameStoppedBeforeGoingOn', { name })}</h1>
+              <p className="lv-decide__lead">{L('ui.leve.decide.everythingIsReadyThisStep')}</p>
             </div>
           </header>
           {asked}
           {inBrowser ? (
-            <section className="lv-decide__browser" aria-label={L(`O navegador de ${name}, parado nesse passo`, `${name}’s browser, stopped at this step`)}>
+            <section className="lv-decide__browser" aria-label={L('ui.leve.decide.nameSBrowserStoppedAtThis', { name })}>
               <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
             </section>
           ) : (
@@ -263,7 +260,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           {own && ownWhy}
           <p className="lv-decide__lockline">
             <Icon name="lock" size={13} />
-            {verb ? L(`${capital(verb)} é sempre com você. Depois do ok, desfazer só por fora do Tucano.`, `${capital(verb)} is always up to you. After your ok, undoing it is only outside Tucano.`) : L('Isso é sempre com você. Depois do ok, desfazer só por fora do Tucano.', 'This is always up to you. After your ok, undoing it is only outside Tucano.')}
+            {verb ? L('ui.leve.decide.capitalIsAlwaysUpToYouAfter', { capital: capital(verb) }) : L('ui.leve.decide.thisIsAlwaysUpToYouAfter')}
           </p>
           <div className="lv-bar-actions">
             <span className="lv-bar-actions__what">
@@ -272,7 +269,7 @@ export function Decide({ id }: { id: string }): ReactNode {
             </span>
             {inBrowser && mayTake && (
               <button className="lv-btn lv-btn--tall lv-btn--quiet" onClick={() => browserAction(approval.agentId, 'show', whose)}>
-                {L('Eu mesmo clico', 'I’ll click it myself')}
+                {L('ui.leve.decide.illClickItMyself')}
               </button>
             )}
             {askThem}
@@ -291,18 +288,18 @@ export function Decide({ id }: { id: string }): ReactNode {
   // Any other approval (prototype "Precisa de você: a conta de luz"): who wants what, the card, why, three buttons.
   return (
     <div className="lv-solo">
-      <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+      <Back to={{ kind: 'home' }} label={L('ui.leve.decide.home')} />
       <div className="lv-solo__col">
         <header className="lv-decide__who">
           <Face agentId={approval.agentId} size={52} />
           <div className="grow">
-            <h1 className="lv-decide__h1">{L(`${name} quer ${what.charAt(0).toLowerCase()}${what.slice(1)}`, `${name} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`)}</h1>
-            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : ownBrowser ? L(`No navegador de ${name} com você. Precisa do seu ok pra seguir.`, `In ${name}’s browser with you. It needs your ok to go on.`) : own ? L('Na sua conta. Precisa do seu ok pra seguir.', 'On your account. It needs your ok to go on.') : L('Precisa do seu ok pra seguir.', 'It needs your ok to go on.')}</p>
+            <h1 className="lv-decide__h1">{L('ui.leve.decide.nameWantsToCharatWhat', { name, charAt: what.charAt(0).toLowerCase(), what: what.slice(1) })}</h1>
+            <p className="lv-decide__lead">{approval.checked && approval.why ? approval.why : ownBrowser ? L('ui.leve.decide.inNameSBrowserWithYouItNeeds', { name }) : own ? L('ui.leve.decide.onYourAccountItNeedsYour') : L('ui.leve.decide.itNeedsYourOkToGoOn')}</p>
           </div>
         </header>
         {asked}
         {inBrowser && (
-          <section className="lv-decide__browser" aria-label={L(`O navegador de ${name}, parado nesse passo`, `${name}’s browser, stopped at this step`)}>
+          <section className="lv-decide__browser" aria-label={L('ui.leve.decide.nameSBrowserStoppedAtThis', { name })}>
             <BrowserCard agentId={approval.agentId} conversationId={approval.conversationId} big />
           </section>
         )}
@@ -311,14 +308,14 @@ export function Decide({ id }: { id: string }): ReactNode {
           ownWhy
         ) : asker && why ? (
           <p className="lv-why lvt-h-why">
-            <strong>{L('Por que espera você:', 'Why it waits for you:')}</strong> {whyWords(why, isPaying(approval), name, keeper, now)}
+            <strong>{L('ui.leve.decide.whyItWaitsForYou')}</strong> {whyWords(why, isPaying(approval), name, keeper, now)}
           </p>
         ) : (
           <p className="lv-why">
-            <strong>{L('Por que espera você:', 'Why it waits for you:')}</strong>{' '}
+            <strong>{L('ui.leve.decide.whyItWaitsForYou')}</strong>{' '}
             {(verb && ['pagar', 'comprar', 'enviar', 'apagar', 'transferir'].includes(verb)) || noWayBack(approval)
-              ? L(`${verb ?? 'isso'} é sempre com você. ${name} confere e deixa pronto, mas isso só acontece com o seu ok.`, `that is always up to you. ${name} checks it and gets it ready, but it only happens with your ok.`)
-              : L(`${name} pede o seu ok antes de mudar algo fora do Tucano, como vocês combinaram.`, `${name} asks for your ok before changing something outside Tucano, as you agreed.`)}
+              ? L('ui.leve.decide.thatIsAlwaysUpToYouNameChecks', { verb, hasVerb: verb != null, name })
+              : L('ui.leve.decide.nameAsksForYourOkBeforeChanging', { name })}
           </p>
         )}
         <div className="lv-decide__actions">
@@ -328,7 +325,7 @@ export function Decide({ id }: { id: string }): ReactNode {
           {askThem}
           {inBrowser && mayTake && (
             <button className="lv-btn lv-btn--tall" onClick={() => browserAction(approval.agentId, 'show', whose)}>
-              {L('Eu mesmo faço', 'I’ll do it myself')}
+              {L('ui.leve.decide.illDoItMyself')}
             </button>
           )}
           <button className="lv-btn lv-btn--tall lv-btn--no" disabled={busy} onClick={() => decide('refused')}>
@@ -348,7 +345,7 @@ function Sources({ sources, by }: { sources: ApprovalSource[]; by?: string | und
   const open = (link: string): void => (/^https?:\/\//i.test(link) ? openExternal(link) : navigate({ kind: 'documents', doc: link }))
   return (
     <p className="lv-sources">
-      <span className="lv-sources__lead">{by ? L(`De onde ${by} tirou:`, `Where ${by} got it:`) : L('De onde tirei:', 'Where I got it:')}</span>
+      <span className="lv-sources__lead">{by ? L('ui.leve.decide.whereByGotIt', { by }) : L('ui.leve.decide.whereIGotIt')}</span>
       {sources.map((s, i) =>
         s.link ? (
           <button key={i} className="lv-sources__chip is-link" title={/^https?:/i.test(s.link) ? s.link : undefined} onClick={() => open(s.link!)}>
@@ -366,13 +363,13 @@ function Sources({ sources, by }: { sources: ApprovalSource[]; by?: string | und
 
 // Verbs whose step has no way back from Tucano, and how each reads once done.
 const NO_WAY_BACK = ['pagar', 'comprar', 'enviar', 'apagar', 'transferir', 'publicar']
-const PAST: Record<string, [string, string]> = {
-  pagar: ['Pago', 'Paid'],
-  comprar: ['Comprado', 'Bought'],
-  enviar: ['Enviado', 'Sent'],
-  apagar: ['Apagado', 'Deleted'],
-  transferir: ['Transferido', 'Transferred'],
-  publicar: ['Publicado', 'Published']
+const PAST: Record<string, string> = {
+  pagar: 'ui.leve.decide.past.pagar',
+  comprar: 'ui.leve.decide.past.comprar',
+  enviar: 'ui.leve.decide.past.enviar',
+  apagar: 'ui.leve.decide.past.apagar',
+  transferir: 'ui.leve.decide.past.transferir',
+  publicar: 'ui.leve.decide.past.publicar'
 }
 
 // After the ok on a step with no way back (prototype "Comprado"): it's done, it can't be undone here, and
@@ -386,16 +383,16 @@ function Done({ approval: decided, name }: { approval: Approval; name: string })
   const args = leveArgs(approval)
   const money = moneyOf(args)
   const lines = argLines(args).filter((l) => !MONEY.test(l.key))
-  const past = verb && PAST[verb] ? L(PAST[verb][0], PAST[verb][1]) : L('Feito', 'Done')
+  const past = verb && PAST[verb] ? L(PAST[verb]) : L('ui.leve.decide.done')
   const [asked, setAsked] = useState(false)
   const giveBack = (): void => {
     setAsked(true)
-    sendMessage(approval.conversationId, L(`Quero devolver: ${what}${money ? ` (${money})` : ''}. Veja como pedir a devolução e me mostre antes de fazer.`, `I want to return it: ${what}${money ? ` (${money})` : ''}. See how to ask for a return and show me before doing it.`))
+    sendMessage(approval.conversationId, L('ui.leve.decide.iWantToReturnItWhatSeeHow', { what, hasMoney: !!money, money }))
     navigate({ kind: 'conversation', id: approval.conversationId })
   }
   return (
     <div className="lv-solo">
-      <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+      <Back to={{ kind: 'home' }} label={L('ui.leve.decide.home')} />
       <div className="lv-solo__col">
         <header className="lv-decide__who">
           <span className={`lv-done-mark ${ended && ended !== 'done' ? 'is-bad' : ''}`} aria-hidden>
@@ -404,18 +401,18 @@ function Done({ approval: decided, name }: { approval: Approval; name: string })
           <div className="grow">
             {!ended ? (
               <>
-                <h1 className="lv-decide__h1">{L('Fazendo agora…', 'Doing it now…')}</h1>
-                <p className="lv-decide__lead">{L(`${name} recebeu o seu ok e está fazendo.`, `${name} got your ok and is doing it.`)}</p>
+                <h1 className="lv-decide__h1">{L('ui.leve.decide.doingItNow')}</h1>
+                <p className="lv-decide__lead">{L('ui.leve.decide.nameGotYourOkAndIsDoingIt', { name })}</p>
               </>
             ) : ended === 'done' ? (
               <>
                 <h1 className="lv-decide__h1">{past}.</h1>
-                <p className="lv-decide__lead">{L(`${name} seguiu com o seu ok.`, `${name} went ahead with your ok.`)}</p>
+                <p className="lv-decide__lead">{L('ui.leve.decide.nameWentAheadWithYourOk', { name })}</p>
               </>
             ) : (
               <>
-                <h1 className="lv-decide__h1">{L('Não deu certo.', 'It didn’t work.')}</h1>
-                <p className="lv-decide__lead">{approval.outcome || L(`${name} tentou, mas não conseguiu. Veja na conversa o que aconteceu.`, `${name} tried, but couldn’t. See what happened in the conversation.`)}</p>
+                <h1 className="lv-decide__h1">{L('ui.leve.decide.itDidntWork')}</h1>
+                <p className="lv-decide__lead">{approval.outcome || L('ui.leve.decide.nameTriedButCouldntSeeWhat', { name })}</p>
               </>
             )}
           </div>
@@ -437,20 +434,20 @@ function Done({ approval: decided, name }: { approval: Approval; name: string })
           )}
         </section>
         <p className="lv-decide__lockline">
-          <Icon name="lock" size={13} /> {L('Isso não se desfaz pelo Tucano.', 'This can’t be undone from Tucano.')}
-          {verb === 'comprar' ? L(' Se mudar de ideia, dá pra pedir a devolução.', ' If you change your mind, you can ask for a return.') : ''}
+          <Icon name="lock" size={13} /> {L('ui.leve.decide.thisCantBeUndoneFromTucano')}
+          {verb === 'comprar' ? L('ui.leve.decide.ifYouChangeYourMindYouCan') : ''}
         </p>
         <div className="lv-decide__actions">
           <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => navigate({ kind: 'home' })}>
-            {L('Voltar pro Início', 'Back to Home')}
+            {L('ui.leve.decide.backToHome')}
           </button>
           {verb === 'comprar' && (
             <button className="lv-btn lv-btn--tall" disabled={asked} onClick={giveBack}>
-              {L('Pedir devolução', 'Ask for a return')}
+              {L('ui.leve.decide.askForAReturn')}
             </button>
           )}
           <button className="lv-btn lv-btn--tall lv-btn--no" onClick={() => navigate({ kind: 'conversation', id: approval.conversationId, message: approval.messageId })}>
-            {L('Ver na conversa', 'See in the conversation')}
+            {L('ui.leve.decide.seeInTheConversation')}
           </button>
         </div>
       </div>

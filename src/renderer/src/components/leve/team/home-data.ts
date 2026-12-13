@@ -57,12 +57,12 @@ export function forLine(d: Pick<Done, 'by' | 'routineId' | 'routine'>, s: { you:
   if (d.routineId || d.routine) {
     const r = s.routines.find((x) => x.id === d.routineId)
     const group = r?.scope === 'channel' ? s.conversations.find((c) => c.id === r.conversationId && c.kind === 'channel') : undefined
-    if (group) return L(`rotina do grupo ${group.label || group.name}`, `routine of the group ${group.label || group.name}`)
-    if (r?.owner === s.you) return L('rotina sua', 'your routine')
-    return r?.owner ? L(`rotina de ${name(r.owner)}`, `${name(r.owner)}’s routine`) : L('rotina', 'routine')
+    if (group) return L('ui.leve.team.homeData.routineOfTheGroupLabel', { label: group.label || group.name })
+    if (r?.owner === s.you) return L('ui.leve.team.homeData.yourRoutine')
+    return r?.owner ? L('ui.leve.team.homeData.nameSRoutine', { name: name(r.owner) }) : L('ui.leve.team.homeData.routine')
   }
   if (!d.by) return undefined
-  return d.by === s.you ? L('seu pedido', 'your request') : L(`pedido de ${name(d.by)}`, `${name(d.by)}’s request`)
+  return d.by === s.you ? L('ui.leve.team.homeData.yourRequest') : L('ui.leve.team.homeData.nameSRequest', { name: name(d.by) })
 }
 
 // Whether a finished piece of work was for me: I asked, or it is a routine of mine or one I asked to hear of.
@@ -123,29 +123,29 @@ export function callsOf(s: { conversations: Conversation[]; messages: Record<str
 // "4/12" (pt) or "12/4" (en): a day, short.
 const shortDate = (t: number): string => {
   const d = new Date(t)
-  return L(`${d.getDate()}/${d.getMonth() + 1}`, `${d.getMonth() + 1}/${d.getDate()}`)
+  return L('ui.leve.team.homeData.getmonthGetdate', { getDate: d.getDate(), getMonth: d.getMonth() + 1 })
 }
 
 // "há 20 min", and past the hour "desde 13:10": how long something has been with someone.
 export function sinceWords(t: number, now: number): string {
-  return now - t < 60 * 60_000 ? ago(t, now) : L(`desde ${ago(t, now)}`, `since ${ago(t, now)}`)
+  return now - t < 60 * 60_000 ? ago(t, now) : L('ui.leve.team.homeData.sinceAgo', { ago: ago(t, now) })
 }
 
 // "hoje às 13:02", "ontem às 9:40", "em 27/11 às 13:02": when someone said something.
 export function whenWords(t: number, now: number): string {
   const day = dayStart(t)
-  if (day === dayStart(now)) return L(`hoje às ${clock(t)}`, `today at ${clock(t)}`)
-  if (day === dayStart(now) - DAY) return L(`ontem às ${clock(t)}`, `yesterday at ${clock(t)}`)
-  if (day === dayStart(now) + DAY) return L(`amanhã às ${clock(t)}`, `tomorrow at ${clock(t)}`)
-  return L(`em ${shortDate(t)} às ${clock(t)}`, `on ${shortDate(t)} at ${clock(t)}`)
+  if (day === dayStart(now)) return L('ui.leve.team.homeData.todayAtClock', { clock: clock(t) })
+  if (day === dayStart(now) - DAY) return L('ui.leve.team.homeData.yesterdayAtClock', { clock: clock(t) })
+  if (day === dayStart(now) + DAY) return L('ui.leve.team.homeData.tomorrowAtClock', { clock: clock(t) })
+  return L('ui.leve.team.homeData.onShortdateAtClock', { shortDate: shortDate(t), clock: clock(t) })
 }
 
 // "sexta, 4/12": the day something lasts until.
 export function untilWords(t: number, now: number): string {
-  if (dayStart(t) === dayStart(now)) return L(`hoje, ${clock(t)}`, `today, ${clock(t)}`)
-  if (dayStart(t) === dayStart(now) + DAY) return L('amanhã', 'tomorrow')
+  if (dayStart(t) === dayStart(now)) return L('ui.leve.team.homeData.todayClock', { clock: clock(t) })
+  if (dayStart(t) === dayStart(now) + DAY) return L('ui.leve.team.homeData.tomorrow')
   const weekday = new Date(t).toLocaleDateString(locale(), { weekday: 'long' }).replace('-feira', '')
   return `${weekday}, ${shortDate(t)}`
 }
 
-export const requestsWords = (n: number): string => (n === 1 ? L('1 pedido', '1 request') : L(`${n} pedidos`, `${n} requests`))
+export const requestsWords = (n: number): string => (n === 1 ? L('ui.leve.team.homeData.n1Request') : L('ui.leve.team.homeData.nRequests', { n }))

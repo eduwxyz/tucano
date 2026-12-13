@@ -89,10 +89,16 @@ test('a guide: what it refuses, with a message that says why', () => {
 // build.mjs on a copy of the site (with one more guide in docs/), then what came out.
 function build(extra = () => {}) {
   const dir = mkdtempSync(join(tmpdir(), 'tucano-site-'))
-  for (const f of readdirSync(SITE_DIR)) if (f !== 'dist' && f !== 'node_modules') cpSync(join(SITE_DIR, f), join(dir, f), { recursive: true })
-  extra(dir)
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'pipe' })
-  return { dir, read: (p) => readFileSync(join(dir, 'dist', p), 'utf8'), has: (p) => existsSync(join(dir, 'dist', p)) }
+  try {
+    for (const f of readdirSync(SITE_DIR)) if (f !== 'dist' && f !== 'node_modules') cpSync(join(SITE_DIR, f), join(dir, f), { recursive: true })
+    extra(dir)
+    execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'pipe' })
+    return { dir, read: (p) => readFileSync(join(dir, 'dist', p), 'utf8'), has: (p) => existsSync(join(dir, 'dist', p)) }
+  } catch (error) {
+    // The negative build test throws before the caller receives a directory to clean up.
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
 }
 const ld = (html) => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph']
 

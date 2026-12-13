@@ -472,3 +472,239 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Início, people coming in: alone on a server, someone just in, my first day ---------- */
+.lvt-h-lone,
+.lvt-h-arrival {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--lvt-hero-bg);
+  box-shadow: var(--lv-ring);
+  color: #fff;
+  padding: 26px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 32px;
+}
+/* a warm disc in the corner, as the welcome of the first run */
+.lvt-h-lone::after,
+.lvt-h-arrival::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  bottom: -90px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: var(--lv-go);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.lvt-h-arrival::after {
+  top: -70px;
+  bottom: auto;
+  opacity: 0.35;
+}
+.lvt-h-lone__text,
+.lvt-h-arrival__main {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lvt-h-lone h2,
+.lvt-h-arrival h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.2;
+}
+.lvt-h-lone p,
+.lvt-h-arrival p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+.lvt-h-lone__faces {
+  display: inline-flex;
+  margin-bottom: 4px;
+}
+.lvt-h-lone__faces > * + * {
+  margin-left: -6px;
+}
+.lvt-h-lone__seat {
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.4);
+  background: var(--lvt-hero-bg);
+}
+.lvt-h-lone__waiting {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffb489 !important;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.lvt-h-lone__later {
+  align-self: center;
+  margin-top: -4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lv-ink-2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lvt-h-lone__later:hover,
+.lvt-h-lone__later:focus-visible {
+  color: var(--lv-ink);
+  text-decoration: underline;
+}
+.lvt-h-lone__box {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 360px;
+  box-sizing: border-box;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--lv-card);
+  color: var(--lv-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lvt-h-lone__box .lv-field > span {
+  font-weight: 600;
+  color: var(--lv-ink);
+}
+.lvt-h-lone__box .lv-btn {
+  justify-content: center;
+  border-radius: 24px;
+}
+
+/* "<Nome> entrou no time" */
+.lvt-h-joined-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lvt-h-joined {
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+}
+.lvt-h-joined__face {
+  position: relative;
+  display: inline-flex;
+}
+.lvt-h-joined__dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--lv-good);
+  box-shadow: 0 0 0 2.5px var(--lv-card);
+}
+.lvt-h-joined__text {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.lvt-h-joined__text strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lvt-h-joined__text span {
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+.lvt-h-joined__actions {
+  display: flex;
+  gap: 8px;
+}
+.lvt-h-joined__actions .lv-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+}
+
+/* the first day of whoever just came in */
+.lvt-h-arrival {
+  align-items: flex-start;
+}
+.lvt-h-arrival__by {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.lvt-h-arrival__here {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+.lvt-h-arrival__cap {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+.lvt-h-arrival__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.7);
+}
+.lvt-h-arrival__row strong {
+  font-weight: 600;
+  color: #fff;
+}
+.lvt-h-arrival__more {
+  padding-left: 36px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.lvt-h-arrival__stack {
+  display: inline-flex;
+  flex: none;
+}
+.lvt-h-arrival__stack > * + * {
+  margin-left: -8px;
+}
+
+/* the dot on Pessoas: someone came in with an invite of mine */
+.lv-dot.lv-dot--new {
+  background: var(--lv-good);
+}

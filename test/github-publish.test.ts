@@ -83,7 +83,7 @@ beforeEach(async () => {
   db = new Db(join(mkdtempSync(join(tmpdir(), 'gh-db-')), 'test.db'))
   events = []
   called = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveConnector(github)
   db.syncTools('gh', GITHUB_TOOLS.map((name) => ({ name, description: name, inputSchema: { type: 'object' }, cls: /^(get|list|search)_/.test(name) ? 'read' : classify({ name }) })))
   db.saveAgent({ id: 'lia', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
@@ -128,9 +128,9 @@ describe.each(['claude', 'codex'] as EngineId[])('on %s, an agent on this comput
   it('reading only: no tools that publish, and it is told to ask for access, not that the session is read-only', async () => {
     const seen = await turn(engine, { grant: 'read' })
     expect(seen.tools).not.toContain('github__push_files')
-    expect(seen.tools).toContain('pedir_acesso')
+    expect(seen.tools).toContain('request_access')
     expect(seen.turn!.system).toContain('Você só lê o GitHub pelo conector GitHub')
-    expect(seen.turn!.system).toContain('peça com pedir_acesso (nivel read_write)')
+    expect(seen.turn!.system).toContain('peça com request_access (level read_write)')
   })
 
   it('on Linux: no credentials there, so it publishes through the connector', async () => {

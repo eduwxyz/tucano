@@ -48,7 +48,7 @@ export interface VaultUse {
 }
 
 // A site's login, as the pages see it: the site and the username, never the password. The app types
-// it into the agent's browser (navegador_login), only on that exact origin.
+// it into the agent's browser (browser_login), only on that exact origin.
 export interface VaultLogin {
   id: string
   origin: string // https://conta.example.com
@@ -72,10 +72,10 @@ export interface VaultLoginInput {
   note?: string
 }
 
-// An agent asking for a key or a site's login it doesn't have (pedir_chave): an approval of the
+// An agent asking for a key or a site's login it doesn't have (request_key): an approval of the
 // Cofre's, answered by pasting it in the chat's card or by giving one already saved.
 export const COFRE = 'cofre'
-export const PEDIR_CHAVE = 'pedir_chave'
+export const REQUEST_KEY = 'request_key'
 
 // The answer to that card: a key's value or a login pasted, or one already in the Cofre given.
 export interface KeyRequestAnswer {
@@ -99,9 +99,9 @@ const RESERVED_PREFIX = ['LD_', 'DYLD_', 'BASH_', 'LC_', 'TUCANO_']
 // Why a name can't be a key's, or undefined when it can.
 export function keyNameError(name: string): string | undefined {
   const n = name.trim()
-  if (!n) return L('Dê um nome à chave.', 'Give the key a name.')
-  if (!NAME.test(n)) return L('Use o formato de variável de ambiente: letras maiúsculas, números e _ (ex.: STRIPE_KEY).', 'Use an environment variable’s format: capital letters, digits and _ (e.g. STRIPE_KEY).')
-  if (RESERVED.has(n) || RESERVED_PREFIX.some((p) => n.startsWith(p))) return L(`${n} é do próprio terminal e não pode ser uma chave.`, `${n} belongs to the shell itself and can’t be a key.`)
+  if (!n) return L('shared.vault.giveTheKeyAName')
+  if (!NAME.test(n)) return L('shared.vault.useAnEnvironmentVariables')
+  if (RESERVED.has(n) || RESERVED_PREFIX.some((p) => n.startsWith(p))) return L('shared.vault.nBelongsToTheShellItself', { n })
   return undefined
 }
 
@@ -127,7 +127,7 @@ export function parseEnv(text: string): EnvLine[] {
     else value = value.replace(/\s+#.*$/, '') // an unquoted value's trailing comment
     if (q === '"') value = value.replace(/\\n/g, '\n').replace(/\\"/g, '"')
     const name = m[1]!
-    const error = keyNameError(name) ?? (value ? undefined : L('Sem valor.', 'No value.'))
+    const error = keyNameError(name) ?? (value ? undefined : L('shared.vault.noValue'))
     out.push({ name, value, ...(error ? { error } : {}) })
   }
   // The last of a name wins, as in a shell.

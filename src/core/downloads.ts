@@ -1,5 +1,5 @@
 // What an agent's browser downloads (spec §24): a folder of its own in the app's data, so a bill it
-// fetched can go to the chat (navegador_anexar) and nothing lands in the person's own Downloads.
+// fetched can go to the chat (browser_attach) and nothing lands in the person's own Downloads.
 // Chrome (core/chrome.ts) and the Electron fallback (main/browser.ts) both write into a hidden
 // .partial folder first and move the file out only when it's whole: what sits in the folder is done.
 // A small log beside the files says where each came from and what was refused (too big), for the

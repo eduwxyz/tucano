@@ -106,11 +106,11 @@ export function surveyOf(raw: unknown): SurveyView | null {
 // The picture: base64 of a PNG or a JPEG (by its first bytes), within the bucket's size.
 export function imageError(base64: string): string | undefined {
   const bytes = Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0)
-  if (bytes > MAX_FEEDBACK_IMAGE) return L('A imagem da tela é grande demais. Desmarque e envie só o texto.', 'The screenshot is too large. Deselect it and send only the text.')
+  if (bytes > MAX_FEEDBACK_IMAGE) return L('core.feedback.screenshotIsTooLargeDeselect')
   const head = Buffer.from(base64.slice(0, 16), 'base64')
   const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
   const jpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff
-  return png || jpg ? undefined : L('A imagem da tela não deu certo. Desmarque e envie só o texto.', "The screenshot could not be processed. Deselect it and send only the text.")
+  return png || jpg ? undefined : L('core.feedback.screenshotCouldNotBeProcessed')
 }
 
 export class Feedback {
@@ -147,10 +147,10 @@ export class Feedback {
 
   // Throws, in the person's words, when it didn't go: the dialog says so and keeps the text.
   async send(p: { kind: FeedbackKind; message: string; image?: string; lang: Lang }): Promise<void> {
-    if (!this.deps.url) throw new Error(L('O envio de feedback está desligado neste Tucano.', 'Sending feedback is turned off in this Tucano.'))
+    if (!this.deps.url) throw new Error(L('core.feedback.sendingFeedbackIsTurnedOff'))
     const message = p.message.trim()
-    if (!message) throw new Error(L('Escreva o que aconteceu.', 'Write what happened.'))
-    if (message.length > MAX_FEEDBACK) throw new Error(L(`Texto grande demais (até ${MAX_FEEDBACK.toLocaleString('pt-BR')} caracteres).`, `Text too long (up to ${MAX_FEEDBACK.toLocaleString('en-US')} characters).`))
+    if (!message) throw new Error(L('core.feedback.writeWhatHappened'))
+    if (message.length > MAX_FEEDBACK) throw new Error(L('core.feedback.textTooLongUpToMaxfeedback2', { maxFeedback: MAX_FEEDBACK.toLocaleString('pt-BR'), maxFeedback2: MAX_FEEDBACK.toLocaleString('en-US') }))
     const image = p.image?.replace(/^data:image\/(png|jpeg);base64,/, '')
     if (image) {
       const bad = imageError(image)
@@ -160,13 +160,13 @@ export class Feedback {
     try {
       r = await this.post('/feedback', { kind: p.kind, message, ...(image ? { image } : {}), version: this.deps.version, os: this.deps.os, lang: p.lang }, 60_000)
     } catch {
-      throw new Error(L('Não consegui enviar agora. Confira a internet e tente de novo.', "I couldn't send it right now. Check the internet and try again."))
+      throw new Error(L('core.feedback.iCouldntSendItRightNowCheck'))
     }
     if (r.ok) return
     // The worker's error is a code for logs; the person reads ours, in their language.
-    if (r.status === 429) throw new Error(L('Muitos envios seguidos. Espere um minuto e tente de novo.', 'Too many submissions. Wait a minute and try again.'))
-    if (r.status === 413) throw new Error(L('Ficou grande demais. Desmarque a imagem e envie só o texto.', 'The submission is too large. Deselect the image and send only the text.'))
-    throw new Error(L('Não consegui enviar agora. Tente de novo em um minuto.', "I couldn't send it right now. Try again in a minute."))
+    if (r.status === 429) throw new Error(L('core.feedback.tooManySubmissionsWaitAMinute'))
+    if (r.status === 413) throw new Error(L('core.feedback.submissionIsTooLargeDeselect'))
+    throw new Error(L('core.feedback.iCouldntSendItRightNowTry'))
   }
 
   // The survey this install should see now, or none: off, already answered or turned down, the worker
@@ -207,9 +207,9 @@ export class Feedback {
     try {
       r = await this.post('/surveys/answer', { survey: p.survey, install: install.id, choice: p.choice, ...(comment ? { comment } : {}), version: this.deps.version, first: install.firstVersion, os: this.deps.os, lang: p.lang }, 15_000)
     } catch {
-      throw new Error(L('Não consegui enviar a resposta. Tente de novo.', "I couldn't send the answer. Try again."))
+      throw new Error(L('core.feedback.iCouldntSendTheAnswerTry'))
     }
-    if (!r.ok) throw new Error(L('Não consegui enviar a resposta. Tente de novo.', "I couldn't send the answer. Try again."))
+    if (!r.ok) throw new Error(L('core.feedback.iCouldntSendTheAnswerTry'))
     markDone()
   }
 }

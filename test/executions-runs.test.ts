@@ -65,8 +65,8 @@ describe('what a reply records for Executions', () => {
     db.saveAgent({ ...db.agent('a1')!, browser: true, apps: ['com.example.app'] } as unknown as Agent)
     const r = runner(
       async function* (turn) {
-        await callTool(turn.mcpUrl!, 'navegador_ler', {})
-        await callTool(turn.mcpUrl!, 'app_ver', {})
+        await callTool(turn.mcpUrl!, 'browser_read', {})
+        await callTool(turn.mcpUrl!, 'app_read', {})
         yield { type: 'done', text: 'pronto', usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       },
       {
@@ -78,7 +78,7 @@ describe('what a reply records for Executions', () => {
     await r.send('d1', 'olha a página e o app')
     await r.idle()
 
-    expect(replyOf().run!.steps.flatMap((s) => (s.tool ? [s.tool] : []))).toEqual(['navegador_ler', 'app_ver'])
+    expect(replyOf().run!.steps.flatMap((s) => (s.tool ? [s.tool] : []))).toEqual(['browser_read', 'app_read'])
   })
 
   it('leaves no time on a call the reply ended under', async () => {

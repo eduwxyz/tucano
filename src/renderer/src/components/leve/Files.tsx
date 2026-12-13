@@ -37,14 +37,14 @@ export function Files({ tab, page }: { tab: 'arquivos' | 'sabe'; page?: string }
   return (
     <div className={`lv-page ${tab === 'sabe' && !inside ? 'lv-knows' : 'lv-files'}`}>
       {team ? (
-        <PageHead title={L('Arquivos', 'Files')} lead={L('Tudo que está guardado na empresa. Cada pasta diz quem vê.', 'All that is kept in the company. Each folder says who sees it.')} />
+        <PageHead title={L('ui.leve.files.files')} lead={L('ui.leve.files.allThatIsKeptInTheCompany')} />
       ) : (
-        <PageHead title={L('Meus arquivos', 'My files')} lead={L('Tudo que está guardado: seus arquivos e o que o time sabe.', 'All that is kept: your files and what the team knows.')} />
+        <PageHead title={L('ui.leve.files.myFiles')} lead={L('ui.leve.files.allThatIsKeptYourFilesAnd')} />
       )}
       <Tabs
         tabs={[
-          { id: 'arquivos', label: L('Arquivos', 'Files') },
-          { id: 'sabe', label: L('O que o time sabe', 'What the team knows') }
+          { id: 'arquivos', label: L('ui.leve.files.files') },
+          { id: 'sabe', label: L('ui.leve.files.whatTheTeamKnows') }
         ]}
         on={tab}
         pick={(t) => navigate({ kind: 'arquivos', tab: t })}
@@ -117,16 +117,16 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
         >
           <Icon name="search" size={16} />
           <label className="sr-only" htmlFor="lv-q">
-            {L('Procurar', 'Search')}
+            {L('ui.leve.files.search')}
           </label>
-          <input id="lv-q" value={q} placeholder={L('Procure um arquivo, ou pergunte: “quanto paguei de IPTU?”', 'Find a file, or ask: “how much was the property tax?”')} onChange={(e) => setQ(e.target.value)} />
+          <input id="lv-q" value={q} placeholder={L('ui.leve.files.findAFileOrAskHowMuchWas')} onChange={(e) => setQ(e.target.value)} />
         </form>
         <button className={`lv-btn lv-btn--tall ${team ? 'lv-btn--go' : ''}`} onClick={() => pick.current?.click()} disabled={sending.length > 0}>
-          {sending.length ? L('Enviando…', 'Sending…') : L('Enviar arquivo', 'Send a file')}
+          {sending.length ? L('ui.leve.files.sending') : L('ui.leve.files.sendAFile')}
         </button>
         {team && admin && (
           <button className="lv-btn lv-btn--tall" onClick={() => setNaming(true)}>
-            {L('Nova pasta', 'New folder')}
+            {L('ui.leve.files.newFolder')}
           </button>
         )}
         <input
@@ -145,20 +145,20 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
       {asked && tree ? (
         <>
           <button className="lv-link lv-files__clear" onClick={() => navigate({ kind: 'arquivos' })}>
-            {L('Limpar a busca', 'Clear the search')}
+            {L('ui.leve.files.clearTheSearch')}
           </button>
           <LeveSearch tree={tree} q={asked} />
         </>
       ) : (
         <>
-          <p className="lv-hint">{L('Arraste qualquer arquivo pra cá. O Tuca lê e guarda na pasta certa.', 'Drag any file here. Tuca reads it and keeps it in the right folder.')}</p>
+          <p className="lv-hint">{L('ui.leve.files.dragAnyFileHereTucaReads')}</p>
           {team && <SharedWaiting />}
           <section className="lv-sec">
-            <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
+            <h2 className="lv-h2">{L('ui.leve.files.folders')}</h2>
             {loading && !tree ? (
-              <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+              <p className="lv-calm">{L('ui.leve.files.opening')}</p>
             ) : folders.length === 0 ? (
-              <p className="lv-calm">{L('Nenhuma pasta ainda. O que o time guardar aparece aqui.', 'No folders yet. What the team keeps shows up here.')}</p>
+              <p className="lv-calm">{L('ui.leve.files.noFoldersYetWhatTheTeamKeeps')}</p>
             ) : team ? (
               <>
                 <div className="lvt-folders">
@@ -166,7 +166,7 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
                     <FolderCard key={f.id} tree={tree!} folder={f} who={seenBy(f.id)} onAccess={mayShare(f.id) ? () => setSharing(f) : undefined} />
                   ))}
                 </div>
-                {folders.some((f) => mayShare(f.id)) && <p className="lvt-folders__hint">{L('Clique no cadeado de uma pasta pra escolher quem entra nela.', 'Click a folder’s lock to pick who gets into it.')}</p>}
+                {folders.some((f) => mayShare(f.id)) && <p className="lvt-folders__hint">{L('ui.leve.files.clickAFoldersLockToPickWho')}</p>}
               </>
             ) : (
               <div className="lv-folders">
@@ -177,7 +177,7 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
                     </span>
                     <span className="lv-folder__text">
                       <strong>{f.name}</strong>
-                      <span>{L(`${countIn(tree!, f.id)} arquivos`, `${countIn(tree!, f.id)} files`)}</span>
+                      <span>{L('ui.leve.files.countinFiles', { countIn: countIn(tree!, f.id) })}</span>
                     </span>
                   </button>
                 ))}
@@ -186,7 +186,7 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
           </section>
           {recent.length > 0 && (
             <section className="lv-sec">
-              <h2 className="lv-h2">{L('Chegaram por último', 'Arrived last')}</h2>
+              <h2 className="lv-h2">{L('ui.leve.files.arrivedLast')}</h2>
               <div className="lv-list">
                 {recent.map((d) => (
                   <button key={d.id} className="lv-file" onClick={() => navigate({ kind: 'documents', folder: d.folderId, doc: d.id })}>
@@ -194,12 +194,12 @@ function FilesHome({ q: asked }: { q?: string }): ReactNode {
                     <span className="lv-file__text">
                       <strong>{d.name}</strong>
                       <span className="lv-muted">
-                        {pathText(tree!, d.folderId)} · {L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}
-                        {team && d.origin.askedBy && (d.origin.askedBy === you ? L(', a seu pedido', ', at your request') : L(`, a pedido de ${firstName(personName(names, d.origin.askedBy))}`, `, asked by ${firstName(personName(names, d.origin.askedBy))}`))}
+                        {pathText(tree!, d.folderId)} · {L('ui.leve.files.keptByName', { name: who(d.createdBy).name })}
+                        {team && d.origin.askedBy && (d.origin.askedBy === you ? L('ui.leve.files.atYourRequest') : L('ui.leve.files.askedByFirstname', { firstName: firstName(personName(names, d.origin.askedBy)) }))}
                       </span>
                     </span>
-                    {team && d.status === 'review' && <span className="lvt-file-tag">{L('Esperando aprovação', 'Waiting for approval')}</span>}
-                    {team && d.status === 'draft' && <span className="lvt-file-tag lvt-file-tag--quiet">{L('Rascunho', 'Draft')}</span>}
+                    {team && d.status === 'review' && <span className="lvt-file-tag">{L('ui.leve.files.waitingForApproval')}</span>}
+                    {team && d.status === 'draft' && <span className="lvt-file-tag lvt-file-tag--quiet">{L('ui.leve.files.draft')}</span>}
                     <span className="lv-file__when">{ago(d.updatedAt, now)}</span>
                   </button>
                 ))}
@@ -248,15 +248,15 @@ function Knows({ page }: { page?: string }): ReactNode {
   const about = memories.filter((m) => (m.scope === mine || m.scope === 'me') && m.state === 'active').sort((a, b) => b.confirmedAt - a.confirmedAt)
   const noticed = memories.filter((m) => m.state === 'pending' && (m.scope === mine || m.scope === 'me'))
   const from = (m: (typeof memories)[number]): string => {
-    if (m.origin === 'me') return L('você ensinou', 'you taught')
+    if (m.origin === 'me') return L('ui.leve.files.youTaught')
     const a = agents.find((x) => x.id === m.agentId)
     const when = new Date(m.confirmedAt || m.createdAt).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })
-    return a ? L(`${a.name} aprendeu · ${when}`, `${a.name} learned · ${when}`) : L(`aprendido nas conversas · ${when}`, `learned in conversations · ${when}`)
+    return a ? L('ui.leve.files.nameLearnedWhen', { name: a.name, when }) : L('ui.leve.files.learnedInConversationsWhen', { when })
   }
   return (
     <>
       <section className="lv-sec">
-        <h2 className="lv-h2">{L('Sobre você', 'About you')}</h2>
+        <h2 className="lv-h2">{L('ui.leve.files.aboutYou')}</h2>
         <form
           className="lv-teach"
           onSubmit={(e) => {
@@ -268,33 +268,33 @@ function Knows({ page }: { page?: string }): ReactNode {
         >
           <Icon name="plus" size={15} />
           <label className="sr-only" htmlFor="lv-teach">
-            {L('Ensinar algo sobre você', 'Teach something about you')}
+            {L('ui.leve.files.teachSomethingAboutYou')}
           </label>
-          <input id="lv-teach" value={text} placeholder={L('Ensinar algo sobre você. Ex.: Prefiro que me liguem só depois das 9h.', 'Teach something about you. E.g. I’d rather be called only after 9am.')} onChange={(e) => setText(e.target.value)} />
+          <input id="lv-teach" value={text} placeholder={L('ui.leve.files.teachSomethingAboutYouEG')} onChange={(e) => setText(e.target.value)} />
         </form>
         {noticed.map((m) => (
           <div key={m.id} className="lv-card lv-noticed">
             <Face agentId={m.agentId} size={26} />
             <span className="grow">
-              <span className="lv-muted lv-small">{m.agentId ? L(`${agents.find((a) => a.id === m.agentId)?.name ?? 'O time'} percebeu`, `${agents.find((a) => a.id === m.agentId)?.name ?? 'The team'} noticed`) : L('Aprendi nas conversas', 'Learned in conversations')}</span>
+              <span className="lv-muted lv-small">{m.agentId ? L('ui.leve.files.teamNoticed', { name: agents.find((a) => a.id === m.agentId)?.name, hasName: agents.find((a) => a.id === m.agentId)?.name != null }) : L('ui.leve.files.learnedInConversations')}</span>
               <span className="lv-block-text">{m.text}</span>
             </span>
             <button className="lv-btn lv-btn--go lv-btn--small" onClick={() => decideMemory(m.id, true)}>
-              {L('Guardar', 'Keep')}
+              {L('ui.leve.files.keep')}
             </button>
             <button className="lv-btn lv-btn--small lv-noticed__no" onClick={() => decideMemory(m.id, false)}>
-              {L('Não', 'No')}
+              {L('ui.leve.files.no')}
             </button>
           </div>
         ))}
         <div className="lv-list">
-          {about.length === 0 && <p className="lv-calm">{L('Ainda nada. O que você ensinar, e o que o time aprender nas conversas, aparece aqui.', 'Nothing yet. What you teach, and what the team learns in conversations, shows up here.')}</p>}
+          {about.length === 0 && <p className="lv-calm">{L('ui.leve.files.nothingYetWhatYouTeachAnd')}</p>}
           {about.map((m) => (
             <div key={m.id} className="lv-fact">
               <span className="grow">{m.text}</span>
               <span className="lv-muted lv-small">{from(m)}</span>
               <button className="lv-link lv-small" onClick={() => forgetMemory(m.id)}>
-                {L('Esquecer', 'Forget')}
+                {L('ui.leve.files.forget')}
               </button>
             </div>
           ))}
@@ -302,16 +302,16 @@ function Knows({ page }: { page?: string }): ReactNode {
       </section>
       <section className="lv-sec lv-pages">
         <div className="lv-sec__head">
-          <h2 className="lv-h2">{L('Páginas', 'Pages')}</h2>
+          <h2 className="lv-h2">{L('ui.leve.files.pages')}</h2>
           <button className="lv-link" onClick={() => navigate({ kind: 'wiki' })}>
-            {L('Nova página', 'New page')}
+            {L('ui.leve.files.newPage')}
           </button>
         </div>
-        <p className="lv-pages__lead">{L('O time escreve aqui o que descobre nas conversas. Você pode mexer em tudo.', 'The team writes here what it finds out in conversations. You can change anything.')}</p>
+        <p className="lv-pages__lead">{L('ui.leve.files.teamWritesHereWhatItFinds')}</p>
         {pages === null ? (
-          <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+          <p className="lv-calm">{L('ui.leve.files.opening')}</p>
         ) : pages.length === 0 ? (
-          <p className="lv-calm">{L('Nenhuma página ainda.', 'No pages yet.')}</p>
+          <p className="lv-calm">{L('ui.leve.files.noPagesYet')}</p>
         ) : (
           <div className="lv-list">
             {pages.map((p) => (

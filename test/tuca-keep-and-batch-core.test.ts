@@ -163,7 +163,7 @@ describe('B2. two new agents in one reply', () => {
     const m = await reply(ana, first.conversationId, 'importa os bots do GrokBot')
     const told = m.text.split('\n---\n')
     expect(told[2]).toContain('já propôs um agente novo, Sustinho')
-    expect(told[2]).toContain('propor_time')
+    expect(told[2]).toContain('propose_team')
     // The team with both replaced the lone card: nothing is left that needs an agent no card makes.
     expect(m.run?.agentDraft).toBeUndefined()
     const ps = proposalsOf(m.run)

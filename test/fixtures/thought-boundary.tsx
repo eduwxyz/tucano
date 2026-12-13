@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Thought } from '../../src/renderer/src/components/Conversation'
 import * as store from '../../src/renderer/src/store'

@@ -13,7 +13,7 @@ import { clock, DAY, dayStart, firstLine } from './leve-data'
 import { Back } from './Leve'
 
 const when = (t: number, now: number): string =>
-  dayStart(t) === dayStart(now) ? L(`hoje, ${clock(t)}`, `today, ${clock(t)}`) : dayStart(t) === dayStart(now) + DAY ? L(`amanhã, ${clock(t)}`, `tomorrow, ${clock(t)}`) : dayStart(t) === dayStart(now) - DAY ? L(`ontem, ${clock(t)}`, `yesterday, ${clock(t)}`) : `${new Date(t).toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')}, ${clock(t)}`
+  dayStart(t) === dayStart(now) ? L('ui.leve.routine.todayClock', { clock: clock(t) }) : dayStart(t) === dayStart(now) + DAY ? L('ui.leve.routine.tomorrowClock', { clock: clock(t) }) : dayStart(t) === dayStart(now) - DAY ? L('ui.leve.routine.yesterdayClock', { clock: clock(t) }) : `${new Date(t).toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')}, ${clock(t)}`
 
 export function RoutinePage({ id }: { id: string }): ReactNode {
   const r = useStore((s) => s.routines.find((x) => x.id === id))
@@ -26,12 +26,12 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
   useEffect(() => {
     if (r) void loadOlder(r.conversationId)
   }, [r?.conversationId])
-  const back = <Back to={{ kind: 'feito', tab: 'rotinas' }} label={L('Rotinas', 'Routines')} />
+  const back = <Back to={{ kind: 'feito', tab: 'rotinas' }} label={L('ui.leve.routine.routines')} />
   if (!r)
     return (
       <div className="lv-page lv-narrow">
         {back}
-        <p className="lv-calm">{L('Essa rotina não existe mais.', 'This routine no longer exists.')}</p>
+        <p className="lv-calm">{L('ui.leve.routine.thisRoutineNoLongerExists')}</p>
       </div>
     )
   const off = !r.enabled
@@ -47,7 +47,7 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
     })
     .reverse()
     .slice(0, 5)
-  const schedule = r.trigger ? L('Quando algo chega', 'When something arrives') : scheduleWords(r.schedule).replace(/^./, (c) => c.toUpperCase())
+  const schedule = r.trigger ? L('ui.leve.routine.whenSomethingArrives') : scheduleWords(r.schedule).replace(/^./, (c) => c.toUpperCase())
   return (
     <div className="lv-page lv-narrow lv-routine">
       {back}
@@ -56,35 +56,35 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
         <div className="grow">
           <h1 className="lv-title lv-routine__title">{r.name}</h1>
           <p className="lv-lead">
-            {agent ? L(`Quem faz: ${agent.name}`, `Done by ${agent.name}`) : ''}
-            {off && <span className="lv-tag lv-routine__tag">{L('pausada', 'paused')}</span>}
+            {agent ? L('ui.leve.routine.doneByName', { name: agent.name }) : ''}
+            {off && <span className="lv-tag lv-routine__tag">{L('ui.leve.routine.paused')}</span>}
           </p>
         </div>
       </header>
       <section className="lv-card lv-draft lv-routine__card">
         <dl className="lv-draft__rows">
           <div>
-            <dt>{L('O que você pediu', 'What you asked')}</dt>
+            <dt>{L('ui.leve.routine.whatYouAsked')}</dt>
             <dd>
               <RoutinePrompt text={r.prompt} className="lv-routine__prompt" buttonClass="lv-link" quote lines={8} perLine={64} />
             </dd>
           </div>
           <div>
-            <dt>{L('Quando', 'When')}</dt>
+            <dt>{L('ui.leve.routine.when')}</dt>
             <dd>{schedule}</dd>
           </div>
           <div>
-            <dt>{L('Próxima vez', 'Next time')}</dt>
-            <dd>{off ? L('pausada: não roda até você voltar', 'paused: it won’t run until you resume it') : r.nextAt ? when(r.nextAt, now) : '—'}</dd>
+            <dt>{L('ui.leve.routine.nextTime')}</dt>
+            <dd>{off ? L('ui.leve.routine.pausedItWontRunUntilYouResume') : r.nextAt ? when(r.nextAt, now) : '—'}</dd>
           </div>
         </dl>
         <div className="lv-draft__foot">
           <span className="grow" />
           {sure ? (
             <>
-              <span className="lv-draft__note">{L('Apagar essa rotina?', 'Delete this routine?')}</span>
+              <span className="lv-draft__note">{L('ui.leve.routine.deleteThisRoutine')}</span>
               <button className="lv-btn" onClick={() => setSure(false)}>
-                {L('Não', 'No')}
+                {L('ui.leve.routine.no')}
               </button>
               <button
                 className="lv-btn lv-btn--bad"
@@ -93,19 +93,19 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
                   navigate({ kind: 'feito', tab: 'rotinas' })
                 }}
               >
-                {L('Apagar', 'Delete')}
+                {L('ui.leve.routine.delete')}
               </button>
             </>
           ) : (
             <>
               <button className="lv-link lv-routine__delete" onClick={() => setSure(true)}>
-                {L('Apagar', 'Delete')}
+                {L('ui.leve.routine.delete')}
               </button>
               <button className="lv-btn" onClick={turn}>
-                {off ? L('Voltar a fazer', 'Resume') : L('Pausar', 'Pause')}
+                {off ? L('ui.leve.routine.resume') : L('ui.leve.routine.pause')}
               </button>
               <button className="lv-btn lv-btn--go" onClick={() => runRoutine(r.id)}>
-                {L('Fazer agora', 'Do it now')}
+                {L('ui.leve.routine.doItNow')}
               </button>
             </>
           )}
@@ -117,18 +117,18 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
         </section>
       )}
       <section className="lv-sec">
-        <h2 className="lv-h3">{L('Últimas vezes', 'Last times')}</h2>
+        <h2 className="lv-h3">{L('ui.leve.routine.lastTimes')}</h2>
         {runs.length === 0 ? (
-          <p className="lv-calm">{r.lastAt ? L(`Rodou pela última vez ${when(r.lastAt, now)}.`, `Last ran ${when(r.lastAt, now)}.`) : L('Ainda não rodou.', 'It hasn’t run yet.')}</p>
+          <p className="lv-calm">{r.lastAt ? L('ui.leve.routine.lastRanWhen', { when: when(r.lastAt, now) }) : L('ui.leve.routine.itHasntRunYet')}</p>
         ) : (
           <div className="lv-list">
             {runs.map((x) => (
               <div key={x.id} className="lv-done">
                 <span className="lv-done__at lv-routine__at">{when(x.at, now)}</span>
-                <span className="lv-done__text">{x.reply ? firstLine(x.reply.text, 140) || L('Terminou.', 'Done.') : L('Sem resposta ainda.', 'No answer yet.')}</span>
-                {x.reply?.run?.status === 'failed' && <span className="lv-dot" title={L('Não terminou', 'Did not finish')} />}
+                <span className="lv-done__text">{x.reply ? firstLine(x.reply.text, 140) || L('ui.leve.routine.done') : L('ui.leve.routine.noAnswerYet')}</span>
+                {x.reply?.run?.status === 'failed' && <span className="lv-dot" title={L('ui.leve.routine.didNotFinish')} />}
                 <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: r.conversationId, message: x.reply?.id ?? x.id })}>
-                  {L('Ver', 'See')}
+                  {L('ui.leve.routine.see')}
                 </button>
               </div>
             ))}
@@ -136,7 +136,7 @@ export function RoutinePage({ id }: { id: string }): ReactNode {
         )}
       </section>
       <p className="lv-routine__tip">
-        <Icon name="bubble" size={13} /> {L(`Pra mudar o que ela faz ou o horário, é só pedir ao Tuca: “muda a rotina ${r.name} pra sexta”.`, `To change what it does or when, just ask Tuca: “move the ${r.name} routine to Friday”.`)}
+        <Icon name="bubble" size={13} /> {L('ui.leve.routine.toChangeWhatItDoesOrWhen', { name: r.name })}
       </p>
     </div>
   )
