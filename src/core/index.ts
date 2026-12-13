@@ -3073,6 +3073,7 @@ const api: Handlers = {
   },
 
   stopRun: ({ messageId }, ctx) => (reachMessage(ctx, messageId), runner.stop(messageId)),
+  closeDelegation: ({ id, state }, ctx) => runner.closeDelegation(id, state, ctx.person),
 
   retryRun: ({ messageId, note }, ctx) => (reachMessage(ctx, messageId), assertReplyVisible(db, ctx.person, messageId), runner.retry(messageId, note ?? undefined)),
 

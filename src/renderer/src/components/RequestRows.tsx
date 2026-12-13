@@ -7,6 +7,7 @@ import { agentById, isMine, openThread, useStore, type State } from '../store'
 import { safeUrl } from '../links'
 import { AgentAvatar, Icon, MeAvatar, ago, time } from './ui'
 import { localLinkFor } from './LocalLink'
+import { DelegationActions } from './DelegationActions'
 
 // How a request stands, in the words people read ("under way", "done"): the line under a request and the chip on its row.
 export function requestState(d: Delegation | undefined): { tone: string; text: string } | null {
@@ -98,6 +99,7 @@ export const RequestRow = memo(function RequestRow({ message, replies }: { messa
           </span>
         </span>
       </button>
+      <DelegationActions delegation={d} />
       {open && (
         <div className="request-row__body">
           <div className="request-row__text md">

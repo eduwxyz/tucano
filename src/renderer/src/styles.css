@@ -14418,6 +14418,29 @@ button.agent-card__now:hover {
   font-size: 12.5px;
 }
 /* Under a request, where it was delivered: how it stands and where its answer goes. */
+.delegation-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  align-items: baseline;
+}
+
+.request-row > .delegation-actions {
+  padding: 0 12px 8px;
+}
+
+.bd-card > .bd-close-actions {
+  display: flex;
+  margin-top: 6px;
+}
+.bd-close-actions__label {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .request-note {
   display: flex;
   align-items: center;

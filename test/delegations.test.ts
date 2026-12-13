@@ -132,6 +132,26 @@ describe('work handed down the tree', () => {
     expect(codex.turns[0]?.prompt).toContain('Depois de pedir, encerre sem texto')
   })
 
+  it.each(['dm', 'channel'] as const)('scopes open requests to the current message in a no-threads %s', async (kind) => {
+    db.createConversation({ id: 'flat', kind, name: kind === 'dm' ? 'orion-flat' : 'studio', members: ['orion'] })
+    const r = runner()
+    await r.send('flat', 'delegue a clara: desenhe a tocha RPG-ITEM-OLD')
+    await r.idle()
+    const [item] = db.liveDelegations(0)
+    expect(item).toMatchObject({ state: 'done', told: true, originThreadId: mine('flat')[0]!.id })
+    expect(db.message(item!.result!)).toMatchObject({ run: { status: 'done' } })
+    db.saveDelegation({ ...item!, state: 'open', told: false, endedAt: undefined, result: undefined })
+
+    const start = codex.turns.length
+    await r.send('flat', 'delegue a clara: desenhe o mapa MAPA-NOVO')
+    await r.idle()
+    const mapTurn = codex.turns[start]!
+    expect(`${mapTurn.system}\n${mapTurn.prompt}`).not.toContain(item!.id.slice(0, 8))
+    expect(db.liveDelegations(0).filter((d) => d.originConversationId === 'flat')).toHaveLength(2)
+    expect(db.openDelegationsFrom('orion', 'flat', mine('flat')[0]!.id)).toEqual([expect.objectContaining({ id: item!.id })])
+    expect(db.openDelegationsFrom('orion', 'flat', mine('flat')[1]!.id)).toEqual([])
+  })
+
   it('shows an agent its team, and no team to one with nobody below', async () => {
     const r = runner()
     await r.send('dm', 'oi')
@@ -576,7 +596,7 @@ describe('work handed down the tree', () => {
     const r = runner()
     await r.send('dm', 'delegue a clara: demore 4 s')
     await until(() => by('clara', dmOf('clara'))[0]?.run?.status === 'working' && by('orion', 'dm')[0]?.run?.status === 'done')
-    await r.send('dm', 'cancele o pedido')
+    await r.send('dm', 'cancele o pedido', [], mine('dm')[0]!.id)
     await r.idle()
     const [root] = by('orion', dmOf('clara'))
     expect(db.delegationAt(root!.id)).toMatchObject({ state: 'cancelled', told: true })
@@ -838,6 +858,65 @@ describe('work handed down the tree', () => {
     r.sweepDelegations()
     await r.idle()
     expect(db.delegation('pedido-mudo')?.state).toBe('open')
+  })
+
+  it.each(['waiting_input', 'waiting_approval'] as const)('fails and reports a stale %s with no live decision path', async (status) => {
+    const r = runner()
+    const rootId = askedButSilent({ createdAt: Date.now() - 9 * 86_400_000 })
+    const d = db.delegation('pedido-mudo')!
+    db.saveMessage({ id: 'old-wait', conversationId: 'clientes', threadId: rootId, at: Date.now() - 8 * 86_400_000, author: { kind: 'agent', id: 'clara' }, text: 'Pode confirmar?', run: { status, steps: [], handed: d.id } })
+    if (status === 'waiting_input') db.saveDelegation({ ...d, asking: 'old-wait', askingTold: true })
+    r.sweepDelegations()
+    await r.idle()
+    const ended = db.delegation(d.id)!
+    expect(ended).toMatchObject({ state: 'failed', told: true })
+    expect(ended.asking).toBeUndefined()
+    expect(db.message(ended.result!)?.run?.error).toBeTruthy()
+    expect(codex.turns.at(-1)?.prompt).toContain(db.message(ended.result!)!.text)
+  })
+
+  it('rejects close by a member who did not request the work and stops it on cancellation', async () => {
+    const r = runner()
+    const owner = db.person(db.ownerId())!
+    await r.send('dm', 'delegue a clara: demore 1 s e desenhe o mapa')
+    await until(() => db.openDelegations().length === 1 && by('clara', dmOf('clara')).some((m) => m.run?.status === 'working'))
+    const [d] = db.openDelegations()
+    expect(() => r.closeDelegation(d!.id, 'cancelled', { ...owner, id: 'other', role: 'member' })).toThrow()
+    expect(() => r.closeDelegation(d!.id, 'done', owner)).toThrow()
+    expect(db.delegation(d!.id)?.state).toBe('open')
+    r.closeDelegation(d!.id, 'cancelled', { ...owner, role: 'member' })
+    await r.idle()
+    expect(db.delegation(d!.id)?.state).toBe('cancelled')
+    expect(by('clara', dmOf('clara')).at(-1)?.run?.status).toBe('stopped')
+  })
+
+  it('keeps an old live approval and expires it without running the tool when cancelled', async () => {
+    const r = runner()
+    const rootId = askedButSilent({ createdAt: Date.now() - 3 * 86_400_000 })
+    const d = db.delegation('pedido-mudo')!
+    const since = Date.now() - 2 * 86_400_000
+    db.saveMessage({ id: 'approval-held', conversationId: 'clientes', threadId: rootId, at: since, author: { kind: 'agent', id: 'clara' }, text: '', run: { status: 'waiting_approval', steps: [], handed: d.id, approvalId: 'pending-approval' } })
+    db.createApproval({ id: 'pending-approval', hash: 'test', agentId: 'clara', conversationId: 'clientes', messageId: 'approval-held', connectorId: 'test', connectorName: 'Test', tool: 'test', args: {}, why: '', state: 'pending', highRisk: false, createdAt: since, expiresAt: Date.now() + 60_000 })
+    r.sweepDelegations()
+    expect(db.delegation(d.id)?.state).toBe('open')
+    expect(db.approval('pending-approval')?.state).toBe('pending')
+    const owner = db.person(db.ownerId())!
+    expect(() => r.closeDelegation(d.id, 'done', owner)).toThrow()
+    r.closeDelegation(d.id, 'cancelled', owner)
+    await r.idle()
+    expect(db.approval('pending-approval')).toMatchObject({ state: 'expired', result: 'not_run' })
+    expect(db.message('approval-held')?.run?.status).toBe('stopped')
+  })
+
+  it('records acceptance when an admin marks delivered work done', async () => {
+    const r = runner()
+    const rootId = askedButSilent()
+    const d = db.delegation('pedido-mudo')!
+    db.saveMessage({ id: 'delivered-map', conversationId: 'clientes', threadId: rootId, at: Date.now(), author: { kind: 'agent', id: 'clara' }, text: 'Mapa desenhado.', run: { status: 'done', steps: [], handed: d.id } })
+    r.closeDelegation(d.id, 'done', { ...db.person(db.ownerId())!, id: 'admin', role: 'admin' })
+    await r.idle()
+    expect(db.delegation(d.id)).toMatchObject({ state: 'done', told: true, result: 'delivered-map' })
+    expect(db.messages().some((m) => m.threadId === rootId && m.author.kind === 'system')).toBe(true)
   })
 
   it('does not start an old silent request out of the blue: it ends, and whoever asked hears it', async () => {

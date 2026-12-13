@@ -92,6 +92,7 @@ export const NEEDS: Record<Method, Need> = {
   threadMessages: 'anyone',
   runSteps: 'anyone', // each id is checked against what the person reaches (reachMessage)
   stopRun: 'anyone',
+  closeDelegation: 'anyone',
   retryRun: 'anyone',
   continueRun: 'anyone',
   continueJob: 'anyone',

@@ -207,9 +207,8 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     let column: Column = 'doing'
     let state: CardState = 'working'
     let waitingOn: string | undefined
-    if (!run) {
-      if (d && d.state !== 'open') [column, state] = d.state === 'done' ? ['done', 'done'] : d.state === 'failed' ? ['stuck', 'failed'] : ['done', 'stopped']
-    } else if (run.status === 'working') state = 'working'
+    if (d && d.state !== 'open') [column, state] = d.state === 'done' ? ['done', 'done'] : d.state === 'failed' ? ['stuck', 'failed'] : ['done', 'stopped']
+    else if (!run || run.status === 'working') state = 'working'
     else if (run.status === 'waiting_approval') {
       if (mine(last!)) [column, state] = ['you', 'approval']
       else [state, waitingOn] = ['other', L('ui.board.waitingForApproval')]
@@ -223,10 +222,10 @@ export function boardCards(input: BoardInput, now = Date.now()): BoardCard[] {
     else if (run.status === 'paused' || canContinue(run)) [column, state] = ['stuck', 'paused']
     else [column, state] = ['stuck', 'failed']
     const resting = column === 'done' || column === 'stuck'
-    const endedAt = resting ? (run?.endedAt ?? last?.at ?? d?.endedAt ?? draft.at) : undefined
+    const endedAt = resting ? (d?.endedAt ?? run?.endedAt ?? last?.at ?? draft.at) : undefined
     if (resting && endedAt! < start) continue
     // A reply that said nothing and did nothing (an answer to its team's question, a hand-off alone) isn't work to show.
-    if (column === 'done' && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
+    if (column === 'done' && !d && draft.replies.every((r) => !r.text.trim() && !r.run?.steps.length) && !kids.length) continue
     out.push({ ...draft, column, state, ...(last ? { last } : {}), parts: kids, ...(endedAt ? { endedAt } : {}), ...(waitingOn ? { waitingOn } : {}), ...(parentOf.has(draft.id) ? { parent: parentOf.get(draft.id) } : {}) })
   }
   // A part whose parent didn't make it in (older than the board's day): it stands alone.
