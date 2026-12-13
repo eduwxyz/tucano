@@ -12,6 +12,7 @@ import { L } from '../../../../shared/lang'
 import { answerLabel, isAnswered, questionsOf } from '../../../../shared/questions'
 import { proposalsOf, type Agent, type Approval, type DelegationRef, type Message, type Step } from '../../../../shared/types'
 import { AnswersSummary } from '../Decisions'
+import { DelegationActions } from '../DelegationActions'
 import { describeRoutine } from '../Routines'
 import { asksAccount, asksKey, leveService, leveWhat, noWayBack, ownService, verbOf } from './what'
 import { agentById, browserProfiles, canDecide, decideApproval, forgetMemory, isPersonal, navigate, personName, removeRoutine, repliesOf, sharesConnectors, stopRun, teamMode, undoProposal, useStore, type State } from '../../store'
@@ -158,6 +159,7 @@ function LevePrivate({ at }: { at: DelegationRef }): ReactNode {
           </button>
         )}
       </div>
+      <DelegationActions delegation={d} />
     </div>
   )
 }
@@ -182,7 +184,10 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
   return (
     <>
       {working.map((r) => (
-        <LeveWork key={r.at.id} message={r.work!} agent={r.agent} />
+        <div key={r.at.id}>
+          <LeveWork message={r.work!} agent={r.agent} />
+          <DelegationActions delegation={r.d} />
+        </div>
       ))}
       {rows.length > working.length && (
         <div className="lvh">
@@ -211,6 +216,7 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
                 ) : (
                   <span className="lvh__state is-bad">{d.state === 'cancelled' ? L('ui.leve.message.cancelled') : L('ui.leve.message.didntFinish')}</span>
                 )}
+                <DelegationActions delegation={d} />
               </div>
             ))}
           {steps > 0 && (
