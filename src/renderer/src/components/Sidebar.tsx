@@ -4,7 +4,7 @@ import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
-  agentById, toggleFavorite,
+  agentById,
   archiveAgent,
   isWorking,
   messagesIn,
@@ -310,7 +310,6 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 
 export function Sidebar(): ReactNode {
   const desktop = useDesktopLayout()
-  const favorites = useStore((s) => s.favorites ?? [])
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -425,7 +424,6 @@ export function Sidebar(): ReactNode {
   // Its "•••", on hover like the top items': open it, or take it out of the sidebar (or put it back).
   const channelShort = (c: (typeof channels)[number]): MenuItem[] => [
     { label: L('ui.sidebar.open'), icon: 'expand', onClick: () => navigate({ kind: 'conversation', id: c.id }) },
-    { label: favorites.includes(c.id) ? L('ui.desktop.unpin') : L('ui.desktop.pin'), icon: 'star', onClick: () => toggleFavorite(c.id) },
     channelHide(c)
   ]
   const channelHide = (c: (typeof channels)[number]): MenuItem =>
@@ -870,7 +868,6 @@ function InviteItem({ invite, mine, onMenu }: { invite: Invite; mine: boolean; o
 
 const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
-  const pinned = useStore((s) => s.favorites.includes(id))
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
   // A question or approval waits on the person here: the row stays in place while its folder is folded.
@@ -879,7 +876,6 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
     <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
       <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
-      {pinned && <span className="nav-item__pin" aria-hidden><Icon name="star" size={11} /></span>}
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}
     </button>

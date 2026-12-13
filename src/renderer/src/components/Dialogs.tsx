@@ -3,7 +3,7 @@
 // menu and the channel's header open the same ones.
 import { L } from '../../../shared/lang'
 import { Fragment, useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
-import { conversationTitle, toggleFavorite, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
+import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canEditChannel, completoStart, deleteAgent, initials, isTeam, keepsChannel, leaveChannel, roleLabel, setChannelPeople, makeWithTuca, openThread, openTuca, createChannel, finishConnectorAuth, getState, navigate, openDialog, openDm, renameChannel, setChannelMembers, setThreads, setTopic, shortcut, useStore, type Agent, type Conversation, type State, type View } from '../store'
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
@@ -639,15 +639,12 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
   const scopedName = scopedConv ? conversationTitle(state, scopedConv) : undefined
   const active = state.view?.kind === 'conversation' ? state.view.id : undefined
   const quick: Hit[] = [
-    ...(active ? [
-      { key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search', go: () => openDialog({ kind: 'search', conversationId: active }) },
-      { key: 'pin', label: state.favorites.includes(active) ? L('ui.desktop.unpin') : L('ui.desktop.pin'), detail: '', icon: 'star', go: () => toggleFavorite(active) }
-    ] : []),
+    ...(active ? [{ key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search' as IconName, go: () => openDialog({ kind: 'search', conversationId: active }) }] : []),
     { key: 'keys', label: L('ui.desktop.keys'), detail: shortcut(state.platform, '/'), icon: 'keyboard', go: () => openDialog({ kind: 'shortcuts' }) }
   ]
-  const recent = [...new Set([...state.favorites, ...state.recents])].flatMap((id): Hit[] => {
+  const recent = state.recents.flatMap((id): Hit[] => {
     const c = state.conversations.find((v) => v.id === id && !v.archived)
-    return !c ? [] : [{ key: 'recent-' + id, label: conversationTitle(state, c), detail: c.topic ?? '', icon: state.favorites.includes(id) ? 'star' : 'clock', group: state.favorites.includes(id) ? L('ui.desktop.favorites') : L('ui.desktop.recent'), go: () => navigate({ kind: 'conversation', id }) }]
+    return !c ? [] : [{ key: 'recent-' + id, label: conversationTitle(state, c), detail: c.topic ?? '', icon: 'clock', group: L('ui.desktop.recent'), go: () => navigate({ kind: 'conversation', id }) }]
   })
   const query = fold(q.trim().replace(/^[#@]/, ''))
   const near = (query ? [...quick, ...all].filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : [...recent.slice(0, 5), ...quick.map((h) => ({ ...h, group: L('ui.desktop.actions') })), ...all.filter((h) => !recent.some((r) => r.key === 'recent-' + h.key)).map((h) => ({ ...h, group: h.group ?? L('ui.dialogs.goTo') }))]).slice(0, query && found.length ? 8 : 12)

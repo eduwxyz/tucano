@@ -78,7 +78,6 @@ import { canEditChannel,
   countedTokens,
   sendMessage,
   shortcut,
-  toggleFavorite,
   toast,
   typing,
   setTab,
@@ -229,7 +228,6 @@ export function ConversationView({ id }: { id: string }): ReactNode {
   const [studyOpen, setStudyOpen] = useState(false)
   const layout = useDesktopLayout()
   const platform = useStore((s) => s.platform)
-  const pinned = useStore((s) => s.favorites.includes(id))
   const firstChannel = useStore((s) => s.conversations.find((c) => c.kind === 'channel'))
   // The DM's agent's routines that post here: a way to them from the top, instead of each run's prompt in the conversation.
   const dmAgentId = conv?.kind === 'dm' ? conv.members[0] : undefined
@@ -353,15 +351,6 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             )}
             {layout && (
               <>
-                <button
-                  className={`icon-btn topbar__pin ${pinned ? 'is-pinned' : ''}`}
-                  aria-label={pinned ? L('ui.desktop.unpin') : L('ui.desktop.pin')}
-                  aria-pressed={pinned}
-                  title={pinned ? L('ui.desktop.unpin') : L('ui.desktop.pin')}
-                  onClick={() => toggleFavorite(id)}
-                >
-                  <Icon name="star" size={15} />
-                </button>
                 <button
                   className="icon-btn topbar__find"
                   aria-label={L('ui.desktop.find')}

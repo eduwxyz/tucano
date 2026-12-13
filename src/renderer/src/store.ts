@@ -122,7 +122,6 @@ export interface State {
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
-  favorites: string[]
   recents: string[]
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
   navForward: View[] // the screens ahead after going back, newest last: the → button walks forward
@@ -216,7 +215,7 @@ let state: State = {
   voiceRev: 0,
   navOpen: false,
   view: null,
-  favorites: [], recents: [],
+  recents: [],
   navBack: [],
   navForward: [],
   me: { name: 'Eu', initials: 'EU' },
@@ -891,7 +890,6 @@ export async function start(): Promise<void> {
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
-      favorites: restoredIds('favorites', snap.conversations),
       recents: restoredIds('recent', snap.conversations),
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
@@ -1122,12 +1120,6 @@ const cleanView = (v: View): View => (v.kind === 'conversation' ? { kind: 'conve
 // stack (a branch we went back from) clears — the same screen again keeps both, like Slack.
 // The Tuca builder is an overlay, not a step: opening it leaves the history alone, closing it
 // (back to `from`) isn't a step either, and leaving it for somewhere else steps from `from`.
-export function toggleFavorite(id: string): void {
-  const favorites = state.favorites.includes(id) ? state.favorites.filter((v) => v !== id) : [...state.favorites, id]
-  writeSession('favorites', JSON.stringify(favorites))
-  set((s) => ({ ...s, favorites }))
-}
-
 export const navigate = (view: View): void =>
   set((s) => {
     const same = sameView(s.view, view)

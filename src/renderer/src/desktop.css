@@ -37,25 +37,17 @@
     color: var(--text);
   }
 
-  /* Subtle focus, favorite, find & sidebar-toggle controls integrated into the conversation's single topbar. */
+  /* Subtle focus, find & sidebar-toggle controls integrated into the conversation's single topbar. */
   .topbar__focus,
   .topbar__peek,
-  .topbar__pin,
   .topbar__find {
     color: var(--text-3);
     flex: none;
   }
   .topbar__focus:hover,
   .topbar__peek:hover,
-  .topbar__pin:hover,
   .topbar__find:hover {
     color: var(--text);
-  }
-  .topbar__pin.is-pinned {
-    color: var(--accent);
-  }
-  .topbar__pin.is-pinned svg {
-    fill: currentColor;
   }
   .topbar__focus.is-active {
     background: var(--accent-soft);
@@ -85,7 +77,7 @@
   }
 
   /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
-  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .topbar__pin, .topbar__find, .btn--ghost, .tag) {
+  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .topbar__find, .btn--ghost, .tag) {
     display: none;
   }
 
@@ -278,17 +270,7 @@
     scroll-behavior: auto !important;
   }
 }
-/* ---------- scoped search, inline pin indicator & shortcuts modal ---------- */
-.nav-item__pin {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  color: var(--accent);
-  opacity: 0.8;
-}
-.nav-item__pin svg {
-  fill: currentColor;
-}
+/* ---------- scoped search & shortcuts modal ---------- */
 .desk-scope {
   display: inline-flex;
   align-items: center;
