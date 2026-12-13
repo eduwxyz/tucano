@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { close, measure, openApp, parseSize, shot, until, writeFrames } from './screens/lib.mjs'
+import { close, idle, measure, openApp, parseSize, shot, until, writeFrames } from './screens/lib.mjs'
 
 export const title = 'Closing delegation requests in a flat conversation'
 export const size = '1440x900'
@@ -41,9 +41,19 @@ export default async function story(t) {
     else await app.win.locator('.agent-row').filter({ hasText: 'Lia' }).locator('button.nav-item').first().click()
   }
   const send = async (text) => {
-    await until(app.win, '.composer textarea')
-    await app.win.fill('.composer textarea', text)
-    await app.win.locator('.composer__send').click()
+    const composer = await until(app.win, '.composer textarea')
+    await idle(app)
+    await composer.fill(text)
+    const sendButton = app.win.locator('.composer__send')
+    try {
+      await sendButton.click({ timeout: 2_000 })
+    } catch (error) {
+      // Restoring the conversation can replace the composer after the draft was entered.
+      if (query("SELECT id FROM messages WHERE author_kind = 'person' AND text = ?", text).length) return
+      if (await composer.inputValue()) throw error
+      await composer.fill(text)
+      await sendButton.click()
+    }
   }
   const frame = async (name, selector, data) => {
     const matches = await measure(app, selector, ['border-radius', 'font-size', 'gap', 'flex-wrap'], { optional: true })
@@ -56,6 +66,10 @@ export default async function story(t) {
     withDb(data, (db) => {
       assert.equal(db.prepare("UPDATE agents SET reports_to = (SELECT id FROM agents WHERE handle = 'lia') WHERE handle = 'theo'").run().changes, 1)
       db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('telemetryAsked', 'true')").run()
+      const lia = db.prepare("SELECT id FROM agents WHERE handle = 'lia'").get().id
+      const owner = db.prepare("SELECT id FROM people WHERE role = 'owner'").get().id
+      db.prepare("INSERT INTO conversations (id, kind, name, created_at, owner) VALUES ('proof-dm', 'dm', ?, ?, ?)").run(lia, Date.now(), owner)
+      db.prepare("INSERT INTO members (conversation_id, agent_id, mode) VALUES ('proof-dm', ?, 'answer')").run(lia)
     })
     app = await openApp({ ...options, data })
     await until(app.win, '.sidebar')
