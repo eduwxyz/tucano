@@ -119,7 +119,9 @@ export default async function story(t) {
     await card.getByRole('button', { name: label.cancel, exact: true }).waitFor({ state: 'hidden' })
     assert.equal(delegations('RPG torch').length, 1)
     await card.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }))
-    await frame('05-cancel-stopped-worker', '.bd-card', { card: await card.innerText(), map: delegations('unrelated map')[0], worker: stopped })
+    const result = await card.innerText()
+    assert.match(result, /Stopped before finishing/)
+    await frame('05-cancel-stopped-worker', '.bd-card', { card: result, map: delegations('unrelated map')[0], worker: stopped })
   } catch (error) {
     await frame('failure', '.composer', { recent: query("SELECT author_kind, text, json_extract(run, '$.status') AS status FROM messages ORDER BY at DESC LIMIT 10"), errors: app.errors })
     throw error

@@ -328,7 +328,9 @@ export function tasksOf(cards: BoardCard[]): BoardTask[] {
     const crew = [...best].map(([agentId, state]) => ({ agentId, state })).sort((a, b) => URGENT[a.state] - URGENT[b.state])
     // Even a task delivered goes back to "Precisa de você" while a part of it still asks me something.
     const column = asking ? 'you' : top.column
-    out.push({ ...top, column, crew, family, ...(asking ? { asking } : {}) })
+    const stopped = column === 'done' && !top.delegation && !top.last?.text.trim() && !top.last?.run?.artifactIds?.length
+      && family.some((part) => part.delegation?.state === 'cancelled')
+    out.push({ ...top, column, state: stopped ? 'stopped' : top.state, crew, family, ...(asking ? { asking } : {}) })
   }
   return out
 }
@@ -360,6 +362,6 @@ export function storyOf(task: BoardTask): Beat[] {
     }
   }
   walk(task, 1)
-  if (task.parts.length && task.column === 'done') beats.push({ cardId: task.id, agentId: task.agentId, depth: 0, kind: 'delivered', title: task.title, state: 'done', at: task.endedAt ?? task.at })
+  if (task.parts.length && task.column === 'done' && task.state === 'done') beats.push({ cardId: task.id, agentId: task.agentId, depth: 0, kind: 'delivered', title: task.title, state: 'done', at: task.endedAt ?? task.at })
   return beats
 }
