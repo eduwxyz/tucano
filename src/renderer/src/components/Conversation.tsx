@@ -6,7 +6,7 @@ import { sectorName } from '../../../shared/org'
 import { actionLabel, innerActions, isRunner } from '../../../shared/composio'
 import { neverAllowedForGood, ruleTool, runnerRules } from '../../../shared/classify'
 import { kindLabel, actionVerb, COMPUTADOR, shellActions } from '../../../shared/actions'
-import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { isValidElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type DragEvent, type ReactNode } from 'react'
 import Markdown, { type ExtraProps } from 'react-markdown'
 import { StudyScreen } from './SpecialtyParts'
 import { createPortal } from 'react-dom'
@@ -3484,6 +3484,31 @@ try {
 } catch {}
 // What a conversation's field starts with next time it opens (the introduction leaves the first message there, unsent).
 export const setComposerDraft = (key: string, text: string): void => draftFor(key).setText(text)
+export function dropOnChat(id: string, files: File[]): void {
+  if (!files.length) return
+  navigate({ kind: 'conversation', id })
+  openPanel(null)
+  void draftFor(id).add(files, window.tucano?.upload)
+}
+export function chatDrop(id: string) {
+  return {
+    'data-drop-chat': id,
+    onDragOver(e: DragEvent<HTMLElement>) {
+      if (!e.dataTransfer.types.includes('Files')) return
+      e.preventDefault()
+      e.currentTarget.classList.add('is-file-target')
+    },
+    onDragLeave(e: DragEvent<HTMLElement>) {
+      e.currentTarget.classList.remove('is-file-target')
+    },
+    onDrop(e: DragEvent<HTMLElement>) {
+      e.currentTarget.classList.remove('is-file-target')
+      if (!e.dataTransfer.files.length) return
+      e.preventDefault()
+      dropOnChat(id, [...e.dataTransfer.files])
+    }
+  }
+}
 export const composerDraft = (key: string): string => drafts.get(key)?.read().text ?? ''
 const keepForReload = (): void => {
   const texts: Record<string, string> = {}
@@ -3816,7 +3841,7 @@ export function Composer({ conversationId, threadId, members, placeholder, tools
   // With a thread open there are two fields: a drop on the thread goes to its own.
   const inThread = !!threadId
   const dragging = useFileDrop(
-    (e) => !!(e.target instanceof Element && e.target.closest('.side-panel--thread')) === inThread,
+    (e) => !(e.target instanceof Element && e.target.closest('[data-drop-chat]')) && !!(e.target instanceof Element && e.target.closest('.side-panel--thread')) === inThread,
     (files) => void addFiles(files)
   )
 

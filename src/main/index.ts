@@ -1,3 +1,4 @@
+import { NotificationBatch } from './notification-batch'
 import { placement } from './window-placement'
 import { randomBytes } from 'node:crypto'
 import { openSigned, verifyLocalUrl } from '../core/local-paths'
@@ -380,6 +381,7 @@ function stillOpen(): void {
 }
 
 // Things the core can't do itself: the OS keychain, the browser, notifications.
+const batches = new NotificationBatch()
 function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspace, runtime: Runtime): void {
   // Usage data waiting to leave (src/core/usage-telemetry.ts): quitting gives it a second.
   if (msg.type === 'usage-pending') return void (runtime.usagePending = msg.any)
@@ -449,12 +451,20 @@ function handleCore(child: UtilityProcess, msg: CoreRequest, workspace: Workspac
     phone?.notify(workspace.id, msg)
     // Already looking at that conversation: nothing to tell.
     if (registry.selected().id === workspace.id && msg.conversationId && msg.conversationId === viewing && mainWindow?.isFocused()) return
-    const sound = chirpOf(msg.kind, msg.sound)
-    if (sound) chirp(sound)
-    if (launch.qa || !Notification.isSupported()) return
-    const n = new Notification({ title: msg.title, body: msg.body, silent: true, ...noteIcon() })
-    n.on('click', () => { void switchWorkspace(workspace.id).then(() => showWindow(msg.conversationId, msg.page, msg.threadId)).catch(console.error) })
-    n.show()
+    const deliver = (count: number): void => {
+      if (cores.get(workspace.id) !== runtime) return
+      if (registry.selected().id === workspace.id && msg.conversationId && msg.conversationId === viewing && mainWindow?.isFocused()) return
+      const sound = chirpOf(msg.kind, msg.sound)
+      if (sound) chirp(sound)
+      if (launch.qa || !Notification.isSupported()) return
+      const body = count > 1 ? L('main.index.batch', { count }) + ' · ' + msg.body : msg.body
+      const n = new Notification({ title: msg.title, body, silent: true, ...noteIcon() })
+      n.on('click', () => { void switchWorkspace(workspace.id).then(() => showWindow(msg.conversationId, msg.page, msg.threadId)).catch(console.error) })
+      n.show()
+    }
+    // Questions and approvals are time-sensitive. Only batch ordinary completions.
+    if (msg.kind === 'done' && msg.conversationId) batches.add(JSON.stringify([workspace.id, msg.conversationId, msg.threadId]), deliver)
+    else deliver(1)
   } else if (msg.type === 'dock') {
     if (workspace.isDefault) setDock(msg.hide)
   } else if (msg.type === 'holiday') {
