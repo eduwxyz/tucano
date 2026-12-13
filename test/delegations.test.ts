@@ -1,6 +1,7 @@
 import { testDir } from './helpers/temp'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { JEV_CLASSIFIER } from '../src/shared/classifiers'
 import type { CoreEvent } from '../src/shared/rpc'
 import type { Agent, EngineId, Message, Settings } from '../src/shared/types'
 import { Db } from '../src/core/db'
@@ -26,13 +27,13 @@ let gateway: Gateway
 let claude: ReturnType<typeof counted>
 let codex: ReturnType<typeof counted>
 
-function runner(): Runner {
+function runner(jev?: ConstructorParameters<typeof Runner>[0]['jev']): Runner {
   // "quebre de vez": Clara's reply fails on something that doesn't pass by itself (no waiting to try again).
   const fake = fakeEngine('claude', { delayMs: 1 })
   claude = counted({ id: 'claude', run: (t) => (t.system.includes('Você é Clara') && /quebre de vez/.test(t.prompt) ? (async function* () { yield { type: 'error' as const, message: 'quebrou' } })() : fake.run(t)) })
   codex = counted(fakeEngine('codex', { delayMs: 1 }))
   const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
-  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: testDir('ad-work-'), gateway })
+  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: testDir('ad-work-'), gateway, jev })
 }
 
 // What I wrote in a conversation, and the thread under it where whoever I asked closes the subject.
@@ -68,6 +69,44 @@ beforeEach(async () => {
 })
 
 describe('work handed down the tree', () => {
+  it.each([0.98, 0.6])('checks delegated output once and settles only a confident verdict (%s)', async (probability) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
+      answers: { completed: { type: 'noul', noul: probability } }
+    }))
+    const r = runner({ key: async () => 'fake-key', target: (job) => job === 'completion' ? JEV_CLASSIFIER : undefined, fetch })
+    await r.send('dm', 'delegue a clara: responda o Fulano')
+    await r.idle()
+    const d = db.delegationAt(by('orion', dmOf('clara'))[0]!.id)!
+    const reply = by('clara', dmOf('clara'))[0]!
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
+    expect(JSON.parse(payload.state)).toEqual({ request: 'responda o Fulano', reply: reply.text, files: [] })
+    expect(db.delegation(d.id)?.state).toBe(probability > 0.9 ? 'done' : 'open')
+    if (probability > 0.9) expect(db.delegation(d.id)?.result).toBe(reply.id)
+    else {
+      r.sweepDelegations(Date.now() + 120_000)
+      await r.idle()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(db.delegation(d.id)?.state).toBe('open')
+      r.closeDelegation(d.id, 'done', db.owner())
+      await r.idle()
+      expect(db.delegation(d.id)?.state).toBe('done')
+    }
+  })
+
+  it('lets cancellation win over a pending Jev verdict', async () => {
+    let respond!: (answer: Response) => void
+    const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise((resolve) => { respond = resolve }))
+    const r = runner({ key: async () => 'fake-key', target: (job) => job === 'completion' ? JEV_CLASSIFIER : undefined, fetch })
+    await r.send('dm', 'delegue a clara: responda o Fulano')
+    await until(() => fetch.mock.calls.length === 1)
+    const d = db.delegationAt(by('orion', dmOf('clara'))[0]!.id)!
+    r.closeDelegation(d.id, 'cancelled', db.owner())
+    respond(Response.json({ answers: { completed: { noul: 1 } } }))
+    await r.idle()
+    expect(db.delegation(d.id)?.state).toBe('cancelled')
+  })
+
   it('keeps what counts as finished out of the conversation: only whoever does it reads it', async () => {
     const { askMessage, askTask, parseAsk } = await import('../src/core/delegations')
     const ask = parseAsk({ to: 'clara', request: 'responda o Gabriel', done_when: 'rascunho pronto pra revisar.' })

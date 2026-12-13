@@ -104,10 +104,25 @@ describe('the classifier uses', () => {
     expect(text()).toContain('What an agent clicks in a page: Jev has no key yet. Until it does, nothing goes to TypeSafe.')
   })
 
-  it('offers the two jobs, in order, and nothing else', () => {
-    expect(CLASSIFIER_JOBS).toEqual(['routing', 'browser'])
-    expect([...document.querySelectorAll('label.field .field__label')].map((el) => el.textContent)).toEqual(['Who replies in a channel', 'What an agent clicks in a page'])
+  it('offers the classifier jobs in order', () => {
+    expect(CLASSIFIER_JOBS).toEqual(['routing', 'browser', 'completion'])
+    expect([...document.querySelectorAll('label.field .field__label')].map((el) => el.textContent)).toEqual(['Who replies in a channel', 'What an agent clicks in a page', 'Mark as completed using Jev'])
     expect(document.querySelectorAll('[role="switch"]').length).toBe(0)
+  })
+
+  it('shows completion as Off with or without classifiers and only offers Jev', async () => {
+    const label = 'Mark as completed using Jev'
+    settings = { ...settings, classifiers: [] }
+    await act(async () => root.render(<ClassifierUsesCard />))
+    expect(selectOf(label)?.textContent).toContain('Off')
+    settings = { ...settings, classifiers: [JEV_CLASSIFIER, luna], classifierJobs: { routing: luna.id } }
+    await act(async () => root.render(<ClassifierUsesCard />))
+    const trigger = selectOf(label)!
+    expect(trigger.textContent).toContain('Off')
+    await act(async () => trigger.dispatchEvent(new window.Event('click', { bubbles: true })))
+    expect(options().map((option) => option.querySelector('.select__label')?.textContent)).toEqual(['Off', 'Jev · TypeSafe'])
+    await act(async () => options()[1]!.dispatchEvent(new window.Event('click', { bubbles: true })))
+    expect(save).toHaveBeenCalledWith({ classifierJobs: { routing: luna.id, completion: 'jev' } })
   })
 
   it('offers Off and the classifiers in the list', async () => {

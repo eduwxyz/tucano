@@ -1,4 +1,4 @@
-import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, PROVIDERS, providerSpec, type ClassifierConfig, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
+import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, classifierList, JEV_CLASSIFIER, jobAbout, jobLabel, jobNotice, PROVIDERS, providerSpec, supportsClassifierJob, type ClassifierConfig, type ClassifierJob, type ClassifierProvider } from '../../../shared/classifiers'
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
@@ -3792,7 +3792,7 @@ export function ClassifiersCard(): ReactNode {
   )
 }
 
-// Which job each classifier serves: who replies in a channel, and what an agent clicks in a page. It sits in its own card, apart from the list, because
+// Which job each classifier serves. It sits in its own card, apart from the list, because
 // an assignment is a decision of its own — and the settings rail needs a section of its own to link to it.
 export function ClassifierUsesCard(): ReactNode {
   const settings = useStore((s) => s.settings)
@@ -3808,30 +3808,28 @@ export function ClassifierUsesCard(): ReactNode {
   return (
     <>
       {list.length === 0 && <p className="muted small">{L('ui.pages.addAClassifierAboveToChoose')}</p>}
-      {list.length > 0 && (
-        <>
-          {CLASSIFIER_JOBS.map((job) => {
-            const c = list.find((x) => x.id === jobs[job])
-            return (
-              <Fragment key={job}>
-                <Field label={jobLabel(job)} hint={jobAbout(job)}>
-                  <Select
-                    value={jobs[job] ?? ''}
-                    onChange={(v) => assign(job, v)}
-                    options={[{ value: '', label: L('ui.pages.off2') }, ...list.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
-                  />
-                </Field>
-                {c && <ClassifierNotice job={job} classifier={c} work={work} />}
-                {c && !settings.classifierKeys?.[c.id] && (
-                  <p className="hint hint--warn">
-                    {L('ui.pages.joblabelNameHasNoKeyYetUntil', { jobLabel: jobLabel(job), name: c.name, label: providerSpec(c.provider).label })}
-                  </p>
-                )}
-              </Fragment>
-            )
-          })}
-        </>
-      )}
+      {CLASSIFIER_JOBS.map((job) => {
+        if (!list.length && job !== 'completion') return null
+        const choices = list.filter((x) => supportsClassifierJob(x, job))
+        const c = choices.find((x) => x.id === jobs[job])
+        return (
+          <Fragment key={job}>
+            <Field label={jobLabel(job)} hint={jobAbout(job)}>
+              <Select
+                value={c?.id ?? ''}
+                onChange={(v) => assign(job, v)}
+                options={[{ value: '', label: L('ui.pages.off2') }, ...choices.map((c) => ({ value: c.id, label: classifierLabel(c), hint: providerSpec(c.provider).label }))]}
+              />
+            </Field>
+            {c && <ClassifierNotice job={job} classifier={c} work={work} />}
+            {c && !settings.classifierKeys?.[c.id] && (
+              <p className="hint hint--warn">
+                {L('ui.pages.joblabelNameHasNoKeyYetUntil', { jobLabel: jobLabel(job), name: c.name, label: providerSpec(c.provider).label })}
+              </p>
+            )}
+          </Fragment>
+        )
+      })}
     </>
   )
 }

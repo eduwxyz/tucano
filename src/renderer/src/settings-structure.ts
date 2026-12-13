@@ -118,7 +118,7 @@ function settingsTerms(): Readonly<Record<SettingsSectionId, readonly string[]>>
     'models-agents': [L('ui.settingsStructure.eachAgentsModel'), L('ui.settingsStructure.changeModelsForSeveralAgents')],
     'models-runtimes': ['Claude Code', 'Codex', 'OpenCode', 'Antigravity', L('ui.settingsStructure.endpoint')],
     'models-accounts': [L('ui.settingsStructure.signIn'), L('ui.settingsStructure.workAndPersonalAccount')],
-    'models-classifiers': [L('ui.settingsStructure.classifierUses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('ui.settingsStructure.classifierKey')],
+    'models-classifiers': [L('ui.settingsStructure.classifierUses'), 'Jev', 'TypeSafe', 'OpenRouter', 'OpenAI', 'Luna', 'Google', 'Gemini', L('ui.settingsStructure.classifierKey'), L('shared.classifiers.markAsCompletedUsingJev')],
     'models-router': [L('ui.settingsStructure.routerModel'), L('ui.settingsStructure.whoRepliesInChannels')],
     'knowledge-memory': [L('ui.settingsStructure.memoryModel'), L('ui.settingsStructure.whatItLearnsAboutYou')],
     'connections-phone': ['Telegram', L('ui.settingsStructure.phone'), 'iPhone', 'WhatsApp', L('ui.settingsStructure.whatsappNumbers')],

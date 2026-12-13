@@ -12,7 +12,7 @@ import type { Settings } from './types'
 export type ClassifierProvider = 'typesafe' | 'openrouter' | 'openai' | 'gemini'
 
 // Where a classifier is used. A job has at most one classifier, and unassigned means off.
-export type ClassifierJob = 'routing' | 'browser'
+export type ClassifierJob = 'routing' | 'browser' | 'completion'
 
 export interface ClassifierConfig {
   id: string
@@ -78,15 +78,22 @@ export const JEV_CLASSIFIER: ClassifierConfig = { id: 'jev', name: 'Jev', provid
 const MAX_CLASSIFIERS = 20
 
 // The jobs the Classifier Uses card offers, one selector each.
-export const CLASSIFIER_JOBS: readonly ClassifierJob[] = ['routing', 'browser']
+export const CLASSIFIER_JOBS: readonly ClassifierJob[] = ['routing', 'browser', 'completion']
 
-export const jobLabel = (job: ClassifierJob): string =>
-  job === 'routing' ? L('shared.classifiers.whoRepliesInAChannel') : L('shared.classifiers.whatAnAgentClicksInAPage')
+export function supportsClassifierJob(c: ClassifierConfig, job: ClassifierJob): boolean {
+  return job !== 'completion' || c.provider === 'typesafe' || (c.provider === 'openrouter' && c.model.startsWith('typesafe/jev'))
+}
 
-export const jobAbout = (job: ClassifierJob): string =>
-  job === 'routing'
-    ? L('shared.classifiers.readsTheConversationAndPicks')
-    : L('shared.classifiers.findsTheElementTheAgentAsked')
+export function jobLabel(job: ClassifierJob): string {
+  if (job === 'completion') return L('shared.classifiers.markAsCompletedUsingJev')
+  if (job === 'routing') return L('shared.classifiers.whoRepliesInAChannel')
+  return L('shared.classifiers.whatAnAgentClicksInAPage')
+}
+
+export function jobAbout(job: ClassifierJob): string {
+  if (job === 'completion') return L('shared.classifiers.closesDelegatedRequestsJevConfirms')
+  return job === 'routing' ? L('shared.classifiers.readsTheConversationAndPicks') : L('shared.classifiers.findsTheElementTheAgentAsked')
+}
 
 type ClassifierSettings = Pick<Settings, 'classifiers' | 'classifierJobs' | 'jevKey' | 'routerModel' | 'browserJev'>
 
@@ -113,7 +120,7 @@ export function classifierJobsOf(s: ClassifierSettings): Partial<Record<Classifi
 // The classifier a job runs on, or undefined when the job is off.
 export function classifierFor(s: ClassifierSettings, job: ClassifierJob): ClassifierConfig | undefined {
   const id = classifierJobsOf(s)[job]
-  return id ? classifierList(s).find((c) => c.id === id) : undefined
+  return id ? classifierList(s).find((c) => c.id === id && supportsClassifierJob(c, job)) : undefined
 }
 
 // A settings patch's rows, checked: real providers, sane text, no id twice. A row keeps the provider
@@ -141,7 +148,7 @@ export function cleanClassifierJobs(raw: unknown, list: readonly ClassifierConfi
   const jobs: Partial<Record<ClassifierJob, string>> = {}
   for (const job of CLASSIFIER_JOBS) {
     const id = (raw as Record<string, unknown>)[job]
-    if (typeof id === 'string' && list.some((c) => c.id === id)) jobs[job] = id
+    if (typeof id === 'string' && list.some((c) => c.id === id && supportsClassifierJob(c, job))) jobs[job] = id
   }
   return jobs
 }
@@ -156,6 +163,7 @@ export function classifierLabel(c: ClassifierConfig): string {
 // provider that reads screenshots is ever sent one.
 export function jobNotice(job: ClassifierJob, c: ClassifierConfig): string {
   const spec = providerSpec(c.provider)
+  if (job === 'completion') return L('shared.classifiers.sendsRequestAndReplyTo', { label: spec.label })
   if (job === 'routing')
     return L('shared.classifiers.everyMessageWithoutAnMention', { label: spec.label })
   return spec.box
