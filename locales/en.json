@@ -4139,6 +4139,7 @@
   "ui.desktop.focus": "Focus mode",
   "ui.desktop.leaveFocus": "Exit focus mode",
   "ui.desktop.density": "Display density",
+  "ui.desktop.densityHint": "How much space sits between messages and items in the sidebar.",
   "ui.desktop.compact": "Compact",
   "ui.desktop.normal": "Standard",
   "ui.desktop.roomy": "Comfortable",

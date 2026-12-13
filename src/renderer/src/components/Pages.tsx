@@ -2,6 +2,7 @@ import { CLASSIFIER_JOBS, classifierFor, classifierJobsOf, classifierLabel, clas
 import { squarePicture } from '../picture-file'
 import { useWorkspacePicture } from './PersonPicture'
 import { SidebarParts, WorkspaceMark } from './Workspaces'
+import { useDesktopLayout, type Density } from './DesktopBar'
 import { isHolidaySeason } from '../../../shared/holiday'
 import { L, LANGS, langName, locale } from '../../../shared/lang'
 import { nodeOf } from '../../../shared/node-link'
@@ -4089,6 +4090,7 @@ export function SettingsPage(): ReactNode {
                   ))}
                 </div>
               </div>
+              {settings.viewMode !== 'leve' && <DensityRow />}
               {/* Only while it lasts: out of season there's nothing to turn off. */}
               {isHolidaySeason(new Date()) && (
                 <div className="key-row">
@@ -4599,6 +4601,39 @@ function ServerPictureRow(): ReactNode {
         </button>
       )}
       {pic.field}
+    </div>
+  )
+}
+
+function DensityRow(): ReactNode {
+  const layout = useDesktopLayout()
+  if (!layout) return null
+  const options: { value: Density; label: string }[] = [
+    { value: 'compact', label: L('ui.desktop.compact') },
+    { value: 'normal', label: L('ui.desktop.normal') },
+    { value: 'roomy', label: L('ui.desktop.roomy') }
+  ]
+  return (
+    <div className="key-row">
+      <Icon name="lines" />
+      <div className="grow">
+        <strong>{L('ui.desktop.density')}</strong>
+        <p className="muted small">{L('ui.desktop.densityHint')}</p>
+      </div>
+      <div className="segmented" role="radiogroup" aria-label={L('ui.desktop.density')}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={layout.density === o.value}
+            className={layout.density === o.value ? 'is-active' : ''}
+            onClick={() => layout.resize(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

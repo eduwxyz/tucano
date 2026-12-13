@@ -4139,6 +4139,7 @@
   "ui.desktop.focus": "Modo foco",
   "ui.desktop.leaveFocus": "Sair do modo foco",
   "ui.desktop.density": "Densidade da interface",
+  "ui.desktop.densityHint": "Quanto espaço fica entre as mensagens e os itens na barra lateral.",
   "ui.desktop.compact": "Compacta",
   "ui.desktop.normal": "Normal",
   "ui.desktop.roomy": "Confortável",

@@ -1,87 +1,407 @@
-.desktop-bar, .desk-rail, .desk-shade { display: none }
+/* Desktop adaptive layout, compact rail, immersive focus mode, and reading density.
+   Designed to integrate natively into Tucano's single-topbar floating-panel aesthetic. */
+
+.desk-rail,
+.desk-shade,
+.focus-pill {
+  display: none;
+}
+
+/* Prevent spurious horizontal scrollbars in message lists on all viewport widths. */
+.messages {
+  overflow-x: hidden;
+}
+.messages > .msg:not(.msg--me) {
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+.messages > .msg .msg__body {
+  min-width: 0;
+}
+
 @media (min-width: 761px) {
-  .main > .desktop-bar {
+  .main {
+    position: relative;
+  }
+
+  /* Quiet inline search + collapse controls integrated into the sidebar's workspace header. */
+  .workspace__actions {
     display: flex;
     align-items: center;
+    gap: 2px;
     flex: none;
-    gap: 6px;
-    height: 37px;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-2);
-    -webkit-app-region: drag;
-    animation: none;
   }
-  .desktop-bar :is(button, select) { -webkit-app-region: no-drag; flex: none }
-  .desktop-bar :is(select, .desk-search) {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--text-2);
-    background: var(--panel);
-    font-size: 12px;
-    height: 26px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    padding-inline: 6px;
-    cursor: pointer;
+  .workspace__actions .icon-btn {
+    color: var(--text-3);
   }
-  .desktop-bar :is(select, button):hover, .desktop-bar [aria-pressed=true] { background: var(--hover); color: var(--text) }
-  .desktop-bar select { width: auto; max-width: 120px; appearance: auto; padding-block: 0 }
-  .desktop-bar kbd { font-size: 11px; color: var(--text-3) }
-  .app.is-rail { grid-template-columns: 56px minmax(0, 1fr) }
-  .app:is(.is-rail, .is-focused) .sidebar-resize { display: none }
-  .app.is-rail:not(.is-peeking) .sidebar > :not(.desk-rail, .sidebar__drag) { display: none }
+  .workspace__actions .icon-btn:hover {
+    color: var(--text);
+  }
+
+  /* Subtle focus toggle integrated into the conversation's single topbar. */
+  .topbar__focus,
+  .topbar__peek {
+    color: var(--text-3);
+    flex: none;
+  }
+  .topbar__focus:hover,
+  .topbar__peek:hover {
+    color: var(--text);
+  }
+  .topbar__focus.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* ---------- compact rail ---------- */
+  .app.is-rail:not(.is-focused) {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  /* On macOS, keep all three traffic lights (x: 16..68) cleanly inside the rail's drag header. */
+  :root[data-os='mac'] .app.is-rail:not(.is-focused) {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .app:is(.is-rail, .is-focused) .sidebar-resize {
+    display: none;
+  }
+  .app.is-rail:not(.is-peeking) .sidebar > :not(.desk-rail, .sidebar__drag) {
+    display: none;
+  }
   .app.is-rail:not(.is-peeking) .desk-rail {
     display: flex;
-    align-items: center;
     flex-direction: column;
-    overflow-y: auto;
+    align-items: center;
+    flex: 1;
+    min-height: 0;
+    padding: 4px 0 12px;
+    gap: 6px;
+  }
+
+  .desk-rail__top,
+  .desk-rail__foot,
+  .desk-rail__group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 4px;
-    padding: 8px 0;
+    width: 100%;
+  }
+  .desk-rail__top,
+  .desk-rail__foot {
+    flex: none;
+  }
+  .desk-rail__scroll {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
     scrollbar-width: none;
   }
-  .desk-rail .nav-item { width: 36px; height: 36px; justify-content: center; padding: 0; font-size: 12px }
-  .desk-rail .is-unread { box-shadow: inset 3px 0 var(--accent) }
-  .app.is-focused { grid-template-columns: 0 minmax(0, 1fr) }
-  .app.is-focused:not(.is-peeking) .sidebar { visibility: hidden }
-  .app.is-focused .main { margin-left: 8px }
-  .app.is-focused .desktop-bar :is(select,.desk-search) { display: none }
-  :root[data-os=mac] .is-rail .desktop-bar { padding-left: 38px }
-  :root[data-os=mac] .is-focused .desktop-bar { padding-left: 84px }
-  .app.is-peeking .desk-shade { display: block; position: absolute; inset: 0; background: #0002; z-index: 6 }
-  .app.is-peeking .sidebar { position: absolute; inset: 0 auto 0 0; width: var(--sidebar-w,248px); z-index: 7; box-shadow: var(--shadow-panel) }
-  .app.is-peeking .main { grid-column: 2 }
-  .app .split { flex: 1 }
-  .app .split > .conversation { container: chat / inline-size }
-  .app .split > .side-panel:not(.is-wide) { max-width: max(360px, 100% - 400px) }
-  .app .topbar__name h1 { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-  .app .topbar__name svg, .app .topbar__actions { flex-shrink: 0 }
-  .app .topbar__actions .stack__item:nth-child(n+6) { display: none }
+  .desk-rail__scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .desk-rail__sep {
+    width: 24px;
+    height: 1px;
+    flex: none;
+    margin: 2px 0;
+    background: var(--border);
+  }
+
+  .desk-rail__tool,
+  .desk-rail__channel,
+  .desk-rail__agent {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    flex: none;
+    -webkit-app-region: no-drag;
+  }
+  .desk-rail__tool {
+    color: var(--text-3);
+  }
+  .desk-rail__tool:hover,
+  .desk-rail__channel:hover,
+  .desk-rail__agent:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .desk-rail__channel {
+    gap: 1px;
+  }
+  .desk-rail__glyph {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-3);
+    opacity: 0.75;
+  }
+  .desk-rail__letter {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .desk-rail__channel.is-unread .desk-rail__letter {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .desk-rail__channel.is-active,
+  .desk-rail__agent.is-active,
+  .desk-rail__tool.is-active {
+    background: var(--panel);
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--border) 80%, transparent);
+    box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.06), 0 2px 6px rgba(var(--shadow-tint), 0.04);
+  }
+  .desk-rail__channel.is-active .desk-rail__glyph {
+    color: var(--accent);
+    opacity: 1;
+  }
+  /* Left-edge indicator pill for the active channel or agent in the compact rail. */
+  .desk-rail__channel.is-active::before,
+  .desk-rail__agent.is-active::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 16px;
+    border-radius: 99px;
+    background: var(--accent);
+  }
+  .desk-rail__dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--sidebar);
+  }
+  .desk-rail__dot--live {
+    animation: fade-pulse var(--dur-loop) var(--ease-in-out) infinite;
+  }
+  .desk-rail__add {
+    margin-top: 2px;
+    color: var(--text-3);
+  }
+
+  /* ---------- immersive focus mode ---------- */
+  .app.is-focused {
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+  .app.is-focused:not(.is-peeking) .sidebar {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .app.is-focused .main {
+    margin: 8px;
+  }
+  /* On macOS, leave clean breathing room on the left of the unified topbar for traffic lights. */
+  :root[data-os='mac'] .app.is-focused .topbar {
+    padding-left: 78px;
+  }
+  :root[data-os='mac'] .app.is-focused .hub__head {
+    padding-left: 78px;
+  }
+  /* Simplify the conversation topbar in focus mode: title, peek, and exit focus only. */
+  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .btn--ghost, .tag) {
+    display: none;
+  }
+  /* Minimal floating exit pill on non-conversation views in focus mode. */
+  .app.is-focused .focus-pill {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    z-index: 5;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    -webkit-app-region: no-drag;
+  }
+  .app.is-focused .focus-pill .icon-btn {
+    color: var(--text-2);
+  }
+  .app.is-focused .focus-pill .icon-btn:hover {
+    color: var(--text);
+  }
+
+  /* ---------- peeking sidebar drawer ---------- */
+  .app.is-peeking .desk-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    border: 0;
+    padding: 0;
+    background: rgba(var(--black-tint), 0.18);
+    cursor: default;
+  }
+  .app.is-peeking .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w, 248px);
+    z-index: 7;
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  .app.is-peeking .main {
+    grid-column: 2;
+  }
+
+  /* ---------- responsive conversation & thread split ---------- */
+  .app .split {
+    flex: 1;
+  }
+  .app .split > .conversation {
+    container: chat / inline-size;
+  }
+  .app .split > .side-panel:not(.is-wide) {
+    max-width: max(360px, 100% - 400px);
+  }
+  .app .topbar__name h1 {
+    display: block;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .app .topbar__name svg,
+  .app .topbar__actions {
+    flex-shrink: 0;
+  }
+  .app .topbar__actions .stack__item:nth-child(n + 6) {
+    display: none;
+  }
   @container chat (max-width: 680px) {
-    .app .topbar { padding-inline: 12px; gap: 8px }
-    .app .topbar__actions .btn { font-size: 0; gap: 0; padding: 6px }
-    .app .topbar__actions .stack__item:nth-child(n+3), .app .stack__count,
-    .app .topbar__topic, .app .topbar__role { display: none }
-    .app .topbar__mac { font-size: 0; gap: 0; padding: 3px }
-    .app .conversation .msg { padding-inline: 14px; gap: 8px }
+    .app .topbar {
+      padding-inline: 14px;
+      gap: 8px;
+    }
+    .app .topbar__actions .btn {
+      font-size: 0;
+      gap: 0;
+      padding: 6px;
+    }
+    .app .topbar__actions .stack__item:nth-child(n + 3),
+    .app .stack__count,
+    .app .topbar__topic,
+    .app .topbar__role {
+      display: none;
+    }
+    .app .topbar__mac {
+      font-size: 0;
+      gap: 0;
+      padding: 3px;
+    }
+    .app .conversation .msg {
+      padding-inline: 16px;
+      gap: 10px;
+    }
   }
   @container chat (max-width: 460px) {
-    .app .topbar__actions .stack__item, .app .topbar__title > span.tag:not(.topbar__mac) { display: none }
-    .app .topbar__actions { gap: 3px }
+    .app .topbar__actions .stack__item,
+    .app .topbar__title > span.tag:not(.topbar__mac) {
+      display: none;
+    }
+    .app .topbar__actions {
+      gap: 4px;
+    }
   }
-  .app[data-density=compact] .messages > .msg { padding-block: 3px }
-  .app[data-density=compact] .sidebar__scroll .nav-item { padding-block: 3px; min-height: 26px }
-  .app[data-density=compact] .topbar { height: 43px }
-  .app[data-density=roomy] .messages > .msg { padding-block: 12px }
-  .app[data-density=roomy] .sidebar__scroll .nav-item { padding-block: 8px; min-height: 37px }
-  .app[data-density=roomy] .messages .md { line-height: 1.7 }
+
+  /* ---------- display density (Settings → Appearance) ---------- */
+  .app[data-density='compact'] .messages > .msg {
+    padding-block: 4px;
+  }
+  .app[data-density='compact'] .messages > .msg--grouped {
+    padding-block: 2px;
+  }
+  .app[data-density='compact'] .sidebar__scroll .nav-item {
+    padding-block: 4px;
+    min-height: 28px;
+  }
+  .app[data-density='compact'] .topbar {
+    height: 46px;
+  }
+  .app[data-density='roomy'] .messages > .msg {
+    padding-block: 11px;
+  }
+  .app[data-density='roomy'] .sidebar__scroll .nav-item {
+    padding-block: 7px;
+    min-height: 36px;
+  }
+  .app[data-density='roomy'] .messages .md {
+    line-height: 1.68;
+  }
 }
+
+/* ---------- coordinated motion & reduced-motion support ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  .desktop-bar button, .desk-rail button { transition: background-color 120ms, transform 100ms }
-  .desktop-bar button:active, .desk-rail button:active { transform: scale(.96) }
-  .is-peeking .sidebar { animation: rise 130ms var(--ease-out) backwards }
+  body:not(.is-resizing) .app {
+    transition: grid-template-columns var(--dur-base) var(--ease-out);
+  }
+  body:not(.is-resizing) .main {
+    transition: margin var(--dur-base) var(--ease-out);
+  }
+  .desk-rail__tool,
+  .desk-rail__channel,
+  .desk-rail__agent,
+  .topbar__focus,
+  .topbar__peek,
+  .workspace__actions .icon-btn {
+    transition: var(--transition-ui);
+  }
+  .desk-rail__tool:active,
+  .desk-rail__channel:active,
+  .desk-rail__agent:active,
+  .topbar__focus:active,
+  .topbar__peek:active,
+  .workspace__actions .icon-btn:active {
+    transform: scale(0.94);
+  }
+  .is-peeking .desk-shade {
+    animation: fade var(--dur-base) var(--ease-out) backwards;
+  }
+  .is-peeking .sidebar {
+    --rise: 0px;
+    --rise-x: -12px;
+    animation: rise var(--dur-base) var(--ease-out) backwards;
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .app *, .app *::before, .app *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important }
+  .app *,
+  .app *::before,
+  .app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
