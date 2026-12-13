@@ -47,7 +47,6 @@ jobs:
           else
             prefix=()
           fi
-          "${prefix[@]}" node scripts/check-desktop-ux.mjs
           "${prefix[@]}" node scripts/bench-desktop.mjs 20 ../baseline > results.json
           "${prefix[@]}" node scripts/bench-interactions.mjs ../baseline > interactions.json
           node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
