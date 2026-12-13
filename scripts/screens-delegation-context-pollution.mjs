@@ -55,6 +55,7 @@ export default async function story(t) {
     await close(app)
     withDb(data, (db) => {
       assert.equal(db.prepare("UPDATE agents SET reports_to = (SELECT id FROM agents WHERE handle = 'lia') WHERE handle = 'theo'").run().changes, 1)
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('telemetryAsked', 'true')").run()
     })
     app = await openApp({ ...options, data })
     await until(app.win, '.sidebar')
@@ -89,7 +90,7 @@ export default async function story(t) {
     await nav('Board')
     await until(app.win, '.bd-head')
     const card = app.win.locator('.bd-card').filter({ hasText: 'unrelated map' }).first()
-    await card.scrollIntoViewIfNeeded()
+    await card.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }))
     if (before) assert.equal(await card.getByRole('button', { name: label.done, exact: true }).count(), 0)
     else await card.getByRole('button', { name: label.done, exact: true }).waitFor({ state: 'visible' })
     await frame('03-board-map-open', '.bd-card', { card: await card.innerText(), worker: worker(map.id) })
@@ -103,6 +104,7 @@ export default async function story(t) {
     const stopped = await waitFor(() => delegations('unrelated map')[0].state === 'cancelled' && worker(map.id)?.status === 'stopped' && worker(map.id))
     await card.getByRole('button', { name: label.cancel, exact: true }).waitFor({ state: 'hidden' })
     assert.equal(delegations('RPG torch').length, 1)
+    await card.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }))
     await frame('05-cancel-stopped-worker', '.bd-card', { card: await card.innerText(), map: delegations('unrelated map')[0], worker: stopped })
   } catch (error) {
     await frame('failure', '.composer', { recent: query("SELECT author_kind, text, json_extract(run, '$.status') AS status FROM messages ORDER BY at DESC LIMIT 10"), errors: app.errors })

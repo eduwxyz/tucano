@@ -14429,6 +14429,13 @@ button.agent-card__now:hover {
 .request-row > .delegation-actions {
   padding: 0 12px 8px;
 }
+.delegation-actions > .link {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.delegation-actions > .link:hover {
+  color: var(--text);
+}
 
 .bd-card > .bd-close-actions {
   display: flex;
@@ -14439,6 +14446,9 @@ button.agent-card__now:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.bd .bd-close-actions > .bd-btn.sm {
+  padding-inline: 8px;
 }
 
 .request-note {
