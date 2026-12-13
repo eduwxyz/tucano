@@ -26,7 +26,8 @@ async function waitFor(read) {
 
 export default async function story(t) {
   const options = { size: t.size, seed: 1, locale: 'en-US', fake: true }
-  const before = t.tag === 'before'
+  const alignment = t.args?.includes('--alignment')
+  const before = t.tag === 'before' && !alignment
   let app = await openApp(options)
   const data = app.data
   const rows = []
@@ -99,7 +100,34 @@ export default async function story(t) {
     const closeOnLine = app.win.locator('.delegation-actions').filter({ hasText: label.cancel })
     if (before) assert.equal(await button(label.done).count(), 0)
     else await closeOnLine.last().waitFor({ state: 'visible' })
-    await frame('02-conversation-map-open', before ? '.composer' : '.delegation-actions', { item: delegations('RPG torch'), map, worker: worker(map.id) })
+    let centers
+    if (alignment) {
+      const actions = app.win.locator('.thread-reply__del + .delegation-actions').last()
+      centers = await actions.evaluate((group) => {
+        const box = (el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect()
+          return { left, right, top, bottom, centerY: (top + bottom) / 2 }
+        }
+        const pill = box(group.previousElementSibling)
+        const buttons = [...group.querySelectorAll('button')].map((el) => ({ label: el.textContent, ...box(el) }))
+        return { pill, buttons, wrapped: buttons[0].top >= pill.bottom || buttons[1].top >= buttons[0].bottom }
+      })
+      assert.deepEqual(centers.buttons.map((b) => b.label), [label.done, label.cancel])
+      if (t.tag === 'after') {
+        assert.equal(centers.wrapped, window.width === 320)
+        const elements = [centers.pill, ...centers.buttons]
+        for (const [i, first] of elements.entries()) {
+          assert.ok(first.left >= 0 && first.right <= window.width)
+          for (const second of elements.slice(i + 1)) {
+            if (Math.min(first.bottom, second.bottom) > Math.max(first.top, second.top)) {
+              assert.ok(Math.abs(first.centerY - second.centerY) < 0.5, 'items sharing a line have the same vertical center')
+            }
+          }
+        }
+      }
+    }
+    await frame('02-conversation-map-open', before ? '.composer' : '.delegation-actions', { item: delegations('RPG torch'), map, worker: worker(map.id), centers })
+    if (alignment && (t.tag === 'before' || window.width === 320)) return
 
     await nav('Board')
     await until(app.win, '.bd-head')

@@ -1343,7 +1343,7 @@ function ThreadResponseCard({ message, replies, asked }: { message: Message; rep
         {asked.length > 0 && (
           <div className="thread-reply__dels asked-here">
             {asked.map((d) => (
-              <span className="delegation-actions" key={d.id}>
+              <span className="delegation-row" key={d.id}>
                 <DelegationTag d={d} />
                 <DelegationActions delegation={d} />
               </span>
@@ -2393,44 +2393,51 @@ function HandedChip({ at, asked, from }: { at: DelegationRef; asked?: boolean; f
           ? { tone: '', text: L('ui.conversation.cancelled') }
           : { tone: 'is-warn', text: L('ui.conversation.didNotFinish') }
   const answer = d && d.state !== 'open' && d.originThreadId ? d.originThreadId : undefined
+  const pill = (
+    <div className="memory-chip delegation-chip">
+      {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={13} />}
+      {label ? (
+        <>
+          <span className="memory-chip__label">{label}</span>
+          {kind === 'up' && <span className="memory-chip__text">{to?.name}</span>}
+        </>
+      ) : (
+        <>
+          {!asked && <span className="memory-chip__label">{L('ui.conversation.fromTheRequestTo')}</span>}
+          <span className="memory-chip__text delegation-chip__who">{to?.name ?? L('ui.conversation.agent2')}</span>
+        </>
+      )}
+      {channel.kind !== 'dm' && <span className="muted small">#{channel.name}</span>}
+      {state && (
+        <span className={`request-note__state ${state.tone}`}>
+          <i />
+          {state.text}
+        </span>
+      )}
+      <button
+        className="link"
+        onClick={() => {
+          navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })
+          openThread(at.threadId ?? at.rootId)
+        }}
+      >
+        {d && d.state !== 'open' ? L('ui.conversation.seeWhatItDid') : L('ui.conversation.followAlong2')}
+      </button>
+      {answer && (
+        <button className="link" onClick={() => openThread(answer)}>
+          {L('ui.conversation.seeTheAnswer2')}
+        </button>
+      )}
+    </div>
+  )
   return (
     <>
-      <div className="memory-chip delegation-chip">
-        {to ? <AgentAvatar agent={to} size={16} still /> : <Icon name="users" size={13} />}
-        {label ? (
-          <>
-            <span className="memory-chip__label">{label}</span>
-            {kind === 'up' && <span className="memory-chip__text">{to?.name}</span>}
-          </>
-        ) : (
-          <>
-            {!asked && <span className="memory-chip__label">{L('ui.conversation.fromTheRequestTo')}</span>}
-            <span className="memory-chip__text delegation-chip__who">{to?.name ?? L('ui.conversation.agent2')}</span>
-          </>
-        )}
-        {channel.kind !== 'dm' && <span className="muted small">#{channel.name}</span>}
-        {state && (
-          <span className={`request-note__state ${state.tone}`}>
-            <i />
-            {state.text}
-          </span>
-        )}
-        <button
-          className="link"
-          onClick={() => {
-            navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })
-            openThread(at.threadId ?? at.rootId)
-          }}
-        >
-          {d && d.state !== 'open' ? L('ui.conversation.seeWhatItDid') : L('ui.conversation.followAlong2')}
-        </button>
-        {answer && (
-          <button className="link" onClick={() => openThread(answer)}>
-            {L('ui.conversation.seeTheAnswer2')}
-          </button>
-        )}
-      </div>
-      <DelegationActions delegation={d} />
+      {d?.state === 'open' ? (
+        <div className="delegation-row delegation-row--chip">
+          {pill}
+          <DelegationActions delegation={d} />
+        </div>
+      ) : pill}
       {approval && <ApprovalCard approval={approval} compact />}
     </>
   )
