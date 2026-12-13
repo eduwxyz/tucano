@@ -1,11 +1,12 @@
+import { placement } from './window-placement'
 import { randomBytes } from 'node:crypto'
 import { openSigned, verifyLocalUrl } from '../core/local-paths'
 import { localResponse, localType } from './local-file'
 import { readInstall } from '../core/feedback'
 import { downloadsFolder } from '../core/downloads'
-import { app, BrowserWindow, clipboard, ClipboardItem, session, type MediaAccessPermissionRequest, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, MessageChannelMain, nativeImage, type NativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, session, type MediaAccessPermissionRequest, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, MessageChannelMain, nativeImage, type NativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, shell, Tray, utilityProcess, type UtilityProcess } from 'electron'
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { basename, dirname, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -1004,9 +1005,18 @@ ipcMain.handle('image:clipboard', async (event, arg: unknown) => {
 })
 
 function createWindow(): BrowserWindow {
+  const path = join(dataDir(), 'window.json')
+  let bounds
+  let maximized = false
+  try {
+    const saved = JSON.parse(readFileSync(path, 'utf8'))
+    bounds = placement(saved, screen.getAllDisplays().map((d) => d.workArea))
+    maximized = !!bounds && saved.maximized === true
+  } catch { /* First launch or invalid preferences. */ }
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
+    ...bounds,
     minWidth: 900,
     minHeight: 600,
     show: false,
@@ -1027,7 +1037,12 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  win.on('close', () => {
+    if (launch.qa) return
+    try { writeFileSync(path, JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })) } catch { /* Best effort. */ }
+  })
   win.once('ready-to-show', () => {
+    if (maximized && !launch.qa) win.maximize()
     if (launch.qa) return
     if (launch.background) win.showInactive()
     else win.show()

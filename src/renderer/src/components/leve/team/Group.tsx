@@ -338,6 +338,7 @@ function PairSide({ conv, other, members, onGroup }: { conv: Conversation; other
 
 // The replies to one message, on the side: the message, what was answered, and a field to answer.
 function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string; members: Agent[] }): ReactNode {
+  const target = useStore((s) => s.panel?.kind === 'thread' ? s.panel : null)
   const root = useStore((s) => messageById(s, rootId, conv.id))
   const replies = useStore((s) => repliesOf(s, conv.id, rootId))
   const calledOnly = useStore(mentionsOnly)
@@ -367,7 +368,7 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
       </header>
       <div className="lvt-replies__body lv-chat">
         <MessageList
-          key={rootId}
+          key={rootId} rootId={rootId} focus={target?.focus} focusKey={target?.token}
           messages={replies}
           conversationId={conv.id}
           lead={

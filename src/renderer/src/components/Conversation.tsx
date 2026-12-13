@@ -1,3 +1,4 @@
+import { readingPosition, rememberReading } from '../session'
 import { captureThoughtLine, restoreThoughtLine, type ThoughtLine } from '../thought-reading'
 import { L, lang, locale } from '../../../shared/lang'
 import { overMonthlyLimit } from '../../../shared/limits'
@@ -207,6 +208,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
   useEffect(() => {
     if (focus && !focusHere) void loadOlder(id, focus)
   }, [id, focus, focusHere])
+  const target = useStore((s) => s.panel?.kind === 'thread' ? s.panel : null)
   const thread = useStore((s) => (s.panel?.kind === 'thread' ? s.panel.id : undefined))
   const wide = useStore((s) => s.panelWide)
   // Something above the field pressed to go to a reply: open its thread first when it lives in one.
@@ -356,7 +358,7 @@ export function ConversationView({ id }: { id: string }): ReactNode {
           <Composer conversationId={id} members={members} onJump={onJump} placeholder={dmAgent ? L('ui.conversation.messageName', { name: dmAgent.name }) : conv.pair ? L('ui.conversation.messageName', { name: title }) : calledOnly ? L('ui.conversation.messageTitleAnAgentActsOnly', { title }) : L('ui.conversation.messageTitle', { title })} notice={dmAgent && <ComputerOff agent={dmAgent} />} />
         )}
       </section>
-      {thread ? <ThreadPanel rootId={thread} conv={conv} title={conv.kind === 'channel' ? `#${title}` : title} members={members} onJump={onJump} {...(jump && jump.rootId === thread ? { focusId: jump.id, focusKey: jump.n } : {})} /> : <SidePanel />}
+      {thread ? <ThreadPanel rootId={thread} focusId={target?.focus} focusKey={target?.token} conv={conv} title={conv.kind === 'channel' ? `#${title}` : title} members={members} onJump={onJump} {...(jump && jump.rootId === thread ? { focusId: jump.id, focusKey: jump.n } : {})} /> : <SidePanel />}
     </div>
   )
 }
@@ -462,13 +464,13 @@ export function GroupStart({ conversationId }: { conversationId: string }): Reac
 const MESSAGE_BATCH = 16
 const rowKey = (row: Shown): string => (row.kind === 'message' ? row.message.id : row.key)
 
-type MessageListProps = { messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
+type MessageListProps = { rootId?: string; messages: Message[]; replies?: Map<string, Message[]>; older?: boolean; conversationId: string; empty?: boolean; focus?: string; focusKey?: number; lead?: ReactNode }
 
 export function MessageList(props: MessageListProps): ReactNode {
   return <ConversationRows key={props.conversationId} {...props} />
 }
 
-function ConversationRows({ messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
+function ConversationRows({ rootId, messages: all, replies, older, conversationId, empty, focus, focusKey, lead }: MessageListProps): ReactNode {
   // An answer sent from a decisions card shows on the card, not again as a message (Decisions.asShown).
   const everything = useStore((s) => messagesIn(s, conversationId)) // a list: the store compares a Map as always equal
   const messages = useMemo(() => asShown(all, cardAnswers(everything)), [all, everything])
@@ -508,7 +510,23 @@ function ConversationRows({ messages: all, replies, older, conversationId, empty
   })
   const calledOnly = useStore((s) => mentionsOnly(s) && s.conversations.find((x) => x.id === conversationId)?.kind === 'channel')
   const ref = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
+  const readingKey = rootId ? 'thread/' + rootId : 'chat/' + conversationId
+  const [saved] = useState(() => !focus && (!lead || rootId) ? readingPosition(readingKey) : undefined)
+  const stick = useRef(!saved)
+  const restored = useRef(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const remember = (): void => rememberReading(readingKey, el)
+    window.addEventListener('pagehide', remember)
+    return () => {
+      remember()
+      window.removeEventListener('pagehide', remember)
+    }
+  }, [readingKey, !!messages.length])
+  useEffect(() => {
+    if (saved && !rootId && older && !restored.current) void loadOlder(conversationId, saved.id)
+  }, [saved, rootId, conversationId, older])
   const [farFromBottom, setFarFromBottom] = useState(false)
   const [loading, setLoading] = useState(false)
   const before = useRef<{ height: number; top: number } | null>(null) // the list as it was, while older messages come
@@ -525,7 +543,7 @@ function ConversationRows({ messages: all, replies, older, conversationId, empty
   // Anchor by id, not distance from the end: arrivals must never push a row being read off the list.
   const [anchor, setAnchor] = useState(() => {
     const row = shown.at(-MESSAGE_BATCH)
-    return row && !lead && !focus ? rowKey(row) : undefined
+    return row && !lead && !focus && !saved ? rowKey(row) : undefined
   })
   // Finishing a reply can reorder it. Never let a moving anchor hide the latest batch.
   const position = anchor && !focus && !lead ? shown.findIndex((row) => rowKey(row) === anchor) : 0
@@ -545,6 +563,22 @@ function ConversationRows({ messages: all, replies, older, conversationId, empty
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, conversationId, focusAt, focusKey])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!saved || !el || restored.current || focus) return
+    const row = el.querySelector<HTMLElement>(`:scope > [data-id="${CSS.escape(saved.id)}"]`)
+    if (!row) {
+      if (!older && !rootId) el.scrollTop = el.scrollHeight
+      return
+    }
+    restored.current = true
+    stick.current = false
+    const restore = (): void => { el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset }
+    restore()
+    const frame = requestAnimationFrame(restore)
+    return () => cancelAnimationFrame(frame)
+  }, [saved, shown, older, focus, rootId])
 
   // To the end when a message arrives or changes there; the rows growing on their own (a reply
   // streaming, an image loading) are watched below, so a word streamed doesn't lay the list out again.
@@ -598,7 +632,7 @@ function ConversationRows({ messages: all, replies, older, conversationId, empty
   // Once more on the next frame, for what lays out a little late (code blocks, images).
   useLayoutEffect(() => {
     const el = ref.current
-    if (!lead || !el) return
+    if (!lead || !el || focus || saved) return
     stick.current = true
     el.scrollTop = el.scrollHeight
     const frame = requestAnimationFrame(() => {
@@ -1838,7 +1872,7 @@ function ThreadPanel({ rootId, conv, title, members, focusId, focusKey, onJump }
       {root?.conversationId === conv.id ? (
         <>
           {showSummary && <ThreadSummaryPanel root={root} replies={replies} onClose={() => setShowSummary(false)} />}
-          <MessageList key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
+          <MessageList rootId={rootId} key={rootId} messages={replies} conversationId={conv.id} lead={lead} {...(focusId ? { focus: focusId } : {})} {...(focusKey ? { focusKey } : {})} />
           <Composer conversationId={conv.id} threadId={rootId} members={members} {...(onJump ? { onJump } : {})} placeholder={L('ui.conversation.replyInThread2')} />
         </>
       ) : looked === rootId || root ? (
