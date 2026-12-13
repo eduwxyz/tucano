@@ -4,7 +4,7 @@ import { headsOf, sectorName, sectorOf } from '../../../shared/org'
 import { isWaiting, mineIn, notWentUp, waitingIn, waitingTitle, type Waiting } from './waiting'
 import { memo, useCallback, useId, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import {
-  agentById, conversationTitle, toggleFavorite,
+  agentById, toggleFavorite,
   archiveAgent,
   isWorking,
   messagesIn,
@@ -310,12 +310,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 
 export function Sidebar(): ReactNode {
   const desktop = useDesktopLayout()
-  const view = useStore((s) => s.view)
   const favorites = useStore((s) => s.favorites ?? [])
-  const pinned = useStore((s) => favorites.flatMap((id) => {
-    const c = s.conversations.find((c) => c.id === id && !c.archived)
-    return c ? [{ id, title: conversationTitle(s, c), unread: c.unread ?? 0 }] : []
-  }))
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -610,26 +605,6 @@ export function Sidebar(): ReactNode {
         </button>
       )}
       <nav className="sidebar__scroll">
-        {pinned.length > 0 && (
-          <section className="desk-pins" aria-label={L('ui.desktop.favorites')}>
-            <div className="desk-pins__head">{L('ui.desktop.favorites')}</div>
-            {pinned.map((p) => {
-              const active = view?.kind === 'conversation' && view.id === p.id
-              return (
-                <button
-                  key={p.id}
-                  className={`nav-item ${active ? 'is-active' : ''} ${p.unread ? 'is-unread' : ''}`}
-                  onClick={() => navigate({ kind: 'conversation', id: p.id })}
-                  onContextMenu={(e) => open(e, [{ label: L('ui.desktop.unpin'), icon: 'star', onClick: () => toggleFavorite(p.id) }])}
-                >
-                  <Icon name="star" size={14} />
-                  <span className="nav-item__label">{p.title}</span>
-                  {p.unread > 0 && <span key={p.unread} className="badge badge--soft">{p.unread}</span>}
-                </button>
-              )
-            })}
-          </section>
-        )}
         {navShown.map((item) => (
           <TopRow key={item} item={item} back={back(item)} onMenu={menuAt} sort={navSort}>
             {item === 'approvals' ? (
@@ -895,6 +870,7 @@ function InviteItem({ invite, mine, onMenu }: { invite: Invite; mine: boolean; o
 
 const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person }: { id: string; name: string; unread?: number; closed?: boolean; person?: boolean }): ReactNode {
   const active = useStore((s) => s.view?.kind === 'conversation' && s.view.id === id)
+  const pinned = useStore((s) => s.favorites.includes(id))
   const working = useStore((s) => isWorking(s, id))
   const waiting = useWaitingTitle(id)
   // A question or approval waits on the person here: the row stays in place while its folder is folded.
@@ -903,6 +879,7 @@ const ChannelItem = memo(function ChannelItem({ id, name, unread, closed, person
     <button className={`nav-item ${active ? 'is-active' : ''} ${unread ? 'is-unread' : ''} ${attention ? 'is-attention' : ''}`} onClick={() => navigate({ kind: 'conversation', id })}>
       <Icon name={person ? 'user' : closed ? 'lock' : 'hash'} />
       <span className="nav-item__label">{name}</span>
+      {pinned && <span className="nav-item__pin" aria-hidden><Icon name="star" size={11} /></span>}
       {waiting ? <WaitingMark title={waiting} /> : <LiveDot working={working} />}
       {unread ? <span key={unread} className="badge badge--soft">{unread}</span> : null}
     </button>

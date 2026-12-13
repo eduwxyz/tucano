@@ -278,22 +278,15 @@
     scroll-behavior: auto !important;
   }
 }
-/* ---------- favorites, scoped search & shortcuts modal ---------- */
-.desk-pins {
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-}
-.desk-pins__head {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  padding: 4px 10px 6px;
-}
-.desk-pins .nav-item svg {
+/* ---------- scoped search, inline pin indicator & shortcuts modal ---------- */
+.nav-item__pin {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
   color: var(--accent);
+  opacity: 0.8;
+}
+.nav-item__pin svg {
   fill: currentColor;
 }
 .desk-scope {
