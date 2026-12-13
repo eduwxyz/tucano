@@ -7,7 +7,6 @@ import { conversationTitle, agentById, amAdmin, mentionsOnly, archiveAgent, canE
 import { AgentAvatar, Icon, MeAvatar, type IconName } from './ui'
 import { WorkspaceManager } from './WorkspaceManager'
 import { Modal } from './Modal'
-import { openActivity } from './Activity'
 import { LoginHost } from './LoginTerminal'
 import { FeedbackDialog } from './Feedback'
 import { call } from '../rpc'
@@ -647,7 +646,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
   const active = state.view?.kind === 'conversation' ? state.view.id : undefined
   const quick: Hit[] = [
     ...(active ? [{ key: 'find', label: L('ui.desktop.find'), detail: shortcut(state.platform, 'F'), icon: 'search' as IconName, go: () => openDialog({ kind: 'search', conversationId: active }) }] : []),
-    { key: 'activity', label: L('ui.desktop.activity'), detail: '', icon: 'bell', go: () => openActivity() },
+    { key: 'activity', label: L('ui.desktop.activity'), detail: '', icon: 'bell', go: () => window.dispatchEvent(new CustomEvent('tucano:open-activity')) },
     { key: 'keys', label: L('ui.desktop.keys'), detail: shortcut(state.platform, '/'), icon: 'keyboard', go: () => openDialog({ kind: 'shortcuts' }) }
   ]
   const recent = state.recents.flatMap((id): Hit[] => {

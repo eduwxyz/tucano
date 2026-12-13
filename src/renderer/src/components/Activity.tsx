@@ -32,11 +32,6 @@ type Entry = {
   reviewable?: boolean
 }
 
-let openActivityListener: (() => void) | null = null
-export function openActivity(): void {
-  openActivityListener?.()
-}
-
 function shortTime(at: number): string {
   const d = new Date(at)
   const sameDay = new Date().toDateString() === d.toDateString()
@@ -254,8 +249,9 @@ export function ActivityButton(): ReactNode {
   const [away, period] = useState(() => ({ since: Number(readSession('away')), until: Date.now() }))
 
   useEffect(() => {
-    openActivityListener = () => show(true)
-    return () => { openActivityListener = null }
+    const onOpen = (): void => show(true)
+    window.addEventListener('tucano:open-activity', onOpen)
+    return () => window.removeEventListener('tucano:open-activity', onOpen)
   }, [])
 
   useEffect(() => {
