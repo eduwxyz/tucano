@@ -43,7 +43,7 @@ export default async function story(t) {
   const send = async (text) => {
     await until(app.win, '.composer textarea')
     await app.win.fill('.composer textarea', text)
-    await app.win.locator('.composer textarea').press('Enter')
+    await app.win.locator('.composer__send').click()
   }
   const frame = async (name, selector, data) => {
     const matches = await measure(app, selector, ['border-radius', 'font-size', 'gap', 'flex-wrap'], { optional: true })
@@ -104,6 +104,9 @@ export default async function story(t) {
     await card.getByRole('button', { name: label.cancel, exact: true }).waitFor({ state: 'hidden' })
     assert.equal(delegations('RPG torch').length, 1)
     await frame('05-cancel-stopped-worker', '.bd-card', { card: await card.innerText(), map: delegations('unrelated map')[0], worker: stopped })
+  } catch (error) {
+    await frame('failure', '.composer', { recent: query("SELECT author_kind, text, json_extract(run, '$.status') AS status FROM messages ORDER BY at DESC LIMIT 10"), errors: app.errors })
+    throw error
   } finally {
     writeFrames(app.out, rows, { story: 'delegation-context-pollution', size: t.size ?? size, tag: t.tag })
     await close(app)
