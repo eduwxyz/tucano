@@ -57,7 +57,7 @@ export function Modal({ title, onClose, children, className, variant = 'dialog',
             <strong>{title}</strong>
             <div className="modal__actions">
               {actions}
-              <button className="icon-btn icon-btn--sm" title={L('Fechar', 'Close')} onClick={onClose}>
+              <button className="icon-btn icon-btn--sm" title={L('ui.modal.close')} onClick={onClose}>
                 <Icon name="x" size={14} />
               </button>
             </div>

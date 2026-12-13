@@ -22,25 +22,25 @@ export function KeeperCard({ agent }: { agent: Agent }): ReactNode {
   const name = useStore((s) => (keeper ? personName(s, keeper) : ''))
   const [picking, setPicking] = useState(false)
   // "Você · Dono", "Financeiro · Trabalha aqui": who they are here.
-  const line = person ? [keeper === you ? L('Você', 'You') : person.role !== 'owner' ? person.about.trim() : '', roleWords(person.role)].filter(Boolean).join(' · ') : ''
+  const line = person ? [keeper === you ? L('ui.leve.team.keeperCards.you') : person.role !== 'owner' ? person.about.trim() : '', roleWords(person.role)].filter(Boolean).join(' · ') : ''
   return (
     <section className="lv-card lvt-keeper" aria-labelledby="lvt-keeper-title">
       <h2 id="lvt-keeper-title" className="lvt-card__title">
-        {L('Quem cuida', 'Who looks after it')}
+        {L('ui.leve.team.keeperCards.whoLooksAfterIt')}
       </h2>
       <div className="lvt-keeper__who">
         {keeper ? <PersonFace id={keeper} name={name} size={40} /> : null}
         <span className="lvt-keeper__text">
-          <strong>{keeper ? name : L('Ninguém ainda', 'No one yet')}</strong>
+          <strong>{keeper ? name : L('ui.leve.team.keeperCards.noOneYet')}</strong>
           {line && <span>{line}</span>}
         </span>
         {admin && (
           <button type="button" className="lv-btn" aria-haspopup="dialog" onClick={() => setPicking(true)}>
-            {L('Trocar', 'Change')}
+            {L('ui.leve.team.keeperCards.change')}
           </button>
         )}
       </div>
-      <span className="lvt-card__note">{L(`Quem cuida recebe os oks de ${agent.name}. Quem cuida do Tucano também pode decidir.`, `Whoever looks after ${agent.name} gets its oks. Whoever looks after Tucano can decide too.`)}</span>
+      <span className="lvt-card__note">{L('ui.leve.team.keeperCards.whoeverLooksAfterNameGets', { name: agent.name })}</span>
       {picking && admin && <KeeperSheet agent={agent} keeper={keeper} onClose={() => setPicking(false)} />}
     </section>
   )
@@ -68,24 +68,24 @@ function KeeperSheet({ agent, keeper, onClose }: { agent: Agent; keeper?: string
       })
   }
   return (
-    <Sheet id="lvt-keeper-sheet" title={L(`Quem cuida de ${agent.name}`, `Who looks after ${agent.name}`)} lead={L(`Os oks de ${agent.name} passam a chegar pra essa pessoa.`, `${agent.name}’s oks go to this person from then on.`)} onClose={onClose}>
+    <Sheet id="lvt-keeper-sheet" title={L('ui.leve.team.keeperCards.whoLooksAfterName', { name: agent.name })} lead={L('ui.leve.team.keeperCards.nameSOksGoToThisPersonFrom', { name: agent.name })} onClose={onClose}>
       <label className="lvt-search">
         <Icon name="search" size={17} />
-        <span className="sr-only">{L('Procurar uma pessoa', 'Look for a person')}</span>
-        <input autoFocus value={q} placeholder={L('Procure pelo nome', 'Search by name')} onChange={(e) => setQ(e.target.value)} />
+        <span className="sr-only">{L('ui.leve.team.keeperCards.lookForAPerson')}</span>
+        <input autoFocus value={q} placeholder={L('ui.leve.team.keeperCards.searchByName')} onChange={(e) => setQ(e.target.value)} />
       </label>
       <div className="lvt-people">
         {found.map((p) => (
           <button key={p.id} type="button" className="lvt-person" aria-pressed={p.id === keeper} disabled={busy} onClick={() => pick(p.id)}>
             <PersonFace id={p.id} name={p.name} size={36} />
             <span className="lvt-person__text">
-              <strong>{p.id === you ? L(`${p.name} (você)`, `${p.name} (you)`) : p.name}</strong>
+              <strong>{p.id === you ? L('ui.leve.team.keeperCards.nameYou', { name: p.name }) : p.name}</strong>
               <span>{personLine(p)}</span>
             </span>
-            {p.id === keeper && <span className="lvt-person__note">{L('Cuida hoje', 'Looks after it now')}</span>}
+            {p.id === keeper && <span className="lvt-person__note">{L('ui.leve.team.keeperCards.looksAfterItNow')}</span>}
           </button>
         ))}
-        {found.length === 0 && <span className="lvt-people__none">{L('Ninguém com esse nome na empresa.', 'No one by that name in the company.')}</span>}
+        {found.length === 0 && <span className="lvt-people__none">{L('ui.leve.team.keeperCards.noOneByThatNameInTheCompany')}</span>}
       </div>
       {error && (
         <p className="lv-field__bad" role="alert">
@@ -94,7 +94,7 @@ function KeeperSheet({ agent, keeper, onClose }: { agent: Agent; keeper?: string
       )}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.keeperCards.notNow')}
         </button>
       </div>
     </Sheet>
@@ -112,14 +112,14 @@ export function OkRulesCard({ agent }: { agent: Agent }): ReactNode {
   return (
     <section className="lv-card lvt-oks" aria-labelledby="lvt-oks-title">
       <h2 id="lvt-oks-title" className="lvt-card__title">
-        {L('Quando precisa de um ok', 'When it needs an ok')}
+        {L('ui.leve.team.keeperCards.whenItNeedsAnOk')}
       </h2>
       <span className="lvt-card__note lvt-oks__note">
         {admin
-          ? L('Toque numa regra pra trocar.', 'Tap a rule to change it.')
+          ? L('ui.leve.team.keeperCards.tapARuleToChangeIt')
           : mine
-            ? L('Só quem cuida do Tucano muda isto.', 'Only whoever looks after Tucano changes this.')
-            : L(`O que ${agent.name} faz antes de cada tipo de ação.`, `What ${agent.name} does before each kind of action.`)}
+            ? L('ui.leve.team.keeperCards.onlyWhoeverLooksAfterTucano')
+            : L('ui.leve.team.keeperCards.whatNameDoesBeforeEachKind', { name: agent.name })}
       </span>
       {LEVE_KINDS.map((kind) => {
         const state = okState(kind, agent, settings)

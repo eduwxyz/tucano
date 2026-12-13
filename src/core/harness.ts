@@ -7,7 +7,7 @@ import { L } from '../shared/lang'
 import type { EngineId, EngineStatus } from '../shared/types'
 
 // The harnesses the app can run agents on; one added later is listed as coming until then.
-export const RUNNABLE: EngineId[] = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint']
+export const RUNNABLE: EngineId[] = ['claude', 'codex', 'opencode', 'pi', 'antigravity', 'cursor', 'grok', 'cline', 'hermes', 'endpoint', 'copilot']
 
 // Off for a harness pointed at a gateway: its own telemetry and error reports
 // would go to Anthropic or OpenAI, around the gateway.
@@ -35,10 +35,10 @@ export function cleanEndpoint(raw: string): string {
   try {
     u = new URL(s)
   } catch {
-    throw new Error(L('Esse endereço não parece uma URL. Algo como https://openrouter.ai/api/v1.', "Enter a valid URL, such as https://openrouter.ai/api/v1."))
+    throw new Error(L('core.harness.enterAValidUrlSuchAsHttps'))
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error(L('O endereço precisa começar com http:// ou https://.', 'The address must start with http:// or https://.'))
-  if (u.username || u.password) throw new Error(L('Ponha a chave no campo dela, não no endereço.', 'Put the key in its own field, not in the address.'))
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error(L('core.harness.addressMustStartWithHttp'))
+  if (u.username || u.password) throw new Error(L('core.harness.putTheKeyInItsOwnFieldNot'))
   return s
 }
 
@@ -53,7 +53,7 @@ export async function listModels(engine: EngineId, baseUrl: string, key: string 
     if (engine === 'claude') headers['x-api-key'] = key
   }
   const res = await f(url, { headers, signal: AbortSignal.timeout(10_000) })
-  if (!res.ok) throw new Error(L(`O gateway respondeu ${res.status} ao pedir a lista de modelos.`, `The gateway answered ${res.status} when asked for the list of models.`))
+  if (!res.ok) throw new Error(L('core.harness.gatewayAnsweredStatusWhen', { status: res.status }))
   const body = (await res.json()) as { data?: { id?: unknown }[] }
   const ids = (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string')
   return [...new Set(ids)].sort()

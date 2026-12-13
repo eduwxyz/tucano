@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // linkedom is the DOM these renderer tests run in (as in test/steer-pill.test.tsx).
 const { window, document } = parseHTML('<!doctype html><html><body></body></html>')
-const MouseEvent = window.MouseEvent as unknown as typeof globalThis.MouseEvent
+
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
 
 const store = vi.hoisted(() => ({ clicks: [] as string[], drops: [] as string[] }))

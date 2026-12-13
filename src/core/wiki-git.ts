@@ -26,7 +26,7 @@ const PULL_EVERY = 2 * 60_000
 const PUSH_AFTER = 4_000
 const BACKOFF = [15_000, 30_000, 60_000, 120_000, 240_000, 480_000, 900_000]
 const AUTHOR = { name: 'Tucano', email: 'tucano@users.noreply' }
-export const COPY_SUFFIX = (): string => L(' (versão do Tucano)', ' (Tucano’s version)')
+export const COPY_SUFFIX = (): string => L('core.wikiGit.tucanosVersion')
 
 // ---------- the address ----------
 
@@ -56,7 +56,7 @@ export function deployKeyPage(provider: WikiGitHost | undefined, host: string, p
 export function parseRepoUrl(raw: string, local = false): RepoAddress {
   const url = raw.trim()
   const bad = (): never => {
-    throw new Error(L('Esse endereço não parece de um repositório git. Use o endereço SSH, como git@github.com:voce/wiki.git.', "That doesn't look like a git repository's address. Use the SSH one, like git@github.com:you/wiki.git."))
+    throw new Error(L('core.wikiGit.thatDoesntLookLikeAGitRepositorys'))
   }
   if (!url || /\s/.test(url) || url.length > 500) bad()
   if (local && (url.startsWith('file://') || url.startsWith('/'))) return { sshUrl: url, host: 'local', path: url.replace(/^file:\/\//, '').replace(/\.git$/, '') }
@@ -129,27 +129,24 @@ export function redact(text: string, secrets: string[] = []): string {
 const readOnlyText = /marked as read only|read-only|read only|does not have write access|write access to repository not granted|not (?:allowed|authorized|permitted) to (?:push|write)|permission to \S+ denied|is not authorized to push|access denied for deploy key/i
 
 export function classify(text: string, host: string): WikiGitError {
-  const where = host && host !== 'local' ? host : L('o servidor do git', 'the git server')
+  const where = host && host !== 'local' ? host : L('core.wikiGit.gitServer')
   if (/host key verification failed|remote host identification has changed/i.test(text))
-    return { kind: 'hostkey', message: L(`A identidade de ${where} não é a que o Tucano conhecia. Pode ser um ataque, ou o servidor trocou de chave. Confira com quem cuida dele antes de continuar.`, `${where}'s identity isn't the one Tucano knew. It may be an attack, or the server changed its key. Check with whoever runs it before going on.`) }
+    return { kind: 'hostkey', message: L('core.wikiGit.whereSIdentityIsntTheOne', { where }) }
   if (/permission denied \(publickey|publickey|authentication failed|access denied|invalid credentials|key is not authorized/i.test(text))
-    return { kind: 'auth', message: L(`${where} recusou a chave do Tucano. Confira se ela está nas chaves de deploy do repositório. Se a chave foi apagada ou revogada, adicione de novo (ou desconecte e conecte de novo, pra gerar outra).`, `${where} refused Tucano's key. Check that it's in the repository's deploy keys. If the key was deleted or revoked, add it again (or disconnect and connect again, to make another).`) }
+    return { kind: 'auth', message: L('core.wikiGit.whereRefusedTucanosKeyCheck', { where }) }
   if (/repository not found|does not appear to be a git repository|project you were looking for could not be found|no such file or directory|does not exist/i.test(text))
-    return { kind: 'notfound', message: L(`${where} não achou esse repositório. Confira o endereço e se a chave foi adicionada nele: sem a chave, o GitHub diz que o repositório não existe.`, `${where} didn't find that repository. Check the address, and that the key was added to it: without the key, GitHub says the repository doesn't exist.`) }
+    return { kind: 'notfound', message: L('core.wikiGit.whereDidntFindThatRepository', { where }) }
   if (/could not resolve|connection timed out|operation timed out|network is unreachable|connection refused|no route to host|connection reset|connection closed|temporary failure|timed out|unable to access/i.test(text))
-    return { kind: 'network', message: L(`Não consegui falar com ${where}. Confira a internet daqui; o Tucano tenta de novo sozinho.`, `Couldn't reach ${where}. Check the internet here; Tucano tries again on its own.`) }
+    return { kind: 'network', message: L('core.wikiGit.couldntReachWhereCheckThe', { where }) }
   const line = text.split('\n').map((l) => l.replace(/^(fatal|error|remote): */i, '').trim()).find((l) => l && !/^hint:/i.test(l)) ?? ''
-  return { kind: 'other', message: L(`O git não conseguiu: ${line || 'erro sem mensagem'}`, `git couldn't do it: ${line || 'no message'}`) }
+  return { kind: 'other', message: L('core.wikiGit.gitCouldntDoItNoMessage', { line, hasLine: !!line }) }
 }
 
 export const isReadOnly = (text: string): boolean => readOnlyText.test(text) && !/permission denied \(publickey/i.test(text)
 
 export const noGit = (): WikiGitError => ({
   kind: 'nogit',
-  message: L(
-    'O git não está instalado neste computador. No Mac, rode xcode-select --install no Terminal; no Windows, instale o Git for Windows (git-scm.com); no Linux, sudo apt install git (ou o do seu sistema). Depois, Sincronizar agora.',
-    "git isn't installed on this computer. On a Mac, run xcode-select --install in Terminal; on Windows, install Git for Windows (git-scm.com); on Linux, sudo apt install git (or your system's). Then Sync now."
-  )
+  message: L('core.wikiGit.gitIsntInstalledOnThisComputer')
 })
 
 export class GitFailure extends Error {
@@ -241,7 +238,7 @@ export class WikiGit {
     return !!this.cfg?.dir && !!this.cfg.readOnly
   }
   readOnlyReason(): string | undefined {
-    return this.readOnly ? L('A wiki está só leitura: a chave do Tucano não pode escrever no repositório. Em Ajustes da wiki › A pasta, veja como liberar a escrita.', "The wiki is read-only: Tucano's key can't write to the repository. In Wiki settings › The folder, see how to allow writing.") : undefined
+    return this.readOnly ? L('core.wikiGit.wikiIsReadOnlyTucanosKey') : undefined
   }
 
   private save(): void {
@@ -276,7 +273,7 @@ export class WikiGit {
 
   // Step 1: the address. The key is made once and kept for this wiki; a new address keeps it.
   async setup(url: string): Promise<WikiGitSetup> {
-    if (this.connected) throw new Error(L('A wiki já sincroniza com um repositório. Desconecte antes de trocar.', 'The wiki already syncs with a repository. Disconnect before changing it.'))
+    if (this.connected) throw new Error(L('core.wikiGit.wikiAlreadySyncsWithARepository'))
     const a = parseRepoUrl(url, this.deps.local)
     await this.loadKey()
     if (!this.key) {
@@ -336,7 +333,7 @@ export class WikiGit {
   // The key on disk only while git needs it: a file of its own (0600) in a folder of its own, gone right after.
   private async withKey<T>(fn: (env: NodeJS.ProcessEnv) => Promise<T>): Promise<T> {
     await this.loadKey()
-    if (!this.key) throw new GitFailure({ kind: 'auth', message: L('A chave do Tucano pra esse repositório sumiu. Desconecte e conecte de novo pra gerar outra.', "Tucano's key for this repository is gone. Disconnect and connect again to make another.") })
+    if (!this.key) throw new GitFailure({ kind: 'auth', message: L('core.wikiGit.tucanosKeyForThisRepository') })
     const folder = mkdtempSync(join(tmpdir(), 'tucano-key-'))
     const file = join(folder, 'id_ed25519')
     try {
@@ -374,7 +371,7 @@ export class WikiGit {
   test(): Promise<WikiGitTest> {
     return this.serial(async () => {
       const c = this.need()
-      if (c.dir) throw new Error(L('Já está conectado.', "It's already connected."))
+      if (c.dir) throw new Error(L('core.wikiGit.itsAlreadyConnected'))
       if (!(await this.hasGit())) throw new GitFailure(noGit())
       try {
         const t = await this.withKey(async (env) => {
@@ -420,7 +417,7 @@ export class WikiGit {
   }
 
   private need(): Config {
-    if (!this.cfg) throw new Error(L('Primeiro cole o endereço do repositório.', "First paste the repository's address."))
+    if (!this.cfg) throw new Error(L('core.wikiGit.firstPasteTheRepositorys'))
     return this.cfg
   }
 
@@ -432,7 +429,7 @@ export class WikiGit {
     return this.serial(async () => {
       const c = this.need()
       if (c.dir) return c.dir
-      if (!c.incoming || !existsSync(join(c.incoming, '.git'))) throw new Error(L('Teste a conexão primeiro.', 'Test the connection first.'))
+      if (!c.incoming || !existsSync(join(c.incoming, '.git'))) throw new Error(L('core.wikiGit.testTheConnectionFirst'))
       let dir = join(this.deps.dataDir, 'wiki-repo')
       for (let k = 2; existsSync(dir); k++) dir = join(this.deps.dataDir, `wiki-repo-${k}`)
       renameSync(c.incoming, dir)
@@ -650,7 +647,7 @@ export class WikiGit {
     if (JSON.stringify(skipped) !== before) {
       this.save()
       for (const s of skipped.filter((x) => !known.has(x.path)))
-        this.deps.notice({ key: `git-big:${s.path}`, pages: [], text: L(`**${s.path}** tem ${s.mb} MB e não foi pro repositório: o git só leva arquivos de até 50 MB. Ele continua aqui, na pasta da wiki.`, `**${s.path}** is ${s.mb} MB and didn't go to the repository: git takes files up to 50 MB only. It stays here, in the wiki's folder.`) })
+        this.deps.notice({ key: `git-big:${s.path}`, pages: [], text: L('core.wikiGit.pathIsMbMbAndDidntGoToThe', { path: s.path, mb: s.mb }) })
       this.writeExclude(dir)
     }
     if (!go.length) return false
@@ -673,7 +670,7 @@ export class WikiGit {
     const queued = [...this.queued].filter(([t]) => inCommit.has(key(t)))
     const titles = queued.length ? queued.map(([t]) => t) : [...new Set(paths.filter((p) => p.endsWith('.md')).map(titleOfPath))]
     const people = [...new Set(queued.flatMap(([, s]) => [...s]))]
-    const what = titles.length === 0 ? (paths.length === 1 ? titleOfPath(paths[0]!) : L(`${paths.length} arquivos`, `${paths.length} files`)) : titles.length <= 3 ? titles.join(', ') : L(`${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`, `${titles.slice(0, 2).join(', ')} and ${titles.length - 2} more`)
+    const what = titles.length === 0 ? (paths.length === 1 ? titleOfPath(paths[0]!) : L('core.wikiGit.pathscountFiles', { pathsCount: paths.length })) : titles.length <= 3 ? titles.join(', ') : L('core.wikiGit.titlesAndTitlescountMore', { titles: titles.slice(0, 2).join(', '), titlesCount: titles.length - 2 })
     const who = (queued.length && people.join(', ')) || AUTHOR.name
     return { message: `Tucano: ${what} (${who})`, ...(people.length === 1 ? { who: people[0]! } : {}) }
   }
@@ -752,9 +749,9 @@ export class WikiGit {
         pages: page ? [t, ...(c.copy ? [titleOfPath(c.copy)] : [])] : [],
         text: c.copy
           ? page
-            ? L(`[[${t}]] mudou no repositório e aqui ao mesmo tempo. Ficou a versão do repositório; a do Tucano está em [[${titleOfPath(c.copy)}]]. Junte o que valer e apague a cópia.`, `[[${t}]] changed in the repository and here at the same time. The repository's version stayed; Tucano's is in [[${titleOfPath(c.copy)}]]. Merge what's worth it and delete the copy.`)
-            : L(`**${c.path}** mudou no repositório e aqui ao mesmo tempo. Ficou o do repositório; o do Tucano está em **${c.copy}**.`, `**${c.path}** changed in the repository and here at the same time. The repository's stayed; Tucano's is in **${c.copy}**.`)
-          : L(`**${c.path}** foi apagado aqui e mudou no repositório: ficou o do repositório.`, `**${c.path}** was deleted here and changed in the repository: the repository's stayed.`)
+            ? L('core.wikiGit.tChangedInTheRepositoryAnd', { t, titleOfPath: titleOfPath(c.copy) })
+            : L('core.wikiGit.pathChangedInTheRepository', { path: c.path, copy: c.copy })
+          : L('core.wikiGit.pathWasDeletedHereAndChanged', { path: c.path })
       })
     }
   }
@@ -832,10 +829,7 @@ export class WikiGit {
     this.deps.notice({
       key: `git-readonly:${Date.now()}`,
       pages,
-      text: L(
-        `O repositório não aceitou o envio: a chave do Tucano só pode ler. A wiki ficou só leitura e mostra o que está no repositório.${pages.length ? ` O que não foi enviado ficou aqui: ${pages.map((t) => `[[${t}]]`).join(', ')}.` : ''} Pra escrever, marque "Allow write access" na chave e toque em Tentar escrever de novo.`,
-        `The repository didn't take the push: Tucano's key can only read. The wiki is read-only now and shows what's in the repository.${pages.length ? ` What didn't go stayed here: ${pages.map((t) => `[[${t}]]`).join(', ')}.` : ''} To write, tick "Allow write access" on the key and click Try writing again.`
-      )
+      text: L('core.wikiGit.repositoryDidntTakeThePush', { hasPagesCount: !!pages.length, pages: pages.length ? pages.map((t) => `[[${t}]]`).join(', ') : undefined })
     })
   }
 }

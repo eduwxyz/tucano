@@ -42,7 +42,7 @@ export function SectorZones({ agents, spot, admin, picked, onPick }: { agents: A
     <>
       {headsOf(agents).map((head) => {
         const b = boundsOf([head, ...reportsOf(agents, head.id)].map((a) => spot(a.id)))
-        const name = sectorName(head, L('Setor de', 'Sector of'))
+        const name = sectorName(head, L('ui.orgSectors.sectorOf'))
         const does = head.sectorDoes?.trim()
         const wide = b.w + PAD_SIDE * 2 > DOES_ROOM
         return (
@@ -52,18 +52,18 @@ export function SectorZones({ agents, spot, admin, picked, onPick }: { agents: A
             style={{ ...tint(head), left: b.x - PAD_SIDE, top: b.y - PAD_TOP, width: b.w + PAD_SIDE * 2, height: b.h + PAD_TOP + PAD_BOTTOM }}
           >
             <div className="org-zone__tag">
-              <button className="org-zone__name" title={L('Ver o setor', 'See the sector')} onClick={() => onPick(head.id)}>
+              <button className="org-zone__name" title={L('ui.orgSectors.seeTheSector')} onClick={() => onPick(head.id)}>
                 <Icon name="users" size={14} />
                 {name}
               </button>
               {wide && does && (
                 <span className="org-zone__does" title={does}>
-                  <b>{L('Resolve:', 'Solves:')}</b> {does}
+                  <b>{L('ui.orgSectors.solves')}</b> {does}
                 </span>
               )}
               {wide && !does && admin && (
                 <button className="org-zone__does is-empty" onClick={() => onPick(head.id)}>
-                  {L('Diga o que este setor resolve', 'Say what this sector solves')}
+                  {L('ui.orgSectors.sayWhatThisSectorSolves')}
                 </button>
               )}
             </div>
@@ -92,7 +92,7 @@ export function SectorPanel({ head, agents, admin, asks, onClose }: { head: Agen
     return () => clearTimeout(t)
   }, [saved])
   const members = reportsOf(agents, head.id).length + 1
-  const shown = sectorName({ ...head, sectorName: name }, L('Setor de', 'Sector of'))
+  const shown = sectorName({ ...head, sectorName: name }, L('ui.orgSectors.sectorOf'))
   const save = (): void => {
     const { head: h, admin: canSave, conversations: convs } = latest.current
     const next = { name: draft.current.name.trim(), does: draft.current.does.trim() }
@@ -112,7 +112,7 @@ export function SectorPanel({ head, agents, admin, asks, onClose }: { head: Agen
   }
   // Unmount saves whatever is still unsaved; a blur before it already saved the rest.
   useEffect(() => () => save(), [])
-  const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('um agente', 'an agent')
+  const nameOf = (id: string): string => agents.find((a) => a.id === id)?.name ?? L('ui.orgSectors.agent')
   return (
     <aside className="org-side" aria-label={shown}>
       <div className="org-side__top">
@@ -121,34 +121,34 @@ export function SectorPanel({ head, agents, admin, asks, onClose }: { head: Agen
         </span>
         <span className="org-side__who">
           <h3 className="truncate">{shown}</h3>
-          <span className="truncate">{L(`${members} agentes · chefe: ${head.name}`, `${members} agents · head: ${head.name}`)}</span>
+          <span className="truncate">{L('ui.orgSectors.membersAgentsHeadName', { members, name: head.name })}</span>
         </span>
-        <button className="icon-btn" title={L('Fechar (Esc)', 'Close (Esc)')} onClick={onClose}>
+        <button className="icon-btn" title={L('ui.orgSectors.closeEsc')} onClick={onClose}>
           <Icon name="x" size={14} />
         </button>
       </div>
       {admin ? (
         <>
           <label className="field">
-            <span className="field__label">{L('Nome do setor', 'Sector name')}</span>
+            <span className="field__label">{L('ui.orgSectors.sectorName')}</span>
             <input
               type="text"
               value={name}
               maxLength={40}
-              placeholder={sectorName(head, L('Setor de', 'Sector of'))}
+              placeholder={sectorName(head, L('ui.orgSectors.sectorOf'))}
               onChange={(e) => ((draft.current.name = e.target.value), setName(e.target.value))}
               onBlur={save}
             />
           </label>
           <label className="field">
-            <span className="field__label">{L('O que este setor resolve', 'What this sector solves')}</span>
+            <span className="field__label">{L('ui.orgSectors.whatThisSectorSolves')}</span>
             <textarea rows={3} value={does} maxLength={200} onChange={(e) => ((draft.current.does = e.target.value), setDoes(e.target.value))} onBlur={save} />
-            <span className="hint">{L('Os outros chefes leem isto para saber quando mandar algo pra cá.', 'Other sector heads use this to decide when to send work here.')}</span>
+            <span className="hint">{L('ui.orgSectors.otherSectorHeadsUseThisTo')}</span>
           </label>
           <span className={`org-sector__saved ${saved ? 'is-on' : ''}`} role="status">
             {saved && (
               <>
-                <Icon name="check" size={12} /> {L('Salvo', 'Saved')}
+                <Icon name="check" size={12} /> {L('ui.orgSectors.saved')}
               </>
             )}
           </span>
@@ -156,13 +156,13 @@ export function SectorPanel({ head, agents, admin, asks, onClose }: { head: Agen
       ) : (
         <>
           <div className="field">
-            <span className="field__label">{L('O que este setor resolve', 'What this sector solves')}</span>
-            <p className="org-sector__text">{head.sectorDoes?.trim() || L('Ainda não foi escrito.', 'Not written yet.')}</p>
+            <span className="field__label">{L('ui.orgSectors.whatThisSectorSolves')}</span>
+            <p className="org-sector__text">{head.sectorDoes?.trim() || L('ui.orgSectors.notWrittenYet')}</p>
           </div>
         </>
       )}
       <div className="field">
-        <span className="field__label">{L('Quem recebe os pedidos de fora', 'Who takes requests from outside')}</span>
+        <span className="field__label">{L('ui.orgSectors.whoTakesRequestsFromOutside')}</span>
         <span className="org-sector__head">
           <AgentAvatar agent={head} size={28} />
           <span className="truncate">
@@ -170,29 +170,29 @@ export function SectorPanel({ head, agents, admin, asks, onClose }: { head: Agen
             {head.role && ` · ${head.role}`}
           </span>
         </span>
-        <span className="hint">{L('É quem fica no topo do ramo. Ele decide quem do setor faz.', 'The sector head leads the branch and assigns requests within the sector.')}</span>
+        <span className="hint">{L('ui.orgSectors.sectorHeadLeadsTheBranch')}</span>
       </div>
       <div className="field">
-        <span className="field__label">{L('Pedidos de outros setores', 'Requests from other sectors')}</span>
+        <span className="field__label">{L('ui.orgSectors.requestsFromOtherSectors')}</span>
         {asks.length ? (
           <div className="org-pop__asks">
             {asks.map((d) => (
               <button key={d.id} className="org-pop__ask" title={d.text} onClick={() => (navigate({ kind: 'conversation', id: d.conversationId, message: d.rootId }), openThread(d.rootId))}>
                 <span className="org-pop__ask-top">
                   <i className={d.asking ? 'is-asking' : ''} />
-                  {L(`Pedido de ${nameOf(d.from)}`, `Asked by ${nameOf(d.from)}`)} · {d.asking ? L('pergunta esperando', 'a question waits') : ago(d.createdAt)}
+                  {L('ui.orgSectors.askedByNameof', { nameOf: nameOf(d.from) })} · {d.asking ? L('ui.orgSectors.questionWaits') : ago(d.createdAt)}
                 </span>
                 <span className="org-pop__ask-text">{d.text.replace(/\s+/g, ' ').trim().slice(0, 96)}</span>
               </button>
             ))}
           </div>
         ) : (
-          <p className="org-sector__text is-calm">{L('Nenhum pedido de outro setor agora.', 'No request from another sector right now.')}</p>
+          <p className="org-sector__text is-calm">{L('ui.orgSectors.noRequestFromAnotherSector')}</p>
         )}
       </div>
       <div className="org-side__acts">
         <button className="btn btn--sm" onClick={() => void openDm(head.id)}>
-          {L(`Abrir DM do ${head.name}`, `Open ${head.name}’s DM`)}
+          {L('ui.orgSectors.openNameSDm', { name: head.name })}
         </button>
       </div>
     </aside>

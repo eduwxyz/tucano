@@ -38,6 +38,35 @@ describe('the messages the window opens with', () => {
     expect(since).toEqual({ c1: old[3]!.at }) // c2 came whole
   })
 
+  it('counts replies before grouping threads and keeps every reply of the selected roots', () => {
+    const quiet = say('c1', 'quiet')
+    say('c1', 'old reply', undefined, quiet.id)
+    const busy = say('c1', 'busy')
+    say('c1', 'first reply', undefined, busy.id)
+    say('c1', 'recent')
+    say('c1', 'latest')
+    say('c1', 'second reply', undefined, busy.id)
+    say('c1', 'third reply', undefined, busy.id)
+    say('c2', 'one')
+    say('c2', 'two')
+    const snapshot = db.openingMessages(2)
+    expect(ids(snapshot.messages)).toEqual(['busy', 'first reply', 'recent', 'latest', 'second reply', 'third reply', 'one', 'two'])
+    expect(snapshot.since).toEqual({ c1: 1004 })
+  })
+
+  it('keeps a millisecond together at the page boundary without offering an empty older page', () => {
+    const old = say('c1', 'older')
+    for (const conversationId of ['c1', 'c2']) {
+      const same = say(conversationId, 'first')
+      db.saveMessage({ ...same, id: same.id + '-other', text: 'second' })
+      say(conversationId, 'latest')
+    }
+    const snapshot = db.openingMessages(2)
+    expect(ids(snapshot.messages)).toEqual(['first', 'second', 'latest', 'first', 'second', 'latest'])
+    expect(snapshot.since).toEqual({ c1: old.at + 1 })
+    expect(ids(db.messagesBefore('c1', snapshot.since['c1']!, 2).messages)).toEqual(['older'])
+  })
+
   it('keeps a thread still going, wherever it started, and every routine run with its reply', () => {
     const root = say('c1', 'an old question')
     db.saveRoutine({ id: 'r1', name: 'Resumo', agentId: 'a1', conversationId: 'c1', prompt: 'resuma', schedule: { days: [1], time: '09:00' }, enabled: true, createdAt: 0 })

@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
-import { L } from '../../shared/lang'
+import { L, tagOf } from '../../shared/lang'
 import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
-import { navButton, navKey, type NavStep } from './nav-keys'
+import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -20,7 +20,7 @@ import { ReportPage } from './components/Report'
 import { BoardPage } from './components/Board'
 import { OrgPage } from './components/OrgChart'
 import { Onboarding } from './components/Onboarding'
-import { GuestWelcome, guestWelcome, Intro } from './components/Intro'
+import { Intro } from './components/Intro'
 import { MissionsPage } from './components/Missions'
 import { Hub, hubTab } from './components/Hubs'
 import { DocumentsView } from './components/docs/Documents'
@@ -28,9 +28,11 @@ import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
 import { AgentCardLayer } from './components/AgentCard'
 import { WhatsNew } from './components/Update'
+import { UsageAsk } from './components/UsageSetting'
 import { CoreDown, Toasts } from './components/Toast'
 import { Icon } from './components/ui'
 import { NameModal } from './components/People'
+import { InviteDialogs, JoinedNotice } from './components/InviteFlow'
 import { paintOmarchy, useOmarchy } from './omarchy'
 
 export function App(): ReactNode {
@@ -38,7 +40,6 @@ export function App(): ReactNode {
   const theme = useStore((s) => s.settings.theme)
   const language = useStore((s) => s.settings.language)
   const intro = useStore((s) => s.ready && s.settings.onboarding?.done === false)
-  const guest = useStore(guestWelcome)
   // A server's page in the desktop app on a Mac: the window's buttons are over it, as over the app's own.
   const mac = useStore((s) => s.platform === 'mac') || window.tucano?.places?.os === 'darwin'
   const navOpen = useStore((s) => s.navOpen)
@@ -52,7 +53,7 @@ export function App(): ReactNode {
   }, [leveOnly])
 
   useEffect(() => {
-    document.documentElement.lang = language === 'en' ? 'en' : 'pt-BR'
+    document.documentElement.lang = tagOf(language)
   }, [language])
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function App(): ReactNode {
   useEffect(() => {
     const keys = (e: KeyboardEvent): void => {
       const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!mod || e.altKey || intro || guest) return
+      if (!mod || e.altKey || intro) return
       const s = getState()
       const channels = s.conversations.filter((c) => c.kind === 'channel')
       if (e.key === 'k') openDialog(s.dialog?.kind === 'search' ? null : { kind: 'search' })
@@ -86,26 +87,34 @@ export function App(): ReactNode {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [intro, guest, mac])
+  }, [intro, mac])
 
-  // Alt+← / Alt+→ off a Mac and the mouse's side buttons: back and forward too (nav-keys.ts).
+  // Alt+← / Alt+→ off a Mac, the mouse's side buttons and a Mac's page swipe: back and forward too (nav-keys.ts).
   useEffect(() => {
-    const go = (step: NavStep | null, e: Event): void => {
-      if (!step || intro || guest) return
-      e.preventDefault()
-      if (step === 'back') goBack()
+    const move = (what: NavStep | null): void => {
+      if (!what || intro) return
+      if (what === 'back') goBack()
       else goForward()
+    }
+    const go = (what: NavStep | null, e: Event): void => {
+      if (!what) return
+      e.preventDefault()
+      move(what)
     }
     const keys = (e: KeyboardEvent): void => go(navKey(e, mac), e)
     // On mouseup, where a browser would otherwise leave the page for the one before it.
     const buttons = (e: MouseEvent): void => go(navButton(e.button), e)
     window.addEventListener('keydown', keys)
     window.addEventListener('mouseup', buttons)
+    // A Mac's page swipe — a mouse whose side buttons play it (Logi Options+) is one — is no click:
+    // main hears the window's gesture and sends the direction (src/main/index.ts).
+    const offSwipe = window.tucano?.onSwipe?.((direction) => move(navSwipe(direction)))
     return () => {
       window.removeEventListener('keydown', keys)
       window.removeEventListener('mouseup', buttons)
+      offSwipe?.()
     }
-  }, [intro, guest, mac])
+  }, [intro, mac])
 
   // The core may stop before the app shows: the banner says so even then.
   if (!view)
@@ -115,10 +124,10 @@ export function App(): ReactNode {
       </div>
     )
   // Dialogs too: connecting a tool from the introduction may open one (on a server).
-  if (intro || guest)
+  if (intro)
     return (
       <>
-        {guest ? <GuestWelcome /> : <Intro />}
+        <Intro />
         <Dialogs />
         <Toasts />
         <CoreDown />
@@ -146,7 +155,7 @@ export function App(): ReactNode {
   return (
     <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>
       {/* On a phone the sidebar is a drawer: this opens it, the shade closes it. */}
-      <button className="mobile-nav" aria-label={L('Abrir o menu', 'Open the menu')} onClick={() => setNav(true)}>
+      <button className="mobile-nav" aria-label={L('ui.app.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
       <div className="nav-shade" onClick={() => setNav(false)} />
@@ -182,10 +191,13 @@ export function App(): ReactNode {
       <AgentCardLayer />
       <Snowfall />
       <Dialogs />
+      <InviteDialogs />
       <NameModal />
       <WhatsNew />
+      <UsageAsk />
       <Lightbox />
       <ImageMenu />
+      <JoinedNotice />
       <Toasts />
       <CoreDown />
     </div>

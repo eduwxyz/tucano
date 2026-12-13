@@ -7,7 +7,7 @@ import { act, useEffect, useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import type { Agent, EngineId, EngineStatus, Person, Settings } from '../src/shared/types'
+import type { Agent, EngineId, EngineStatus, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>')
@@ -57,7 +57,7 @@ vi.mock('../src/renderer/src/store', async (original) => {
 })
 const store = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
-const { Intro, GuestWelcome, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
+const { Intro, foundTitle, continueLabel, leftOut } = await import('../src/renderer/src/components/Intro')
 const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
 const { SidebarParts } = await import('../src/renderer/src/components/Workspaces')
 const { Hub } = await import('../src/renderer/src/components/Hubs')
@@ -68,11 +68,11 @@ const { typeFirstMessage } = await import('../src/renderer/src/components/IntroH
 const { composerDraft } = await import('../src/renderer/src/components/Conversation')
 
 const off = (): EngineStatus => ({ installed: false, loggedIn: false })
-const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), ...p })
+const engines = (p: Partial<Record<EngineId, EngineStatus>> = {}): Settings['engines'] => ({ claude: off(), codex: off(), opencode: off(), pi: off(), antigravity: off(), cursor: off(), grok: off(), cline: off(), hermes: off(), endpoint: off(), copilot: off(), ...p })
 
 let root: Root
 const base = (await vi.importActual<typeof import('../src/renderer/src/store')>('../src/renderer/src/store')).getState()
-const ana: Person = { id: 'ana', name: 'Eduardo', role: 'owner', about: '' }
+
 function state(p: Omit<Partial<State>, 'settings'> & { settings?: Partial<Settings> } = {}): State {
   return { ...base, ready: true, people: [], you: 'ana', agents: [], connectors: [], conversations: [], messages: {}, approvals: [], memories: [], routines: [], skills: [], tabs: {}, view: { kind: 'approvals' }, ...p, settings: { ...base.settings, workspaceName: 'Carol', engines: engines(), onboarding: { done: false, fresh: true }, ...p.settings } } as State
 }
@@ -198,7 +198,9 @@ describe('the first run', () => {
     // Normal, the recommended answer, untouched: the agent follows Settings ("Padrão").
     expect(saved.autonomy).toBeUndefined()
     // The models picked behind the scenes, and no tour: it waits in the sidebar until asked for.
-    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', onboarding: { fresh: true, done: true, channel: 'ch1' } }))
+    // "Ajudar a melhorar o Tucano" came ticked and was left so: saved as a yes, not left unset.
+    expect(text()).toContain('Ajudar a melhorar o Tucano')
+    expect(store.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ routerModel: 'haiku', memoryModel: 'haiku', viewMode: 'completo', telemetry: true, onboarding: { fresh: true, done: true, channel: 'ch1' } }))
     expect(store.navigate).toHaveBeenCalledWith({ kind: 'conversation', id: 'ch1' })
   })
 
@@ -405,27 +407,6 @@ describe('how far the agent goes on its own', () => {
     expect(askBody('free')).toContain('depois de ler algo de fora')
     expect(askBody('free', false)).not.toContain('de fora')
     for (const l of ['careful', 'normal', 'free'] as const) expect(askTitle('Lia') + askBody(l)).not.toMatch(/Nada acontece sem você/)
-  })
-})
-
-describe('someone invited to a team', () => {
-  const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: 'Pesquisa e resume', color: 'violet', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1, used: 0, grants: {}, memory: 'auto', computer: false, archived: false }
-  const marina: Person = { id: 'mar', name: 'Marina', role: 'member', about: '' }
-
-  it('says who invited them, shows the team and the deal, and starts the short tour', async () => {
-    fake = state({ people: [ana, marina, { id: 'rafa', name: 'Rafa', role: 'member', about: '' }], you: 'mar', agents: [lia], settings: { workspaceLabel: 'Agência Norte', onboarding: { done: true, guest: { by: 'Eduardo' } } } })
-    await render(<GuestWelcome />)
-    expect(text()).toContain('Eduardo te chamou pro time')
-    expect(text()).toContain('Agência Norte')
-    expect(text()).toContain('Pesquisa e resume')
-    expect(text()).toContain('Eduardo e Rafa já estão aqui')
-    expect(text()).toContain('O que você fala direto com um agente só você lê. Nem Eduardo.')
-    expect(text()).toContain('Nos canais, o time todo vê.')
-    expect(text()).toContain('Os agentes pedem o ok de quem decide antes do que o time combinou.')
-    await click(/^Atendimento$/)
-    await click(/Entrar no time/)
-    expect(store.setMyName).toHaveBeenCalledWith('Marina', 'Atendimento')
-    expect(store.updateSettings).toHaveBeenCalledWith({ onboarding: { done: true, tour: { done: ['first'] } } })
   })
 })
 

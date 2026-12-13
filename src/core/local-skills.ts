@@ -1,7 +1,7 @@
 // The skills already on this Mac: the user's Claude Code skills (~/.claude/skills),
 // the skills of the Claude Code plugins they turned on, and their Codex skills
 // (~/.codex/skills). The app reads them, never runs them: the user links one to
-// agents, and an agent reads it with ler_skill, straight from the file, so an
+// agents, and an agent reads it with read_skill, straight from the file, so an
 // edit in Claude Code counts from the next read.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { homedir } from 'node:os'
@@ -150,10 +150,10 @@ export function readLinked(source: string, file?: string): string {
   const dir = realpathSync(dirname(source))
   if (!file) return frontmatter(readFileSync(source, 'utf8')).body.trim()
   const path = realpathSync(join(dir, file))
-  if (!path.startsWith(dir + sep)) throw new Error(L('Esse arquivo não é da skill.', "That file isn't the skill's."))
-  if (!TEXT.has(extname(path))) throw new Error(L('Só dá pra ler arquivos de texto da skill.', "Only the skill's text files can be read."))
+  if (!path.startsWith(dir + sep)) throw new Error(L('core.localSkills.thatFileIsntTheSkills'))
+  if (!TEXT.has(extname(path))) throw new Error(L('core.localSkills.onlyTheSkillsTextFilesCan'))
   const text = readFileSync(path, 'utf8')
-  return text.length > MAX_FILE ? `${text.slice(0, MAX_FILE)}\n\n${L(`[… cortado em ${MAX_FILE} caracteres]`, `[… cut at ${MAX_FILE} characters]`)}` : text
+  return text.length > MAX_FILE ? `${text.slice(0, MAX_FILE)}\n\n${L('core.localSkills.cutAtMaxfileCharacters', { maxFile: MAX_FILE })}` : text
 }
 
 // A .skill file (Claude's export: a zip with <name>/SKILL.md and its files) or a bare SKILL.md,
@@ -177,7 +177,7 @@ export function unpackSkill(fileName: string, data: Buffer, dir: string): string
         zip.close()
       }
     }
-    if (!existsSync(join(root, 'SKILL.md'))) throw new Error(L('Esse arquivo não tem um SKILL.md.', 'That file has no SKILL.md.'))
+    if (!existsSync(join(root, 'SKILL.md'))) throw new Error(L('core.localSkills.thatFileHasNoSkillMd'))
     return join(root, 'SKILL.md')
   } catch (e) {
     rmSync(dir, { recursive: true, force: true })

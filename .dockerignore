@@ -4,6 +4,7 @@ node_modules
 out
 dist
 build/whisper
+build/whatsapp
 site
 test
 *.log

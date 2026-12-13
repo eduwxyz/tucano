@@ -39,7 +39,7 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   const path = trail(tree, folder.id)
 
   const keep = (list: File[]): void => {
-    if (!may) return toast(L('Você só pode ler esta pasta.', 'You can only read this folder.'))
+    if (!may) return toast(L('ui.docs.docFolder.youCanOnlyReadThisFolder'))
     if (list.length) void upload.send(folder.id, folder.name, list, tree.forAll.includes(folder.id))
   }
   // The page never opens a dropped file itself, even when the person can only read here.
@@ -50,21 +50,21 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
     onDrop: (e: React.DragEvent) => {
       e.preventDefault()
       setDropping(0)
-      if (!may) return toast(L('Você pode ver esta pasta, mas não guardar nela.', 'You can see this folder, but not save to it.'))
+      if (!may) return toast(L('ui.docs.docFolder.youCanSeeThisFolderButNot'))
       keep([...e.dataTransfer.files])
     }
   }
   // Only a folder the person can change and that isn't a personal root gets the menu.
   const canMenu = may && !(folder.privateTo && !folder.parentId)
   const removeFolder = async (): Promise<void> => {
-    if (files.length || subs.length) return toast(L('Esvazie a pasta antes de apagar.', 'Empty the folder before deleting it.'))
-    if (!(await confirmDialog({ title: L(`Apagar a pasta "${folder.name}"?`, `Delete the folder "${folder.name}"?`), confirm: L('Apagar pasta', 'Delete folder'), danger: true }))) return
+    if (files.length || subs.length) return toast(L('ui.docs.docFolder.emptyTheFolderBeforeDeleting'))
+    if (!(await confirmDialog({ title: L('ui.docs.docFolder.deleteTheFolderName', { name: folder.name }), confirm: L('ui.docs.docFolder.deleteFolder'), danger: true }))) return
     try {
       await call('docFolderRemove', { id: folder.id })
-      toast(L('Pasta apagada.', 'Folder deleted.'))
+      toast(L('ui.docs.docFolder.folderDeleted'))
       navigate(folder.parentId ? { kind: 'documents', folder: folder.parentId } : { kind: 'documents' })
     } catch (e) {
-      toast(`${L('Não consegui apagar a pasta.', "I couldn't delete the folder.")} ${message(e)}`.trim())
+      toast(`${L('ui.docs.docFolder.iCouldntDeleteTheFolder')} ${message(e)}`.trim())
     }
   }
   // Owner and admins: a folder asks for approval of what the agents keep in it. When a folder above already asks,
@@ -85,12 +85,12 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
     const on = folder.needsApproval
     return [
       {
-        label: on ? L('Não pedir mais aprovação', 'Stop asking for approval') : L('Pedir aprovação nesta pasta', 'Ask for approval in this folder'),
+        label: on ? L('ui.docs.docFolder.stopAskingForApproval') : L('ui.docs.docFolder.askForApprovalInThisFolder'),
         icon: 'check' as const,
         onClick: () =>
           void call('docFolderSave', { id: folder.id, parentId: folder.parentId, name: folder.name, rule: folder.rule, needsApproval: !on }).then(
-            () => toast(on ? L('Pronto. O que os agentes guardarem aqui não espera mais aprovação.', 'Done. What agents save here no longer waits for approval.') : L('Pronto. O que os agentes guardarem aqui espera o seu sim.', 'Done. What agents save here now waits for a yes.')),
-            (e: unknown) => toast(`${L('Não consegui mudar isso.', "I couldn't change that.")} ${message(e)}`.trim())
+            () => toast(on ? L('ui.docs.docFolder.doneWhatAgentsSaveHereNo') : L('ui.docs.docFolder.doneWhatAgentsSaveHereNow')),
+            (e: unknown) => toast(`${L('ui.docs.docFolder.iCouldntChangeThat')} ${message(e)}`.trim())
           )
       }
     ]
@@ -98,15 +98,15 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
   const open = (id: string): void => navigate({ kind: 'documents', folder: folder.id, doc: id })
   const newFolder = async (name: string): Promise<void> => {
     const f = await call('docFolderSave', { parentId: folder.id, name, rule: '' })
-    toast(L('Pasta criada.', 'Folder created.'))
+    toast(L('ui.docs.docFolder.folderCreated'))
     navigate({ kind: 'documents', folder: f.id })
   }
 
   return (
     <div className="dc-page dc-dropzone" {...drop}>
       <div className="dc-page__inner">
-        <nav className="dc-crumbs" aria-label={L('Onde você está', 'Where you are')}>
-          <button onClick={() => navigate({ kind: 'documents' })}>{L('Documentos', 'Documents')}</button>
+        <nav className="dc-crumbs" aria-label={L('ui.docs.docFolder.whereYouAre')}>
+          <button onClick={() => navigate({ kind: 'documents' })}>{L('ui.docs.docFolder.documents')}</button>
           {path.map((f, i) => (
             <span key={f.id} className="dc-crumbs__step">
               <Icon name="chevron" size={12} />
@@ -120,18 +120,18 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
             <Icon name={folder.privateTo ? 'lock' : 'folder'} size={18} />
           </span>
           <h3>{folder.name}</h3>
-          <button className="btn btn--sm btn--ghost" onClick={() => setAccess(true)} title={L('Quem vê esta pasta', 'Who sees this folder')}>
+          <button className="btn btn--sm btn--ghost" onClick={() => setAccess(true)} title={L('ui.docs.docFolder.whoSeesThisFolder')}>
             <Icon name="lock" size={13} /> {words.short(folder.id)}
           </button>
           {may ? (
-            <button className="btn btn--sm btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('Nova pasta aqui dentro', 'New folder in here'), icon: 'folder' as const, onClick: () => setNaming(true) }, { label: L('Enviar arquivo', 'Send a file'), icon: 'clip' as const, onClick: () => input.current?.click() }]))}>
-              <Icon name="plus" size={13} /> {L('Novo', 'New')}
+            <button className="btn btn--sm btn--primary" onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.newFolderInHere'), icon: 'folder' as const, onClick: () => setNaming(true) }, { label: L('ui.docs.docFolder.sendAFile'), icon: 'clip' as const, onClick: () => input.current?.click() }]))}>
+              <Icon name="plus" size={13} /> {L('ui.docs.docFolder.new')}
             </button>
           ) : (
-            <span className="chip dc-chip">{L('Só para ler', 'Read only')}</span>
+            <span className="chip dc-chip">{L('ui.docs.docFolder.readOnly')}</span>
           )}
           {canMenu && (
-            <button className="icon-btn" title={L('Mais opções da pasta', 'More folder options')} aria-label={L('Mais opções da pasta', 'More folder options')} onClick={(e) => setMenu(menuAt(e, [{ label: L('Renomear pasta', 'Rename folder'), icon: 'edit' as const, onClick: () => setRenaming(true) }, ...approvalItem(), { label: L('Apagar pasta', 'Delete folder'), icon: 'trash' as const, danger: true, onClick: () => void removeFolder() }]))}>
+            <button className="icon-btn" title={L('ui.docs.docFolder.moreFolderOptions')} aria-label={L('ui.docs.docFolder.moreFolderOptions')} onClick={(e) => setMenu(menuAt(e, [{ label: L('ui.docs.docFolder.renameFolder'), icon: 'edit' as const, onClick: () => setRenaming(true) }, ...approvalItem(), { label: L('ui.docs.docFolder.deleteFolder'), icon: 'trash' as const, danger: true, onClick: () => void removeFolder() }]))}>
               <Icon name="more" size={16} />
             </button>
           )}
@@ -140,8 +140,8 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
         <RuleLine folder={folder} may={may} />
         {asks && (
           <p className="dc-approval-line">
-            <Icon name="check" size={13} /> {L('O que os agentes guardam aqui espera o sim de uma pessoa.', "What agents save here waits for a person's yes.")}
-            {!folder.needsApproval && <em> {L('(vem da pasta de cima)', '(comes from the folder above)')}</em>}
+            <Icon name="check" size={13} /> {L('ui.docs.docFolder.whatAgentsSaveHereWaitsFor')}
+            {!folder.needsApproval && <em> {L('ui.docs.docFolder.comesFromTheFolderAbove')}</em>}
           </p>
         )}
         <div className="dc-folder-ask">
@@ -150,8 +150,8 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
             onChange={(v) => (setQuery(v), asking.clear())}
             onAsk={() => asking.ask(query)}
             busy={asking.state.status === 'busy'}
-            placeholder={L(`Procure ou pergunte algo em ${folder.name}`, `Find or ask something in ${folder.name}`)}
-            label={L('Procurar ou perguntar nesta pasta', 'Find or ask in this folder')}
+            placeholder={L('ui.docs.docFolder.findOrAskSomethingInName', { name: folder.name })}
+            label={L('ui.docs.docFolder.findOrAskInThisFolder')}
           />
         </div>
         <Sending upload={upload} folderId={folder.id} />
@@ -179,7 +179,7 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
 
         {search ? null : files.length > 0 ? (
           <>
-            <h2 className="dc-eyebrow">{files.length === 1 ? L('1 arquivo', '1 file') : L(`${files.length} arquivos`, `${files.length} files`)}</h2>
+            <h2 className="dc-eyebrow">{files.length === 1 ? L('ui.docs.docFolder.n1File') : L('ui.docs.docFolder.filescountFiles', { filesCount: files.length })}</h2>
             <div className="dc-list">
               {files.map((d) => (
                 <DocRow key={d.id} doc={d} onOpen={() => open(d.id)} onMenu={(e) => setMenu(menuAt(e, actions.items(d, may, () => open(d.id))))} />
@@ -193,12 +193,12 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
               <span className="dc-empty__ico">
                 <Icon name="clip" size={22} />
               </span>
-              <h2>{may ? L('Esta pasta está vazia', 'This folder is empty') : L('Ainda não há arquivos aqui', 'No files here yet')}</h2>
-              {may && <p>{L('Arraste arquivos para cá, ou escolha no computador.', 'Drag files in here, or pick them on your computer.')}</p>}
+              <h2>{may ? L('ui.docs.docFolder.thisFolderIsEmpty') : L('ui.docs.docFolder.noFilesHereYet')}</h2>
+              {may && <p>{L('ui.docs.docFolder.dragFilesInHereOrPickThem')}</p>}
               {may && (
                 <div className="dc-empty__actions">
                   <button className="btn btn--primary" onClick={() => input.current?.click()}>
-                    <Icon name="clip" size={14} /> {L('Enviar arquivo', 'Send a file')}
+                    <Icon name="clip" size={14} /> {L('ui.docs.docFolder.sendAFile')}
                   </button>
                 </div>
               )}
@@ -212,23 +212,23 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
       {dropping > 0 && (
         <div className="dc-drop">
           <Icon name="down" size={22} />
-          <strong>{L(`Solte para guardar em ${folder.name}`, `Drop to keep in ${folder.name}`)}</strong>
+          <strong>{L('ui.docs.docFolder.dropToKeepInName', { name: folder.name })}</strong>
         </div>
       )}
       <ContextMenu menu={menu} onClose={() => setMenu(null)} />
       <input ref={input} type="file" multiple hidden accept={ACCEPT} onChange={(e) => (keep([...(e.target.files ?? [])]), (e.target.value = ''))} />
       {actions.dialogs}
-      {naming && <NameDialog title={L(`Nova pasta em ${folder.name}`, `New folder in ${folder.name}`)} label={L('Nome da pasta', 'Folder name')} confirm={L('Criar pasta', 'Create folder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
+      {naming && <NameDialog title={L('ui.docs.docFolder.newFolderInName', { name: folder.name })} label={L('ui.docs.docFolder.folderName')} confirm={L('ui.docs.docFolder.createFolder')} onSubmit={newFolder} onClose={() => setNaming(false)} />}
       {renaming && (
         <NameDialog
-          title={L('Renomear pasta', 'Rename folder')}
-          label={L('Nome da pasta', 'Folder name')}
+          title={L('ui.docs.docFolder.renameFolder')}
+          label={L('ui.docs.docFolder.folderName')}
           initial={folder.name}
-          confirm={L('Renomear', 'Rename')}
+          confirm={L('ui.docs.docFolder.rename')}
           onSubmit={async (name) => {
             // No access in the save: the folder keeps who sees it.
             await call('docFolderSave', { id: folder.id, parentId: folder.parentId, name, rule: folder.rule })
-            toast(L('Nome mudado.', 'Renamed.'))
+            toast(L('ui.docs.docFolder.renamed'))
           }}
           onClose={() => setRenaming(false)}
         />
@@ -241,13 +241,13 @@ export function DocFolderView({ tree, folder, words, upload }: { tree: DocsTree;
 // For everyone who isn't an admin: who sees the folder, no buttons to change it.
 function AccessInfo({ folder, words, onClose }: { folder: DocFolder; words: AccessWords; onClose: () => void }): ReactNode {
   return (
-    <Modal title={L(`Quem vê ${folder.name}`, `Who sees ${folder.name}`)} onClose={onClose}>
+    <Modal title={L('ui.docs.docFolder.whoSeesName', { name: folder.name })} onClose={onClose}>
       <p className="modal__lead">{words.long(folder.id)}</p>
-      {!folder.privateTo && <p className="small muted">{L('Quem administra o Tucano pode mudar isso.', 'Whoever runs Tucano can change this.')}</p>}
+      {!folder.privateTo && <p className="small muted">{L('ui.docs.docFolder.whoeverRunsTucanoCanChange')}</p>}
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--primary btn--sm" onClick={onClose}>
-          {L('Entendi', 'Got it')}
+          {L('ui.docs.docFolder.gotIt')}
         </button>
       </footer>
     </Modal>
@@ -267,7 +267,7 @@ function RuleLine({ folder, may }: { folder: DocFolder; may: boolean }): ReactNo
   const save = (): void => {
     setBusy(true)
     call('docFolderSave', { id: folder.id, parentId: folder.parentId, name: folder.name, rule: text.trim() }).then(
-      () => (toast(L('Regra salva.', 'Rule saved.')), setEditing(false), setBusy(false)),
+      () => (toast(L('ui.docs.docFolder.ruleSaved')), setEditing(false), setBusy(false)),
       (e: unknown) => (setError(message(e)), setBusy(false))
     )
   }
@@ -275,13 +275,13 @@ function RuleLine({ folder, may }: { folder: DocFolder; may: boolean }): ReactNo
     return (
       <div className="dc-rule is-editing">
         <label>
-          <span className="dc-rule__title">{L('Regra da pasta', 'Folder rule')}</span>
+          <span className="dc-rule__title">{L('ui.docs.docFolder.folderRule')}</span>
           <textarea
             autoFocus
             rows={4}
             maxLength={5000}
             value={text}
-            placeholder={L('Ex.: contratos assinados, nome com a data, o financeiro confere.', 'E.g. signed contracts, name with the date, finance checks.')}
+            placeholder={L('ui.docs.docFolder.eGSignedContractsNameWith')}
             onChange={(e) => (setText(e.target.value), setError(''))}
             onKeyDown={(e) => {
               if (e.key === 'Escape') (setEditing(false), setText(folder.rule), setError(''))
@@ -289,14 +289,14 @@ function RuleLine({ folder, may }: { folder: DocFolder; may: boolean }): ReactNo
             }}
           />
         </label>
-        <p className="small muted">{L('Os agentes leem esta regra antes de guardar um arquivo aqui.', 'The agents read this rule before they keep a file here.')}</p>
+        <p className="small muted">{L('ui.docs.docFolder.agentsReadThisRuleBefore')}</p>
         {error && <p className="note note--error">{error}</p>}
         <div className="dc-rule__actions">
           <button className="btn btn--sm" onClick={() => (setEditing(false), setText(folder.rule), setError(''))}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.docs.docFolder.cancel')}
           </button>
           <button className="btn btn--sm btn--primary" disabled={busy || text.trim() === rule} onClick={save}>
-            {busy ? L('Salvando…', 'Saving…') : L('Salvar', 'Save')}
+            {busy ? L('ui.docs.docFolder.saving') : L('ui.docs.docFolder.save')}
           </button>
         </div>
       </div>
@@ -304,7 +304,7 @@ function RuleLine({ folder, may }: { folder: DocFolder; may: boolean }): ReactNo
   if (!rule)
     return may ? (
       <button className="dc-rule dc-rule--empty" onClick={() => (setText(''), setEditing(true))}>
-        <Icon name="spark" size={15} /> {L('Escrever a regra desta pasta', "Write this folder's rule")}
+        <Icon name="spark" size={15} /> {L('ui.docs.docFolder.writeThisFoldersRule')}
       </button>
     ) : null
   const long = rule.includes('\n') || rule.length > 110
@@ -313,15 +313,15 @@ function RuleLine({ folder, may }: { folder: DocFolder; may: boolean }): ReactNo
       <summary>
         <Icon name="spark" size={15} />
         <span>
-          <b>{L('Regra da pasta:', 'Folder rule:')}</b> {rule.split('\n')[0]}
+          <b>{L('ui.docs.docFolder.folderRule2')}</b> {rule.split('\n')[0]}
         </span>
-        {long && <em>{L('ver tudo', 'see all')}</em>}
+        {long && <em>{L('ui.docs.docFolder.seeAll')}</em>}
       </summary>
       <div className="dc-rule__full">
         <p>{rule}</p>
         {may && (
           <button className="text-btn" onClick={() => (setText(folder.rule), setEditing(true))}>
-            <Icon name="edit" size={12} /> {L('Mudar a regra', 'Change the rule')}
+            <Icon name="edit" size={12} /> {L('ui.docs.docFolder.changeTheRule')}
           </button>
         )}
       </div>

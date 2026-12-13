@@ -24,14 +24,14 @@ export function ActivityRoutines(): ReactNode {
         <span className="lvt-rows__text">
           <strong>
             {r.name}
-            {!r.enabled && <span className="lv-tag lvt-rows__tag">{L('pausada', 'paused')}</span>}
+            {!r.enabled && <span className="lv-tag lvt-rows__tag">{L('ui.leve.team.activityRoutines.paused')}</span>}
           </strong>
           <span>
-            {[agent?.name, r.trigger ? L('quando algo chega', 'when something arrives') : scheduleWords(r.schedule)].filter(Boolean).join(' · ')}
+            {[agent?.name, r.trigger ? L('ui.leve.team.activityRoutines.whenSomethingArrives') : scheduleWords(r.schedule)].filter(Boolean).join(' · ')}
             {group && (
               <>
                 {' · '}
-                <b className="lvt-rows__group">{L(`grupo ${group}`, `group ${group}`)}</b>
+                <b className="lvt-rows__group">{L('ui.leve.team.activityRoutines.groupGroup', { group })}</b>
               </>
             )}
           </span>
@@ -44,8 +44,8 @@ export function ActivityRoutines(): ReactNode {
     <>
       <section className="lv-sec">
         <div className="lvt-sec-text">
-          <h2 className="lv-h2">{L('Minhas', 'Mine')}</h2>
-          <p>{L('Só pra mim: avisam só você.', 'Only for me: they tell only you.')}</p>
+          <h2 className="lv-h2">{L('ui.leve.team.activityRoutines.mine')}</h2>
+          <p>{L('ui.leve.team.activityRoutines.onlyForMeTheyTellOnlyYou')}</p>
         </div>
         {mine.length ? (
           <div className="lv-card lvt-rows">
@@ -56,13 +56,13 @@ export function ActivityRoutines(): ReactNode {
             ))}
           </div>
         ) : (
-          <p className="lv-calm lvt-sec-none">{L('Nenhuma rotina só sua ainda. Peça ao Tuca: “toda segunda, me manda o que vence na semana”.', 'No routine of your own yet. Ask Tuca: “every Monday, send me what is due this week”.')}</p>
+          <p className="lv-calm lvt-sec-none">{L('ui.leve.team.activityRoutines.noRoutineOfYourOwnYetAsk')}</p>
         )}
       </section>
       <section className="lv-sec">
         <div className="lvt-sec-text">
-          <h2 className="lv-h2">{L('Dos grupos', 'The groups’')}</h2>
-          <p>{L('São da empresa: só quem cuida do Tucano cria. Quem quiser saber quando rodam liga o Me avise.', 'They are the company’s: only who looks after Tucano makes them. Whoever wants to know when they run turns Tell me on.')}</p>
+          <h2 className="lv-h2">{L('ui.leve.team.activityRoutines.groups')}</h2>
+          <p>{L('ui.leve.team.activityRoutines.theyAreTheCompanysOnlyWho')}</p>
         </div>
         {groups.length ? (
           <div className="lv-card lvt-rows">
@@ -72,15 +72,15 @@ export function ActivityRoutines(): ReactNode {
                 <div key={r.id} className="lvt-rows__row lvt-rows__row--watch">
                   {what(r, false, c ? channelTitle(c) : undefined)}
                   <label className="lvt-switch">
-                    <span>{L('Me avise', 'Tell me')}</span>
-                    <Toggle on={watching(r, you)} onChange={(on) => watchRoutine(r.id, on)} label={L(`Me avise quando rodar: ${r.name}`, `Tell me when it runs: ${r.name}`)} />
+                    <span>{L('ui.leve.team.activityRoutines.tellMe')}</span>
+                    <Toggle on={watching(r, you)} onChange={(on) => watchRoutine(r.id, on)} label={L('ui.leve.team.activityRoutines.tellMeWhenItRunsName', { name: r.name })} />
                   </label>
                 </div>
               )
             })}
           </div>
         ) : (
-          <p className="lv-calm lvt-sec-none">{L('Nenhuma rotina de grupo ainda.', 'No group routine yet.')}</p>
+          <p className="lv-calm lvt-sec-none">{L('ui.leve.team.activityRoutines.noGroupRoutineYet')}</p>
         )}
       </section>
     </>

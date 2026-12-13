@@ -34,7 +34,7 @@ export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode
 
   return (
     <div className="modal modal--top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="search skill-add" role="dialog" aria-label={L('Buscar skills existentes', 'Find existing skills')}>
+      <div className="search skill-add" role="dialog" aria-label={L('ui.skills.skillImport.findExistingSkills')}>
         {!picked ? (
           <>
             <div className="search__input">
@@ -42,7 +42,7 @@ export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode
               <input
                 autoFocus
                 value={q}
-                placeholder={L('Buscar nas skills do seu Claude Code e do Codex', 'Search the skills of your Claude Code and Codex')}
+                placeholder={L('ui.skills.skillImport.searchTheSkillsOfYourClaude')}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') onClose()
@@ -53,8 +53,8 @@ export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode
               />
             </div>
             <div className="skill-add__list" ref={list}>
-              {!found && <p className="skill-add__none">{L('Procurando…', 'Looking…')}</p>}
-              {found && shown.length === 0 && <p className="skill-add__none">{L('Nenhuma skill com', 'No skill matching')} “{q.trim()}”.</p>}
+              {!found && <p className="skill-add__none">{L('ui.skills.skillImport.looking')}</p>}
+              {found && shown.length === 0 && <p className="skill-add__none">{L('ui.skills.skillImport.noSkillMatching')} “{q.trim()}”.</p>}
               {shown.map((l, i) => {
                 const on = linked(l)
                 return (
@@ -62,8 +62,8 @@ export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode
                     <span className="skill-add__head">
                       <strong>{l.name}</strong>
                       <span>{l.origin}</span>
-                      {l.scripts && <span className="warn-text">{L('precisa de computador', 'needs a computer')}</span>}
-                      {on && <span className="tag tag--ok">{L('em uso', 'in use')}</span>}
+                      {l.scripts && <span className="warn-text">{L('ui.skills.skillImport.needsAComputer')}</span>}
+                      {on && <span className="tag tag--ok">{L('ui.skills.skillImport.inUse')}</span>}
                     </span>
                     <span className="skill-add__desc">{l.description}</span>
                     {l.bodyLength > RECOMMENDED_SKILL_BODY_LENGTH && <span className="warn-text small" role="status">{skillLengthNote(l.bodyLength)}</span>}
@@ -75,19 +75,19 @@ export function AddFromTerminal({ onClose }: { onClose: () => void }): ReactNode
         ) : (
           <div className="skill-add__step">
             <button className="text-btn" onClick={() => setPicked(null)}>
-              {L('← Voltar', '← Back')}
+              {L('ui.skills.skillImport.back')}
             </button>
             <h3>{picked.name}</h3>
             <p>{picked.description}</p>
             {picked.bodyLength > RECOMMENDED_SKILL_BODY_LENGTH && <p className="warn-text small" role="status">{skillLengthNote(picked.bodyLength)}</p>}
-            {picked.scripts && <p className="warn-text small">{L('Tem scripts: só roda com um agente que tenha computador (Linux ou este computador).', 'Scripts require an agent with computer access (Linux or this computer).')}</p>}
-            <span className="skill-add__label">{L('Quem usa?', 'Assign agents')}</span>
+            {picked.scripts && <p className="warn-text small">{L('ui.skills.skillImport.scriptsRequireAnAgentWith')}</p>}
+            <span className="skill-add__label">{L('ui.skills.skillImport.assignAgents')}</span>
             <AgentPicker value={agents} onChange={setAgents} />
             {error && <p className="note note--error">{error}</p>}
             <div className="skill-add__acts">
-              <span className="muted small">{L('Lida direto do arquivo: o que você mudar nela vale na próxima vez.', 'Read from the source file on each use. File edits apply next time.')}</span>
+              <span className="muted small">{L('ui.skills.skillImport.readFromTheSourceFileOnEach')}</span>
               <button className="btn btn--primary btn--sm" onClick={use}>
-                {L('Usar', 'Use')}
+                {L('ui.skills.skillImport.use')}
               </button>
             </div>
           </div>

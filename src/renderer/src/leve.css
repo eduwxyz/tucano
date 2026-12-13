@@ -4766,3 +4766,446 @@ a.lv-btn {
   outline: 2px solid var(--lv-go);
   outline-offset: 3px;
 }
+
+/* ---------- a colleague who studies first (leve/Specialist.tsx; the pieces from SpecialtyParts.tsx) ---------- */
+/* someone new, from what they'll do */
+.lv-job .lv-ask__go .lv-job__spin {
+  width: 14px;
+  height: 14px;
+  border-color: rgba(255, 255, 255, 0.4);
+  border-top-color: #fff;
+}
+.lv-job__busy {
+  margin: 4px 0 0;
+  color: var(--lv-ink-3);
+  font-size: 14px;
+}
+.lv-job__error {
+  margin: 0;
+  color: var(--lv-bad);
+  font-size: 14px;
+}
+.lv-job__tuca {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.lv-page.lv-job--made {
+  max-width: 680px;
+  gap: 14px;
+}
+.lv-job--made .lv-title--sheet {
+  margin-top: -10px;
+}
+.lv-job__said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lv-job__said textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ask-shadow);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--lv-ink);
+  resize: none;
+  field-sizing: content;
+  min-height: 52px;
+}
+.lv-job__card {
+  margin-top: 8px;
+  overflow: visible;
+}
+.lv-job__face {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  line-height: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease-out;
+}
+.lv-job__face:hover {
+  box-shadow: 0 0 0 4px var(--lv-fill);
+}
+.lv-job__pop {
+  left: 0;
+  text-align: left;
+  font-family: var(--font, inherit);
+}
+.lv-job__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.lv-job__who input {
+  field-sizing: content;
+  min-width: 80px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-left: -6px;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  color: var(--lv-ink);
+}
+.lv-job__who input:hover {
+  border-color: var(--lv-line);
+}
+.lv-job__who input:focus {
+  border-color: var(--lv-go);
+  background: var(--lv-page);
+}
+.lv-job__name {
+  font-size: 19px !important;
+  font-weight: 650 !important;
+}
+.lv-job__role {
+  font-size: 14px !important;
+  color: var(--lv-ink-3) !important;
+}
+.lv-job__study {
+  border-bottom: 1px solid var(--lv-line);
+}
+.lv-job__study-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+.lv-job__study-head strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv-job__study.is-on .lv-job__study-head {
+  padding-bottom: 10px;
+}
+.lv .spec-topics-pick {
+  padding: 0 18px 16px;
+}
+.lv-sheet .spec-topics-pick {
+  padding: 0;
+}
+.lv .spec-tag {
+  height: 32px;
+  padding: 0 4px 0 13px;
+  border-radius: 16px;
+  background: var(--lv-chip);
+  color: var(--lv-ink);
+  font-size: 14px;
+}
+.lv .spec-tag__x {
+  border: 0;
+  background: transparent;
+  color: var(--lv-ink-3);
+  cursor: pointer;
+}
+.lv .spec-tag__x:hover {
+  background: var(--lv-fill);
+  color: var(--lv-ink);
+}
+.lv .spec-tag--own {
+  padding: 0 13px;
+  background: rgba(200, 78, 18, 0.1);
+  color: var(--lv-link);
+  font-weight: 600;
+}
+.lv .spec-tag > .icon {
+  color: var(--lv-ink-3);
+}
+/* one field for a topic, a link or a file */
+.study-input--leve {
+  gap: 8px;
+}
+.study-input--leve > input:not([type='file']) {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-fill-2);
+  box-shadow: none;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--lv-ink);
+}
+.study-input--leve > input:not([type='file']):focus {
+  box-shadow: 0 0 0 1.5px var(--lv-go);
+}
+.study-input--leve .lv-btn {
+  height: 40px;
+  border-radius: 20px;
+}
+.lv .spec-spin {
+  flex: none;
+  border-color: rgba(200, 78, 18, 0.18);
+  border-top-color: var(--lv-go);
+}
+
+/* the study, on its own page */
+.lv-page.lv-study {
+  gap: 22px;
+}
+.lv-study__area::first-letter {
+  text-transform: uppercase;
+}
+.lv-study .lv-who > .grow {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.lv-study__area {
+  font-size: 30px;
+}
+.lv-study__live {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-shadow);
+}
+.lv-study__live .spec-spin {
+  width: 18px;
+  height: 18px;
+}
+.lv-study__live-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lv-study__live-text strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lv-study__live-text span {
+  font-size: 14px;
+  color: var(--lv-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-study__topics {
+  gap: 14px;
+}
+.lv .study-item__mark {
+  border-color: var(--lv-dash);
+  background: var(--lv-bg);
+}
+.lv .study-item:not(:last-child)::before {
+  background: var(--lv-warm-line);
+}
+.lv .study-item.is-done .study-item__mark {
+  background-color: var(--lv-good);
+}
+.lv .study-item.is-studying .study-item__mark {
+  border-color: var(--lv-go);
+  border-top-color: transparent;
+}
+.lv .study-item.is-failed .study-item__mark {
+  border-color: var(--lv-bad);
+}
+.lv .study-item__head {
+  font-size: 16px;
+}
+.lv .study-item__head .muted {
+  color: var(--lv-ink-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lv .study-item.is-pending .study-item__head strong {
+  color: var(--lv-ink-3);
+}
+.lv .spec-now {
+  color: var(--lv-link);
+  font-size: 13px;
+}
+.lv .study-item__lines {
+  font-size: 14.5px;
+  color: var(--lv-ink-2);
+}
+.lv .study-item__more {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lv-link);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.lv .spec-learned {
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.lv-study__stats {
+  display: flex;
+  gap: 26px;
+}
+.lv-study__stats span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+.lv-study__stats strong {
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--lv-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lv-study__count p {
+  color: var(--lv-ink-2);
+}
+/* "Continua estudando", on the study's page and the colleague's */
+.lv-spec__weekly {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ring-soft);
+}
+.lv-spec__weekly .grow,
+.lv-spec__head .grow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.lv-spec__weekly b,
+.lv-spec__head b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lv-spec__weekly small,
+.lv-spec__head small {
+  font-size: 13px;
+  color: var(--lv-ink-3);
+}
+
+/* what a colleague is a specialist in, on their page */
+.lv-spec__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.lv-spec__head > .icon {
+  flex: none;
+  color: var(--lv-link);
+}
+.lv-spec__head b::first-letter {
+  text-transform: uppercase;
+}
+.lv-spec__known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 18px 16px;
+}
+.lv-spec__topic {
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  line-height: 1.3;
+  border-radius: 14px;
+  background: var(--lv-chip);
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+}
+.lv-spec .lv-spec__weekly {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 1px 0 rgba(120, 120, 128, 0.16);
+}
+.lv-spec__more {
+  padding: 12px 18px 14px;
+  box-shadow: inset 0 1px 0 rgba(120, 120, 128, 0.16);
+}
+.lv-spec__pick {
+  gap: 10px;
+  min-width: 0;
+}
+/* a long topic is cut short on a phone, not pushing the sheet past the screen */
+.lv-sheet__box.lvt-sheet--wide:has(.lv-spec__pick) {
+  min-width: 0;
+  width: min(560px, calc(100vw - 52px));
+}
+.lv-spec__pick .spec-topics-pick,
+.lv-spec__pick .spec-tags {
+  min-width: 0;
+}
+.lv-spec__pick .lvt-sheet__hint {
+  margin: 0;
+}
+
+/* the conversation while they study, in place of the field */
+.lv-studying-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  box-sizing: border-box;
+  padding: 8px 10px 8px 18px;
+  border-radius: 16px;
+  background: var(--lv-card);
+  box-shadow: var(--lv-ask-shadow);
+  font-size: 15px;
+  color: var(--lv-ink-2);
+}
+.lv-studying-bar .lv-btn--white {
+  background: var(--lv-fill);
+}
+.lv-nav__who small.lv-nav__studying {
+  color: var(--lv-link);
+  font-weight: 500;
+}
+
+/* the instructions it proposed, changed in place before going ahead (leve/Change.tsx) */
+.lv-change__edit {
+  display: block;
+  width: calc(100% - 36px);
+  box-sizing: border-box;
+  margin: 12px 18px 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-page);
+  box-shadow: 0 0 0 1.5px var(--lv-go);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--lv-ink);
+  resize: vertical;
+}
+@media (max-width: 640px) {
+  .lv-study__area {
+    font-size: 24px;
+  }
+  .lv-study__stats {
+    gap: 18px;
+  }
+  .study-input--leve {
+    flex-wrap: wrap;
+  }
+  .study-input--leve > input:not([type='file']) {
+    flex-basis: 100%;
+  }
+}

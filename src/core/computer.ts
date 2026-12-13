@@ -44,17 +44,17 @@ function folderRefusal(path: string, opts: { home?: string; dataDir: string }): 
   let real: string
   try {
     real = realpathSync(path)
-    if (!statSync(real).isDirectory()) return L('Isso não é uma pasta.', "That isn't a folder.")
+    if (!statSync(real).isDirectory()) return L('core.computer.thatIsntAFolder')
   } catch {
-    return L('Essa pasta não existe.', "That folder doesn't exist.")
+    return L('core.computer.thatFolderDoesntExist')
   }
   const home = realpathSync(opts.home ?? homedir())
-  if (!real.startsWith(home + sep)) return L('Só dá pra usar pastas dentro da sua pasta de usuário.', 'Only folders inside your home folder can be used.')
+  if (!real.startsWith(home + sep)) return L('core.computer.onlyFoldersInsideYourHome')
   const top = real.slice(home.length + 1).split(sep)[0]!
   // Library on a Mac, AppData on Windows: settings, caches and credentials of every app.
-  if (top === 'Library' || top.toLowerCase() === 'appdata' || top.startsWith('.')) return L('Essa pasta guarda configurações e credenciais do sistema; não dá pra usar.', "That folder holds the system's settings and credentials; it can't be used.")
+  if (top === 'Library' || top.toLowerCase() === 'appdata' || top.startsWith('.')) return L('core.computer.thatFolderHoldsTheSystems')
   const data = existsSync(opts.dataDir) ? realpathSync(opts.dataDir) : opts.dataDir
-  if (data === real || data.startsWith(real + sep) || real.startsWith(data + sep)) return L('Essa pasta tem os dados do próprio Tucano; não dá pra usar.', "That folder holds Tucano's own data; it can't be used.")
+  if (data === real || data.startsWith(real + sep) || real.startsWith(data + sep)) return L('core.computer.thatFolderHoldsTucanosOwn')
   return null
 }
 
@@ -66,7 +66,7 @@ export function lentProblem(folders: readonly LentFolder[], opts: { home?: strin
     if (why) return why
     const now = realpathSync(f.path)
     if (now !== f.path)
-      return L(`${f.path} agora leva a ${now}, não à pasta emprestada. Devolva essa pasta e empreste de novo.`, `${f.path} now leads to ${now}, not to the folder that was lent. Return that folder and lend it again.`)
+      return L('core.computer.pathNowLeadsToNowNotToThe', { path: f.path, now })
   }
   return null
 }
@@ -95,7 +95,7 @@ export function lentWhereTheyAre(folders: readonly LentFolder[], opts: { home?: 
 export function folderToLend(raw: string, dataDir: string, home = homedir()): { path?: string; error?: string } {
   const given = raw.trim()
   const path = given === '~' ? home : given.startsWith('~/') ? join(home, given.slice(2)) : given
-  if (!path.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(path)) return { error: L(`"${given}": mande o caminho inteiro, como ~/Documentos/projeto.`, `"${given}": send the whole path, like ~/Documents/project.`) }
+  if (!path.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(path)) return { error: L('core.computer.givenSendTheWholePathLike', { given }) }
   const why = checkFolder(path, { home, dataDir, named: true })
   return why ? { error: why } : { path: realpathSync(path) }
 }
@@ -124,32 +124,29 @@ export type Shooter = (opts: { url: string; width: number; height: number; fullP
 
 // The tools as the agent sees them on its Linux computer, in the app's language.
 export const linuxTools = (): ToolDef[] => {
-  const relPath = L(`Caminho absoluto ou relativo a ${WORK}.`, `Absolute path, or relative to ${WORK}.`)
+  const relPath = L('core.computer.absolutePathOrRelativeTo', { work: WORK })
   return [
     {
       name: 'bash',
-      description: L(
-        `Roda um comando bash no seu computador (Linux Debian, você é root, com internet), na pasta ${WORK}. Use pra instalar (apt, pip, npm), criar, rodar e testar qualquer coisa. Pra servidores que ficam rodando, use start_service.`,
-        `Runs a bash command on your computer (Linux Debian, you're root, with internet), in the ${WORK} folder. Use it to install (apt, pip, npm), create, run and test anything. For servers that keep running, use start_service.`
-      ),
+      description: L('core.computer.runsABashCommandOnYourComputer', { work: WORK }),
       inputSchema: {
         type: 'object',
         properties: {
-          command: { type: 'string', description: L('O comando, como no terminal.', 'The command, as in the terminal.') },
+          command: { type: 'string', description: L('core.computer.commandAsInTheTerminal') },
           description: { type: 'string', description: DESCRIPTION_HINT() },
-          timeout_seconds: { type: 'number', description: L('Tempo máximo, de 1 a 600. Default 120.', 'Maximum time, 1 to 600. Default 120.') }
+          timeout_seconds: { type: 'number', description: L('core.computer.maximumTime1To600Default') }
         },
         required: ['command']
       }
     },
     {
       name: 'read_file',
-      description: L('Lê um arquivo de texto do seu computador.', 'Reads a text file from your computer.'),
+      description: L('core.computer.readsATextFileFromYourComputer'),
       inputSchema: { type: 'object', properties: { path: { type: 'string', description: relPath } }, required: ['path'] }
     },
     {
       name: 'write_file',
-      description: L('Cria ou sobrescreve um arquivo no seu computador, criando as pastas que faltarem.', 'Creates or overwrites a file on your computer, creating any missing folders.'),
+      description: L('core.computer.createsOrOverwritesAFile'),
       inputSchema: {
         type: 'object',
         properties: { path: { type: 'string', description: relPath }, content: { type: 'string' } },
@@ -158,15 +155,12 @@ export const linuxTools = (): ToolDef[] => {
     },
     {
       name: 'edit_file',
-      description: L(
-        'Troca um trecho exato de um arquivo por outro. O trecho precisa aparecer uma vez só, a não ser com replace_all.',
-        'Replaces an exact stretch of a file with another. The stretch must appear only once, unless replace_all is set.'
-      ),
+      description: L('core.computer.replacesAnExactStretchOf'),
       inputSchema: {
         type: 'object',
         properties: {
           path: { type: 'string' },
-          old_text: { type: 'string', description: L('O trecho atual, igualzinho ao arquivo.', 'The current stretch, exactly as in the file.') },
+          old_text: { type: 'string', description: L('core.computer.currentStretchExactlyAsIn') },
           new_text: { type: 'string' },
           replace_all: { type: 'boolean' }
         },
@@ -175,50 +169,41 @@ export const linuxTools = (): ToolDef[] => {
     },
     {
       name: 'start_service',
-      description: L(
-        `Deixa um processo rodando em segundo plano (servidor web, API, dashboard) e confere se ele abriu a porta. O servidor precisa escutar em 0.0.0.0 (ex.: "npx vite --host 0.0.0.0 --port 5173", "python3 -m http.server 8000 --bind 0.0.0.0"). Portas disponíveis: ${PORTS.join(', ')}. O log fica em ${WORK}/.logs/<nome>.log. Iniciar de novo com o mesmo nome reinicia.`,
-        `Leaves a process running in the background (web server, API, dashboard) and checks that it opened the port. The server must listen on 0.0.0.0 (e.g. "npx vite --host 0.0.0.0 --port 5173", "python3 -m http.server 8000 --bind 0.0.0.0"). Available ports: ${PORTS.join(', ')}. The log goes to ${WORK}/.logs/<name>.log. Starting again with the same name restarts it.`
-      ),
+      description: L('core.computer.leavesAProcessRunningInThe', { ports: PORTS.join(', '), work: WORK }),
       inputSchema: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: L('Nome curto, ex.: "dashboard".', 'Short name, e.g. "dashboard".') },
-          command: { type: 'string', description: L(`Comando, rodado em ${WORK}.`, `Command, run in ${WORK}.`) },
-          port: { type: 'number', description: L('A porta em que ele escuta.', 'The port it listens on.') }
+          name: { type: 'string', description: L('core.computer.shortNameEGDashboard') },
+          command: { type: 'string', description: L('core.computer.commandRunInWork', { work: WORK }) },
+          port: { type: 'number', description: L('core.computer.portItListensOn') }
         },
         required: ['name', 'command', 'port']
       }
     },
     {
       name: 'stop_service',
-      description: L('Para um serviço iniciado com start_service.', 'Stops a service started with start_service.'),
+      description: L('core.computer.stopsAServiceStartedWith'),
       inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
     },
     {
       name: 'screenshot',
-      description: L(
-        'Tira um print de uma página web e mostra no chat; você também recebe a imagem. Use http://localhost:<porta> pra ver um serviço do seu computador, ou qualquer URL da internet.',
-        'Takes a screenshot of a web page and shows it in the chat; you get the image too. Use http://localhost:<port> to see a service on your computer, or any URL on the internet.'
-      ),
+      description: L('core.computer.takesAScreenshotOfAWebPage'),
       inputSchema: {
         type: 'object',
         properties: {
           url: { type: 'string' },
-          full_page: { type: 'boolean', description: L('A página inteira, não só a primeira tela.', 'The whole page, not just the first screen.') },
-          width: { type: 'number', description: L('Largura da janela, default 1280.', 'Window width, default 1280.') }
+          full_page: { type: 'boolean', description: L('core.computer.wholePageNotJustTheFirst') },
+          width: { type: 'number', description: L('core.computer.windowWidthDefault1280') }
         },
         required: ['url']
       }
     },
     {
       name: 'show_file',
-      description: L(
-        'Mostra um arquivo do seu computador no chat: imagem, Markdown, HTML, PDF, CSV ou texto. O arquivo é guardado como está agora. Se for imagem, você também a recebe pra conferir. HTML precisa ser autossuficiente (CSS e JS dentro dele); pra um app com vários arquivos, use start_service e screenshot.',
-        'Shows a file from your computer in the chat: image, Markdown, HTML, PDF, CSV or text. The file is kept as it is now. If it is an image, you get it too, to check. HTML must be self-contained (CSS and JS inside it); for an app with several files, use start_service and screenshot.'
-      ),
+      description: L('core.computer.showsAFileFromYourComputer'),
       inputSchema: {
         type: 'object',
-        properties: { path: { type: 'string' }, title: { type: 'string', description: L('Um título curto pro card no chat.', 'A short title for the card in the chat.') } },
+        properties: { path: { type: 'string' }, title: { type: 'string', description: L('core.computer.shortTitleForTheCardInThe') } },
         required: ['path']
       }
     }
@@ -235,24 +220,24 @@ export const computerTools = (agent: Pick<Agent, 'computerKind'>): ToolDef[] => 
 // Replies the Linux computer and the Mac share.
 export const noDocker = (): string =>
   osOf() === 'linux'
-    ? L('O Docker não está rodando. Inicie o serviço (sudo systemctl start docker) ou abra o Docker Desktop.', "Docker isn't running. Start the service (sudo systemctl start docker) or open Docker Desktop.")
-    : L('O Docker não está rodando. Abra o Docker Desktop.', "Docker isn't running. Open Docker Desktop.")
+    ? L('core.computer.dockerIsntRunningStartThe')
+    : L('core.computer.dockerIsntRunningOpenDocker')
 // On Linux, a user outside the docker group gets "permission denied" on its socket.
 export const noDockerAccess = (): string =>
-  L('Seu usuário não tem acesso ao Docker. Rode sudo usermod -aG docker $USER, saia e entre de novo na sessão.', "Your user has no access to Docker. Run sudo usermod -aG docker $USER, then log out and back in.")
+  L('core.computer.yourUserHasNoAccessToDocker')
 // No docker command at all: spawn fails before Docker can say anything.
 // On a server, "this computer" is the server, which a person often didn't set up (Tucano Pro's): the Docker
 // on their own computer isn't reachable from there, but the computer is, lent from the app on it.
 export const dockerMissing = (server = process.env['TUCANO_SERVER'] === '1'): string =>
   server
-    ? L('Este Tucano roda num servidor sem Docker, então o Linux isolado não funciona aqui. Pra os agentes usarem o seu computador (terminal, pastas e navegador), ligue no app do Tucano nele Configurações › Servidores › Deixar este servidor usar este computador.', "This Tucano runs on a server without Docker, so the isolated Linux doesn't work here. For the agents to use your computer (terminal, folders and browser), turn on Settings › Servers › Let this server use this computer in the Tucano app there.")
-    : L('O Docker não está instalado neste computador. Instale o Docker (docs.docker.com/get-docker).', "Docker isn't installed on this computer. Install Docker (docs.docker.com/get-docker).")
+    ? L('core.computer.thisTucanoRunsOnAServerWithout')
+    : L('core.computer.dockerIsntInstalledOnThis')
 // A quick docker call that never answered (`late`): the daemon is stuck (on Linux, a service that fails to
 // start behind its socket leaves every docker command waiting).
 export const dockerStuck = (): string =>
   osOf() === 'linux'
-    ? L('O Docker não está respondendo. Reinicie o serviço (sudo systemctl restart docker) ou o Docker Desktop.', "Docker isn't answering. Restart the service (sudo systemctl restart docker) or Docker Desktop.")
-    : L('O Docker não está respondendo. Reinicie o Docker Desktop.', "Docker isn't answering. Restart Docker Desktop.")
+    ? L('core.computer.dockerIsntAnsweringRestart')
+    : L('core.computer.dockerIsntAnsweringRestart2')
 // What a failed docker call says about Docker itself, if anything. `late`: it was killed by its timeout.
 export function dockerProblem(stderr: string, late = false): string | undefined {
   if (late) return dockerStuck()
@@ -269,28 +254,28 @@ export function dockerProblem(stderr: string, late = false): string | undefined 
 export function ownedBack(command: string, dirs: string[], uid: number, gid: number): string {
   return `${command}; s=$?; find ${dirs.map(q).join(' ')} -xdev -uid 0 -exec chown -h ${uid}:${gid} {} + 2>/dev/null; exit $s`
 }
-export const badName = (): string => L('Nome inválido: use letras, números, - ou _.', 'Invalid name: use letters, numbers, - or _.')
-export const portTaken = (port: number, name: string): string => L(`A porta ${port} já é do serviço "${name}". Pare ele ou use outra porta.`, `Port ${port} already belongs to the service "${name}". Stop it or use another port.`)
-export const diedAtStart = (): string => L('O processo terminou logo depois de iniciar.', 'The process ended right after starting.')
-export const notOpenYet = (port: number): string => L(`Iniciou, mas a porta ${port} ainda não abriu depois de 60 s. Confira o log; ele continua rodando.`, `It started, but port ${port} still isn't open after 60 s. Check the log; it keeps running.`)
-export const isBinary = (path: string): string => L(`${path} é binário. Use show_file pra mostrar ou bash pra inspecionar.`, `${path} is binary. Use show_file to show it or bash to inspect it.`)
+export const badName = (): string => L('core.computer.invalidNameUseLettersNumbers')
+export const portTaken = (port: number, name: string): string => L('core.computer.portPortAlreadyBelongsTo', { port, name })
+export const diedAtStart = (): string => L('core.computer.processEndedRightAfterStarting')
+export const notOpenYet = (port: number): string => L('core.computer.itStartedButPortPortStill', { port })
+export const isBinary = (path: string): string => L('core.computer.pathIsBinaryUseShowFileTo', { path })
 export const fileText = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)}\n${L(`[… arquivo cortado em ${max} caracteres]`, `[… file cut at ${max} characters]`)}` : text || L('(arquivo vazio)', '(empty file)')
-export const emptyOld = (): string => L('old_text não pode ser vazio. Pra criar ou reescrever o arquivo, use write_file.', "old_text can't be empty. To create or rewrite the file, use write_file.")
-export const notInFile = (): string => L('O trecho não está no arquivo. Leia de novo e copie exatamente.', "The stretch isn't in the file. Read it again and copy it exactly.")
-export const tooBig = (): string => L('Só dá pra mostrar um arquivo de até 50 MB.', 'Only files up to 50 MB can be shown.')
-export const noShots = (): string => L('Prints não estão disponíveis neste modo do app.', "Screenshots aren't available in this mode of the app.")
-export const manyMatches = (count: number): string => L(`O trecho aparece ${count} vezes. Inclua mais contexto ou use replace_all.`, `The stretch appears ${count} times. Include more context or use replace_all.`)
-export const edited = (path: string, count: number): string => L(`Editei ${path} (${count} troca${count > 1 ? 's' : ''}).`, `Edited ${path} (${count} replacement${count > 1 ? 's' : ''}).`)
-export const noService = (name: string): string => L(`Não há serviço "${name}".`, `There's no service "${name}".`)
+  text.length > max ? `${text.slice(0, max)}\n${L('core.computer.fileCutAtMaxCharacters', { max })}` : text || L('core.computer.emptyFile')
+export const emptyOld = (): string => L('core.computer.oldTextCantBeEmptyToCreate')
+export const notInFile = (): string => L('core.computer.stretchIsntInTheFileRead')
+export const tooBig = (): string => L('core.computer.onlyFilesUpTo50MbCanBeShown')
+export const noShots = (): string => L('core.computer.screenshotsArentAvailable')
+export const manyMatches = (count: number): string => L('core.computer.stretchAppearsCountTimes', { count })
+export const edited = (path: string, count: number): string => L('core.computer.editedPathCountReplacements', { path, count })
+export const noService = (name: string): string => L('core.computer.theresNoServiceName', { name })
 export const shown = (title: string, image: boolean): string =>
-  image ? L(`Mostrei "${title}" no chat. A imagem está aqui pra você conferir.`, `I showed "${title}" in the chat. The image is here for you to check.`) : L(`Mostrei "${title}" no chat.`, `I showed "${title}" in the chat.`)
+  image ? L('core.computer.iShowedTitleInTheChatThe', { title }) : L('core.computer.iShowedTitleInTheChat', { title })
 
 // Long output keeps its start and, mostly, its end: errors usually come last.
 export function clipOutput(text: string, max = MAX_OUTPUT): string {
   if (text.length <= max) return text
   const head = Math.floor(max * 0.2)
-  return `${text.slice(0, head)}\n${L(`[… ${text.length - max} caracteres cortados …]`, `[… ${text.length - max} characters cut …]`)}\n${text.slice(text.length - (max - head))}`
+  return `${text.slice(0, head)}\n${L('core.computer.textcountCharactersCut', { textCount: text.length - max })}\n${text.slice(text.length - (max - head))}`
 }
 
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
@@ -301,10 +286,10 @@ export function formatExec(r: { code: number; stdout: string; stderr: string }, 
   const err = r.stderr.replace(ANSI, '').trimEnd()
   return clipOutput(
     [
-      timedOut ? L(`Parou: passou de ${timeoutSeconds} s. Pra algo que fica rodando, use start_service.`, `Stopped: went past ${timeoutSeconds} s. For something that keeps running, use start_service.`) : `exit code ${r.code}`,
+      timedOut ? L('core.computer.stoppedWentPastTimeoutseconds', { timeoutSeconds }) : `exit code ${r.code}`,
       out && `--- stdout ---\n${out}`,
       err && `--- stderr ---\n${err}`,
-      !out && !err && L('(sem saída)', '(no output)')
+      !out && !err && L('core.computer.noOutput')
     ]
       .filter(Boolean)
       .join('\n')
@@ -368,13 +353,13 @@ export function hostUrl(url: string, ports: Record<number, number>): string | { 
   try {
     u = new URL(url)
   } catch {
-    return { error: L(`URL inválida: ${url}`, `Invalid URL: ${url}`) }
+    return { error: L('core.computer.invalidUrlUrl', { url }) }
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: L('Só URLs http e https.', 'Only http and https URLs.') }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: L('core.computer.onlyHttpAndHttpsUrls') }
   if (!['localhost', '127.0.0.1', '0.0.0.0'].includes(u.hostname)) return u.toString()
   const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80))
   const host = ports[port]
-  if (!host) return { error: L(`A porta ${port} do seu computador não está aberta pro computador do usuário. Use uma destas: ${PORTS.join(', ')}.`, `Port ${port} of your computer isn't open to the user's computer. Use one of these: ${PORTS.join(', ')}.`) }
+  if (!host) return { error: L('core.computer.portPortOfYourComputerIsnt', { port, ports: PORTS.join(', ') }) }
   u.hostname = '127.0.0.1'
   u.port = String(host)
   return u.toString()
@@ -541,7 +526,7 @@ export class Computers {
       return
     }
     if ((await docker(['inspect', '-f', '{{.Id}}', this.name(agentId)], { timeoutMs: 15_000 })).code === 0) return
-    this.set(agentId, { state: 'starting', detail: L('Trazendo o computador da versão anterior…', 'Bringing the computer over from the previous version…') })
+    this.set(agentId, { state: 'starting', detail: L('core.computer.bringingTheComputerOverFrom') })
     const commit = await docker(['commit', old, this.stateImage(agentId)], { timeoutMs: 10 * 60_000 })
     if (commit.code === 0) await docker(['rm', '-f', old], { timeoutMs: 60_000 })
   }
@@ -557,7 +542,7 @@ export class Computers {
     const label = raw === '<no' ? '' : raw // "<no value>": made before folders existed
     // Folders are mounted when the container is made: lending or returning one makes it again, from its saved state.
     if (state.code === 0 && label !== sig) {
-      this.set(agentId, { state: 'starting', detail: L('Trocando as pastas emprestadas (reinicia o computador)…', 'Swapping the lent folders (restarts the computer)…') })
+      this.set(agentId, { state: 'starting', detail: L('core.computer.swappingTheLentFoldersRestarts') })
       const commit = await docker(['commit', name, this.stateImage(agentId)], { timeoutMs: 10 * 60_000 })
       if (commit.code !== 0) return this.fail(agentId, commit.stderr)
       await docker(['rm', '-f', name], { timeoutMs: 60_000 })
@@ -574,7 +559,7 @@ export class Computers {
     const problem = dockerProblem(state.stderr, state.late)
     if (problem) {
       this.set(agentId, { state: 'no_docker', detail: problem })
-      throw new Error(L(`O Docker não está disponível neste computador: ${problem} Peça pro usuário resolver.`, `Docker isn't available on this computer: ${problem} Ask the user to fix it.`))
+      throw new Error(L('core.computer.dockerIsntAvailableOnThis', { problem }))
     }
 
     // Before the folders are mounted again (docker start remounts them too): an old container whose
@@ -591,18 +576,18 @@ export class Computers {
     }
 
     if (state.code === 0) {
-      this.set(agentId, { state: 'starting', detail: L('Ligando o computador…', 'Turning the computer on…') })
+      this.set(agentId, { state: 'starting', detail: L('core.computer.turningTheComputerOn') })
       const r = await docker(['start', name], { timeoutMs: 60_000 })
       if (r.code !== 0) return this.fail(agentId, r.stderr)
     } else {
       const saved = (await docker(['image', 'inspect', this.stateImage(agentId)], { timeoutMs: 15_000 })).code === 0
       const image = saved ? this.stateImage(agentId) : IMAGE
       if (!saved && (await docker(['image', 'inspect', IMAGE], { timeoutMs: 15_000 })).code !== 0) {
-        this.set(agentId, { state: 'starting', detail: L('Baixando o sistema do computador (só na primeira vez, alguns minutos)…', "Downloading the computer's system (only the first time, a few minutes)…") })
+        this.set(agentId, { state: 'starting', detail: L('core.computer.downloadingTheComputersSystem') })
         const pull = await docker(['pull', IMAGE], { timeoutMs: 30 * 60_000 })
         if (pull.code !== 0) return this.fail(agentId, pull.stderr)
       }
-      this.set(agentId, { state: 'starting', detail: L('Montando o computador…', 'Setting up the computer…') })
+      this.set(agentId, { state: 'starting', detail: L('core.computer.settingUpTheComputer') })
       const folder = this.folder(agentId)
       mkdirSync(folder, { recursive: true })
       const agent = this.deps.db.agent(agentId)
@@ -652,9 +637,9 @@ export class Computers {
   }
 
   private fail(agentId: string, stderr: string): never {
-    const detail = stderr.trim().split('\n').slice(-2).join(' ') || L('falhou sem mensagem', 'failed without a message')
+    const detail = stderr.trim().split('\n').slice(-2).join(' ') || L('core.computer.failedWithoutAMessage')
     this.set(agentId, { state: 'error', detail })
-    throw new Error(L(`Não consegui ligar o computador: ${detail}`, `I couldn't turn the computer on: ${detail}`))
+    throw new Error(L('core.computer.iCouldntTurnTheComputerOn', { detail }))
   }
 
   private async readPorts(agentId: string): Promise<void> {
@@ -778,8 +763,8 @@ export class Computers {
     const command = typeof args['command'] === 'string' ? args['command'].trim() : ''
     const port = Number(args['port'])
     if (!/^[a-z0-9][a-z0-9_-]{0,31}$/i.test(name)) return { result: textResult(badName(), true) }
-    if (!command) return { result: textResult(L('Faltou o comando.', 'Missing the command.'), true) }
-    if (!PORTS.includes(port)) return { result: textResult(L(`Porta ${port} não está aberta pro computador do usuário. Use uma destas: ${PORTS.join(', ')}.`, `Port ${port} isn't open to the user's computer. Use one of these: ${PORTS.join(', ')}.`), true) }
+    if (!command) return { result: textResult(L('core.computer.missingTheCommand'), true) }
+    if (!PORTS.includes(port)) return { result: textResult(L('core.computer.portPortIsntOpenToTheUsers', { port, ports: PORTS.join(', ') }), true) }
     const taken = this.deps.db.services(agentId).find((s) => s.port === port && s.name !== name)
     if (taken) return { result: textResult(portTaken(port, taken.name), true) }
 
@@ -789,7 +774,7 @@ export class Computers {
     // setsid gives the service its own process group, so stopping it stops its children too.
     const script = `echo $$ > /run/tucano/${name}.pid; cd ${WORK}; exec bash -lc ${q(command)} >> ${q(log)} 2>&1`
     const start = await docker(['exec', '-d', ...envNames(env), this.name(agentId), 'setsid', 'bash', '-c', script], { timeoutMs: 15_000, ...(env ? { env } : {}) })
-    if (start.code !== 0) return { result: textResult(L(`Não consegui iniciar: ${start.stderr.trim()}`, `I couldn't start it: ${start.stderr.trim()}`), true) }
+    if (start.code !== 0) return { result: textResult(L('core.computer.iCouldntStartItStderr', { stderr: start.stderr.trim() }), true) }
     this.deps.db.saveService(agentId, { name, command, port, startedAt: Date.now(), conversationId })
 
     // Wait for the port, up to 60 s, and check it is reachable from the Mac.
@@ -809,18 +794,15 @@ export class Computers {
     const services = await this.refreshServices(agentId)
     const svc = services.find((s) => s.name === name)
     const logTail = (await this.exec(agentId, `tail -n 30 ${q(log)}`, { timeoutSeconds: 10 })).stdout.trim()
-    const withLog = (msg: string): string => `${msg}${logTail ? `\n\n${L(`Últimas linhas do log (${log})`, `Last lines of the log (${log})`)}:\n${clipOutput(logTail, 4000)}` : ''}`
+    const withLog = (msg: string): string => `${msg}${logTail ? `\n\n${L('core.computer.lastLinesOfTheLogLog', { log })}:\n${clipOutput(logTail, 4000)}` : ''}`
 
     if (!alive) return { result: textResult(withLog(diedAtStart()), true) }
     if (where === 'loopback')
-      return { result: textResult(withLog(L('Está rodando, mas escuta só em localhost, então o computador do usuário não alcança. Reinicie escutando em 0.0.0.0 (ex.: --host 0.0.0.0).', "It's running, but listens only on localhost, so the user's computer can't reach it. Restart it listening on 0.0.0.0 (e.g. --host 0.0.0.0).")), true), service: name }
+      return { result: textResult(withLog(L('core.computer.itsRunningButListensOnly')), true), service: name }
     if (!where) return { result: textResult(withLog(notOpenYet(port))), service: name }
     return {
       result: textResult(withLog(
-          L(
-            `"${name}" está no ar na porta ${port}. O usuário vê um botão pra abrir no chat. Pra conferir, use screenshot com http://localhost:${port}.`,
-            `"${name}" is up on port ${port}. The user sees a button to open it in the chat. To check, use screenshot with http://localhost:${port}.`
-          )
+          L('core.computer.nameIsUpOnPortPortTheUser', { name, port })
         )),
       service: svc ? name : undefined
     }
@@ -832,8 +814,8 @@ export class Computers {
 
   private async readFile(agentId: string, path: string): Promise<CallToolResult> {
     const abs = containerPath(path)
-    const r = await this.exec(agentId, `if [ -d ${q(abs)} ]; then echo ${q(L('é uma pasta', 'is a folder'))} >&2; exit 2; fi; head -c ${MAX_FILE * 4} ${q(abs)}`, { timeoutSeconds: 30 })
-    if (r.code !== 0) return textResult(r.stderr.trim() || L(`Não consegui ler ${abs}`, `I couldn't read ${abs}`), true)
+    const r = await this.exec(agentId, `if [ -d ${q(abs)} ]; then echo ${q(L('core.computer.isAFolder'))} >&2; exit 2; fi; head -c ${MAX_FILE * 4} ${q(abs)}`, { timeoutSeconds: 30 })
+    if (r.code !== 0) return textResult(r.stderr.trim() || L('core.computer.iCouldntReadAbs', { abs }), true)
     if (r.stdout.slice(0, 8000).includes('\u0000')) return textResult(isBinary(abs), true)
     const text = r.stdout
     return textResult(fileText(text, MAX_FILE))
@@ -842,8 +824,8 @@ export class Computers {
   private async writeFile(agentId: string, path: string, content: string): Promise<CallToolResult> {
     const abs = containerPath(path)
     const r = await this.exec(agentId, `mkdir -p "$(dirname ${q(abs)})" && cat > ${q(abs)}`, { timeoutSeconds: 30, stdin: content })
-    if (r.code !== 0) return textResult(r.stderr.trim() || L(`Não consegui escrever ${abs}`, `I couldn't write ${abs}`), true)
-    return textResult(L(`Escrevi ${abs} (${Buffer.byteLength(content)} bytes).`, `Wrote ${abs} (${Buffer.byteLength(content)} bytes).`))
+    if (r.code !== 0) return textResult(r.stderr.trim() || L('core.computer.iCouldntWriteAbs', { abs }), true)
+    return textResult(L('core.computer.wroteAbsBytelengthBytes', { abs, byteLength: Buffer.byteLength(content) }))
   }
 
   private async editFile(agentId: string, args: Record<string, unknown>): Promise<CallToolResult> {
@@ -884,7 +866,7 @@ export class Computers {
       const r = await docker(['cp', '-L', `${this.name(agentId)}:${from}`, join(dir, name)], { timeoutMs: 120_000 })
       if (r.code !== 0) {
         rmSync(dir, { recursive: true, force: true })
-        return { error: r.stderr.trim() || L(`Não achei ${file.containerPath}.`, `I couldn't find ${file.containerPath}.`) }
+        return { error: r.stderr.trim() || L('core.computer.iCouldntFindContainerpath', { containerPath: file.containerPath }) }
       }
     } else writeFileSync(join(dir, name), file.data ?? Buffer.alloc(0))
     let size = statSync(join(dir, name)).size
@@ -936,18 +918,18 @@ export class Computers {
     try {
       png = await this.deps.shoot({ url: target, width: Math.min(2560, Math.max(320, Number(args['width']) || 1280)), height: 800, fullPage: args['full_page'] === true })
     } catch (e) {
-      return { result: textResult(L(`Não consegui abrir ${url}: ${e instanceof Error ? e.message : String(e)}`, `I couldn't open ${url}: ${e instanceof Error ? e.message : String(e)}`), true) }
+      return { result: textResult(L('core.computer.iCouldntOpenUrlMessage', { url, message: e instanceof Error ? e.message : String(e) }), true) }
     }
     const file = `print-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
     const saved = `${WORK}/.prints/${file}`
     await this.exec(agentId, `mkdir -p ${WORK}/.prints && cat > ${q(saved)}`, { timeoutSeconds: 30, stdin: png })
-    const kept = await this.keep(agentId, ctx, { name: file, title: L(`Print de ${url}`, `Screenshot of ${url}`), source: url, data: png })
+    const kept = await this.keep(agentId, ctx, { name: file, title: L('core.computer.screenshotOfUrl', { url }), source: url, data: png })
     if ('error' in kept) return { result: textResult(kept.error, true) }
     return {
       result: {
         content: [
           { type: 'image', data: png.toString('base64'), mimeType: 'image/png' },
-          { type: 'text', text: L(`Print de ${url}, mostrado no chat e salvo em ${saved}.`, `Screenshot of ${url}, shown in the chat and saved at ${saved}.`) }
+          { type: 'text', text: L('core.computer.screenshotOfUrlShownInThe', { url, saved }) }
         ]
       },
       artifact: kept
@@ -969,7 +951,7 @@ export class Computers {
     switch (name) {
       case 'bash': {
         const command = String(args['command'] ?? '').trim()
-        if (!command) return { result: textResult(L('Faltou o comando.', 'Missing the command.'), true) }
+        if (!command) return { result: textResult(L('core.computer.missingTheCommand'), true) }
         const t = Math.min(600, Math.max(1, Number(args['timeout_seconds']) || 120))
         const r = await this.exec(agent.id, command, { timeoutSeconds: t, signal: ctx.signal, ...(ctx.env ? { env: ctx.env } : {}) })
         return { result: textResult(formatExec(r, t), r.code !== 0) }
@@ -986,14 +968,14 @@ export class Computers {
         const svc = String(args['name'] ?? '')
         if (!this.deps.db.services(agent.id).some((s) => s.name === svc)) return { result: textResult(noService(svc), true) }
         await this.stopService(agent.id, svc)
-        return { result: textResult(L(`Parei "${svc}".`, `Stopped "${svc}".`)) }
+        return { result: textResult(L('core.computer.stoppedSvc', { svc })) }
       }
       case 'screenshot':
         return this.screenshot(agent.id, args, ctx)
       case 'show_file':
         return this.showFile(agent.id, args, ctx)
       default:
-        return { result: textResult(L(`Ferramenta desconhecida: ${name}`, `Unknown tool: ${name}`), true) }
+        return { result: textResult(L('core.computer.unknownToolName', { name }), true) }
     }
   }
 }
@@ -1005,21 +987,21 @@ export function stepFor(name: string, args: Record<string, unknown>, onMac = fal
   const short = (t: string): string => (t.length > 140 ? `${t.slice(0, 140)}…` : t)
   switch (name) {
     case 'bash':
-      return { label: L('Rodou', 'Ran'), detail: short(s('command').split('\n')[0] ?? '') }
+      return { label: L('core.computer.ran'), detail: short(s('command').split('\n')[0] ?? '') }
     case 'read_file':
-      return { label: L('Leu', 'Read'), detail: containerPath(s('path')) }
+      return { label: L('core.computer.read'), detail: containerPath(s('path')) }
     case 'write_file':
-      return { label: L('Escreveu', 'Wrote'), detail: containerPath(s('path')) }
+      return { label: L('core.computer.wrote'), detail: containerPath(s('path')) }
     case 'edit_file':
-      return { label: L('Editou', 'Edited'), detail: containerPath(s('path')) }
+      return { label: L('core.computer.edited'), detail: containerPath(s('path')) }
     case 'start_service':
-      return { label: L('Subiu', 'Started'), detail: `${s('name')} · ${L('porta', 'port')} ${s('port')}` }
+      return { label: L('core.computer.started'), detail: `${s('name')} · ${L('core.computer.port')} ${s('port')}` }
     case 'stop_service':
-      return { label: L('Parou', 'Stopped'), detail: s('name') }
+      return { label: L('core.computer.stopped'), detail: s('name') }
     case 'screenshot':
-      return { label: L('Tirou print', 'Took a screenshot'), detail: s('url') }
+      return { label: L('core.computer.tookAScreenshot'), detail: s('url') }
     case 'show_file':
-      return { label: L('Mostrou', 'Showed'), detail: containerPath(s('path')) }
+      return { label: L('core.computer.showed'), detail: containerPath(s('path')) }
     default:
       return { label: name, detail: '' }
   }

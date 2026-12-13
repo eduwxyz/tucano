@@ -3,7 +3,7 @@
 // group's routines, and the replies to one message on the side. Its sheets: the group's settings, who
 // is in it, leaving it (and who looks after it next) and setting it aside.
 import { useEffect, useState, type ReactNode } from 'react'
-import { L } from '../../../../../shared/lang'
+import { L, tagOf } from '../../../../../shared/lang'
 import { isTeam, type Agent, type Conversation } from '../../../../../shared/types'
 import {
   canEditChannel,
@@ -63,8 +63,8 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   if (!conv)
     return (
       <div className="lv-page lv-narrow">
-        <Back to={{ kind: 'conversas' }} label={L('Conversas', 'Conversations')} />
-        <p className="lv-calm">{L('Essa conversa não existe mais, ou você não está mais nela.', "This conversation no longer exists, or you aren't in it any more.")}</p>
+        <Back to={{ kind: 'conversas' }} label={L('ui.leve.team.group.conversations')} />
+        <p className="lv-calm">{L('ui.leve.team.group.thisConversationNoLonger')}</p>
       </div>
     )
   const other = conv.pair ? pairOther(state, conv) : undefined
@@ -73,18 +73,18 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
   const keeper = keepsChannel(state, conv)
   const mayEdit = canEditChannel(state, conv)
   const people = groupPeople(conv, state.people)
-  const title = conv.pair ? (other ? personName(state, other) : L('Alguém', 'Someone')) : channelTitle(conv)
+  const title = conv.pair ? (other ? personName(state, other) : L('ui.leve.team.group.someone')) : channelTitle(conv)
   const threadHere = thread && messageById(state, thread, id) ? thread : undefined
   const hint = conv.pair
-    ? L('Só vocês leem. Escreva @ pra chamar um colega.', 'Only the two of you read it. Type @ to call a colleague in.')
+    ? L('ui.leve.team.group.onlyTheTwoOfYouReadItType')
     : conv.people
-      ? L('Só quem participa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'Only whoever is in it reads what is said here. Type @ to call a colleague or let a person know.')
-      : L('Toda a empresa lê o que for dito aqui. Escreva @ pra chamar um colega ou avisar uma pessoa.', 'The whole company reads what is said here. Type @ to call a colleague or let a person know.')
+      ? L('ui.leve.team.group.onlyWhoeverIsInItReadsWhat')
+      : L('ui.leve.team.group.wholeCompanyReadsWhatIsSaid')
 
   return (
     <div className={`lv-chat lvt-group-page ${side || threadHere ? 'has-side' : ''}`}>
       <header className="lv-chat__head lvt-ghead">
-        <Back to={{ kind: 'conversas' }} label={L('Conversas', 'Conversations')} />
+        <Back to={{ kind: 'conversas' }} label={L('ui.leve.team.group.conversations')} />
         {conv.pair && other && <PersonFace id={other} size={36} />}
         <div className="lvt-ghead__title">
           <h1>{title}</h1>
@@ -92,7 +92,7 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
         </div>
         {conv.pair ? (
           <span className="lvt-lockline">
-            <Icon name="lock" size={13} /> {L('Só vocês leem', 'Only the two of you read it')}
+            <Icon name="lock" size={13} /> {L('ui.leve.team.group.onlyTheTwoOfYouReadIt')}
           </span>
         ) : (
           <>
@@ -102,7 +102,7 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
               ))}
             </span>
             <button className="lv-btn" aria-pressed={side} onClick={() => setSide(!side)}>
-              <Icon name="users" size={16} /> {L('Quem está aqui', "Who's here")}
+              <Icon name="users" size={16} /> {L('ui.leve.team.group.whosHere')}
             </button>
           </>
         )}
@@ -116,11 +116,11 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
                 <Icon name="archive" size={20} />
               </span>
               <div className="lvt-banner__text">
-                <h2>{L('Este grupo está guardado', 'This group is set aside')}</h2>
-                <span>{L('Os colegas e as rotinas dele estão parados. Traga de volta pra continuar.', 'Its colleagues and routines are stopped. Bring it back to go on.')}</span>
+                <h2>{L('ui.leve.team.group.thisGroupIsSetAside')}</h2>
+                <span>{L('ui.leve.team.group.itsColleaguesAndRoutines')}</span>
               </div>
               <button className="lv-btn lv-btn--go" onClick={() => void restoreChannel(id).catch((e: unknown) => toast(errorText(e)))}>
-                {L('Trazer de volta', 'Bring it back')}
+                {L('ui.leve.team.group.bringItBack')}
               </button>
             </div>
           ) : (
@@ -131,7 +131,7 @@ export function GroupTalk({ id, focus }: { id: string; focus?: string }): ReactN
           </div>
           {!conv.archived && (
             <div className="lv-chat__compose lvt-compose">
-              <Composer conversationId={id} members={members} placeholder={conv.pair ? L(`Escreva pra ${firstName(title)}`, `Write to ${firstName(title)}`) : calledOnly ? L('Escreva pro grupo · pra um colega fazer algo, marque com @', 'Write to the group · to have a colleague do something, @ them') : L('Escreva pro grupo', 'Write to the group')} plain />
+              <Composer conversationId={id} members={members} placeholder={conv.pair ? L('ui.leve.team.group.writeToFirstname', { firstName: firstName(title) }) : calledOnly ? L('ui.leve.team.group.writeToTheGroupToHaveAColleague') : L('ui.leve.team.group.writeToTheGroup')} plain />
               <span className="lvt-compose__hint">{hint}</span>
             </div>
           )}
@@ -184,17 +184,17 @@ function KeeperBanner({ conv, onPass }: { conv: Conversation; onPass: () => void
         <Icon name="user" size={20} />
       </span>
       <div className="lvt-banner__text">
-        <h2 id="lvt-keeper">{L('Agora você cuida deste grupo', 'You look after this group now')}</h2>
-        <span>{others ? L('Você põe e tira gente e muda os ajustes. Se preferir, passe pra outra pessoa do grupo.', 'You add and remove people and change its settings. If you would rather not, pass it to someone else in the group.') : L('Você põe e tira gente e muda os ajustes.', 'You add and remove people and change its settings.')}</span>
+        <h2 id="lvt-keeper">{L('ui.leve.team.group.youLookAfterThisGroupNow')}</h2>
+        <span>{others ? L('ui.leve.team.group.youAddAndRemovePeopleAnd') : L('ui.leve.team.group.youAddAndRemovePeopleAnd2')}</span>
       </div>
       <div className="lvt-banner__actions">
         {others && (
           <button className="lv-btn" onClick={onPass}>
-            {L('Passar pra outra pessoa', 'Pass it to someone else')}
+            {L('ui.leve.team.group.passItToSomeoneElse')}
           </button>
         )}
         <button className="lv-btn lv-btn--go" onClick={ok}>
-          {L('Entendi', 'Got it')}
+          {L('ui.leve.team.group.gotIt')}
         </button>
       </div>
     </section>
@@ -206,27 +206,27 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
   const routines = state.routines.filter((r) => r.conversationId === conv.id)
   const keptBy = conv.createdBy ?? state.people.find((p) => p.role === 'owner')?.id
   return (
-    <aside className="lvt-gside" aria-label={L('Quem está aqui', "Who's here")}>
+    <aside className="lvt-gside" aria-label={L('ui.leve.team.group.whosHere')}>
       <section className="lvt-card">
-        <h2 className="lvt-card__title">{L('Quem está aqui', "Who's here")}</h2>
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.whosHere')}</h2>
         <div className="lvt-list">
-          <span className="lvt-list__head">{conv.people ? L(`Pessoas · ${people.length}`, `People · ${people.length}`) : L('Pessoas · toda a empresa', 'People · the whole company')}</span>
+          <span className="lvt-list__head">{conv.people ? L('ui.leve.team.group.peoplePeoplecount', { peopleCount: people.length }) : L('ui.leve.team.group.peopleTheWholeCompany')}</span>
           {people.map((p) => {
             const person = state.people.find((x) => x.id === p)
             return (
               <div key={p} className="lvt-list__row">
                 <PersonFace id={p} size={28} />
                 <span className="lvt-list__text">
-                  <span>{p === state.you ? L('Você', 'You') : firstName(personName(state, p))}</span>
+                  <span>{p === state.you ? L('ui.leve.team.group.you') : firstName(personName(state, p))}</span>
                   {person && p !== state.you && <small>{personLine(person)}</small>}
                 </span>
-                {conv.people && p === keptBy && <span className="lvt-tag">{L('Cuida do grupo', 'Looks after it')}</span>}
+                {conv.people && p === keptBy && <span className="lvt-tag">{L('ui.leve.team.group.looksAfterIt')}</span>}
               </div>
             )
           })}
         </div>
         <div className="lvt-list">
-          <span className="lvt-list__head">{L(`Colegas · ${members.length}`, `Colleagues · ${members.length}`)}</span>
+          <span className="lvt-list__head">{L('ui.leve.team.group.colleaguesMemberscount', { membersCount: members.length })}</span>
           {members.map((a) => (
             <button key={a.id} className="lvt-list__row lvt-list__row--go" onClick={() => chatWith(a.id)}>
               <AgentAvatar agent={a} size={28} still />
@@ -236,29 +236,29 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
               </span>
             </button>
           ))}
-          {members.length === 0 && <span className="lvt-list__none">{L('Nenhum colega neste grupo ainda.', 'No colleague in this group yet.')}</span>}
+          {members.length === 0 && <span className="lvt-list__none">{L('ui.leve.team.group.noColleagueInThisGroupYet')}</span>}
         </div>
-        <span className="lvt-card__note">{conv.people ? L('Só quem está aqui lê este grupo.', "Only whoever is here reads this group.") : L('Toda a empresa lê este grupo.', 'The whole company reads this group.')}</span>
+        <span className="lvt-card__note">{conv.people ? L('ui.leve.team.group.onlyWhoeverIsHereReadsThis') : L('ui.leve.team.group.wholeCompanyReadsThisGroup')}</span>
         {mayEdit && (
           <button className="lv-btn lvt-wide" onClick={() => open('people')}>
-            {L('Pôr mais alguém', 'Add someone')}
+            {L('ui.leve.team.group.addSomeone')}
           </button>
         )}
         {mayEdit && (
           <button className="lv-btn lvt-wide" onClick={() => open('settings')}>
-            {L('Ajustes do grupo', 'Group settings')}
+            {L('ui.leve.team.group.groupSettings')}
           </button>
         )}
         {conv.people && !keeper && (
           <button className="lv-btn lv-btn--quiet lvt-wide lvt-leave" onClick={() => open('leave')}>
-            {L('Sair do grupo', 'Leave the group')}
+            {L('ui.leve.team.group.leaveTheGroup')}
           </button>
         )}
       </section>
 
       <section className="lvt-card">
-        <h2 className="lvt-card__title">{L('Rotinas do grupo', "The group's routines")}</h2>
-        {routines.length === 0 && <span className="lvt-card__note">{L('Nenhuma rotina aqui ainda. Peça a um colega: "toda sexta, mande o resumo aqui".', 'No routine here yet. Ask a colleague: "every Friday, send the summary here".')}</span>}
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.groupsRoutines')}</h2>
+        {routines.length === 0 && <span className="lvt-card__note">{L('ui.leve.team.group.noRoutineHereYetAskAColleague')}</span>}
         {routines.map((r) => {
           const who = state.agents.find((a) => a.id === r.agentId)
           const mine = r.scope !== 'channel' && r.owner === state.you
@@ -271,11 +271,11 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
               </button>
               {r.scope === 'channel' ? (
                 <label className="lvt-routine__watch">
-                  <span>{L('Me avise', 'Tell me')}</span>
-                  <Toggle on={watching} onChange={(on) => watchRoutine(r.id, on)} label={L('Me avise', 'Tell me')} />
+                  <span>{L('ui.leve.team.group.tellMe')}</span>
+                  <Toggle on={watching} onChange={(on) => watchRoutine(r.id, on)} label={L('ui.leve.team.group.tellMe')} />
                 </label>
               ) : (
-                <small className="lvt-routine__note">{mine ? L('É sua: avisa só você.', 'It is yours: it tells only you.') : L('É de outra pessoa do grupo.', "It is someone else's in the group.")}</small>
+                <small className="lvt-routine__note">{mine ? L('ui.leve.team.group.itIsYoursItTellsOnlyYou') : L('ui.leve.team.group.itIsSomeoneElsesInTheGroup')}</small>
               )}
             </div>
           )
@@ -287,17 +287,17 @@ function GroupSide({ conv, people, members, mayEdit, keeper, open }: { conv: Con
 
 function PairSide({ conv, other, members, onGroup }: { conv: Conversation; other?: string; members: Agent[]; onGroup: () => void }): ReactNode {
   const state = useStore((s) => s)
-  const name = other ? firstName(personName(state, other)) : L('a outra pessoa', 'the other person')
+  const name = other ? firstName(personName(state, other)) : L('ui.leve.team.group.otherPerson')
   void conv
   return (
-    <aside className="lvt-gside" aria-label={L('Sobre esta conversa', 'About this conversation')}>
+    <aside className="lvt-gside" aria-label={L('ui.leve.team.group.aboutThisConversation')}>
       <section className="lvt-card">
-        <h2 className="lvt-card__title">{L('Quem lê esta conversa', 'Who reads this conversation')}</h2>
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.whoReadsThisConversation')}</h2>
         <div className="lvt-list">
           <div className="lvt-list__row">
             <PersonFace id={state.you} size={28} />
             <span className="lvt-list__text">
-              <span>{L('Você', 'You')}</span>
+              <span>{L('ui.leve.team.group.you')}</span>
             </span>
           </div>
           {other && (
@@ -309,11 +309,11 @@ function PairSide({ conv, other, members, onGroup }: { conv: Conversation; other
             </div>
           )}
         </div>
-        <span className="lvt-card__note">{L('No Tucano, ninguém mais abre esta conversa. Nem quem é dono, nem quem cuida.', 'In Tucano, no one else opens this conversation. Not the owner, not whoever looks after it.')}</span>
+        <span className="lvt-card__note">{L('ui.leve.team.group.inTucanoNoOneElseOpensThis')}</span>
       </section>
       <section className="lvt-card">
-        <h2 className="lvt-card__title">{L('Quando você chama um colega', 'When you call a colleague in')}</h2>
-        <span className="lvt-card__note">{L('Ele lê esta conversa pra responder, e a resposta fica aqui, só pra vocês. Se ele precisar de um ok de outra pessoa, ela vê só o que ele quer fazer.', 'They read this conversation to answer, and the answer stays here, for the two of you. If they need an ok from someone else, that person sees only what they want to do.')}</span>
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.whenYouCallAColleagueIn')}</h2>
+        <span className="lvt-card__note">{L('ui.leve.team.group.theyReadThisConversation')}</span>
         {members.length > 0 && (
           <div className="lvt-agents lvt-agents--wrap">
             {members.slice(0, 6).map((a) => (
@@ -323,13 +323,13 @@ function PairSide({ conv, other, members, onGroup }: { conv: Conversation; other
             ))}
           </div>
         )}
-        {members.length === 0 && <span className="lvt-card__note">{L('Vocês não têm nenhum colega em comum pra chamar aqui.', "You two have no colleague in common to call in here.")}</span>}
+        {members.length === 0 && <span className="lvt-card__note">{L('ui.leve.team.group.youTwoHaveNoColleagueInCommon')}</span>}
       </section>
       <section className="lvt-card">
-        <h2 className="lvt-card__title">{L('Precisa de mais gente?', 'Need more people?')}</h2>
-        <span className="lvt-card__note">{L('Esta conversa é sempre de duas pessoas. Com mais gente, comece um grupo: ele começa vazio.', 'This conversation is always two people. With more, start a group: it starts empty.')}</span>
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.needMorePeople')}</h2>
+        <span className="lvt-card__note">{L('ui.leve.team.group.thisConversationIsAlways')}</span>
         <button className="lv-btn lvt-wide" onClick={onGroup}>
-          {L(`Criar um grupo com ${name}`, `Make a group with ${name}`)}
+          {L('ui.leve.team.group.makeAGroupWithName', { name })}
         </button>
       </section>
     </aside>
@@ -358,10 +358,10 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   return (
-    <aside className="lvt-gside lvt-replies" aria-label={L('Respostas', 'Replies')}>
+    <aside className="lvt-gside lvt-replies" aria-label={L('ui.leve.team.group.replies')}>
       <header className="lvt-replies__head">
-        <h2 className="lvt-card__title">{L('Respostas', 'Replies')}</h2>
-        <button className="lv-round" aria-label={L('Fechar as respostas', 'Close the replies')} onClick={() => openPanel(null)}>
+        <h2 className="lvt-card__title">{L('ui.leve.team.group.replies')}</h2>
+        <button className="lv-round" aria-label={L('ui.leve.team.group.closeTheReplies')} onClick={() => openPanel(null)}>
           <Icon name="x" size={15} />
         </button>
       </header>
@@ -380,13 +380,13 @@ function Replies({ conv, rootId, members }: { conv: Conversation; rootId: string
         />
       </div>
       <div className="lvt-replies__compose">
-        <Composer conversationId={conv.id} threadId={rootId} members={members} placeholder={L('Responder a esta mensagem', 'Reply to this message')} plain />
+        <Composer conversationId={conv.id} threadId={rootId} members={members} placeholder={L('ui.leve.team.group.replyToThisMessage')} plain />
         <span className="lvt-compose__hint">
           {conv.pair
-            ? L('Só vocês leem. Um colega chamado aqui lê só esta mensagem e as respostas dela.', 'Only the two of you read it. A colleague called in here reads only this message and its replies.')
+            ? L('ui.leve.team.group.onlyTheTwoOfYouReadItAColleague')
             : calledOnly && !conv.threads
-              ? L('Todo o grupo pode ler. Um colega chamado aqui lê esta mensagem, as respostas dela e o que o grupo disse antes.', 'The whole group can read it. A colleague called in here reads this message, its replies and what the group said before.')
-              : L('Todo o grupo pode ler. Um colega chamado aqui lê só esta mensagem e as respostas dela.', 'The whole group can read it. A colleague called in here reads only this message and its replies.')}
+              ? L('ui.leve.team.group.wholeGroupCanReadItAColleague')
+              : L('ui.leve.team.group.wholeGroupCanReadItAColleague2')}
         </span>
       </div>
     </aside>
@@ -417,47 +417,47 @@ function GroupSettings({ conv, onClose, onLeave }: { conv: Conversation; onClose
       })
   }
   return (
-    <Sheet title={L('Ajustes do grupo', 'Group settings')} onClose={onClose} wide form={save}>
+    <Sheet title={L('ui.leve.team.group.groupSettings')} onClose={onClose} wide form={save}>
       <label className="lv-field">
-        <span>{L('Nome', 'Name')}</span>
+        <span>{L('ui.leve.team.group.name')}</span>
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="lv-field">
-        <span>{L('Do que é o grupo', 'What the group is about')}</span>
+        <span>{L('ui.leve.team.group.whatTheGroupIsAbout')}</span>
         <input value={topic} maxLength={200} onChange={(e) => setTopicText(e.target.value)} />
       </label>
       {calledOnly ? (
         <div className="lvt-group">
-          <span className="lvt-group__label">{L('Onde as respostas aparecem', 'Where the replies show')}</span>
-          <span className="lvt-sheet__hint">{L('Com mais de uma pessoa no Tucano, um colega só faz algo quando alguém marca ele com @, e responde dentro daquela mensagem.', 'With more than one person in the Tucano, a colleague does something only when someone @s them, and answers inside that message.')}</span>
+          <span className="lvt-group__label">{L('ui.leve.team.group.whereTheRepliesShow')}</span>
+          <span className="lvt-sheet__hint">{L('ui.leve.team.group.withMoreThanOnePersonInThe')}</span>
         </div>
       ) : (
       <div className="lvt-group" role="radiogroup" aria-labelledby="lvt-where">
         <span id="lvt-where" className="lvt-group__label">
-          {L('Onde as respostas aparecem', 'Where the replies show')}
+          {L('ui.leve.team.group.whereTheRepliesShow')}
         </span>
-        <Choice on={way === 'chat'} pick={() => setWay('chat')} title={L('Na conversa, uma embaixo da outra', 'In the conversation, one under the other')} text={L('Como num bate-papo. Bom pra grupo pequeno, com pouca gente pedindo.', 'Like a chat. Good for a small group, with few people asking.')} />
-        <Choice on={way === 'each'} pick={() => setWay('each')} title={L('Cada mensagem guarda as respostas dela', 'Each message keeps its own replies')} text={L('A lista mostra só o que foi pedido. O que os colegas fazem fica dentro de cada mensagem.', 'The list shows only what was asked. What the colleagues do stays inside each message.')} />
-        <span className="lvt-sheet__hint">{L('Nos dois jeitos, qualquer pessoa pode responder a uma mensagem em separado.', 'Either way, anyone can reply to one message apart.')}</span>
+        <Choice on={way === 'chat'} pick={() => setWay('chat')} title={L('ui.leve.team.group.inTheConversationOneUnder')} text={L('ui.leve.team.group.likeAChatGoodForASmallGroup')} />
+        <Choice on={way === 'each'} pick={() => setWay('each')} title={L('ui.leve.team.group.eachMessageKeepsItsOwnReplies')} text={L('ui.leve.team.group.listShowsOnlyWhatWasAsked')} />
+        <span className="lvt-sheet__hint">{L('ui.leve.team.group.eitherWayAnyoneCanReplyTo')}</span>
       </div>
       )}
       {conv.people && (
         <div className="lvt-sheet__row">
-          <span>{L('Pra sair, escolha antes quem fica cuidando do grupo.', 'To leave, first pick who looks after the group.')}</span>
+          <span>{L('ui.leve.team.group.toLeaveFirstPickWhoLooks')}</span>
           <button type="button" className="lvt-danger-link" onClick={onLeave}>
-            {L('Sair do grupo', 'Leave the group')}
+            {L('ui.leve.team.group.leaveTheGroup')}
           </button>
         </div>
       )}
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lvt-sheet__foot lvt-sheet__foot--row">
-        <span className="lvt-sheet__hint">{L('Só quem cuida do grupo muda isto.', 'Only whoever looks after the group changes this.')}</span>
+        <span className="lvt-sheet__hint">{L('ui.leve.team.group.onlyWhoeverLooksAfterThe')}</span>
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.team.group.notNow')}
           </button>
           <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={!name.trim() || busy}>
-            {L('Salvar', 'Save')}
+            {L('ui.leve.team.group.save')}
           </button>
         </div>
       </div>
@@ -495,12 +495,12 @@ function GroupPeople({ conv, onClose }: { conv: Conversation; onClose: () => voi
       })
   }
   return (
-    <Sheet title={L('Quem participa', "Who's in it")} lead={channelTitle(conv)} onClose={onClose} wide form={save}>
+    <Sheet title={L('ui.leve.team.group.whosInIt')} lead={channelTitle(conv)} onClose={onClose} wide form={save}>
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Pessoas', 'People')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.group.people')}</span>
         <div className="lvt-picks">
           <Pick on={everyone} disabled={locked} onChange={setEveryone}>
-            <Icon name="users" size={15} /> {L('Toda a empresa', 'The whole company')}
+            <Icon name="users" size={15} /> {L('ui.leve.team.group.wholeCompany')}
           </Pick>
           {others.map((p) => (
             <Pick key={p.id} on={everyone || people.includes(p.id)} disabled={everyone} onChange={(on) => setPeople(flip(people, p.id, on))}>
@@ -508,10 +508,10 @@ function GroupPeople({ conv, onClose }: { conv: Conversation; onClose: () => voi
             </Pick>
           ))}
         </div>
-        {locked && <span className="lvt-sheet__hint">{L('Um grupo fechado que já teve outras pessoas não vira de toda a empresa: o que foi dito aqui foi dito só pra quem estava. Pra isso, crie um grupo novo.', "A closed group that had other people in it doesn't become the whole company's: what was said here was said to whoever was in it. For that, make a new group.")}</span>}
+        {locked && <span className="lvt-sheet__hint">{L('ui.leve.team.group.closedGroupThatHadOtherPeople')}</span>}
       </div>
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Colegas', 'Colleagues')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.group.colleagues')}</span>
         <div className="lvt-picks">
           {team.map((a) => (
             <Pick key={a.id} on={agents.includes(a.id)} onChange={(on) => setAgents(flip(agents, a.id, on))}>
@@ -520,16 +520,16 @@ function GroupPeople({ conv, onClose }: { conv: Conversation; onClose: () => voi
           ))}
         </div>
       </div>
-      <p className="lvt-sheet__hint">{everyone ? L('Toda a empresa lê o que for dito aqui.', 'The whole company reads what is said here.') : L('Quem você tirar deixa de ler o grupo na hora. Quem entrar lê tudo o que já foi dito.', 'Whoever you take out stops reading the group at once. Whoever comes in reads everything already said.')}</p>
+      <p className="lvt-sheet__hint">{everyone ? L('ui.leve.team.group.wholeCompanyReadsWhatIsSaid2') : L('ui.leve.team.group.whoeverYouTakeOutStopsReading')}</p>
       {/* Said plainly: an ok goes to whoever looks after the colleague, who sees what will be done to decide it. */}
-      {!everyone && <p className="lvt-sheet__hint">{L('Os pedidos de ok dos colegas daqui vão pra quem cuida deles, mesmo de fora do grupo: essa pessoa vê o que vai ser feito, pra poder decidir.', 'The colleagues’ requests for an ok go to whoever looks after them, even from outside the group: that person sees what will be done, to decide it.')}</p>}
+      {!everyone && <p className="lvt-sheet__hint">{L('ui.leve.team.group.colleaguesRequestsForAnOk')}</p>}
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.group.notNow')}
         </button>
         <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy}>
-          {L('Pronto', 'Done')}
+          {L('ui.leve.team.group.done')}
         </button>
       </div>
     </Sheet>
@@ -547,7 +547,7 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
   const [error, setError] = useState('')
   const name = channelTitle(conv)
   const chosen = to ? firstName(personName(state, to)) : ''
-  const since = (t: number): string => new Date(t).toLocaleDateString(state.settings.language === 'en' ? 'en-US' : 'pt-BR', { day: 'numeric', month: 'long' })
+  const since = (t: number): string => new Date(t).toLocaleDateString(tagOf(state.settings.language), { day: 'numeric', month: 'long' })
   const go = (job: Promise<void>, then: () => void): void => {
     if (busy) return
     setBusy(true)
@@ -564,19 +564,19 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
   // The only person there: the group is set aside, nothing is deleted.
   if (!pass && others.length === 0)
     return (
-      <Sheet title={L(`Sair do grupo ${name}?`, `Leave the group ${name}?`)} lead={L('Só você está neste grupo. Se sair, ele fica guardado. Nada é apagado.', "You are the only one in this group. If you leave, it is set aside. Nothing is deleted.")} onClose={onClose}>
+      <Sheet title={L('ui.leve.team.group.leaveTheGroupName', { name })} lead={L('ui.leve.team.group.youAreTheOnlyOneInThisGroup')} onClose={onClose}>
         <div className="lvt-points">
-          <Point icon="archive" title={L('O grupo sai da sua lista de conversas.', 'The group leaves your list of conversations.')} text={L('Ele vai pra Grupos guardados, no fim da lista.', 'It goes to Groups set aside, at the end of the list.')} />
-          <Point icon="pause" title={L('Os colegas param de trabalhar nele.', 'The colleagues stop working in it.')} text={L('As rotinas deste grupo ficam paradas até ele voltar.', "This group's routines stay stopped until it comes back.")} />
-          <Point icon="lock" title={L('Só você abre de novo.', 'Only you open it again.')} text={L('Tudo o que foi dito continua lá. Ninguém mais lê.', 'Everything that was said is still there. No one else reads it.')} />
+          <Point icon="archive" title={L('ui.leve.team.group.groupLeavesYourListOfConversations')} text={L('ui.leve.team.group.itGoesToGroupsSetAsideAt')} />
+          <Point icon="pause" title={L('ui.leve.team.group.colleaguesStopWorkingInIt')} text={L('ui.leve.team.group.thisGroupsRoutinesStayStopped')} />
+          <Point icon="lock" title={L('ui.leve.team.group.onlyYouOpenItAgain')} text={L('ui.leve.team.group.everythingThatWasSaidIsStill')} />
         </div>
         {error && <p className="lv-field__bad">{error}</p>}
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.team.group.notNow')}
           </button>
           <button type="button" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy} onClick={() => go(leaveChannel(conv.id), away)}>
-            {L('Guardar o grupo', 'Set the group aside')}
+            {L('ui.leve.team.group.setTheGroupAside')}
           </button>
         </div>
       </Sheet>
@@ -585,14 +585,14 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
   // Not its keeper: out, and that is all.
   if (!pass && !keeper)
     return (
-      <Sheet title={L(`Sair do grupo ${name}?`, `Leave the group ${name}?`)} lead={L('Você deixa de ler o grupo agora. Pra voltar, quem cuida dele precisa pôr você de novo.', 'You stop reading the group now. To come back, whoever looks after it has to add you again.')} onClose={onClose}>
+      <Sheet title={L('ui.leve.team.group.leaveTheGroupName', { name })} lead={L('ui.leve.team.group.youStopReadingTheGroupNow')} onClose={onClose}>
         {error && <p className="lv-field__bad">{error}</p>}
         <div className="lv-sheet__actions">
           <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-            {L('Agora não', 'Not now')}
+            {L('ui.leve.team.group.notNow')}
           </button>
           <button type="button" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy} onClick={() => go(leaveChannel(conv.id), away)}>
-            {L('Sair do grupo', 'Leave the group')}
+            {L('ui.leve.team.group.leaveTheGroup')}
           </button>
         </div>
       </Sheet>
@@ -600,14 +600,14 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
 
   return (
     <Sheet
-      title={pass ? L('Passar o grupo pra outra pessoa', 'Pass the group to someone else') : L(`Sair do grupo ${name}?`, `Leave the group ${name}?`)}
-      lead={pass ? L('Escolha quem fica cuidando dele. Você continua no grupo.', 'Pick who looks after it. You stay in the group.') : L('Você cuida deste grupo. Antes de sair, escolha quem fica cuidando dele.', 'You look after this group. Before leaving, pick who looks after it.')}
+      title={pass ? L('ui.leve.team.group.passTheGroupToSomeoneElse') : L('ui.leve.team.group.leaveTheGroupName', { name })}
+      lead={pass ? L('ui.leve.team.group.pickWhoLooksAfterItYouStay') : L('ui.leve.team.group.youLookAfterThisGroupBefore')}
       onClose={onClose}
       wide
     >
       <div className="lvt-group" role="radiogroup" aria-labelledby="lvt-next">
         <span id="lvt-next" className="lvt-group__label">
-          {L('Quem cuida do grupo agora', 'Who looks after the group now')}
+          {L('ui.leve.team.group.whoLooksAfterTheGroupNow')}
         </span>
         {others.map((p, i) => {
           const person = state.people.find((x) => x.id === p.id)
@@ -619,24 +619,24 @@ function LeaveGroup({ conv, onClose, pass }: { conv: Conversation; onClose: () =
               <PersonFace id={p.id} size={36} />
               <span className="lvt-choice__text">
                 <strong>{personName(state, p.id)}</strong>
-                <span>{[person ? personLine(person) : '', L(`desde ${since(p.since)}`, `since ${since(p.since)}`)].filter(Boolean).join(' · ')}</span>
+                <span>{[person ? personLine(person) : '', L('ui.leve.team.group.sinceSince', { since: since(p.since) })].filter(Boolean).join(' · ')}</span>
               </span>
-              {i === 0 && <span className="lvt-tag">{L('Há mais tempo aqui', 'Here the longest')}</span>}
+              {i === 0 && <span className="lvt-tag">{L('ui.leve.team.group.hereTheLongest')}</span>}
             </button>
           )
         })}
       </div>
       <div className="lvt-points">
-        <Point icon="user" text={L(`${chosen} passa a pôr e tirar gente e a mudar os ajustes, e recebe um aviso.`, `${chosen} gets to add and remove people and change the settings, and is told.`)} />
-        {!pass && <Point icon="lock" text={L('Depois de sair, você não lê mais este grupo. Nem sendo quem é dono do Tucano.', "After leaving, you no longer read this group. Not even as the Tucano's owner.")} />}
+        <Point icon="user" text={L('ui.leve.team.group.chosenGetsToAddAndRemove', { chosen })} />
+        {!pass && <Point icon="lock" text={L('ui.leve.team.group.afterLeavingYouNoLongerRead')} />}
       </div>
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.group.notNow')}
         </button>
         <button type="button" className="lv-btn lv-btn--go lv-btn--tall" disabled={!to || busy} onClick={() => (pass ? go(passChannel(conv.id, to), onClose) : go(leaveChannel(conv.id, to), away))}>
-          {pass ? L(`Passar pra ${chosen}`, `Pass it to ${chosen}`) : L(`Passar pra ${chosen} e sair`, `Pass it to ${chosen} and leave`)}
+          {pass ? L('ui.leve.team.group.passItToChosen', { chosen }) : L('ui.leve.team.group.passItToChosenAndLeave', { chosen })}
         </button>
       </div>
     </Sheet>

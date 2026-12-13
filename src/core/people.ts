@@ -3,27 +3,34 @@
 // whoever was invited. A DM is its person's alone: not even the owner reads it.
 import { nodeOf } from '../shared/node-link'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { L } from '../shared/lang'
+import { isLang, L, type Lang } from '../shared/lang'
 import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
-import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
+import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
 import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
 import { harnessSummary } from './mcp'
 import { agentsFor, assertAgentVisible, pairLabelFor, peopleFor, viewedConversations, withinAccess } from './access-policy'
-import { cleanAccess, covers, EVERYTHING, restricted, seesAgent } from '../shared/access'
+import { cleanAccess, covers, EVERYTHING, restricted, seesAgent, visibleAgentIds } from '../shared/access'
 import { requesterDecides } from '../shared/actions'
 
 export { isAdmin }
 
 export const INVITE_DAYS = 7
+// How long "<Nome> entrou no time" waits in the inbox of whoever invited them, and how many dismissals are kept.
+export const JOINED_NOTICE_DAYS = 14
+const JOINED_SEEN_MAX = 50
+// How many people and agents an invite's page lists.
+const INVITE_PAGE_LIST = 6
+// A picture an invite's page may show: an inline image only (its page loads nothing from anywhere).
+const INLINE_PICTURE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/
 
 // What a purge took: whose, their DMs, the routines that lived there, and the files to delete.
 export type Purged = { person: string } & ReturnType<Db['purgePerson']>
-const purgedError = (): string => L('Os dados dessa pessoa já foram apagados: convide-a como alguém novo.', "That person's data was already purged: invite them as someone new.")
+const purgedError = (): string => L('core.people.thatPersonsDataWasAlready')
 export const MAX_NAME = 60
 export const KEEP_REMOVED_DAYS = 30 // a removed person's DMs and memories, kept for a re-invite
 
@@ -54,7 +61,7 @@ export const routinePerson = (db: Db, r: Pick<Routine, 'scope' | 'owner'> | unde
 
 // Whom a reply is for: a DM's person; in a channel, whoever wrote last in what it reads (a
 // routine's person for a routine run; a channel routine, the Tucano's owner); in the thread of work
-// an agent handed down (`pedir`) where no person wrote, the person that work was asked for, so a
+// an agent handed down (`delegate`) where no person wrote, the person that work was asked for, so a
 // restricted person's ask stays within what they see all the way down; otherwise the owner.
 export function requesterOf(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>, history: Message[], threadId?: string): Person {
   const owner = db.owner()
@@ -95,8 +102,8 @@ export const computerOwner = (db: Db, connectorId: string | undefined): string |
 // agents that changed, saved; throws why not.
 export function shareComputer(db: Db, person: Person, connectorId: string, agentIds: string[]): Agent[] {
   const owner = computerOwner(db, connectorId)
-  if (!owner) throw new Error(L('Isso não é um computador emprestado.', "That isn't a lent computer."))
-  if (owner !== person.id && !isAdmin(person)) throw new Error(L('Só quem emprestou o computador escolhe os agentes que o usam.', 'Only whoever lent the computer picks the agents that use it.'))
+  if (!owner) throw new Error(L('core.people.thatIsntALentComputer'))
+  if (owner !== person.id && !isAdmin(person)) throw new Error(L('core.people.onlyWhoeverLentTheComputer'))
   const want = new Set(agentIds)
   const changed: Agent[] = []
   // Only the agents this person sees: someone who reaches part of the team touches only that part.
@@ -129,9 +136,9 @@ export function presentPeople(db: Db, conv: Pick<Conversation, 'kind' | 'owner'>
 // "Rotina da Ana", "rotina do #vendas": what an approval from a routine's run is for.
 export function routineBehalf(db: Db, r: Routine, settings: Pick<Settings, 'workspaceName'>): string {
   const person = routinePerson(db, r)
-  if (person) return L(`rotina de ${person.id === db.ownerId() ? settings.workspaceName || person.name : person.name}`, `${person.id === db.ownerId() ? settings.workspaceName || person.name : person.name}'s routine`)
+  if (person) return L('core.people.workspacenameSRoutine', { workspaceName: person.id === db.ownerId() ? settings.workspaceName || person.name : person.name })
   const c = db.conversation(r.conversationId)
-  return c?.kind === 'channel' ? L(`rotina do #${c.name}`, `#${c.name} routine`) : L('rotina do time', "the team's routine")
+  return c?.kind === 'channel' ? L('core.people.nameRoutine', { name: c.name }) : L('core.people.teamsRoutine')
 }
 
 // What the team's log keeps of a routine: its name, unless it lives in a DM, a closed channel or a conversation
@@ -139,7 +146,7 @@ export function routineBehalf(db: Db, r: Routine, settings: Pick<Settings, 'work
 export function routineDetail(db: Db, r: Pick<Routine, 'name' | 'conversationId' | 'scope'> | undefined): Record<string, unknown> {
   const c = r && db.conversationOwner(r.conversationId)
   const scope = r?.scope ?? 'me'
-  return !r || !c || c.kind === 'dm' || !!c.people ? { name: L('uma rotina pessoal', 'a personal routine'), scope } : { name: r.name, scope }
+  return !r || !c || c.kind === 'dm' || !!c.people ? { name: L('core.people.personalRoutine'), scope } : { name: r.name, scope }
 }
 
 // A channel's name, topic, agents and people: whoever looks after it (its maker, or whom it was passed to) and,
@@ -150,7 +157,7 @@ export function mayEditChannel(person: Person, c: Pick<Conversation, 'kind' | 'c
   if ((c.createdBy ?? ownerId) === person.id) return true
   return !c.people && isAdmin(person)
 }
-export const channelEditError = (): string => L('Só quem criou o canal ou um admin muda o nome, o tema, os agentes e as configurações dele.', "Only whoever created the channel or an admin changes its name, topic, agents and settings.")
+export const channelEditError = (): string => L('core.people.onlyWhoeverCreatedTheChannel')
 
 // "@bia", "@biasouza": how a person is called in a message. The first name, when no one else has
 // it, or the whole name run together; accents and spaces gone, like a handle.
@@ -244,8 +251,8 @@ const LOOKALIKE: Record<string, string> = Object.fromEntries(
     return [from!, to.join('')]
   })
 )
-export const nameLongError = (): string => L(`Use um nome de até ${MAX_NAME} letras.`, `Use a name of up to ${MAX_NAME} characters.`)
-export const nameTakenError = (): string => L('Já tem alguém com esse nome aqui. Use outro (com o sobrenome, por exemplo).', 'Someone here already has that name. Use another (with a last name, say).')
+export const nameLongError = (): string => L('core.people.useANameOfUpToMaxnameCharacters', { maxName: MAX_NAME })
+export const nameTakenError = (): string => L('core.people.someoneHereAlreadyHasThat')
 
 // How long a question answered for someone stays in their "Pra você", said so (they may be typing).
 export const ANSWERED_SHOWN_MS = 30 * 60_000
@@ -333,15 +340,15 @@ export class People {
   }
 
   private boundaryLine(conversationId: string): Message {
-    return { id: `heritage:${conversationId}`, conversationId, author: { kind: 'system' }, text: L('Histórico anterior visível só pro dono', 'Earlier history visible to the owner only'), at: this.heritageAt() }
+    return { id: `heritage:${conversationId}`, conversationId, author: { kind: 'system' }, text: L('core.people.earlierHistoryVisibleToThe'), at: this.heritageAt() }
   }
 
   // Why this person can't reach a conversation, or nothing when they can. Someone else's DM says
   // only that (decision 1: that it exists is no secret, what's in it is).
   conversationError(person: Person, id: string | undefined): string | undefined {
     const c = id ? this.conversationOf(id) : undefined
-    if (!c) return L('Essa conversa não existe mais.', 'That conversation no longer exists.')
-    return this.canSeeConversation(person, c) ? undefined : L('Essa conversa é de outra pessoa.', 'That conversation belongs to someone else.')
+    if (!c) return L('core.people.thatConversationNoLonger')
+    return this.canSeeConversation(person, c) ? undefined : L('core.people.thatConversationBelongsTo')
   }
 
   private conversationOf(id: string): Pick<Conversation, 'id' | 'kind' | 'name' | 'owner' | 'people' | 'pair'> | undefined {
@@ -413,6 +420,9 @@ export class People {
       // What each one let the Tuca do himself: their own.
       case 'leaves':
         return { type: 'leaves', leaves: this.db.tucaLeaves(person.id) }
+      // The invites are the admins' to list: a signal only, for them.
+      case 'invites':
+        return isAdmin(person) ? event : undefined
       // One's own to-dos: theirs alone.
       case 'tasks':
         return event.for === person.id ? event : undefined
@@ -445,6 +455,9 @@ export class People {
       case 'wiki':
       case 'docs': // a signal only: each page reads docs() again and gets what it may see
         return event
+      // A number's state (its link code among it) is the admins' to read.
+      case 'whatsapp':
+        return isAdmin(person) ? event : undefined
       default: {
         // A kind of event no one decided on yet doesn't compile, and reaches no one.
         const unknown: never = event
@@ -529,8 +542,8 @@ export class People {
   watch(person: Person, routineId: string): Routine {
     const r = this.db.routine(routineId)
     const why = this.conversationError(person, r?.conversationId)
-    if (!r || why) throw new Error(why ?? L('Essa rotina não existe mais.', 'That routine no longer exists.'))
-    if (r.scope !== 'channel') throw new Error(L('Só dá pra pedir aviso de uma rotina do canal.', 'Only a channel routine can be followed.'))
+    if (!r || why) throw new Error(why ?? L('core.people.thatRoutineNoLongerExists'))
+    if (r.scope !== 'channel') throw new Error(L('core.people.onlyAChannelRoutineCanBe'))
     return r
   }
 
@@ -543,6 +556,28 @@ export class People {
     this.db.addActivity({ personId: by.id, kind: 'invite.revoked', target: id })
   }
 
+  // Another link for an invite no one used yet (lost, or past its week): the old code stops, and the new one
+  // says the same (role, what they do, name, whom it brings back, what they see) for another week. Whoever
+  // made it is now whoever renewed it. Whoever may take it back may renew it.
+  renewInvite(by: Person, id: string, now = Date.now()): { id: string; code: string; expiresAt: number } {
+    must(by, { kind: 'admin' })
+    const invite = this.db.invite(id)
+    if (!invite || invite.usedAt) throw new Error(L('core.people.thatInviteIsNoLongerValid'))
+    if (invite.role === 'admin') must(by, { kind: 'owner' })
+    const back = invite.restore ? this.db.removedPerson(invite.restore) : undefined
+    if (invite.restore && (!back || back.purgedAt)) throw new Error(purgedError())
+    const code = newInviteCode()
+    const expiresAt = now + INVITE_DAYS * 86_400_000
+    const { usedAt: _u, usedBy: _ub, ...same } = invite
+    const renewed: Omit<Invite, 'usedAt' | 'usedBy'> = { ...same, id: hashSecret(code), createdBy: by.id, createdAt: now, expiresAt }
+    this.db.tx(() => {
+      this.db.removeInvite(id)
+      this.db.saveInvite(renewed)
+      this.db.addActivity({ personId: by.id, kind: 'invite.renewed', target: renewed.id, detail: { from: id, role: invite.role }, at: now })
+    })
+    return { id: renewed.id, code, expiresAt }
+  }
+
   // ---------- what waits on someone ----------
 
   canDecide(person: Person, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean {
@@ -551,6 +586,8 @@ export class People {
     // A command or a click on someone's lent computer is theirs alone to allow.
     const computer = computerOwner(this.db, a.connectorId)
     if (computer) return computer === person.id
+    // A WhatsApp message goes out as the number's owner: admins alone, whoever asked or looks after the agent.
+    if (a.connectorId === 'whatsapp') return isAdmin(person)
     // A kind of action the agent leaves to whoever asked: their own request is theirs to allow.
     if (a.requestedBy === person.id && a.connectorId && a.tool && requesterDecides(this.db.agent(a.agentId), { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
     return can(person, { kind: 'approval', agentOwner: agentOwner(this.db, a.agentId) })
@@ -598,12 +635,13 @@ export class People {
     const answered = this.db.answeredQuestions(now - ANSWERED_SHOWN_MS).filter((q) => q.askedTo === person.id && q.answeredBy !== person.id).map(shown)
     const proposals = isAdmin(person) ? this.forwardedProposals() : []
     const harness = this.harnessNotices(person)
+    const joined = this.joinedNotices(person, now)
     // Documents never break the inbox: if Documentos can't say, they are left out.
     let docs: { documents: InboxDoc[]; docDates: InboxDocDate[] } | undefined
     try {
       docs = this.docsInbox?.(person)
     } catch {}
-    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}), ...(harness.length ? { harness } : {}), ...(docs?.documents.length ? { documents: docs.documents } : {}), ...(docs?.docDates.length ? { docDates: docs.docDates } : {}) }
+    return { approvals, questions, ...(answered.length ? { answered } : {}), ...(proposals.length ? { proposals } : {}), ...(harness.length ? { harness } : {}), ...(joined.length ? { joined } : {}), ...(docs?.documents.length ? { documents: docs.documents } : {}), ...(docs?.docDates.length ? { docDates: docs.docDates } : {}) }
   }
 
   // What this person's harnesses changed over MCP since they last looked: one line per harness,
@@ -631,6 +669,36 @@ export class People {
 
   harnessNoticeSeen(person: Pick<Person, 'id'>, now = Date.now()): void {
     this.db.setMeta(`harnessSeen:${person.id}`, String(now))
+  }
+
+  // Who came in with an invite this person made, in the last two weeks: newest first, one line each, while
+  // they are still here and until this person dismisses it.
+  joinedNotices(person: Pick<Person, 'id'>, now = Date.now()): NonNullable<Inbox['joined']> {
+    const seen = new Set(this.joinedSeen(person))
+    const since = now - JOINED_NOTICE_DAYS * 86_400_000
+    const out: NonNullable<Inbox['joined']> = []
+    for (const e of this.db.activity({ kind: 'person', limit: 200 })) {
+      if (e.at < since) break
+      if (e.kind !== 'person.joined' && e.kind !== 'person.restored') continue
+      const id = e.target
+      if (!id || e.detail?.['invitedBy'] !== person.id || seen.has(id) || out.some((x) => x.personId === id) || !this.db.person(id)) continue
+      out.push({ personId: id, at: e.at, ...(e.kind === 'person.restored' ? { restored: true } : {}) })
+    }
+    return out
+  }
+
+  joinedNoticeSeen(person: Pick<Person, 'id'>, joinerId: string): void {
+    const seen = this.joinedSeen(person).filter((id) => id !== joinerId)
+    this.db.setMeta(`joinedSeen:${person.id}`, JSON.stringify([...seen, joinerId].slice(-JOINED_SEEN_MAX)))
+  }
+
+  private joinedSeen(person: Pick<Person, 'id'>): string[] {
+    try {
+      const list: unknown = JSON.parse(this.db.meta(`joinedSeen:${person.id}`) ?? '[]')
+      return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
   }
 
   // The cards members sent to the admins that no one has applied or dismissed yet (a reply's cards
@@ -700,21 +768,61 @@ export class People {
     return typeof key === 'string' && /^p_[\w-]{43}$/.test(key) && this.db.removedKey(hashSecret(key))
   }
 
-  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
+  createInvite(by: Person, p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }, now = Date.now()): { code: string; expiresAt: number } {
     must(by, { kind: 'admin' })
-    if (p.role !== 'admin' && p.role !== 'member') throw new Error(L('Escolha admin ou membro.', 'Pick admin or member.'))
+    if (p.role !== 'admin' && p.role !== 'member') throw new Error(L('core.people.pickAdminOrMember'))
     // Only the owner makes an admin.
     if (p.role === 'admin') must(by, { kind: 'owner' })
     const back = p.restore ? this.db.removedPerson(p.restore) : undefined
-    if (p.restore && !back) throw new Error(L('Essa pessoa não foi removida.', "That person wasn't removed."))
+    if (p.restore && !back) throw new Error(L('core.people.thatPersonWasntRemoved'))
     if (back?.purgedAt) throw new Error(purgedError())
     if (back) must(by, { kind: 'person', target: back, role: p.role })
+    // The name it's for is only what the page fills in (they may change it there), but a name already
+    // someone else's here would only be refused when they come in: said now instead.
+    const name = cleanName(typeof p.name === 'string' ? p.name : '')
+    if (name.length > MAX_NAME) throw new Error(nameLongError())
+    if (name && this.nameTaken(name, back?.id, true)) throw new Error(nameTakenError())
     const code = newInviteCode()
     const expiresAt = now + INVITE_DAYS * 86_400_000
     const access = p.role === 'member' && p.access?.mode === 'picked' ? this.cleanAccess(p.access) : undefined
-    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
+    this.db.saveInvite({ id: hashSecret(code), role: p.role, about: (p.about ?? '').trim().slice(0, 500), ...(name ? { name } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(access ? { access } : {}), createdBy: by.id, createdAt: now, expiresAt })
     this.db.addActivity({ personId: by.id, kind: 'invite.created', target: hashSecret(code), detail: { role: p.role, ...(p.restore ? { restore: p.restore } : {}) }, at: now })
     return { code, expiresAt }
+  }
+
+  // What an invite's page shows before anyone comes in: nothing for a code that doesn't let anyone in now
+  // (a made-up one learns nothing). For one that does: the team, who invited and whom for, the people
+  // already here, and the agents the invite lets them see (the Tuca first), a few of each.
+  inviteInfo(code: unknown, settings: Pick<Settings, 'workspaceLabel' | 'workspacePicture'>, now = Date.now()): InviteInfo {
+    if (!this.inviteOpen(code, now)) return {}
+    const invite = this.db.invite(hashSecret(code as string))!
+    const by = this.db.person(invite.createdBy)?.name
+    const name = invite.name || this.inviteName(code, now)
+    const team = settings.workspaceLabel?.trim()
+    const picture = settings.workspacePicture && INLINE_PICTURE.test(settings.workspacePicture) ? settings.workspacePicture : undefined
+    const all = this.db.agents()
+    const seen = visibleAgentIds({ role: invite.role, ...(invite.access ? { access: invite.access } : {}) }, all)
+    const agents = all
+      .filter((a) => !a.archived && !a.deleted && (!seen || seen.has(a.id)))
+      .sort((a, b) => Number(b.kind === 'tuca') - Number(a.kind === 'tuca'))
+      .slice(0, INVITE_PAGE_LIST)
+      .map((a) => ({ name: a.name, role: a.role, ...(a.picture && INLINE_PICTURE.test(a.picture) ? { picture: a.picture } : {}), ...(a.kind === 'tuca' ? { tuca: true as const } : {}) }))
+    const people = this.db
+      .people()
+      .slice(0, INVITE_PAGE_LIST)
+      .map((p) => ({ name: p.name, role: p.role }))
+    return {
+      ...(team ? { team } : {}),
+      ...(picture ? { picture } : {}),
+      ...(by ? { by } : {}),
+      ...(name ? { name } : {}),
+      ...(invite.about ? { about: invite.about } : {}),
+      role: invite.role,
+      access: invite.access?.mode === 'picked' ? 'picked' : 'all',
+      people,
+      agents,
+      ...(this.db.viewModeOf(invite.createdBy) === 'leve' ? { leve: true } : {})
+    }
   }
 
   // Whom a good invite brings back (one that restores someone not purged), by their name.
@@ -733,13 +841,17 @@ export class People {
 
   // An invite's code and a name: the person comes in (or back, when the invite restores them) with
   // a key of their own, shown once. A code that's wrong, used or past its week gets no one in.
-  // `routines`: the ones of a person back that were on (the caller schedules them again).
-  join(code: unknown, name: unknown, now = Date.now()): { person: Person; key: string; routines?: string[] } | { error: string } {
+  // `routines`: the ones of a person back that were on (the caller schedules them again). `about`: what they
+  // do in their own words (the page shows the invite's, to change); unset, the invite's. `lang`: the
+  // language the page was read in, theirs from now on.
+  join(code: unknown, name: unknown, now = Date.now(), more: { about?: unknown; lang?: unknown } = {}): { person: Person; key: string; routines?: string[]; invite: Invite } | { error: string } {
     const clean = typeof name === 'string' ? cleanName(name) : ''
     const invite = typeof code === 'string' && code ? this.db.invite(hashSecret(code)) : undefined
-    if (!invite || invite.usedAt || invite.expiresAt <= now) return { error: L('Esse convite não vale mais. Peça um novo a quem te convidou.', 'That invite is no longer valid. Ask whoever invited you for a new one.') }
-    if (!clean) return { error: L('Diga seu nome.', 'Tell us your name.') }
+    if (!invite || invite.usedAt || invite.expiresAt <= now) return { error: L('core.people.thatInviteIsNoLongerValid') }
+    if (!clean) return { error: L('core.people.tellUsYourName') }
     if (clean.length > MAX_NAME) return { error: nameLongError() }
+    const about = typeof more.about === 'string' ? more.about.trim().slice(0, 500) : invite.about
+    const lang: Lang | undefined = isLang(more.lang) ? more.lang : undefined
     return this.db.tx(() => {
       const back = invite.restore ? this.db.removedPerson(invite.restore) : undefined
       // Their data is gone (purged): they can't come back as themselves, and the code isn't spent.
@@ -747,18 +859,25 @@ export class People {
       // Someone else's name isn't theirs to take; the code stays good for another.
       if (this.nameTaken(clean, back?.id, true)) return { error: nameTakenError() }
       const id = back?.id ?? randomUUID()
-      if (!this.db.useInvite(invite.id, id, now)) return { error: L('Esse convite não vale mais. Peça um novo a quem te convidou.', 'That invite is no longer valid. Ask whoever invited you for a new one.') }
-      const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about: invite.about }) : undefined
-      if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about: invite.about, ...(invite.access ? { access: invite.access } : {}) })
+      if (!this.db.useInvite(invite.id, id, now)) return { error: L('core.people.thatInviteIsNoLongerValid') }
+      const routines = back ? this.db.restorePerson(id, { name: clean, role: invite.role, about }) : undefined
+      if (!back) this.db.addPerson({ id, name: clean, role: invite.role, about, ...(invite.access ? { access: invite.access } : {}) })
       else this.db.setPersonAccess(id, invite.access ?? EVERYTHING) // back: what this invite says, not what they had
-      // Someone new gets their own short welcome first (who invited them, the team, the deal).
-      // They start seeing the Tucano as whoever invited them does (Leve or Completo); they can switch in their settings.
+      // Someone new starts on the Tuca's welcome (who invited them and for what, where to begin), once; the tour
+      // picks up after the first request. They see the Tucano as whoever invited them does (Leve or Completo),
+      // in the language they read the invite in; both can change in their settings.
       const view = this.db.viewModeOf(invite.createdBy)
-      if (!back) this.db.setPrefs(id, { onboarding: { done: true, guest: { by: this.db.person(invite.createdBy)?.name } }, ...(view === 'leve' ? { viewMode: view } : {}) })
+      const by = this.db.person(invite.createdBy)
+      if (!back)
+        this.db.setPrefs(id, {
+          onboarding: { done: true, tour: { done: ['first'] }, guest: { ...(by ? { by: by.name, byId: by.id } : {}), ...(about ? { about } : {}), at: now } },
+          ...(view === 'leve' ? { viewMode: view } : {}),
+          ...(lang ? { language: lang } : {})
+        })
       const key = newKey()
       this.db.addPersonKey(hashSecret(key), id, 'convite')
       this.db.addActivity({ personId: id, kind: back ? 'person.restored' : 'person.joined', target: id, detail: { role: invite.role, invitedBy: invite.createdBy }, at: now })
-      return { person: this.db.person(id)!, key, ...(routines?.length ? { routines } : {}) }
+      return { person: this.db.person(id)!, key, ...(routines?.length ? { routines } : {}), invite }
     })
   }
 
@@ -791,22 +910,22 @@ export class People {
   agentNameError(a: { id?: string; name: string; handle: string }): string | undefined {
     const handle = a.handle.trim().toLowerCase()
     const other = this.db.agents().find((x) => x.id !== a.id && x.handle.toLowerCase() === handle)
-    if (other) return L(`Já existe um agente com o @${handle}${other.archived ? ' (arquivado: ele guarda o @ dele)' : ''}. Escolha outro.`, `There's already an agent with @${handle}${other.archived ? ' (archived: it keeps its handle)' : ''}. Pick another.`)
+    if (other) return L('core.people.theresAlreadyAnAgentWith', { handle, hasArchived: !!other.archived })
     if (!this.db.teamMode()) return undefined
     const keys = new Set([nameKey(a.name), nameKey(handle)].filter(Boolean))
     const people = [...this.db.people(), ...this.db.removedPeople()]
     const clash = people.find((p) => keys.has(nameKey(p.name)) || (!!handle && (personHandles(p).full === handle || personHandles(p).first === handle)))
-    return clash ? L(`Já tem uma pessoa chamada ${clash.name} aqui. Dê outro nome e outro @ ao agente.`, `There's already a person called ${clash.name} here. Give the agent another name and handle.`) : undefined
+    return clash ? L('core.people.theresAlreadyAPersonCalled', { name: clash.name }) : undefined
   }
 
   // Their access ends now: keys go (open connections are the caller's to close). Their agents and
   // routines go to the owner; their DMs and memories wait KEEP_REMOVED_DAYS for a re-invite.
   remove(by: Person, id: string, now = Date.now()): { person: Person; agents: string[]; routines: string[]; channels: { id: string; to: string }[] } {
     const p = this.db.person(id)
-    if (!p) throw new Error(L('Essa pessoa não está mais aqui.', 'That person is no longer here.'))
-    if (p.role === 'owner') throw new Error(L('O dono do Tucano não pode ser removido.', "The Tucano's owner can't be removed."))
+    if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
+    if (p.role === 'owner') throw new Error(L('core.people.tucanosOwnerCantBeRemoved'))
     if (!can(by, { kind: 'person', target: p })) {
-      if (p.role === 'admin' && by.role === 'admin' && p.id !== by.id) throw new Error(L('Só o dono remove um admin.', 'Only the owner removes an admin.'))
+      if (p.role === 'admin' && by.role === 'admin' && p.id !== by.id) throw new Error(L('core.people.onlyTheOwnerRemovesAnAdmin'))
       must(by, { kind: 'person', target: p })
     }
     return this.db.tx(() => {
@@ -823,7 +942,7 @@ export class People {
   // to the owner, as when someone is removed; what they said in channels stays the channel's. The
   // owner can't leave their own Tucano.
   leave(by: Person, now = Date.now()): { agents: string[]; routines: string[]; channels: { id: string; to: string }[]; purged: Purged } {
-    if (by.role === 'owner') throw new Error(L('O dono não sai do próprio Tucano. Pra apagar tudo, desligue o servidor e apague a pasta de dados dele.', "The owner can't leave their own Tucano. To delete everything, stop the server and delete its data folder."))
+    if (by.role === 'owner') throw new Error(L('core.people.ownerCantLeaveTheirOwnTucano'))
     const out = this.db.tx(() => {
       this.db.removePerson(by.id)
       const given = this.db.handOver(by.id)
@@ -838,8 +957,8 @@ export class People {
   // Member ⇄ admin. Only the owner touches admins (or makes one); no one, the owner.
   setRole(by: Person, id: string, role: Exclude<Role, 'owner'>): Person {
     const p = this.db.person(id)
-    if (!p) throw new Error(L('Essa pessoa não está mais aqui.', 'That person is no longer here.'))
-    if (role !== 'admin' && role !== 'member') throw new Error(L('Escolha admin ou membro.', 'Pick admin or member.'))
+    if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
+    if (role !== 'admin' && role !== 'member') throw new Error(L('core.people.pickAdminOrMember'))
     must(by, { kind: 'person', target: p, role })
     if (p.role === role) return p
     this.db.setRole(id, role)
@@ -850,9 +969,9 @@ export class People {
   // What a member sees (the owner and admins always see everything). Admins change members', the owner anyone's.
   setPersonAccess(by: Person, id: string, access: PersonAccess): Person {
     const p = this.db.person(id)
-    if (!p) throw new Error(L('Essa pessoa não está mais aqui.', 'That person is no longer here.'))
+    if (!p) throw new Error(L('core.people.thatPersonIsNoLongerHere'))
     must(by, { kind: 'person', target: p })
-    if (p.role !== 'member') throw new Error(L('Admins e o dono sempre veem tudo.', 'Admins and the owner always see everything.'))
+    if (p.role !== 'member') throw new Error(L('core.people.adminsAndTheOwnerAlwaysSee'))
     this.db.setPersonAccess(id, this.cleanAccess(access))
     const now = this.db.person(id)!
     if (restricted(now)) this.db.dropCoversBy(id) // someone restricted covers for no one (see covers)
@@ -872,9 +991,9 @@ export class People {
       return
     }
     const who = this.db.person(to)
-    if (to === by.id || !who) throw new Error(L('Escolha outra pessoa do Tucano.', 'Pick someone else in this Tucano.'))
-    if (restricted(who)) throw new Error(L(`${who.name} não vê todo o time, então não pode cobrir ninguém.`, `${who.name} doesn't see the whole team, so they can't cover for anyone.`))
-    if (typeof until !== 'number' || !Number.isFinite(until) || until <= now) throw new Error(L('Escolha até quando.', 'Pick until when.'))
+    if (to === by.id || !who) throw new Error(L('core.people.pickSomeoneElseInThisTucano'))
+    if (restricted(who)) throw new Error(L('core.people.nameDoesntSeeTheWholeTeam', { name: who.name }))
+    if (typeof until !== 'number' || !Number.isFinite(until) || until <= now) throw new Error(L('core.people.pickUntilWhen'))
     this.db.setDelegation(by.id, to, until)
     this.db.addActivity({ personId: by.id, kind: 'person.delegation', target: by.id, detail: { to, until }, at: now })
   }
@@ -883,7 +1002,7 @@ export class People {
   // comes back: the caller stops what ran there and deletes the files.
   purge(by: Person, id: string, now = Date.now()): Purged {
     must(by, { kind: 'owner' })
-    if (!this.db.removedPerson(id)) throw new Error(L('Só dá pra apagar os dados de quem foi removido.', 'Only a removed person’s data can be purged.'))
+    if (!this.db.removedPerson(id)) throw new Error(L('core.people.onlyARemovedPersonsDataCan'))
     const name = this.db.removedPerson(id)?.name
     const out = { person: id, ...this.db.purgePerson(id, now) }
     this.db.addActivity({ personId: by.id, kind: 'person.purged', target: id, ...(name ? { detail: { name } } : {}), at: now })

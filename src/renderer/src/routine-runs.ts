@@ -57,7 +57,7 @@ export function shownMessages(messages: Message[], routines: Pick<Routine, 'id' 
     const kept = streak.slice(0, end)
     if (kept.length) {
       const last = kept.at(-1)!.ask
-      out.push({ kind: 'no-news', key: `no-news:${kept[0]!.reply.id}`, routineId: last.author.kind === 'routine' ? last.author.id : '', name: last.routine?.name ?? L('Rotina', 'Routine'), runs: kept })
+      out.push({ kind: 'no-news', key: `no-news:${kept[0]!.reply.id}`, routineId: last.author.kind === 'routine' ? last.author.id : '', name: last.routine?.name ?? L('ui.routineRuns.routine'), runs: kept })
     }
     for (const p of streak.slice(end)) out.push({ kind: 'message', message: p.reply, ask: p.ask })
     streak = []

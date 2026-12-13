@@ -19,7 +19,7 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
   const q = useStore((s) => s.inbox.questions.find((x) => x.id === id))
   const gone = useStore((s) => s.inbox.answered?.find((x) => x.id === id))
   const goneBy = useStore((s) => (gone?.answeredBy ? firstName(personName(s, gone.answeredBy)) : ''))
-  const name = useStore((s) => s.agents.find((a) => a.id === (q ?? gone)?.agentId)?.name ?? L('O colega', 'The colleague'))
+  const name = useStore((s) => s.agents.find((a) => a.id === (q ?? gone)?.agentId)?.name ?? L('ui.leve.team.question.colleague'))
   const me = useStore(youPerson)
   const you = useStore((s) => s.you)
   const requester = useStore((s) => personById(s, otherThan(q?.requestedBy, s.you)))
@@ -35,25 +35,25 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
   if (!q || q.confirm === 'pending')
     return (
       <div className="lv-solo">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.team.question.home')} />
         <div className="lv-solo__col">
           <p className="lv-calm">
             {q
-              ? L(`${name} ainda espera o seu sim pra fazer essa pergunta. Veja na conversa.`, `${name} still waits for your yes to ask this. See it in the conversation.`)
+              ? L('ui.leve.team.question.nameStillWaitsForYourYes', { name })
               : gone
                 ? goneBy
-                  ? L(`Essa pergunta já foi respondida por ${goneBy}.`, `This question was already answered by ${goneBy}.`)
-                  : L('Essa pergunta já foi respondida.', 'This question was already answered.')
-                : L('Essa pergunta não está mais aqui: já foi respondida ou não é mais preciso.', 'This question is no longer here: it was answered or is no longer needed.')}
+                  ? L('ui.leve.team.question.thisQuestionWasAlreadyAnswered', { goneBy })
+                  : L('ui.leve.team.question.thisQuestionWasAlreadyAnswered2')
+                : L('ui.leve.team.question.thisQuestionIsNoLongerHere')}
           </p>
           <div className="lv-decide__actions">
             {q?.conversationId && (
               <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => navigate({ kind: 'conversation', id: q.conversationId!, message: q.id })}>
-                {L('Ver na conversa', 'See in the conversation')}
+                {L('ui.leve.team.question.seeInTheConversation')}
               </button>
             )}
             <button className={`lv-btn lv-btn--tall ${q?.conversationId ? '' : 'lv-btn--go'}`} onClick={() => navigate({ kind: 'home' })}>
-              {L('Voltar pro Início', 'Back to Home')}
+              {L('ui.leve.team.question.backToHome')}
             </button>
           </div>
         </div>
@@ -82,11 +82,11 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
     setError('')
     answerQuestion(q.id, say).then(
       () => {
-        toast(L(`Respondido. ${name} segue daqui.`, `Answered. ${name} carries on from here.`))
+        toast(L('ui.leve.team.question.answeredNameCarriesOnFrom', { name }))
         navigate({ kind: 'home' })
       },
       (e: unknown) => {
-        setError(errorText(e) || L('Não consegui responder. Tente de novo.', "I couldn't answer. Try again."))
+        setError(errorText(e) || L('ui.leve.team.question.iCouldntAnswerTryAgain'))
         setBusy(false)
       }
     )
@@ -99,7 +99,7 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
   return (
     <div className="lv-solo">
       <div className="lv-solo__top">
-        <Back to={{ kind: 'home' }} label={L('Início', 'Home')} />
+        <Back to={{ kind: 'home' }} label={L('ui.leve.team.question.home')} />
         {me && (
           <span className="lvt-h-me">
             <PersonFace id={me.id} name={me.name} size={26} />
@@ -111,15 +111,15 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
         <header className="lv-decide__who">
           <Face agentId={q.agentId} size={52} />
           <div className="grow">
-            <h1 className="lv-decide__h1">{L(`${name} precisa de uma resposta sua`, `${name} needs an answer from you`)}</h1>
+            <h1 className="lv-decide__h1">{L('ui.leve.team.question.nameNeedsAnAnswerFromYou', { name })}</h1>
             <p className="lv-decide__lead">
               {from ? (
                 <>
-                  {L('É pra um ', 'It is for ')}
-                  <span className="lvt-h-from">{L(`pedido de ${from}`, `${from}’s request`)}</span>.
+                  {L('ui.leve.team.question.itIsFor')}
+                  <span className="lvt-h-from">{L('ui.leve.team.question.fromSRequest', { from })}</span>.
                 </>
               ) : (
-                L('É pra um pedido seu.', 'It is for a request of yours.')
+                L('ui.leve.team.question.itIsForARequestOfYours')
               )}
             </p>
           </div>
@@ -137,7 +137,7 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
               <h2 id="lvt-h-q" className="lvt-h-question__title">
                 {q.text}
               </h2>
-              <textarea className="lvt-h-question__field" aria-labelledby="lvt-h-q" rows={3} value={text} placeholder={L('Escreva a sua resposta', 'Write your answer')} onChange={(e) => setText(e.target.value)} autoFocus />
+              <textarea className="lvt-h-question__field" aria-labelledby="lvt-h-q" rows={3} value={text} placeholder={L('ui.leve.team.question.writeYourAnswer')} onChange={(e) => setText(e.target.value)} autoFocus />
             </div>
           ) : (
             decisions.map((d, i) => (
@@ -146,10 +146,10 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
                   {d.question}
                 </h2>
                 {d.kind === 'text' ? (
-                  <textarea className="lvt-h-question__field" aria-labelledby={`lvt-h-q${i}`} rows={3} value={draft(i).text} placeholder={L('Escreva a sua resposta', 'Write your answer')} onChange={(e) => change(i, { text: e.target.value })} />
+                  <textarea className="lvt-h-question__field" aria-labelledby={`lvt-h-q${i}`} rows={3} value={draft(i).text} placeholder={L('ui.leve.team.question.writeYourAnswer')} onChange={(e) => change(i, { text: e.target.value })} />
                 ) : (
                   <>
-                    {d.kind === 'multiple' && <p className="lvt-h-question__hint">{L('Pode marcar mais de uma.', 'You can mark more than one.')}</p>}
+                    {d.kind === 'multiple' && <p className="lvt-h-question__hint">{L('ui.leve.team.question.youCanMarkMoreThanOne')}</p>}
                     <div className="lvt-h-options" role={d.kind === 'single' ? 'radiogroup' : 'group'} aria-labelledby={`lvt-h-q${i}`}>
                       {(d.options ?? []).map((o, n) => {
                         const on = draft(i).chosen.includes(n) && !(d.kind === 'single' && otherOn[i])
@@ -161,13 +161,13 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
                         )
                       })}
                       <button type="button" className={`lvt-h-option ${otherOn[i] ? 'is-on' : ''}`} {...(d.kind === 'single' ? { role: 'radio', 'aria-checked': !!otherOn[i] } : { 'aria-pressed': !!otherOn[i] })} onClick={() => pickOther(i, d)}>
-                        <strong>{L('Outra resposta', 'Another answer')}</strong>
-                        <span>{L('Eu escrevo', 'I write it')}</span>
+                        <strong>{L('ui.leve.team.question.anotherAnswer')}</strong>
+                        <span>{L('ui.leve.team.question.iWriteIt')}</span>
                       </button>
                     </div>
                     {otherOn[i] && (
                       <label className="lvt-h-question__other">
-                        {L('Escreva a sua resposta', 'Write your answer')}
+                        {L('ui.leve.team.question.writeYourAnswer')}
                         <input type="text" value={draft(i).other} onChange={(e) => change(i, { other: e.target.value })} autoFocus />
                       </label>
                     )}
@@ -183,9 +183,9 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
           )}
           <div className="lvt-h-question__send">
             <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={!say || busy}>
-              {busy ? L('Respondendo…', 'Answering…') : L('Responder', 'Answer')}
+              {busy ? L('ui.leve.team.question.answering') : L('ui.leve.team.question.answer')}
             </button>
-            <span className="lvt-h-quiet">{L(`${name} segue assim que você responder.`, `${name} carries on as soon as you answer.`)}</span>
+            <span className="lvt-h-quiet">{L('ui.leve.team.question.nameCarriesOnAsSoonAsYou', { name })}</span>
           </div>
         </form>
 
@@ -193,28 +193,28 @@ export function QuestionPage({ id }: { id: string }): ReactNode {
           <p className="lvt-calm lvt-h-note">
             {toMe ? (
               <>
-                <strong>{L('A resposta é sua.', 'The answer is yours.')}</strong>{' '}
+                <strong>{L('ui.leve.team.question.answerIsYours')}</strong>{' '}
                 {from &&
                   (late
-                    ? L(`O prazo passou: ${from} recebeu um aviso e também pode responder.`, `The time ran out: ${from} was told and can answer too.`)
-                    : L(`Sem resposta até ${whenWords(q.deadlineAt, now)}, ${from} recebe um aviso e pode responder.`, `With no answer by ${whenWords(q.deadlineAt, now)}, ${from} is told and can answer.`))}
+                    ? L('ui.leve.team.question.timeRanOutFromWasToldAnd', { from })
+                    : L('ui.leve.team.question.withNoAnswerByWhenwordsFrom', { whenWords: whenWords(q.deadlineAt, now), from }))}
               </>
             ) : askedTo?.delegateTo === you ? (
               <>
-                <strong>{L(`Você responde por ${forWhom}`, `You answer for ${forWhom}`)}</strong>
-                {askedTo.delegateUntil ? L(` até ${untilWords(askedTo.delegateUntil, now)}.`, ` until ${untilWords(askedTo.delegateUntil, now)}.`) : '.'} {L(`A pergunta era pra ${forWhom}, que também pode responder.`, `The question was for ${forWhom}, who can answer too.`)}
+                <strong>{L('ui.leve.team.question.youAnswerForForwhom', { forWhom })}</strong>
+                {askedTo.delegateUntil ? L('ui.leve.team.question.untilUntilwords', { untilWords: untilWords(askedTo.delegateUntil, now) }) : '.'} {L('ui.leve.team.question.questionWasForForwhomWho', { forWhom })}
               </>
             ) : (
               <>
-                <strong>{L(`A pergunta era pra ${forWhom || 'outra pessoa'}.`, `The question was for ${forWhom || 'someone else'}.`)}</strong> {L('O prazo passou sem resposta. O pedido é seu, então você também pode responder.', 'The time ran out with no answer. The request is yours, so you can answer too.')}
+                <strong>{L('ui.leve.team.question.questionWasForSomeoneElse', { forWhom, hasForWhom: !!forWhom })}</strong> {L('ui.leve.team.question.timeRanOutWithNoAnswerThe')}
               </>
             )}
           </p>
           {toMe && (
             <p className="lvt-h-notes__away">
-              {L('Vai ficar fora? Escolha quem responde por você em ', 'Going to be away? Pick who answers for you in ')}
+              {L('ui.leve.team.question.goingToBeAwayPickWhoAnswers')}
               <button type="button" className="lv-link" onClick={() => navigate({ kind: 'pessoas' })}>
-                {L('Pessoas', 'People')}
+                {L('ui.leve.team.question.people')}
               </button>
               .
             </p>

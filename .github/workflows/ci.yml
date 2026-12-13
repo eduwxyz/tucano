@@ -1,12 +1,19 @@
 # Every pull request and every push to main: typecheck, tests and the app's
-# build, on macOS, Linux and Windows, so a change can't break one of them unnoticed.
-# A pull request waits for the slowest runner, so each system's tests are split across
-# several, by how long each file takes there (test/helpers/shards.ts): the runners are
-# free for a public repository, and up to 20 run at once (5 of them macOS). Windows runs
-# the same tests about twice as slow and takes 50 s to set up, so it gets the most; a
-# sixth runner there would not help, since its longest file alone takes about a minute.
-# macOS's runners have two test workers where the others have three. A pull request runs
-# the heaviest randomized tests with fewer rounds (TUCANO_QUICK_TESTS); main runs them all.
+# build, on Linux and Windows, and on macOS for every push to main, so a change can't
+# break one of them unnoticed. A pull request waits for the slowest runner, so each
+# system's tests are split across several, by how long each file takes there
+# (test/helpers/shards.ts): the runners are free for a public repository, and up to 20
+# run at once (5 of them macOS). Windows runs the same tests about twice as slow and
+# takes 50 s to set up, so it gets the most; a sixth runner there would not help, since
+# its longest file alone takes about a minute. macOS's runners have two test workers
+# where the others have three. A pull request runs the heaviest randomized tests with
+# fewer rounds (TUCANO_QUICK_TESTS); main runs them all.
+#
+# A pull request skips macOS. Its runners are scarce: a job often waits minutes for one,
+# and about one run in six failed because a macOS job got no runner in 15 minutes and was
+# cancelled, with no test having failed. A pull request is reviewed by running the whole
+# suite on a Mac, and main still runs macOS after the merge. A run that failed only for a
+# missing runner is run again by itself (ci-rerun.yml).
 name: CI
 
 on:
@@ -32,21 +39,17 @@ jobs:
         include:
           - { os: ubuntu-latest, shard: 1/2 }
           - { os: ubuntu-latest, shard: 2/2 }
-          - { os: macos-latest, shard: 1/4 }
-          - { os: macos-latest, shard: 2/4 }
-          - { os: macos-latest, shard: 3/4 }
-          - { os: macos-latest, shard: 4/4 }
           - { os: windows-latest, shard: 1/5 }
           - { os: windows-latest, shard: 2/5 }
           - { os: windows-latest, shard: 3/5 }
           - { os: windows-latest, shard: 4/5 }
           - { os: windows-latest, shard: 5/5 }
     runs-on: ${{ matrix.os }}
-    env:
+    env: &env
       # The tests and the build don't run Electron itself.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       TUCANO_QUICK_TESTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
-    steps:
+    steps: &steps
       # Defender scans every file the tests write (databases, temp folders), which is
       # most of Windows' extra time. The runner is thrown away after the job.
       - if: runner.os == 'Windows'
@@ -62,4 +65,27 @@ jobs:
       - run: npx vitest run --shard=${{ matrix.shard }}
       - if: startsWith(matrix.shard, '1/') # once per system
         run: npm run build
+      - if: startsWith(matrix.shard, '1/')
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: native/whatsapp/go.mod
+          cache-dependency-path: native/whatsapp/go.sum
+      - if: startsWith(matrix.shard, '1/') # the WhatsApp link program: vet and its own tests
+        working-directory: native/whatsapp
+        run: go vet ./... && go test ./...
 
+  # The same steps on macOS, on main only (see the top of this file). No `name` with the
+  # matrix in it: a skipped job never expands its matrix, so the PR would show it raw.
+  test-macos:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, shard: 1/4 }
+          - { os: macos-latest, shard: 2/4 }
+          - { os: macos-latest, shard: 3/4 }
+          - { os: macos-latest, shard: 4/4 }
+    runs-on: ${{ matrix.os }}
+    env: *env
+    steps: *steps

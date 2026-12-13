@@ -21,11 +21,11 @@ const SCHEMA = 'esquema.md'
 const INDEX = 'índice.md'
 const LOG = 'registro.md'
 const CHUNK = 1500 // characters per search chunk: a long page answers with the right part
-const KIND_OTHER = () => L('Outros', 'Other')
+const KIND_OTHER = () => L('core.wiki.other')
 
 export class WikiConflict extends UserError {
   constructor() {
-    super(L('Essa página mudou desde que foi aberta. Recarregue e faça a mudança de novo.', 'This page changed since it was opened. Reload it and make the change again.'))
+    super(L('core.wiki.thisPageChangedSinceItWas'))
   }
 }
 
@@ -100,7 +100,7 @@ export function withFront(text: string | undefined, set: Record<string, string>,
 
 // The keys Tucano writes in a page's frontmatter, in the workspace's language (Obsidian shows
 // them as Properties). Reading takes either language, so a wiki written in both stays one wiki.
-export const frontKeys = (): { kind: string; created: string; updated: string } => (lang() === 'en' ? { kind: 'type', created: 'created', updated: 'updated' } : { kind: 'tipo', created: 'criada', updated: 'atualizada' })
+export const frontKeys = (): { kind: string; created: string; updated: string } => (lang() === 'pt' ? { kind: 'tipo', created: 'criada', updated: 'atualizada' } : { kind: 'type', created: 'created', updated: 'updated' })
 const KIND_KEYS = ['tipo', 'type', 'kind']
 const DATE_KEYS = ['criada', 'created', 'atualizada', 'updated']
 
@@ -231,42 +231,7 @@ export function ftsQuery(q: string, any = false): string {
 }
 
 const defaultSchema = (): string =>
-  L(
-    `# Esquema da wiki
-
-As regras desta wiki, pra quem escreve nela (você e os agentes). Mude à vontade: os agentes leem esta página.
-
-## Tipos de página
-- **Pessoa**: alguém com quem você fala (cliente, colega, família). Seções: Quem é, Contato, Histórico.
-- **Projeto**: um trabalho com começo e fim. Seções: Objetivo, Situação, Decisões, Próximos passos.
-- **Assunto**: um tema que vale entender (uma ferramenta, um processo, uma área). Seções: Resumo, Detalhes, Links.
-- **Decisão**: o que se decidiu, quando, por quê e quem decidiu.
-
-## Como escrever
-- Uma página por pessoa, projeto ou assunto. O nome do arquivo é o título.
-- Ligue páginas com [[Título]]: é assim que a wiki vira uma rede.
-- No começo da página, uma frase que resume. O índice mostra essa frase.
-- Escreva o que é durável. O que só importa numa conversa fica na conversa.
-- Quando uma informação vier de algum lugar (um e-mail, um documento, uma conversa), diga de onde.
-`,
-    `# Wiki schema
-
-This wiki's rules, for whoever writes in it (you and the agents). Change them freely: the agents read this page.
-
-## Kinds of page
-- **Person**: someone you deal with (a client, a colleague, family). Sections: Who, Contact, History.
-- **Project**: a piece of work with a start and an end. Sections: Goal, Status, Decisions, Next steps.
-- **Topic**: something worth understanding (a tool, a process, an area). Sections: Summary, Details, Links.
-- **Decision**: what was decided, when, why and by whom.
-
-## How to write
-- One page per person, project or topic. The file name is the title.
-- Link pages with [[Title]]: that's how the wiki becomes a web.
-- At the top of the page, one sentence that sums it up. The index shows that sentence.
-- Write what lasts. What matters only in one conversation stays in the conversation.
-- When a piece of information comes from somewhere (an email, a document, a conversation), say where.
-`
-  )
+  L('core.wiki.wikiSchemaThisWikisRules')
 
 export interface WikiDeps {
   dir: string // the folder of Markdown files: the truth
@@ -361,7 +326,7 @@ export class Wiki {
     mkdirSync(this.pagesDir, { recursive: true })
     mkdirSync(join(this.dir, SOURCES), { recursive: true })
     if (!existsSync(join(this.dir, SCHEMA))) writeFileSync(join(this.dir, SCHEMA), defaultSchema())
-    if (!existsSync(join(this.dir, LOG))) writeFileSync(join(this.dir, LOG), L('# Registro\n\nO que mudou na wiki, do mais antigo pro mais novo.\n\n', '# Log\n\nWhat changed in the wiki, oldest first.\n\n'))
+    if (!existsSync(join(this.dir, LOG))) writeFileSync(join(this.dir, LOG), L('core.wiki.logWhatChangedInTheWikiOldest'))
     this.db = new DatabaseSync(this.deps.indexPath)
     unsynced(this.db)
     this.db.exec(`
@@ -587,7 +552,7 @@ export class Wiki {
       const before = k ? this.bodyOf(file) : null
       this.indexFile(file, text, mtime, 'outside')
       this.version(this.titleOf(file, text), 'outside', k ? 'edit' : 'create', before, parsePage(text).body)
-      logs.push(k ? L(`[[${this.titleOf(file, text)}]] mudou fora do Tucano`, `[[${this.titleOf(file, text)}]] changed outside Tucano`) : L(`[[${this.titleOf(file, text)}]] apareceu na pasta`, `[[${this.titleOf(file, text)}]] showed up in the folder`))
+      logs.push(k ? L('core.wiki.titleofChangedOutsideTucano', { titleOf: this.titleOf(file, text) }) : L('core.wiki.titleofShowedUpInTheFolder', { titleOf: this.titleOf(file, text) }))
       changed = true
     }
     return changed
@@ -602,7 +567,7 @@ export class Wiki {
       if (late && existsSync(join(this.pagesDir, file))) continue // written by the app after the listing
       const title = (this.db.prepare('SELECT title FROM pages WHERE file = ?').get(file) as { title: string } | undefined)?.title ?? file
       this.version(title, 'outside', 'delete', this.bodyOf(file), null)
-      logs.push(L(`${title} saiu da pasta`, `${title} left the folder`))
+      logs.push(L('core.wiki.titleLeftTheFolder', { title }))
       this.unindex(file)
       this.release(title, true)
       changed = true
@@ -984,10 +949,10 @@ export class Wiki {
   save(p: { title: string; body: string; kind?: string; by: string; byName: string; expectedHash?: string; rename?: string; reason?: string; sourceId?: string }): WikiPage {
     this.writable()
     const title = cleanTitle(p.title)
-    if (!title) throw new Error(L('A página precisa de um título.', 'The page needs a title.'))
+    if (!title) throw new Error(L('core.wiki.pageNeedsATitle'))
     if (p.rename !== undefined) p = { ...p, rename: cleanTitle(p.rename) }
     // Its file is its title: one longer than a file name holds would be cut, and be another page.
-    if (title.length > 120 || Buffer.byteLength(title) > 200) throw new Error(L('Título longo demais: use até 120 caracteres.', 'Title too long: use up to 120 characters.'))
+    if (title.length > 120 || Buffer.byteLength(title) > 200) throw new Error(L('core.wiki.titleTooLongUseUpTo120Characters'))
     const oldFile = this.fileFor(p.rename ?? title)
     // a page in a folder stays in it, renamed or not
     const folder = oldFile?.includes('/') ? oldFile.slice(0, oldFile.lastIndexOf('/') + 1) : ''
@@ -998,12 +963,12 @@ export class Wiki {
     if (existing !== undefined && p.expectedHash !== undefined && sha(existing) !== p.expectedHash) throw new WikiConflict()
     if (existing === undefined && p.expectedHash) throw new WikiConflict()
     const other = this.fileFor(title)
-    if (other && other !== oldFile) throw new Error(L(`Já existe uma página chamada "${title}".`, `There's already a page called "${title}".`))
+    if (other && other !== oldFile) throw new Error(L('core.wiki.theresAlreadyAPageCalled', { title }))
     // A new page whose title is another spelling of one that's there ("A/b" for "A-b", "foo" for
     // "Foo") isn't that page: one never overwrites the other.
     if (oldFile && !p.rename && p.expectedHash === undefined && this.titleOf(oldFile) !== title) {
       const there = this.titleOf(oldFile)
-      throw new Error(L(`Já existe uma página chamada "${there}".`, `There's already a page called "${there}".`))
+      throw new Error(L('core.wiki.theresAlreadyAPageCalled2', { there }))
     }
     const day = new Date().toISOString().slice(0, 10)
     const prev = existing ? parsePage(existing).meta : {}
@@ -1043,7 +1008,7 @@ export class Wiki {
     this.indexFile(file, text, Math.round(statSync(join(this.pagesDir, file)).mtimeMs), p.by)
     const before = existing !== undefined ? parsePage(existing).body : null
     this.version(title, p.by, existing === undefined ? 'create' : 'edit', before, parsePage(text).body, p.reason, p.sourceId)
-    this.appendLog(existing === undefined ? L(`**${p.byName}** criou [[${title}]]`, `**${p.byName}** created [[${title}]]`) : p.rename && p.rename !== title ? L(`**${p.byName}** renomeou [[${p.rename}]] pra [[${title}]]`, `**${p.byName}** renamed [[${p.rename}]] to [[${title}]]`) : L(`**${p.byName}** editou [[${title}]]`, `**${p.byName}** edited [[${title}]]`))
+    this.appendLog(existing === undefined ? L('core.wiki.bynameCreatedTitle', { byName: p.byName, title }) : p.rename && p.rename !== title ? L('core.wiki.bynameRenamedRenameToTitle', { byName: p.byName, rename: p.rename, title }) : L('core.wiki.bynameEditedTitle', { byName: p.byName, title }))
     this.writeIndex()
     this.deps.onWrite?.({ title, byName: p.byName })
     this.onChange()
@@ -1061,7 +1026,7 @@ export class Wiki {
     this.unindex(file)
     this.version(title, by, 'delete', before, null, undefined, sourceId)
     this.release(title, true)
-    this.appendLog(L(`**${byName}** apagou ${title}`, `**${byName}** deleted ${title}`))
+    this.appendLog(L('core.wiki.bynameDeletedTitle', { byName, title }))
     this.writeIndex()
     this.deps.onWrite?.({ title, byName })
     this.onChange()
@@ -1073,11 +1038,11 @@ export class Wiki {
   importVault(src: string, byName: string): WikiImport {
     this.writable()
     const from = resolve(src)
-    if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(L('Essa pasta não existe.', "That folder doesn't exist."))
-    if (from === resolve(this.dir) || resolve(this.pagesDir).startsWith(from + sep) || from.startsWith(resolve(this.dir) + sep)) throw new Error(L('Essa pasta é a própria wiki, ou está dentro dela.', "That folder is the wiki itself, or inside it."))
+    if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(L('core.wiki.thatFolderDoesntExist'))
+    if (from === resolve(this.dir) || resolve(this.pagesDir).startsWith(from + sep) || from.startsWith(resolve(this.dir) + sep)) throw new Error(L('core.wiki.thatFolderIsTheWikiItself'))
     const files = walk(from)
     const notes = files.filter((f) => f.endsWith('.md'))
-    if (!notes.length) throw new Error(L('Não achei nenhuma nota (.md) nessa pasta.', 'I found no notes (.md) in that folder.'))
+    if (!notes.length) throw new Error(L('core.wiki.iFoundNoNotesMdInThatFolder'))
     const skipped: string[] = []
     const copied: string[] = []
     this.importing = true
@@ -1095,7 +1060,7 @@ export class Wiki {
       for (const f of copied.filter((x) => x.endsWith('.md'))) {
         const text = readFileSync(join(this.pagesDir, f), 'utf8')
         this.indexFile(f, text, Math.round(statSync(join(this.pagesDir, f)).mtimeMs), 'import')
-        this.version(this.titleOf(f), 'import', 'create', null, parsePage(text).body, L('importada do Obsidian', 'imported from Obsidian'))
+        this.version(this.titleOf(f), 'import', 'create', null, parsePage(text).body, L('core.wiki.importedFromObsidian'))
       }
     } finally {
       this.importing = false
@@ -1108,9 +1073,9 @@ export class Wiki {
       if (k) kinds.set(k, (kinds.get(k) ?? 0) + 1)
     }
     const name = basename(from)
-    this.appendLog(L(`**${byName}** importou ${pages.length} ${pages.length === 1 ? 'nota' : 'notas'} de ${name}`, `**${byName}** imported ${pages.length} ${pages.length === 1 ? 'note' : 'notes'} from ${name}`))
+    this.appendLog(L('core.wiki.bynameImportedPagescount', { byName, pagesCount: pages.length, name }))
     this.writeIndex()
-    this.deps.onWrite?.({ title: L(`${pages.length} notas de ${name}`, `${pages.length} notes from ${name}`), byName })
+    this.deps.onWrite?.({ title: L('core.wiki.pagescountNotesFromName', { pagesCount: pages.length, name }), byName })
     this.onChange()
     return {
       from: name ?? from,
@@ -1128,13 +1093,13 @@ export class Wiki {
   // now, for that person, instead of that text going public under a name someone else may have taken.
   restore(versionId: number, by: string, byName: string): WikiPage & { reheld?: boolean } {
     const v = this.db.prepare('SELECT * FROM versions WHERE id = ?').get(versionId) as Record<string, unknown> | undefined
-    if (!v) throw new Error(L('Essa versão não existe mais.', 'That version no longer exists.'))
+    if (!v) throw new Error(L('core.wiki.thatVersionNoLongerExists'))
     const body = v['action'] === 'delete' ? v['before'] : v['after']
-    if (body == null) throw new Error(L('Não há texto pra restaurar nessa versão.', 'There is no text to restore in that version.'))
+    if (body == null) throw new Error(L('core.wiki.thereIsNoTextToRestoreIn'))
     // The page as it's called now (it may have been renamed since that version).
     const current = (this.db.prepare('SELECT title FROM pages WHERE key = ?').get(String(v['key'])) as { title: string } | undefined)?.title
     const page = current ? this.page(current) : undefined
-    const saved = this.save({ title: current ?? String(v['title']), body: String(body), by, byName, ...(page ? { expectedHash: page.hash } : {}), reason: L('restaurou uma versão anterior', 'restored an earlier version') })
+    const saved = this.save({ title: current ?? String(v['title']), body: String(body), by, byName, ...(page ? { expectedHash: page.hash } : {}), reason: L('core.wiki.restoredAnEarlierVersion') })
     // Whose the text is: the person it was held for, or the DM's (unknown: whoever restores, the owner).
     const team = !!this.getMeta('logAtSwitch') // only once there are people to hold pages from
     const origin = team ? (this.db.prepare('SELECT private_to FROM provenance WHERE title = ? AND at = ? AND private_to IS NOT NULL').get(String(v['key']), Number(v['at'])) as { private_to: string } | undefined) : undefined
@@ -1164,7 +1129,7 @@ export class Wiki {
   private indexFor(pages: WikiPageInfo[]): string {
     const byKind = new Map<string, WikiPageInfo[]>()
     for (const p of pages) byKind.set(p.kind, [...(byKind.get(p.kind) ?? []), p])
-    const head = L(`# Índice\n\n${pages.length === 1 ? '1 página' : `${pages.length} páginas`}. Mantido pelo Tucano: não precisa editar.\n`, `# Index\n\n${pages.length === 1 ? '1 page' : `${pages.length} pages`}. Kept by Tucano: no need to edit it.\n`)
+    const head = L('core.wiki.indexPagescountPagesKept', { pagesCount: pages.length })
     const body = this.kinds(pages)
       .map((k) => `\n## ${k}\n${byKind.get(k)!.map((p) => `- [[${p.title}]]${p.summary ? `: ${p.summary}` : ''}`).join('\n')}\n`)
       .join('')
@@ -1174,7 +1139,7 @@ export class Wiki {
   // ---------- sources: what the wiki is made from, kept as it came ----------
 
   addSource(p: { title: string; text: string; kind: WikiSource['kind']; origin?: WikiSource['origin']; by: string; file?: { name: string; data: Buffer }; status?: WikiSource['status'] }): WikiSource {
-    p = { ...p, title: cleanTitle(p.title) || L('Fonte', 'Source') }
+    p = { ...p, title: cleanTitle(p.title) || L('core.wiki.source') }
     const at = Date.now()
     const d = new Date(at)
     const stamp = `${d.toISOString().slice(0, 10)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`
@@ -1192,8 +1157,8 @@ export class Wiki {
       writeFileSync(join(this.dir, SOURCES, 'arquivos', name), p.file.data)
       origin.original = `${SOURCES}/arquivos/${name}`
     }
-    const en = lang() === 'en' // its keys in the workspace's language, as a page's (nothing reads them back)
-    const meta: Record<string, string> = { [frontKeys().kind]: L('fonte', 'source'), [en ? 'origin' : 'origem']: p.kind, [en ? 'added' : 'adicionada']: d.toISOString().slice(0, 16).replace('T', ' '), ...(origin.url ? { link: origin.url } : {}), ...(origin.original ? { [en ? 'file' : 'arquivo']: `[[${origin.original}]]` } : {}) }
+    const en = lang() !== 'pt' // its keys in the workspace's language, as a page's (nothing reads them back)
+    const meta: Record<string, string> = { [frontKeys().kind]: L('core.wiki.source2'), [en ? 'origin' : 'origem']: p.kind, [en ? 'added' : 'adicionada']: d.toISOString().slice(0, 16).replace('T', ' '), ...(origin.url ? { link: origin.url } : {}), ...(origin.original ? { [en ? 'file' : 'arquivo']: `[[${origin.original}]]` } : {}) }
     writeFileSync(join(this.dir, SOURCES, file), pageText(meta, `# ${p.title}\n\n${p.text.trim()}\n`))
     const src: WikiSource = { id: sha(file + at), file: `${SOURCES}/${file.replace(/\.md$/, '')}`, title: p.title, kind: p.kind, origin, addedBy: p.by, addedAt: at, ...(p.status ? { status: p.status } : {}) }
     this.db.prepare('INSERT INTO sources (id, file, title, kind, origin, added_by, added_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(src.id, src.file, src.title, src.kind, JSON.stringify(src.origin), src.addedBy, src.addedAt, p.status ?? null)
@@ -1425,13 +1390,13 @@ export class Wiki {
   // Writes a package. A page that moved on since it was proposed stops it (nothing is written): it's a conflict.
   applyChange(id: string, byName: string): WikiChange {
     const r = this.db.prepare('SELECT * FROM changes WHERE id = ?').get(id) as Record<string, unknown> | undefined
-    if (!r) throw new Error(L('Essa mudança não existe mais.', 'That change no longer exists.'))
+    if (!r) throw new Error(L('core.wiki.thatChangeNoLongerExists'))
     if (r['state'] !== 'pending' && r['state'] !== 'conflict') return this.toChange(r)
     this.writable()
     // One whose source went (taken back, purged) is gone with it: nothing of it gets written.
     if (r['source_id'] && !this.source(String(r['source_id']))) {
       this.dropOrphans()
-      throw new Error(L('Essa mudança não existe mais.', 'That change no longer exists.'))
+      throw new Error(L('core.wiki.thatChangeNoLongerExists'))
     }
     const ops = JSON.parse(String(r['ops'])) as WikiOp[]
     const base = JSON.parse(String(r['base'])) as Record<string, string | null>
@@ -1519,7 +1484,7 @@ export class Wiki {
       if (body === null) this.remove(title, by, byName, sourceId)
       else {
         const p = this.page(title)
-        this.save({ title, body, by, byName, ...(p ? { expectedHash: p.hash } : {}), reason: L('desfez uma mudança da wiki', 'undid a wiki change'), ...(sourceId ? { sourceId } : {}) })
+        this.save({ title, body, by, byName, ...(p ? { expectedHash: p.hash } : {}), reason: L('core.wiki.undidAWikiChange'), ...(sourceId ? { sourceId } : {}) })
       }
     }
     this.db.prepare("UPDATE changes SET state = 'undone', decided_at = ? WHERE id = ?").run(Date.now(), id)
@@ -1532,7 +1497,7 @@ export function applyOp(body: string, op: WikiOp): string {
   const text = (op.text ?? '').trim()
   if (op.op === 'create') return body.trim() ? `${body.trimEnd()}\n\n${text}\n` : `${text}\n`
   if (op.op === 'replace') {
-    if (!op.old || !body.includes(op.old)) throw new Error(L(`O trecho a trocar não está mais em "${op.page}".`, `The passage to swap is no longer in "${op.page}".`))
+    if (!op.old || !body.includes(op.old)) throw new Error(L('core.wiki.passageToSwapIsNoLongerIn', { page: op.page }))
     return body.replace(op.old, op.new ?? '')
   }
   if (!op.section) return `${body.trimEnd()}\n\n${text}\n`
@@ -1550,63 +1515,57 @@ export function applyOp(body: string, op: WikiOp): string {
 
 // ---------- the agents' tools: read the index, search, open a page ----------
 
-export const WIKI_INDICE: ToolDef = {
-  name: 'wiki_indice',
+export const WIKI_INDEX: ToolDef = {
+  name: 'wiki_index',
   get description() {
-    return L(
-      'Mostra o índice da wiki: todas as páginas, por tipo, com a primeira linha de cada uma. Comece por aqui pra saber o que já está escrito.',
-      "Shows the wiki's index: every page, by kind, with its first line. Start here to see what's already written."
-    )
+    return L('core.wiki.showsTheWikisIndexEveryPage')
   },
   inputSchema: { type: 'object', properties: {} }
 }
-export const WIKI_BUSCAR: ToolDef = {
-  name: 'wiki_buscar',
+export const WIKI_SEARCH: ToolDef = {
+  name: 'wiki_search',
   get description() {
-    return L(
-      'Busca nas páginas da wiki por palavras (acento não importa) e traz os trechos que batem, com o título de cada página. Depois abra a página com wiki_ler.',
-      "Searches the wiki's pages by words (accents don't matter) and brings the matching parts, with each page's title. Then open the page with wiki_ler."
-    )
+    return L('core.wiki.searchesTheWikisPagesByWords')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
-      properties: { busca: { type: 'string', description: L('Palavras que estariam na página, ex.: "orçamento reforma marcos".', 'Words that would be on the page, e.g. "quote renovation marcos".') } },
-      required: ['busca']
+      properties: { query: { type: 'string', description: L('core.wiki.wordsThatWouldBeOnThePage') } },
+      required: ['query']
     }
   }
 }
-export const WIKI_LER: ToolDef = {
-  name: 'wiki_ler',
+export const WIKI_READ: ToolDef = {
+  name: 'wiki_read',
   get description() {
-    return L('Abre uma página da wiki inteira, com as páginas que ela liga e as que citam ela.', 'Opens a whole wiki page, with the pages it links to and the ones that cite it.')
+    return L('core.wiki.opensAWholeWikiPageWithThe')
   },
   get inputSchema() {
-    return { type: 'object' as const, properties: { pagina: { type: 'string', description: L('O título da página, como no índice.', 'The page title, as in the index.') } }, required: ['pagina'] }
+    return { type: 'object' as const, properties: { page: { type: 'string', description: L('core.wiki.pageTitleAsInTheIndex') } }, required: ['page'] }
   }
 }
-export const WIKI_TOOLS = [WIKI_INDICE, WIKI_BUSCAR, WIKI_LER]
+export const WIKI_TOOLS = [WIKI_INDEX, WIKI_SEARCH, WIKI_READ]
 export const WIKI_TOOL_NAMES = new Set(WIKI_TOOLS.map((t) => t.name))
 const MAX_READ = 24_000
 
 // One call: the text for the agent, and the step the reply shows.
 export function wikiCall(wiki: Pick<Wiki, 'indexText' | 'search' | 'page' | 'count'>, name: string, args: Record<string, unknown>): { text: string; error?: boolean; step: { label: string; detail: string } } {
-  if (name === WIKI_INDICE.name) {
+  if (name === WIKI_INDEX.name) {
     const text = wiki.indexText()
-    return { text: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n…` : text, step: { label: L('Leu o índice da wiki', "Read the wiki's index"), detail: L(`${wiki.count()} páginas`, `${wiki.count()} pages`) } }
+    return { text: text.length > MAX_READ ? `${text.slice(0, MAX_READ)}\n…` : text, step: { label: L('core.wiki.readTheWikisIndex'), detail: L('core.wiki.countPages', { count: wiki.count() }) } }
   }
-  if (name === WIKI_BUSCAR.name) {
-    const busca = typeof args['busca'] === 'string' ? args['busca'].trim() : ''
-    if (!busca) return { text: L('Faltou o que buscar.', 'Missing what to search for.'), error: true, step: { label: L('Buscou na wiki', 'Searched the wiki'), detail: '' } }
-    const hits = wiki.search(busca, 8)
-    const step = { label: L('Buscou na wiki', 'Searched the wiki'), detail: `${busca} · ${hits.length === 1 ? L('1 página', '1 page') : L(`${hits.length} páginas`, `${hits.length} pages`)}` }
-    if (!hits.length) return { text: L(`Nenhuma página com "${busca}". Tente outras palavras ou veja o índice; se não estiver lá, a wiki não diz: não invente.`, `No page with "${busca}". Try other words or look at the index; if it isn't there, the wiki doesn't say: don't make it up.`), step }
+  if (name === WIKI_SEARCH.name) {
+    const query = typeof args['query'] === 'string' ? args['query'].trim() : ''
+    if (!query) return { text: L('core.wiki.missingWhatToSearchFor'), error: true, step: { label: L('core.wiki.searchedTheWiki'), detail: '' } }
+    const hits = wiki.search(query, 8)
+    const step = { label: L('core.wiki.searchedTheWiki'), detail: `${query} · ${hits.length === 1 ? L('core.wiki.n1Page') : L('core.wiki.hitscountPages', { hitsCount: hits.length })}` }
+    if (!hits.length) return { text: L('core.wiki.noPageWithBuscaTryOtherWords', { query }), step }
     return { text: hits.map((h) => `- [[${h.title}]] (${h.kind}): ${h.snippet.replace(/\s+/g, ' ')}`).join('\n'), step }
   }
-  const pagina = typeof args['pagina'] === 'string' ? args['pagina'].replace(/^\[\[|\]\]$/g, '').trim() : ''
-  const p = pagina ? wiki.page(pagina) : undefined
-  if (!p) return { text: L(`Não há página "${pagina}". Veja os títulos com wiki_indice.`, `There's no page "${pagina}". See the titles with wiki_indice.`), error: true, step: { label: L('Abriu na wiki', 'Opened in the wiki'), detail: pagina } }
+  const page = typeof args['page'] === 'string' ? args['page'].replace(/^\[\[|\]\]$/g, '').trim() : ''
+  const p = page ? wiki.page(page) : undefined
+  if (!p) return { text: L('core.wiki.theresNoPagePaginaSeeThe', { page }), error: true, step: { label: L('core.wiki.openedInTheWiki'), detail: page } }
   const body = p.body.length > MAX_READ ? `${p.body.slice(0, MAX_READ)}\n…` : p.body
-  const extra = [p.backlinks.length && L(`Citada por: ${p.backlinks.map((t) => `[[${t}]]`).join(', ')}`, `Cited by: ${p.backlinks.map((t) => `[[${t}]]`).join(', ')}`)].filter(Boolean)
-  return { text: `# ${p.title}\n(${p.kind}, ${new Date(p.updatedAt).toLocaleDateString(locale())})\n\n${body}${extra.length ? `\n\n${extra.join('\n')}` : ''}`, step: { label: L('Leu na wiki', 'Read in the wiki'), detail: p.title } }
+  const extra = [p.backlinks.length && L('core.wiki.citedByBacklinks', { backlinks: p.backlinks.map((t) => `[[${t}]]`).join(', ') })].filter(Boolean)
+  return { text: `# ${p.title}\n(${p.kind}, ${new Date(p.updatedAt).toLocaleDateString(locale())})\n\n${body}${extra.length ? `\n\n${extra.join('\n')}` : ''}`, step: { label: L('core.wiki.readInTheWiki'), detail: p.title } }
 }

@@ -175,6 +175,30 @@ describe('LoginTerminal', () => {
     expect(u.current()).toMatchObject({ state: 'failed', error: expect.stringContaining('Cancelled') })
   })
 
+  it('signing in again over a login still there waits for the CLI, instead of ending it while the code is copied', async () => {
+    const { pty, t } = setup(() => true)
+    const s = t.start('claude')!
+    await new Promise((r) => setTimeout(r, 30))
+    // Already signed in (a plan at its limit): still running, the code can still be pasted.
+    expect(t.current()?.state).toBe('running')
+    expect(pty.killed).toBe(false)
+    await t.send(s.id, { text: 'the-new-code', enter: true })
+    expect(pty.written).toEqual(['the-new-code', '\r'])
+    pty.print('Login successful.\r\n')
+    pty.end(0)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(t.current()?.state).toBe('done')
+  })
+
+  it('signing in again: a code the CLI refuses fails with its words, not "done"', async () => {
+    const { pty, t } = setup(() => true)
+    t.start('claude')
+    pty.print("Couldn't log in: That code wasn't accepted.\r\n")
+    pty.end(1)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(t.current()).toMatchObject({ state: 'failed', error: expect.stringContaining("wasn't accepted") })
+  })
+
   it('a stop cancels; with no terminal on this system there is nothing to start', () => {
     const { t } = setup(() => false)
     const s = t.start('codex')!

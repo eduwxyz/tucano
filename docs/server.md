@@ -101,7 +101,7 @@ npm run server -- pair 1440     # good for a day instead of 10 minutes (up to a 
 
 Open the first line on the phone (or show it as a QR code and point the Camera at it). The app trades the code for a key of its own, and the code stops working. The second line does the same for a browser. The same link opens it in the desktop app, in **Settings › Servers › Connect to a server**, which trades the code for a key of that computer's own. Once you're signed in, **Settings › People › Connect a phone** makes a code too, as a QR code, for whoever is signed in: each person connects their own phone, as themselves. Each phone has its own key; removing someone ends all of theirs. The app needs the server on HTTPS (a reverse proxy, below), or on `127.0.0.1` while testing.
 
-Someone you invite can also open the invite link in the app: it asks their name, and they're in.
+Someone you invite can also open the invite link in the app: one page shows the team, who invited them and their name already filled in, and they're in.
 
 ## Reaching it
 
@@ -145,6 +145,14 @@ Then run `sudo systemctl enable --now tucano`. The logs are in `journalctl -u tu
 
 To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl restart tucano`.
 
+## Restoring a backup
+
+In the desktop app, use **Settings → General → Export everything**. The ZIP includes the database, wiki and documents, including document versions and trash. The exporter stops if those cannot fit. It includes the newest agent files that fit and reports how many it left out. Limits are 700 MiB per file, 1,536 MiB unpacked and 950 MiB for the archive.
+
+As the server owner, upload the ZIP in **Settings → General**, check the summary and confirm. A daily `.db` backup contains only the database. Restoring it also moves the server’s current wiki, documents and agent files aside, so use a full ZIP to bring those files with you. Preparing a different valid backup replaces the preview. A tab showing an older preview must load the file again.
+
+The server restarts on confirmation. If you started it without a service supervisor, start it again yourself. If the process stops during the swap, the next start resumes it. Leave the contents of `restore/` in the data directory in place. After a successful restore, the previous workspace is in `restore/before-…/`. A later successful restore can remove that copy. Keep an independent backup if you need it longer.
+
 ## Settings
 
 | Variable | Default | |
@@ -156,10 +164,22 @@ To update Tucano, run `git pull && npm ci && npm run build && sudo systemctl res
 | `TUCANO_URL` | where it listens | The address people open, behind a proxy (`https://tucano.example.com`): what `link` prints |
 | `TUCANO_PUSH_URL` | `https://tucano.sh/api/push` | The relay that delivers notifications to the iPhone app while it's closed (`site/push.js`), or `off`. The relay gets each notification's title and line, and the phone's handle, and keeps nothing |
 | `TUCANO_TRUST_PROXY` | off | `1` behind a reverse proxy: each visitor's address comes from `X-Forwarded-For` |
+| `TUCANO_TELEMETRY` | the owner's setting | `off` keeps the anonymous usage data off whatever the setting says (so does `DO_NOT_TRACK=1`). See [telemetry.md](telemetry.md) |
+| `TUCANO_TELEMETRY_DEFAULT` | off | `on`: the usage data is on until the owner turns it off in Settings (Tucano Pro) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | none | An outbound proxy for connectors and the server's other requests (`http://user:password@proxy:3128`); `localhost` never goes through it |
 | `TUCANO_SYSTEM_CA` | on | Tucano trusts the system's root certificates (`/etc/ssl`) as well as Node's, for a network that inspects HTTPS; `0` turns that off |
 
 Once a browser has the cookie, the server answers only its own page: a page of another site (a sibling subdomain included) can't call it, and no site can show it inside a frame. Twenty wrong tokens from one address in ten minutes lock that address out for ten minutes.
+
+## WhatsApp's official API
+
+A number on Meta's official WhatsApp Cloud API needs Meta to reach Tucano when a message arrives. On a server with an `https://` `TUCANO_URL`, Meta calls the server itself at `<TUCANO_URL>/whatsapp/webhook`; anywhere else (the desktop, or a server without HTTPS) the calls come through the relay on tucano.sh, sealed for that Tucano as a routine's address from outside is.
+
+- When a number is added in **Settings › Phone**, Tucano checks its keys with Meta (the app secret too, sent as `appsecret_proof`), keeps the access token and the app secret encrypted, and tells Meta the webhook address and the verify token for that WhatsApp Business Account (`POST /<WABA ID>/subscribed_apps` with `override_callback_uri`). That address takes over the account's webhooks from any other integration while the number is in Tucano. Tucano then reads back where Meta delivers (`GET /<phone number ID>?fields=webhook_configuration`): an override set on the number itself comes first, and the screen says "Meta delivers elsewhere" until it is taken off. Removing the account's last number in Tucano puts the app's own callback back (`POST /<WABA ID>/subscribed_apps` with no body).
+- Your Meta app needs the WhatsApp product with its webhook fields subscribed to `messages`, and to `smb_message_echoes` for a number that is also on the WhatsApp Business app (coexistence; the field exists only for those numbers): that's how an answer the owner sends from the phone, or fixes or deletes there, pauses the agents in that conversation.
+- If Meta can't be told (the token lacks `whatsapp_business_management`, say), the number's screen shows the address and the verify token with copy buttons: paste them in the app's panel at Meta (WhatsApp › Configuration) and subscribe to the same fields.
+- **Replace keys** on the number's screen takes a new access token and/or app secret, checked with Meta the same way, and keeps the number, its rules and its conversations. If Meta's calls for a number keep arriving signed with another app secret, the screen says so.
+- Behind a reverse proxy, pass `/whatsapp/webhook` through to Tucano with no sign-in in front of it and without changing the body: each POST is signed with the app secret (`X-Hub-Signature-256`), and Tucano refuses an unsigned or wrongly signed one; only the app secrets of the numbers a body names are tried. A body over 1 MB is refused, and one address may call at most 600 times a minute.
 
 ## Traces with OpenTelemetry
 

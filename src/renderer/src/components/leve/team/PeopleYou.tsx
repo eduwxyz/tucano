@@ -20,11 +20,11 @@ export function YouCard(): ReactNode {
   const answering = coveredBy(me.id, people, now)
   const keepers = people.filter((p) => p.role !== 'member' && p.id !== me.id).map((p) => firstName(p.name))
   return (
-    <section className="lv-card lvt-pyou" aria-label={L('Você', 'You')}>
+    <section className="lv-card lvt-pyou" aria-label={L('ui.leve.team.peopleYou.you')}>
       <div className="lvt-pyou__head">
         <PersonFace id={me.id} name={me.name} size={44} />
         <span className="lvt-pyou__who">
-          <strong>{L('Você', 'You')}</strong>
+          <strong>{L('ui.leve.team.peopleYou.you')}</strong>
           <span>{[me.name, me.role === 'owner' ? '' : me.about.trim()].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="lvt-ptag">{roleWords(me.role)}</span>
@@ -32,25 +32,25 @@ export function YouCard(): ReactNode {
 
       <div className="lvt-pyou__rows">
         <div className="lvt-pyou__row">
-          <span>{L('O que você vê', 'What you see')}</span>
+          <span>{L('ui.leve.team.peopleYou.whatYouSee')}</span>
           <span>
-            {seesWords(me, agents, conversations)} {L('Grupos fechados e conversas, só os que você participa.', 'Closed groups and conversations, only the ones you are in.')}
+            {seesWords(me, agents, conversations)} {L('ui.leve.team.peopleYou.closedGroupsAndConversations')}
           </span>
         </div>
         {cares.length > 0 && (
           <div className="lvt-pyou__row">
-            <span>{L('Você cuida de', 'You look after')}</span>
-            <span>{L(`${sentence(cares)}. Os oks chegam pra você.`, `${sentence(cares)}. Their oks come to you.`)}</span>
+            <span>{L('ui.leve.team.peopleYou.youLookAfter')}</span>
+            <span>{L('ui.leve.team.peopleYou.sentenceTheirOksComeToYou', { sentence: sentence(cares) })}</span>
           </div>
         )}
         {answering.length > 0 && (
           <div className="lvt-pyou__row">
-            <span>{L('Você responde por', 'You answer for')}</span>
-            <span>{sentence(answering.map((p) => L(`${firstName(p.name)}, até ${dayWords(p.delegateUntil!)}`, `${firstName(p.name)}, until ${dayWords(p.delegateUntil!)}`)))}.</span>
+            <span>{L('ui.leve.team.peopleYou.youAnswerFor')}</span>
+            <span>{sentence(answering.map((p) => L('ui.leve.team.peopleYou.firstnameUntilDaywords', { firstName: firstName(p.name), dayWords: dayWords(p.delegateUntil!) })))}.</span>
           </div>
         )}
       </div>
-      {me.role === 'member' && keepers.length > 0 && <p className="lvt-pyou__note">{L(`Quem muda isso é quem cuida do Tucano: ${sentence(keepers)}.`, `Whoever looks after Tucano changes this: ${sentence(keepers)}.`)}</p>}
+      {me.role === 'member' && keepers.length > 0 && <p className="lvt-pyou__note">{L('ui.leve.team.peopleYou.whoeverLooksAfterTucanoChanges', { sentence: sentence(keepers) })}</p>}
 
       <Cover key={`${me.delegateTo ?? ''}:${me.delegateUntil ?? 0}`} />
     </section>
@@ -82,11 +82,11 @@ export function Cover({ bare }: { bare?: boolean } = {}): ReactNode {
   return (
     <div className={`lvt-pyou__cover ${bare ? 'lvt-pyou__cover--bare' : ''}`}>
       {bare ? (
-        <span className="lvt-psees__note">{L('Vai ficar fora? Escolha alguém pra responder as perguntas e dar os oks no seu lugar.', 'Going to be away? Pick someone to answer the questions and give the oks in your place.')}</span>
+        <span className="lvt-psees__note">{L('ui.leve.team.peopleYou.goingToBeAwayPickSomeone')}</span>
       ) : (
         <div className="lvt-pyou__cover-head">
-          <h2>{L('Quem responde por mim', 'Who answers for me')}</h2>
-          <p>{L('Vai ficar fora? Escolha alguém pra responder as perguntas e dar os oks no seu lugar.', 'Going to be away? Pick someone to answer the questions and give the oks in your place.')}</p>
+          <h2>{L('ui.leve.team.peopleYou.whoAnswersForMe')}</h2>
+          <p>{L('ui.leve.team.peopleYou.goingToBeAwayPickSomeone')}</p>
         </div>
       )}
 
@@ -94,18 +94,18 @@ export function Cover({ bare }: { bare?: boolean } = {}): ReactNode {
         <div className="lvt-pyou__set">
           <PersonFace id={set.by.id} name={set.by.name} size={34} />
           <span className="lvt-pyou__set-text">
-            <strong>{L(`${firstName(set.by.name)} responde por você até ${dayWords(set.until)}.`, `${firstName(set.by.name)} answers for you until ${dayWords(set.until)}.`)}</strong>
-            <span>{L(`As perguntas e os oks vão pra ${firstName(set.by.name)}.`, `The questions and the oks go to ${firstName(set.by.name)}.`)}</span>
+            <strong>{L('ui.leve.team.peopleYou.firstnameAnswersForYouUntil', { firstName: firstName(set.by.name), dayWords: dayWords(set.until) })}</strong>
+            <span>{L('ui.leve.team.peopleYou.questionsAndTheOksGoToFirstname', { firstName: firstName(set.by.name) })}</span>
           </span>
           <button type="button" className="lvt-pyou__back" disabled={busy} onClick={() => run(setDelegation(null))}>
-            {L('Voltei', "I'm back")}
+            {L('ui.leve.team.peopleYou.imBack')}
           </button>
         </div>
       ) : choices.length === 0 ? (
-        <span className="lvt-pyou__hint">{L('Quando tiver mais alguém aqui que veja todo o time, dá pra escolher quem responde por você.', 'Once someone else here sees the whole team, you can pick who answers for you.')}</span>
+        <span className="lvt-pyou__hint">{L('ui.leve.team.peopleYou.onceSomeoneElseHereSeesThe')}</span>
       ) : (
         <>
-          <div className="lvt-pchips" role="radiogroup" aria-label={L('Quem responde por mim', 'Who answers for me')}>
+          <div className="lvt-pchips" role="radiogroup" aria-label={L('ui.leve.team.peopleYou.whoAnswersForMe')}>
             {choices.map((p) => (
               <button key={p.id} type="button" role="radio" aria-checked={to === p.id} title={`${p.name} · ${personLine(p)}`} className={`lvt-pchip lvt-pchip--face lvt-pchip--tall ${to === p.id ? 'is-on' : ''}`} onClick={() => setTo(p.id)}>
                 <PersonFace id={p.id} name={p.name} size={26} /> {firstName(p.name)}
@@ -114,17 +114,17 @@ export function Cover({ bare }: { bare?: boolean } = {}): ReactNode {
           </div>
           <div className="lvt-pyou__when">
             <label className="lv-field">
-              <span>{L('Até quando', 'Until when')}</span>
+              <span>{L('ui.leve.team.peopleYou.untilWhen')}</span>
               <input type="date" value={until} min={dateInput(now)} onChange={(e) => setUntil(e.target.value)} />
             </label>
             <button type="button" className="lv-btn lv-btn--go lv-btn--tall" disabled={!ready || busy} onClick={() => ready && run(setDelegation(to, end))}>
-              {L('Salvar', 'Save')}
+              {L('ui.leve.team.peopleYou.save')}
             </button>
           </div>
           <span className="lvt-pyou__hint">
             {ready
-              ? L(`Nesse período, ${firstName(picked.name)} responde e aprova por você. Você continua vendo tudo o que é seu.`, `Meanwhile ${firstName(picked.name)} answers and approves for you. You still see everything that is yours.`)
-              : L('Escolha uma pessoa e até quando.', 'Pick a person and until when.')}
+              ? L('ui.leve.team.peopleYou.meanwhileFirstnameAnswers', { firstName: firstName(picked.name) })
+              : L('ui.leve.team.peopleYou.pickAPersonAndUntilWhen')}
           </span>
         </>
       )}

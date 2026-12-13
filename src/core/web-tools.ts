@@ -15,40 +15,34 @@ const MAX_SNIPPET = 700 // characters of each result's text
 const MAX_PAGE = 40_000 // characters of a page handed to the model
 const MAX_BODY = 512 * 1024
 
-export const BUSCAR_NA_WEB: ToolDef = {
-  name: 'buscar_na_web',
+export const SEARCH_WEB: ToolDef = {
+  name: 'search_web',
   get description() {
-    return L(
-      'Busca na web e devolve os resultados: título, endereço, data e um trecho de cada. Use pra fatos recentes, preços, documentação, notícias. Pra ler um resultado inteiro, use ler_pagina com o endereço.',
-      'Searches the web and returns the results: title, address, date and an excerpt of each. Use it for recent facts, prices, documentation, news. To read a result in full, use ler_pagina with its address.'
-    )
+    return L('core.webTools.searchesTheWebAndReturns')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
       properties: {
-        busca: { type: 'string', description: L('O que buscar, como você digitaria num buscador.', 'What to search for, as you would type it in a search engine.') },
-        quantos: { type: 'number', description: L(`Quantos resultados (1 a ${MAX_RESULTS}; 6 se não disser).`, `How many results (1 to ${MAX_RESULTS}; 6 if not said).`) }
+        query: { type: 'string', description: L('core.webTools.whatToSearchForAsYouWould') },
+        count: { type: 'number', description: L('core.webTools.howManyResults1ToMaxresults', { maxResults: MAX_RESULTS }) }
       },
-      required: ['busca']
+      required: ['query']
     }
   }
 }
 
-export const LER_PAGINA: ToolDef = {
-  name: 'ler_pagina',
+export const READ_WEB_PAGE: ToolDef = {
+  name: 'read_web_page',
   get description() {
-    return L(
-      'Lê uma página da web (ou um PDF na web) e devolve o texto principal, sem menus nem anúncios. Só endereços públicos, com http:// ou https://. Uma página longa vem em partes: o aviso no fim diz de onde continuar (de).',
-      'Reads a web page (or a PDF on the web) and returns its main text, without menus or ads. Public addresses only, with http:// or https://. A long page comes in parts: the note at the end says where to go on from (de).'
-    )
+    return L('core.webTools.readsAWebPageOrAPdfOnThe')
   },
   get inputSchema() {
     return {
       type: 'object' as const,
       properties: {
-        url: { type: 'string', description: L('O endereço da página.', "The page's address.") },
-        de: { type: 'number', description: L('De que caractere começar (0 no início).', 'Which character to start from (0 at the start).') }
+        url: { type: 'string', description: L('core.webTools.pagesAddress') },
+        from: { type: 'number', description: L('core.webTools.whichCharacterToStartFrom') }
       },
       required: ['url']
     }
@@ -107,30 +101,30 @@ export async function searchWeb(query: string, count = 6, f: typeof fetch = fetc
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'web_search_exa', arguments: { query, numResults: Math.min(MAX_RESULTS, Math.max(1, Math.round(count))) } } }),
     signal: AbortSignal.timeout(25_000)
   })
-  if (res.status === 429) throw new Error(L('A busca está no limite de uso por agora. Tente de novo em alguns minutos.', 'Search is at its usage limit for now. Try again in a few minutes.'))
-  if (!res.ok) throw new Error(L(`A busca respondeu ${res.status}.`, `The search answered ${res.status}.`))
+  if (res.status === 429) throw new Error(L('core.webTools.searchIsAtItsUsageLimitFor'))
+  if (!res.ok) throw new Error(L('core.webTools.searchAnsweredStatus', { status: res.status }))
   const body = (await res.text()).slice(0, MAX_BODY)
   const result = resultOf(body)
   const text = result?.content?.find((c) => c.text)?.text ?? ''
-  if (result?.isError) throw new Error(text || L('A busca falhou.', 'The search failed.'))
+  if (result?.isError) throw new Error(text || L('core.webTools.searchFailed'))
   return parseExa(text)
 }
 
 // The results as the model reads them: numbered, with where each came from.
 export function formatResults(query: string, results: WebResult[]): string {
-  if (!results.length) return L(`Nenhum resultado para "${query}".`, `No results for "${query}".`)
+  if (!results.length) return L('core.webTools.noResultsForQuery', { query })
   return results
     .map((r, i) => {
       const text = r.text ? r.text.replace(/\s+/g, ' ').trim() : ''
       const snippet = text.length > MAX_SNIPPET ? `${text.slice(0, MAX_SNIPPET)}…` : text
-      return [`${i + 1}. ${r.title ?? r.url}`, r.url, r.published ? `${L('Publicado', 'Published')}: ${r.published}` : '', snippet].filter(Boolean).join('\n')
+      return [`${i + 1}. ${r.title ?? r.url}`, r.url, r.published ? `${L('core.webTools.published')}: ${r.published}` : '', snippet].filter(Boolean).join('\n')
     })
     .join('\n\n')
 }
 
 export async function readPage(url: string, fetcher: Fetcher = safeFetch()): Promise<string> {
   const { title, text } = await extractLink(url.trim(), fetcher)
-  const body = text.length > MAX_PAGE ? `${text.slice(0, MAX_PAGE)}\n\n[… ${L(`cortado: mais ${text.length - MAX_PAGE} caracteres`, `cut: ${text.length - MAX_PAGE} more characters`)}]` : text
+  const body = text.length > MAX_PAGE ? `${text.slice(0, MAX_PAGE)}\n\n[… ${L('core.webTools.cutTextcountMoreCharacters', { textCount: text.length - MAX_PAGE })}]` : text
   return `# ${title}\n${url.trim()}\n\n${body}`
 }
 
@@ -139,10 +133,10 @@ export async function readPage(url: string, fetcher: Fetcher = safeFetch()): Pro
 // (engines/antigravity.ts); with no limit and from the start, the page as it is.
 export function pagePart(page: string, from = 0, maxBytes = Number.POSITIVE_INFINITY): string {
   const start = Math.min(Math.max(0, Math.floor(from) || 0), page.length)
-  if (start >= page.length && start > 0) return L(`[a página acaba no caractere ${page.length}: não há mais o que ler]`, `[the page ends at character ${page.length}: there is nothing more to read]`)
-  const head = start > 0 ? `${L(`[a partir do caractere ${start} de ${page.length}]`, `[from character ${start} of ${page.length}]`)}\n` : ''
+  if (start >= page.length && start > 0) return L('core.webTools.pageEndsAtCharacterPagecount', { pageCount: page.length })
+  const head = start > 0 ? `${L('core.webTools.fromCharacterStartOfPagecount', { start, pageCount: page.length })}\n` : ''
   const more = (end: number, left = page.length - end): string =>
-    `\n${L(`[a página continua: ${left} caracteres a mais. Leia com ler_pagina, a mesma url e de: ${end}]`, `[the page goes on: ${left} more characters. Read them with ler_pagina, the same url and de: ${end}]`)}`
+    `\n${L('core.webTools.pageGoesOnLeftMoreCharacters', { left, end })}`
   const bytes = (t: string): number => Buffer.byteLength(t, 'utf8')
   const room = maxBytes - bytes(head) - bytes(more(page.length, page.length)) // no note is longer than this one
   let end = Math.min(page.length, start + Math.max(1, Math.floor(Math.min(room, page.length))))

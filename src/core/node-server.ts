@@ -18,6 +18,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { upgradeCall } from '../shared/tool-aliases'
 import type { Agent, AgentApp, ConnectorStatus, ConnectorTool, NodeLogEntry, ToolClass } from '../shared/types'
 import { META_FLOOR, META_HIGH_RISK } from '../shared/classify'
 import { NEVER } from './local-paths'
@@ -42,24 +43,21 @@ const MAX_SUMMARY = 300
 const meta = (floor: ToolClass, highRisk = false): Record<string, unknown> => ({ [META_FLOOR]: floor, ...(highRisk ? { [META_HIGH_RISK]: true } : {}) })
 
 export function nodeTools(machine = systemName()): Tool[] {
-  const path = { type: 'string', description: L('Caminho absoluto, com ~, ou relativo à pasta de trabalho do nó.', "Absolute path, with ~, or relative to the node's working folder.") }
+  const path = { type: 'string', description: L('core.nodeServer.absolutePathWithOrRelative') }
   return [
     {
       name: NODE_BASH,
-      description: L(
-        `Roda um comando no computador da pessoa (${machine}), como ela, com o que ela tem instalado. Por padrão na pasta de trabalho do nó; use cd ou caminhos absolutos pros repositórios dela.`,
-        `Runs a command on the person's computer (${machine}), as them, with what they have installed. In the node's working folder by default; use cd or absolute paths for their repositories.`
-      ),
-      inputSchema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: DESCRIPTION_HINT() }, timeout_seconds: { type: 'number', description: L('Até 600; padrão 120.', 'Up to 600; 120 by default.') } }, required: ['command'] },
+      description: L('core.nodeServer.runsACommandOnThePersons', { machine }),
+      inputSchema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: DESCRIPTION_HINT() }, timeout_seconds: { type: 'number', description: L('core.nodeServer.upTo600120ByDefault') } }, required: ['command'] },
       annotations: { readOnlyHint: false },
       _meta: meta('write')
     },
-    { name: 'node_read_file', description: L('Lê um arquivo de texto de uma pasta que a pessoa emprestou neste computador.', 'Reads a text file from a folder the person lent on this computer.'), inputSchema: { type: 'object', properties: { path }, required: ['path'] }, annotations: { readOnlyHint: true } },
-    { name: 'node_list', description: L('Lista uma pasta emprestada deste computador (nome, se é pasta, tamanho). Com "~" ou vazio, diz quais pastas estão emprestadas.', 'Lists a lent folder of this computer (name, whether it is a folder, size). With "~" or empty, says which folders are lent.'), inputSchema: { type: 'object', properties: { path }, required: ['path'] }, annotations: { readOnlyHint: true } },
-    { name: 'node_write_file', description: L('Cria ou sobrescreve um arquivo numa pasta emprestada deste computador, criando as pastas que faltarem.', 'Creates or overwrites a file in a lent folder of this computer, creating any missing folders.'), inputSchema: { type: 'object', properties: { path, content: { type: 'string' } }, required: ['path', 'content'] }, annotations: { readOnlyHint: false }, _meta: meta('write') },
+    { name: 'node_read_file', description: L('core.nodeServer.readsATextFileFromAFolder'), inputSchema: { type: 'object', properties: { path }, required: ['path'] }, annotations: { readOnlyHint: true } },
+    { name: 'node_list', description: L('core.nodeServer.listsALentFolderOfThisComputer'), inputSchema: { type: 'object', properties: { path }, required: ['path'] }, annotations: { readOnlyHint: true } },
+    { name: 'node_write_file', description: L('core.nodeServer.createsOrOverwritesAFile'), inputSchema: { type: 'object', properties: { path, content: { type: 'string' } }, required: ['path', 'content'] }, annotations: { readOnlyHint: false }, _meta: meta('write') },
     {
       name: 'node_edit_file',
-      description: L('Troca um trecho exato de um arquivo numa pasta emprestada deste computador por outro.', 'Replaces an exact stretch of a file in a lent folder of this computer with another.'),
+      description: L('core.nodeServer.replacesAnExactStretchOf'),
       inputSchema: { type: 'object', properties: { path, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_text', 'new_text'] },
       annotations: { readOnlyHint: false },
       _meta: meta('write')
@@ -116,14 +114,11 @@ const slug = (name: string): string => name.toLowerCase().normalize('NFD').repla
 // The class set on this computer is the floor the server can't go below; the owner's high-risk mark goes along.
 const annotate = (cls: ConnectorTool['cls']): Tool['annotations'] => (cls === 'read' ? { readOnlyHint: true } : cls === 'sensitive' ? { readOnlyHint: false, destructiveHint: true } : { readOnlyHint: false })
 // The browser's and apps' reading tools only read; their actions change something.
-const READS = /^(navegador_(ler|ver|esperar)|apps?_(listar|ver|ler))$/
+const READS = /^(browser_(read|screenshot|wait)|app_(list|read))$/
 
 const approvedTool = (): Tool => ({
   name: NODE_APPROVED,
-  description: L(
-    'Faz, depois da aprovação da pessoa, um clique ou tecla arriscado no navegador ou num app deste computador que a ferramenta recusou. Passe exatamente o que ela devolveu em "aprovar".',
-    'Does, after the person approves, a risky click or key in this computer\'s browser or an app that the tool turned down. Pass exactly what it returned under "approve".'
-  ),
+  description: L('core.nodeServer.doesAfterThePersonApproves'),
   inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['browser', 'apps'] }, args: { type: 'object' } }, required: ['kind', 'args'] },
   annotations: { readOnlyHint: false, destructiveHint: true },
   _meta: meta('sensitive')
@@ -175,7 +170,11 @@ export class NodeServer {
   mcp(): Server {
     const server = new Server({ name: 'tucano-node', version: '1.0.0' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: this.tools() }))
-    server.setRequestHandler(CallToolRequestSchema, async (r) => this.call(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>))
+    // A server from before the tools moved to English still calls them by their old names.
+    server.setRequestHandler(CallToolRequestSchema, async (r) => {
+      const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
+      return this.call(name, args)
+    })
     return server
   }
 
@@ -225,11 +224,11 @@ export class NodeServer {
       case NODE_APPROVED:
         return this.approved(agent, args)
     }
-    if (this.reach.browser && name.startsWith('navegador_')) return asked('browser', await this.reach.browser.call(agent, name, args, ctx))
-    if (this.reach.apps && /^apps?_/.test(name)) return asked('apps', await this.reach.apps.call(agent, name, args))
+    if (this.reach.browser && name.startsWith('browser_')) return asked('browser', await this.reach.browser.call(agent, name, args, ctx))
+    if (this.reach.apps && /^app_/.test(name)) return asked('apps', await this.reach.apps.call(agent, name, args))
     const hit = this.connectorTools().find((t) => t.tool.name === name)
     if (hit && this.reach.connectors) return this.reach.connectors.call(hit.connectorId, hit.name, args)
-    return textResult(L(`Ferramenta desconhecida: ${name}`, `Unknown tool: ${name}`), true)
+    return textResult(L('core.nodeServer.unknownToolName', { name }), true)
   }
 
   // An approved risky action: the browser does it now; an app gets a one-time permit and the agent does it again.
@@ -238,13 +237,13 @@ export class NodeServer {
     const inner = (args['args'] ?? {}) as Record<string, unknown>
     if (kind === 'browser' && this.reach.browser) {
       const r = await this.reach.browser.approved(agent, inner)
-      return textResult(r.ok ? r.text || L('Feito.', 'Done.') : r.text, !r.ok)
+      return textResult(r.ok ? r.text || L('core.nodeServer.done') : r.text, !r.ok)
     }
     if (kind === 'apps' && this.reach.apps) {
       const r = this.reach.apps.approved(agent, inner)
-      return r.ok ? textResult(L('Aprovado: faça a mesma ação de novo no app, agora ela passa.', 'Approved: do the same action again in the app; now it goes through.')) : textResult(r.text, true)
+      return r.ok ? textResult(L('core.nodeServer.approvedDoTheSameActionAgain')) : textResult(r.text, true)
     }
-    return textResult(L('Nada a aprovar aqui.', 'Nothing to approve here.'), true)
+    return textResult(L('core.nodeServer.nothingToApproveHere'), true)
   }
 }
 
@@ -253,10 +252,7 @@ function asked(kind: 'browser' | 'apps', out: BrowserOutcome | AppOutcome): Call
   if (!out.approval) return out.result
   const approve = JSON.stringify({ kind, args: out.approval.args })
   return textResult(
-    L(
-      `Isso precisa da aprovação da pessoa (${out.approval.why}): ${out.approval.detail}. Chame ${NODE_APPROVED} com exatamente ${approve} (aprovar), que pede a aprovação dela.`,
-      `This needs the person's approval (${out.approval.why}): ${out.approval.detail}. Call ${NODE_APPROVED} with exactly ${approve} (approve), which asks for it.`
-    ),
+    L('core.nodeServer.thisNeedsThePersonsApproval', { why: out.approval.why, detail: out.approval.detail, nodeApproved: NODE_APPROVED, approve }),
     true
   )
 }
@@ -272,10 +268,10 @@ function list(dir: string): CallToolResult {
         return e.name
       }
     })
-    const more = entries.length > MAX_LIST ? `\n${L(`… e mais ${entries.length - MAX_LIST}`, `… and ${entries.length - MAX_LIST} more`)}` : ''
+    const more = entries.length > MAX_LIST ? `\n${L('core.nodeServer.andEntriescountMore', { entriesCount: entries.length - MAX_LIST })}` : ''
     return textResult(`${dir}\n${lines.join('\n')}${more}`)
   } catch (e) {
-    return textResult(L(`Não deu pra listar ${dir}: ${(e as Error).message}`, `Couldn't list ${dir}: ${(e as Error).message}`), true)
+    return textResult(L('core.nodeServer.couldntListDirMessage', { dir, message: (e as Error).message }), true)
   }
 }
 
@@ -310,22 +306,22 @@ const RUNS_LATER = new Set(['.git', '.husky', '.envrc', '.zshrc', '.zprofile', '
 
 export function nodePath(raw: string, o: { cwd: string; folders: string[]; dataDir?: string; home?: string }, write: boolean): { path: string } | { error: string } {
   const asked = raw.trim()
-  if (!asked || asked.includes('\0')) return { error: L('Faltou o caminho.', 'Missing the path.') }
+  if (!asked || asked.includes('\0')) return { error: L('core.nodeServer.missingThePath') }
   const s = asked === '~' || asked.startsWith('~/') ? join(o.home ?? homedir(), asked.slice(1)) : asked
   const path = realish(macPath(s, o.cwd))
   const roots = [o.cwd, ...o.folders].map(realish)
   const root = roots.find((r) => inside(path, r))
-  const lent = o.folders.length ? o.folders.join(', ') : L('nenhuma', 'none')
-  if (!root) return { error: L(`Fora das pastas emprestadas deste computador (${lent}). Peça à pessoa pra emprestar a pasta em Configurações › Servidores.`, `Outside the folders lent on this computer (${lent}). Ask the person to lend the folder in Settings › Servers.`) }
-  if (path.split(sep).some((part) => NEVER.has(part))) return { error: L('Essa pasta guarda chaves e credenciais; o nó não alcança.', 'That folder holds keys and credentials; the node does not reach it.') }
-  if (o.dataDir && root !== realish(o.cwd) && inside(path, realish(o.dataDir))) return { error: L('Esses são os dados do próprio Tucano; o nó não alcança.', "That's Tucano's own data; the node does not reach it.") }
-  if (write && relative(root, path).split(sep).some((part) => RUNS_LATER.has(part))) return { error: L('Isso roda depois, sozinho (git, perfil do terminal): o nó não grava aí por ferramenta de arquivo. Se precisar, use um comando, que passa pelas aprovações.', "That runs later on its own (git, the shell profile): the node doesn't write there with a file tool. If needed, use a command, which goes through the approvals.") }
+  const lent = o.folders.length ? o.folders.join(', ') : L('core.nodeServer.none')
+  if (!root) return { error: L('core.nodeServer.outsideTheFoldersLentOnThis', { lent }) }
+  if (path.split(sep).some((part) => NEVER.has(part))) return { error: L('core.nodeServer.thatFolderHoldsKeysAndCredentials') }
+  if (o.dataDir && root !== realish(o.cwd) && inside(path, realish(o.dataDir))) return { error: L('core.nodeServer.thatsTucanosOwnDataTheNode') }
+  if (write && relative(root, path).split(sep).some((part) => RUNS_LATER.has(part))) return { error: L('core.nodeServer.thatRunsLaterOnItsOwnGit') }
   return { path }
 }
 
 function lentList(folders: string[], cwd: string): string {
-  const lines = folders.length ? folders : [L('(nenhuma: só a pasta de trabalho do nó)', "(none: only the node's working folder)")]
-  return `${L('Pastas emprestadas deste computador:', 'Folders lent on this computer:')}\n${lines.join('\n')}\n${L('Pasta de trabalho do nó:', "The node's working folder:")} ${cwd}`
+  const lines = folders.length ? folders : [L('core.nodeServer.noneOnlyTheNodesWorkingFolder')]
+  return `${L('core.nodeServer.foldersLentOnThisComputer')}\n${lines.join('\n')}\n${L('core.nodeServer.nodesWorkingFolder')} ${cwd}`
 }
 
 // ---------- what the server ran here ----------
@@ -339,7 +335,7 @@ const clipText = (t: string): string => {
 // was: only how long it was. The field it went into stays, to tell what happened.
 const TYPED = new Set(['texto', 'text', 'value', 'valor', 'content', 'conteudo', 'password', 'senha', 'input', 'message', 'mensagem', 'body', 'query'])
 function untyped(v: unknown, key = ''): unknown {
-  if (typeof v === 'string') return TYPED.has(key.toLowerCase()) ? L(`(${v.length} caracteres)`, `(${v.length} characters)`) : v
+  if (typeof v === 'string') return TYPED.has(key.toLowerCase()) ? L('core.nodeServer.vcountCharacters', { vCount: v.length }) : v
   if (Array.isArray(v)) return v.map((x) => untyped(x, key))
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, untyped(x, k)]))
   return v

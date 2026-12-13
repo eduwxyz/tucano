@@ -95,26 +95,26 @@ function readPicture(zip: Zip, path: unknown, prefix: string, notes: string[]): 
   if (!avatar) return undefined
   const type = ({ png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp' } as Record<string, string>)[avatar.split('.').pop()!.toLowerCase()]
   if (!type) {
-    notes.push(L('a foto (formato que o Tucano não mostra)', "the picture (a format Tucano doesn't show)"))
+    notes.push(L('core.agentImport.pictureAFormatTucanoDoesnt'))
     return undefined
   }
   const entry = zip.entries.get(avatar)
   if (!entry) return undefined
   if (entry.size > MAX_PICTURE_BYTES) {
-    notes.push(L('a foto (grande demais)', 'the picture (too big)'))
+    notes.push(L('core.agentImport.pictureTooBig'))
     return undefined
   }
-  const bytes = attempt(() => zip.read(avatar, MAX_PICTURE_BYTES), undefined, L('a foto (não deu pra ler)', "the picture (it couldn't be read)"), notes)
+  const bytes = attempt(() => zip.read(avatar, MAX_PICTURE_BYTES), undefined, L('core.agentImport.pictureItCouldntBeRead'), notes)
   return bytes && `data:image/${type};base64,${bytes.toString('base64')}`
 }
 
 // Each skill is a folder with a SKILL.md; only the recipe comes, the files beside it are counted.
 function readSkills(zip: Zip, paths: unknown, prefix: string, notes: string[]): ForeignSkill[] {
-  const list = capped(paths, IMPORT_CAPS.skills, (n) => L(`${n} skill${n > 1 ? 's' : ''} além de ${IMPORT_CAPS.skills}`, `${n} skill${n > 1 ? 's' : ''} beyond ${IMPORT_CAPS.skills}`), notes)
+  const list = capped(paths, IMPORT_CAPS.skills, (n) => L('core.agentImport.nSkillsBeyondSkills', { n, skills: IMPORT_CAPS.skills }), notes)
   return list.flatMap((path) => {
     const folder = inside(path, `${prefix}skills/`)
     const where = folder?.split('/').pop() ?? ''
-    const text = folder && attempt(() => zip.read(`${folder}/SKILL.md`, MAX_TEXT)?.toString('utf8'), undefined, L(`a skill ${where} (não deu pra ler)`, `the ${where} skill (it couldn't be read)`), notes)
+    const text = folder && attempt(() => zip.read(`${folder}/SKILL.md`, MAX_TEXT)?.toString('utf8'), undefined, L('core.agentImport.whereSkillItCouldntBeRead', { where }), notes)
     if (!folder || !text) return []
     const fm = frontmatter(text)
     const nm = skillName(fm.name || folder.split('/').pop()!)
@@ -126,17 +126,17 @@ function readSkills(zip: Zip, paths: unknown, prefix: string, notes: string[]): 
 }
 
 const memoriesOf = (v: unknown, notes: string[]): string[] =>
-  capped(v, IMPORT_CAPS.memories, (n) => L(`${n} memória${n > 1 ? 's' : ''} além de ${IMPORT_CAPS.memories}`, `${n} memor${n > 1 ? 'ies' : 'y'} beyond ${IMPORT_CAPS.memories}`), notes).flatMap(
+  capped(v, IMPORT_CAPS.memories, (n) => L('core.agentImport.nMemoriesBeyondMemories', { n, memories: IMPORT_CAPS.memories }), notes).flatMap(
     (item) => str(typeof item === 'string' ? item : obj(item)['text'], MAX_MEMORY) || []
   )
-const routinesOver = (n: number): string => L(`${n} rotina${n > 1 ? 's' : ''} além de ${IMPORT_CAPS.routines}`, `${n} routine${n > 1 ? 's' : ''} beyond ${IMPORT_CAPS.routines}`)
-const agentsOver = (n: number): string => L(`${n} agente${n > 1 ? 's' : ''} além de ${IMPORT_CAPS.agents} (importe de novo com menos)`, `${n} agent${n > 1 ? 's' : ''} beyond ${IMPORT_CAPS.agents} (import again with fewer)`)
-const channelsOver = (n: number): string => L(`${n} ${n > 1 ? 'canais' : 'canal'} além de ${IMPORT_CAPS.channels}`, `${n} channel${n > 1 ? 's' : ''} beyond ${IMPORT_CAPS.channels}`)
+const routinesOver = (n: number): string => L('core.agentImport.nRoutinesBeyondRoutines', { n, routines: IMPORT_CAPS.routines })
+const agentsOver = (n: number): string => L('core.agentImport.nAgentsBeyondAgentsImport', { n, agents: IMPORT_CAPS.agents })
+const channelsOver = (n: number): string => L('core.agentImport.nChannelsBeyondChannels', { n, channels: IMPORT_CAPS.channels })
 
 // A routine's own time zone isn't this computer's: the time stays the same, and the summary says so.
 function zoneNote(tz: string, name: string, notes: string[]): void {
   if (tz && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone)
-    notes.push(L(`o fuso da rotina "${name}" (${tz}): o horário ficou como estava, no fuso deste computador`, `the time zone of the routine "${name}" (${tz}): the time stayed as it was, in this computer's zone`))
+    notes.push(L('core.agentImport.timeZoneOfTheRoutineName', { name, tz }))
 }
 
 // ---------- OpenBot ----------
@@ -145,15 +145,15 @@ export const isOpenBotTransfer = (zip: Zip): boolean => zip.entries.has('openbot
 
 export function readOpenBot(zip: Zip): ForeignTeam {
   const raw = zip.read('openbot-transfer.json', MAX_MANIFEST)
-  if (!raw) throw new Error(L('Esse .zip não é uma exportação do OpenBot.', "That .zip isn't an OpenBot export."))
+  if (!raw) throw new Error(L('core.agentImport.thatZipIsntAnOpenbotExport'))
   let m: Record<string, unknown>
   try {
     m = obj(JSON.parse(raw.toString('utf8')))
   } catch {
-    throw new Error(L('O arquivo de exportação do OpenBot está corrompido.', "The OpenBot export file is corrupted."))
+    throw new Error(L('core.agentImport.openbotExportFileIsCorrupted'))
   }
-  if (m['format'] !== 'openbot-instance-transfer') throw new Error(L('Esse .zip não é uma exportação do OpenBot.', "That .zip isn't an OpenBot export."))
-  if (m['version'] !== 1) throw new Error(L('Essa exportação vem de uma versão do OpenBot que o Tucano ainda não lê.', "That export comes from an OpenBot version Tucano doesn't read yet."))
+  if (m['format'] !== 'openbot-instance-transfer') throw new Error(L('core.agentImport.thatZipIsntAnOpenbotExport'))
+  if (m['version'] !== 1) throw new Error(L('core.agentImport.thatExportComesFromAnOpenbot'))
 
   const notes: string[] = []
   const agents = capped(m['agents'], IMPORT_CAPS.agents, agentsOver, notes).flatMap((item, i) => {
@@ -161,15 +161,15 @@ export function readOpenBot(zip: Zip): ForeignTeam {
       const a = openBotAgent(zip, obj(item))
       return a ? [a] : []
     } catch {
-      notes.push(L(`o agente nº ${i + 1}, que não deu pra ler`, `agent #${i + 1}, which couldn't be read`))
+      notes.push(L('core.agentImport.agentIWhichCouldntBeRead', { i: i + 1 }))
       return []
     }
   })
   const settings = obj(m['settings'])
   const servers = arr(settings['mcpServers']).flatMap((s) => str(obj(s)['name'], 128) || [])
-  if (arr(settings['customProviders']).length) notes.push(L('os provedores de modelo próprios', 'the custom model providers'))
-  if (arr(settings['routineFlows']).length) notes.push(L('os fluxos entre rotinas', 'the routine flows'))
-  if (m['shared']) notes.push(L('a pasta Shared', 'the Shared folder'))
+  if (arr(settings['customProviders']).length) notes.push(L('core.agentImport.customModelProviders'))
+  if (arr(settings['routineFlows']).length) notes.push(L('core.agentImport.routineFlows'))
+  if (m['shared']) notes.push(L('core.agentImport.sharedFolder'))
   return { source: 'OpenBot', agents, servers, notes, channels: [] }
 }
 
@@ -183,14 +183,14 @@ function openBotAgent(zip: Zip, a: Record<string, unknown>): ForeignAgent | unde
   // The standing rules live in the workspace's AGENTS.md (or CLAUDE.md), only there when the export took the files.
   const files = inside(a['files'], prefix)
   const fromFile = files
-    ? attempt(() => ['AGENTS.md', 'CLAUDE.md'].map((f) => zip.read(`${files}/${f}`, MAX_TEXT)).find(Boolean)?.toString('utf8') ?? '', '', L('o AGENTS.md (não deu pra ler)', "AGENTS.md (it couldn't be read)"), notes)
+    ? attempt(() => ['AGENTS.md', 'CLAUDE.md'].map((f) => zip.read(`${files}/${f}`, MAX_TEXT)).find(Boolean)?.toString('utf8') ?? '', '', L('core.agentImport.agentsMdItCouldntBeRead'), notes)
     : ''
   const description = typeof a['description'] === 'string' ? a['description'] : ''
   const instructions = fromFile || description
   const longPrompt = instructionLengthNote(instructions.length)
   if (longPrompt) notes.push(longPrompt)
-  if (!fromFile) notes.push(description ? L('as instruções (só veio a descrição: exporte com os arquivos)', 'the instructions (only the description came: export with the files)') : L('as instruções (exporte com os arquivos)', 'the instructions (export with the files)'))
-  if (files) notes.push(L('os outros arquivos do workspace', 'the other workspace files'))
+  if (!fromFile) notes.push(description ? L('core.agentImport.instructionsOnlyTheDescription') : L('core.agentImport.instructionsExportWithThe'))
+  if (files) notes.push(L('core.agentImport.otherWorkspaceFiles'))
 
   const { modelId, note } = openBotModel(str(a['provider'], 32), str(a['model'], 256))
   if (note) notes.push(note)
@@ -205,7 +205,7 @@ function openBotAgent(zip: Zip, a: Record<string, unknown>): ForeignAgent | unde
     if (!rname || !prompt) return []
     const schedule = openBotSchedule(obj(r['schedule']))
     if (!schedule) {
-      notes.push(L(`a rotina "${rname}" (horário sem equivalente aqui)`, `the routine "${rname}" (a schedule with no match here)`))
+      notes.push(L('core.agentImport.routineRnameAScheduleWith', { rname }))
       return []
     }
     zoneNote(str(r['timezone'], 64), rname, notes)
@@ -233,12 +233,12 @@ function openBotAgent(zip: Zip, a: Record<string, unknown>): ForeignAgent | unde
 
 // The same CLI keeps the model; a provider Tucano doesn't run leaves the agent on the default.
 function openBotModel(provider: string, model: string): { modelId?: string; note?: string } {
-  const engines: Record<string, EngineId> = { claude: 'claude', codex: 'codex', opencode: 'opencode', pi: 'pi', antigravity: 'antigravity', cursor: 'cursor' }
+  const engines: Record<string, EngineId> = { claude: 'claude', codex: 'codex', opencode: 'opencode', pi: 'pi', antigravity: 'antigravity', cursor: 'cursor', copilot: 'copilot' }
   const engine = engines[provider]
   if (engine === 'claude') return { modelId: /fable/i.test(model) ? 'fable' : /opus/i.test(model) ? 'opus' : /haiku/i.test(model) ? 'haiku' : 'sonnet' }
   if (engine === 'codex') return model ? { modelId: codexValue(model) } : {}
   if (engine) return model ? { modelId: customModel(engine, model) } : {}
-  return { note: L(`o modelo ${model || provider} (${provider} não roda no Tucano: ficou o modelo padrão)`, `the ${model || provider} model (${provider} doesn't run on Tucano: it got the default model)`) }
+  return { note: L('core.agentImport.modelModelProviderDoesnt', { model: model || provider, provider }) }
 }
 
 function openBotEffort(v: unknown): Effort {
@@ -301,17 +301,17 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 export function readTucanoImport(zip: Zip): ForeignTeam {
   const raw = zip.read(TUCANO_IMPORT, MAX_MANIFEST)
-  if (!raw) throw new Error(L('Esse .zip não é uma exportação pro Tucano.', "That .zip isn't an export for Tucano."))
+  if (!raw) throw new Error(L('core.agentImport.thatZipIsntAnExportForTucano'))
   let m: Record<string, unknown>
   try {
     m = obj(JSON.parse(raw.toString('utf8')))
   } catch {
-    throw new Error(L('O arquivo tucano-import.json está corrompido.', 'The tucano-import.json file is corrupted.'))
+    throw new Error(L('core.agentImport.tucanoImportJsonFileIsCorrupted'))
   }
-  if (m['format'] !== 'tucano-agent-import') throw new Error(L('Esse .zip não é uma exportação pro Tucano.', "That .zip isn't an export for Tucano."))
-  if (m['version'] !== 1) throw new Error(L('Essa exportação é de uma versão mais nova do formato. Atualize o Tucano.', 'That export is from a newer version of the format. Update Tucano.'))
+  if (m['format'] !== 'tucano-agent-import') throw new Error(L('core.agentImport.thatZipIsntAnExportForTucano'))
+  if (m['version'] !== 1) throw new Error(L('core.agentImport.thatExportIsFromANewerVersion'))
   const app = str(m['source'], 40)
-  const source = SOURCES[app] ?? (app || L('outro app', 'another app'))
+  const source = SOURCES[app] ?? (app || L('core.agentImport.anotherApp'))
 
   const notes: string[] = []
   const keys = new Set<string>()
@@ -319,13 +319,13 @@ export function readTucanoImport(zip: Zip): ForeignTeam {
     try {
       const a = tucanoAgent(zip, obj(item), source)
       if (!a || keys.has(a.key)) {
-        notes.push(L(`o agente nº ${i + 1} (sem nome, ou com a chave inválida ou repetida)`, `agent #${i + 1} (no name, or a key that's invalid or repeated)`))
+        notes.push(L('core.agentImport.agentINoNameOrAKeyThatsInvalid', { i: i + 1 }))
         return []
       }
       keys.add(a.key)
       return [a]
     } catch {
-      notes.push(L(`o agente nº ${i + 1}, que não deu pra ler`, `agent #${i + 1}, which couldn't be read`))
+      notes.push(L('core.agentImport.agentIWhichCouldntBeRead', { i: i + 1 }))
       return []
     }
   })
@@ -334,7 +334,7 @@ export function readTucanoImport(zip: Zip): ForeignTeam {
     const name = channelName(str(c['name'], 80))
     if (!name) return []
     const members = arr(c['members']).filter((k): k is string => typeof k === 'string' && keys.has(k))
-    if (arr(c['routines']).length) notes.push(L(`as rotinas do canal #${name} (crie de novo no canal)`, `the routines of #${name} (make them again in the channel)`))
+    if (arr(c['routines']).length) notes.push(L('core.agentImport.routinesOfNameMakeThemAgain', { name }))
     return [{ name, topic: str(c['topic'], 200) || undefined, members: [...new Set(members)] }]
   })
   return { source, agents, servers: [], notes, channels }
@@ -349,8 +349,8 @@ function tucanoAgent(zip: Zip, a: Record<string, unknown>, source: string): Fore
   const instructions = typeof a['instructions'] === 'string' ? a['instructions'] : ''
   const longPrompt = instructionLengthNote(instructions.length)
   if (longPrompt) notes.push(longPrompt)
-  if (!instructions) notes.push(L('as instruções (não vieram no arquivo)', "the instructions (they weren't in the file)"))
-  notes.push(L(`o modelo do ${source} (ficou o modelo padrão)`, `the ${source} model (it got the default model)`))
+  if (!instructions) notes.push(L('core.agentImport.instructionsTheyWerentIn'))
+  notes.push(L('core.agentImport.sourceModelItGotTheDefault', { source }))
 
   const routines = capped(a['routines'], IMPORT_CAPS.routines, routinesOver, notes).flatMap((item) => {
     const r = obj(item)
@@ -359,7 +359,7 @@ function tucanoAgent(zip: Zip, a: Record<string, unknown>, source: string): Fore
     if (!rname || !prompt) return []
     const schedule = tucanoSchedule(r)
     if (!schedule) {
-      notes.push(L(`a rotina "${rname}" (horário sem equivalente aqui)`, `the routine "${rname}" (a schedule with no match here)`))
+      notes.push(L('core.agentImport.routineRnameAScheduleWith', { rname }))
       return []
     }
     zoneNote(str(r['timezone'], 64), rname, notes)
@@ -437,7 +437,7 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
     const handle = handleFor(f.name, new Set(db.agents().map((x) => x.handle)))
     // The other app's model when it runs here; else one that does.
     const ready = f.modelId && (!opts.works || opts.works(f.modelId))
-    if (f.modelId && !ready) left.push(L(`@${handle}: o modelo ${f.modelId} (o CLI dele não está pronto aqui: ficou ${opts.defaultModel})`, `@${handle}: the ${f.modelId} model (its CLI isn't ready here: it got ${opts.defaultModel})`))
+    if (f.modelId && !ready) left.push(L('core.agentImport.handleTheModelidModelIts', { handle, modelId: f.modelId, defaultModel: opts.defaultModel }))
     const agent: Agent = cleanLook({
       id: randomUUID(),
       name: f.name,
@@ -465,7 +465,7 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
     for (const n of f.notes) left.push(`@${handle}: ${n}`)
 
     for (const k of f.skills) {
-      if (k.extraFiles) left.push(L(`@${handle}: ${k.extraFiles} arquivo${k.extraFiles > 1 ? 's' : ''} da skill ${k.name} além do SKILL.md`, `@${handle}: ${k.extraFiles} file${k.extraFiles > 1 ? 's' : ''} of the ${k.name} skill besides SKILL.md`))
+      if (k.extraFiles) left.push(L('core.agentImport.handleExtrafilesFilesOfThe', { handle, extraFiles: k.extraFiles, name: k.name }))
       const mine = createdSkills.get(k.name)
       const same = mine ? db.skill(mine) : undefined
       if (same && same.body === k.body) {
@@ -475,7 +475,7 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
       let nm = k.name
       if (skillsBefore.has(nm) || createdSkills.has(nm)) nm = skillName(`${k.name}-${handle}`)
       if (skillsBefore.has(nm) || createdSkills.has(nm)) {
-        left.push(L(`@${handle}: a skill ${k.name} (já existe uma com esse nome)`, `@${handle}: the ${k.name} skill (one with that name already exists)`))
+        left.push(L('core.agentImport.handleTheNameSkillOneWith', { handle, name: k.name }))
         continue
       }
       const note = overlongSkillNote(k.name, k.body.length)
@@ -550,26 +550,26 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
     if (all.some(same)) continue
     let name = c.name
     for (let i = 2; all.some((x) => x.name === name); i++) name = `${base}-${i}`
-    if (name !== c.name) left.push(L(`o canal #${c.name} já existia: os agentes entraram no #${name}, novo`, `#${c.name} already existed: the agents went into a new #${name}`))
-    if (kept.length) left.push(L(`#${name}: ${kept.join(', ')} já ${kept.length > 1 ? 'estavam' : 'estava'} aqui e não ${kept.length > 1 ? 'entraram' : 'entrou'} (só os agentes importados agora entram)`, `#${name}: ${kept.join(', ')} ${kept.length > 1 ? 'were' : 'was'} already here and stayed out (only the agents imported now go in)`))
+    if (name !== c.name) left.push(L('core.agentImport.nameAlreadyExistedTheAgents', { name: c.name, name2: name }))
+    if (kept.length) left.push(L('core.agentImport.nameKeptWereAlreadyHereAnd', { name, kept: kept.join(', '), keptCount: kept.length }))
     db.createConversation({ id: randomUUID(), kind: 'channel', name, topic: c.topic, members })
     channels++
   }
 
   const n = added.agents.length
   const parts = [
-    n && L(`${n} agente${n > 1 ? 's' : ''} sem nenhum conector e com a busca na web desligada`, `${n} agent${n > 1 ? 's' : ''} with no connector and web search off`),
+    n && L('core.agentImport.nAgentsWithNoConnectorAnd', { n }),
     added.skills && `${added.skills} skill${added.skills > 1 ? 's' : ''}`,
-    channels && L(`${channels} ${channels > 1 ? 'canais' : 'canal'}`, `${channels} channel${channels > 1 ? 's' : ''}`),
-    added.routines && L(`${added.routines} rotina${added.routines > 1 ? 's' : ''} (desligadas)`, `${added.routines} routine${added.routines > 1 ? 's' : ''} (off)`),
-    added.memories.length && L(`${added.memories.length} memória${added.memories.length > 1 ? 's' : ''} pra você confirmar`, `${added.memories.length} memor${added.memories.length > 1 ? 'ies' : 'y'} for you to confirm`)
+    channels && L('core.agentImport.channelsChannels', { channels }),
+    added.routines && L('core.agentImport.routinesRoutinesOff', { routines: added.routines }),
+    added.memories.length && L('core.agentImport.memoriescountMemoriesFor', { memoriesCount: added.memories.length })
   ].filter(Boolean)
-  const done = parts.length ? L(`Do ${team.source}, importei ${parts.join(', ')}.`, `From ${team.source}, I imported ${parts.join(', ')}.`) : L(`Nada novo do ${team.source}.`, `Nothing new from ${team.source}.`)
-  const same = added.same.length ? L(` Já existiam aqui: ${added.same.join(', ')}.`, ` Already here: ${added.same.join(', ')}.`) : ''
-  const servers = team.servers.length ? L(` Conectores pra adicionar à mão, se quiser: ${team.servers.join(', ')}.`, ` Connectors to add by hand, if you want: ${team.servers.join(', ')}.`) : ''
+  const done = parts.length ? L('core.agentImport.fromSourceIImportedParts', { source: team.source, parts: parts.join(', ') }) : L('core.agentImport.nothingNewFromSource', { source: team.source })
+  const same = added.same.length ? L('core.agentImport.alreadyHereSame', { same: added.same.join(', ') }) : ''
+  const servers = team.servers.length ? L('core.agentImport.connectorsToAddByHandIfYou', { servers: team.servers.join(', ') }) : ''
   const shown = left.slice(0, SUMMARY_LINES).map((x) => `• ${x}`)
-  if (left.length > SUMMARY_LINES) shown.push(L(`• e mais ${left.length - SUMMARY_LINES}`, `• and ${left.length - SUMMARY_LINES} more`))
-  const out = left.length ? `\n\n${L('Fica pra você ver:', 'For you to check:')}\n${shown.join('\n')}` : ''
+  if (left.length > SUMMARY_LINES) shown.push(L('core.agentImport.andLeftcountMore', { leftCount: left.length - SUMMARY_LINES }))
+  const out = left.length ? `\n\n${L('core.agentImport.forYouToCheck')}\n${shown.join('\n')}` : ''
   return { summary: `${done}${same}${servers}${out}`, agents: added.agents, memories: added.memories }
 }
 
@@ -577,6 +577,6 @@ export function applyForeignTeam(db: Db, team: ForeignTeam, opts: { defaultLimit
 export function readForeignZip(zip: Zip): ForeignTeam {
   if (isOpenBotTransfer(zip)) return readOpenBot(zip)
   if (zip.entries.has(TUCANO_IMPORT)) return readTucanoImport(zip)
-  if (zip.entries.has('openbot-import.json')) throw new Error(L('Esse .zip foi feito pro OpenBot. Pra trazer do Grok Bot, use a skill de exportação do Tucano (botão "Skill pro Grok Bot").', 'That .zip was made for OpenBot. To bring agents from Grok Bot, use Tucano\'s export skill (the "Skill for Grok Bot" button).'))
-  throw new Error(L('Não reconheci esse .zip. O Tucano importa a exportação do OpenBot (Configurações do servidor → Transfer → Export) e a do Grok Bot feita com a skill do Tucano.', "I didn't recognize that .zip. Tucano imports OpenBot's export (Server settings → Transfer → Export) and Grok Bot's, made with Tucano's skill."))
+  if (zip.entries.has('openbot-import.json')) throw new Error(L('core.agentImport.thatZipWasMadeForOpenbot'))
+  throw new Error(L('core.agentImport.iDidntRecognizeThatZipTucano'))
 }

@@ -65,12 +65,12 @@ export interface TeamRow {
 function askedOf(s: Pick<State, 'approvals'>, d: Delegation): NonNullable<TeamRow['asked']> {
   const where = { conversationId: d.conversationId, open: d.threadId ?? d.rootId }
   const what = d.text.replace(/\s+/g, ' ').trim()
-  if (d.state === 'done') return { ...where, tone: 'done', label: L('concluído', 'done'), text: what }
-  if (d.state === 'cancelled') return { ...where, tone: 'idle', label: L('cancelado', 'cancelled'), text: what }
-  if (d.state === 'failed') return { ...where, tone: 'warn', label: L('não terminou', 'did not finish'), text: what }
-  if (d.asking) return { ...where, tone: 'warn', label: L('com uma dúvida', 'has a question'), text: what }
-  if (d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending')) return { ...where, tone: 'warn', label: L('espera sua aprovação', 'waiting for your approval'), text: what }
-  return { ...where, tone: 'live', label: L('trabalhando', 'working'), text: what }
+  if (d.state === 'done') return { ...where, tone: 'done', label: L('ui.tucaScreen.done'), text: what }
+  if (d.state === 'cancelled') return { ...where, tone: 'idle', label: L('ui.tucaScreen.cancelled'), text: what }
+  if (d.state === 'failed') return { ...where, tone: 'warn', label: L('ui.tucaScreen.didNotFinish'), text: what }
+  if (d.asking) return { ...where, tone: 'warn', label: L('ui.tucaScreen.hasAQuestion'), text: what }
+  if (d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending')) return { ...where, tone: 'warn', label: L('ui.tucaScreen.waitingForYourApproval'), text: what }
+  return { ...where, tone: 'live', label: L('ui.tucaScreen.working'), text: what }
 }
 
 // The team as his screen lists it: whoever has a part of the request in hand first, in the order asked
@@ -89,11 +89,11 @@ export function teamRows(s: Pick<State, 'agents' | 'delegations' | 'approvals'>,
 // The line under the card's title: how the request stands, or what the team is there for.
 export function teamLine(rows: TeamRow[]): string {
   const asked = rows.flatMap((r) => (r.asked ? [r.asked] : []))
-  if (!asked.length) return L('Quem faz o que você pede', 'Who does what you ask')
+  if (!asked.length) return L('ui.tucaScreen.whoDoesWhatYouAsk')
   const live = asked.filter((a) => a.tone === 'live').length
   const waits = asked.filter((a) => a.tone === 'warn').length
-  const n = L(`${asked.length} neste pedido`, `${asked.length} on this request`)
-  if (live) return `${n} · ${L(`${live} trabalhando`, `${live} working`)}`
-  if (waits) return `${n} · ${L(waits > 1 ? `${waits} pedem atenção` : '1 pede atenção', waits > 1 ? `${waits} need attention` : '1 needs attention')}`
-  return `${n} · ${L('tudo de volta', 'all back')}`
+  const n = L('ui.tucaScreen.askedcountOnThisRequest', { askedCount: asked.length })
+  if (live) return `${n} · ${L('ui.tucaScreen.liveWorking', { live })}`
+  if (waits) return `${n} · ${L('ui.tucaScreen.waitsNeedAttention', { waits })}`
+  return `${n} · ${L('ui.tucaScreen.allBack')}`
 }

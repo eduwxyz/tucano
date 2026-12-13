@@ -44,16 +44,16 @@ export const API: Record<ClassifierProvider, string> = {
 // The vendor as it reads in a sentence: TypeSafe, OpenRouter, OpenAI, Google.
 const vendorOf = (p: ClassifierProvider): string => providerSpec(p).label
 
-export const noAnswer = (p: ClassifierProvider): string => L(`o ${vendorOf(p)} não respondeu`, `${vendorOf(p)} didn't answer`)
+export const noAnswer = (p: ClassifierProvider): string => L('core.classifiers.vendorofDidntAnswer', { vendorOf: vendorOf(p) })
 
 export const badFormat = (p: ClassifierProvider): string =>
-  L(`resposta do ${vendorOf(p)} fora do formato`, `${vendorOf(p)}'s response was not in the expected format`)
+  L('core.classifiers.vendorofSResponseWasNotIn', { vendorOf: vendorOf(p) })
 
 export function failure(status: number, p: ClassifierProvider): string {
   const v = vendorOf(p)
-  if (status === 401 || status === 403) return L(`a chave do ${v} não vale mais`, `the ${v} key is no longer valid`)
-  if (status === 429) return L(`o ${v} pediu pra esperar (limite de uso)`, `${v} asked to wait (usage limit)`)
-  return L(`o ${v} respondeu ${status}`, `${v} answered ${status}`)
+  if (status === 401 || status === 403) return L('core.classifiers.vKeyIsNoLongerValid', { v })
+  if (status === 429) return L('core.classifiers.vAskedToWaitUsageLimit', { v })
+  return L('core.classifiers.vAnsweredStatus', { v, status })
 }
 
 // The secret store key of a classifier's own key: one per classifier, so two Jevs on two accounts
@@ -97,7 +97,7 @@ const asOpenAiQuestions = (questions: ClassifierQuestion[]): unknown[] =>
     return {
       type: 'predicate',
       name: q.name,
-      instructions: said.length ? `${q.instructions} ${L('Vale sim quando:', 'Yes when:')} ${said[0]} ${L('Não quando:', 'No when:')} ${said[1]}` : q.instructions
+      instructions: said.length ? `${q.instructions} ${L('core.classifiers.yesWhen')} ${said[0]} ${L('core.classifiers.noWhen')} ${said[1]}` : q.instructions
     }
   })
 
@@ -213,13 +213,13 @@ export async function checkClassifierKey(target: ClassifierConfig, key: string, 
   } catch {
     throw new Error(
       typesafe
-        ? L('Não consegui falar com o TypeSafe. Confira a internet e tente de novo.', "I couldn't reach TypeSafe. Check the internet and try again.")
-        : L(`Não consegui falar com ${v}. Confira a internet e tente de novo.`, `I couldn't reach ${v}. Check the internet and try again.`)
+        ? L('core.classifiers.iCouldntReachTypesafeCheck')
+        : L('core.classifiers.iCouldntReachVCheckTheInternet', { v })
     )
   }
   if (!res.ok) {
     // TypeSafe keeps the wording the app has used since it was the only classifier.
-    if (typesafe) throw new Error(res.status === 401 || res.status === 403 ? L('O TypeSafe recusou essa chave.', 'TypeSafe refused that key.') : L(`O TypeSafe respondeu ${res.status}.`, `TypeSafe answered ${res.status}.`))
-    throw new Error(res.status === 401 || res.status === 403 ? L(`${v} recusou essa chave.`, `${v} refused that key.`) : L(`${v} respondeu ${res.status}.`, `${v} answered ${res.status}.`))
+    if (typesafe) throw new Error(res.status === 401 || res.status === 403 ? L('core.classifiers.typesafeRefusedThatKey') : L('core.classifiers.typesafeAnsweredStatus', { status: res.status }))
+    throw new Error(res.status === 401 || res.status === 403 ? L('core.classifiers.vRefusedThatKey', { v }) : L('core.classifiers.vAnsweredStatus2', { v, status: res.status }))
   }
 }

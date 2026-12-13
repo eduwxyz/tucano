@@ -43,24 +43,24 @@ export function ActivityLog(): ReactNode {
   useEffect(() => load(), [])
   useEffect(() => void removedPeople().then((r) => setRemoved(new Map(r.map((p) => [p.id, p.name]))), () => {}), [])
   const person = (id: string): string | undefined => people.find((p) => p.id === id)?.name ?? removed.get(id)
-  const name = (id?: string): string => (id ? (person(id) ?? L('Alguém', 'Someone')) : 'Tucano')
+  const name = (id?: string): string => (id ? (person(id) ?? L('ui.leve.team.activityLog.someone')) : 'Tucano')
   const words = (e: ActivityEntry): string =>
     activityWords(e, { person, agent: (id) => agents.find((a) => a.id === id)?.name, date: (at) => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' }) }) ?? activityText(e, { people, agents }, removed)
   return (
     <div className="lvt-log">
       <div className="lvt-log__head">
-        <p className="lvt-log__lead">{L('Quem entrou, saiu, aprovou e mudou o quê na empresa.', 'Who came in, left, approved and changed what in the company.')}</p>
+        <p className="lvt-log__lead">{L('ui.leve.team.activityLog.whoCameInLeftApprovedAnd')}</p>
         <span className="lvt-only">
-          <Icon name="lock" size={13} /> {L('Só quem cuida do Tucano', 'Only who looks after Tucano')}
+          <Icon name="lock" size={13} /> {L('ui.leve.team.activityLog.onlyWhoLooksAfterTucano')}
         </span>
       </div>
-      <Calm>{L('Aqui nunca aparece o que as pessoas conversam.', 'What people say to each other never shows up here.')}</Calm>
+      <Calm>{L('ui.leve.team.activityLog.whatPeopleSayToEachOther')}</Calm>
       {entries === null ? (
-        <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+        <p className="lv-calm">{L('ui.leve.team.activityLog.opening')}</p>
       ) : entries.length === 0 ? (
-        <p className="lv-calm">{L('Nada por aqui ainda.', 'Nothing here yet.')}</p>
+        <p className="lv-calm">{L('ui.leve.team.activityLog.nothingHereYet')}</p>
       ) : (
-        <div className="lv-card lvt-rows" role="list" aria-label={L('Quem fez o quê', 'Who did what')}>
+        <div className="lv-card lvt-rows" role="list" aria-label={L('ui.leve.team.activityLog.whoDidWhat')}>
           {entries.map((e) => (
             <div key={e.id} role="listitem" className="lvt-rows__row lvt-log__row">
               {e.personId ? (
@@ -80,7 +80,7 @@ export function ActivityLog(): ReactNode {
       )}
       {more && (
         <button className="lv-btn lvt-log__more" disabled={busy} onClick={() => load(entries?.at(-1)?.at)}>
-          {busy ? L('Abrindo…', 'Opening…') : L('Ver mais', 'See more')}
+          {busy ? L('ui.leve.team.activityLog.opening') : L('ui.leve.team.activityLog.seeMore')}
         </button>
       )}
     </div>

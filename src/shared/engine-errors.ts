@@ -55,10 +55,7 @@ export function explainEngineError(engine: EngineId, raw: string): EngineProblem
     const p = providerName(missing[1]!)
     return {
       kind: 'login',
-      line: L(
-        `O ${label} daqui não tem o modelo ${missing[1]}/${missing[2]}: falta entrar no ${p} neste computador, ou o nome está diferente.`,
-        `${label} here doesn't have ${missing[1]}/${missing[2]}: sign in to ${p} on this computer, or check the name.`
-      ),
+      line: L('shared.engineErrors.labelHereDoesntHaveMissing', { label, missing: missing[1], missing2: missing[2], p }),
       details: text
     }
   }
@@ -66,12 +63,12 @@ export function explainEngineError(engine: EngineId, raw: string): EngineProblem
     // Pi, OpenCode and Cline sign in to providers; the others are the provider's own app.
     const named = engine === 'pi' || engine === 'opencode' || engine === 'cline' ? providerOf(text) : undefined
     const provider = named && named !== label.split(' ')[0] ? named : undefined
-    const whose = provider ? L(`O login da ${provider} no ${label}`, `The ${provider} sign-in in ${label}`) : L(`O login do ${label}`, `${label}’s sign-in`)
-    const state = EXPIRED.test(text) ? L('expirou', 'expired') : L('não está valendo', 'isn’t valid')
-    return { kind: 'login', line: L(`${whose} ${state}. Entre de novo no ${label} pra usar.`, `${whose} ${state}. Sign in to ${label} again to use it.`), details: text }
+    const whose = provider ? L('shared.engineErrors.providerSignInInLabel', { provider, label }) : L('shared.engineErrors.labelSSignIn', { label })
+    const state = EXPIRED.test(text) ? L('shared.engineErrors.expired') : L('shared.engineErrors.isntValid')
+    return { kind: 'login', line: L('shared.engineErrors.whoseStateSignInToLabelAgain', { whose, state, label }), details: text }
   }
-  if (LIMIT.test(text)) return { kind: 'limit', line: L(`O ${label} chegou no limite de uso. Tente de novo mais tarde.`, `${label} hit its usage limit. Try again later.`), details: text }
-  if (TIMEOUT.test(text)) return { kind: 'timeout', line: L(`O ${label} demorou demais pra responder. Tente de novo.`, `${label} took too long to answer. Try again.`), details: text }
+  if (LIMIT.test(text)) return { kind: 'limit', line: L('shared.engineErrors.labelHitItsUsageLimitTry', { label }), details: text }
+  if (TIMEOUT.test(text)) return { kind: 'timeout', line: L('shared.engineErrors.labelTookTooLongToAnswer', { label }), details: text }
   if (text && text.length <= 140 && !TECHNICAL.test(text)) return { kind: 'other', line: text }
-  return { kind: 'other', line: L(`O ${label} não funcionou agora.`, `${label} didn’t work just now.`), details: text || undefined }
+  return { kind: 'other', line: L('shared.engineErrors.labelDidntWorkJustNow', { label }), details: text || undefined }
 }

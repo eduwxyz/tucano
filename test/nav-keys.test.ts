@@ -1,6 +1,7 @@
-// Back and forward like other apps: Alt+← / Alt+→ on Windows and Linux, the mouse's side buttons everywhere.
+// Back and forward like other apps: Alt+← / Alt+→ on Windows and Linux, the mouse's side buttons and
+// the Mac's page swipe (a mouse playing it, Logi Options+) everywhere.
 import { describe, expect, it } from 'vitest'
-import { navButton, navHint, navKey } from '../src/renderer/src/nav-keys'
+import { navButton, navHint, navKey, navSwipe } from '../src/renderer/src/nav-keys'
 
 const key = (k: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({
   key: k,
@@ -36,6 +37,19 @@ describe('navButton', () => {
     expect(navButton(4)).toBe('forward')
     expect(navButton(0)).toBeNull()
     expect(navButton(2)).toBeNull()
+  })
+})
+
+describe('navSwipe', () => {
+  it('reads the page swipe a Mac mouse plays: left is back, right is forward', () => {
+    expect(navSwipe('left')).toBe('back')
+    expect(navSwipe('right')).toBe('forward')
+  })
+
+  it('leaves the trackpad\'s other gestures alone', () => {
+    expect(navSwipe('up')).toBeNull()
+    expect(navSwipe('down')).toBeNull()
+    expect(navSwipe('')).toBeNull()
   })
 })
 

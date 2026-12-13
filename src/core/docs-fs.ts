@@ -46,7 +46,7 @@ export const isInside = (root: string, path: string): boolean => {
 // A path under `root`, or an error when the parts lead out of it.
 export function safeJoin(root: string, ...parts: string[]): string {
   const p = resolve(join(root, ...parts))
-  if (!isInside(root, p) || p === resolve(root)) throw new UserError(L('Esse caminho não vale.', 'That path is not valid.'))
+  if (!isInside(root, p) || p === resolve(root)) throw new UserError(L('core.docsFs.thatPathIsNotValid'))
   return p
 }
 

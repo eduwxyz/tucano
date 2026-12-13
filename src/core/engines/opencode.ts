@@ -135,8 +135,11 @@ export function opencodeConfig(turn: Pick<Turn, 'system' | 'mcpUrl' | 'web'>, pr
 // exiting (see opencodeParser's stderr).
 export const OPENCODE_LOGS = ['--print-logs', '--log-level', 'ERROR']
 
+// The model's reasoning only comes as `reasoning` parts of its own with `--thinking`: without
+// it the CLI leaves them out of the JSON altogether (see opencodeParser). Pi's flag takes
+// the effort (`--thinking <level>`); OpenCode's is on or off.
 export function opencodeArgs(turn: Pick<Turn, 'model' | 'images'>): string[] {
-  return ['run', ...OPENCODE_LOGS, '--pure', '--format', 'json', '--agent', 'tucano', '-m', turn.model, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
+  return ['run', ...OPENCODE_LOGS, '--pure', '--thinking', '--format', 'json', '--agent', 'tucano', '-m', turn.model, ...(turn.images ?? []).filter((i) => existsSync(i.path)).flatMap((i) => ['-f', i.path])]
 }
 
 // The free models (opencode/…-free) answer only a call that looks like OpenCode's own app's (see
@@ -153,26 +156,22 @@ export function opencodeStreamError(line: string): { message: string; waitMs: nu
   const said = /error\.error="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]?.replace(/\\"/g, '"').replace(/^AI_APICallError:\s*/, '').trim()
   if (said && FREE_UPGRADE.test(said))
     return {
-      message: L(
-        `O seu OpenCode precisa ser atualizado para usar os modelos grátis (rode npm install -g opencode-ai@latest no terminal).\nO OpenCode disse: ${said}`,
-        `Your OpenCode needs an update to use the free models (run npm install -g opencode-ai@latest in the terminal).\nOpenCode said: ${said}`
-      ),
+      message: L('core.engines.opencode.yourOpencodeNeedsAnUpdate', { said }),
       waitMs: 0
     }
   if (said && FREE_ONLY.test(said))
     return {
-      message: L(
-        `O OpenCode recusou o modelo grátis: o uso grátis pode ter chegado ao limite. Se continuar, troque o modelo deste agente por um pago (OpenCode Go ou Zen) ou de um provedor com a sua chave.\nO OpenCode disse: ${said}`,
-        `OpenCode refused the free model: free usage may have hit its limit. If it keeps happening, switch this agent to a paid model (OpenCode Go or Zen) or one from a provider with your key.\nOpenCode said: ${said}`
-      ),
+      message: L('core.engines.opencode.opencodeRefusedTheFreeModel', { said }),
       waitMs: 0
     }
-  return { message: L(`O modelo falhou no OpenCode: ${said || 'erro sem detalhe'}`, `The model failed in OpenCode: ${said || 'error with no detail'}`), waitMs: OPENCODE_ERROR_WAIT_MS }
+  return { message: L('core.engines.opencode.modelFailedInOpencodeError', { said, hasSaid: !!said }), waitMs: OPENCODE_ERROR_WAIT_MS }
 }
 
-// One JSON event per line: step_start, text (a whole part), tool_use, step_finish (with tokens), error.
+// One JSON event per line: step_start, text (a whole part), reasoning (a whole part, with
+// `--thinking`), tool_use, step_finish (with tokens), error.
 export function opencodeParser(): Parser {
   let text = ''
+  let thought = ''
   let input = 0
   let output = 0
   let cacheRead = 0
@@ -190,6 +189,12 @@ export function opencodeParser(): Parser {
         const delta = text ? `\n\n${part['text']}` : part['text']
         text += delta
         out.push({ type: 'text', delta })
+      } else if (ev['type'] === 'reasoning' && typeof part['text'] === 'string' && part['text']) {
+        // The CLI sends a whole thought per part, not deltas: the parts stay apart from the reply's
+        // text, one line between them like `text` parts.
+        const delta = thought ? `\n\n${part['text']}` : part['text']
+        thought += delta
+        out.push({ type: 'thinking', delta })
       } else if (ev['type'] === 'tool_use') {
         const input = ((part['state'] as Record<string, unknown> | undefined)?.['input'] ?? {}) as Record<string, unknown>
         if (part['tool'] === 'webfetch') out.push({ type: 'web', action: 'fetch', detail: String(input['url'] ?? '') })
@@ -206,7 +211,7 @@ export function opencodeParser(): Parser {
         failed = true
         const err = (ev['error'] ?? {}) as Record<string, unknown>
         const data = (err['data'] ?? {}) as Record<string, unknown>
-        out.push({ type: 'error', message: String(data['message'] ?? err['message'] ?? err['name'] ?? L('O OpenCode terminou com erro.', 'OpenCode ended with an error.')) })
+        out.push({ type: 'error', message: String(data['message'] ?? err['message'] ?? err['name'] ?? L('core.engines.opencode.opencodeEndedWithAnError')) })
       }
       return out
     },
@@ -214,7 +219,7 @@ export function opencodeParser(): Parser {
       if (failed) return []
       if (code === 0) return [{ type: 'done', text, usage: { inputTokens: input, cacheReadTokens: cacheRead, outputTokens: output, ...(cost ? { apiCostUsd: cost } : {}) } }]
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O OpenCode saiu sem resposta (código ${code ?? '?'}).`, `OpenCode exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.opencode.opencodeExitedWithoutAReply', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -227,7 +232,7 @@ export function opencodeEngine(bin: () => string | undefined, appDir: string, sh
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O OpenCode não está instalado. Veja em Configurações.', "OpenCode isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.opencode.opencodeIsntInstalledSee') }
         return
       }
       // Provider keys may live in the user's shell, which an app opened from Finder doesn't get.

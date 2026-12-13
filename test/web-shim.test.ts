@@ -122,6 +122,22 @@ describe('the bridge script the server sends', () => {
     expect(() => new Function(web)).not.toThrow()
   })
 
+  it('answers the right RPC on 413 or network failure, without retry', async () => {
+    const server = readFileSync(join(import.meta.dirname, '..', 'src', 'server', 'index.ts'), 'utf8')
+    const start = server.indexOf('    ch.port2.onmessage =')
+    const handler = server.slice(start, server.indexOf('\n  }\n  // A notification', start))
+    for (const status of [413, 0]) {
+      const fetch = vi.fn(async () => { if (!status) throw new Error('offline'); return { status, ok: false } })
+      const postMessage = vi.fn()
+      const port2 = { postMessage, onmessage: (_: unknown) => {} }
+      new Function('ch', 'access', 'fetch', 'let firstAsk = 1, client = "c";' + handler)({ port2 }, { answer: () => false }, fetch)
+      port2.onmessage({ data: { id: 42, method: 'sendMessage' } })
+      await Promise.resolve()
+      expect(postMessage).toHaveBeenCalledWith({ id: 42, transport: status })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  })
+
   // The four update functions of the bridge, as the page gets them, with the desktop app's bridge
   // (window.tucanoDesktop) there or not.
   const updates = (desktop: unknown): { updateState: () => Promise<unknown>; onUpdate: (cb: (s: unknown) => void) => void; checkUpdates: () => void; installUpdate: () => void } => {

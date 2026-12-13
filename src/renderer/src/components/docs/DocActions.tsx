@@ -16,18 +16,18 @@ export function downloadDoc(doc: Pick<Doc, 'id' | 'name'>): void {
   a.href = docUrl(doc)
   a.download = doc.name
   a.click()
-  toast(L(`Baixando ${doc.name}…`, `Downloading ${doc.name}…`))
+  toast(L('ui.docs.docActions.downloadingName', { name: doc.name }))
 }
 
 // A document sent on to the wiki, from where it already is: the curator reads it and writes it into the
 // pages, as with a file dropped there. Only from a folder everyone sees (the server checks; `forAll` is
 // the same answer, known here, so the reason is said without a round trip).
 export function sendToWiki(doc: Pick<Doc, 'id' | 'name' | 'status'>, forAll: boolean): void {
-  if (!forAll) return toast(L('Só vai para a Wiki um documento que o time todo vê. Este está numa pasta que nem todos veem.', 'Only a document the whole team sees goes to the Wiki. This one is in a folder not everyone sees.'))
-  if (doc.status === 'review' || doc.status === 'draft') return toast(L('Este documento ainda espera aprovação. Ele vai para a Wiki depois de aprovado.', 'This document is still waiting for approval. It goes to the Wiki once approved.'))
+  if (!forAll) return toast(L('ui.docs.docActions.onlyADocumentTheWholeTeam'))
+  if (doc.status === 'review' || doc.status === 'draft') return toast(L('ui.docs.docActions.thisDocumentIsStillWaiting'))
   call('docToWiki', { id: doc.id }).then(
-    () => toast(L(`O curador está lendo ${doc.name} e vai escrever nas páginas da Wiki.`, `The curator is reading ${doc.name} and will write it into the Wiki's pages.`), { label: L('Abrir a Wiki', 'Open the Wiki'), run: () => navigate({ kind: 'wiki' }) }),
-    (e: unknown) => toast(`${L('Não consegui mandar para a Wiki.', "I couldn't send it to the Wiki.")} ${message(e)}`.trim())
+    () => toast(L('ui.docs.docActions.curatorIsReadingNameAndWill', { name: doc.name }), { label: L('ui.docs.docActions.openTheWiki'), run: () => navigate({ kind: 'wiki' }) }),
+    (e: unknown) => toast(`${L('ui.docs.docActions.iCouldntSendItToTheWiki')} ${message(e)}`.trim())
   )
 }
 
@@ -41,30 +41,30 @@ export function useDocActions(onGone?: (doc: Doc) => void): { items: (doc: Doc, 
   const trash = (doc: Doc): void => {
     call('docTrash', { id: doc.id }).then(
       () => {
-        toast(L(`${doc.name} foi para a lixeira.`, `${doc.name} went to the trash.`), {
-          label: L('Desfazer', 'Undo'),
+        toast(L('ui.docs.docActions.nameWentToTheTrash', { name: doc.name }), {
+          label: L('ui.docs.docActions.undo'),
           run: () =>
             void call('docRestore', { id: doc.id }).then(
-              () => toast(L('Arquivo de volta.', 'File back.')),
-              (e: unknown) => toast(`${L('Não consegui trazer de volta.', "I couldn't bring it back.")} ${message(e)}`.trim())
+              () => toast(L('ui.docs.docActions.fileBack')),
+              (e: unknown) => toast(`${L('ui.docs.docActions.iCouldntBringItBack')} ${message(e)}`.trim())
             )
         })
         onGone?.(doc)
       },
-      (e: unknown) => toast(`${L('Não consegui mandar para a lixeira.', "I couldn't send it to the trash.")} ${message(e)}`.trim())
+      (e: unknown) => toast(`${L('ui.docs.docActions.iCouldntSendItToTheTrash')} ${message(e)}`.trim())
     )
   }
 
   const items = (doc: Doc, may: boolean, open?: () => void): MenuItem[] => [
-    ...(open ? ([{ label: L('Abrir', 'Open'), icon: 'eye', onClick: open }] as MenuItem[]) : []),
-    { label: L('Baixar', 'Download'), icon: 'down', onClick: () => downloadDoc(doc) },
-    ...(doc.trashedAt ? [] : ([{ label: L('Mandar para a Wiki', 'Send to the Wiki'), icon: 'book', onClick: () => sendToWiki(doc, !!tree?.forAll.includes(doc.folderId)) }] as MenuItem[])),
+    ...(open ? ([{ label: L('ui.docs.docActions.open'), icon: 'eye', onClick: open }] as MenuItem[]) : []),
+    { label: L('ui.docs.docActions.download'), icon: 'down', onClick: () => downloadDoc(doc) },
+    ...(doc.trashedAt ? [] : ([{ label: L('ui.docs.docActions.sendToTheWiki'), icon: 'book', onClick: () => sendToWiki(doc, !!tree?.forAll.includes(doc.folderId)) }] as MenuItem[])),
     ...(may
       ? ([
-          { label: L('Renomear', 'Rename'), icon: 'edit', onClick: () => setRenaming(doc) },
-          { label: L('Mover para outra pasta', 'Move to another folder'), icon: 'folder', onClick: () => setMoving(doc) },
+          { label: L('ui.docs.docActions.rename'), icon: 'edit', onClick: () => setRenaming(doc) },
+          { label: L('ui.docs.docActions.moveToAnotherFolder'), icon: 'folder', onClick: () => setMoving(doc) },
           'separator',
-          { label: L('Mandar para a lixeira', 'Send to the trash'), icon: 'trash', danger: true, onClick: () => trash(doc) }
+          { label: L('ui.docs.docActions.sendToTheTrash'), icon: 'trash', danger: true, onClick: () => trash(doc) }
         ] as MenuItem[])
       : [])
   ]
@@ -73,26 +73,26 @@ export function useDocActions(onGone?: (doc: Doc) => void): { items: (doc: Doc, 
     <>
       {renaming && (
         <NameDialog
-          title={L('Renomear arquivo', 'Rename file')}
-          label={L('Novo nome', 'New name')}
+          title={L('ui.docs.docActions.renameFile')}
+          label={L('ui.docs.docActions.newName')}
           initial={renaming.name.slice(0, renaming.name.length - extOf(renaming.name).length)}
-          confirm={L('Renomear', 'Rename')}
+          confirm={L('ui.docs.docActions.rename')}
           onSubmit={async (name) => {
             const ext = extOf(renaming.name)
             await call('docRename', { id: renaming.id, name: ext && name.toLowerCase().endsWith(ext.toLowerCase()) ? name : name + ext })
-            toast(L('Nome mudado.', 'Renamed.'))
+            toast(L('ui.docs.docActions.renamed'))
           }}
           onClose={() => setRenaming(null)}
         />
       )}
       {moving && (
         <FolderPicker
-          title={L(`Mover ${moving.name}`, `Move ${moving.name}`)}
-          confirm={L('Mover para cá', 'Move here')}
+          title={L('ui.docs.docActions.moveName', { name: moving.name })}
+          confirm={L('ui.docs.docActions.moveHere')}
           current={moving.folderId}
           onPick={async (folderId) => {
             await call('docMove', { id: moving.id, folderId })
-            toast(L(`Movido para ${tree ? pathText(tree, folderId) : L('a pasta', 'the folder')}.`, `Moved to ${tree ? pathText(tree, folderId) : 'the folder'}.`))
+            toast(L('ui.docs.docActions.movedToTheFolder', { pathText: tree ? pathText(tree, folderId) : L('ui.docs.docActions.folder'), hasTree: !!tree, pathText2: tree ? pathText(tree, folderId) : undefined }))
           }}
           onClose={() => setMoving(null)}
         />

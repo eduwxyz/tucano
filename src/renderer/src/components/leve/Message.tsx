@@ -20,28 +20,29 @@ import { firstName } from './team/bits'
 import { keeperOf } from './team/home-data'
 import { AgentAvatar, Icon } from '../ui'
 import { clock, firstLine } from './leve-data'
+import { toolName } from '../../../../shared/tool-aliases'
 
 const shown = (steps: Step[]): Step[] => steps.filter((s) => s.kind !== 'steer' && s.label.trim())
 
-// Every tool of the colleague's own browser is named navegador_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
-const BROWSER_TOOL = 'navegador_'
+// Every tool of the colleague's own browser is named browser_… (BROWSER_TOOL_NAMES, src/core/browser.ts).
+const BROWSER_TOOL = 'browser_'
 
 // Whose account a step ran on, when people share this Tucano: "Seu Google" on the reader's own, "da empresa" on a
 // service of the company's. The step names its service first ("Gmail · search_messages"); anything else says nothing.
 // A step of the colleague's browser carries no account of a service: it ran in the browser that person has there.
 function stepAccount(s: State, step: Step): string | undefined {
-  if (step.account && step.tool?.startsWith(BROWSER_TOOL)) {
+  if (step.account && step.tool && toolName(step.tool).startsWith(BROWSER_TOOL)) {
     if (!browserProfiles(s)) return undefined
-    return step.account === s.you ? L('No seu navegador', 'In your browser') : L(`No navegador de ${firstName(personName(s, step.account))}`, `In ${firstName(personName(s, step.account))}’s browser`)
+    return step.account === s.you ? L('ui.leve.message.inYourBrowser') : L('ui.leve.message.inFirstnameSBrowser', { firstName: firstName(personName(s, step.account)) })
   }
   if (!sharesConnectors(s)) return undefined
   const service = step.tool ? step.detail?.split(' · ')[0]?.trim() : undefined
   if (step.account) {
-    if (step.account !== s.you) return L(`conta de ${firstName(personName(s, step.account))}`, `${firstName(personName(s, step.account))}’s account`)
-    return service ? capital(ownService(leveService(service), 'your')) : L('Sua conta', 'Your account')
+    if (step.account !== s.you) return L('ui.leve.message.firstnameSAccount', { firstName: firstName(personName(s, step.account)) })
+    return service ? capital(ownService(leveService(service), 'your')) : L('ui.leve.message.yourAccount')
   }
   const c = service ? s.connectors.find((x) => x.name === service) : undefined
-  return c && !isPersonal(c) ? L(`${leveService(c.name)}, da empresa`, `${leveService(c.name)}, the company’s`) : undefined
+  return c && !isPersonal(c) ? L('ui.leve.message.leveserviceTheCompanys', { leveService: leveService(c.name) }) : undefined
 }
 
 function StepLine({ step, color }: { step: Step; color?: string }): ReactNode {
@@ -52,7 +53,7 @@ function StepLine({ step, color }: { step: Step; color?: string }): ReactNode {
       <span className="lvw__mark" aria-hidden>
         {now ? <span className="lvw__pulse" style={color ? { background: color } : undefined} /> : <Icon name={step.status === 'error' ? 'x' : 'check'} size={12} />}
       </span>
-      <span className="lvw__label">{now ? L(`Agora: ${lower(step.label)}`, `Now: ${lower(step.label)}`) : step.label}</span>
+      <span className="lvw__label">{now ? L('ui.leve.message.nowLower', { lower: lower(step.label) }) : step.label}</span>
       {account && <span className="lv-tag lvw__account">{account}</span>}
     </li>
   )
@@ -68,26 +69,26 @@ export function LeveWork({ message, agent, own = false }: { message: Message; ag
   const run = message.run!
   const steps = shown(run.steps).slice(-6)
   const running = steps.some((s) => s.status === 'running')
-  const name = agent?.name ?? L('Alguém do time', 'Someone on the team')
+  const name = agent?.name ?? L('ui.leve.message.someoneOnTheTeam')
   return (
-    <section className="lvw" aria-label={L(`O que ${name} está fazendo`, `What ${name} is doing`)}>
+    <section className="lvw" aria-label={L('ui.leve.message.whatNameIsDoing', { name })}>
       <div className="lvw__head">
         {agent && !own && <AgentAvatar agent={agent} size={32} still />}
         <span className="lvw__who">
-          <strong>{L(`${name} está trabalhando`, `${name} is working`)}</strong>
-          <span>{L(`desde ${clock(run.startedAt ?? message.at)}`, `since ${clock(run.startedAt ?? message.at)}`)}</span>
+          <strong>{L('ui.leve.message.nameIsWorking', { name })}</strong>
+          <span>{L('ui.leve.message.sinceClock', { clock: clock(run.startedAt ?? message.at) })}</span>
         </span>
       </div>
       <ul className="lvw__steps">
         {steps.map((s, i) => (
           <StepLine key={i} step={s} color={agentColor(agent)} />
         ))}
-        {!running && <StepLine step={{ label: steps.length ? L('Pensando no próximo passo', 'Thinking of the next step') : L('Lendo o pedido', 'Reading the request'), status: 'running' } as Step} color={agentColor(agent)} />}
+        {!running && <StepLine step={{ label: steps.length ? L('ui.leve.message.thinkingOfTheNextStep') : L('ui.leve.message.readingTheRequest'), status: 'running' } as Step} color={agentColor(agent)} />}
       </ul>
       <div className="lvw__actions">
         <span className="grow" />
         <button className="lv-btn lv-btn--quiet" onClick={() => stopRun(message.id)}>
-          {L('Parar', 'Stop')}
+          {L('ui.leve.message.stop')}
         </button>
       </div>
     </section>
@@ -100,7 +101,7 @@ export function LeveThinking(): ReactNode {
   return (
     <p className="lvm__thinking">
       <span className="lvw__pulse" aria-hidden />
-      {L('Pensando…', 'Thinking…')}
+      {L('ui.leve.message.thinking')}
     </p>
   )
 }
@@ -125,14 +126,14 @@ export function LeveHanded({ refs }: { refs: DelegationRef[] }): ReactNode {
 // stands, and nothing of what is said there. Only whoever asked, who reads that conversation, gets the way in.
 function LevePrivate({ at }: { at: DelegationRef }): ReactNode {
   const agent = useStore((s) => agentById(s, at.to))
-  const person = useStore((s) => (at.person ? firstName(personName(s, at.person)) : L('quem pediu', 'whoever asked')))
+  const person = useStore((s) => (at.person ? firstName(personName(s, at.person)) : L('ui.leve.message.whoeverAsked')))
   const d = useStore((s) => s.delegations.find((x) => x.id === at.id))
   // That conversation is among mine only when it is mine.
   const mine = useStore((s) => s.conversations.some((c) => c.id === at.conversationId))
-  const who = agent?.name ?? L('O colega', 'The colleague')
+  const who = agent?.name ?? L('ui.leve.message.colleague')
   // What it waits on from me there (an ok, an answer): said here too, where I asked.
   const waiting = useStore((s) => mine && d?.state === 'open' && (!!d.asking || (!!d.approval && s.approvals.some((a) => a.id === d.approval && a.state === 'pending'))))
-  const state = waiting ? { tone: 'is-wait', text: L('esperando você', 'waiting for you') } : !d || d.state === 'open' ? { tone: '', text: L('trabalhando', 'working') } : d.state === 'done' ? { tone: 'is-done', text: L('pronto', 'done') } : { tone: 'is-bad', text: d.state === 'cancelled' ? L('cancelado', 'cancelled') : L('não terminou', 'didn’t finish') }
+  const state = waiting ? { tone: 'is-wait', text: L('ui.leve.message.waitingForYou') } : !d || d.state === 'open' ? { tone: '', text: L('ui.leve.message.working') } : d.state === 'done' ? { tone: 'is-done', text: L('ui.leve.message.done') } : { tone: 'is-bad', text: d.state === 'cancelled' ? L('ui.leve.message.cancelled') : L('ui.leve.message.didntFinish') }
   return (
     <div className="lvh lvh--private" data-handoff={at.id}>
       <div className="lvh__row">
@@ -147,13 +148,13 @@ function LevePrivate({ at }: { at: DelegationRef }): ReactNode {
           </span>
           <span className="lvh__where">
             {mine
-              ? L(`Na sua conversa privada com ${who}. O resto do grupo vê só esta linha.`, `In your private conversation with ${who}. The rest of the group sees only this line.`)
-              : L(`Na conversa privada de ${person} com ${who}. Num grupo os colegas usam só os serviços da empresa: o que depende da conta de alguém segue lá.`, `In ${person}’s private conversation with ${who}. In a group the colleagues use only the company’s services: what depends on someone’s account goes on there.`)}
+              ? L('ui.leve.message.inYourPrivateConversation', { who })
+              : L('ui.leve.message.inPersonSPrivateConversation', { person, who })}
           </span>
         </span>
         {mine && (
           <button className="lv-btn lv-btn--small" onClick={() => navigate({ kind: 'conversation', id: at.conversationId, message: at.threadId ?? at.rootId })}>
-            {L('Abrir', 'Open')}
+            {L('ui.leve.message.open')}
           </button>
         )}
       </div>
@@ -195,20 +196,20 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
                 </span>
                 {d.state === 'done' ? (
                   <span className="lvh__state is-done">
-                    <Icon name="check" size={14} /> {L('pronto', 'done')}
+                    <Icon name="check" size={14} /> {L('ui.leve.message.done')}
                   </span>
                 ) : approval ? (
                   <button className="lv-link lvh__state" onClick={() => navigate({ kind: 'decide', id: approval.id })}>
-                    {L('esperando você', 'waiting for you')}
+                    {L('ui.leve.message.waitingForYou')}
                   </button>
                 ) : d.asking ? (
                   <button className="lv-link lvh__state" onClick={() => navigate({ kind: 'conversation', id: at.conversationId, message: d.asking })}>
-                    {L('tem uma pergunta', 'has a question')}
+                    {L('ui.leve.message.hasAQuestion')}
                   </button>
                 ) : d.state === 'open' ? (
-                  <span className="lvh__state">{L('na fila', 'queued')}</span>
+                  <span className="lvh__state">{L('ui.leve.message.queued')}</span>
                 ) : (
-                  <span className="lvh__state is-bad">{d.state === 'cancelled' ? L('cancelado', 'cancelled') : L('não terminou', 'didn’t finish')}</span>
+                  <span className="lvh__state is-bad">{d.state === 'cancelled' ? L('ui.leve.message.cancelled') : L('ui.leve.message.didntFinish')}</span>
                 )}
               </div>
             ))}
@@ -217,7 +218,7 @@ function HandedRows({ refs }: { refs: DelegationRef[] }): ReactNode {
               <span className={`lvh__chev ${open ? 'is-open' : ''}`}>
                 <Icon name="chevron" size={13} />
               </span>
-              {rows.length === 1 ? L(`Ver como ${rows[0]!.agent.name} fez · ${steps} ${steps === 1 ? 'passo' : 'passos'}`, `See how ${rows[0]!.agent.name} did it · ${steps} ${steps === 1 ? 'step' : 'steps'}`) : L(`Ver como eles fizeram · ${steps} passos`, `See how they did it · ${steps} steps`)}
+              {rows.length === 1 ? L('ui.leve.message.seeHowNameDidItStepsSteps', { name: rows[0]!.agent.name, steps }) : L('ui.leve.message.seeHowTheyDidItStepsSteps', { steps })}
             </button>
           )}
           {open && (
@@ -256,44 +257,44 @@ export function LeveArranged({ message }: { message: Message }): ReactNode {
   const applied = proposalsOf(run)
     .map((p, index) => ({ p, index }))
     .filter(({ p }) => p.state === 'applied')
-  const nameOf = (id?: string): string => agents.find((a) => a.id === id)?.name ?? L('alguém do time', 'someone on the team')
+  const nameOf = (id?: string): string => agents.find((a) => a.id === id)?.name ?? L('ui.leve.message.someoneOnTheTeam2')
   const items: { key: string; icon: 'clock' | 'doc' | 'user' | 'users'; text: string; undo?: () => void; open?: () => void }[] = [
     ...applied.map(({ p, index }) => ({
       key: `p${index}`,
       icon: p.kind === 'routine' || p.kind === 'routines' ? ('clock' as const) : p.kind === 'team' || p.kind === 'archive' ? ('users' as const) : ('user' as const),
       text:
         p.kind === 'routine'
-          ? L(`${capital(describeRoutine(p.routine))}, ${nameOf(p.routine.agentId)} faz: ${firstLine(p.routine.prompt, 80)}`, `${capital(describeRoutine(p.routine))}, ${nameOf(p.routine.agentId)} does: ${firstLine(p.routine.prompt, 80)}`)
+          ? L('ui.leve.message.capitalNameofDoesFirstline', { capital: capital(describeRoutine(p.routine)), nameOf: nameOf(p.routine.agentId), firstLine: firstLine(p.routine.prompt, 80) })
           : p.kind === 'agent'
-            ? L(`Ajustei ${nameOf(p.agentId)} do jeito que você pediu.`, `I changed ${nameOf(p.agentId)} the way you asked.`)
+            ? L('ui.leve.message.iChangedNameofTheWayYouAsked', { nameOf: nameOf(p.agentId) })
             : p.kind === 'team'
-              ? L(`Montei o time: ${p.agents.map((a) => a.name).join(', ')}.`, `I put the team together: ${p.agents.map((a) => a.name).join(', ')}.`)
+              ? L('ui.leve.message.iPutTheTeamTogetherAgents', { agents: p.agents.map((a) => a.name).join(', ') })
               : p.kind === 'routines'
-                ? { delete: L(`Apaguei: ${p.names.join(', ')}.`, `I deleted: ${p.names.join(', ')}.`), enable: L(`Liguei de novo: ${p.names.join(', ')}.`, `I turned back on: ${p.names.join(', ')}.`), disable: L(`Pausei: ${p.names.join(', ')}.`, `I paused: ${p.names.join(', ')}.`) }[p.action]
+                ? { delete: L('ui.leve.message.iDeletedNames', { names: p.names.join(', ') }), enable: L('ui.leve.message.iTurnedBackOnNames', { names: p.names.join(', ') }), disable: L('ui.leve.message.iPausedNames', { names: p.names.join(', ') }) }[p.action]
                 : p.kind === 'archive'
-                  ? L(`Tirei do time por enquanto: ${p.names.join(', ')}.`, `I took off the team for now: ${p.names.join(', ')}.`)
-                  : L(`Abri a conversa ${p.name}.`, `I opened the ${p.name} conversation.`),
+                  ? L('ui.leve.message.iTookOffTheTeamForNowNames', { names: p.names.join(', ') })
+                  : L('ui.leve.message.iOpenedTheNameConversation', { name: p.name }),
       ...(p.undo && Date.now() < p.undo.until ? { undo: () => void undoProposal(message.id, index) } : {})
     })),
-    ...routines.map((r) => ({ key: r.id, icon: 'clock' as const, text: L(`${capital(describeRoutine(r))}: ${firstLine(r.prompt, 80) || r.name}`, `${capital(describeRoutine(r))}: ${firstLine(r.prompt, 80) || r.name}`), undo: () => removeRoutine(r.id), open: () => navigate({ kind: 'feito', tab: 'rotinas' }) })),
-    ...memories.map((m) => ({ key: m.id, icon: 'doc' as const, text: L(`Anotei: ${m.text}`, `Noted: ${m.text}`), undo: () => forgetMemory(m.id) }))
+    ...routines.map((r) => ({ key: r.id, icon: 'clock' as const, text: L('ui.leve.message.capitalFirstline', { capital: capital(describeRoutine(r)), firstLine: firstLine(r.prompt, 80) || r.name }), undo: () => removeRoutine(r.id), open: () => navigate({ kind: 'feito', tab: 'rotinas' }) })),
+    ...memories.map((m) => ({ key: m.id, icon: 'doc' as const, text: L('ui.leve.message.notedText', { text: m.text }), undo: () => forgetMemory(m.id) }))
   ]
   if (!items.length) return null
   return (
     <div className="lva">
-      <p className="lva__lead">{L('No caminho, deixei arrumado:', 'On the way, I set up:')}</p>
+      <p className="lva__lead">{L('ui.leve.message.onTheWayISetUp')}</p>
       {items.map((it) => (
         <div key={it.key} className="lva__row">
           <Icon name={it.icon} size={16} />
           <span className="grow">{it.text}</span>
           {it.open && (
             <button className="lva__btn" onClick={it.open}>
-              {L('Abrir', 'Open')}
+              {L('ui.leve.message.open')}
             </button>
           )}
           {it.undo && (
             <button className="lva__btn" onClick={it.undo}>
-              {L('Desfazer', 'Undo')}
+              {L('ui.leve.message.undo')}
             </button>
           )}
         </div>
@@ -331,31 +332,31 @@ function LeveOk({ approval, agent }: { approval: Approval; agent?: Agent | undef
         <Icon name={approval.state === 'approved' ? 'check' : 'x'} size={13} />{' '}
         {approval.state === 'approved'
           ? other
-            ? L(`${other} deixou: ${leveWhat(approval)}`, `${other} allowed it: ${leveWhat(approval)}`)
-            : L(`Você deixou: ${leveWhat(approval)}`, `You allowed it: ${leveWhat(approval)}`)
+            ? L('ui.leve.message.otherAllowedItLevewhat', { other, leveWhat: leveWhat(approval) })
+            : L('ui.leve.message.youAllowedItLevewhat', { leveWhat: leveWhat(approval) })
           : other
-            ? L(`${other} não deixou: ${leveWhat(approval)}`, `${other} said no: ${leveWhat(approval)}`)
-            : L(`Você não deixou: ${leveWhat(approval)}`, `You said no: ${leveWhat(approval)}`)}
+            ? L('ui.leve.message.otherSaidNoLevewhat', { other, leveWhat: leveWhat(approval) })
+            : L('ui.leve.message.youSaidNoLevewhat', { leveWhat: leveWhat(approval) })}
       </p>
     )
   if (!mine)
     return (
       <div className="lvq">
         <div className="lvq__text">
-          <span className="lvq__kicker">{L(`${agent?.name ?? 'Alguém do time'} parou antes de continuar`, `${agent?.name ?? 'Someone on the team'} stopped before going on`)}</span>
+          <span className="lvq__kicker">{L('ui.leve.message.someoneOnTheTeamStoppedBefore', { name: agent?.name, hasName: agent?.name != null })}</span>
           <strong>{leveWhat(approval)}</strong>
           <span className="lvq__why">
             {whose
-              ? L(`Esperando o ok de ${whose}: é uma ação na conta de ${whose}, e só ${whose} decide.`, `Waiting for ${whose}’s ok: it is an action on ${whose}’s account, and only ${whose} decides.`)
+              ? L('ui.leve.message.waitingForWhoseSOkItIsAn', { whose })
               : keeper
-                ? L(`Esperando o ok de ${firstName(keeper.name)}.`, `Waiting for ${firstName(keeper.name)}’s ok.`)
-                : L('Esperando o ok de quem cuida do Tucano.', 'Waiting for the ok of whoever looks after Tucano.')}
+                ? L('ui.leve.message.waitingForFirstnameSOk', { firstName: firstName(keeper.name) })
+                : L('ui.leve.message.waitingForTheOkOfWhoever')}
           </span>
         </div>
         {asked && !whose && (
           <div className="lvq__actions">
             <button className="lv-btn" onClick={() => navigate({ kind: 'espera', id: approval.id })}>
-              {L('Ver', 'See')}
+              {L('ui.leve.message.see')}
             </button>
           </div>
         )}
@@ -364,30 +365,30 @@ function LeveOk({ approval, agent }: { approval: Approval; agent?: Agent | undef
   return (
     <div className="lvq">
       <div className="lvq__text">
-        <span className="lvq__kicker">{L(`${agent?.name ?? 'Alguém do time'} parou antes de continuar`, `${agent?.name ?? 'Someone on the team'} stopped before going on`)}</span>
+        <span className="lvq__kicker">{L('ui.leve.message.someoneOnTheTeamStoppedBefore', { name: agent?.name, hasName: agent?.name != null })}</span>
         <strong>{leveWhat(approval)}</strong>
         {approval.why && <span className="lvq__why">{approval.why}</span>}
         {approval.account && (
           <span className="lv-lock">
             <Icon name="lock" size={12} />{' '}
             {approval.connectorId === 'navegador'
-              ? L(`É no navegador de ${agent?.name ?? 'um colega'} com você: só você decide.`, `It is in ${agent?.name ?? 'a colleague'}’s browser with you: only you decide.`)
-              : L('É uma ação na sua conta: só você decide.', 'It is an action on your account: only you decide.')}
+              ? L('ui.leve.message.itIsInAColleaguesBrowser', { name: agent?.name, hasName: agent?.name != null })
+              : L('ui.leve.message.itIsAnActionOnYourAccount')}
           </span>
         )}
       </div>
       <div className="lvq__actions">
         {approval.highRisk || noWayBack(approval) || asksKey(approval) ? (
           <button className="lv-btn lv-btn--go" onClick={see}>
-            {L('Ver e decidir', 'See and decide')}
+            {L('ui.leve.message.seeAndDecide')}
           </button>
         ) : (
           <>
             <button className="lv-btn lv-btn--go" disabled={busy} onClick={() => decide('approved')}>
-              {verbOf(approval) ? L(`Pode ${verbOf(approval)}`, 'Go ahead') : L('Pode fazer', 'Go ahead')}
+              {verbOf(approval) ? L('ui.leve.message.goAhead', { verbOf: verbOf(approval) }) : L('ui.leve.message.goAhead2')}
             </button>
             <button className="lv-btn" onClick={see}>
-              {L('Ver', 'See')}
+              {L('ui.leve.message.see')}
             </button>
           </>
         )}
@@ -405,7 +406,7 @@ export function LeveAnswered({ message }: { message: Message }): ReactNode {
   if (run?.cancelled)
     return (
       <p className="lva-line">
-        <Icon name="x" size={13} /> {L('Pergunta deixada de lado', 'Question set aside')}
+        <Icon name="x" size={13} /> {L('ui.leve.message.questionSetAside')}
       </p>
     )
   const said = questions.flatMap((q, i) => {
@@ -414,7 +415,7 @@ export function LeveAnswered({ message }: { message: Message }): ReactNode {
   })
   return (
     <p className="lva-line">
-      <Icon name="check" size={13} /> {said.length ? L('Você respondeu: ', 'You answered: ') : L('Você respondeu na conversa', 'You answered in the conversation')}
+      <Icon name="check" size={13} /> {said.length ? L('ui.leve.message.youAnswered') : L('ui.leve.message.youAnsweredInTheConversation')}
       {said.length > 0 && <b>{said.join(' · ')}</b>}
     </p>
   )

@@ -1,5 +1,4 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { testDir } from './helpers/temp'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CoreEvent } from '../src/shared/rpc'
@@ -32,8 +31,8 @@ function runner(): Runner {
   const fake = fakeEngine('claude', { delayMs: 1 })
   claude = counted({ id: 'claude', run: (t) => (t.system.includes('Você é Clara') && /quebre de vez/.test(t.prompt) ? (async function* () { yield { type: 'error' as const, message: 'quebrou' } })() : fake.run(t)) })
   codex = counted(fakeEngine('codex', { delayMs: 1 }))
-  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
-  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: mkdtempSync(join(tmpdir(), 'ad-work-')), gateway })
+  const engines: Record<EngineId, Engine> = { claude, codex, opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
+  return new Runner({ db, engines, settings: async () => settings, emit: (e) => events.push(e), workDir: testDir('ad-work-'), gateway })
 }
 
 // What I wrote in a conversation, and the thread under it where whoever I asked closes the subject.
@@ -51,9 +50,9 @@ const until = async (ok: () => boolean, ms = 5000): Promise<void> => {
 
 // orion (on Codex) ← clara, bento; bento ← nico. Orion is in no channel: I talk to it in its DM.
 beforeEach(async () => {
-  db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
+  db = new Db(join(testDir('ad-db-'), 'test.db'))
   events = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memory: 'auto', chainDepth: 3 } as unknown as Settings
   db.saveAgent(agent('orion', { modelId: 'gpt-5.6-luna' }))
   db.saveAgent(agent('clara', { reportsTo: 'orion' }))
   db.saveAgent(agent('bento', { reportsTo: 'orion' }))
@@ -65,13 +64,13 @@ beforeEach(async () => {
   db.createConversation({ id: 'eng', kind: 'channel', name: 'engenharia', members: ['bento', 'nico'] })
   gateway = new Gateway()
   await gateway.start()
-  return () => gateway.stop()
+  return async () => { await gateway.stop(); db.close() }
 })
 
 describe('work handed down the tree', () => {
   it('keeps what counts as finished out of the conversation: only whoever does it reads it', async () => {
     const { askMessage, askTask, parseAsk } = await import('../src/core/delegations')
-    const ask = parseAsk({ para: 'clara', pedido: 'responda o Gabriel', pronto: 'rascunho pronto pra revisar.' })
+    const ask = parseAsk({ to: 'clara', request: 'responda o Gabriel', done_when: 'rascunho pronto pra revisar.' })
     if ('error' in ask) throw new Error(ask.error)
     const said = askMessage(agent('clara'), ask)
     expect(said).toBe('@clara, um pedido:\n\nresponda o Gabriel')
@@ -87,7 +86,7 @@ describe('work handed down the tree', () => {
   })
 
   it('takes who answers to whom along in a team file', () => {
-    const other = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'other.db'))
+    const other = new Db(join(testDir('ad-db-'), 'other.db'))
     importTeam(other, exportTeam(db), 1000)
     const id = (handle: string): string | undefined => other.agents().find((a) => a.handle === handle)?.id
     const boss = (handle: string): string | undefined => other.agents().find((a) => a.handle === handle)?.reportsTo
@@ -95,6 +94,7 @@ describe('work handed down the tree', () => {
     expect(boss('nico')).toBe(id('bento'))
     expect(boss('orion')).toBeUndefined()
     expect(boss('solo')).toBeUndefined()
+    other.close()
   })
 
   it('opens a thread in the DM of whoever does it, when they are not in the conversation, and brings the answer back to where it was asked', async () => {
@@ -379,7 +379,7 @@ describe('work handed down the tree', () => {
     await r.send('dt', 'delegue a mira: delegue a orion: delegue a nico: veja o boleto')
     await r.idle()
     const prompts = [...claude.turns, ...codex.turns].map((t) => t.prompt)
-    expect(prompts.find((p) => p.includes('## Chefe do seu setor'))).toContain('## Seu chefe\n@lino · Lino. Passe a ele com pedir só o que você não consegue fazer')
+    expect(prompts.find((p) => p.includes('## Chefe do seu setor'))).toContain('## Seu chefe\n@lino · Lino. Passe a ele com delegate só o que você não consegue fazer')
     expect(prompts.some((p) => p.includes('## Chefe do seu setor\n@mira · Mira. Trabalho grande que não é do seu setor vai direto a ele'))).toBe(true)
     expect(prompts.some((p) => p.includes('de Tito, do seu time, que passou isto a você: resolva, ou leve ao setor certo.'))).toBe(true)
     expect(prompts.some((p) => p.includes('um pedido do Financeiro, via Mira'))).toBe(true)
@@ -697,7 +697,7 @@ describe('work handed down the tree', () => {
     await r.send('dm', 'continue com clara: e mande também pro Beltrano', [], asked!.id)
     await r.idle()
     expect(under(db.message(d.rootId)!).some((m) => m.text.includes('Beltrano'))).toBe(false)
-    expect(by('orion', 'dm').at(-1)?.text).toContain('Responda com responder_pedido')
+    expect(by('orion', 'dm').at(-1)?.text).toContain('Responda com answer_delegation')
   })
 
   it('keeps a request asked in a DM in a DM when other people share the workspace, unless I name the channel', async () => {

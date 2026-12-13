@@ -26,14 +26,14 @@ export function LeveLogins(): ReactNode {
   const who = (l: VaultLogin): Agent[] => l.agents.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => !!a && !a.archived)
   return (
     <div className="lv-page lv-narrow lv-logins">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.logins.settings')} />
       <PageHead
-        title={L('Logins guardados', 'Saved logins')}
-        lead={L('Pra alguém do time entrar num site por você. O Tucano digita a senha no site certo, e ninguém do time vê a senha.', 'So someone on the team can sign in to a site for you. Tucano types the password on the right site, and no one on the team sees it.')}
+        title={L('ui.leve.logins.savedLogins')}
+        lead={L('ui.leve.logins.soSomeoneOnTheTeamCanSign')}
         right={
           logins?.length ? (
             <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => setOpen('new')}>
-              {L('Guardar um login', 'Keep a login')}
+              {L('ui.leve.logins.keepALogin')}
             </button>
           ) : undefined
         }
@@ -44,10 +44,10 @@ export function LeveLogins(): ReactNode {
           <span className="lv-set__icon lv-logins__lock">
             <Icon name="key" size={20} />
           </span>
-          <p>{L('Nenhum login guardado ainda.', 'No saved logins yet.')}</p>
-          <p className="lv-calm">{L('Quando alguém do time precisar entrar num site, ele te pede, e dá pra guardar o login ali mesmo. Ou guarde um agora.', 'When someone on the team needs to sign in to a site, they ask you, and you can keep the login right there. Or keep one now.')}</p>
+          <p>{L('ui.leve.logins.noSavedLoginsYet')}</p>
+          <p className="lv-calm">{L('ui.leve.logins.whenSomeoneOnTheTeamNeeds')}</p>
           <button className="lv-btn lv-btn--go lv-btn--tall" onClick={() => setOpen('new')}>
-            {L('Guardar um login', 'Keep a login')}
+            {L('ui.leve.logins.keepALogin')}
           </button>
         </div>
       ) : (
@@ -64,8 +64,8 @@ export function LeveLogins(): ReactNode {
                   <span className="lv-muted lv-small">
                     {l.username}
                     {' · '}
-                    {users.length ? L(`usa: ${users.map((a) => a.name).join(', ')}`, `used by ${users.map((a) => a.name).join(', ')}`) : L('ninguém usa ainda', 'no one uses it yet')}
-                    {l.usedAt ? ` · ${L(`entrou em ${day(l.usedAt)}`, `signed in ${day(l.usedAt)}`)}` : ''}
+                    {users.length ? L('ui.leve.logins.usedByUsers', { users: users.map((a) => a.name).join(', ') }) : L('ui.leve.logins.noOneUsesItYet')}
+                    {l.usedAt ? ` · ${L('ui.leve.logins.signedInDay', { day: day(l.usedAt) })}` : ''}
                   </span>
                 </span>
                 <span className="lv-logins__faces">
@@ -102,7 +102,7 @@ function LoginSheet({ login: l, mine, onClose, onDone }: { login?: VaultLogin; m
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [])
-  const bad = site.trim() && !loginOrigin(site) ? L('Use o endereço do site, como conta.exemplo.com.br.', 'Use the site’s address, like account.example.com.') : ''
+  const bad = site.trim() && !loginOrigin(site) ? L('ui.leve.logins.useTheSitesAddressLikeAccount') : ''
   const ready = !!site.trim() && !bad && (l ? true : !!username.trim() && !!password)
   const save = (): void => {
     setBusy(true)
@@ -136,24 +136,24 @@ function LoginSheet({ login: l, mine, onClose, onDone }: { login?: VaultLogin; m
           <Icon name="key" size={20} />
         </span>
         <h2 id="lv-login-title" className="lv-h2">
-          {l ? L(`O login de ${host(l.origin)}`, `The login for ${host(l.origin)}`) : L('Guardar um login', 'Keep a login')}
+          {l ? L('ui.leve.logins.loginForHost', { host: host(l.origin) }) : L('ui.leve.logins.keepALogin')}
         </h2>
         <label className="lv-field">
-          <span>{L('Site', 'Site')}</span>
+          <span>{L('ui.leve.logins.site')}</span>
           <input autoFocus={!l} spellCheck={false} autoComplete="off" value={site} placeholder="conta.exemplo.com.br" onChange={(e) => setSite(e.target.value)} />
           {bad && <em className="lv-field__bad">{bad}</em>}
         </label>
         <label className="lv-field">
-          <span>{L('Usuário ou e-mail', 'Username or email')}</span>
+          <span>{L('ui.leve.logins.usernameOrEmail')}</span>
           <input spellCheck={false} autoComplete="off" value={username} placeholder={l ? l.username : ''} onChange={(e) => setUsername(e.target.value)} />
         </label>
         <label className="lv-field">
-          <span>{L('Senha', 'Password')}</span>
-          <input type="password" spellCheck={false} autoComplete="new-password" value={password} placeholder={l ? L('Guardada. Digite outra pra trocar.', 'Kept. Type another to change it.') : ''} onChange={(e) => setPassword(e.target.value)} />
+          <span>{L('ui.leve.logins.password')}</span>
+          <input type="password" spellCheck={false} autoComplete="new-password" value={password} placeholder={l ? L('ui.leve.logins.keptTypeAnotherToChangeIt') : ''} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {team.length > 0 && (
           <div className="lv-field">
-            <span>{L('Quem pode usar', 'Who may use it')}</span>
+            <span>{L('ui.leve.logins.whoMayUseIt')}</span>
             <div className="lv-login__who">
               {team.map((a) => (
                 <label key={a.id} className={`lv-login__chip ${chosen.includes(a.id) ? 'is-on' : ''}`}>
@@ -165,7 +165,7 @@ function LoginSheet({ login: l, mine, onClose, onDone }: { login?: VaultLogin; m
           </div>
         )}
         <p className="lv-login__lock">
-          <Icon name="lock" size={12} /> {L('A senha fica trancada. Ninguém do time vê, nem o Tuca.', 'The password stays locked. No one on the team sees it, not even Tuca.')}
+          <Icon name="lock" size={12} /> {L('ui.leve.logins.passwordStaysLockedNoOne')}
         </p>
         {error && <p className="lv-draft__error">{error}</p>}
         <div className="lv-sheet__actions lv-login__actions">
@@ -173,23 +173,23 @@ function LoginSheet({ login: l, mine, onClose, onDone }: { login?: VaultLogin; m
             (sure ? (
               <>
                 <button type="button" className="lv-btn lv-btn--bad" disabled={busy} onClick={remove}>
-                  {L('Apagar mesmo', 'Delete it')}
+                  {L('ui.leve.logins.deleteIt')}
                 </button>
                 <button type="button" className="lv-link" onClick={() => setSure(false)}>
-                  {L('Não', 'No')}
+                  {L('ui.leve.logins.no')}
                 </button>
               </>
             ) : (
               <button type="button" className="lv-link lv-login__delete" onClick={() => setSure(true)}>
-                {L('Apagar', 'Delete')}
+                {L('ui.leve.logins.delete')}
               </button>
             ))}
           <span className="grow" />
           <button type="button" className="lv-btn" onClick={onClose}>
-            {L('Cancelar', 'Cancel')}
+            {L('ui.leve.logins.cancel')}
           </button>
           <button type="submit" className="lv-btn lv-btn--go" disabled={busy || !ready}>
-            {l ? L('Salvar', 'Save') : L('Guardar', 'Keep')}
+            {l ? L('ui.leve.logins.save') : L('ui.leve.logins.keep')}
           </button>
         </div>
       </form>
