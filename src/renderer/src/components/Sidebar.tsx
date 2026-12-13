@@ -58,6 +58,7 @@ import { FoldToggle, useFold } from './Fold'
 import { MissionsCard, useSidebarParts } from './Missions'
 import { UpdateNote } from './Update'
 import { SidebarFoot, WorkspaceMenu } from './Workspaces'
+import { useDesktopLayout } from './DesktopBar'
 import { Glyph, hubOf, hubTab, hubTitle, openHub, useHubTabs, type HubId } from './Hubs'
 import { AgentAvatar, Icon, MeAvatar, TucaMark, useJustEnded, type IconName } from './ui'
 import { setChannelHidden, setHidden, topLabel, useAvailable, useHidden, useHiddenChannels, useWaitingIn, type TopItem } from './sidebar-top'
@@ -308,6 +309,7 @@ function groupAgents(agents: Agent[], agentOrder?: string[], sectorOrder?: strin
 }
 
 export function Sidebar(): ReactNode {
+  const desktop = useDesktopLayout()
   // Only what it draws: the whole state changes with every step an agent takes.
   const conversations = useStore((s) => s.conversations)
   const agents = useStore((s) => s.agents)
@@ -556,12 +558,34 @@ export function Sidebar(): ReactNode {
     )
   }
 
+  const sidebarToggleLabel = desktop && (desktop.peek || (!desktop.collapsed && !desktop.focus)) ? L('ui.desktop.collapse') : L('ui.desktop.expand')
+
   return (
     <aside className="sidebar">
       <div className="sidebar__drag" />
       {/* Back and forward are the keyboard's (⌘[ and ⌘], Alt+arrows) and the mouse's side buttons (App.tsx). */}
       <div className="workspace">
         <WorkspaceMenu />
+        {desktop && (
+          <div className="workspace__actions">
+            <button
+              className="icon-btn icon-btn--sm"
+              aria-label={L('ui.dialogs.goTo')}
+              title={`${L('ui.dialogs.goTo')} · ${shortcut(platform, 'K')}`}
+              onClick={() => openDialog({ kind: 'search' })}
+            >
+              <Icon name="search" size={14} />
+            </button>
+            <button
+              className="icon-btn icon-btn--sm"
+              aria-label={sidebarToggleLabel}
+              title={`${sidebarToggleLabel} · ${shortcut(platform, 'Shift+B')}`}
+              onClick={desktop.toggle}
+            >
+              <Icon name="panel" size={15} />
+            </button>
+          </div>
+        )}
       </div>
 
       {team && me && (

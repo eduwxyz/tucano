@@ -4,6 +4,7 @@ import { HolidayLights, Snowfall, useHoliday } from './components/Holiday'
 import { completoStart, getState, goBack, goForward, isLeve, LEVE_KINDS, navigate, openDialog, setNav, useStore } from './store'
 import { LeveApp } from './components/leve/Leve'
 import { navButton, navKey, navSwipe, type NavStep } from './nav-keys'
+import { DesktopCornerControls, DesktopLayoutProvider, useLayout } from './components/DesktopBar'
 import { Sidebar } from './components/Sidebar'
 import { SidebarResize } from './components/SidebarResize'
 import { ConversationView } from './components/Conversation'
@@ -46,6 +47,8 @@ export function App(): ReactNode {
   const tab = hubTab(view)
   const omarchy = useOmarchy()
   const leve = useStore(isLeve)
+  const layout = useLayout(!!view && !intro && !leve, mac)
+  useEffect(() => { layout.hide() }, [view])
   // A Leve screen left in the history (or the address) after switching to Completo: its first channel.
   const leveOnly = !leve && !!view && LEVE_KINDS.includes(view.kind)
   useEffect(() => {
@@ -153,16 +156,19 @@ export function App(): ReactNode {
 
 
   return (
-    <div className={`app ${navOpen ? 'is-nav-open' : ''}`}>
+    <DesktopLayoutProvider value={layout}>
+    <div data-density={layout.density} className={`app ${layout.collapsed ? 'is-collapsed' : ''} ${layout.focus ? 'is-focused' : ''} ${layout.peek ? 'is-peeking' : ''} ${navOpen ? 'is-nav-open' : ''}`}>
       {/* On a phone the sidebar is a drawer: this opens it, the shade closes it. */}
       <button className="mobile-nav" aria-label={L('ui.app.openTheMenu')} onClick={() => setNav(true)}>
         <Icon name="menu" size={18} />
       </button>
       <div className="nav-shade" onClick={() => setNav(false)} />
+      {layout.peek && <button className="desk-shade" aria-label={L('ui.desktop.collapse')} onClick={layout.hide} />}
       <Sidebar />
       <SidebarResize />
       <main className="main">
-        <HolidayLights />
+        {view.kind !== 'conversation' && <DesktopCornerControls />}
+        {!layout.focus && <HolidayLights />}
         {view.kind === 'conversation' && <ConversationView key={view.id} id={view.id} />}
         {view.kind === 'agent' && <AgentPage key={view.id} id={view.id} />}
         {view.kind === 'new-agent' && <AgentPage key={view.fromMessage ?? 'new'} draft={view.draft} fromMessage={view.fromMessage} />}
@@ -201,5 +207,6 @@ export function App(): ReactNode {
       <Toasts />
       <CoreDown />
     </div>
+    </DesktopLayoutProvider>
   )
 }

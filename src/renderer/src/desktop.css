@@ -1,0 +1,270 @@
+/* Desktop adaptive layout, clean sidebar collapse, immersive focus mode, and reading density.
+   Follows the native Linear / Arc / Notion desktop pattern: single unified topbar, full-hide
+   sidebar collapse (0px) with generous macOS traffic-light clearance, and density in Appearance. */
+
+.desk-shade,
+.desk-corner {
+  display: none;
+}
+
+/* Prevent spurious horizontal scrollbars in message lists on all viewport widths. */
+.messages {
+  overflow-x: hidden;
+}
+.messages > .msg:not(.msg--me) {
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+.messages > .msg .msg__body {
+  min-width: 0;
+}
+
+@media (min-width: 761px) {
+  .main {
+    position: relative;
+  }
+
+  /* Quiet inline search + collapse controls integrated into the sidebar's workspace header. */
+  .workspace__actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+  }
+  .workspace__actions .icon-btn {
+    color: var(--text-3);
+  }
+  .workspace__actions .icon-btn:hover {
+    color: var(--text);
+  }
+
+  /* Subtle focus & sidebar-toggle controls integrated into the conversation's single topbar. */
+  .topbar__focus,
+  .topbar__peek {
+    color: var(--text-3);
+    flex: none;
+  }
+  .topbar__focus:hover,
+  .topbar__peek:hover {
+    color: var(--text);
+  }
+  .topbar__focus.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  /* ---------- collapsed sidebar & immersive focus mode ---------- */
+  .app:is(.is-collapsed, .is-focused) {
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+  .app:is(.is-collapsed, .is-focused) .sidebar-resize {
+    display: none;
+  }
+  .app:is(.is-collapsed, .is-focused):not(.is-peeking) .sidebar {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .app:is(.is-collapsed, .is-focused) .main {
+    margin: 8px;
+  }
+
+  /* On macOS, traffic lights sit at x: 16..68, y: 18..30 in the window (x: 8..60 inside .main).
+     Leave 28px of crisp breathing room before the topbar's sidebar toggle & title. */
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
+    padding-left: 88px;
+  }
+
+  /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
+  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .btn--ghost, .tag) {
+    display: none;
+  }
+
+  /* Subtle floating controls on non-conversation views (Settings, Hubs, Board, etc.) when sidebar is hidden. */
+  .app:is(.is-collapsed, .is-focused) .desk-corner {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    z-index: 5;
+    padding: 2px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-app-region: no-drag;
+  }
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .desk-corner {
+    top: 10px;
+    left: 82px;
+  }
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn {
+    color: var(--text-3);
+  }
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn:hover {
+    color: var(--text);
+  }
+  .app:is(.is-collapsed, .is-focused) .desk-corner .icon-btn.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  /* Ensure non-conversation page headers have clean breathing room below traffic lights & corner toggle on macOS. */
+  :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .hub__drag {
+    height: 44px;
+  }
+
+  /* ---------- peeking sidebar drawer ---------- */
+  .app.is-peeking .desk-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    border: 0;
+    padding: 0;
+    background: rgba(var(--black-tint), 0.18);
+    cursor: default;
+  }
+  .app.is-peeking .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w, 248px);
+    z-index: 7;
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  .app.is-peeking .main {
+    grid-column: 2;
+  }
+
+  /* ---------- responsive conversation & thread split ---------- */
+  .app .split {
+    flex: 1;
+  }
+  .app .split > .conversation {
+    container: chat / inline-size;
+  }
+  .app .split > .side-panel:not(.is-wide) {
+    max-width: max(360px, 100% - 400px);
+  }
+  .app .topbar__name h1 {
+    display: block;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .app .topbar__name svg,
+  .app .topbar__actions {
+    flex-shrink: 0;
+  }
+  .app .topbar__actions .stack__item:nth-child(n + 6) {
+    display: none;
+  }
+  @container chat (max-width: 680px) {
+    .app .topbar {
+      padding-inline: 14px;
+      gap: 8px;
+    }
+    :root[data-os='mac'] .app:is(.is-collapsed, .is-focused) .topbar {
+      padding-left: 88px;
+    }
+    .app .topbar__actions .btn {
+      font-size: 0;
+      gap: 0;
+      padding: 6px;
+    }
+    .app .topbar__actions .stack__item:nth-child(n + 3),
+    .app .stack__count,
+    .app .topbar__topic,
+    .app .topbar__role {
+      display: none;
+    }
+    .app .topbar__mac {
+      font-size: 0;
+      gap: 0;
+      padding: 3px;
+    }
+    .app .conversation .msg {
+      padding-inline: 16px;
+      gap: 10px;
+    }
+  }
+  @container chat (max-width: 460px) {
+    .app .topbar__actions .stack__item,
+    .app .topbar__title > span.tag:not(.topbar__mac) {
+      display: none;
+    }
+    .app .topbar__actions {
+      gap: 4px;
+    }
+  }
+
+  /* ---------- display density (Settings → Appearance) ---------- */
+  .app[data-density='compact'] .messages > .msg {
+    padding-block: 4px;
+  }
+  .app[data-density='compact'] .messages > .msg--grouped {
+    padding-block: 2px;
+  }
+  .app[data-density='compact'] .sidebar__scroll .nav-item {
+    padding-block: 4px;
+    min-height: 28px;
+  }
+  .app[data-density='compact'] .topbar {
+    height: 46px;
+  }
+  .app[data-density='roomy'] .messages > .msg {
+    padding-block: 11px;
+  }
+  .app[data-density='roomy'] .sidebar__scroll .nav-item {
+    padding-block: 7px;
+    min-height: 36px;
+  }
+  .app[data-density='roomy'] .messages .md {
+    line-height: 1.68;
+  }
+}
+
+/* ---------- coordinated motion & reduced-motion support ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.is-resizing) .app {
+    transition: grid-template-columns var(--dur-base) var(--ease-out);
+  }
+  body:not(.is-resizing) .main {
+    transition: margin var(--dur-base) var(--ease-out);
+  }
+  .topbar__focus,
+  .topbar__peek,
+  .desk-corner .icon-btn,
+  .workspace__actions .icon-btn {
+    transition: var(--transition-ui);
+  }
+  .topbar__focus:active,
+  .topbar__peek:active,
+  .desk-corner .icon-btn:active,
+  .workspace__actions .icon-btn:active {
+    transform: scale(0.94);
+  }
+  .is-peeking .desk-shade {
+    animation: fade var(--dur-base) var(--ease-out) backwards;
+  }
+  .is-peeking .sidebar {
+    --rise: 0px;
+    --rise-x: -12px;
+    animation: rise var(--dur-base) var(--ease-out) backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

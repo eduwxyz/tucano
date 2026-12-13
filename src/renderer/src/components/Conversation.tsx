@@ -26,6 +26,7 @@ import { localLinkFor } from './LocalLink'
 import remarkGfm from 'remark-gfm'
 import { KeepInWiki, WikiChip, WikiLink, wikiLinks } from './Wiki'
 import { WorkDrawer } from './WorkDrawer'
+import { useDesktopLayout } from './DesktopBar'
 import { FeedbackDraftCard } from './Feedback'
 import { lentComputersOf } from '../lent'
 import { canEditChannel,
@@ -76,6 +77,7 @@ import { canEditChannel,
   ACCESS_REQUEST,
   countedTokens,
   sendMessage,
+  shortcut,
   toast,
   typing,
   setTab,
@@ -224,6 +226,8 @@ export function ConversationView({ id }: { id: string }): ReactNode {
   }, [focus])
   const [showSummary, setShowSummary] = useState(false)
   const [studyOpen, setStudyOpen] = useState(false)
+  const layout = useDesktopLayout()
+  const platform = useStore((s) => s.platform)
   const firstChannel = useStore((s) => s.conversations.find((c) => c.kind === 'channel'))
   // The DM's agent's routines that post here: a way to them from the top, instead of each run's prompt in the conversation.
   const dmAgentId = conv?.kind === 'dm' ? conv.members[0] : undefined
@@ -269,6 +273,16 @@ export function ConversationView({ id }: { id: string }): ReactNode {
       <section className="conversation">
         <header className="topbar">
           <div className="topbar__title">
+            {layout && (layout.collapsed || layout.focus) && (
+              <button
+                className="icon-btn topbar__peek"
+                aria-label={layout.peek ? L('ui.desktop.collapse') : L('ui.desktop.expand')}
+                title={`${layout.peek ? L('ui.desktop.collapse') : L('ui.desktop.expand')} · ${shortcut(platform, 'Shift+B')}`}
+                onClick={layout.toggle}
+              >
+                <Icon name="panel" size={16} />
+              </button>
+            )}
             {/* A channel's name opens its settings; a DM's, like Slack, the agent's card. In a DM the gear on the right opens the agent's page. */}
             {dmAgent ? (
               <AgentCardButton agentId={dmAgent.id} settingsOf={id} below className="topbar__name" title={L('ui.conversation.nameSProfile', { name: dmAgent.name })}>
@@ -333,6 +347,17 @@ export function ConversationView({ id }: { id: string }): ReactNode {
             {dmAgent && (
               <button className="icon-btn" title={L('ui.conversation.nameSSettings', { name: dmAgent.name })} aria-label={L('ui.conversation.nameSSettings', { name: dmAgent.name })} onClick={() => navigate({ kind: 'agent', id: dmAgent.id })}>
                 <Icon name="gear" size={16} />
+              </button>
+            )}
+            {layout && (
+              <button
+                className={`icon-btn topbar__focus ${layout.focus ? 'is-active' : ''}`}
+                aria-label={layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')}
+                aria-pressed={layout.focus}
+                title={`${layout.focus ? L('ui.desktop.leaveFocus') : L('ui.desktop.focus')} · ${shortcut(platform, 'Shift+F')}`}
+                onClick={layout.concentrate}
+              >
+                <Icon name={layout.focus ? 'shrink' : 'expand'} size={15} />
               </button>
             )}
           </div>
