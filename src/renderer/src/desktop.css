@@ -37,15 +37,25 @@
     color: var(--text);
   }
 
-  /* Subtle focus & sidebar-toggle controls integrated into the conversation's single topbar. */
+  /* Subtle focus, favorite, find & sidebar-toggle controls integrated into the conversation's single topbar. */
   .topbar__focus,
-  .topbar__peek {
+  .topbar__peek,
+  .topbar__pin,
+  .topbar__find {
     color: var(--text-3);
     flex: none;
   }
   .topbar__focus:hover,
-  .topbar__peek:hover {
+  .topbar__peek:hover,
+  .topbar__pin:hover,
+  .topbar__find:hover {
     color: var(--text);
+  }
+  .topbar__pin.is-pinned {
+    color: var(--accent);
+  }
+  .topbar__pin.is-pinned svg {
+    fill: currentColor;
   }
   .topbar__focus.is-active {
     background: var(--accent-soft);
@@ -75,7 +85,7 @@
   }
 
   /* Focus mode simplifies the single conversation topbar to title, sidebar toggle, and exit focus. */
-  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .btn--ghost, .tag) {
+  .app.is-focused .topbar :is(.stack, .topbar__topic, .topbar__role, .topbar__mac, .topbar__pin, .topbar__find, .btn--ghost, .tag) {
     display: none;
   }
 
@@ -268,8 +278,94 @@
     scroll-behavior: auto !important;
   }
 }
-.desk-pins { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border) }
-.desk-pins h3 { font-size: 12px; margin: 6px 9px; color: var(--text-3) }
-.desk-pins svg, .desktop-bar [aria-pressed=true] svg { color: var(--accent) }
-.desk-key { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 8px; font-size: 13px }
-.desk-key kbd { background: var(--bg); border: 1px solid var(--border); padding: 3px 7px; border-radius: 6px }
+/* ---------- favorites, scoped search & shortcuts modal ---------- */
+.desk-pins {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+.desk-pins__head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 4px 10px 6px;
+}
+.desk-pins .nav-item svg {
+  color: var(--accent);
+  fill: currentColor;
+}
+.desk-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.desk-scope button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.desk-scope button:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.desk-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.desk-keys__group {
+  display: flex;
+  flex-direction: column;
+}
+.desk-keys__head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 0 0 6px;
+}
+.desk-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--text);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.desk-key:last-child {
+  border-bottom: 0;
+}
+.desk-key kbd {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--border);
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}

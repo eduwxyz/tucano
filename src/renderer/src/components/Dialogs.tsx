@@ -588,22 +588,55 @@ export function useFoundHits(q: string, conversationId?: string): { hits: Hit[];
 
 function Shortcuts({ onClose }: { onClose: () => void }): ReactNode {
   const platform = useStore((s) => s.platform)
-  const keys = [
-    ['K', L('ui.dialogs.goTo')], ['F', L('ui.desktop.find')], ['1–9', L('ui.desktop.number')],
-    ['[ / ]', L('ui.desktop.history')], ['Shift+B', L('ui.desktop.collapse')], ['Shift+F', L('ui.desktop.focus')],
-    ['N', L('ui.dialogs.newChannel')], [',', L('ui.dialogs.settings')], ['/', L('ui.desktop.keys')]
-  ] as const
-  return <Modal title={L('ui.desktop.keys')} onClose={onClose}>
-    {keys.map(([key, title]) => <div key={key} className="desk-key"><span>{title}</span><kbd>{shortcut(platform, key)}</kbd></div>)}
-  </Modal>
+  const groups = [
+    {
+      label: L('ui.desktop.navGroup'),
+      keys: [
+        ['K', L('ui.dialogs.goTo')],
+        ['F', L('ui.desktop.find')],
+        ['1–9', L('ui.desktop.number')],
+        ['[ / ]', L('ui.desktop.history')]
+      ] as const
+    },
+    {
+      label: L('ui.desktop.workspaceGroup'),
+      keys: [
+        ['Shift+B', L('ui.desktop.collapse')],
+        ['Shift+F', L('ui.desktop.focus')],
+        ['N', L('ui.dialogs.newChannel')],
+        [',', L('ui.dialogs.settings')],
+        ['/', L('ui.desktop.keys')]
+      ] as const
+    }
+  ]
+  return (
+    <Modal title={L('ui.desktop.keys')} onClose={onClose}>
+      <div className="desk-keys">
+        {groups.map((g) => (
+          <section key={g.label} className="desk-keys__group">
+            <h3 className="desk-keys__head">{g.label}</h3>
+            {g.keys.map(([key, title]) => (
+              <div key={key} className="desk-key">
+                <span>{title}</span>
+                <kbd>{shortcut(platform, key)}</kbd>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </Modal>
+  )
 }
 
 function Search({ onClose, conversationId }: { onClose: () => void; conversationId?: string }): ReactNode {
   const all = useStore(hits)
   const state = useStore((s) => s)
+  const [scopeId, setScopeId] = useState(conversationId)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
-  const { hits: found, pending } = useFoundHits(q, conversationId)
+  const { hits: found, pending } = useFoundHits(q, scopeId)
+  const scopedConv = scopeId ? state.conversations.find((c) => c.id === scopeId) : undefined
+  const scopedName = scopedConv ? conversationTitle(state, scopedConv) : undefined
   const active = state.view?.kind === 'conversation' ? state.view.id : undefined
   const quick: Hit[] = [
     ...(active ? [
@@ -617,8 +650,8 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
     return !c ? [] : [{ key: 'recent-' + id, label: conversationTitle(state, c), detail: c.topic ?? '', icon: state.favorites.includes(id) ? 'star' : 'clock', group: state.favorites.includes(id) ? L('ui.desktop.favorites') : L('ui.desktop.recent'), go: () => navigate({ kind: 'conversation', id }) }]
   })
   const query = fold(q.trim().replace(/^[#@]/, ''))
-  const near = (query ? [...quick, ...all].filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : [...recent.slice(0, 5), ...quick.map((h) => ({ ...h, group: L('ui.desktop.actions') })), ...all.filter((h) => !recent.some((r) => r.key === 'recent-' + h.key))]).slice(0, query && found.length ? 8 : 12)
-  const list = conversationId ? found : query ? [...near, ...found] : near
+  const near = (query ? [...quick, ...all].filter((h) => fold(`${h.label} ${h.detail}`).includes(query)).sort((a, b) => Number(!fold(a.label).replace(/^#/, '').startsWith(query)) - Number(!fold(b.label).replace(/^#/, '').startsWith(query))) : [...recent.slice(0, 5), ...quick.map((h) => ({ ...h, group: L('ui.desktop.actions') })), ...all.filter((h) => !recent.some((r) => r.key === 'recent-' + h.key)).map((h) => ({ ...h, group: h.group ?? L('ui.dialogs.goTo') }))]).slice(0, query && found.length ? 8 : 12)
+  const list = scopeId ? found : query ? [...near, ...found] : near
   const input = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null
@@ -637,18 +670,27 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
     <div className="modal modal--top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="search" role="dialog" aria-label={L('ui.dialogs.goTo')}>
         <div className="search__input">
-          <Icon name="spark" size={16} />
+          <Icon name={scopeId ? 'search' : 'spark'} size={16} />
+          {scopedName && (
+            <span className="desk-scope">
+              <span>{scopedConv?.kind === 'channel' && !scopedConv.pair ? `#${scopedName}` : scopedName}</span>
+              <button type="button" aria-label={L('ui.dialogs.goTo')} onClick={() => (setScopeId(undefined), input.current?.focus())}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          )}
           <input
             ref={input}
             role="combobox" aria-expanded="true" aria-controls="results" aria-activedescendant={list[at] ? 'hit-' + at : undefined}
             value={q}
-            placeholder={conversationId ? L('ui.desktop.scope') : L('ui.dialogs.goToAChannelAgentPageWiki')}
+            placeholder={scopeId ? L('ui.desktop.scope') : L('ui.dialogs.goToAChannelAgentPageWiki')}
             onChange={(e) => {
               setQ(e.target.value)
               setAt(0)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(at + 1, list.length - 1)))
+              if (e.key === 'Backspace' && !q && scopeId) setScopeId(undefined)
+              else if (e.key === 'ArrowDown') setAt(Math.max(0, Math.min(at + 1, list.length - 1)))
               else if (e.key === 'ArrowUp') setAt(Math.max(at - 1, 0))
               else if (e.key === 'Enter') pick(list[at])
               else if (e.key === 'Escape') onClose()
@@ -659,7 +701,7 @@ function Search({ onClose, conversationId }: { onClose: () => void; conversation
           <kbd>esc</kbd>
         </div>
         <div className="search__list" id="results" role="listbox">
-          {list.length === 0 && <p className="muted small search__none">{conversationId && !query ? L('ui.desktop.scope') : pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
+          {list.length === 0 && <p className="muted small search__none">{scopeId && !query ? L('ui.desktop.scope') : pending ? L('ui.dialogs.searching') : `${L('ui.dialogs.nothingMatching')} “${q}”.`}</p>}
           {list.map((h, i) => {
             const agent = h.agent ? agentById(state, h.agent) : undefined
             const head = h.group && h.group !== list[i - 1]?.group ? h.group : null

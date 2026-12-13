@@ -610,12 +610,26 @@ export function Sidebar(): ReactNode {
         </button>
       )}
       <nav className="sidebar__scroll">
-        {pinned.some(Boolean) && <section className="desk-pins">
-          <h3>{L('ui.desktop.favorites')}</h3>
-          {favorites.map((id, i) => pinned[i] && <button key={id} className="nav-item" onClick={() => navigate({ kind: 'conversation', id })}>
-            <Icon name="star" size={14} /><span className="nav-item__label">{pinned[i]}</span>
-          </button>)}
-        </section>}
+        {pinned.length > 0 && (
+          <section className="desk-pins" aria-label={L('ui.desktop.favorites')}>
+            <div className="desk-pins__head">{L('ui.desktop.favorites')}</div>
+            {pinned.map((p) => {
+              const active = view?.kind === 'conversation' && view.id === p.id
+              return (
+                <button
+                  key={p.id}
+                  className={`nav-item ${active ? 'is-active' : ''} ${p.unread ? 'is-unread' : ''}`}
+                  onClick={() => navigate({ kind: 'conversation', id: p.id })}
+                  onContextMenu={(e) => open(e, [{ label: L('ui.desktop.unpin'), icon: 'star', onClick: () => toggleFavorite(p.id) }])}
+                >
+                  <Icon name="star" size={14} />
+                  <span className="nav-item__label">{p.title}</span>
+                  {p.unread > 0 && <span key={p.unread} className="badge badge--soft">{p.unread}</span>}
+                </button>
+              )
+            })}
+          </section>
+        )}
         {navShown.map((item) => (
           <TopRow key={item} item={item} back={back(item)} onMenu={menuAt} sort={navSort}>
             {item === 'approvals' ? (
