@@ -151,6 +151,35 @@
   .app .split > .side-panel:not(.is-wide) {
     max-width: max(360px, 100% - 400px);
   }
+  .app .split > .side-panel {
+    container: panel / inline-size;
+    overflow: hidden;
+  }
+  .app .side-panel__head {
+    gap: 6px;
+  }
+  .app .side-panel__head > :is(button, .icon-btn, .btn, svg) {
+    flex-shrink: 0;
+  }
+  .app .side-panel__title {
+    flex: 1 1 80px;
+    min-width: 60px;
+    max-width: none;
+  }
+  .app .side-panel__head > .grow {
+    flex: 0 1 auto;
+  }
+  @container panel (max-width: 560px) {
+    .app .side-panel__head {
+      padding-inline: 10px;
+      gap: 4px;
+    }
+    .app .side-panel__head .btn:has(svg) {
+      font-size: 0;
+      gap: 0;
+      padding: 6px;
+    }
+  }
   .app .topbar__name h1 {
     display: block;
     min-width: 0;
