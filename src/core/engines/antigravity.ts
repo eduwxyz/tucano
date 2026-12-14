@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { GATEWAY_NAME } from './claude'
-import { lastLines, num, parseJson, runCli, type Parser } from './cli'
+import { lastLines, num, parseJson, retryOnRefusal, runCli, type Parser } from './cli'
 import type { Engine, EngineEvent, Turn, Usage } from './types'
 import { osOf } from '../platform'
 import type { Os } from '../../shared/types'
@@ -76,6 +76,8 @@ function usageOf(u: Raw): Usage {
   return { inputTokens: cached > input ? input + cached : input, cacheReadTokens: cached, outputTokens: num(u['output_tokens']) + num(u['thinking_tokens']) }
 }
 
+export const antigravityEmptyResponse = (message: string): boolean => message === L('core.engines.antigravity.antigravityEndedWithoutA', { status: 'SUCCESS', hasStatus: true })
+
 export function antigravityParser(): Parser {
   let text = ''
   let lastStep = -1 // the agent_response step the text came from
@@ -125,6 +127,10 @@ export function antigravityParser(): Parser {
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
+        if (!text.trim()) {
+          out.push({ type: 'error', message: L('core.engines.antigravity.antigravityEndedWithoutA', { status: 'SUCCESS', hasStatus: true }) })
+          return out
+        }
         out.push({ type: 'done', text, usage: usageOf(obj(r['usage'])) })
       }
       return out
@@ -329,7 +335,9 @@ export function antigravityEngine(bin: () => string | undefined, appDir: string,
       // A key or proxy may live in the person's shell, which an app opened from Finder doesn't get.
       const env: NodeJS.ProcessEnv = { ...process.env, ...(await shellEnv()), ...antigravityHomeEnv(dirs.home) }
       try {
-        yield* runCli({ bin: path, args: antigravityArgs(antigravityModel(turn.model)), stdin: antigravityInput(antigravityPrompt(turn)), cwd: dirs.workspace, signal: turn.signal, parser: antigravityParser(), env })
+        const run = (): AsyncIterable<EngineEvent> =>
+          runCli({ bin: path, args: antigravityArgs(antigravityModel(turn.model)), stdin: antigravityInput(antigravityPrompt(turn)), cwd: dirs.workspace, signal: turn.signal, parser: antigravityParser(), env })
+        yield* retryOnRefusal(run(), antigravityEmptyResponse, run, turn.signal)
       } finally {
         // The keychain is a link: only the link goes.
         try {
