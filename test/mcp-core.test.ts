@@ -112,6 +112,14 @@ describe('MCP on a real core', () => {
     const read = (await tool(key, 'read_conversation', { conversation: 'Lia' })).data() as { messages: { author: string; text: string }[] }
     expect(read.messages.some((m) => m.text === 'Oi Lia, tudo certo?')).toBe(true)
 
+    const pendingReply = await tool(key, 'send_message', { to: 'Lia', text: 'me ajuda a decidir', wait_seconds: 20 })
+    expect(pendingReply.data()['status']).toBe('waiting_input')
+    const stateWithQuestion = (await tool(key, 'get_state')).data() as { pending_questions: { id: string; questions: { kind: string }[] }[] }
+    const pending = stateWithQuestion.pending_questions[0]!
+    expect(pending.questions.map((q) => q.kind)).toEqual(['single', 'text'])
+    const answered = await tool(key, 'answer_question', { message: pending.id, answers: [{ chosen: [1] }, { text: 'sexta' }] })
+    expect(answered.isError).toBe(false)
+
     // A key that only reads sees no tool to change anything.
     const { key: reader } = (await call('createHarnessKey', { name: 'Leitor', level: 'read' })) as { key: string }
     const listed = ((await mcp(reader, 'tools/list')).body as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name)
