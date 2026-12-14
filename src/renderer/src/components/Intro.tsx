@@ -588,7 +588,7 @@ const PREVIEWS = import.meta.glob<string>('../assets/preview/*.webp', { eager: t
 const previewOf = (mode: 'leve' | 'completo', language: 'pt' | 'en', dark: boolean): string | undefined => PREVIEWS[`../assets/preview/${mode}-${language}-${dark ? 'dark' : 'light'}.webp`]
 
 // Light or dark as the app shows it now: the person's choice, else the theme followed (Omarchy's), else the system's.
-function useDark(): boolean {
+export function useDark(): boolean {
   const theme = useStore((s) => s.settings.theme)
   const [system, setSystem] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {

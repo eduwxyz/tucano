@@ -133,6 +133,9 @@ export const NEEDS: Record<Method, Need> = {
   setProactive: 'anyone',
   setThreads: 'anyone',
   decideApproval: 'target',
+  miniAppCall: 'anyone', // the core checks they see the app's conversation
+  miniAppData: 'anyone', // the same: whoever sees the app keeps its data
+  pinMiniApp: 'anyone', // one's own sidebar, for an app they see
   addMemory: 'target',
   editMemory: 'target',
   confirmMemory: 'target',
