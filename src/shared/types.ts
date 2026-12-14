@@ -337,6 +337,7 @@ export interface Run {
   task?: string // what this reply was asked beyond the conversation; kept only while it can be tried again or go on
   work?: string // the piece of work it counts toward, e.g. the issue "OAB-65" (spec §20)
   result?: ResultCard // what this reply settled, as a card (deliver_result): a title, a few lines, what could come next
+  appId?: string // the mini-app this reply made or changed (create_app, update_app): shown running under it
   agentDraft?: AgentDraft // an agent the Tuca proposed with propose_agent, shown as a card
   feedbackDraft?: FeedbackDraft // a bug or an idea for the people who make Tucano, written by the Tuca with propose_feedback: the person reviews and sends it
   leave?: LeaveAsk // the Tuca's question on this reply asks leave to do something himself (do_it_myself): what for, and how it was answered
@@ -1187,6 +1188,46 @@ export interface ResultCard {
   rows: { label: string; value: string }[] // "Quando" · "quinta, 3/12, às 14h"
   actions?: string[] // "Avisar minha mãe no WhatsApp": the first is the one it would do
 }
+
+// A mini-app an agent made in a conversation (create_app, src/core/mini-apps.ts): a page of its own
+// HTML that runs isolated (src/shared/mini-app-kit.ts) and reaches Tucano only through the connector
+// tools it was made with. Reading runs at once; anything that writes is confirmed by the person in
+// Tucano's own window first. It fetches its data each time it opens, so it's up to date without the agent.
+export interface MiniApp {
+  id: string
+  agentId: string // who made it: its connectors and access are what the app runs with
+  conversationId: string // where it was made: whoever sees that conversation sees the app
+  messageId: string // the reply that made it
+  title: string
+  tools: MiniAppTool[]
+  version: number // 1 when made; each update_app adds one
+  versionId: string // the current version's page (src/core/mini-apps.ts appFile)
+  createdBy?: string // the person it was made for
+  summary?: string // the line the app shows of itself on cards and the Home ("4 pra fazer"), set by the page
+  createdAt: number
+  updatedAt: number
+  pinned?: boolean // in this person's sidebar (a person's own: filled for each one)
+}
+
+// One thing a mini-app keeps of its own (src/core/mini-apps.ts dataMiniApp): a list's item, a tick.
+export interface MiniAppRecord {
+  id: string
+  value: unknown
+  by?: string // who set it last: a person's id, or an agent's
+  at: number
+}
+
+// A tool a mini-app may call, by the name the agent used when it made it ("asaas__list_payments").
+export interface MiniAppTool {
+  name: string
+  connectorId: string
+  tool: string
+  write: boolean // anything but reading: confirmed by the person before it runs
+}
+
+// Where a mini-app's page is served: the desktop's tucano:// scheme, or a server's own /app path.
+export const miniAppUrl = (a: Pick<MiniApp, 'versionId'>, theme: 'light' | 'dark'): string =>
+  `${(globalThis as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? './app/' : 'tucano://app/'}${a.versionId}/index.html?theme=${theme}`
 
 // Where an agent got what an approval rests on: an e-mail, a file, a page. `link`: a page's address,
 // or the id of a document in Meus arquivos; without one it's a name only.

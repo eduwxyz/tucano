@@ -8,7 +8,7 @@ import { entryOf } from '../shared/connector-catalog'
 import { MENTION } from '../shared/mention-text'
 import type { CoreEvent, Snapshot, Wire } from '../shared/rpc'
 import type { InboxDoc, InboxDocDate } from '../shared/docs'
-import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
+import { CODE_SPANS, scopePerson, type Agent, type Approval, type Artifact, type BrowserView, type ComputerInfo, type Connector, type Conversation, type Delegation, type Inbox, type InboxProposal, type Invite, type InviteInfo, type Memory, type Message, type MiniApp, type Person, type PersonAccess, type Question, type Role, type Routine, type RoutineInput, type Settings, proposalsOf } from '../shared/types'
 import type { Db } from './db'
 import { can, isAdmin, isPersonalSetting, must } from './policy-people'
 import { maskSecrets } from './step-text'
@@ -329,6 +329,16 @@ export class People {
   artifactVisible(person: Pick<Person, 'id' | 'role'>, a: Pick<Artifact, 'conversationId' | 'messageId' | 'createdAt'>): boolean {
     return this.visibleAt(person, this.db.message(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
   }
+  // A mini-app is seen by whoever sees the conversation it was made in, from when it was (src/core/mini-apps.ts).
+  // An app of an agent their access leaves out isn't theirs either: it runs on that agent's access.
+  miniAppVisible(person: Person, a: Pick<MiniApp, 'agentId' | 'conversationId' | 'messageId' | 'createdAt'>): boolean {
+    return !this.agentHidden(person, a.agentId) && this.canSeeConversation(person, this.conversationOf(a.conversationId)) && this.visibleAt(person, this.db.message(a.messageId) ?? { conversationId: a.conversationId, at: a.createdAt })
+  }
+  // The apps this person sees, each with their own pin.
+  miniAppsFor(person: Person, apps: MiniApp[]): MiniApp[] {
+    const pins = new Set(this.db.miniAppPins(person.id))
+    return apps.filter((a) => this.miniAppVisible(person, a)).map((a) => ({ ...a, pinned: pins.has(a.id) }))
+  }
   heritageAt(): number {
     return Number(this.db.meta('heritageAt') ?? 0)
   }
@@ -395,6 +405,15 @@ export class People {
       }
       case 'artifact':
         return conversation(event.artifact.conversationId) && this.artifactVisible(person, event.artifact) ? event : undefined
+      // A mini-app, with this person's own pin (a pin's change goes to its person alone).
+      case 'mini_app':
+        if (event.for && event.for !== person.id) return undefined
+        return this.miniAppVisible(person, event.app) ? { type: 'mini_app', app: { ...event.app, pinned: this.db.miniAppPins(person.id).includes(event.app.id) } } : undefined
+      // A change to an app's own data: to whoever sees the app, for its open pages.
+      case 'mini_app_data': {
+        const app = this.db.miniApp(event.appId)
+        return app && this.miniAppVisible(person, app) ? event : undefined
+      }
       case 'routine':
         return conversation(event.routine.conversationId) ? event : undefined
       case 'approval':
@@ -739,6 +758,7 @@ export class People {
       messages: cut.size ? [...[...cut].map((id) => this.boundaryLine(id)), ...messages] : messages,
       connectors: base.connectors.map((c) => this.connectorFor(person, c)),
       artifacts: base.artifacts.filter((a) => seen.has(a.conversationId) && this.artifactVisible(person, a)),
+      ...(base.miniApps ? { miniApps: this.miniAppsFor(person, base.miniApps.filter((a) => seen.has(a.conversationId))) } : {}),
       routines: base.routines.filter((r) => seen.has(r.conversationId)),
       approvals: base.approvals.filter((a) => this.canSeeApproval(person, a)),
       memories: base.memories.filter((m) => this.canSeeMemory(person, m)),

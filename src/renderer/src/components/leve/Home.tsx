@@ -19,6 +19,7 @@ import { moneyOf, talkTo } from './Decide'
 import { PersonFace, firstName } from './team/bits'
 import { JoinedCards, LoneTeam, TeamArrival, TeamFirstDay } from './team/Arrival'
 import { studyingWords } from './Specialist'
+import { MiniAppShortcuts } from '../MiniApp'
 import { askedToday, coveringFor, doneForMe, forLine, isPaying, keeperOf, otherThan, requestsWords, sinceWords, untilWords, whyMine } from './team/home-data'
 
 // Ask the Tuca from anywhere: a new request of its own, and the page goes to it.
@@ -174,6 +175,7 @@ export function Home(): ReactNode {
             </section>
           </div>
           <aside className="lv-home__side">
+            <MiniAppShortcuts />
             <TeamNow />
             {team && admin && <AskedToday now={now} />}
             {team && <Covering now={now} />}

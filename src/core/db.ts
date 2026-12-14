@@ -41,6 +41,9 @@ import {
   type MemoryMode,
   type MemoryState,
   type Message,
+  type MiniApp,
+  type MiniAppRecord,
+  type MiniAppTool,
   type Person,
   type PersonAccess,
   type Question,
@@ -764,6 +767,51 @@ export const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS routine_inbox_order ON routine_inbox (routine_id, seq);
   CREATE TRIGGER IF NOT EXISTS cancel_disabled_inbox AFTER UPDATE OF enabled ON routines
     WHEN NEW.enabled = 0 BEGIN DELETE FROM routine_inbox WHERE routine_id = NEW.id; END;
+  `,
+  // Mini-apps an agent made in a conversation (src/core/mini-apps.ts): each version's page is a file
+  // (apps/<version id>/index.html); here, what it is, the tools it may call, and who keeps it in the sidebar.
+  `
+  CREATE TABLE IF NOT EXISTS mini_apps (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    tools TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    version_id TEXT NOT NULL,
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS mini_app_versions (
+    id TEXT PRIMARY KEY,
+    app_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    tools TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS mini_app_versions_by_app ON mini_app_versions (app_id, version);
+  CREATE TABLE IF NOT EXISTS mini_app_pins (
+    person_id TEXT NOT NULL,
+    app_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, app_id)
+  );
+  `,
+  // What a mini-app keeps of its own (a list's items, a checklist's ticks), one record per id.
+  `
+  CREATE TABLE IF NOT EXISTS mini_app_records (
+    app_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    value TEXT NOT NULL,
+    updated_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (app_id, id)
+  );
   `
 ]
 
@@ -799,6 +847,8 @@ const specialtyOf = (v: unknown): Specialty | undefined => {
 const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
 
 const COLUMNS: [string, string, string][] = [
+  // The line a mini-app shows of itself on cards and the Home ("4 pra fazer"), set by its page.
+  ['mini_apps', 'summary', 'TEXT'],
   // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
   ['people', 'picture', 'TEXT'],
   ['agents', 'action_rules', "TEXT NOT NULL DEFAULT '{}'"],
@@ -1012,6 +1062,10 @@ export class Db {
           DELETE FROM receipts;
           DELETE FROM artifacts;
           DELETE FROM services;
+          DELETE FROM mini_apps;
+          DELETE FROM mini_app_versions;
+          DELETE FROM mini_app_pins;
+          DELETE FROM mini_app_records;
           UPDATE conversations SET summary = NULL, summary_until = NULL, summary_at = NULL, title = NULL;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts');
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
@@ -1579,6 +1633,7 @@ export class Db {
   deleteConversation(id: string): void {
     this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM tuca_leaves WHERE conversation_id = ?').run(id) // what was allowed only there
+    this.removeMiniAppsIn(id) // the apps made there (their pages are files: removeMiniAppsIn in mini-apps.ts)
   }
 
   // What a person let the Tuca do himself (src/core/tuca-leave.ts), oldest first.
@@ -2396,6 +2451,123 @@ export class Db {
     this.db.prepare('UPDATE approvals SET outcome = ? WHERE id = ?').run(outcome, id)
   }
 
+  // ---------- mini-apps (src/core/mini-apps.ts) ----------
+
+  miniApps(): MiniApp[] {
+    return (this.db.prepare('SELECT * FROM mini_apps ORDER BY created_at').all() as Row[]).map((r) => this.toMiniApp(r))
+  }
+
+  miniApp(id: string): MiniApp | undefined {
+    const r = this.db.prepare('SELECT * FROM mini_apps WHERE id = ?').get(id) as Row | undefined
+    return r && this.toMiniApp(r)
+  }
+
+  // The app a version belongs to (any version, not only the current one: an open page keeps its own).
+  miniAppOfVersion(versionId: string): MiniApp | undefined {
+    const r = this.db.prepare('SELECT app_id FROM mini_app_versions WHERE id = ?').get(versionId) as Row | undefined
+    return r ? this.miniApp(str(r['app_id'])) : undefined
+  }
+
+  // A new app, or a new version of one: the row says what it is now, and the version is kept, with the
+  // reply that made that version (the app's own message stays the one that made it first).
+  saveMiniApp(a: MiniApp, versionMessageId = a.messageId): void {
+    this.db
+      .prepare(
+        `INSERT INTO mini_apps (id, agent_id, conversation_id, message_id, title, tools, version, version_id, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, tools = excluded.tools, version = excluded.version, version_id = excluded.version_id, updated_at = excluded.updated_at`
+      )
+      .run(a.id, a.agentId, a.conversationId, a.messageId, a.title, JSON.stringify(a.tools), a.version, a.versionId, a.createdBy ?? null, a.createdAt, a.updatedAt)
+    this.db
+      .prepare('INSERT OR IGNORE INTO mini_app_versions (id, app_id, version, title, tools, message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(a.versionId, a.id, a.version, a.title, JSON.stringify(a.tools), versionMessageId, a.updatedAt)
+  }
+
+  // A conversation's apps, their versions and pins, gone: the versions' ids, for their pages.
+  removeMiniAppsIn(conversationId: string): string[] {
+    const versions = (this.db.prepare('SELECT v.id FROM mini_app_versions v JOIN mini_apps a ON a.id = v.app_id WHERE a.conversation_id = ?').all(conversationId) as Row[]).map((r) => str(r['id']))
+    this.db.prepare('DELETE FROM mini_app_versions WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_app_pins WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_app_records WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_apps WHERE conversation_id = ?').run(conversationId)
+    return versions
+  }
+
+  miniAppVersionIds(appId: string): string[] {
+    return (this.db.prepare('SELECT id FROM mini_app_versions WHERE app_id = ? ORDER BY version').all(appId) as Row[]).map((r) => str(r['id']))
+  }
+
+  miniAppPins(personId: string): string[] {
+    return (this.db.prepare('SELECT app_id FROM mini_app_pins WHERE person_id = ? ORDER BY at').all(personId) as Row[]).map((r) => str(r['app_id']))
+  }
+
+  pinMiniApp(personId: string, appId: string, pinned: boolean): void {
+    if (pinned) this.db.prepare('INSERT OR IGNORE INTO mini_app_pins (person_id, app_id, at) VALUES (?, ?, ?)').run(personId, appId, Date.now())
+    else this.db.prepare('DELETE FROM mini_app_pins WHERE person_id = ? AND app_id = ?').run(personId, appId)
+  }
+
+  // An app's own records, oldest first (the order they were added in).
+  miniAppRecords(appId: string): MiniAppRecord[] {
+    return (this.db.prepare('SELECT * FROM mini_app_records WHERE app_id = ? ORDER BY created_at, id').all(appId) as Row[]).map((r) => {
+      let value: unknown = null
+      try {
+        value = JSON.parse(str(r['value']))
+      } catch {}
+      return { id: str(r['id']), value, ...(r['updated_by'] ? { by: str(r['updated_by']) } : {}), at: Number(r['updated_at']) }
+    })
+  }
+
+  // How much an app keeps: its records and their size in characters of JSON.
+  miniAppRecordsSize(appId: string): { count: number; chars: number } {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(value)), 0) AS chars FROM mini_app_records WHERE app_id = ?').get(appId) as Row
+    return { count: Number(r['n']), chars: Number(r['chars']) }
+  }
+
+  miniAppRecordChars(appId: string, id: string): number {
+    const r = this.db.prepare('SELECT LENGTH(value) AS chars FROM mini_app_records WHERE app_id = ? AND id = ?').get(appId, id) as Row | undefined
+    return r ? Number(r['chars']) : 0
+  }
+
+  // A record set (made, or changed in place: it keeps its place in the list).
+  putMiniAppRecord(appId: string, id: string, json: string, by: string | undefined, at: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO mini_app_records (app_id, id, value, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(app_id, id) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+      )
+      .run(appId, id, json, by ?? null, at, at)
+  }
+
+  removeMiniAppRecord(appId: string, id: string): boolean {
+    return this.db.prepare('DELETE FROM mini_app_records WHERE app_id = ? AND id = ?').run(appId, id).changes > 0
+  }
+
+  setMiniAppSummary(appId: string, summary: string | undefined): void {
+    this.db.prepare('UPDATE mini_apps SET summary = ? WHERE id = ?').run(summary ?? null, appId)
+  }
+
+  private toMiniApp(r: Row): MiniApp {
+    let tools: MiniAppTool[] = []
+    try {
+      const list = JSON.parse(str(r['tools'])) as unknown
+      if (Array.isArray(list)) tools = list.filter((t): t is MiniAppTool => !!t && typeof t === 'object' && typeof (t as MiniAppTool).name === 'string' && typeof (t as MiniAppTool).connectorId === 'string' && typeof (t as MiniAppTool).tool === 'string').map((t) => ({ name: t.name, connectorId: t.connectorId, tool: t.tool, write: t.write !== false }))
+    } catch {}
+    return {
+      id: str(r['id']),
+      agentId: str(r['agent_id']),
+      conversationId: str(r['conversation_id']),
+      messageId: str(r['message_id']),
+      title: str(r['title']),
+      tools,
+      version: Number(r['version']),
+      versionId: str(r['version_id']),
+      ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
+      ...(r['summary'] ? { summary: str(r['summary']) } : {}),
+      createdAt: Number(r['created_at']),
+      updatedAt: Number(r['updated_at'])
+    }
+  }
+
   expiredApprovals(now = Date.now()): Approval[] {
     return (this.db.prepare("SELECT * FROM approvals WHERE state = 'pending' AND expires_at <= ?").all(now) as Row[]).map((r) => this.toApproval(r))
   }
@@ -3177,7 +3349,7 @@ export class Db {
   // services, notes made there) and what's theirs alone (memories, unread, preferences, invites that
   // would bring them back) go for good; their name stays, for what they said in channels and the
   // team's log. Returns the DMs deleted, their routines, and the files (artifacts) to delete from disk.
-  purgePerson(personId: string, now = Date.now()): { dms: string[]; routines: { id: string; conversationId: string }[]; artifacts: { id: string; name: string }[] } {
+  purgePerson(personId: string, now = Date.now()): { dms: string[]; routines: { id: string; conversationId: string }[]; artifacts: { id: string; name: string }[]; appPages: string[] } {
     return this.tx(() => {
       const dms = (this.db.prepare("SELECT id FROM conversations WHERE kind = 'dm' AND owner = ?").all(personId) as Row[]).map((r) => str(r['id']))
       // A closed channel where they are the only person left is theirs alone, as a DM is: it goes too. A pair
@@ -3194,6 +3366,8 @@ export class Db {
       this.db.prepare(`DELETE FROM approvals WHERE conversation_id IN ${inDms}`).run(...dms)
       this.db.prepare(`DELETE FROM services WHERE conversation_id IN ${inDms}`).run(...dms)
       this.db.prepare(`DELETE FROM memories WHERE scope = ? OR private_to = ? OR conversation_id IN ${inDms}`).run(`person:${personId}`, personId, ...dms)
+      const appPages = dms.flatMap((id) => this.removeMiniAppsIn(id)) // their pages go from the disk (core/index.ts purged)
+      this.db.prepare('DELETE FROM mini_app_pins WHERE person_id = ?').run(personId)
       for (const id of dms) this.deleteConversation(id) // messages, members, questions, read state go with it
       this.db.prepare('DELETE FROM read_state WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM unread WHERE person_id = ?').run(personId)
@@ -3201,7 +3375,7 @@ export class Db {
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
       this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
-      return { dms, routines, artifacts }
+      return { dms, routines, artifacts, appPages }
     })
   }
 

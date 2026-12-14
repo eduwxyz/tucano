@@ -18,6 +18,7 @@ import { RoutinesPage } from './components/Routines'
 import { WikiView } from './components/Wiki'
 import { Onboarding } from './components/Onboarding'
 import { Intro } from './components/Intro'
+import { MiniAppPage, MiniAppsPage } from './components/MiniApp'
 import { Hub, hubTab } from './components/Hubs'
 import { CoachLayer } from './components/Coach'
 import { Dialogs } from './components/Dialogs'
@@ -207,6 +208,8 @@ export function App(): ReactNode {
           {view.kind === 'board' && <BoardPage />}
           {view.kind === 'settings' && <SettingsPage />}
           {view.kind === 'missions' && <MissionsPage />}
+          {view.kind === 'app' && <MiniAppPage key={view.id} id={view.id} />}
+          {view.kind === 'apps' && <MiniAppsPage />}
         </Suspense>
       </main>
       <CoachLayer />

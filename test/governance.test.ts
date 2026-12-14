@@ -16,6 +16,8 @@ import type { Engine, Turn } from '../src/core/engines/types'
 import { Gateway } from '../src/core/gateway'
 import { Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
+import { callMiniApp } from '../src/core/mini-apps'
+import { People } from '../src/core/people'
 
 import { plainCipher, Secrets } from '../src/core/secrets'
 
@@ -69,8 +71,9 @@ const agent = (grant: GrantLevel): Agent => ({
   limit: 1_000_000, used: 0, grants: { [connectorId]: grant }, memory: 'auto', computer: false, archived: false
 })
 
-function runner(plan: (turn: Turn, tools: string[]) => Plan, onDb: Db = db): Runner {
+function runner(plan: (turn: Turn, tools: string[]) => Plan, onDb: Db = db, extra: { dataDir?: string } = {}): Runner {
   const r = new Runner({
+    ...extra,
     db: onDb,
     engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
@@ -497,5 +500,77 @@ describe('pausing and attributing work', () => {
     const work = db.costByWork(0)
     expect(work).toEqual([expect.objectContaining({ work: 'OAB-65', replies: 2, agents: expect.arrayContaining(['a1', 'a2']) as string[] })])
     expect(agentMessages().every((m) => m.run?.work === 'OAB-65')).toBe(true)
+  })
+})
+
+describe('mini-apps', () => {
+  const PAGE = '<p class="t-loading">…</p><script>tucano.call("tarefas__list_tasks", {})</script>'
+
+  it('an agent makes one from the tools it has, it runs under the reply, and its page reads with no agent', async () => {
+    db.saveAgent(agent('read_write'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? [{ tool: 'tarefas__list_tasks', args: {} }, { tool: 'app_guide', args: {} }, { tool: 'create_app', args: { title: 'Tarefas', html: PAGE, tools: ['tarefas__list_tasks', 'tarefas__create_task'] } }] : null), db, { dataDir: dir })
+    await r.send('d1', 'quais tarefas faltam?')
+    await r.idle()
+    expect(seen.tools[0]).toContain('create_app')
+    expect(seen.tools[0]).toContain('app_guide')
+    expect(seen.tools[0]).not.toContain('update_app') // nothing made here yet
+    expect(seen.tools[0]).not.toContain('read_app')
+    expect(seen.tools[0]).not.toContain('edit_app_data')
+    const reply = agentMessages().at(-1)!
+    const app = db.miniApps()[0]!
+    expect(reply.run?.appId).toBe(app.id)
+    expect(reply.run?.steps.map((s) => s.label)).toEqual(expect.arrayContaining(['Leu o guia de apps', 'Fez um app']))
+    // From the chat, into the app it made here: a step says so.
+    const r2 = runner((_, tools) => (tools.includes('edit_app_data') ? { tool: 'edit_app_data', args: { app_id: app.id, put: { t1: { title: 'Ligar pro contador' } } } } : null), db, { dataDir: dir })
+    await r2.send('d1', 'põe na lista: ligar pro contador')
+    await r2.idle()
+    expect(db.miniAppRecords(app.id)).toMatchObject([{ id: 't1', value: { title: 'Ligar pro contador' }, by: 'a1' }])
+    expect(agentMessages().at(-1)!.run?.steps).toContainEqual(expect.objectContaining({ label: 'Mexeu nos dados do app', detail: 'Tarefas' }))
+    expect(app.tools).toEqual([
+      { name: 'tarefas__list_tasks', connectorId, tool: 'list_tasks', write: false },
+      { name: 'tarefas__create_task', connectorId, tool: 'create_task', write: true }
+    ])
+    // The page's call, later, with no turn at all: the connector answers it.
+    const turns = seen.turns.length
+    const people = new People(db)
+    const ctx = { db, emit: () => {}, settings: () => settings, connectors, sees: (p: Parameters<People['miniAppVisible']>[0], a: Parameters<People['miniAppVisible']>[1]) => people.miniAppVisible(p, a), decides: (p: Parameters<People['canDecide']>[0], a: Parameters<People['canDecide']>[1]) => people.canDecide(p, a) }
+    const read = await callMiniApp(ctx, db.owner(), app.id, 'tarefas__list_tasks', {}, false)
+    expect(read.ok).toBe(true)
+    const written = await callMiniApp(ctx, db.owner(), app.id, 'tarefas__create_task', { title: 'pelo app' }, true)
+    expect(written.ok).toBe(true)
+    expect(tasks().some((t) => t.title === 'pelo app')).toBe(true)
+    expect(seen.turns.length).toBe(turns)
+  })
+
+  it('a tool the agent has only to read goes in as reading; one it lacks is refused', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? [{ tool: 'app_guide', args: {} }, { tool: 'create_app', args: { title: 'T', html: PAGE, tools: ['tarefas__create_task'] } }] : null), db, { dataDir: dir })
+    await r.send('d1', 'faz um app')
+    await r.idle()
+    expect(db.miniApps()).toHaveLength(0)
+    expect(textOf(seen.results[1])).toContain('tarefas__create_task')
+  })
+
+  it('a new app is made from the guide: without reading it first, create_app is sent back', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner((_, tools) => (tools.includes('create_app') ? { tool: 'create_app', args: { title: 'T', html: PAGE } } : null), db, { dataDir: dir })
+    await r.send('d1', 'faz um app')
+    await r.idle()
+    expect(db.miniApps()).toHaveLength(0)
+    expect(textOf(seen.results[0])).toContain('app_guide')
+  })
+
+  it('without a place to keep pages there is no create_app; in Leve there is, as in the full view', async () => {
+    db.saveAgent(agent('read'))
+    const r = runner(() => null)
+    await r.send('d1', 'oi')
+    await r.idle()
+    expect(seen.tools[0]).not.toContain('create_app')
+    settings = { ...settings, viewMode: 'leve' }
+    const leve = runner(() => null, db, { dataDir: dir })
+    await leve.send('d1', 'oi de novo')
+    await leve.idle()
+    expect(seen.tools[1]).toContain('create_app')
+    expect(seen.tools[1]).not.toContain('edit_app_data') // only once it has an app here
   })
 })

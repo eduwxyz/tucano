@@ -18562,6 +18562,167 @@ button.agent-card__now:hover {
   margin-top: 12px;
 }
 
+/* A mini-app (components/MiniApp.tsx): under the reply that made it, on its own screen, in the sidebar. */
+.mapp-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.mapp-card {
+  width: 100%;
+  max-width: 760px;
+  margin: 10px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.mapp-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.mapp-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mapp-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--code-bg);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.mapp-frame {
+  position: relative;
+  display: flex;
+}
+.mapp-frame iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: var(--panel);
+  transition: height var(--dur-fast) var(--ease-out);
+}
+.mapp-frame--fill {
+  flex: 1;
+  min-height: 0;
+}
+.mapp-frame--fill iframe {
+  height: 100%;
+}
+.mapp-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mapp-tools .icon {
+  flex: none;
+}
+.mapp-elsewhere {
+  margin: 8px 0 0;
+}
+.mapp-page__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border);
+}
+.mapp-page__who {
+  flex: 1;
+  min-width: 200px;
+}
+.mapp-page__who h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.mapp-page__who p {
+  margin: 2px 0 0;
+}
+.mapp-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mapp-page .mapp-tools {
+  padding: 8px 22px;
+}
+.mapp-link {
+  display: block;
+  font-family: var(--mono);
+  max-height: 120px;
+  overflow: auto;
+  margin-top: 8px;
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--text-2);
+}
+.mapp-confirm {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.mapp-confirm__more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.mapp-confirm__more p {
+  margin: 0;
+}
+.mapp-confirm__what code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.mapp-confirm__args {
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mapp-confirm__args > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) 1fr;
+  gap: 10px;
+}
+.mapp-confirm__args dt {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mapp-confirm__args dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
 /* A right-click on a picture: the little menu of what can be done with it. Over the album (200), because
    a picture opened full window is the one most likely to be right-clicked. */
 .image-menu {
@@ -20594,3 +20755,199 @@ input.onb-card__name:focus, input.onb-card__role:focus { border-color: var(--acc
 .study__go { display: inline-flex; align-items: center; gap: 14px; }
 .study-add { margin-top: 4px; }
 .composer-off--study { display: flex; align-items: center; gap: 12px; margin: 0 auto 18px; padding: 12px 16px; max-width: var(--chat-w); width: calc(100% - 48px); box-sizing: border-box; border-radius: 12px; background: var(--bubble); font-size: 14px; color: var(--text); }
+
+/* Every mini-app (MiniApp.tsx MiniAppsPage): the sidebar's "Ver todos", and Leve's Apps. */
+.mapp-seeall {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.mapp-seeall:hover,
+.mapp-seeall.is-active {
+  background: var(--code-bg);
+  color: var(--text);
+}
+.mapp-apps__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+.mapp-apps__head h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.mapp-apps__head p {
+  margin: 0;
+}
+.mapp-apps__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.mapp-apps__search {
+  width: 240px;
+  max-width: 100%;
+}
+.mapp-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+.mapp-seg button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 11px;
+  min-height: 30px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.mapp-seg button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.mapp-apps__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.mapp-apps__empty {
+  padding: 32px 0;
+}
+.mapp-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.mapp-tile__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.mapp-tile__who {
+  flex: 1;
+  min-width: 0;
+}
+.mapp-tile__who h2 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mapp-tile__who p {
+  margin: 0;
+}
+.mapp-tile__pin.is-on {
+  background: var(--text);
+  color: var(--bg);
+}
+.mapp-tile__summary {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.mapp-tile__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mapp-scope {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: var(--code-bg);
+  color: var(--text-2);
+}
+.mapp-scope--team {
+  background: var(--ok-soft);
+  color: var(--text);
+}
+/* Leve: bigger, softer, no filters. */
+.mapp-apps--leve .mapp-apps__head h1 {
+  font-family: var(--lv-round, inherit);
+  font-size: 30px;
+}
+.mapp-apps--leve .mapp-tile {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--lv-shadow, var(--shadow));
+}
+.mapp-apps--leve .mapp-tile__who h2 {
+  font-size: 16px;
+}
+.mapp-card--leve {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--lv-shadow, var(--shadow));
+}
+
+/* Leve's Home: the few apps to open from there. */
+.mapp-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.mapp-shortcuts__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mapp-shortcuts__head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.mapp-shortcut {
+  font: inherit;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lv-card, var(--panel));
+  color: inherit;
+  box-shadow: var(--lv-ring, 0 0 0 1px var(--border));
+  cursor: pointer;
+}
+.mapp-shortcut:hover {
+  box-shadow: var(--lv-shadow, var(--shadow));
+}
+.mapp-shortcut__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mapp-shortcut__text small {
+  color: var(--lv-ink-3, var(--text-2));
+  font-size: 13px;
+}

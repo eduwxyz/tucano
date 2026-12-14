@@ -11,6 +11,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { L } from '../shared/lang'
 import { isOutsideLink } from '../shared/links'
+import { frameMayLeave } from '../shared/mini-app-kit'
 import { CALM_MS, isPreviewOf, onServer, pairProblem, parsePairing, retryIn, serverMayHave, serverName, unreachablePage, type ServerNote } from '../shared/servers'
 import { redeemCode, thisDevice } from './redeem'
 
@@ -286,6 +287,10 @@ export class Servers {
     }
     wc.on('will-navigate', stay)
     wc.on('will-redirect', stay)
+    // A mini-app's page from the server never goes anywhere else (frameMayLeave).
+    wc.on('will-frame-navigate', (e) => {
+      if (!frameMayLeave(e.frame?.url ?? '', e.isMainFrame)) e.preventDefault()
+    })
     wc.on('will-attach-webview', (e) => e.preventDefault())
     // Didn't load (the computer just woke and its network isn't back, the server is restarting): tries
     // again by itself, sooner first; waking up or coming back to the app tries at once. Meanwhile the

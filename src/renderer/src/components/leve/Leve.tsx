@@ -14,6 +14,7 @@ import { CoreDown, Toasts } from '../Toast'
 import { NameModal } from '../People'
 import { WhatsNew } from '../Update'
 import { UsageAsk } from '../UsageSetting'
+import { MiniAppPage, MiniAppsPage } from '../MiniApp'
 import { UsagePage } from '../Usage'
 import { ServicesPage } from './Accounts'
 import { LeveLogins } from './Logins'
@@ -131,6 +132,10 @@ function LevePage({ view }: { view: View }): ReactNode {
       )
     case 'connectors':
       return <ServicesPage mine={view.mine} />
+    case 'apps':
+      return <MiniAppsPage leve />
+    case 'app':
+      return <MiniAppPage key={view.id} id={view.id} />
     default:
       return <Home />
   }
@@ -171,6 +176,7 @@ const TALKS = (): ReturnType<typeof NAV>[number] => ({ kind: 'conversas', label:
 function LeveSidebar(): ReactNode {
   const view = useStore((s) => s.view)
   const team = useStore(teamMode)
+  const hasApps = useStore((s) => s.miniApps.length > 0)
   const all = useStore((s) => s.agents.filter(isTeam))
   const few = useStore((s) => mostAsked(s).map((a) => a.id).join(' '))
   const agents = team ? few.split(' ').flatMap((id) => all.find((a) => a.id === id) ?? []) : all
@@ -193,9 +199,11 @@ function LeveSidebar(): ReactNode {
     return conv.members.find((m) => s.agents.some((a) => a.id === m && isTeam(a)))
   })
   const at = (kinds: View['kind'][]): boolean => !!view && (kinds.includes(view.kind) || (view.kind === 'conversation' && (whose === 'pedidos' || whose === 'conversas') && kinds.includes(whose)))
-  const nav = team
+  const base = team
     ? NAV().flatMap((n) => (n.kind === 'pedidos' ? [n, TALKS()] : n.kind === 'arquivos' ? [{ ...n, label: L('ui.leve.leve.files') }] : [n]))
     : NAV()
+  // Apps, once there is one: what the agents made, after the files.
+  const nav = hasApps ? [...base, { kind: 'apps' as const, label: L('ui.sidebar.apps'), icon: 'grid' as IconName, to: { kind: 'apps' } as View, also: ['app'] as View['kind'][] }] : base
   return (
     <nav className="lv-side" aria-label={L('ui.leve.leve.main')}>
       <div className="sidebar__drag" />

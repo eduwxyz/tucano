@@ -15,6 +15,7 @@ import { homedir, hostname } from 'node:os'
 import { L, langOf, setLang, type Lang } from '../shared/lang'
 import { chirpOf, type BrowserOp, type Settings } from '../shared/types'
 import { isHolidaySeason } from '../shared/holiday'
+import { frameMayLeave, MINI_APP_CSP, wrapMiniApp } from '../shared/mini-app-kit'
 import { appMayCheck, appMayHave, isAppPage, isOutsideLink } from '../shared/links'
 import { Browsers } from './browser'
 import { Servers } from './servers'
@@ -555,9 +556,23 @@ function serveDoc(u: URL): Promise<Response> {
   })
 }
 
+// A mini-app's page (src/core/mini-apps.ts), with Tucano's kit around it: no origin, no network, no popups.
+function serveMiniApp(u: URL): Response {
+  const [id = '', name = ''] = u.pathname.slice(1).split('/')
+  if (!/^[0-9a-f-]{36}$/.test(id) || name !== 'index.html') return new Response('not found', { status: 404 })
+  let page: string
+  try {
+    page = readFileSync(join(registry.selected().dataDir, 'apps', id, 'index.html'), 'utf8')
+  } catch {
+    return new Response('not found', { status: 404 })
+  }
+  return new Response(wrapMiniApp(page), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': MINI_APP_CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } })
+}
+
 function serveArtifact(req: Request): Promise<Response> | Response {
   const u = new URL(req.url)
   if (u.host === 'doc') return serveDoc(u)
+  if (u.host === 'app') return serveMiniApp(u)
   if (u.host === 'local') {
     // A file the core checked and signed for the window: see resolveLocal.
     const signed = verifyLocalUrl(localKey, u)
@@ -1088,6 +1103,10 @@ function createWindow(): BrowserWindow {
   }
   win.webContents.on('will-navigate', guard)
   win.webContents.on('will-redirect', guard)
+  // A mini-app's page never goes anywhere else (frameMayLeave): its links ask Tucano first.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!frameMayLeave(e.frame?.url ?? '', e.isMainFrame)) e.preventDefault()
+  })
 
   // The Mac's page swipe — a mouse whose side buttons play it (Logi Options+, and no window ever
   // sees a click) or the trackpad's own gesture: back and forward, the app's own steps, which the
