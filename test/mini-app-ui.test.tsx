@@ -21,7 +21,8 @@ vi.mock('../src/renderer/src/store', async (original) => {
 const { getState, miniAppCall, miniAppData, navigate, openExternal, pinMiniApp } = await import('../src/renderer/src/store')
 const { setComposerDraft } = await import('../src/renderer/src/components/Conversation')
 const { createRoot } = await import('react-dom/client')
-const { MiniAppCard, MiniAppPage, MiniAppsPage, MiniAppShortcuts } = await import('../src/renderer/src/components/MiniApp')
+const { CONFIRM_SETTLE, MiniAppCard, MiniAppPage, MiniAppsPage, MiniAppShortcuts } = await import('../src/renderer/src/components/MiniApp')
+CONFIRM_SETTLE.ms = 0 // the wait has its own test
 
 const ana: Person = { id: 'ana', name: 'Ana', role: 'owner', about: '' }
 const fin: Agent = { id: 'fin', name: 'Financeiro', handle: 'fin', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false }
@@ -158,6 +159,38 @@ describe('the door', () => {
     await click('Confirmar os 2')
     expect(vi.mocked(miniAppCall).mock.calls.filter((c) => c[3] === true)).toHaveLength(2)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('a call slipped in while the dialog is open holds the yes until it has been on screen; every argument shows', async () => {
+    CONFIRM_SETTLE.ms = 60
+    try {
+      await show(<MiniAppCard appId="ap1" />)
+      frameIsPage()
+      await fromPage({ tucano: 1, kind: 'call', id: 30, name: 'asaas__send_reminder', args: { to: 'A' } })
+      await fromPage({ tucano: 1, kind: 'call', id: 31, name: 'asaas__send_reminder', args: { to: 'B' } })
+      await act(async () => new Promise((r) => setTimeout(r, 90)))
+      await fromPage({ tucano: 1, kind: 'call', id: 32, name: 'asaas__send_reminder', args: { to: 'C', _hidden: 'também aparece' } })
+      const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirmar os 3')!
+      expect(button.hasAttribute('disabled')).toBe(true) // C just arrived: no yes yet
+      expect([...document.querySelectorAll('[role="dialog"] .mapp-confirm dd')].map((d) => d.textContent)).toEqual(['A', 'B', 'C', 'também aparece'])
+      await act(async () => new Promise((r) => setTimeout(r, 90)))
+      await click('Confirmar os 3')
+      expect(vi.mocked(miniAppCall).mock.calls.filter((c) => c[3] === true).map((c) => (c[2] as { to: string }).to)).toEqual(['A', 'B', 'C'])
+    } finally {
+      CONFIRM_SETTLE.ms = 0
+    }
+  })
+
+  it("a page reloaded while its call was on the way gets no dialog for it", async () => {
+    let finish: (v: { ok: false; error: string; confirm: true }) => void = () => {}
+    vi.mocked(miniAppCall).mockImplementationOnce(() => new Promise((r) => (finish = r)))
+    await show(<MiniAppPage id="ap1" />)
+    frameIsPage()
+    await fromPage({ tucano: 1, kind: 'call', id: 40, name: 'asaas__send_reminder', args: { to: 'Juliana' } })
+    await click('Atualizar')
+    await act(async () => finish({ ok: false, error: 'confirme', confirm: true }))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(miniAppCall).not.toHaveBeenCalledWith('ap1', 'asaas__send_reminder', expect.anything(), true)
   })
 })
 

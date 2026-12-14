@@ -65,6 +65,11 @@ label{font-size:13px;color:var(--t-text-2)}
 // The one door out. A call goes to the window as a message and comes back as one; nothing else
 // is listened to. The page's height goes out too, for the card in the chat to fit it.
 export const MINI_APP_BRIDGE = `(() => {
+  // No peer connections: a page has no network, and WebRTC would be one (a STUN lookup carries data
+  // in a name). The page can't make a frame or a worker to get them back (frame-src, worker-src 'none').
+  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCSessionDescription', 'RTCIceCandidate', 'RTCDataChannel']) {
+    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }) } catch {}
+  }
   const theme = new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light'
   document.documentElement.dataset.theme = theme
   let seq = 0
@@ -165,7 +170,15 @@ export function readMiniAppMessage(data: unknown): MiniAppMessage | undefined {
     return op ? { kind: 'data', id: d['id'], op } : undefined
   }
   if (d['kind'] === 'ask' && typeof d['id'] === 'number' && typeof d['text'] === 'string' && d['text'].trim()) return { kind: 'ask', id: d['id'], text: d['text'].slice(0, 2000) }
-  if (d['kind'] === 'open' && typeof d['id'] === 'number' && typeof d['url'] === 'string' && d['url'].length <= 4096 && /^https?:\/\//i.test(d['url'])) return { kind: 'open', id: d['id'], url: d['url'] }
+  // A web address, as the desktop will open it (written the standard way: "HTTPS://" becomes "https://").
+  if (d['kind'] === 'open' && typeof d['id'] === 'number' && typeof d['url'] === 'string' && d['url'].length <= 4096) {
+    try {
+      const u = new URL(d['url'])
+      return u.protocol === 'https:' || u.protocol === 'http:' ? { kind: 'open', id: d['id'], url: u.href } : undefined
+    } catch {
+      return undefined
+    }
+  }
   return undefined
 }
 

@@ -313,6 +313,21 @@ describe('found in review', () => {
     expect(s.events.at(-1)).toMatchObject({ type: 'mini_app', app: { messageId: 'm1', version: 2 } })
   })
 
+  it("a copy of the workspace takes no app, nor what people kept in one (their pages aren't copied either)", () => {
+    const s = setup()
+    const app = made(s)
+    dataMiniApp(s.ctx, s.ana, app.id, { op: 'put', id: 't1', value: 'segredo' })
+    s.db.pinMiniApp(s.ana.id, app.id, true)
+    const file = join(s.dataDir, 'copy.db')
+    s.db.duplicateTo(file, 'Cópia')
+    const copy = new Db(file)
+    expect(copy.miniApps()).toEqual([])
+    expect(copy.miniAppRecords(app.id)).toEqual([])
+    expect(copy.miniAppPins(s.ana.id)).toEqual([])
+    expect(copy.miniAppVersionIds(app.id)).toEqual([])
+    copy.close()
+  })
+
   it("a person purged takes their DMs' apps with them, pages and pins too", () => {
     const s = setup()
     s.db.createConversation({ id: 'dm-bia', kind: 'dm', name: 'fin', members: ['fin'], owner: s.bia.id })
@@ -428,6 +443,8 @@ describe('the kit around the page', () => {
   it('a link to open is only a web or mail address', () => {
     expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 2, url: 'https://linear.app/oab/issue/OAB-70' })).toEqual({ kind: 'open', id: 2, url: 'https://linear.app/oab/issue/OAB-70' })
     expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 3, url: 'mailto:ana@example.com' })).toBeUndefined() // the desktop opens web addresses only
+    expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 7, url: 'HTTPS://Linear.app/x' })).toEqual({ kind: 'open', id: 7, url: 'https://linear.app/x' }) // as the desktop will open it
+    expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 8, url: 'not a url' })).toBeUndefined()
     expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 4, url: 'javascript:alert(1)' })).toBeUndefined()
     expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 5, url: 'tucano://app/x/index.html' })).toBeUndefined()
     expect(readMiniAppMessage({ tucano: 1, kind: 'open', id: 6, url: 'https://x.com/' + 'a'.repeat(5000) })).toBeUndefined()
@@ -450,5 +467,6 @@ describe('the kit around the page', () => {
     const out = wrapMiniApp(PAGE)
     expect(out).toContain("Object.freeze({ call, data, summary, ask, open, theme })")
     expect(out).toContain("closest('a[href]')")
+    expect(out.indexOf("'RTCPeerConnection'")).toBeLessThan(out.indexOf('</script>')) // no peer connections, before the page's own code
   })
 })

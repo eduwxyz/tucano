@@ -77,10 +77,12 @@ export function MiniAppFrame({ app, fill, reload = 0 }: { app: MiniApp; fill?: b
     const confirm = (tool: MiniAppTool, args: Record<string, unknown>): Promise<boolean> => new Promise((resolve) => setAsks((list) => [...list, { key: ++asked, app: current.current, tool, args, resolve }]))
     // The core checks everything first (the tool, the access, who may say yes) and asks for the yes only
     // for a call that would then go through: the dialog never shows what would be refused anyway.
-    const answer = async (reply: ReturnType<typeof replyTo>, id: number, name: string, args: Record<string, unknown>): Promise<void> => {
+    const answer = async (at: number, reply: ReturnType<typeof replyTo>, id: number, name: string, args: Record<string, unknown>): Promise<void> => {
       const a = current.current
       let r = await miniAppCall(a.id, name, args)
       const tool = a.tools.find((t) => t.name === name)
+      // The page that asked may be gone by now (Atualizar, a new version, the theme): no yes for it.
+      if (page.current !== at) return
       if (!r.ok && r.confirm && tool) {
         if (!(await confirm({ ...tool, write: true }, args))) return reply(id, { ok: false, error: L('ui.miniApp.youSaidNo') })
         r = await miniAppCall(a.id, name, args, true)
@@ -98,7 +100,7 @@ export function MiniAppFrame({ app, fill, reload = 0 }: { app: MiniApp; fill?: b
         askFromApp(current.current, m.text)
         reply(m.id, { ok: true, result: true })
       } else if (m.kind === 'data') void miniAppData(current.current.id, m.op).then((r) => reply(m.id, r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }))
-      else void answer(reply, m.id, m.name, m.args)
+      else void answer(page.current, reply, m.id, m.name, m.args)
     }
     window.addEventListener('message', onMessage)
     // What changes in the app's own data, by anyone (this page too), reaches the page: tucano.data.onChange.
@@ -111,8 +113,7 @@ export function MiniAppFrame({ app, fill, reload = 0 }: { app: MiniApp; fill?: b
     }
   }, [])
 
-  // The yes or no goes to the asks the dialog showed, by key: one that arrives while it's open waits
-  // for a dialog of its own.
+  // The yes or no goes to the asks the dialog showed, by key.
   const settle = (yes: boolean, keys: number[]): void =>
     setAsks((list) => {
       const these = list.filter((a) => keys.includes(a.key))
@@ -149,7 +150,7 @@ const shown = (v: unknown): string => {
 // One call the page wants to make: the service, the tool, and every argument it sends.
 function AskShown({ ask }: { ask: Ask }): ReactNode {
   const connector = useStore((s) => s.connectors.find((c) => c.id === ask.tool.connectorId)?.name ?? ask.tool.connectorId)
-  const args = Object.entries(ask.args).filter(([k]) => !k.startsWith('_'))
+  const args = Object.entries(ask.args) // every one: what isn't shown here doesn't go out unseen
   return (
     <div className="mapp-confirm">
       <div className="mapp-confirm__what">
@@ -171,10 +172,22 @@ function AskShown({ ask }: { ask: Ask }): ReactNode {
 
 // Tucano's own yes or no, with exactly what the page wants to send: every call waiting, each shown in
 // full, so "Confirmar os N" says yes only to what the person saw.
+// How long the yes waits after what the dialog shows changes: a call the page slips in at the last
+// moment can't ride on a click meant for what was there before (as a browser's permission prompt).
+export const CONFIRM_SETTLE = { ms: 700 }
+
 function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, keys: number[]) => void }): ReactNode {
+  const all = asks.map((a) => a.key)
+  const shownNow = all.join(' ')
+  const [ready, setReady] = useState(CONFIRM_SETTLE.ms <= 0)
+  useEffect(() => {
+    if (CONFIRM_SETTLE.ms <= 0) return
+    setReady(false)
+    const t = setTimeout(() => setReady(true), CONFIRM_SETTLE.ms)
+    return () => clearTimeout(t)
+  }, [shownNow])
   const [first, ...rest] = asks
   if (!first) return null
-  const all = asks.map((a) => a.key)
   return (
     <Modal title={L('ui.miniApp.appWantsTo', { title: first.app.title })} onClose={() => onAnswer(false, all)}>
       <p className="small modal__lead">{L('ui.miniApp.confirmLead')}</p>
@@ -193,11 +206,11 @@ function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, key
           {L('ui.miniApp.cancel')}
         </button>
         {rest.length > 0 && (
-          <button className="btn btn--sm" onClick={() => onAnswer(true, all)}>
+          <button className="btn btn--sm" disabled={!ready} onClick={() => onAnswer(true, all)}>
             {L('ui.miniApp.confirmAll', { count: all.length })}
           </button>
         )}
-        <button className="btn btn--primary btn--sm" autoFocus onClick={() => onAnswer(true, [first.key])}>
+        <button className="btn btn--primary btn--sm" autoFocus disabled={!ready} onClick={() => onAnswer(true, [first.key])}>
           {L('ui.miniApp.confirm')}
         </button>
       </footer>
@@ -209,8 +222,7 @@ function Confirm({ asks, onAnswer }: { asks: Ask[]; onAnswer: (yes: boolean, key
 function OpenLink({ app, url, onAnswer }: { app: MiniApp; url: string; onAnswer: (yes: boolean) => void }): ReactNode {
   let where = url
   try {
-    const u = new URL(url)
-    where = u.protocol === 'mailto:' ? u.pathname : u.host
+    where = new URL(url).host
   } catch {
     // shown whole below anyway
   }
