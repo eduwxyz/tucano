@@ -4,6 +4,27 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+> **Em português:**
+> - **Novo:** mini-apps. Quando uma resposta fica melhor como algo pra usar do que como texto (muitos itens pra decidir, opções lado a lado, números pra mexer, uma lista que você vai marcando), o agente monta um app embaixo da resposta. Ele abre em tela cheia, pode ficar fixado na barra e busca os dados de novo cada vez que abre, sem gastar IA. O app guarda os próprios dados: uma lista de tarefas continua lá amanhã e, num canal, o time inteiro vê e marca a mesma lista. Um botão "Pedir" escreve o pedido pro agente na conversa pra você enviar. Tudo o que o app manda pra um serviço de fora pede sua confirmação antes. Funciona no modo completo e no Leve.
+> - **Novo:** no computador, ⌘F busca só na conversa aberta, o ⌘K mostra as conversas recentes, ⌘/ lista os atalhos e Ctrl+Tab alterna entre as conversas recentes.
+> - **Novo:** o sino de atividade mostra o que espera por você, o que os agentes estão fazendo e o que entregaram. Arrastar um arquivo pra um canal ou agente na barra anexa no rascunho dele.
+> - **Melhorado:** o app volta de onde você parou de ler, a barra lateral recolhe por inteiro (⌘⇧B), tem modo foco (⌘⇧F) e densidade de leitura em Configurações › Aparência.
+> - **Melhorado:** conversas longas e várias respostas chegando ao mesmo tempo ficaram bem mais leves.
+
+### Added
+
+- **Mini-apps.** When a reply works better as something to use than as text (many items to go through, options side by side, numbers to play with, a list to keep), the agent makes a small app under its reply. It opens full screen, can be pinned to the sidebar, and fetches its data each time it opens, with no model call. It keeps data of its own in Tucano: a to-do list is still there tomorrow, and in a channel the whole team sees and ticks the same list. A button can write a request to the agent in the conversation for the person to send, and the agent can change the app's data from the chat. Anything the app sends to a service is shown in full and confirmed in Tucano's own dialog first, and is recorded as an approval. The page runs isolated, with no network. Apps show in the full view and in Leve, with a **See all** page and shortcuts on Leve's Home. (#868)
+- **Find in a conversation, recent conversations and shortcuts.** ⌘F (Ctrl+F) searches only the open conversation, ⌘K lists recent conversations and quick actions, ⌘/ (Ctrl+/) shows every shortcut, and Ctrl+Tab cycles through recent conversations. (#861, #862)
+- **Activity inbox and file drops.** A bell in the sidebar header shows what waits for you, what the agents are doing and what they delivered. Dropping a file on a channel or agent in the sidebar attaches it to that conversation's draft. Bursts of routine notifications come grouped. (#862)
+
+### Changed
+
+- **The app reopens where you were reading**, with the thread and window size you left. (#851)
+- **Adaptive sidebar, focus mode and reading density.** The sidebar collapses fully (⌘⇧B), focus mode (⌘⇧F) gives the conversation the whole window, and reading density moved to Settings › Appearance. (#860)
+- **Lighter long chats.** Long histories keep only the rows near the screen mounted, finished replies reuse their rendered Markdown, streaming slows its updates when frames arrive late, and secondary screens load on demand. (#863)
+
 ## [0.4.1] - 2026-12-12
 
 > **Em português:**
