@@ -5274,8 +5274,17 @@ ${note}`,
       if (m.conversationId !== d.conversationId || m.threadId !== workThread(d)) continue
       // In a thread it shares with others, only what was working on this request.
       if (d.threadId && !(m.run?.handed === d.id || (m.author.kind === 'agent' && m.author.id === d.to && m.at >= d.createdAt))) continue
-      if (m.run?.status === 'waiting_input') this.update(m, { run: { ...m.run, status: 'done' } })
-      else this.stop(m.id)
+      if (m.run?.status === 'waiting_input') {
+        // A question the agent asked about other work in the same thread is not this request's to end.
+        if (d.threadId && m.run.handed !== d.id && d.asking !== m.id) continue
+        // Its card goes with it: left open in For you, it could no longer be answered, skipped or cancelled.
+        const q = db.question(m.id)
+        db.tx(() => {
+          if (q?.state === 'open') db.saveQuestion({ ...q, state: 'closed' })
+          this.update(m, { run: { ...m.run!, status: 'done' } })
+        })
+        if (q?.state === 'open') this.deps.emit({ type: 'inbox' })
+      } else this.stop(m.id)
     }
     if (db.conversation(d.conversationId)) this.post(d.conversationId, workThread(d), L('core.runs.nameCancelledThisRequest', { name: by.name, hasReason: !!reason, reason: reason ? reason.replace(/[.\s]+$/, '') : undefined }))
     for (const below of db.openDelegations().filter((x) => x.from === d.to && x.originConversationId === d.conversationId && x.originThreadId === workThread(d))) this.cancelDelegation(below, by, reason)
