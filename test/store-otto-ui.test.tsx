@@ -5,7 +5,8 @@ import { act } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLang } from '../src/shared/lang'
-import { STORE, storeItems } from '../src/shared/store'
+import { fromData, type StoreEntry } from '../src/shared/store-data'
+import { setStore, STORE, storeItems } from '../src/shared/store'
 import type { StoreAdded, StoreReview } from '../src/shared/store-plan'
 import type { Person, Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
@@ -24,8 +25,12 @@ Object.assign(globalThis, {
   ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} },
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
 })
-Object.assign(window, { tucano: {} })
+Object.assign(document, { oninput: null })
+Object.assign(window, { tucano: {}, innerWidth: 1000, innerHeight: 700 })
 vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: () => () => {} }) }))
+
+const rpc = vi.hoisted(() => vi.fn())
+vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call: rpc }))
 
 let fake: State
 const navigate = vi.fn()
@@ -81,6 +86,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.clearAllMocks()
+  setStore([])
+  rpc.mockReset()
 })
 
 describe('the Loja the app ships', () => {
@@ -160,5 +167,109 @@ describe('Otto’s review', () => {
       ['Security vulnerabilities', 'Adds cve.now: it needs no sign-in.', 'no sign-in'],
       ['Computer', 'Turns on by itself. The first time, it downloads the system.', 'turns on']
     ])
+  })
+})
+
+const community: StoreEntry = {
+  slug: 'agenda', kind: 'agent', lang: 'pt', category: 'geral', version: 1, author: 'Mari', official: false, verified: true, featured: true, installs: 17,
+  data: {
+    kind: 'agent', title: 'Agenda', headline: 'Comece bem o dia', pitch: 'Hoje', about: 'Tudo em ordem.', steps: [], tint: 'green',
+    agents: [{
+      name: 'Bia', handle: 'bia', role: 'Agenda', does: 'Lembra compromissos.', keeps: '', color: 'green', instructions: 'Confira a agenda inteira.', needs: [], tasks: [],
+      routines: [{ name: 'Hoje', prompt: 'Liste os compromissos de hoje.', schedule: { time: '08:00', days: [1] } }]
+    }]
+  }
+}
+const typeIn = async (input: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> => {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!
+  await act(async () => {
+    setter.call(input, text)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+}
+const submit = (): Promise<void> => act(async () => void document.querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })))
+const options = (): Promise<void> => click(document.querySelector('.lj-heading button')!)
+
+describe('the community Loja', () => {
+  it('names the author on both pages, and turns the initially off routines on in one click', async () => {
+    setStore([fromData(community)])
+    seen = { missing: [], handles: { bia: 'bia' } }
+    await draw(<StorePage />)
+    expect(document.querySelector('.lj-card .lj-badges')?.textContent).toContain('ComunidadePor Mari VerificadoDestaque17 instalações')
+    await draw(<StorePage item="agenda" />)
+    expect(document.querySelector('.lj-hero')!.textContent).not.toContain('feito pelo Tucano')
+    expect(document.querySelector('.lj-hero .lj-badges')?.textContent).toContain('Por Mari')
+    await click(button('Adicionar Bia'))
+    expect(toggle()?.getAttribute('aria-checked')).toBe('false')
+    await click(toggle()!)
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true')
+    await click(button('Adicionar Bia', document.querySelector('.lj-review__foot')!))
+    expect(addFromStore).toHaveBeenCalledWith('agenda', undefined, true)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('reports an item without signing in', async () => {
+    setStore([fromData(community)])
+    rpc.mockResolvedValue(undefined)
+    await draw(<StorePage item="agenda" />)
+    await click(button('Denunciar'))
+    expect(button('Enviar denúncia').disabled).toBe(true)
+    await typeIn(document.querySelector('textarea')!, 'Confira o texto.')
+    await click(button('Enviar denúncia'))
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('storeReport', { slug: 'agenda', reason: 'Confira o texto.' })
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+  })
+
+  it('starts with only my own agents and catches secrets before a new submission leaves', async () => {
+    rpc.mockResolvedValueOnce({ email: 'ana@example.org', name: 'Ana', admin: false })
+    await draw(<StorePage />)
+    const a = { id: 'local', handle: 'bia', name: 'Bia', color: 'sky', role: 'Agenda', instructions: 'password=123456789', grants: {}, archived: false, owner: 'ana' } as State['agents'][number]
+    fake.agents = [a, { ...a, id: 'other', owner: 'other' }, { ...a, id: 'archived', archived: true }]
+    await options()
+    await click(button('Publicar agente'))
+    const boxes = all('input[type=checkbox]') as HTMLInputElement[]
+    expect(boxes).toHaveLength(1)
+    boxes[0]!.checked = true
+    await click(boxes[0]!)
+    await click(button('Continuar'))
+    const fill = async (label: string, value: string): Promise<void> => {
+      const field = all('label').find((el) => el.textContent?.includes(label))!
+      await typeIn(field.querySelector<HTMLInputElement | HTMLTextAreaElement>('input,textarea')!, value)
+    }
+    await fill('Chamada', 'Organize o dia')
+    await fill('Resumo', 'Sua agenda.')
+    await fill('Como funciona', 'Reúne compromissos.')
+    await fill('O que faz', 'Lembra compromissos.')
+    await submit()
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('senha')
+    expect(button('Enviar pra revisão').disabled).toBe(true)
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('signs in with a leading zero, shows the rejection, previews and sends a replacement under the same slug', async () => {
+    const { slug, data, category, lang, kind } = community
+    const previous = { slug, data, category, lang, kind }
+    rpc.mockResolvedValueOnce(null).mockResolvedValueOnce(undefined).mockResolvedValueOnce({ email: 'ana@example.org', name: 'Ana', admin: false })
+      .mockResolvedValueOnce([{ slug, kind, previous, versions: [{ version: 1, title: 'Agenda', id: 'v1', status: 'rejected', note: 'Detalhe a rotina.' }] }])
+      .mockResolvedValueOnce({ slug, status: 'pending', version: 2 })
+    await draw(<StorePage />)
+    await options()
+    await click(button('Minhas publicações'))
+    await typeIn(document.querySelector('input')!, 'ana@example.org')
+    await submit()
+    expect(rpc).toHaveBeenCalledWith('storeCode', { email: 'ana@example.org', lang: 'pt' })
+    await typeIn(document.querySelector('input')!, '001234')
+    await typeIn(document.querySelectorAll('input')[1]!, 'Ana')
+    await submit()
+    expect(rpc).toHaveBeenCalledWith('storeEnter', { email: 'ana@example.org', code: '001234', name: 'Ana', lang: 'pt' })
+    expect(document.body.textContent).toContain('RecusadoDetalhe a rotina.')
+    await click(button('Enviar nova versão'))
+    expect(document.querySelector('input')!.value).toBe('Agenda')
+    await submit()
+    expect(document.querySelector('.lj-preview')!.textContent).toContain('Confira a agenda inteira.')
+    expect(document.querySelector('.lj-preview')!.textContent).toContain('Liste os compromissos de hoje.')
+    await click(button('Enviar pra revisão'))
+    expect(rpc).toHaveBeenCalledWith('storePublish', { submission: previous })
+    expect(document.body.textContent).toContain('A versão 2 foi pra revisão.')
   })
 })

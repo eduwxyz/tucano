@@ -910,3 +910,57 @@ label.lj-line {
     padding-right: 0;
   }
 }
+
+/* Authorship stays visible on the cover, including when a community item is featured. */
+.lj-heading, .lj-actions, .lj-badges, .lj-badges > span {
+  display: flex;
+  align-items: center;
+}
+.lj-heading { justify-content: space-between; }
+.lj-actions, .lj-badges { flex-wrap: wrap; gap: 6px 12px; }
+.lj-badges {
+  font-size: 12.5px;
+  color: var(--k2, var(--text-2));
+  overflow-wrap: anywhere;
+}
+.lj-badges > span { gap: 3px; }
+.lj-badges b {
+  border: 1px solid currentColor;
+  border-radius: 20px;
+  padding: 2px 8px;
+  font-weight: 600;
+}
+.lj-report { align-self: center; color: var(--text-3); font-size: 13px; }
+.lj-lineup { flex-wrap: wrap; max-width: 100%; }
+.lj-tag { white-space: normal; max-width: 156px; text-align: center; }
+.lj-peek:has(.lj-face:nth-child(5)) .lj-face + .lj-face { margin-left: -28px; }
+.lj-mate, .lj-feature__text, .lj-hero__text { min-width: 0; overflow-wrap: anywhere; }
+.lj-instr summary { cursor: pointer; font-weight: 600; }
+.lj-instr[open] summary { margin-bottom: 8px; }
+
+/* Publishing edits a copy. Keep long prompts readable at the window's narrowest width. */
+.modal__card.lj-publish { width: min(620px, calc(100vw - 32px)); }
+.lj-form, .lj-publication {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.lj-form .field { margin: 0; min-width: 0; }
+.lj-form .lj-link { align-self: flex-start; }
+.lj-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 12px; }
+.lj-publication { border-top: 1px solid var(--border); padding: 16px 0; }
+.lj-publication .lj-line { padding: 3px 0; border: 0; }
+.lj-publication > .tag { align-self: flex-start; }
+.lj-publication .field + .field, .lj-publication .field + .lj-link { margin-top: 4px; }
+.lj-preview p, .lj-publication small { white-space: pre-wrap; }
+.lj-preview .lj-cover { display: grid; gap: 8px; padding: 20px; }
+.lj-warnings {
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--hover);
+  font-size: 13px;
+}
+.lj-warnings p + p { margin-top: 6px; }

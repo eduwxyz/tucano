@@ -1,7 +1,8 @@
 // The pieces the store's pages share: an agent's face as the app draws it, the team lined up with
 // name tags (a cover's "photo"), and the icon of what an agent needs connected.
 import type { CSSProperties, ReactNode } from 'react'
-import type { StoreAgent, StoreService } from '../../../../shared/store'
+import { L } from '../../../../shared/lang'
+import type { StoreAgent, StoreItem, StoreService } from '../../../../shared/store'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 
 // The app's own face (ui.tsx), so a store agent looks like the agent it becomes. `--lj-s` lets the
@@ -54,3 +55,17 @@ export function ServiceIcon({ service }: { service: StoreService }): ReactNode {
     </span>
   )
 }
+
+export function Badges({ item }: { item: StoreItem }): ReactNode {
+  return (
+    <div className="lj-badges">
+      <b>{item.official === false ? L('ui.store.community.community') : L('ui.store.community.official')}</b>
+      {item.author && <span>{L('ui.store.community.by', { name: item.author })}</span>}
+      {item.verified && <span><Icon name="check" size={13} /> {L('ui.store.community.verified')}</span>}
+      {item.featured && <span>{L('ui.store.community.featured')}</span>}
+      {item.installs !== undefined && <span>{L('ui.store.community.installs', { n: item.installs })}</span>}
+    </div>
+  )
+}
+
+export const accessLabel = (level: 'read' | 'read_write'): string => level === 'read' ? L('ui.pages.readOnly') : L('ui.pages.readAndWrite')

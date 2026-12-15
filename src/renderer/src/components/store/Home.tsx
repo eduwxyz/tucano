@@ -2,11 +2,12 @@
 // then every item of that kind as a card. Everything here comes from the catalog (src/shared/store.ts).
 import type { KeyboardEvent, ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
-import { storeItems, type StoreItem } from '../../../../shared/store'
+import { STORE, storeItems, type StoreItem } from '../../../../shared/store'
 import { makeWithTuca, navigate, type View } from '../../store'
 import { openFeedback } from '../Feedback'
 import { Icon } from '../ui'
-import { Lineup, Peek } from './parts'
+import { StoreMenu } from './Community'
+import { Badges, Lineup, Peek } from './parts'
 import { agentsCount, featuredOf, routinesCount, routinesOf, worksWith } from './words'
 
 export type StoreTab = 'agents' | 'teams'
@@ -43,8 +44,11 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
         </button>
       )}
       <header className="lj-head">
-        <h1 className="lj-h1">{L('ui.store.home.store')}</h1>
-        <p className="lj-sub">{L('ui.store.home.readyMadeAgentsAndTeamsMade')}</p>
+        <div className="lj-heading">
+          <h1 className="lj-h1">{L('ui.store.home.store')}</h1>
+          <StoreMenu />
+        </div>
+        <p className="lj-sub">{STORE.some((i) => i.official === false) ? L('ui.store.community.intro') : L('ui.store.home.readyMadeAgentsAndTeamsMade')}</p>
       </header>
 
       <div className="lj-filter">
@@ -99,9 +103,10 @@ function Featured({ item }: { item: StoreItem }): ReactNode {
   return (
     <section className="lj-cover lj-t-ink lj-feature">
       <div className="lj-feature__text">
-        <span className="lj-cover__eyebrow">{team ? L('ui.store.home.featuredTeamTitle', { title: item.title() }) : L('ui.store.home.featuredAgent')}</span>
+        <span className="lj-cover__eyebrow">{item.featured ? (team ? L('ui.store.home.featuredTeamTitle', { title: item.title() }) : L('ui.store.home.featuredAgent')) : item.title()}</span>
         <h2 className="lj-cover__title">{item.headline()}</h2>
         <p className="lj-cover__text">{item.about()}</p>
+        <Badges item={item} />
         <button type="button" className="lj-cta lj-cta--beak lj-stretch" onClick={() => open(item)}>
           {team ? L('ui.store.home.seeTheTeam') : L('ui.store.home.seeName', { name: item.agents[0]?.name ?? '' })}
           <Icon name="forward" size={16} />
@@ -131,6 +136,7 @@ function Card({ item }: { item: StoreItem }): ReactNode {
           </button>
         </h3>
         <p>{item.pitch()}</p>
+        <Badges item={item} />
         {/* The price keeps its place at the end of the first line: what comes before it wraps under itself. */}
         <div className="lj-card__meta">
           <span className="lj-card__facts">

@@ -9,7 +9,8 @@ import { describeSchedule } from '../../../../shared/types'
 import { amAdmin, navigate, useStore } from '../../store'
 import { RoutinePrompt } from '../RoutinePrompt'
 import { Icon } from '../ui'
-import { Face, Lineup, ServiceIcon } from './parts'
+import { Report } from './Community'
+import { accessLabel, Badges, Face, Lineup, ServiceIcon } from './parts'
 import { StoreReview } from './Review'
 import { agentsCount, lowerFirst, routinesOf, teamOf } from './words'
 
@@ -33,9 +34,12 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
 
       <section className={`lj-cover lj-t-${item.tint} lj-hero`}>
         <div className="lj-hero__text">
-          <span className="lj-cover__eyebrow">{team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano')}</span>
+          <span className="lj-cover__eyebrow">{item.official === false
+            ? (team ? L('ui.store.community.team', { title: item.title() }) : L('ui.store.community.agent', { title: item.title() }))
+            : (team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano'))}</span>
           <h1 className="lj-cover__title">{item.headline()}</h1>
           <p className="lj-cover__text">{item.about()}</p>
+          <Badges item={item} />
           <div className="lj-hero__act">
             <button type="button" className="lj-cta lj-cta--ink" disabled={!admin} onClick={add}>
               {cta}
@@ -88,7 +92,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
                     </div>
                     <p>{a.does()}</p>
                     <div className="lj-who__foot">
-                      <span className={`tag ${a.asks ? 'tag--warn' : ''}`}>{a.keeps()}</span>
+                      {a.keeps() && <span className={`tag ${a.asks ? 'tag--warn' : ''}`}>{a.keeps()}</span>}
                       {admin && (
                         <button type="button" className="lj-link" onClick={() => setReview([a.handle])}>
                           {L('ui.store.item.takeOnlyName', { name: a.name })}
@@ -102,6 +106,17 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
           )}
 
           {!team && <Instructions text={solo.instructions()} />}
+          {item.version !== undefined && (team || routines > 0) && item.agents.map((a) => (
+            <section key={a.handle} className="lj-sec lj-sec--tight">
+              {team && <><h2 className="lj-h2">{a.name}</h2><Instructions text={a.instructions()} /></>}
+              {a.routines.map((r, i) => (
+                <details key={i} className="lj-instr">
+                  <summary>{r.name()} · {describeSchedule(r.schedule)}</summary>
+                  <p className="lj-instr__text">{r.prompt()}</p>
+                </details>
+              ))}
+            </section>
+          ))}
 
           <Tasks item={item} />
 
@@ -141,6 +156,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
           <button type="button" className="lj-cta lj-cta--primary lj-cta--wide" disabled={!admin} onClick={add}>
             {cta}
           </button>
+          {item.version !== undefined && <Report slug={item.id} />}
         </aside>
       </div>
 
@@ -241,7 +257,7 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
                   {here.length ? L('ui.store.item.connectedHere') : free ? L('ui.store.item.noSignIn') : L('ui.store.item.notConnected')}
                 </span>
               </div>
-              <small>{n.why()}</small>
+              <small>{item.version !== undefined ? [accessLabel(n.level), n.why()].filter(Boolean).join(' · ') : n.why()}</small>
             </div>
           </div>
         )

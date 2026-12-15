@@ -14,7 +14,7 @@ import { composerDraft, setComposerDraft } from '../Conversation'
 import { Modal } from '../Modal'
 import { Toggle } from '../Pages'
 import { Icon } from '../ui'
-import { Face, ServiceIcon } from './parts'
+import { accessLabel, Face, ServiceIcon } from './parts'
 import { agentsCount, countWord, firstTask, routinesCount } from './words'
 
 const message = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking.*?: /, '') : String(e))
@@ -209,6 +209,8 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
               <div className="lj-svc__text">
                 <b>{STORE_SERVICES[need.service].name()}</b>
                 <small>
+                  {item.version !== undefined && accessLabel(need.level)}
+                  {item.version !== undefined && (missing || brings || need.why()) && ' · '}
                   {missing
                     ? L('ui.store.review.notConnectedYetWhenYouConnect')
                     : brings
@@ -247,7 +249,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
 
         <p className="lj-review__note">
           {n > 1 ? L('ui.store.review.countwordUseTheDefaultModel', { countWord: countWord(n) }) : L('ui.store.review.itUsesTheDefaultModelHere')}{' '}
-          {windowless() ? L('ui.store.review.nothingOfYourTucanoLeaves') : L('ui.store.review.nothingOfYourTucanoLeaves2')}
+          {item.version !== undefined ? L('ui.store.community.count') : windowless() ? L('ui.store.review.nothingOfYourTucanoLeaves') : L('ui.store.review.nothingOfYourTucanoLeaves2')}
         </p>
         {error && (
           <p className="field__error" role="alert">
