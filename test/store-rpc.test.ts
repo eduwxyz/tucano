@@ -70,6 +70,12 @@ describe('the store, over the API', () => {
   it('is refused to a member and allowed to an admin', async () => {
     const bento = await join('member', 'Bento')
     const dani = await join('admin', 'Dani')
+    for (const [method, params] of [
+      ['storeAccount'], ['storeCode', { email: 'b@example.org', lang: 'pt' }], ['storeEnter', { email: 'b@example.org', code: '123456', lang: 'pt' }],
+      ['storeMine'], ['storePublish', { submission: {} }], ['storeWithdraw', { slug: 'x' }], ['storeLeave']
+    ] as const) expect(await err(bento.call(method, params))).toBe('Só um admin pode fazer isso.')
+    expect(await err(bento.call('storeReport', { slug: 'x', reason: 'Confira' }))).toContain('conexão') // fake engines stay offline
+    expect(await err(dani.call('addFromStore', { item: 'notas-pro-contador', version: 4 }))).toContain('mudou')
     const count = (await ana.call<Snap>('snapshot')).agents.length
     expect(await err(bento.call('addFromStore', { item: 'notas-pro-contador' }))).toBe('Só um admin pode fazer isso.')
     expect((await ana.call<Snap>('snapshot')).agents).toHaveLength(count)

@@ -178,6 +178,7 @@ export function NewColleague(): ReactNode {
   const [text, setText] = useState('')
   const tuca = useStore(tucaOf)
   const admin = useStore(amAdmin)
+  const hasStore = useStore(() => STORE.length > 0)
   const messages = useStore((s) => (id ? messagesIn(s, id) : []))
   const asked = messages.some((m) => m.author.kind === 'person')
   useEffect(() => {
@@ -236,7 +237,7 @@ export function NewColleague(): ReactNode {
               ))}
             </div>
             {/* Or someone ready-made: the Loja (components/store), for whoever may add to the team, once it has something in it. */}
-            {admin && STORE.length > 0 && (
+            {admin && hasStore && (
               <p className="lv-new__store">
                 {L('ui.leve.chat.orPickSomeoneReadyMade')}
                 <button type="button" className="lv-link" onClick={() => navigate({ kind: 'store' })}>

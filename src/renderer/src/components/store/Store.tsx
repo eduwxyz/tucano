@@ -1,15 +1,16 @@
-// The Loja (src/shared/store.ts): agents and teams made by Tucano, ready to add. Its home shows one
+// The Loja (src/shared/store.ts): official and community agents and teams, ready to add. Its home shows one
 // kind at a time; an item's page shows who comes and what they do, and adds through a review.
 // The same pages in Completo and in Leve: each puts them in its own frame.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { STORE, storeItem } from '../../../../shared/store'
-import { completoStart, getState, isLeve, navigate, type View } from '../../store'
+import { completoStart, getState, isLeve, navigate, useStore, type View } from '../../store'
 import { StoreHome, type StoreTab } from './Home'
 import { StoreItemPage } from './Item'
 import { markStoreSeen } from './seen'
 
 export function StorePage({ item, tab, back }: { item?: string; tab?: StoreTab; back?: { to: View; label: string } }): ReactNode {
-  const empty = STORE.length === 0
+  const catalog = useStore(() => STORE)
+  const empty = catalog.length === 0
   // An empty Loja has no way in, but its address may still come (a reload, the history): back home,
   // as a Leve screen left in Completo goes (App.tsx).
   useEffect(() => {
@@ -30,7 +31,7 @@ export function StorePage({ item, tab, back }: { item?: string; tab?: StoreTab; 
   return (
     <section className="lj">
       <div className="lj__drag" />
-      <div className="lj__scroll" ref={scroll}>{found ? <StoreItemPage key={found.id} item={found} /> : <StoreHome tab={tab ?? 'agents'} back={back} />}</div>
+      <div className="lj__scroll" ref={scroll}>{found ? <StoreItemPage key={`${found.id}:${found.version ?? 0}`} item={found} /> : <StoreHome tab={tab ?? 'agents'} back={back} />}</div>
     </section>
   )
 }

@@ -280,6 +280,14 @@ export const NEEDS: Record<Method, Need> = {
   skillVersions: 'admin',
   exportTeam: 'admin',
   importTeam: 'admin',
+  storeAccount: 'admin',
+  storeCode: 'admin',
+  storeEnter: 'admin',
+  storeLeave: 'admin',
+  storeMine: 'admin',
+  storePublish: 'admin',
+  storeWithdraw: 'admin',
+  storeReport: 'anyone',
   reviewFromStore: 'admin', // what adding would do: for whoever may add
   addFromStore: 'admin', // it makes agents, as saveAgent does
   importAgents: 'admin',

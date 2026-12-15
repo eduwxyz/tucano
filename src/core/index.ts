@@ -76,6 +76,7 @@ import { DocsBrain } from './docs-brain'
 import { mayApprove } from '../shared/doc-access'
 import { backup, backupIfDue, exportTeam, importTeam } from './team'
 import { addFromStore, giveAwaited, reviewFromStore, toBring, turnRoutinesOn, type StoreGuard } from './store'
+import { OnlineStore } from './store-online'
 import { storeItem } from '../shared/store'
 import { cancelRestore, finishRestore, markRestoreReady, stageRestore, writeBackup } from './restore'
 import { applyForeignTeam, readForeignZip } from './agent-import'
@@ -1186,6 +1187,17 @@ function localReach(messageId: string): LocalReach | undefined {
 
 const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
+const onlineStore = new OnlineStore({
+  db, cipher, fetch: fake ? undefined : fetch,
+  install: () => feedback.on ? feedback.install().id : undefined,
+  changed: (items) => emit({ type: 'store_catalog', items })
+})
+onlineStore.start()
+
+// A refresh during a review must never swap in a different set of instructions or permissions.
+function checkStoreVersion(item: string, version?: number): void {
+  if (version !== undefined && version !== (storeItem(item)?.version ?? 0)) throw new Error(L('core.store.changed'))
+}
 // The person's own apps, through agent-desktop (none on a server: no screen there).
 // Off a Mac it needs the installed apps to know each one's program.
 const desktopApps = new DesktopApps(undefined, {
@@ -2979,6 +2991,7 @@ const api: Handlers = {
   // from the whole messages first, and runSteps brings the details when someone opens them.
   snapshot: (_, ctx) => {
     const snap = people.snapshotFor(ctx.person, {
+      storeCatalog: onlineStore.items,
       webhookPort: runtimePorts.webhook,
       defaultWorkspace,
       settings: settings(),
@@ -3643,13 +3656,26 @@ const api: Handlers = {
   },
   // The store (src/shared/store.ts). Its review asks what an item would become here, and the add makes
   // exactly that: the item's agents, their channel and their routines (off).
-  reviewFromStore: async ({ item }) => reviewFromStore(db, { item, ...storeGuard(), ...(storeItem(item)?.agents.some((a) => a.computer) ? { computerProblem: await linuxProblem() } : {}) }),
+  storeAccount: (_, ctx) => onlineStore.account(ctx.person.id),
+  storeCode: ({ email, lang }) => onlineStore.code(email, lang),
+  storeEnter: ({ email, code, lang, name }, ctx) => onlineStore.enter(ctx.person.id, email, code, lang, name),
+  storeLeave: (_, ctx) => onlineStore.leave(ctx.person.id),
+  storeMine: (_, ctx) => onlineStore.mine(ctx.person.id),
+  storePublish: ({ submission }, ctx) => onlineStore.publish(ctx.person.id, submission),
+  storeWithdraw: ({ slug }, ctx) => onlineStore.withdraw(ctx.person.id, slug),
+  storeReport: ({ slug, reason }) => onlineStore.report(slug, reason),
+  reviewFromStore: async ({ item, version }) => {
+    const computerProblem = storeItem(item)?.agents.some((a) => a.computer) ? await linuxProblem() : undefined
+    checkStoreVersion(item, version)
+    return reviewFromStore(db, { item, ...storeGuard(), computerProblem })
+  },
   // With the review's switch (`routinesOn`), the routines of the agents that wait for nothing are then turned
   // on the way the person would on the Routines page: by saveRoutine itself, with all it checks.
   // A service that a no-sign-in connector serves gets that connector first, added the way the person adds one
   // (addCatalogConnector), so it is an ordinary connector afterwards. A computer the item's agent comes with is
   // started as saveAgent starts one turned on by hand, when this machine can run it.
-  addFromStore: async ({ item, handles, routinesOn }, ctx) => {
+  addFromStore: async ({ item, version, handles, routinesOn }, ctx) => {
+    checkStoreVersion(item, version)
     const guard = storeGuard()
     const picked = handles ? { handles } : {}
     const brought: string[] = []
@@ -3659,6 +3685,7 @@ const api: Handlers = {
     }
     const coming = storeItem(item)?.agents.filter((a) => !handles || storeItem(item)?.kind !== 'team' || handles.includes(a.handle)) ?? []
     const computerProblem = coming.some((a) => a.computer) ? await linuxProblem() : undefined
+    checkStoreVersion(item, version)
     const { ready, ...made } = addFromStore(db, { item, ...picked, by: ctx.person.id, ...newAgentDefaults(), ...guard, routinesOn: routinesOn === true, ...(computerProblem ? { computerProblem } : {}) })
     const added = { ...made, brought }
     for (const id of added.agents) {
@@ -3675,6 +3702,7 @@ const api: Handlers = {
     }
     for (const id of added.computers) void computers.ensure(id).catch(() => {}) // as saveAgent does: the card says how it goes
     const on = turnRoutinesOn(db, ready, (r) => void api.saveRoutine({ routine: { id: r.id, name: r.name, agentId: r.agentId, conversationId: r.conversationId, prompt: r.prompt, schedule: r.schedule, enabled: true } }, ctx))
+    onlineStore.installed(item)
     return { ...added, on }
   },
   importAgents: ({ path, data }, ctx) => {

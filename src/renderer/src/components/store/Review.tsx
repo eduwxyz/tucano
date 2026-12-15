@@ -38,7 +38,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
     }
   }, [item.id])
   const leve = useStore(isLeve)
-  const [wantOn, setWantOn] = useState(true) // the switch, on until the person says otherwise
+  const [wantOn, setWantOn] = useState(item.official !== false) // bundled items are official, community routines start off
   const coming = item.agents.filter((a) => ticked.has(a.handle) && !here?.refused[a.handle]).map((agent) => ({ agent, handle: here?.handles[agent.handle] ?? agent.handle }))
   const plan = {
     channel: here?.channel && coming.length > 1 ? here.channel : undefined,

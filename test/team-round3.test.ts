@@ -133,6 +133,7 @@ describe('G. every event reaches only who may see what it is about', () => {
     const routine = { id: 'r1', conversationId: 'dm-ana', agentId: 'a1', name: 'segredo', task: 'segredo', trigger: { kind: 'schedule', cron: '0 9 * * *' }, enabled: true, scope: 'me', owner: ana.id } as unknown as Routine
     // hidden: Bruno gets nothing. shown: as it is. own: something of his own instead (his settings, his inbox, a view without the secret).
     const cases: Record<CoreEvent['type'], { event: CoreEvent; is: 'hidden' | 'shown' | 'own' }> = {
+      store_catalog: { event: { type: 'store_catalog', items: [] }, is: 'shown' },
       voice: { event: { type: 'voice' }, is: 'shown' },
       node: { event: { type: 'node', info: { apps: [], folders: ['/Users/ana/segredo'], links: [] } }, is: 'hidden' },
       message: { event: { type: 'message', message }, is: 'hidden' },

@@ -10,7 +10,7 @@ const agent = {
   modelId: 'private', folders: ['private'], memory: 'private', limit: 99999, owner: 'private'
 } as unknown as Agent
 const routine = {
-  agentId: 'a', name: 'Manhã', prompt: 'Confira.', schedule: { time: '08:00', days: [1], extra: 'private' },
+  id: 'morning', enabled: true, createdAt: 0, agentId: 'a', name: 'Manhã', prompt: 'Confira.', schedule: { time: '08:00', days: [1], extra: 'private' },
   conversationId: 'private', owner: 'private', watchers: ['private']
 } as Routine
 const connector = (id: string, entry: string) => ({ id, kind: 'remote' as const, name: 'private', url: CATALOG.find((c) => c.id === entry)!.url })
