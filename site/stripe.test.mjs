@@ -133,3 +133,53 @@ test('concurrent delivery attempts share a single notification per channel', asy
   await Promise.all([hit(paid), hit(paid)])
   assert.equal(calls.length, 2)
 })
+
+test('live paid subscription auto-provisions server, emails welcome link to customer, and notifies owner', async () => {
+  const provEnv = { ...env, PROVISION_URL: 'https://provision.pro.tucano.sh', PROVISION_SECRET: 'prov_secret' }
+  provEnv.STRIPE_ALERTS = alerts(provEnv)
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    calls.push({ url: u, headers: init.headers, body: JSON.parse(init.body) })
+    if (u.endsWith('/provision')) {
+      return new Response(JSON.stringify({ ok: true, slug: 'ana', url: 'https://ana.pro.tucano.sh', pairLink: 'https://ana.pro.tucano.sh/?pair=tok123' }), { status: 200 })
+    }
+    return new Response('{}', { status: 200 })
+  }
+  const body = JSON.stringify(paid)
+  const r = await worker.fetch(new Request('https://tucano.sh/api/stripe', { method: 'POST', headers: { 'stripe-signature': sign(body) }, body }), provEnv)
+  assert.equal(r.status, 200)
+  const prov = calls.find((c) => c.url === 'https://provision.pro.tucano.sh/provision')
+  assert.equal(prov.headers.authorization, 'Bearer prov_secret')
+  assert.equal(prov.body.customerId, 'cus_1')
+  const welcome = calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'ana@example.com')
+  assert.ok(welcome)
+  assert.match(welcome.body.subject, /Tucano Pro está pronto/)
+  assert.match(welcome.body.text, /https:\/\/ana\.pro\.tucano\.sh\/\?pair=tok123/)
+  assert.match(welcome.body.text, /billing\.stripe\.com/)
+  const ownerMail = calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'dono@example.com')
+  assert.match(ownerMail.body.subject, /^Provisionado \(ana\): /)
+  assert.match(ownerMail.body.text, /Provisionado automaticamente: https:\/\/ana\.pro\.tucano\.sh/)
+})
+
+test('provisioner failure falls back to manual owner alert without emailing customer', async () => {
+  const provEnv = { ...env, PROVISION_URL: 'https://provision.pro.tucano.sh', PROVISION_SECRET: 'prov_secret' }
+  provEnv.STRIPE_ALERTS = alerts(provEnv)
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    calls.push({ url: u, body: JSON.parse(init.body) })
+    if (u.endsWith('/provision')) return new Response(JSON.stringify({ ok: false, error: 'capacity_full' }), { status: 507 })
+    return new Response('{}', { status: 200 })
+  }
+  const body = JSON.stringify(paid)
+  const r = await worker.fetch(new Request('https://tucano.sh/api/stripe', { method: 'POST', headers: { 'stripe-signature': sign(body) }, body }), provEnv)
+  assert.equal(r.status, 200)
+  assert.equal(calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'ana@example.com'), undefined)
+  const ownerMail = calls.find((c) => c.url.includes('resend') && c.body.to[0] === 'dono@example.com')
+  assert.match(ownerMail.body.text, /capacity_full/)
+  assert.match(ownerMail.body.text, /tucano-ctl create/)
+})
+
+test('test-mode paid checkout never triggers live provisioning', () => {
+  const note = describe({ ...paid, livemode: false })
+  assert.equal(note.provision, undefined)
+})
