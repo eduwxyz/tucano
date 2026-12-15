@@ -58,6 +58,14 @@ export function describe(event) {
             : 'Aguarde a confirmação do pagamento no Stripe.',
         ].join('\n'),
         replyTo: who.email || undefined,
+        ...(live && paid && o.mode === 'subscription' ? {
+          provision: {
+            customerId: o.customer || o.id,
+            email: who.email || '',
+            name: who.name || '',
+            lang: String(o.currency || '').toLowerCase() === 'brl' ? 'pt' : 'en',
+          },
+        } : {}),
       }
     }
     case 'invoice.payment_failed':

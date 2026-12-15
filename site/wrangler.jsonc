@@ -33,7 +33,7 @@
   "migrations": [{ "tag": "v1-hook-relay", "new_sqlite_classes": ["HookRelay"] }, { "tag": "v2-stripe-alerts", "new_sqlite_classes": ["StripeAlert"] }],
   // Daily at 04:00 UTC: feedback pictures older than 90 days are deleted (feedback.js, sweep).
   "triggers": { "crons": ["0 4 * * *"] },
-  "vars": { "SUPABASE_URL": "https://ykfspxqsoahrwrneqovc.supabase.co" },
+  "vars": { "SUPABASE_URL": "https://ykfspxqsoahrwrneqovc.supabase.co", "PROVISION_URL": "https://provision.pro.tucano.sh" },
   "routes": [
     { "pattern": "tucano.sh", "custom_domain": true }
   ]
