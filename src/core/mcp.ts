@@ -185,14 +185,16 @@ const placeName = (snap: Snapshot, conversationId: string): string => {
 }
 const channelsOf = (snap: Snapshot, agentId: string): string[] => channels(snap).filter((c) => c.members.includes(agentId)).map((c) => c.id)
 
-function pendingQuestionView(snap: Snapshot, q: Snapshot['inbox']['questions'][number]): Json {
-  const questions: Decision[] = q.decisions?.length ? q.decisions : [{ question: q.text, kind: 'text' }]
+function pendingQuestionView(snap: Snapshot, q: Snapshot['inbox']['questions'][number], run?: Message['run']): Json {
+  const recovered = questionsOf(run)
+  const questions: Decision[] = q.decisions?.length ? q.decisions : recovered.length ? recovered : [{ question: q.text, kind: 'text' }]
+  const answers = q.answers ?? run?.answers
   return {
     id: q.id,
     agent: agentName(snap, q.agentId),
     question: questionHeadline(questions),
     questions,
-    ...(q.answers ? { answers: q.answers } : {}),
+    ...(answers ? { answers } : {}),
     ...(q.conversationId ? { conversation: placeName(snap, q.conversationId) } : {}),
     ...(q.threadId ? { thread: q.threadId } : {})
   }
@@ -453,7 +455,7 @@ export class McpDoor {
             skills: snap.skills.filter((k) => k.state !== 'archived').map((k) => ({ id: k.id, name: k.name, description: k.description, state: k.state, agents: k.agents.length ? k.agents.map((id) => agentName(snap, id)) : 'all', ...(k.source ? { linked_from: k.source } : {}) })),
             connectors: snap.connectors.map((c) => ({ id: c.id, name: c.name, status: c.status, tools: c.tools.map((t) => ({ name: t.name, enabled: t.enabled, class: t.cls, ...(t.highRisk ? { high_risk: true } : {}) })) })),
             people: snap.people.map((p) => ({ name: p.name, role: p.role })),
-            pending_questions: snap.inbox.questions.map((q) => pendingQuestionView(snap, q)),
+            pending_questions: snap.inbox.questions.map((q) => pendingQuestionView(snap, q, d.message(q.id)?.run)),
             models: d.models(),
             default_model: d.newAgent().modelId
           })

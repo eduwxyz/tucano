@@ -172,6 +172,30 @@ describe('the MCP door', () => {
     expect(read.messages).toContainEqual(expect.objectContaining({ id: 'q1', status: 'waiting_input', question: 'Qual ambiente?', questions: decisions }))
   })
 
+  it('recovers a legacy question and its partial answer in state', async () => {
+    const t = fakeTucano('read')
+    t.snap.inbox = {
+      approvals: [],
+      questions: [{ id: 'q1', agentId: 'a1', text: 'Qual ambiente?', askedTo: 'p1', requestedBy: 'p1', state: 'open', deadlineAt: 2_000_000, createdAt: 1_000_000, conversationId: 'c1' }]
+    }
+    t.messages.push({
+      id: 'q1',
+      conversationId: 'c1',
+      author: { kind: 'agent', id: 'a1' },
+      text: '',
+      at: 1_000_001,
+      run: { status: 'waiting_input', steps: [], question: 'Qual ambiente?', answers: [{ text: 'Staging' }] }
+    })
+
+    const state = t.body((await t.tool('get_state')).text) as { pending_questions: { id: string; question: string; questions: Decision[]; answers?: unknown[] }[] }
+    expect(state.pending_questions).toContainEqual(expect.objectContaining({
+      id: 'q1',
+      question: 'Qual ambiente?',
+      questions: [{ question: 'Qual ambiente?', kind: 'text' }],
+      answers: [{ text: 'Staging' }]
+    }))
+  })
+
   it('answers every decision through the existing RPCs and can skip a question', async () => {
     const t = fakeTucano('talk')
     const decisions: Decision[] = [
