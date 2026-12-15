@@ -861,6 +861,47 @@ describe('work handed down the tree', () => {
     expect(codex.turns.at(-1)!.prompt).toMatch(/Clara, #clientes: não terminou/)
     expect(db.messages().some((m) => m.threadId === rootId && m.author.kind === 'agent')).toBe(false)
   })
+
+  it('closes the question that belonged to a cancelled request, so it leaves For you', async () => {
+    db.addPerson({ id: 'bia', name: 'Bia', role: 'member', about: '' })
+    const r = runner()
+    await r.send('dm', 'delegue a clara em #vendas: decida com a Bia')
+    await r.idle()
+    const [q] = db.openQuestions()
+    expect(q?.askedTo).toBe('bia')
+    expect(db.message(q!.id)?.run?.status).toBe('waiting_input')
+    const bia = db.person('bia')!
+    expect(new People(db).inbox(bia).questions.map((x) => x.id)).toEqual([q!.id])
+    const [d] = db.openDelegations().filter((x) => x.to === 'clara')
+    events = []
+    await r.send('dm', 'cancele o pedido')
+    await r.idle()
+    expect(db.delegation(d!.id)?.state).toBe('cancelled')
+    expect(db.message(q!.id)?.run?.status).toBe('done')
+    expect(db.question(q!.id)?.state).toBe('closed')
+    expect(new People(db).inbox(bia).questions).toEqual([])
+    expect(events.some((e) => e.type === 'inbox')).toBe(true)
+  })
+
+  it('keeps an unrelated question answerable when a request in the same thread is cancelled', async () => {
+    const r = runner()
+    const at = Date.now() - 5000
+    db.saveMessage({ id: 'topic', conversationId: 'vendas', author: { kind: 'person', id: db.ownerId() }, text: 'topic', at })
+    db.saveMessage({ id: 'request', conversationId: 'vendas', threadId: 'topic', author: { kind: 'agent', id: 'orion' }, text: 'request', at: at + 1 })
+    db.saveDelegation({ id: 'abcdef12', from: 'orion', to: 'clara', conversationId: 'vendas', rootId: 'request', threadId: 'topic', originConversationId: 'vendas', originThreadId: 'topic', originMessageId: 'topic', requestedBy: db.ownerId(), text: 'request', state: 'open', createdAt: at + 1 })
+    await r.send('vendas', '@clara me ajuda a decidir', [], 'topic')
+    await r.idle()
+    const [q] = db.openQuestions()
+    expect(db.message(q!.id)?.run?.handed).toBeUndefined()
+    expect(db.message(q!.id)?.run?.status).toBe('waiting_input')
+    await r.send('dm', 'cancele o pedido')
+    await r.idle()
+    expect(db.delegation('abcdef12')?.state).toBe('cancelled')
+    expect(db.question(q!.id)?.state).toBe('open')
+    expect(db.message(q!.id)?.run?.status).toBe('waiting_input')
+    r.cancelQuestion(q!.id, db.owner())
+    expect(db.question(q!.id)?.state).toBe('closed')
+  })
 })
 
 // Work handed on for someone who sees only part of the team stays within that part, however far it goes.
