@@ -2488,6 +2488,8 @@
   "core.tucaLeave.whetherYouWillSearchAndRead": "Se vai buscar e ler páginas da web.",
   "core.tucaLeave.whoseLeftNoPartUnfinished": "{whose} não deixou parte nenhuma sem terminar nesta conversa. \"instead_of\" é só pro colega que não terminou a parte dele; o trabalho que alguém do time faz você passa com delegate.",
   "core.tucaLeave.youAlreadyHaveWhatYouAsked": "Você já tem o que pediu pra usar ({tools}). Faça agora e entregue o resultado, sem perguntar de novo.",
+  "core.protonPass.notConnectedConnectAgain": "Proton Pass não conectado. Conecte de novo em Configurações › Agentes.",
+  "core.protonPass.pasteToken": "Cole o token de acesso de IA do Proton Pass.",
   "core.vault.iDidntShowItTheFileHolds": "Não mostrei: o arquivo contém o valor de {names} do Cofre. Tire o valor do arquivo e mostre de novo.",
   "core.vault.invalidAddressUseTheSites": "Endereço inválido. Use o do site, como conta.exemplo.com.br (só https).",
   "core.vault.nameKeyHasNoValueInTheVault": "A chave {name} está sem valor no Cofre: salve de novo.",
@@ -10481,7 +10483,5 @@
   "ui.protonPass.vaultLabel": "Cofre do Proton Pass",
   "ui.protonPass.check": "Verificar conexão",
   "ui.protonPass.save": "Salvar token",
-  "ui.protonPass.notConnectedConnectAgain": "Proton Pass não conectado. Conecte de novo em Configurações › Agentes.",
-  "ui.protonPass.pasteToken": "Cole o token de acesso de IA do Proton Pass.",
   "ui.protonPass.lead": "O Cofre lê senhas do Proton Pass só quando um agente pede, com um token de acesso de IA guardado como segredo. Cada leitura é registrada no Proton Pass com o motivo; revogar o token lá tira o acesso aqui."
 }

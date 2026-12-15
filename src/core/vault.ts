@@ -28,7 +28,7 @@ const exec = promisify(execFile)
 const secretKey = (id: string): string => `vault:${id}`
 const protonSecret = 'proton-pass:connection' // one connection, its token inside the encrypted secret store
 type ProtonRecord = { id: string; token: string; vault: string; field: string; agents: string[]; enabled: boolean; updatedAt: number }
-export const protonNotConnected = (): string => L('ui.protonPass.notConnectedConnectAgain')
+export const protonNotConnected = (): string => L('core.protonPass.notConnectedConnectAgain')
 // The CLI's name alone proves nothing: a bare command must be found on PATH before the card calls it installed.
 const cliInstalled = (command: string): boolean => {
   if (command.includes('/') || command.includes('\\')) return existsSync(command)
@@ -140,7 +140,7 @@ export class Vault {
     if (source === 'proton' && !who.admin) throw new Error(adminError()) // the connection is an admin's
     // A Proton key needs no pasted secret: the page sends a placeholder that becomes its hint. A plain
     // key that had no stored value (a Proton key changed to manual) still needs one.
-    if (!value && source !== 'proton' && (!before || before.source === 'proton')) throw new Error(L('ui.vault.pasteTheKey'))
+    if (!value && source !== 'proton' && (!before || before.source === 'proton')) throw new Error(L('core.vault.pasteTheKeysValue'))
     const protonItem = source === 'proton' ? (input.protonItem ?? before?.protonItem ?? name).trim() : undefined
     const hint = source === 'proton' ? (value?.startsWith('Proton Pass: ') ? value : protonPlaceholder(protonItem!)).slice(0, 300) : value ? keyHint(value) : (before?.hint ?? '')
     const live = new Set(db.agents().filter((a) => !a.archived && a.kind !== 'tuca').map((a) => a.id))
@@ -339,7 +339,7 @@ export class Vault {
     if (!who.admin) throw new Error(adminError())
     const before = await this.protonRaw()
     const token = input.token?.trim() || before?.token || ''
-    if (!token) throw new Error(L('ui.protonPass.pasteToken'))
+    if (!token) throw new Error(L('core.protonPass.pasteToken'))
     const record: ProtonRecord = {
       id: before?.id ?? randomUUID(),
       token,

@@ -2488,6 +2488,8 @@
   "core.tucaLeave.whetherYouWillSearchAndRead": "Whether you will search and read web pages.",
   "core.tucaLeave.whoseLeftNoPartUnfinished": "{whose} left no part unfinished in this conversation. \"instead_of\" is only for the colleague who did not finish their part; work someone on the team does you hand over with delegate.",
   "core.tucaLeave.youAlreadyHaveWhatYouAsked": "You already have what you asked to use ({tools}). Do it now and deliver the result, without asking again.",
+  "core.protonPass.notConnectedConnectAgain": "Proton Pass not connected. Connect it again in Settings › Agents.",
+  "core.protonPass.pasteToken": "Paste the Proton Pass AI access token.",
   "core.vault.iDidntShowItTheFileHolds": "I didn't show it: the file holds the value of {names} from the Cofre. Take the value out of the file and show it again.",
   "core.vault.invalidAddressUseTheSites": "Invalid address. Use the site’s, like account.example.com (https only).",
   "core.vault.nameKeyHasNoValueInTheVault": "The {name} key has no value in the Vault: save it again.",
@@ -10481,7 +10483,5 @@
   "ui.protonPass.vaultLabel": "Proton Pass vault",
   "ui.protonPass.check": "Check connection",
   "ui.protonPass.save": "Save token",
-  "ui.protonPass.notConnectedConnectAgain": "Proton Pass not connected. Connect it again in Settings › Agents.",
-  "ui.protonPass.pasteToken": "Paste the Proton Pass AI access token.",
   "ui.protonPass.lead": "The Vault reads Proton Pass passwords only when an agent asks, using an AI access token kept as a secret. Each read is recorded in Proton Pass with its reason; revoking the token there removes access here."
 }
