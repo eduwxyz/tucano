@@ -32,6 +32,11 @@ describe('a Loja submission', () => {
     expect(JSON.stringify(data)).not.toMatch(/private|99999/)
   })
 
+  it('preserves a one-off routine when the worker keeps only its date and clock', () => {
+    const copy = toData([agent], [{ ...routine, schedule: { days: [2], time: '08:00', once: true } }], [])
+    expect(copy.agents[0]!.routines[0]!.schedule).toMatchObject({ once: true, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+  })
+
   it('reads the original language, steps, tasks, clock and badges', () => {
     const data = example()
     data.agents[0]!.tasks = ['Hoje?']

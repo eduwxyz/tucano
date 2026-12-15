@@ -68,6 +68,18 @@ describe('the online Loja', () => {
     expect(fetch).toHaveBeenCalledTimes(4)
   })
 
+  it('takes a withdrawn item out of every page and the offline copy immediately', async () => {
+    const { store, changed, open, enter, fetch } = setup()
+    await enter()
+    fetch.mockResolvedValueOnce(reply({ items: [entry] })).mockResolvedValueOnce(reply({ ok: true }))
+    await store.refresh()
+    await store.withdraw('ana', entry.slug)
+    expect(fetch.mock.calls[2]![1]?.headers).toMatchObject({ authorization: 'Bearer session-token' })
+    expect(changed).toHaveBeenLastCalledWith([])
+    expect(open().items).toEqual([])
+    expect(storeItem(entry.slug)?.official).toBe(true)
+  })
+
   it('sends only the previewed fields, preserves the latest submission for edits, and signs out offline', async () => {
     const { store, fetch, enter } = setup()
     await enter()

@@ -55,16 +55,19 @@ export class OnlineStore {
     setInterval(() => void this.refresh(), 4 * 60 * 60_000).unref()
   }
 
+  private replace(next: StoreEntry[]): void {
+    const copy = JSON.stringify(next)
+    if (copy === this.deps.db.meta(CATALOG)) return
+    this.deps.db.setMeta(CATALOG, copy)
+    this.items = next
+    setStore(next.map(fromData))
+    this.deps.changed(next)
+  }
+
   async refresh(): Promise<void> {
     try {
       const { items } = await this.request<{ items: StoreEntry[] }>('catalogo')
-      const next = catalog(items)
-      const copy = JSON.stringify(next)
-      if (copy === this.deps.db.meta(CATALOG)) return
-      this.deps.db.setMeta(CATALOG, copy)
-      this.items = next
-      setStore(next.map(fromData))
-      this.deps.changed(next)
+      this.replace(catalog(items))
     } catch {
       // Offline, a timeout or an invalid response: keep the last complete catalog.
     }
@@ -176,14 +179,9 @@ export class OnlineStore {
 
   async withdraw(person: string, slug: string): Promise<void> {
     await this.request('retirar', { slug }, person)
-    // The edge may still serve the withdrawn item for a few minutes.
+    // Drop it here immediately, without another trip to the catalog.
     const next = this.items.filter((i) => i.slug !== slug)
-    if (next.length !== this.items.length) {
-      this.deps.db.setMeta(CATALOG, JSON.stringify(next))
-      this.items = next
-      setStore(next.map(fromData))
-      this.deps.changed(next)
-    }
+    if (next.length !== this.items.length) this.replace(next)
   }
 
   installed(slug: string): void {

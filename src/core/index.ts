@@ -1189,7 +1189,7 @@ const cipher = fake ? plainCipher : mainCipher(process.parentPort)
 const secrets = new Secrets(db, cipher)
 const onlineStore = new OnlineStore({
   db, cipher, fetch: fake ? undefined : fetch,
-  install: () => feedback.on ? feedback.install().id : undefined,
+  install: () => feedback.existingInstallId(),
   changed: (items) => emit({ type: 'store_catalog', items })
 })
 onlineStore.start()

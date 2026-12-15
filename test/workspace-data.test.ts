@@ -133,6 +133,8 @@ it('duplicates configuration and credentials without copying history or mutating
   source.setSecret('telegram:token', 'default-only-token')
   source.setSecret('github:proxy-key', 'old-proxy-key')
   source.setSecret('connector:oauth_verifier', 'pending-oauth')
+  source.setMeta('storeSession:ana', 'sealed')
+  source.setMeta('storeSubmission:ana:agenda', 'private')
   const message: Message = { id: 'message', conversationId: 'channel', author: { kind: 'agent', id: 'agent' }, text: 'PRIVATE_MESSAGE_NOT_FOR_COPY', at: 1 }
   source.saveMessage(message)
   source.recordActivity(message, null)
@@ -149,6 +151,9 @@ it('duplicates configuration and credentials without copying history or mutating
   const file = join(dir, 'copy.db')
   source.duplicateTo(file, 'Company (copy)')
   const copy = open(file)
+  expect(copy.meta('storeSession:ana')).toBeUndefined()
+  expect(copy.meta('storeSubmission:ana:agenda')).toBeUndefined()
+  expect(source.meta('storeSession:ana')).toBe('sealed')
   expect(copy.getSettings(defaults)).toMatchObject({ workspaceName: 'Company', workspaceLabel: 'Company (copy)', context: 'Workspace instructions', routerModel: 'sonnet', onboarding: { done: true } })
   expect(copy.getSettings(defaults).onboarding?.workspaceManagerSeen).toBeUndefined()
   expect(copy.getSettings(defaults).onboarding?.checklistHidden).toBe(true)

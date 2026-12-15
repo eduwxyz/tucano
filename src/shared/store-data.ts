@@ -2,7 +2,7 @@
 // Only these fields travel, even when an agent, routine or channel has more in this Tucano.
 import { STORE_SERVICES, type StoreItem, type StoreService, type StoreTint } from './store'
 import { servedBy, type StoreConnector } from './store-plan'
-import { MAX_TIMES, validDate, validTime, type Agent, type AgentColor, type Conversation, type Routine, type Schedule } from './types'
+import { isoDay, MAX_TIMES, nextRun, validDate, validTime, type Agent, type AgentColor, type Conversation, type Routine, type Schedule } from './types'
 
 export const STORE_CATEGORIES = ['geral', 'contabilidade', 'advocacia', 'loja', 'imobiliaria', 'marketing', 'vendas', 'atendimento', 'financas', 'operacao', 'dev', 'pessoal'] as const
 export const STORE_TINTS: readonly StoreTint[] = ['green', 'indigo', 'rose', 'teal', 'violet', 'amber', 'sky', 'graphite']
@@ -103,6 +103,12 @@ function clock(s: Schedule): Schedule {
     || (date !== undefined && (typeof date !== 'string' || !validDate(date)))
     || (monthDay !== undefined && (!Number.isInteger(monthDay) || monthDay < 1 || monthDay > 31))
     || (!days.length && !date && !monthDay)) throw new Error('schedule')
+  // The worker keeps dates but drops "once". Never turn a one-off request into recurring work.
+  if (s.once && !date) {
+    const at = nextRun(s, Date.now())
+    if (at === undefined) throw new Error('schedule')
+    return { days: [new Date(at).getDay()], time, date: isoDay(at), once: true }
+  }
   return { days: [...days], time, ...(times ? { times: [...times] } : {}), ...(s.once || date ? { once: true } : {}), ...(date ? { date } : {}), ...(monthDay ? { monthDay } : {}) }
 }
 
