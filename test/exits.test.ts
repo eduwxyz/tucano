@@ -423,7 +423,7 @@ describe.skipIf(!hasChrome())('a real Chrome', () => {
     const { server } = pair(() => to(portOf(web)))
     const gate = new ExitGate({ home: () => server, proxy: () => undefined })
     undo.push(() => gate.close())
-    const chrome = new ChromeBrowsers(mkdtempSync(join(tmpdir(), 'tucano-exit-')), () => {}, undefined, undefined, true, undefined, undefined, false, undefined, gate)
+    const chrome = new ChromeBrowsers(mkdtempSync(join(tmpdir(), 'tucano-exit-')), () => {}, undefined, undefined, true, undefined, undefined, undefined, undefined, false, undefined, gate)
     undo.push(() => chrome.quit())
     const local = `http://127.0.0.1:${portOf(web)}/`
     expect((await chrome.run('a', 'open', { url: local })).exit).toBeUndefined()

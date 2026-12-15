@@ -134,7 +134,8 @@ import { confirmDeleteAgent, confirmDialog, ContextMenu, type MenuItem, type Men
 import { Modal } from './Modal'
 import type { AvatarDefinition } from 'open-bot-avatar'
 import { FACE } from '../../../shared/felt'
-import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, tokens, UsageBar } from './ui'
+import { AgentAvatar, AVATARS, Icon, type IconName, NumberInput, SleepingToucan, time, Toggle, tokens, UsageBar } from './ui'
+import { AgentAddOns } from './AgentAddOns'
 import { Select } from './Select'
 import { AccessPill, type PillOption, type PillTone } from './AccessPill'
 import { UpdateSettings } from './Update'
@@ -151,6 +152,7 @@ import { workspaceLabel } from '../../../shared/workspaces'
 import exportSkill from '../assets/tucano-export-skill.md?raw'
 import { dayLabel, daySummary, exceptionCount, groupHistory, type HistoryGroup, type HistoryStatus } from '../approval-history'
 import { ACCESS_REQUEST, CONNECT_ACCOUNT, MAX_RESERVES, REACH_PER_DAY, lastFollower, reservesOf, skillAgentsFor, type Approval, type AvatarFinish, type ConnectorScope, type Reserve } from '../../../shared/types'
+
 
 // Every page's head, the same on all of them: the title big, inside the content and at the same
 // place; the actions on its line, at the right; one line under it. Tabs, when a page has them,
@@ -3456,11 +3458,9 @@ export function ModelSelect(p: { value: string; onChange: (v: string) => void; j
   return <ModelPicker {...p} />
 }
 
-// `label` names it for a screen reader when no text sits next to it (a card's action, say).
-// `data-ui`: the name of where it is, written by the build for the usage data (scripts/lib/usage-controls.mjs).
-export function Toggle({ on, onChange, disabled, label, 'data-ui': of }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string; 'data-ui'?: string }): ReactNode {
-  return <button data-ui-of={of} className={`toggle ${on ? 'is-on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} />
-}
+// The switch itself lives in ui.tsx (its own card's rows and the new ones beside them draw the same one);
+// it is re-exported here because the screens that already draw a card take it from this file.
+export { Toggle }
 
 // ---------- Settings ----------
 
@@ -4371,7 +4371,8 @@ export function SettingsPage(): ReactNode {
   const tabs = SETTINGS_TABS(team, admin, owner)
   // The subjects this page shows, from settings-structure.ts: the groups, the jump row and the search
   // are built from them, and every subject below is one of them.
-  const structure = settingsStructure({ admin, owner, team, servers: hasServers() })
+  const browserExtensions = useStore((s) => s.browserExtensions)
+  const structure = settingsStructure({ admin, owner, team, servers: hasServers(), extensions: browserExtensions })
   // A link written for one of the old tabs (Settings › Servers) opens its group at that subject.
   const aliased = kept && settingsTabAliases[kept] ? structure.find((s) => s.id === settingsTabAliases[kept!]) : undefined
   const open = useTab('settings', tabs)
@@ -4767,6 +4768,18 @@ export function SettingsPage(): ReactNode {
         {on('agentes') && admin && (
           <SectionAnchor id="agents-browser" sections={structure}>
             <BrowserClickCard />
+          </SectionAnchor>
+        )}
+
+        {on('agentes') && admin && browserExtensions && (
+          <SectionAnchor id="agents-addons" sections={structure}>
+            <Card
+              title={L('ui.pages.browser-extensions-a51174')}
+              section="agents-addons"
+              lead={L('ui.pages.the-agents-browser-runs-with-the-73308f')}
+            >
+              <AgentAddOns />
+            </Card>
           </SectionAnchor>
         )}
 
