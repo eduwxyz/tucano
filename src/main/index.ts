@@ -366,7 +366,10 @@ function askMenuBarOnly(on: boolean): void {
   else setDock(on)
 }
 // Linux shows a notification with the icon it's given (a Mac uses the app's own).
-const noteIcon = (): { icon?: string } => (process.platform === 'linux' ? { icon: resource('icon.png') } : {})
+// Use the 64 px tray icon: libnotify sends the bitmap as raw RGBA in the D-Bus
+// image-data hint, and the 1024 px app icon (~4 MiB) makes Notification.show()
+// block the main process for seconds on some notification servers.
+const noteIcon = (): { icon?: string } => (process.platform === 'linux' ? { icon: resource('tray.png') } : {})
 function stillOpen(): void {
   if (launch.qa || process.platform === 'darwin' || quitting || toldStillOpen || !Notification.isSupported()) return
   toldStillOpen = true
