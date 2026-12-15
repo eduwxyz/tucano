@@ -4884,6 +4884,15 @@ const api: Handlers = {
     watchAccount(a.id)
     return openLogin(a.engine, a.engine === 'claude' ? { CLAUDE_CONFIG_DIR: dir } : a.engine === 'antigravity' ? { HOME: dir } : { HOME: dir, CODEX_HOME: join(dir, '.codex'), ...asdfEnv(engines.codex.path) })
   },
+  renameAccount: ({ id, name }) => {
+    const nextName = name.trim()
+    if (!nextName) return
+    const accounts = savedAccounts()
+    const existing = accounts.find((a) => a.id === id)
+    if (!existing || existing.name === nextName) return
+    db.setSettings({ accounts: accounts.map((a) => (a.id === id ? { ...a, name: nextName } : a)) })
+    emit({ type: 'settings', settings: settings() })
+  },
   // Its agents go back to the harness's usual login; the folder, with the login in it, goes away.
   removeAccount: ({ id }) => {
     const { [id]: _gone, ...quotas } = db.getSettings(DEFAULTS).accountQuotas ?? {}

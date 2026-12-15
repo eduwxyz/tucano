@@ -38,6 +38,7 @@ vi.mock('../src/renderer/src/store', async () => {
     ENGINES,
     ENGINE_IDS,
     loginAccount: vi.fn(),
+    renameAccount: vi.fn(),
     removeAccount: vi.fn(),
     MODELS,
     startsPicked,

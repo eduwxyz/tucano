@@ -6505,6 +6505,11 @@ table.csv th {
   flex: 1 1 200px;
   min-width: 0;
 }
+.accounts__rename-input {
+  width: 100%;
+  max-width: 260px;
+  margin-bottom: 4px;
+}
 
 /* An agent's reserve model, under the main one. */
 .reserve {
