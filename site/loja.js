@@ -17,9 +17,12 @@
 //   POST /api/loja/denunciar    { slug, reason, install? }
 //   GET  /api/loja/fila         (the owner)                           the versions waiting for review
 //   POST /api/loja/revisar      (the owner) { version, approve, note? }
+//   GET  /api/loja/painel                                             the owner's review page (loja-painel.js)
 //
 // Secrets: SUPABASE_SECRET_KEY, RESEND_API_KEY (sends as contato@tucano.sh), LOJA_ADMINS (the emails
 // that review, comma-separated), LEADS_TO (who hears of a new submission or report).
+
+import { PAINEL } from './loja-painel.js'
 
 const BODY = 260_000
 const CODE_MINUTES = 10
@@ -321,7 +324,7 @@ async function publish(request, env) {
   const version = await insert(env, 'loja_versions', { item: target.id, version: (last?.version || 0) + 1, data: item, lang, category, flags })
   await update(env, `loja_items?id=eq.${target.id}`, { updated_at: new Date().toISOString(), removed_at: null })
   const slug = b?.slug || (await rows(env, `loja_items?id=eq.${target.id}&select=slug`))[0].slug
-  if (env.LEADS_TO) await send(env, { to: env.LEADS_TO, subject: `Loja: ${item.title} (v${version.version}) espera revisão`, text: `${me.name || me.email} mandou "${item.title}" (${kind}, ${lang}).\n\nAvisos da conferência:\n${flags.map((f) => '- ' + f.text).join('\n') || '- nenhum'}\n\nA fila: https://tucano.sh/loja/fila` })
+  if (env.LEADS_TO) await send(env, { to: env.LEADS_TO, subject: `Loja: ${item.title} (v${version.version}) espera revisão`, text: `${me.name || me.email} mandou "${item.title}" (${kind}, ${lang}).\n\nAvisos da conferência:\n${flags.map((f) => '- ' + f.text).join('\n') || '- nenhum'}\n\nA fila: https://tucano.sh/api/loja/painel` })
   return json(200, { slug, version: version.version, status: 'pending', flags })
 }
 
@@ -335,6 +338,7 @@ async function withdraw(request, env) {
   if (!item || (item.owner !== me.id && !me.admin)) return json(404, { error: 'not yours' })
   await update(env, `loja_versions?item=eq.${item.id}&status=eq.pending`, { status: 'withdrawn' })
   await update(env, `loja_items?id=eq.${item.id}`, { removed_at: new Date().toISOString() })
+  if (typeof caches !== 'undefined') await caches.default.delete(new Request('https://tucano.sh/api/loja/catalogo'))
   return json(200, { ok: true })
 }
 
@@ -396,7 +400,9 @@ async function review(request, env) {
   return json(200, { ok: true })
 }
 
-const ROUTES = { codigo: code, entrar: enter, sair: leave, eu: whoami, catalogo: catalogRoute, minhas: mine, publicar: publish, retirar: withdraw, instalou: installed, denunciar: report, fila: queue, revisar: review }
+const painel = async () => new Response(PAINEL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } })
+
+const ROUTES = { painel, codigo: code, entrar: enter, sair: leave, eu: whoami, catalogo: catalogRoute, minhas: mine, publicar: publish, retirar: withdraw, instalou: installed, denunciar: report, fila: queue, revisar: review }
 
 export async function loja(request, env, ctx) {
   const name = new URL(request.url).pathname.slice('/api/loja/'.length)

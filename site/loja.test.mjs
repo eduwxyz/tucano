@@ -163,3 +163,11 @@ test('an install counts only on an approved item', async () => {
   await call('instalou', { slug: 'novo' })
   assert.deepEqual(tables.loja_items.map((i) => i.installs), [1, 0])
 })
+
+test('the review page is served, closed to framing and search engines', async () => {
+  const r = await call('painel')
+  assert.equal(r.status, 200)
+  assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex')
+  assert.match(await r.text(), /Loja · revisão/)
+})
