@@ -74,7 +74,7 @@ const ITEM = {
   headline: 'Ninguém esquece de pagar',
   pitch: 'Lembra os clientes dos boletos que vencem.',
   about: 'Toda manhã confere o que vence e escreve os lembretes.',
-  agents: [{ handle: 'cobra', name: 'Cobra', role: 'Cobranças', color: 'amber', does: 'Escreve os lembretes de cobrança.', keeps: 'Pede o seu ok pra enviar', instructions: 'Você cuida das cobranças. Nunca envia sem ok.', needs: [{ service: 'email', level: 'read_write', why: 'Escrever os lembretes' }, { service: 'nope', level: 'x' }], routines: [{ name: 'Manhã', prompt: 'Confira os vencimentos.', schedule: { kind: 'daily', time: '08:00' } }], tasks: ['Quem vence esta semana?'], extra: 'dropped' }],
+  agents: [{ handle: 'cobra', name: 'Cobra', role: 'Cobranças', color: 'amber', does: 'Escreve os lembretes de cobrança.', keeps: 'Pede o seu ok pra enviar', instructions: 'Você cuida das cobranças. Nunca envia sem ok.', needs: [{ service: 'email', level: 'read_write', why: 'Escrever os lembretes' }, { service: 'nope', level: 'x' }], routines: [{ name: 'Manhã', prompt: 'Confira os vencimentos.', schedule: { days: [1, 2, 3, 4, 5], time: '08:00' } }], tasks: ['Quem vence esta semana?'], extra: 'dropped' }],
   steps: [{ agent: 'cobra', title: 'Confere', text: 'Vê o que vence.' }, { agent: 'ninguem', title: 'x', text: 'y' }],
 }
 
@@ -169,5 +169,5 @@ test('the review page is served, closed to framing and search engines', async ()
   assert.equal(r.status, 200)
   assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/)
   assert.equal(r.headers.get('x-robots-tag'), 'noindex')
-  assert.match(await r.text(), /Loja · revisão/)
+  assert.match(await r.text(), /Revisão da Loja/)
 })

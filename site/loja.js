@@ -128,6 +128,22 @@ const CATEGORIES = ['geral', 'contabilidade', 'advocacia', 'loja', 'imobiliaria'
 
 // The item as the app reads it (src/shared/store-data.ts), checked field by field: anything else is
 // dropped, and a missing or oversized field is an error the author sees.
+// A routine's schedule as the app keeps it (src/shared/types.ts Schedule): week days and a time, or a day
+// of the month, or one date. Anything else becomes every day at 09:00.
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+export function cleanSchedule(s) {
+  const time = TIME.test(s?.time) ? s.time : '09:00'
+  const days = Array.isArray(s?.days) ? [...new Set(s.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : []
+  const times = Array.isArray(s?.times) ? [...new Set(s.times.filter((t) => TIME.test(t)))].sort().slice(0, 12) : []
+  return {
+    days: days.length ? days : [0, 1, 2, 3, 4, 5, 6],
+    time: times[0] || time,
+    ...(times.length > 1 ? { times } : {}),
+    ...(Number.isInteger(s?.monthDay) && s.monthDay >= 1 && s.monthDay <= 31 ? { monthDay: s.monthDay } : {}),
+    ...(typeof s?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? { date: s.date } : {}),
+  }
+}
+
 export function cleanItem(d, kind) {
   const errors = []
   const str = (v, max, name, need = true) => {
@@ -151,7 +167,7 @@ export function cleanItem(d, kind) {
     instructions: str(a?.instructions, 20000, `agents[${i}].instructions`),
     ...(a?.web === false ? { web: false } : {}),
     needs: (Array.isArray(a?.needs) ? a.needs : []).filter((n) => SERVICES.includes(n?.service)).slice(0, 6).map((n) => ({ service: n.service, level: LEVELS.includes(n.level) ? n.level : 'read', why: clip(n.why, 120) })),
-    routines: (Array.isArray(a?.routines) ? a.routines : []).slice(0, 10).map((r, j) => ({ name: str(r?.name, 80, `agents[${i}].routines[${j}].name`), prompt: str(r?.prompt, 4000, `agents[${i}].routines[${j}].prompt`), schedule: r?.schedule && typeof r.schedule === 'object' ? r.schedule : { kind: 'daily', time: '09:00' } })),
+    routines: (Array.isArray(a?.routines) ? a.routines : []).slice(0, 10).map((r, j) => ({ name: str(r?.name, 80, `agents[${i}].routines[${j}].name`), prompt: str(r?.prompt, 4000, `agents[${i}].routines[${j}].prompt`), schedule: cleanSchedule(r?.schedule) })),
     tasks: (Array.isArray(a?.tasks) ? a.tasks : []).slice(0, 6).map((t) => clip(t, 300)).filter(Boolean),
     ...(a?.computer ? { computer: true } : {}),
   }))
@@ -400,7 +416,7 @@ async function review(request, env) {
   return json(200, { ok: true })
 }
 
-const painel = async () => new Response(PAINEL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } })
+const painel = async () => new Response(PAINEL, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } })
 
 const ROUTES = { painel, codigo: code, entrar: enter, sair: leave, eu: whoami, catalogo: catalogRoute, minhas: mine, publicar: publish, retirar: withdraw, instalou: installed, denunciar: report, fila: queue, revisar: review }
 
