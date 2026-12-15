@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { L } from '../../../../shared/lang'
 import type { StoreAgent, StoreItem, StoreService } from '../../../../shared/store'
+import { agentsCount, routinesCount, routinesOf, worksWith } from './words'
 import { AgentAvatar, Icon, type IconName } from '../ui'
 
 // The app's own face (ui.tsx), so a store agent looks like the agent it becomes. `--lj-s` lets the
@@ -60,7 +61,7 @@ export function Badges({ item }: { item: StoreItem }): ReactNode {
   return (
     <div className="lj-badges">
       <b>{item.official === false ? L('ui.store.community.community') : L('ui.store.community.official')}</b>
-      {item.author && <span>{L('ui.store.community.by', { name: item.author })}</span>}
+      {item.author && <span className="lj-by">{L('ui.store.community.by', { name: item.author })}</span>}
       {item.verified && <span><Icon name="check" size={13} /> {L('ui.store.community.verified')}</span>}
       {item.featured && <span>{L('ui.store.community.featured')}</span>}
       {item.installs !== undefined && <span>{L('ui.store.community.installs', { n: item.installs })}</span>}
@@ -69,3 +70,53 @@ export function Badges({ item }: { item: StoreItem }): ReactNode {
 }
 
 export const accessLabel = (level: 'read' | 'read_write'): string => level === 'read' ? L('ui.pages.readOnly') : L('ui.pages.readAndWrite')
+
+export function Card({ item, onOpen }: { item: StoreItem; onOpen?: () => void }): ReactNode {
+  const team = item.kind === 'team'
+  const solo = item.agents[0]
+  const heading = team || item.official === false ? item.headline() : (solo?.name ?? item.title())
+  const routines = routinesOf(item.agents)
+  const meta = team ? [agentsCount(item.agents.length), ...(routines ? [routinesCount(routines)] : [])] : [[routines ? routinesCount(routines) : '', solo ? worksWith(solo) : ''].filter(Boolean).join(' · ')].filter(Boolean)
+  return (
+    <article className={`lj-card ${team ? '' : 'lj-card--solo'}`}>
+      <div className={`lj-cover lj-t-${item.tint}`}>
+        <span className="lj-cover__title" key={item.title()}>{item.title()}</span>
+        <Peek agents={item.agents} size={team ? undefined : 68} />
+      </div>
+      <div className="lj-card__body">
+        <h3 key={heading}>
+          {onOpen ? <button type="button" className="lj-stretch" onClick={onOpen}>{heading}</button> : heading}
+        </h3>
+        <p key={item.pitch()}>{item.pitch()}</p>
+        <Badges item={item} />
+        {/* The price keeps its place at the end of the first line: what comes before it wraps under itself. */}
+        <div className="lj-card__meta">
+          <span className="lj-card__facts">
+            {meta.map((m) => (
+              <span key={m}>{m}</span>
+            ))}
+          </span>
+          <span className="lj-card__free">{L('ui.store.home.free')}</span>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+export function ItemCover({ item, children }: { item: StoreItem; children?: ReactNode }): ReactNode {
+  const team = item.kind === 'team'
+  return (
+    <section className={`lj-cover lj-t-${item.tint} lj-hero`}>
+      <div className="lj-hero__text">
+        <span className="lj-cover__eyebrow">{item.official === false
+          ? (team ? L('ui.store.community.team', { title: item.title() }) : L('ui.store.community.agent', { title: item.title() }))
+          : (team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano'))}</span>
+        <h1 className="lj-cover__title">{item.headline()}</h1>
+        <p className="lj-cover__text">{item.about()}</p>
+        <Badges item={item} />
+        {children}
+      </div>
+      <Lineup agents={item.agents} size={children ? (team ? 92 : 148) : 48} />
+    </section>
+  )
+}

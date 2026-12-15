@@ -10,7 +10,7 @@ import { amAdmin, navigate, useStore } from '../../store'
 import { RoutinePrompt } from '../RoutinePrompt'
 import { Icon } from '../ui'
 import { Report } from './Community'
-import { accessLabel, Badges, Face, Lineup, ServiceIcon } from './parts'
+import { accessLabel, Face, ItemCover, ServiceIcon } from './parts'
 import { StoreReview } from './Review'
 import { agentsCount, lowerFirst, routinesOf, teamOf } from './words'
 
@@ -32,23 +32,14 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
         {L('ui.store.item.store')}
       </button>
 
-      <section className={`lj-cover lj-t-${item.tint} lj-hero`}>
-        <div className="lj-hero__text">
-          <span className="lj-cover__eyebrow">{item.official === false
-            ? (team ? L('ui.store.community.team', { title: item.title() }) : L('ui.store.community.agent', { title: item.title() }))
-            : (team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano'))}</span>
-          <h1 className="lj-cover__title">{item.headline()}</h1>
-          <p className="lj-cover__text">{item.about()}</p>
-          <Badges item={item} />
-          <div className="lj-hero__act">
-            <button type="button" className="lj-cta lj-cta--ink" disabled={!admin} onClick={add}>
-              {cta}
-            </button>
-            <span>{admin ? (team ? L('ui.store.item.freeYouReviewEverythingBefore') : L('ui.store.item.freeYouReviewBeforeCreating')) : L('ui.store.item.freeOnlyAnAdminAddsAgents')}</span>
-          </div>
+      <ItemCover item={item}>
+        <div className="lj-hero__act">
+          <button type="button" className="lj-cta lj-cta--ink" disabled={!admin} onClick={add}>
+            {cta}
+          </button>
+          <span>{admin ? (team ? L('ui.store.item.freeYouReviewEverythingBefore') : L('ui.store.item.freeYouReviewBeforeCreating')) : L('ui.store.item.freeOnlyAnAdminAddsAgents')}</span>
         </div>
-        <Lineup agents={item.agents} size={team ? 92 : 148} />
-      </section>
+      </ItemCover>
 
       <div className="lj-cols">
         <div className="lj-cols__main">

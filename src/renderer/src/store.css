@@ -74,7 +74,7 @@
   gap: 8px;
 }
 .lj-h1 {
-  font: 700 30px/1.15 var(--lj-font);
+  font: 760 36px/1.1 var(--lj-display);
   letter-spacing: -0.02em;
 }
 .lj-sub {
@@ -127,18 +127,21 @@
   gap: 12px 20px;
 }
 .lj-seg {
-  display: inline-flex;
-  gap: 4px;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
   padding: 4px;
   border-radius: 13px;
   background: var(--active);
 }
 .lj-seg__b {
+  position: relative;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 35px;
+  padding: 0 14px;
   border-radius: 10px;
   font: 600 14.5px/1 var(--lj-font);
   color: var(--text-2);
@@ -150,9 +153,16 @@
 .lj-seg__b:hover {
   color: var(--text);
 }
-.lj-seg__b.is-on {
+.lj-seg__b.is-on { color: var(--text); }
+.lj-seg:has(:last-child.is-on)::before { transform: translateX(100%); }
+.lj-seg::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border-radius: 10px;
+  transition: transform var(--dur-enter) var(--ease-out);
   background: var(--panel);
-  color: var(--text);
   box-shadow: 0 1px 2px rgba(var(--shadow-tint), 0.14), 0 0 0 1px rgba(var(--shadow-tint), 0.05);
 }
 /* The one picked has a shadow of its own: the keyboard's ring goes over it. */
@@ -174,8 +184,9 @@
   position: relative;
   overflow: hidden;
   border-radius: 18px;
-  background: var(--g);
+  background: radial-gradient(ellipse at 90% 110%, rgb(255 255 255 / .32), transparent 72%), var(--g);
   color: var(--k);
+  transition: background-color var(--dur-enter) var(--ease-out);
 }
 .lj-cover__eyebrow {
   font: 650 11.5px/1.2 var(--lj-font);
@@ -331,7 +342,7 @@
   padding-bottom: 28px;
 }
 .lj-feature .lj-lineup--one {
-  padding: 0 56px 28px 0;
+  padding: 0 6% 28px 0;
 }
 .lj-feature:has(.lj-stretch:hover) .lj-cta--beak {
   background: color-mix(in srgb, var(--lj-beak) 90%, #fff);
@@ -369,8 +380,8 @@
   box-shadow: none;
 }
 .lj-card .lj-cover {
-  height: 150px;
-  padding: 18px 20px;
+  min-height: 150px;
+  padding: 18px 20px 58px;
   border-radius: 0;
 }
 .lj-card .lj-cover__title {
@@ -417,11 +428,11 @@
 }
 /* One agent is sold like a team is, on a smaller card. */
 .lj-card--solo .lj-cover {
-  height: 124px;
+  min-height: 124px;
   padding: 16px 18px;
 }
 .lj-card--solo .lj-cover__title {
-  max-width: 62%;
+  max-width: calc(100% - 72px);
   font-size: 19px;
   line-height: 1.05;
 }
@@ -475,7 +486,7 @@
   padding-bottom: 32px;
 }
 .lj-hero .lj-lineup--one {
-  padding: 0 48px 32px 0;
+  padding: 0 6% 32px 0;
 }
 .lj-cols {
   display: flex;
@@ -919,16 +930,20 @@ label.lj-line {
 .lj-heading { justify-content: space-between; }
 .lj-actions, .lj-badges { flex-wrap: wrap; gap: 6px 12px; }
 .lj-badges {
-  font-size: 12.5px;
+  gap: 5px 8px;
+  font-size: 11.5px;
   color: var(--k2, var(--text-2));
   overflow-wrap: anywhere;
 }
 .lj-badges > span { gap: 3px; }
-.lj-badges b {
-  border: 1px solid currentColor;
+.lj-badges b, .lj-badges span:not(.lj-by), .lj-status {
+  display: inline-flex;
+  align-items: center;
   border-radius: 20px;
-  padding: 2px 8px;
+  padding: 4px 9px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
   font-weight: 600;
+  line-height: 1.25;
 }
 .lj-report { align-self: center; color: var(--text-3); font-size: 13px; }
 .lj-lineup { flex-wrap: wrap; max-width: 100%; }
@@ -937,6 +952,47 @@ label.lj-line {
 .lj-mate, .lj-feature__text, .lj-hero__text { min-width: 0; overflow-wrap: anywhere; }
 .lj-instr summary { cursor: pointer; font-weight: 600; }
 .lj-instr[open] summary { margin-bottom: 8px; }
+
+.lj-card .lj-badges { gap: 5px; }
+.lj-card .lj-badges b, .lj-card .lj-badges span:not(.lj-by) { padding-inline: 7px; }
+.lj-badges .lj-by { max-width: 100%; }
+
+/* The spotlight and the shelf */
+.lj-heading > .icon-btn {
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+}
+.lj-feature {
+  background-image: radial-gradient(circle at 82% 75%, #f5994729, transparent 40%),
+    repeating-radial-gradient(circle at 82% 75%, transparent 0 54px, #ffce9610 55px, transparent 56px);
+}
+.lj-feature .lj-lineup, .lj-hero .lj-lineup { align-self: center; justify-content: center; margin-inline: auto; }
+.lj-feature .lj-lineup--one, .lj-hero .lj-lineup--one { padding-inline: 4%; }
+.lj-feature .lj-mate, .lj-hero .lj-mate { gap: 14px; }
+.lj-mate .lj-face { filter: drop-shadow(0 8px 8px #2814031c); }
+.lj-card, .lj-box, .lj-who { box-shadow: 0 2px 4px rgba(var(--shadow-tint), .045); overflow-wrap: anywhere; }
+.lj-card__body { flex: 1; }
+.lj-card__body .lj-badges { margin-top: auto; padding-top: 10px; }
+.lj-card__meta { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 10px; }
+.lj-card__free { font-weight: 600; color: var(--text-2); }
+.lj-instr summary { color: var(--text); }
+.lj-instr[open] .lj-instr__text { padding-top: 10px; border-top: 1px solid var(--border); }
+.lj-tl__text p { margin-top: 4px; }
+.lj-review__title h2 { font: 720 22px/1.2 var(--lj-display); }
+.lj-review__faces { flex-wrap: wrap; max-width: 45%; }
+.lj-review__body { overflow-y: auto; overflow-wrap: anywhere; }
+.lj-review__note, .lj-warnings, .lj-picks ~ .lj-quiet {
+  padding: 12px 16px;
+  margin: 10px 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.lj-review__sec { padding-top: 22px; }
+.lj-review label.lj-line:hover { background: var(--hover); }
 
 /* Publishing edits a copy. Keep long prompts readable at the window's narrowest width. */
 .modal__card.lj-publish { width: min(620px, calc(100vw - 32px)); }

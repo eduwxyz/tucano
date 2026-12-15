@@ -7,8 +7,8 @@ import { makeWithTuca, navigate, type View } from '../../store'
 import { openFeedback } from '../Feedback'
 import { Icon } from '../ui'
 import { StoreMenu } from './Community'
-import { Badges, Lineup, Peek } from './parts'
-import { agentsCount, featuredOf, routinesCount, routinesOf, worksWith } from './words'
+import { Badges, Lineup, Card } from './parts'
+import { featuredOf } from './words'
 
 export type StoreTab = 'agents' | 'teams'
 const TABS: readonly StoreTab[] = ['agents', 'teams']
@@ -69,12 +69,12 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
         </span>
       </div>
 
-      <div className="lj-shelf" id="lj-shelf" {...(filter ? { role: 'tabpanel', 'aria-labelledby': `lj-tab-${tab}` } : {})}>
+      <div key={tab} className="lj-shelf" id="lj-shelf" {...(filter ? { role: 'tabpanel', 'aria-labelledby': `lj-tab-${tab}` } : {})}>
         {featured && <Featured item={featured} />}
         {cards.length > 0 ? (
           <div className={tab === 'teams' ? 'lj-grid' : 'lj-grid lj-grid--solo'}>
             {cards.map((item) => (
-              <Card key={item.id} item={item} />
+              <Card key={item.id} item={item} onOpen={() => open(item)} />
             ))}
           </div>
         ) : (
@@ -105,7 +105,7 @@ function Featured({ item }: { item: StoreItem }): ReactNode {
       <div className="lj-feature__text">
         <span className="lj-cover__eyebrow">{item.featured ? (team ? L('ui.store.home.featuredTeamTitle', { title: item.title() }) : L('ui.store.home.featuredAgent')) : item.title()}</span>
         <h2 className="lj-cover__title">{item.headline()}</h2>
-        <p className="lj-cover__text">{item.about()}</p>
+        <p className="lj-cover__text">{item.pitch()}</p>
         <Badges item={item} />
         <button type="button" className="lj-cta lj-cta--beak lj-stretch" onClick={() => open(item)}>
           {team ? L('ui.store.home.seeTheTeam') : L('ui.store.home.seeName', { name: item.agents[0]?.name ?? '' })}
@@ -114,39 +114,5 @@ function Featured({ item }: { item: StoreItem }): ReactNode {
       </div>
       <Lineup agents={item.agents} size={team ? 84 : 128} />
     </section>
-  )
-}
-
-// A team's card says how many come and how many routines; an agent's, its routines and what it works with.
-function Card({ item }: { item: StoreItem }): ReactNode {
-  const team = item.kind === 'team'
-  const solo = item.agents[0]
-  const routines = routinesOf(item.agents)
-  const meta = team ? [agentsCount(item.agents.length), ...(routines ? [routinesCount(routines)] : [])] : [[routines ? routinesCount(routines) : '', solo ? worksWith(solo) : ''].filter(Boolean).join(' · ')].filter(Boolean)
-  return (
-    <article className={`lj-card ${team ? '' : 'lj-card--solo'}`}>
-      <div className={`lj-cover lj-t-${item.tint}`}>
-        <span className="lj-cover__title">{item.title()}</span>
-        <Peek agents={item.agents} size={team ? undefined : 68} />
-      </div>
-      <div className="lj-card__body">
-        <h3>
-          <button type="button" className="lj-stretch" onClick={() => open(item)}>
-            {team ? item.headline() : (solo?.name ?? item.title())}
-          </button>
-        </h3>
-        <p>{item.pitch()}</p>
-        <Badges item={item} />
-        {/* The price keeps its place at the end of the first line: what comes before it wraps under itself. */}
-        <div className="lj-card__meta">
-          <span className="lj-card__facts">
-            {meta.map((m) => (
-              <span key={m}>{m}</span>
-            ))}
-          </span>
-          <span className="lj-card__free">{L('ui.store.home.free')}</span>
-        </div>
-      </div>
-    </article>
   )
 }
