@@ -68,7 +68,17 @@ export class OnlineStore {
     this.deps.changed(next)
   }
 
+  private refreshedAt = 0
+
+  // Opening the Loja asks again when the last ask is over 10 minutes old: someone who just published or
+  // approved sees it without restarting, and opening the page many times costs nothing.
+  async freshen(): Promise<void> {
+    if (!this.deps.online || Date.now() - this.refreshedAt < 10 * 60_000) return
+    await this.refresh()
+  }
+
   async refresh(): Promise<void> {
+    this.refreshedAt = Date.now()
     try {
       const { items } = await this.request<{ items: StoreEntry[] }>('catalogo')
       this.replace(catalog(items))

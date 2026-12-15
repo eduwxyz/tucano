@@ -32,7 +32,7 @@ vi.mock('open-bot-avatar/dom', () => ({ mountAvatar: () => new Proxy({}, { get: 
 const rpc = vi.hoisted(() => vi.fn())
 // Whether someone is signed in here is asked apart (the Loja's "Minhas"), so the other calls keep their order.
 const signedIn = vi.hoisted(() => ({ now: false }))
-vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call: (method: string, ...a: unknown[]) => (method === 'accountSignedIn' ? Promise.resolve(signedIn.now) : rpc(method, ...a)) }))
+vi.mock('../src/renderer/src/rpc', async (original) => ({ ...(await original<typeof import('../src/renderer/src/rpc')>()), call: (method: string, ...a: unknown[]) => (method === 'accountSignedIn' ? Promise.resolve(signedIn.now) : method === 'storeFreshen' ? Promise.resolve() : rpc(method, ...a)) }))
 
 let fake: State
 const navigate = vi.fn()

@@ -33,6 +33,22 @@ function setup() {
 afterEach(() => setStore([]))
 
 describe('the online Loja', () => {
+  it('asks again on the way into the Loja only when the last ask is over 10 minutes old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { store, fetch } = setup()
+      fetch.mockResolvedValue(reply({ items: [entry] }))
+      await store.refresh()
+      await store.freshen()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      await store.freshen()
+      expect(fetch).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves out only what this version doesn’t understand: a newer item never empties the Loja', async () => {
     const { store, fetch } = setup()
     const newer = { ...entry, slug: 'mais-novo', data: { ...entry.data, agents: [{ ...entry.data.agents[0]!, needs: [{ service: 'servico-novo', level: 'read', why: 'x' }] }] } }

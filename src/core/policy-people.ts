@@ -288,6 +288,7 @@ export const NEEDS: Record<Method, Need> = {
   accountProfile: 'admin',
   accountUnlink: 'admin',
   storeMine: 'admin',
+  storeFreshen: 'anyone',
   storePublish: 'admin',
   storeWithdraw: 'admin',
   storeReport: 'anyone',

@@ -197,10 +197,10 @@ export function MineShelf({ items, error, reload }: { items: StorePublication[] 
               <h3>{latest?.title || item.slug}</h3>
               {item.official && <span className="lj-status is-official">{L('ui.store.community.official')}</span>}
               {state && <span className={`lj-status is-${state}`}>{status[state]}</span>}
-              <p className="lj-quiet">{L('ui.store.community.installs', { n: item.installs })}</p>
+              {item.approved_version && <p className="lj-quiet">{L('ui.store.community.installs', { n: item.installs })}</p>}
               <ol>
                 {item.versions.map((v) => (
-                  <li key={v.id}>
+                  <li key={v.id} className={`is-${item.removed_at && item.approved_version === v.id ? 'withdrawn' : v.status}`}>
                     <b>v{v.version}</b> · {item.removed_at && item.approved_version === v.id ? status.withdrawn : status[v.status]}
                     {v.note && <p className="lj-warnings">{v.note}</p>}
                   </li>

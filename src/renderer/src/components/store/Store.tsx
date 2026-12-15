@@ -7,6 +7,7 @@ import { completoStart, getState, isLeve, navigate, useStore, type View } from '
 import { StoreHome, type StoreTab } from './Home'
 import { StoreItemPage } from './Item'
 import { markStoreSeen } from './seen'
+import { call } from '../../rpc'
 
 export function StorePage({ item, tab, back }: { item?: string; tab?: StoreTab; back?: { to: View; label: string } }): ReactNode {
   const catalog = useStore(() => STORE)
@@ -16,6 +17,10 @@ export function StorePage({ item, tab, back }: { item?: string; tab?: StoreTab; 
   useEffect(() => {
     if (empty) navigate(isLeve(getState()) ? { kind: 'home' } : completoStart(getState()))
   }, [empty, item, tab])
+  // The catalog again on the way in (the core asks tucano.sh at most every 10 minutes).
+  useEffect(() => {
+    void call('storeFreshen').catch(() => {})
+  }, [])
   // Opened once, it stops being tagged new in the sidebar.
   useEffect(() => {
     if (!empty) markStoreSeen()

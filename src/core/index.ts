@@ -3678,6 +3678,7 @@ const api: Handlers = {
   accountProfile: ({ name, links }, ctx) => tucanoAccount.profile(ctx.person.id, name, links),
   accountUnlink: ({ id }, ctx) => tucanoAccount.unlink(ctx.person.id, id),
   storeMine: (_, ctx) => onlineStore.mine(ctx.person.id),
+  storeFreshen: () => onlineStore.freshen(),
   storePublish: ({ submission }, ctx) => onlineStore.publish(ctx.person.id, submission),
   storeWithdraw: ({ slug }, ctx) => onlineStore.withdraw(ctx.person.id, slug),
   storeReport: ({ slug, reason }) => onlineStore.report(slug, reason),

@@ -192,6 +192,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   accountProfile: { name: 's?', links: 'o' },
   accountUnlink: { id: 's' },
   storeMine: {},
+  storeFreshen: {},
   storePublish: { submission: 'o' },
   storeWithdraw: { slug: 's' },
   storeReport: { slug: 's', reason: 's' },

@@ -257,6 +257,7 @@ export interface Api {
   accountProfile(p: { name?: string; links: SocialLinks }): Promise<StoreAccount> // the name and handles shown on what they publish
   accountUnlink(p: { id: string }): Promise<AccountState | null> // takes a Tucano out of the account (signs it out there)
   storeMine(): Promise<StorePublication[]>
+  storeFreshen(): Promise<void> // the catalog again, when the last ask is over 10 minutes old
   storePublish(p: { submission: StoreSubmission }): Promise<{ slug: string; version: number; status: 'pending' }>
   storeWithdraw(p: { slug: string }): Promise<void>
   storeReport(p: { slug: string; reason: string }): Promise<void>
