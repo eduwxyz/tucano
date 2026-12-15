@@ -17,7 +17,7 @@ import { Runner } from '../src/core/runs'
 const dir = (): string => mkdtempSync(join(tmpdir(), 'tucano-mentions-'))
 const agent = (id: string, handle: string): Agent => ({ id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: false, archived: false })
 const ready = { installed: true, loggedIn: true }
-const settings = (): Settings => ({ workspaceName: 'Ana', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'auto', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' })
+const settings = (): Settings => ({ workspaceName: 'Ana', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'auto', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' })
 
 // Ana (owner) alone, or with Bruno; Leo and Nico in #geral, Leo alone in #leo.
 function place(withBruno: boolean): { db: Db; ana: Person; bruno?: Person } {
@@ -62,7 +62,7 @@ function rig(db: Db) {
       yield { type: 'done', text: `${who} aqui`, usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
     }
   }
-  const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') } as Record<EngineId, Engine>
+  const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') } as Record<EngineId, Engine>
   const runner = new Runner({ db, engines, settings: async () => settings(), emit: () => {}, workDir: dir() })
   return { runner, replied, prompts, routed: () => routed, chimes: () => chimed }
 }

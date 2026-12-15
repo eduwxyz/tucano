@@ -31,6 +31,13 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   restoreChannel: { id: 's' },
   openPair: { personId: 's' },
   archiveAgent: { id: 's', archived: 'b' },
+  suggestSpecialtyTopics: { area: 's', role: 's?', instructions: 's?' },
+  draftAgentFromJob: { job: 's' },
+  specializeAgent: { id: 's', area: 's', topics: 'S', sources: 'S' },
+  addToSpecialty: { id: 's', text: 's' },
+  addFileToSpecialty: { id: 's', name: 's', data: 's' },
+  stopSpecialty: { id: 's' },
+  setSpecialtyWeekly: { id: 's', weekly: 'b' },
   setAgentOwner: { id: 's', owner: 's' },
   deleteAgent: { id: 's' },
   setTopic: { id: 's', topic: 's' },
@@ -43,7 +50,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   startTask: { id: 's' },
   ensureTuca: { modelId: 's?', fresh: 'b?' },
   createFromDraft: { messageId: 's' },
-  applyProposal: { messageId: 's', index: 'n?' },
+  applyProposal: { messageId: 's', index: 'n?', instructions: 's?' },
   dismissProposal: { messageId: 's', index: 'n?' },
   applyProposals: { messageId: 's', draft: 'b?' },
   dismissProposals: { messageId: 's', draft: 'b?' },
@@ -86,6 +93,11 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setConnectorTimeout: { id: 's', timeoutSeconds: 'n|null' },
   connectMyAccount: { id: 's', approval: 's?' },
   setMyConnectorToken: { id: 's', token: 's', approval: 's?' },
+  githubSignInStart: {},
+  githubSignInCheck: { attempt: 's' },
+  addGitHubConnector: { attempt: 's' },
+  setConnectorGitHub: { id: 's', attempt: 's' },
+  setMyConnectorGitHub: { id: 's', attempt: 's', approval: 's?' },
   disconnectMyAccount: { id: 's' },
   connectorCatalog: {},
   addCatalogConnector: { id: 's', values: 'o?' },
@@ -100,6 +112,9 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   updateTool: { connectorId: 's', name: 's', patch: 'o' },
   shareComputer: { connectorId: 's', agentIds: 'S' },
   decideApproval: { id: 's', decision: '[approved,refused]', reason: 's?', always: 'b?' },
+  miniAppCall: { appId: 's', name: 's', args: 'o', confirmed: 'b?' },
+  miniAppData: { appId: 's', op: 'o' },
+  pinMiniApp: { id: 's', pinned: 'b' },
   addMemory: { scope: 's', text: 's' },
   editMemory: { id: 's', text: 's' },
   confirmMemory: { id: 's' },
@@ -154,6 +169,18 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   checkTrigger: { trigger: 'o' },
   setTelegramToken: { token: 's|null' },
   unpairTelegram: {},
+  whatsappState: {},
+  whatsappAdd: { number: 'o' },
+  whatsappUpdate: { id: 's', name: 's?', description: 's?', settings: 'o?' },
+  whatsappRemove: { id: 's' },
+  whatsappConnect: { id: 's', phone: 's?' },
+  whatsappDisconnect: { id: 's' },
+  whatsappChats: { id: 's', q: 's?' },
+  whatsappSetAccess: { id: 's', access: 'a' },
+  whatsappHistory: { id: 's', chat: 's' },
+  whatsappTemplates: { id: 's', fresh: 'b?' },
+  whatsappSubscribe: { id: 's' },
+  whatsappReplaceKeys: { id: 's', token: 's?', appSecret: 's?' },
   exportTeam: {},
   importTeam: { text: 's' },
   reviewFromStore: { item: 's' },
@@ -164,8 +191,8 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   backupNow: {},
   exportBackup: {},
   restoreCheck: { path: 's' },
-  restoreApply: {},
-  restoreCancel: {},
+  restoreApply: { restoreId: 's' },
+  restoreCancel: { restoreId: 's' },
   restoreInfo: {},
   openBackups: {},
   report: { week: 'n?' },
@@ -223,6 +250,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   docRestoreVersion: { id: 's', n: 'n' },
   docToWiki: { id: 's' },
   docSearch: { q: 's', folderId: 's?' },
+  searchMessages: { q: 's', conversationId: 's?' },
   docByArtifact: {},
   docDecide: { id: 's', ok: 'b', note: 's?', version: 'n?' },
   docMakeOfficial: { id: 's' },
@@ -250,8 +278,9 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   setMyName: { name: 's', about: 's?' },
   setMyPicture: { picture: 's?' },
   setDelegation: { to: 's|null', until: 'n?' },
-  createInvite: { role: 's', about: 's?', restore: 's?', access: 'o?' },
+  createInvite: { role: 's', about: 's?', name: 's?', restore: 's?', access: 'o?' },
   revokeInvite: { id: 's' },
+  renewInvite: { id: 's' },
   listInvites: {},
   removedPeople: {},
   myDevices: {},
@@ -263,6 +292,7 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   mcpInfo: {},
   connectHarness: { harness: '[claude,codex,cursor,opencode]', replace: 'b?' },
   harnessNoticeSeen: {},
+  joinedNoticeSeen: { personId: 's' },
   removePerson: { id: 's' },
   setRole: { id: 's', role: 's' },
   setPersonAccess: { id: 's', access: 'o' },
@@ -280,7 +310,8 @@ export const SHAPES: Record<Method, Record<string, string>> = {
   watchRoutine: { id: 's', on: 'b' },
   sendFeedback: { kind: '[bug,idea,other]', message: 's', image: 's?', lang: '[pt,en]?' },
   survey: { lang: '[pt,en]?' },
-  answerSurvey: { survey: 's', choice: 's?', comment: 's?', dismiss: 'b?', lang: '[pt,en]?' }
+  answerSurvey: { survey: 's', choice: 's?', comment: 's?', dismiss: 'b?', lang: '[pt,en]?' },
+  trackUsage: { events: 'a' }
 }
 
 const fits = (v: unknown, t: string): boolean => {
@@ -312,7 +343,7 @@ export function paramsError(method: Method, params: unknown): string | undefined
   return undefined
 }
 
-const invalid = (field: string): string => L(`Pedido inválido (${field}).`, `Invalid request (${field}).`)
+const invalid = (field: string): string => L('shared.rpcShapes.invalidRequestField', { field })
 
 // How long a text each method takes, by field (characters). Beyond it, the call is refused at the
 // door: nothing anyone sends keeps the core busy for long. A file comes as base64 (4 characters per 3 bytes).
@@ -321,6 +352,12 @@ const MB = 1_000_000
 export const MAX_WIKI_FILE = 20 * 1024 * 1024
 const MAX_WIKI_FILE_B64 = Math.ceil(MAX_WIKI_FILE / 3) * 4
 export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
+  suggestSpecialtyTopics: { area: 200, role: 300, instructions: 20_000 },
+  applyProposal: { instructions: 20_000 },
+  draftAgentFromJob: { job: 2_000 },
+  addToSpecialty: { text: 2_000 },
+  addFileToSpecialty: { name: 300, data: MAX_WIKI_FILE_B64 },
+  specializeAgent: { area: 200 },
   routineHookSecret: { secret: 1_000 },
   createHarnessKey: { name: 200 },
   sendMessage: { text: MB },
@@ -330,11 +367,21 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   createChannel: { name: 200, label: 200, topic: 500 },
   setMyName: { name: 500, about: 5_000 },
   setMyPicture: { picture: 40_000 },
-  createInvite: { about: 5_000 },
+  createInvite: { about: 5_000, name: 200 },
   editSummary: { text: 20_000 },
   editThreadSummary: { text: 20_000 },
   addMemory: { text: 5_000 },
   editMemory: { text: 5_000 },
+  whatsappUpdate: { id: 100, name: 500, description: 5_000 },
+  whatsappRemove: { id: 100 },
+  whatsappConnect: { id: 100, phone: 40 },
+  whatsappDisconnect: { id: 100 },
+  whatsappChats: { id: 100, q: 200 },
+  whatsappSetAccess: { id: 100 },
+  whatsappHistory: { id: 100, chat: 200 },
+  whatsappTemplates: { id: 100 },
+  whatsappSubscribe: { id: 100 },
+  whatsappReplaceKeys: { id: 100, token: 2_000, appSecret: 200 },
   wikiSave: { title: 200, body: MB, rename: 200 },
   wikiAddNote: { text: MB, title: 200 },
   wikiAddFile: { name: 300, data: MAX_WIKI_FILE_B64 },
@@ -345,6 +392,7 @@ export const LIMITS: Partial<Record<Method, Record<string, number>>> = {
   docMove: { name: 300 },
   docRename: { name: 300 },
   docSearch: { q: 1_000 },
+  searchMessages: { q: 1_000 },
   docDecide: { note: 2_000 },
   docInboxAdd: { name: 300, data: MAX_WIKI_FILE_B64 }, // up to the same 20 MB as docAdd
   docAsk: { q: 2_000 },
@@ -364,7 +412,7 @@ export function limitError(method: Method, params: unknown): string | undefined 
   if (!limits || !params || typeof params !== 'object') return undefined
   for (const [key, max] of Object.entries(limits)) {
     const v = (params as Record<string, unknown>)[key]
-    if (typeof v === 'string' && v.length > max) return key === 'data' ? L(`Arquivo grande demais (até ${MAX_WIKI_FILE / 1024 / 1024} MB).`, `File too big (up to ${MAX_WIKI_FILE / 1024 / 1024} MB).`) : L(`Texto grande demais (${key}: até ${max.toLocaleString('pt-BR')} caracteres).`, `Text too big (${key}: up to ${max.toLocaleString('en-US')} characters).`)
+    if (typeof v === 'string' && v.length > max) return key === 'data' ? L('shared.rpcShapes.fileTooBigUpToMaxwikifile', { maxWikiFile: MAX_WIKI_FILE / 1024 / 1024 }) : L('shared.rpcShapes.textTooBigKeyUpToMax2Characters', { key, max: max.toLocaleString('pt-BR'), max2: max.toLocaleString('en-US') })
   }
   return undefined
 }

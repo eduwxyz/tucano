@@ -87,7 +87,7 @@ describe('signatures, with the services’ own examples', () => {
 })
 
 const ready = { installed: true, loggedIn: true }
-const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
 const pm: Agent = { id: 'a1', name: 'PM', handle: 'pm', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
 
 type FakeLink = { opts: RelayLinkOptions; started: boolean; stopped: boolean; online: boolean; start(): void; stop(): void }
@@ -133,7 +133,7 @@ describe('a routine’s address from outside', () => {
     clock = NOW
     secrets = new Secrets(db, plainCipher)
     const base = fakeEngine('claude', { delayMs: 1 })
-    const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     routines = new Routines({ db, runner: { runRoutine: (r, w) => runner.runRoutine(r, w) }, emit: () => {}, now: () => clock })
     runner = new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
     hooks = make('https://srv.example')
@@ -249,6 +249,31 @@ describe('a routine’s address from outside', () => {
     await settle()
     expect(asked()).toHaveLength(2)
   })
+
+  it('reopens a durable inbox after a restart, retries busy ids and never runs a replay twice', async () => {
+    const r = create()
+    const o = await open(r)
+    let paused = true
+    // The first process accepts events but is stopped before the connectors are ready.
+    routines = new Routines({ db, runner, connectorsReady: () => new Promise(() => {}), paused: () => paused, emit: () => {}, now: () => clock })
+    hooks = make('https://srv.example')
+    const send = (n: number) => hooks.receive(o.id, 'server', { relayId: 'r-' + n, late: true, headers: { ...auth, 'x-github-delivery': 'd-' + n }, body: body('event ' + n) })
+    expect((await send(0)).status).toBe(409)
+    paused = false
+    for (let i = 0; i < 21; i++) expect((await send(i)).status).toBe(202)
+    expect((await send(21)).status).toBe(409)
+    expect((await send(0)).status).toBe(200)
+    expect(asked()).toHaveLength(0)
+    routines = new Routines({ db, runner, emit: () => {}, now: () => clock })
+    hooks = make('https://srv.example')
+    routines.tick()
+    await settle()
+    for (let i = 21; i < 30; i++) expect((await send(i)).status).toBe(202)
+    await settle()
+    expect((await send(21)).status).toBe(200)
+    expect(db.nextRoutineEvent(r.id)).toBeUndefined()
+    expect(asked().map((m) => m.routine?.event?.title)).toEqual(Array.from({ length: 30 }, (_, i) => 'event ' + i))
+  }, 30_000)
 
   it('a call that came while it ran waits its turn instead of being lost', async () => {
     const r = create()

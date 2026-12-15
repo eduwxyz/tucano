@@ -93,7 +93,7 @@ function AgentCard({ open }: { open: Open }): ReactNode {
   const channels = useMemo(() => agentChannels(open.agentId, conversations), [open.agentId, conversations])
   const titleOf = (id: string): string => {
     const c = conversations.find((x) => x.id === id)
-    return !c ? '' : c.kind === 'channel' ? L(`em #${c.name}`, `in #${c.name}`) : L('na DM', 'in the DM')
+    return !c ? '' : c.kind === 'channel' ? L('ui.agentCard.inName', { name: c.name }) : L('ui.agentCard.inTheDm')
   }
 
   const card = useRef<HTMLDivElement>(null)
@@ -181,7 +181,7 @@ function AgentCard({ open }: { open: Open }): ReactNode {
             {agent.name}
           </h2>
           <div className="agent-card__handle">@{agent.handle}</div>
-          {(agent.role || tuca) && <div className="agent-card__role">{agent.role || L('Monta os agentes do time', 'Builds the team’s agents')}</div>}
+          {(agent.role || tuca) && <div className="agent-card__role">{agent.role || L('ui.agentCard.buildsTheTeamsAgents')}</div>}
         </div>
       </div>
 
@@ -189,7 +189,7 @@ function AgentCard({ open }: { open: Open }): ReactNode {
 
       <dl className="agent-card__facts">
         <div>
-          <dt>{L('Modelo', 'Model')}</dt>
+          <dt>{L('ui.agentCard.model')}</dt>
           <dd>
             {model?.label ?? agent.modelId}
             {model && <span className="muted"> · {ENGINES[model.engine].label}</span>}
@@ -197,13 +197,13 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         </div>
         {lent.length > 0 && (
           <div>
-            <dt>{agent.computer ? L('Também usa', 'Also uses') : L('Computador', 'Computer')}</dt>
+            <dt>{agent.computer ? L('ui.agentCard.alsoUses') : L('ui.agentCard.computer')}</dt>
             <dd className="agent-card__lent">
               {lent.map((c) => (
                 <span key={c.id}>
                   {c.name}
                   <span className={`agent-card__live ${c.on ? 'is-on' : ''}`} aria-hidden />
-                  <span className="muted">{c.on ? L('conectado', 'connected') : L('desligado', 'off')}</span>
+                  <span className="muted">{c.on ? L('ui.agentCard.connected') : L('ui.agentCard.off')}</span>
                 </span>
               ))}
             </dd>
@@ -211,21 +211,21 @@ function AgentCard({ open }: { open: Open }): ReactNode {
         )}
         {agent.computer && (
           <div>
-            <dt>{L('Computador', 'Computer')}</dt>
+            <dt>{L('ui.agentCard.computer')}</dt>
             <dd>
               {agent.computerKind !== 'mac'
-                ? L('Um computador só dele, isolado', 'One of its own, isolated')
+                ? L('ui.agentCard.oneOfItsOwnIsolated')
                 : windowless()
-                  ? L('Roda direto no servidor', 'Runs right on the server')
-                  : L('Roda no seu computador', 'Runs on your computer')}
+                  ? L('ui.agentCard.runsRightOnTheServer')
+                  : L('ui.agentCard.runsOnYourComputer')}
             </dd>
           </div>
         )}
         {!tuca && (
           <div>
-            <dt>{L('Canais', 'Channels')}</dt>
+            <dt>{L('ui.agentCard.channels')}</dt>
             <dd className="agent-card__channels">
-              {channels.length === 0 && <span className="muted">{L('Só na DM', 'Only in its DM')}</span>}
+              {channels.length === 0 && <span className="muted">{L('ui.agentCard.onlyInItsDm')}</span>}
               {channels.slice(0, CHANNELS_SHOWN).map((c) => (
                 <button key={c.id} type="button" className="agent-card__channel" onClick={() => go(() => navigate({ kind: 'conversation', id: c.id }))}>
                   #{c.name}
@@ -240,14 +240,14 @@ function AgentCard({ open }: { open: Open }): ReactNode {
       <div className="agent-card__actions">
         {!inItsDm && !agent.archived && (
           <button type="button" className="btn btn--primary btn--sm" onClick={() => go(() => void openDm(agent.id))}>
-            <Icon name="send" size={13} /> {L('Mensagem', 'Message')}
+            <Icon name="send" size={13} /> {L('ui.agentCard.message')}
           </button>
         )}
         <button type="button" className={`btn btn--sm ${inItsDm || agent.archived ? 'btn--primary' : ''}`} onClick={() => go(() => navigate({ kind: 'agent', id: agent.id }))}>
-          <Icon name="user" size={13} /> {L('Ver perfil completo', 'View full profile')}
+          <Icon name="user" size={13} /> {L('ui.agentCard.viewFullProfile')}
         </button>
         {open.settingsOf && (
-          <button type="button" className="icon-btn agent-card__settings" title={L('Configurações da conversa', 'Conversation settings')} aria-label={L('Configurações da conversa', 'Conversation settings')} onClick={() => go(() => openDialog({ kind: 'settings', id: open.settingsOf! }))}>
+          <button type="button" className="icon-btn agent-card__settings" title={L('ui.agentCard.conversationSettings')} aria-label={L('ui.agentCard.conversationSettings')} onClick={() => go(() => openDialog({ kind: 'settings', id: open.settingsOf! }))}>
             <Icon name="gear" size={15} />
           </button>
         )}
@@ -269,7 +269,7 @@ function NowLine({ now, titleOf, waitsOn }: { now: AgentNow; titleOf: (conversat
       <button type="button" className="agent-card__now is-working" onClick={go}>
         <span className="agent-card__dot" aria-hidden />
         <span>
-          <b>{L(`Trabalhando agora ${where}`, `Working now ${where}`)}</b>
+          <b>{L('ui.agentCard.workingNowWhere', { where })}</b>
           {now.doing && <span className="agent-card__doing">{now.doing}…</span>}
         </span>
       </button>
@@ -281,11 +281,11 @@ function NowLine({ now, titleOf, waitsOn }: { now: AgentNow; titleOf: (conversat
         <b>
           {now.on === 'input'
             ? waitsOn
-              ? L(`Esperando ${waitsOn} responder ${where}`, `Waiting for ${waitsOn} to answer ${where}`)
-              : L(`Esperando sua resposta ${where}`, `Waiting for your answer ${where}`)
+              ? L('ui.agentCard.waitingForWaitsonToAnswer', { waitsOn, where })
+              : L('ui.agentCard.waitingForYourAnswerWhere', { where })
             : waitsOn === undefined
-              ? L(`Esperando sua aprovação ${where}`, `Waiting for your approval ${where}`)
-              : L(`Esperando aprovação ${where}`, `Waiting for approval ${where}`)}
+              ? L('ui.agentCard.waitingForYourApprovalWhere', { where })
+              : L('ui.agentCard.waitingForApprovalWhere', { where })}
         </b>
       </button>
     )
@@ -293,12 +293,12 @@ function NowLine({ now, titleOf, waitsOn }: { now: AgentNow; titleOf: (conversat
     <p className={`agent-card__now is-${now.kind}`}>
       <span className="agent-card__dot" aria-hidden />
       {now.kind === 'archived'
-        ? L('Arquivado: não responde', 'Archived: it doesn’t reply')
+        ? L('ui.agentCard.archivedItDoesntReply')
         : now.kind === 'limit'
-          ? L('Bateu o limite do mês', 'Hit the monthly limit')
+          ? L('ui.agentCard.hitTheMonthlyLimit')
           : now.lastAt
-            ? L(`Disponível · falou ${ago(now.lastAt)}`, `Available · last spoke ${ago(now.lastAt)}`)
-            : L('Disponível', 'Available')}
+            ? L('ui.agentCard.availableLastSpokeAgo', { ago: ago(now.lastAt) })
+            : L('ui.agentCard.available')}
     </p>
   )
 }

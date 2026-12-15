@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dockerProblem, ownedBack } from '../src/core/computer'
-import { autostartEntry, autostartFile, chromeCandidates, chromeKeyringFlags, electronPasswordStore, executableNames, fallbackPath, findChrome, gitRoot, loginShell, onPath, openWindowsConsole, osOf, shellCommand, spawnable, systemName, terminalCommand, userAgentPlatform, withInstallDirs } from '../src/core/platform'
+import { autostartEntry, autostartFile, chromeCandidates, chromeKeyringFlags, electronPasswordStore, executableNames, fallbackPath, findChrome, findOnPath, gitRoot, loginShell, onPath, openWindowsConsole, osOf, shellCommand, spawnable, systemName, terminalCommand, userAgentPlatform, withInstallDirs } from '../src/core/platform'
 import { shortcut } from '../src/shared/types'
 
 const win = process.platform === 'win32'
@@ -191,6 +191,49 @@ describe('spawning a CLI', () => {
     expect(s.args[0]).toBe(join(dir, 'node_modules', 'fake-cli', 'cli.js'))
     const out = spawnSync(s.file, s.args, { encoding: 'utf8', timeout: 10_000 }).stdout
     expect(JSON.parse(out)).toEqual(lines)
+  })
+
+  // Pi's official Windows installer writes `"%node%" "%~dp0pi-launcher.js" %*`:
+  // %~dp0 is not followed by a backslash, unlike npm's "%dp0%\...".
+  const piShim = [
+    '@ECHO off', 'SETLOCAL', 'SET "node=node"', '"%node%" "%~dp0pi-launcher.js" %*', ''
+  ].join('\r\n')
+
+  it.runIf(win)('runs the Pi installer shim directly, so a multi-line system prompt is not refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano shim '))
+    writeFileSync(join(dir, 'pi-launcher.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
+    writeFileSync(join(dir, 'pi.cmd'), piShim)
+    const s = spawnable(join(dir, 'pi.cmd'), lines)
+    expect(s.verbatim).toBe(false)
+    expect(s.args[0]).toBe(join(dir, 'pi-launcher.js'))
+    const out = spawnSync(s.file, s.args, { encoding: 'utf8', timeout: 10_000 }).stdout
+    expect(JSON.parse(out)).toEqual(lines)
+  })
+
+  // When Node was too old or missing, Pi's installer puts its own under %LOCALAPPDATA%\pi-node and the shim
+  // prefers it while it's there: running the one on PATH would be the wrong Node, or none.
+  const piStandaloneShim = [
+    '@ECHO off', 'SETLOCAL', 'SET "node=node"', 'IF EXIST "%LOCALAPPDATA%\\pi-node\\current\\node.exe" SET "node=%LOCALAPPDATA%\\pi-node\\current\\node.exe"', '"%node%" "%~dp0pi-launcher.js" %*', ''
+  ].join('\r\n')
+
+  it.runIf(win)("runs the Pi installer shim with the installer's own Node while it's there, else the one on PATH", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tucano shim '))
+    const localAppData = mkdtempSync(join(tmpdir(), 'tucano appdata '))
+    writeFileSync(join(dir, 'pi-launcher.js'), '')
+    writeFileSync(join(dir, 'pi.cmd'), piStandaloneShim)
+    const before = process.env['LOCALAPPDATA']
+    process.env['LOCALAPPDATA'] = localAppData
+    try {
+      const standalone = join(localAppData, 'pi-node', 'current', 'node.exe')
+      mkdirSync(dirname(standalone), { recursive: true })
+      writeFileSync(standalone, '')
+      expect(spawnable(join(dir, 'pi.cmd'), lines)).toMatchObject({ file: standalone, args: [join(dir, 'pi-launcher.js'), ...lines], verbatim: false })
+      rmSync(standalone)
+      expect(spawnable(join(dir, 'pi.cmd'), lines).file).toBe(findOnPath('node'))
+    } finally {
+      if (before === undefined) delete process.env['LOCALAPPDATA']
+      else process.env['LOCALAPPDATA'] = before
+    }
   })
 
   it.runIf(win)("runs a package's own .exe straight from its shim", () => {

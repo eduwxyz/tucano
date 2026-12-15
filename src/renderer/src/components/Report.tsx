@@ -19,10 +19,10 @@ const minutes = (ms: number): string => (ms < 60_000 ? `${Math.round(ms / 1000)}
 const day = (at: number): string => new Date(at).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })
 
 const PROBLEM = (): Record<Problem['kind'], string> => ({
-  failed: L('Falhou', 'Failed'),
-  cut: L('Foi cortada (loop ou travou)', 'Cut off (a loop, or it stalled)'),
-  paused: L('Parou no limite por resposta', 'Stopped at the per-reply limit'),
-  refused: L('Você recusou uma ação', 'You refused an action')
+  failed: L('ui.report.failed'),
+  cut: L('ui.report.cutOffALoopOrItStalled'),
+  paused: L('ui.report.stoppedAtThePerReplyLimit'),
+  refused: L('ui.report.youRefusedAnAction')
 })
 
 export function ReportPage(): ReactNode {
@@ -58,13 +58,13 @@ export function ReportPage(): ReactNode {
 
   if (!admin)
     return (
-      <Sheet title={L('Boletim', 'Report')}>
-        <AdminOnly>{L('Só um admin vê o boletim do Tucano.', 'Only an admin sees the Tucano’s report.')}</AdminOnly>
+      <Sheet title={L('ui.report.report')}>
+        <AdminOnly>{L('ui.report.onlyAnAdminSeesTheTucanos')}</AdminOnly>
       </Sheet>
     )
   return (
     <Sheet
-      title={L('Boletim', 'Report')}
+      title={L('ui.report.report')}
       lede={
         <>
           {weekRange(week)}
@@ -72,7 +72,7 @@ export function ReportPage(): ReactNode {
             <>
               {' · '}
               <button className="text-btn" onClick={() => setWeek(startOfWeek(Date.now()))}>
-                {L('voltar pra esta semana', 'back to this week')}
+                {L('ui.report.backToThisWeek')}
               </button>
             </>
           )}
@@ -80,27 +80,27 @@ export function ReportPage(): ReactNode {
       }
       actions={
         <div className="cal-nav">
-          <button title={L('Semana anterior (←)', 'Previous week (←)')} onClick={() => setWeek(shiftWeek(week, -1))}>
+          <button title={L('ui.report.previousWeek')} onClick={() => setWeek(shiftWeek(week, -1))}>
             <Icon name="back" size={14} />
           </button>
-          <button title={L('Esta semana (T)', 'This week (T)')} disabled={thisWeek} onClick={() => setWeek(startOfWeek(Date.now()))}>
-            {L('Hoje', 'Today')}
+          <button title={L('ui.report.thisWeekT')} disabled={thisWeek} onClick={() => setWeek(startOfWeek(Date.now()))}>
+            {L('ui.report.today')}
           </button>
-          <button title={L('Próxima semana (→)', 'Next week (→)')} disabled={thisWeek} onClick={() => setWeek(shiftWeek(week, 1))}>
+          <button title={L('ui.report.nextWeek')} disabled={thisWeek} onClick={() => setWeek(shiftWeek(week, 1))}>
             <Icon name="back" size={14} />
           </button>
         </div>
       }
     >
       {!report ? (
-        <p className="read-empty">{L('Fazendo as contas…', 'Doing the math…')}</p>
+        <p className="read-empty">{L('ui.report.doingTheMath')}</p>
       ) : (
         <>
           <Headline report={report} thisWeek={thisWeek} />
 
           {active.length > 0 && (
             <section className="read-group">
-              <h2>{L('Por agente', 'By agent')}</h2>
+              <h2>{L('ui.report.byAgent')}</h2>
               {active.map((a) => (
                 <AgentLine key={a.agentId} report={a} />
               ))}
@@ -113,7 +113,7 @@ export function ReportPage(): ReactNode {
           {report.work.length > 0 && (
             <section className="read-group">
               <h2>
-                {L('Por tarefa', 'By task')}<span>{L('O custo de cada issue citada na semana, com o dos agentes que ela chamou.', 'What each issue mentioned this week cost, including the agents it pulled in.')}</span>
+                {L('ui.report.byTask')}<span>{L('ui.report.whatEachIssueMentionedThis')}</span>
               </h2>
               {report.work.map((w) => (
                 <div key={w.work} className="rep-task">
@@ -122,7 +122,7 @@ export function ReportPage(): ReactNode {
                     <Agents ids={w.agents} />
                   </span>
                   <span className="grow" />
-                  <span className="muted small">{w.replies === 1 ? L('1 resposta', '1 reply') : L(`${w.replies} respostas`, `${w.replies} replies`)}</span>
+                  <span className="muted small">{w.replies === 1 ? L('ui.report.n1Reply') : L('ui.report.repliesReplies', { replies: w.replies })}</span>
                   <span className="rep-task__tokens">{tokens(w.tokens)}</span>
                   <span className="muted small rep-task__when">{ago(w.last)}</span>
                 </div>
@@ -144,7 +144,7 @@ function Headline({ report, thisWeek }: { report: Report; thisWeek: boolean }): 
   const now = weeks.at(-1)?.rate ?? { replies: 0, ok: 0 }
   const before = weeks.at(-2)?.rate
   const x = ratio(now)
-  const mood = x === undefined ? '' : x >= 0.9 ? L('Semana boa', 'Good week') : x >= 0.75 ? L('Semana razoável', 'Fair week') : L('Semana difícil', 'Rough week')
+  const mood = x === undefined ? '' : x >= 0.9 ? L('ui.report.goodWeek') : x >= 0.75 ? L('ui.report.fairWeek') : L('ui.report.roughWeek')
   const diff = before?.replies && x !== undefined ? Math.round((x - before.ok / before.replies) * 100) : undefined
   const top = Math.max(1, ...weeks.map((w) => w.rate.replies))
 
@@ -152,26 +152,26 @@ function Headline({ report, thisWeek }: { report: Report; thisWeek: boolean }): 
     <section className="rep-head">
       <div className="rep-head__text">
         {now.replies === 0 ? (
-          <h2>{thisWeek ? L('Nenhuma resposta dos agentes ainda nesta semana.', 'No replies from the agents yet this week.') : L('Nenhuma resposta dos agentes nesta semana.', 'No replies from the agents this week.')}</h2>
+          <h2>{thisWeek ? L('ui.report.noRepliesFromTheAgentsYet') : L('ui.report.noRepliesFromTheAgentsThis')}</h2>
         ) : (
           <>
             <h2>
-              {mood}: <span className={tone(now)}>{pct(now)}</span> {L(`das ${now.replies} respostas terminaram bem.`, `of ${now.replies} replies ended well.`)}
+              {mood}: <span className={tone(now)}>{pct(now)}</span> {L('ui.report.ofRepliesRepliesEndedWell', { replies: now.replies })}
             </h2>
             <p>
               {diff === undefined
-                ? L('A primeira semana com respostas.', 'The first week with replies.')
+                ? L('ui.report.firstWeekWithReplies')
                 : diff === 0
-                  ? L('Igual à semana anterior.', 'Same as the week before.')
-                  : L(`${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'ponto' : 'pontos'} ${diff > 0 ? 'acima' : 'abaixo'} da semana anterior.`, `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'point' : 'points'} ${diff > 0 ? 'above' : 'below'} the week before.`)}
-              {thisWeek && L(' A semana ainda está rolando.', ' The week is still under way.')}
+                  ? L('ui.report.sameAsTheWeekBefore')
+                  : L('ui.report.absPointsBelowTheWeekBefore', { abs: Math.abs(diff), diff: diff > 0 })}
+              {thisWeek && L('ui.report.weekIsStillUnderWay')}
             </p>
           </>
         )}
       </div>
-      <div className="rep-strip" title={L('Respostas por semana; a parte cheia terminou bem', 'Replies per week; the filled part ended well')}>
+      <div className="rep-strip" title={L('ui.report.repliesPerWeekTheFilledPart')}>
         {weeks.map((w, i) => (
-          <div key={w.start} className={`rep-strip__col ${i === weeks.length - 1 ? 'is-this' : ''}`} title={L(`Semana de ${day(w.start)}: ${w.rate.ok} de ${w.rate.replies} terminaram bem`, `Week of ${day(w.start)}: ${w.rate.ok} of ${w.rate.replies} ended well`)}>
+          <div key={w.start} className={`rep-strip__col ${i === weeks.length - 1 ? 'is-this' : ''}`} title={L('ui.report.weekOfDayOkOfRepliesEnded', { day: day(w.start), ok: w.rate.ok, replies: w.rate.replies })}>
             <span className={`rep-strip__bar ${w.rate.replies ? '' : 'is-empty'}`} style={{ height: `${Math.max(4, (w.rate.replies / top) * 100)}%` }}>
               <i style={{ height: w.rate.replies ? `${(w.rate.ok / w.rate.replies) * 100}%` : 0 }} />
             </span>
@@ -196,11 +196,11 @@ function AgentLine({ report: r }: { report: AgentReport }): ReactNode {
           <span className="rep-line__name">
             <strong>{agent.name}</strong>
             <span>
-              {r.total.replies === 1 ? L('1 resposta', '1 reply') : L(`${r.total.replies} respostas`, `${r.total.replies} replies`)} · {L(`${tokens(r.avgTokens)} tokens e ${minutes(r.avgMs)} em média`, `${tokens(r.avgTokens)} tokens and ${minutes(r.avgMs)} on average`)}
+              {r.total.replies === 1 ? L('ui.report.n1Reply') : L('ui.report.repliesReplies', { replies: r.total.replies })} · {L('ui.report.tokensTokensAndMinutesOn', { tokens: tokens(r.avgTokens), minutes: minutes(r.avgMs) })}
             </span>
           </span>
         </button>
-        <span className="rep-spark" title={L('As últimas 6 semanas', 'The last 6 weeks')}>
+        <span className="rep-spark" title={L('ui.report.last6Weeks')}>
           {r.weeks.map((w) => (
             <span key={w.start} className={`rep-spark__bar ${w.rate.replies ? '' : 'is-empty'}`} style={{ height: `${Math.max(8, (w.rate.replies / top) * 100)}%` }}>
               <i style={{ height: w.rate.replies ? `${(w.rate.ok / w.rate.replies) * 100}%` : 0 }} />
@@ -211,7 +211,7 @@ function AgentLine({ report: r }: { report: AgentReport }): ReactNode {
       </div>
       {r.problems.length === 0 ? (
         <p className="rep-line__fine">
-          <Icon name="check" size={12} /> {L('Nada falhou, travou ou foi recusado.', 'Nothing failed, stalled or was refused.')}
+          <Icon name="check" size={12} /> {L('ui.report.nothingFailedStalledOrWas')}
         </p>
       ) : (
         <ul className="rep-problems">
@@ -219,17 +219,17 @@ function AgentLine({ report: r }: { report: AgentReport }): ReactNode {
             <li key={`${p.kind}-${p.messageId}`}>
               <button onClick={() => navigate({ kind: 'conversation', id: p.conversationId, message: p.messageId })} title={p.detail}>
                 <span className={`status-dot ${p.kind === 'failed' ? 'is-danger' : 'is-warn'}`} />
-                <span className="rep-problems__what">{p.kind === 'refused' && p.detail ? L(`Você recusou ${p.detail}`, `You refused ${p.detail}`) : PROBLEM()[p.kind]}</span>
+                <span className="rep-problems__what">{p.kind === 'refused' && p.detail ? L('ui.report.youRefusedDetail', { detail: p.detail }) : PROBLEM()[p.kind]}</span>
                 <span className="rep-problems__when">{when(p.at)}</span>
-                <span className="rep-problems__go">{L('ver a resposta →', 'see the reply →')}</span>
+                <span className="rep-problems__go">{L('ui.report.seeTheReply')}</span>
               </button>
             </li>
           ))}
-          {more > 0 && <li className="rep-problems__more">{L(`e mais ${more}`, `and ${more} more`)}</li>}
+          {more > 0 && <li className="rep-problems__more">{L('ui.report.andMoreMore', { more })}</li>}
         </ul>
       )}
       <button className="text-btn rep-line__runs" onClick={() => navigate({ kind: 'usage', executions: { agentId: agent.id, days: 7 } })}>
-        {L('Ver execuções →', 'See executions →')}
+        {L('ui.report.seeExecutions')}
       </button>
     </div>
   )
@@ -241,19 +241,19 @@ export function ToolsSection({ tools }: { tools: ToolStat[] }): ReactNode {
   return (
     <section className="read-group">
       <h2>
-        {L('Ferramentas', 'Tools')}
-        <span>{L('As mais lentas primeiro.', 'Slowest first.')}</span>
+        {L('ui.report.tools')}
+        <span>{L('ui.report.slowestFirst')}</span>
       </h2>
       {tools.length === 0 ? (
-        <p className="read-empty">{L('As ferramentas aparecem aqui conforme as respostas usam.', 'Tools show up here as replies use them.')}</p>
+        <p className="read-empty">{L('ui.report.toolsShowUpHereAsReplies')}</p>
       ) : (
         <div className="rep-tools">
           <div className="rep-tool rep-tool--head">
-            <span>{L('Ferramenta', 'Tool')}</span>
+            <span>{L('ui.report.tool')}</span>
             <span />
             <span className="num">p95</span>
-            <span className="num">{L('Usos', 'Uses')}</span>
-            <span className="num">{L('Erros', 'Errors')}</span>
+            <span className="num">{L('ui.report.uses')}</span>
+            <span className="num">{L('ui.report.errors')}</span>
           </div>
           {tools.map((t) => {
             const failed = Math.round(t.errorRate * t.uses)
@@ -265,7 +265,7 @@ export function ToolsSection({ tools }: { tools: ToolStat[] }): ReactNode {
                 <span className="rep-tool__bar">{t.p95 !== undefined && <i style={{ width: `${(t.p95 / slowest) * 100}%` }} />}</span>
                 <span className="num rep-tool__p95">{durationOrDash(t.p95)}</span>
                 <span className="num muted">{t.uses.toLocaleString(locale())}</span>
-                <span className={`num ${failed ? 'is-danger' : 'muted'}`} title={failed ? L(`${failed} de ${t.uses}`, `${failed} of ${t.uses}`) : undefined}>
+                <span className={`num ${failed ? 'is-danger' : 'muted'}`} title={failed ? L('ui.report.failedOfUses', { failed, uses: t.uses }) : undefined}>
                   {share(t.errorRate)}
                 </span>
               </div>
@@ -280,7 +280,7 @@ export function ToolsSection({ tools }: { tools: ToolStat[] }): ReactNode {
 function Quiet({ ids }: { ids: string[] }): ReactNode {
   const names = useStore((s) => ids.map((id) => agentById(s, id)?.name).filter(Boolean))
   if (names.length === 0) return null
-  return <p className="rep-quiet">{L('Sem respostas nesta semana', 'No replies this week')}: {names.join(', ').replace(/, ([^,]+)$/, L(' e $1', ' and $1'))}.</p>
+  return <p className="rep-quiet">{L('ui.report.noRepliesThisWeek')}: {names.join(', ').replace(/, ([^,]+)$/, L('ui.report.and1'))}.</p>
 }
 
 function Agents({ ids }: { ids: string[] }): ReactNode {

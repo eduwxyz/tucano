@@ -21,6 +21,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+  cancelAnimationFrame: (id: number) => clearTimeout(id),
   ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} },
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
 })
@@ -60,7 +61,7 @@ const { createRoot } = await import('react-dom/client')
 const { StorePage } = await import('../src/renderer/src/components/store/Store')
 const { Sidebar } = await import('../src/renderer/src/components/Sidebar')
 const { SidebarParts } = await import('../src/renderer/src/components/Workspaces')
-const { Dialogs } = await import('../src/renderer/src/components/Dialogs')
+const { Dialogs, PAGES } = await import('../src/renderer/src/components/Dialogs')
 const { LeveApp } = await import('../src/renderer/src/components/leve/Leve')
 const { NewColleague } = await import('../src/renderer/src/components/leve/Chat')
 
@@ -86,6 +87,10 @@ afterEach(async () => {
   catalog.items = []
 })
 
+// ⌘K now opens on recent conversations and quick actions, and a screen far down its list shows once its name
+// is typed: what it can go to is PAGES, the list it searches.
+const pages = (admin = true): string[] => PAGES(admin).map((p) => p.label)
+
 describe('an empty Loja', () => {
   it('is empty here', () => {
     expect(STORE).toEqual([])
@@ -107,11 +112,8 @@ describe('an empty Loja', () => {
 
   it('is not among the places ⌘K goes to', async () => {
     // With no channel and no agent, the list before any typing is the screens alone, the Loja's place among them.
-    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [] })
-    const hits = texts('.search__hit .grow')
-    expect(hits).toContain('Uso e limites') // the admins' screens are there…
-    expect(hits).toContain('Conectores') // …and what comes after the Loja's place
-    expect(hits).not.toContain('Loja')
+    expect(pages()).toContain('Uso e limites') // the admins' screens are there…
+    expect(pages()).not.toContain('Loja')
   })
 
   it('is not offered on Leve’s "Alguém novo"', async () => {
@@ -149,8 +151,7 @@ describe('the Loja with what the app ships', () => {
     expect(texts('.sidebar .top-row .nav-item__label')).toContain('Loja')
     await draw(<SidebarParts />)
     expect(texts('.sidebar-parts__item').some((t) => t.includes('Loja'))).toBe(true)
-    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [] })
-    expect(texts('.search__hit .grow')).toContain('Loja')
+    expect(pages()).toContain('Loja')
     await draw(<NewColleague />, { settings: { viewMode: 'leve' } as Settings, conversations: [{ id: 'tuca-dm', kind: 'dm', name: 'tuca', members: ['tuca'] }] })
     expect(document.body.textContent).toContain('veja a Loja')
     await draw(<StorePage />, { view: { kind: 'store' } })

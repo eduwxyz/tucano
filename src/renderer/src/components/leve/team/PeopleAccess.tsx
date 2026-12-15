@@ -22,14 +22,14 @@ export function AccessPicker({ value, onChange, label }: { value: PersonAccess; 
   return (
     <div className="lvt-psees">
       <div className="lvt-pchips" role="radiogroup" aria-label={label}>
-        {mode('all', L('Tudo', 'Everything'))}
-        {mode('picked', L('Só o que eu escolher', 'Only what I pick'))}
+        {mode('all', L('ui.leve.team.peopleAccess.everything'))}
+        {mode('picked', L('ui.leve.team.peopleAccess.onlyWhatIPick'))}
       </div>
       {picked && (
         <>
           {areas.length > 0 && (
             <div className="lvt-psees__set">
-              <span>{L('Áreas', 'Areas')}</span>
+              <span>{L('ui.leve.team.peopleAccess.areas')}</span>
               <div className="lvt-pchips">
                 {areas.map((a) => (
                   <button key={a.head.id} type="button" aria-pressed={value.sectors.includes(a.head.id)} className={`lvt-pchip ${value.sectors.includes(a.head.id) ? 'is-on' : ''}`} onClick={() => onChange(flipArea(value, a))}>
@@ -41,7 +41,7 @@ export function AccessPicker({ value, onChange, label }: { value: PersonAccess; 
           )}
           {loose.length > 0 && (
             <div className="lvt-psees__set">
-              <span>{areas.length ? L('Colegas de outras áreas', 'Colleagues of other areas') : L('Colegas', 'Colleagues')}</span>
+              <span>{areas.length ? L('ui.leve.team.peopleAccess.colleaguesOfOtherAreas') : L('ui.leve.team.peopleAccess.colleagues')}</span>
               <div className="lvt-pchips">
                 {loose.map((a) => (
                   <button key={a.id} type="button" aria-pressed={value.agents.includes(a.id)} className={`lvt-pchip lvt-pchip--face ${value.agents.includes(a.id) ? 'is-on' : ''}`} onClick={() => onChange(flipColleague(value, a.id))}>
@@ -53,7 +53,7 @@ export function AccessPicker({ value, onChange, label }: { value: PersonAccess; 
           )}
           {groups.length > 0 && (
             <div className="lvt-psees__set">
-              <span>{L('Grupos abertos a toda a empresa', 'Groups open to the whole company')}</span>
+              <span>{L('ui.leve.team.peopleAccess.groupsOpenToTheWholeCompany')}</span>
               <div className="lvt-pchips">
                 {groups.map((c) => (
                   <button key={c.id} type="button" aria-pressed={value.channels.includes(c.id)} className={`lvt-pchip ${value.channels.includes(c.id) ? 'is-on' : ''}`} onClick={() => onChange(flipGroup(value, c.id))}>
@@ -63,14 +63,14 @@ export function AccessPicker({ value, onChange, label }: { value: PersonAccess; 
               </div>
             </div>
           )}
-          {areas.length + loose.length + groups.length === 0 && <span className="lvt-psees__note">{L('Ainda não tem colegas nem grupos abertos pra escolher.', 'There are no colleagues or open groups to pick yet.')}</span>}
+          {areas.length + loose.length + groups.length === 0 && <span className="lvt-psees__note">{L('ui.leve.team.peopleAccess.thereAreNoColleaguesOrOpen')}</span>}
         </>
       )}
       <span className="lvt-psees__note">
         {picked
-          ? L('Um colega que entrar depois numa área marcada aparece junto. O Tuca aparece pra todo mundo.', 'A colleague who joins a marked area later comes with it. Tuca shows up for everyone.')
-          : L('Todas as áreas e colegas, e os grupos abertos a toda a empresa.', 'Every area and colleague, and the groups open to the whole company.')}{' '}
-        {L('Grupos fechados e conversas: só os que a pessoa participa.', 'Closed groups and conversations: only the ones the person is in.')}
+          ? L('ui.leve.team.peopleAccess.colleagueWhoJoinsAMarked')
+          : L('ui.leve.team.peopleAccess.everyAreaAndColleagueAnd')}{' '}
+        {L('ui.leve.team.peopleAccess.closedGroupsAndConversations')}
       </span>
     </div>
   )

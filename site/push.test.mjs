@@ -85,3 +85,69 @@ test('100 sends of one handle with spaces or + and / put in deliver at most 60',
   assert.equal(await open(`${handle.slice(0, 5)}    ${handle.slice(5)}`, env), undefined)
   assert.equal(await open(`${handle}+`, env), undefined)
 })
+
+const android = { FCM_SERVICE_ACCOUNT: JSON.stringify({
+  client_email: 'test@example.invalid', project_id: 'test', private_key_id: 'test',
+  private_key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' })
+}), PUSH_SEAL: env.PUSH_SEAL }
+const device = 'f-BCdeFGhijkLmno:AbCdEf_12345678901234567890'
+test('Android tokens keep their case, remain sealed, and share the relay with existing iPhones', async () => {
+  const registration = { platform: 'android', token: device }
+  assert.equal((await register(post('register', registration), env)).status, 503)
+  assert.equal((await register(post('register', { ...registration, token: 'bad' }), android)).status, 400)
+  const { handle } = await (await register(post('register', registration), android)).json()
+  assert.deepEqual(await open(handle, android), { t: device, e: 'fcm' })
+  assert.ok(!handle.includes(device))
+  const ios = await seal({ t: TOKEN, e: 'production' }, env)
+  const calls = []
+  const fake = async (url, request) => {
+    calls.push(url)
+    if (url === 'https://oauth2.googleapis.com/token') {
+      const [, claims] = request.body.get('assertion').split('.')
+      assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).scope, 'https://www.googleapis.com/auth/firebase.messaging')
+      return Response.json({ access_token: 'test', expires_in: 3600 })
+    }
+    if (url.startsWith('https://api.push.apple.com/')) return new Response('')
+    assert.equal(url, 'https://fcm.googleapis.com/v1/projects/test/messages:send')
+    assert.equal(request.headers.authorization, 'Bearer test')
+    const { message } = JSON.parse(request.body)
+    assert.equal(message.token, device)
+    assert.equal(message.android.notification.channelId, 'agents')
+    assert.equal(message.android.restrictedPackageName, 'sh.tucano.android')
+    assert.deepEqual(message.data, { server: 'server-2', conversation: 'chat', threadId: 'root' })
+    return Response.json({ name: 'sent' })
+  }
+  const targets = [{ handle, tag: 'server-2' }, { handle: ios }]
+  const r = await send(post('send', { targets, title: 'Tucano', body: 'ok', conversationId: 'chat', threadId: 'root' }), { ...env, ...android }, fake)
+  assert.deepEqual(await r.json(), { sent: 2, gone: [] })
+  assert.equal(calls.length, 3)
+})
+
+test('temporary FCM errors keep the registration, unregistered devices are dropped', async () => {
+  const handle = await seal({ t: device, e: 'fcm' }, android)
+  for (const code of ['UNREGISTERED', 'INVALID_ARGUMENT', 'UNAVAILABLE']) {
+    const fake = async url => url.includes('oauth2') ? Response.json({ access_token: 'test', expires_in: 3600 }) :
+      Response.json({ error: { details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: code }] } }, { status: 400 })
+    const result = await send(post('send', { title: 'test', targets: [{ handle }] }), android, fake)
+    assert.deepEqual((await result.json()).gone, code === 'UNREGISTERED' ? [handle] : [])
+  }
+})
+
+test('conversation filters are specific to a device and never revoke its registration', async () => {
+  const local = { ...env, FCM_SERVICE_ACCOUNT: '{}' }
+  for (const device of [{ token: TOKEN }, { platform: 'android', token: TOKEN }]) {
+    const { handle, filtered } = await (await register(post('register', { ...device, muted: ['c1'] }), local)).json()
+    assert.equal(filtered, true)
+    assert.deepEqual((await open(handle, local)).muted, ['c1'])
+    const fake = async () => { throw new Error('unexpected delivery') }
+    const result = await send(post('send', { title: 'Teste', conversationId: 'c1', targets: [{ handle }] }), local, fake)
+    assert.deepEqual(await result.json(), { sent: 0, gone: [] })
+    if (!device.platform) {
+      const other = await send(post('send', { title: 'Teste', conversationId: 'c2', targets: [{ handle }] }), local, async () => new Response(''))
+      assert.equal((await other.json()).sent, 1)
+    }
+  }
+  for (const muted of [Array(11).fill('c'), [''], [1], 'c1']) {
+    assert.equal((await register(post('register', { token: TOKEN, muted }), local)).status, 400)
+  }
+})

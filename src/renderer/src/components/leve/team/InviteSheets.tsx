@@ -1,25 +1,54 @@
-// Chamar alguém, in Leve with a team: the sheet that makes an invite (what the person does, the role, what
-// they see) and then shows its link, once; and the sheet before the very first invite, which says what
-// changes when a Tucano that was one person's gets a second one.
+// Chamar alguém, in Leve with a team: the sheet that makes an invite (whom for, what they do, the role, what
+// they see) and then the invite ready to send (its message, on WhatsApp, by e-mail or copied); and the sheet
+// before the very first invite, which says what changes when a Tucano that was one person's gets a second one.
+// useInviteFlow strings them together for Início and Pessoas.
 import { useState, type ReactNode } from 'react'
 import { L } from '../../../../../shared/lang'
 import { EVERYTHING } from '../../../../../shared/access'
-import type { PersonAccess } from '../../../../../shared/types'
-import { amOwner, createInvite, inviteLink, openExternal, toast, useStore } from '../../../store'
+import type { Invite, PersonAccess } from '../../../../../shared/types'
+import { amOwner, createInvite, inviteLink, openExternal, toast, useStore, windowless } from '../../../store'
 import { Icon, type IconName } from '../../ui'
 import { message as errorText } from '../../Invite'
 import { startWithTuca } from '../Home'
-import { Sheet, roleLine, roleWords } from './bits'
+import { Sheet, inviteLine, roleLine, roleWords } from './bits'
 import { AccessPicker } from './PeopleAccess'
-import { inviteMail, tidyAccess } from './people-data'
+import { tidyAccess } from './people-data'
+import { inviteSubject, inviteText, mailtoUrl, whatsappUrl } from '../../../invite-share'
 
-// Two steps: the invite, then its link. `onMade`: an invite exists now (the page lists it).
-export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: () => void }): ReactNode {
+// An invite ready to send: its link (shown this once: the engine keeps only what proves it), whom it is for,
+// and what it says in a line.
+export type Ready = { link: string; name?: string; summary: string }
+
+// Chamar alguém, from wherever it starts: before the very first invite on a server (or always, on a computer
+// alone) the sheet that says what changes; then the invite; then the invite ready to send. `show` opens an
+// invite ready to send from elsewhere (another link, inviting back). `invites`: as useInvites reads them.
+export function useInviteFlow(invites: Invite[] | null): { call: () => void; show: (r: Ready) => void; sheets: ReactNode } {
+  const alone = useStore((s) => s.people.length <= 1)
+  const server = windowless()
+  const [sheet, setSheet] = useState<'first' | 'invite' | null>(null)
+  const [ready, setReady] = useState<Ready | null>(null)
+  // A team only exists on a server: on a computer alone the first sheet explains it, and ends there. On a
+  // server it comes once, before the very first invite (the engine sets what was mine aside when that one is made).
+  const call = (): void => setSheet(alone && (!server || !invites?.length) ? 'first' : 'invite')
+  const sheets = (
+    <>
+      {sheet === 'first' && <FirstInviteSheet server={server} onClose={() => setSheet(null)} onContinue={() => setSheet('invite')} />}
+      {sheet === 'invite' && <InviteSheet onClose={() => setSheet(null)} onMade={(r) => (setSheet(null), setReady(r))} />}
+      {ready && <InviteReady {...ready} onClose={() => setReady(null)} />}
+    </>
+  )
+  return { call, show: setReady, sheets }
+}
+
+// The invite: whom for, what they do, the role (the owner picks), and what they see, folded into "Tudo" with
+// Mudar. `onMade`: it exists now, ready to send.
+export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: (r: Ready) => void }): ReactNode {
   const owner = useStore(amOwner)
+  const [name, setName] = useState('')
   const [about, setAbout] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [access, setAccess] = useState<PersonAccess>(EVERYTHING)
-  const [made, setMade] = useState<{ link: string; summary: string } | null>(null)
+  const [choosing, setChoosing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const make = (): void => {
@@ -28,28 +57,31 @@ export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: 
     setError('')
     const sees = tidyAccess(access)
     const cut = role === 'member' && sees.mode === 'picked'
-    createInvite(role, about.trim(), undefined, cut ? sees : undefined)
-      .then((r) => {
-        const what = about.trim() || L('Sem função dita', 'No job said')
-        setMade({ link: inviteLink(r.code), summary: `${what} · ${roleWords(role)} · ${cut ? L('vê só o que você escolheu', 'sees only what you picked') : L('vê tudo', 'sees everything')}` })
-        onMade()
-      })
-      .catch((e: unknown) => setError(errorText(e)))
-      .finally(() => setBusy(false))
+    const who = name.trim()
+    createInvite({ role, about: about.trim(), name: who, ...(cut ? { access: sees } : {}) })
+      .then((r) => onMade({ link: inviteLink(r.code), ...(who ? { name: who } : {}), summary: inviteLine(role, about, cut) }))
+      .catch((e: unknown) => (setError(errorText(e)), setBusy(false)))
   }
-  if (made) return <InviteReady link={made.link} summary={made.summary} onClose={onClose} />
   return (
-    <Sheet title={L('Chamar alguém', 'Invite someone')} lead={L('Você cria um convite e manda pra pessoa. A pessoa abre, diz o nome e entra.', 'You make an invite and send it to the person. They open it, say their name and come in.')} onClose={onClose} wide form={make}>
-      <label className="lv-field">
-        <span>{L('O que a pessoa faz', 'What the person does')}</span>
-        <input autoFocus value={about} maxLength={200} placeholder={L('Financeiro, vendas, atendimento…', 'Finance, sales, support…')} onChange={(e) => setAbout(e.target.value)} />
-        <span>{L('O time lê isso pra saber com quem está falando.', 'The team reads this to know who they are talking to.')}</span>
-      </label>
+    <Sheet title={L('ui.leve.team.inviteSheets.inviteSomeone')} onClose={onClose} wide form={make}>
+      <div className="lvt-pfields">
+        <div className="lvt-pfields__row">
+          <label className="lv-field">
+            <span>{L('ui.leve.team.inviteSheets.name')}</span>
+            <input autoFocus value={name} maxLength={60} placeholder={L('ui.leve.team.inviteSheets.eGJulia')} onChange={(e) => (setName(e.target.value), setError(''))} />
+          </label>
+          <label className="lv-field">
+            <span>{L('ui.leve.team.inviteSheets.whatTheyDo')}</span>
+            <input value={about} maxLength={200} placeholder={L('ui.leve.team.inviteSheets.financeSalesSupport')} onChange={(e) => setAbout(e.target.value)} />
+          </label>
+        </div>
+        <span className="lvt-psees__note">{L('ui.leve.team.inviteSheets.teamReadsThisToKnowWhoThey')}</span>
+      </div>
 
       <div className="lvt-group">
-        <span className="lvt-group__label">{L('Papel', 'Role')}</span>
+        <span className="lvt-group__label">{L('ui.leve.team.inviteSheets.role')}</span>
         {owner ? (
-          <div className="lvt-proles" role="radiogroup" aria-label={L('Papel', 'Role')}>
+          <div className="lvt-proles lvt-proles--row" role="radiogroup" aria-label={L('ui.leve.team.inviteSheets.role')}>
             {(['member', 'admin'] as const).map((r) => (
               <button key={r} type="button" role="radio" aria-checked={role === r} className={`lvt-prole ${role === r ? 'is-on' : ''}`} onClick={() => setRole(r)}>
                 <strong>{roleWords(r)}</strong>
@@ -59,64 +91,80 @@ export function InviteSheet({ onClose, onMade }: { onClose: () => void; onMade: 
           </div>
         ) : (
           <span className="lvt-psees__note">
-            <strong>{roleWords('member')}.</strong> {roleLine('member')} {L('Só quem é dono do Tucano chama alguém pra cuidar dele.', "Only the Tucano's owner invites someone to look after it.")}
+            <strong>{roleWords('member')}.</strong> {roleLine('member')} {L('ui.leve.team.inviteSheets.onlyTheTucanosOwnerInvites')}
           </span>
         )}
       </div>
 
-      <div className="lvt-group">
-        <span className="lvt-group__label">{L('O que a pessoa vê', 'What the person sees')}</span>
-        {role === 'member' ? (
-          <AccessPicker value={access} onChange={setAccess} label={L('O que a pessoa vê', 'What the person sees')} />
-        ) : (
-          <span className="lvt-plocked">{L('Quem cuida do Tucano sempre vê todas as áreas e todos os colegas. Grupos fechados e conversas, só os que participa.', 'Whoever looks after Tucano always sees every area and every colleague. Closed groups and conversations, only the ones they are in.')}</span>
-        )}
-      </div>
+      {role === 'admin' ? (
+        <div className="lvt-group lvt-psees-fold">
+          <span className="lvt-group__label">{L('ui.leve.team.inviteSheets.whatThePersonSees')}</span>
+          <span className="lvt-plocked">{L('ui.leve.team.inviteSheets.whoeverLooksAfterTucanoAlways')}</span>
+        </div>
+      ) : choosing ? (
+        <div className="lvt-group lvt-psees-fold">
+          <span className="lvt-group__label">{L('ui.leve.team.inviteSheets.whatThePersonSees')}</span>
+          <AccessPicker value={access} onChange={setAccess} label={L('ui.leve.team.inviteSheets.whatThePersonSees')} />
+        </div>
+      ) : (
+        <div className="lvt-psees-fold lvt-psees-fold--row">
+          <span className="lvt-psees-fold__text">
+            <span className="lvt-group__label">{L('ui.leve.team.inviteSheets.whatThePersonSees')}</span>
+            <span>{L('ui.leve.team.inviteSheets.everythingEveryAreaAndColleague')}</span>
+          </span>
+          <button type="button" className="lv-link lvt-psees-fold__change" onClick={() => setChoosing(true)}>
+            {L('ui.leve.team.inviteSheets.change')}
+          </button>
+        </div>
+      )}
 
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Agora não', 'Not now')}
+          {L('ui.leve.team.inviteSheets.notNow')}
         </button>
         <button type="submit" className="lv-btn lv-btn--go lv-btn--tall" disabled={busy}>
-          {L('Criar o convite', 'Make the invite')}
+          {L('ui.leve.team.inviteSheets.makeTheInvite')}
         </button>
       </div>
     </Sheet>
   )
 }
 
-// "O convite está pronto": the link, shown this once (the engine keeps only what proves it, not the link).
-export function InviteReady({ link, summary, onClose }: { link: string; summary: string; onClose: () => void }): ReactNode {
-  const place = useStore((s) => s.settings.workspaceLabel ?? '')
+// "Agora é só mandar pra Júlia": the invite's message, written to the person and open to changes, sent on
+// WhatsApp, by e-mail or copied; or just the link. The link shows this once; Pessoas makes another.
+export function InviteReady({ link, name, summary, onClose }: Ready & { onClose: () => void }): ReactNode {
+  const team = useStore((s) => s.settings.workspaceLabel?.trim() ?? '')
+  const [text, setText] = useState(() => inviteText({ link, ...(name ? { name } : {}), team, leve: true }))
   const [copied, setCopied] = useState(false)
-  const copy = (): void =>
-    void navigator.clipboard.writeText(link).then(
-      () => (setCopied(true), setTimeout(() => setCopied(false), 1600)),
-      () => toast(L('Não consegui copiar. Selecione o link e copie.', "I couldn't copy. Select the link and copy it."))
-    )
+  const copy = (what: string, done: () => void): void => void navigator.clipboard.writeText(what).then(done, () => toast(L('ui.leve.team.inviteSheets.iCouldntCopySelectTheLink')))
   return (
-    <Sheet title={L('O convite está pronto', 'The invite is ready')} onClose={onClose} wide>
-      <p className="lvt-pready">
-        <span className="lvt-pready__check" aria-hidden>
-          <Icon name="check" size={15} />
-        </span>
-        {summary}
-      </p>
-      <div className="lvt-plink">
-        <input readOnly value={link} aria-label={L('Link do convite', 'Invite link')} onFocus={(e) => e.target.select()} />
-        <button type="button" onClick={copy}>
-          <Icon name={copied ? 'check' : 'copy'} size={15} /> {copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')}
+    <Sheet title={L('ui.leve.team.inviteSheets.nowJustSendIt', { name: name ?? '', hasName: !!name })} lead={summary} onClose={onClose} wide>
+      <label className="lvt-pmsg">
+        <span className="sr-only">{L('ui.leve.team.inviteSheets.theMessage')}</span>
+        <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <div className="lvt-pshare">
+        <button type="button" className="lv-btn lv-btn--tall" onClick={() => openExternal(whatsappUrl(text))}>
+          <Icon name="bubble" size={15} /> {L('ui.leve.team.inviteSheets.whatsapp')}
+        </button>
+        <button type="button" className="lv-btn lv-btn--tall" onClick={() => openExternal(mailtoUrl(inviteSubject(team), text))}>
+          <Icon name="mail" size={15} /> {L('ui.leve.team.inviteSheets.email')}
+        </button>
+        <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={() => copy(text, () => (setCopied(true), setTimeout(() => setCopied(false), 1600)))}>
+          <Icon name={copied ? 'check' : 'copy'} size={15} /> {copied ? L('ui.leve.team.inviteSheets.copied') : L('ui.leve.team.inviteSheets.copy')}
         </button>
       </div>
-      <p className="lvt-sheet__lead">{L('Vale uma vez, por 7 dias. A pessoa abre, diz o nome e entra.', 'It works once, for 7 days. The person opens it, says their name and comes in.')}</p>
-      <p className="lvt-sheet__hint">{L('Copie agora: o link não aparece de novo. Enquanto ninguém usar, o convite fica em Pessoas, com Cancelar.', "Copy it now: the link isn't shown again. Until someone uses it, the invite stays in People, with Cancel.")}</p>
-      <div className="lv-sheet__actions">
-        <button type="button" className="lv-btn lv-btn--tall" onClick={() => openExternal(inviteMail(link, place))}>
-          <Icon name="mail" size={15} /> {L('Mandar por e-mail', 'Send by e-mail')}
+      <p className="lvt-sheet__hint lvt-pready__note">
+        {L('ui.leve.team.inviteSheets.goodFor7DaysUntilTheyJoin', { name: name ?? '', hasName: !!name })} <strong>{L('ui.leve.team.inviteSheets.makeAnotherLink')}</strong>
+        {L('ui.leve.team.inviteSheets.ifThisOneGetsLost')}
+      </p>
+      <div className="lv-sheet__actions lvt-pready__foot">
+        <button type="button" className="lv-link lvt-pready__link" onClick={() => copy(link, () => toast(L('ui.leve.team.inviteSheets.linkCopied')))}>
+          <Icon name="link" size={13} /> {L('ui.leve.team.inviteSheets.copyJustTheLink')}
         </button>
-        <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={onClose}>
-          {L('Pronto', 'Done')}
+        <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
+          {L('ui.leve.team.inviteSheets.done')}
         </button>
       </div>
     </Sheet>
@@ -142,37 +190,34 @@ function Point({ icon, tone, title, children }: { icon: IconName; tone: 'good' |
 export function FirstInviteSheet({ server, onClose, onContinue }: { server: boolean; onClose: () => void; onContinue: () => void }): ReactNode {
   return (
     <Sheet
-      title={L('Antes de chamar a primeira pessoa', 'Before inviting the first person')}
-      lead={server ? L('Até aqui o Tucano era só seu. Três coisas pra saber antes de mais alguém entrar.', 'So far this Tucano was yours alone. Three things to know before someone else comes in.') : L('Até aqui o Tucano era só seu. Duas coisas pra saber antes de mais alguém entrar.', 'So far this Tucano was yours alone. Two things to know before someone else comes in.')}
+      title={L('ui.leve.team.inviteSheets.beforeInvitingTheFirstPerson')}
+      lead={server ? L('ui.leve.team.inviteSheets.soFarThisTucanoWasYoursAlone') : L('ui.leve.team.inviteSheets.soFarThisTucanoWasYoursAlone2')}
       onClose={onClose}
       wide
       id="lvt-first-invite"
     >
       <div className="lvt-points">
-        <Point icon="lock" tone="good" title={L('Suas conversas continuam só suas', 'Your conversations stay yours alone')}>
-          <span>{L('O que você falou com o Tuca e com cada colega até hoje, ninguém mais abre no Tucano. Nada é apagado.', 'What you said to Tuca and to each colleague so far, no one else opens in Tucano. Nothing is deleted.')}</span>
+        <Point icon="lock" tone="good" title={L('ui.leve.team.inviteSheets.yourConversationsStayYours')}>
+          <span>{L('ui.leve.team.inviteSheets.whatYouSaidToTucaAndToEach')}</span>
         </Point>
-        <Point icon="server" tone="blue" title={server ? L('Este Tucano já está num servidor', 'This Tucano is already on a server') : L('Um time precisa do Tucano num servidor', 'A team needs Tucano on a server')}>
+        <Point icon="server" tone="blue" title={server ? L('ui.leve.team.inviteSheets.thisTucanoIsAlreadyOnAServer') : L('ui.leve.team.inviteSheets.teamNeedsTucanoOnAServer')}>
           <span>
             {server
-              ? L('Um time só existe num Tucano num servidor, o seu ou na nuvem, porque ele precisa ficar ligado pra todos. Este já fica.', 'A team only exists in a Tucano on a server, your own or in the cloud, because it has to stay on for everyone. This one does.')
-              : L('Um time só existe num Tucano num servidor, o seu ou na nuvem, porque ele precisa ficar ligado pra todos. O Tucano do computador é de uma pessoa só.', 'A team only exists in a Tucano on a server, your own or in the cloud, because it has to stay on for everyone. The Tucano on a computer is for one person only.')}
+              ? L('ui.leve.team.inviteSheets.teamOnlyExistsInATucanoOn')
+              : L('ui.leve.team.inviteSheets.teamOnlyExistsInATucanoOn2')}
           </span>
           {!server && (
-            <button type="button" className="lv-link lvt-point__link" onClick={() => (onClose(), void startWithTuca(L('Como eu ponho o Tucano num servidor pra chamar outras pessoas? ', 'How do I put Tucano on a server to invite other people? ')))}>
-              {L('Perguntar pro Tuca como pôr num servidor', 'Ask Tuca how to put it on a server')}
+            <button type="button" className="lv-link lvt-point__link" onClick={() => (onClose(), void startWithTuca(L('ui.leve.team.inviteSheets.howDoIPutTucanoOnAServer')))}>
+              {L('ui.leve.team.inviteSheets.askTucaHowToPutItOnAServer')}
             </button>
           )}
         </Point>
         {server && (
-          <Point icon="book" tone="go" title={L('O que o time sabe: o que veio das suas conversas fica com você', 'What the team knows: what came from your conversations stays with you')}>
+          <Point icon="book" tone="go" title={L('ui.leve.team.inviteSheets.whatTheTeamKnowsWhatCame')}>
             <span>
-              {L(
-                'Nada é apagado. As páginas que vieram das suas conversas ficam guardadas só com você, até você liberar cada uma pro time. O que foi dito nos grupos até hoje e o histórico antigo das páginas também ficam só com você, e os resumos dos grupos são refeitos sem nada das suas conversas.',
-                'Nothing is deleted. The pages that came from your conversations are kept for you alone, until you release each one to the team. What was said in the groups so far and the pages’ older history also stay with you alone, and the groups’ summaries are redone with nothing from your conversations.'
-              )}
+              {L('ui.leve.team.inviteSheets.nothingIsDeletedThePages')}
             </span>
-            <span>{L('Por enquanto, liberar uma página é no modo Completo, em Wiki: Liberar pro time.', 'For now, releasing a page is in Complete mode, under Wiki: Release to the team.')}</span>
+            <span>{L('ui.leve.team.inviteSheets.forNowReleasingAPageIsIn')}</span>
           </Point>
         )}
       </div>
@@ -180,15 +225,15 @@ export function FirstInviteSheet({ server, onClose, onContinue }: { server: bool
         {server ? (
           <>
             <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-              {L('Agora não', 'Not now')}
+              {L('ui.leve.team.inviteSheets.notNow')}
             </button>
             <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={onContinue}>
-              {L('Continuar', 'Continue')}
+              {L('ui.leve.team.inviteSheets.continue')}
             </button>
           </>
         ) : (
           <button type="button" className="lv-btn lv-btn--go lv-btn--tall" onClick={onClose}>
-            {L('Entendi', 'Got it')}
+            {L('ui.leve.team.inviteSheets.gotIt')}
           </button>
         )}
       </div>

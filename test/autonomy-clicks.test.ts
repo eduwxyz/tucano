@@ -14,7 +14,7 @@ import { Gateway } from '../src/core/gateway'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
-const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
+const base: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' } as unknown as Settings
 
 const lia = (extra: Partial<Agent> = {}): Agent => ({ id: 'lia-0001', name: 'Lia', handle: 'lia', role: 'Vídeos', color: 'rose', instructions: '', modelId: 'opus', effort: 'high', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, ...extra })
 
@@ -67,7 +67,7 @@ const scripted = (calls: [string, Record<string, unknown>][]): Engine => ({
     yield { type: 'done', text: 'ok', usage: { inputTokens: 10, cacheReadTokens: 0, outputTokens: 2 } }
   }
 })
-const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+const others = { codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
 
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ad-auto-'))
@@ -83,8 +83,8 @@ afterEach(async () => {
 
 describe('a risky click in the browser', () => {
   const publish: [string, Record<string, unknown>][] = [
-    ['navegador_abrir', { url: 'https://studio.youtube.com/video/1' }],
-    ['navegador_clicar', { alvo: 'Publicar' }]
+    ['browser_open', { url: 'https://studio.youtube.com/video/1' }],
+    ['browser_click', { target: 'Publicar' }]
   ]
   const run = async (agent: Agent): Promise<{ clicks: number }> => {
     db.saveAgent(agent)
@@ -99,7 +99,7 @@ describe('a risky click in the browser', () => {
 
   it('asks on normal, as it always did', async () => {
     const { clicks } = await run(lia({ browser: true }))
-    expect(db.approvals()[0]).toMatchObject({ connectorId: 'navegador', tool: 'navegador_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'navegador', tool: 'browser_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -114,7 +114,7 @@ describe('a risky click in the browser', () => {
 
   it('with no guardrails and the guard on, still asks: a page is someone else\'s text', async () => {
     const { clicks } = await run(lia({ browser: true, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'navegador_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ tool: 'browser_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -134,8 +134,8 @@ describe('a risky click in the browser', () => {
 
 describe('a risky action in an app', () => {
   const remove: [string, Record<string, unknown>][] = [
-    ['app_ver', { app: 'Notas' }],
-    ['app_clicar', { app: 'Notas', alvo: 'Apagar' }]
+    ['app_read', { app: 'Notas' }],
+    ['app_click', { app: 'Notas', target: 'Apagar' }]
   ]
   const run = async (agent: Agent): Promise<{ clicks: number }> => {
     db.saveAgent(agent)
@@ -151,7 +151,7 @@ describe('a risky action in an app', () => {
 
   it('asks on normal, as it always did', async () => {
     const { clicks } = await run(lia({ apps: notesRw }))
-    expect(db.approvals()[0]).toMatchObject({ connectorId: 'apps', tool: 'app_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ connectorId: 'apps', tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 
@@ -165,7 +165,7 @@ describe('a risky action in an app', () => {
 
   it('with no guardrails and the guard on, still asks: what an app shows is someone else\'s text', async () => {
     const { clicks } = await run(lia({ apps: notesRw, autonomy: 'free' }))
-    expect(db.approvals()[0]).toMatchObject({ tool: 'app_clicar', state: 'pending' })
+    expect(db.approvals()[0]).toMatchObject({ tool: 'app_click', state: 'pending' })
     expect(clicks).toBe(0)
   })
 

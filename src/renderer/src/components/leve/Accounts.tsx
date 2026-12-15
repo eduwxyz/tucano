@@ -11,10 +11,10 @@ import { CompanyRows, MyServiceRow, Services } from './Services'
 
 // Where a colleague uses the reader's own account, and where it never does.
 const RULES = (): { yes: boolean; title: string; text: string }[] => [
-  { yes: true, title: L('Na sua conversa privada com um colega', 'In your private conversation with a colleague'), text: L('Quando o pedido é seu.', 'When the request is yours.') },
-  { yes: true, title: L('Nas suas rotinas marcadas Só pra mim', 'In your routines marked Only for me'), text: L('Uma que confere a sua agenda toda manhã, por exemplo.', 'One that checks your calendar every morning, for example.') },
-  { yes: false, title: L('Num grupo', 'In a group'), text: L('Lá valem só os serviços da empresa. O colega continua na conversa privada com você.', 'Only the company’s services count there. The colleague goes on in the private conversation with you.') },
-  { yes: false, title: L('No pedido de outra pessoa', 'In someone else’s request'), text: L('Nem de quem cuida do colega, nem de quem cuida do Tucano.', 'Not of whoever looks after the colleague, nor of whoever looks after Tucano.') }
+  { yes: true, title: L('ui.leve.accounts.inYourPrivateConversation'), text: L('ui.leve.accounts.whenTheRequestIsYours') },
+  { yes: true, title: L('ui.leve.accounts.inYourRoutinesMarkedOnly'), text: L('ui.leve.accounts.oneThatChecksYourCalendar') },
+  { yes: false, title: L('ui.leve.accounts.inAGroup'), text: L('ui.leve.accounts.onlyTheCompanysServicesCount') },
+  { yes: false, title: L('ui.leve.accounts.inSomeoneElsesRequest'), text: L('ui.leve.accounts.notOfWhoeverLooksAfterThe') }
 ]
 
 export function YourAccounts(): ReactNode {
@@ -22,12 +22,12 @@ export function YourAccounts(): ReactNode {
   const admin = useStore(amAdmin)
   return (
     <div className="lv-page lv-narrow lv-settings">
-      <Back to={{ kind: 'settings' }} label={L('Ajustes', 'Settings')} />
-      <PageHead title={L('Suas contas', 'Your accounts')} lead={L('O que você ligou. Os colegas usam por você, e ninguém mais do time usa nem vê.', 'What you linked. The colleagues use it for you, and no one else on the team uses or sees it.')} />
+      <Back to={{ kind: 'settings' }} label={L('ui.leve.accounts.settings')} />
+      <PageHead title={L('ui.leve.accounts.yourAccounts')} lead={L('ui.leve.accounts.whatYouLinkedTheColleagues')} />
 
-      <section className="lv-set" aria-label={L('Suas contas', 'Your accounts')}>
+      <section className="lv-set" aria-label={L('ui.leve.accounts.yourAccounts')}>
         {mine.length === 0 ? (
-          <p className="lv-calm lv-svc__none">{L('Nenhum serviço pra você ligar ainda. Quem cuida do Tucano escolhe quais são de cada pessoa.', 'No service for you to link yet. Whoever looks after Tucano picks which ones are each person’s.')}</p>
+          <p className="lv-calm lv-svc__none">{L('ui.leve.accounts.noServiceForYouToLinkYet')}</p>
         ) : (
           <div className="lv-card lv-set__card">
             {mine.map((c) => (
@@ -39,7 +39,7 @@ export function YourAccounts(): ReactNode {
 
       <section className="lv-set" aria-labelledby="lv-acc-when">
         <h2 id="lv-acc-when" className="lv-h2 lv-acc__h2">
-          {L('Quando os colegas usam a sua conta', 'When the colleagues use your account')}
+          {L('ui.leve.accounts.whenTheColleaguesUseYour')}
         </h2>
         <div className="lv-card lv-set__card">
           {RULES().map((r) => (
@@ -51,23 +51,23 @@ export function YourAccounts(): ReactNode {
                 <span>{r.title}</span>
                 <span className="lv-muted lv-small">{r.text}</span>
               </span>
-              <span className={`lv-acc__word ${r.yes ? 'is-yes' : ''}`}>{r.yes ? L('Usam', 'They use it') : L('Nunca', 'Never')}</span>
+              <span className={`lv-acc__word ${r.yes ? 'is-yes' : ''}`}>{r.yes ? L('ui.leve.accounts.theyUseIt') : L('ui.leve.accounts.never')}</span>
             </div>
           ))}
         </div>
-        <p className="lv-set__note">{L('Enviar, apagar ou pagar pela sua conta sempre pede o seu ok. Ninguém aprova por você.', 'Sending, deleting or paying through your account always asks for your ok. No one approves for you.')}</p>
+        <p className="lv-set__note">{L('ui.leve.accounts.sendingDeletingOrPayingThrough')}</p>
       </section>
 
       <section className="lv-set lvt-set" aria-labelledby="lv-acc-company">
         <div className="lvt-set__head">
           <div className="lvt-sec-text">
             <h2 id="lv-acc-company" className="lv-h2">
-              {L('Da empresa', 'The company’s')}
+              {L('ui.leve.accounts.companys')}
             </h2>
-            <p>{L('Os colegas usam pra todo mundo, e nos grupos.', 'The colleagues use them for everyone, and in groups.')}</p>
+            <p>{L('ui.leve.accounts.colleaguesUseThemForEveryone')}</p>
           </div>
           <span className="lvt-only">
-            <Icon name="lock" size={13} /> {L('Quem cuida do Tucano liga', 'Whoever looks after Tucano links them')}
+            <Icon name="lock" size={13} /> {L('ui.leve.accounts.whoeverLooksAfterTucanoLinks')}
           </span>
         </div>
         <CompanyRows />
@@ -76,7 +76,7 @@ export function YourAccounts(): ReactNode {
       {admin && (
         <div className="lv-set__foot">
           <button className="lv-link" onClick={() => navigate({ kind: 'connectors' })}>
-            {L('Ver os serviços de todo o time', 'See the whole team’s services')}
+            {L('ui.leve.accounts.seeTheWholeTeamsServices')}
           </button>
         </div>
       )}

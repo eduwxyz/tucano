@@ -143,9 +143,9 @@ describe('the line the agent reads', () => {
     expect(said).toContain('Edu')
     expect(wallNote({ kind: 'blocked', why: 'http error 403' })).toContain('não muda nada')
     expect(wallNote({ kind: 'failed', why: 'err_connection_reset' })).toContain('Confira o endereço')
-    expect(wallNote({ kind: 'login', why: 'campo de senha' })).toContain('navegador_login')
+    expect(wallNote({ kind: 'login', why: 'campo de senha' })).toContain('browser_login')
     expect(wallNote({ kind: 'consent', why: 'we use cookies' })).toContain('botão da lista')
-    expect(wallNote({ kind: 'empty', why: '0 caracteres' })).toContain('navegador_esperar')
+    expect(wallNote({ kind: 'empty', why: '0 caracteres' })).toContain('browser_wait')
   })
 
   it('sits under the address, above the elements, and only when there is a wall', () => {

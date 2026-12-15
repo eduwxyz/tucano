@@ -1,11 +1,19 @@
 // The contract between the renderer and the core, carried over a MessagePort.
 import type { Answer } from './questions'
+import type { MiniApp } from './types'
+
+// What a mini-app's call comes back as (src/core/mini-apps.ts callMiniApp).
+export type MiniAppCallResult = { ok: true; result: unknown } | { ok: false; error: string; confirm?: true }
+// What a page asks of its own data, and a change to it as open pages hear it (src/core/mini-apps.ts).
+export type MiniAppDataOp = { op: 'list' } | { op: 'put'; id: string; value: unknown } | { op: 'remove'; id: string } | { op: 'summary'; text: string }
+export type MiniAppDataChange = { op: 'put'; id: string; value: unknown; by?: string; at: number } | { op: 'remove'; id: string; at: number }
 import type { HermesPreview } from './hermes-import'
 import type { Lang } from './lang'
-import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView } from './types'
-import type { BackupSummary, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
+import type { HookCheck, HookService, RoutineCalls, ExecutionFilter, ExecutionPage, ExecutionStep, TracesTest, TracesView, MessageHit, Specialty } from './types'
+import type { BackupSummary, RestorePreview, WikiChange, WikiGitSetup, WikiGitStatus, WikiGitTest, WikiHit, WikiPage, WikiImport, WikiPageInfo, WikiReview, WikiSource, WikiVersion, NodeInfo, NodeLogEntry } from './types'
 import type { Doc, DocAnswer, DocEvent, DocFolder, DocHit, DocsTree, DocVersion, FolderAccess } from './docs'
 import type { AppProvider, CatalogCategory, CatalogView, OwnAppGuide } from './connector-catalog'
+import type { WhatsAppAccess, WhatsAppChat, WhatsAppNumber, WhatsAppNumberInput, WhatsAppSettings, WhatsAppState, WhatsAppTemplate } from './whatsapp'
 import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } from './harness-keys'
 import type { TucaLeave, Task, TaskInput, Os, Account, AccountEngine, ActivityEntry, Delegation, Device, Inbox, Agent, BrowserInput, BrowserSessions, Approval, Artifact, ImageUpload, FileUpload, BrowserView, ComputerInfo, Connector, ConnectorInput, ConnectorScope, ConnectorTool, HarnessMcp, Conversation, EngineId, Invite, Memory, Person, PersonAccess, Role, MemoryScope, Message, Step, Routine, RoutineInput, Report, Settings, SetupState, LoginKey, LoginScreen, LocalSkill, Skill, SkillInput, SkillVersion, Trigger, UsageReport, LocalInfo, VoiceModelId, VoiceStatus, ProposalsResult, AgentApp } from './types'
 import type { StoreAdded, StoreReview } from './store-plan'
@@ -23,6 +31,7 @@ export interface Snapshot {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  miniApps?: MiniApp[] // the mini-apps this person sees (src/core/mini-apps.ts), with their own pins
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
@@ -72,7 +81,16 @@ export interface Api {
   restoreChannel(p: { id: string }): void // a channel set aside comes back, with its routines as they were
   openPair(p: { personId: string }): string // my conversation with this person, made when there is none: only the two of us read it
   setAgentOwner(p: { id: string; owner: string }): void // who looks after an agent (its approvals are theirs): any person who sees it
-  archiveAgent(p: { id: string; archived: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
+  archiveAgent(p: { id: string; archived: boolean }): void
+  // Making an agent a specialist (src/core/specialty.ts): the topics suggested for a subject, then the study
+  // itself (topics and links the person chose), stopping it, and keeping it going once a week.
+  suggestSpecialtyTopics(p: { area: string; role?: string; instructions?: string }): Promise<string[]>
+  draftAgentFromJob(p: { job: string }): Promise<{ name: string; role: string; area: string; topics: string[] }> // the new-agent screen: who it'd be and what it'd study, from what it's going to do
+  specializeAgent(p: { id: string; area: string; topics: string[]; sources: string[] }): Specialty
+  addToSpecialty(p: { id: string; text: string }): Specialty // one more thing to study, now or after: a link to read, or a topic
+  addFileToSpecialty(p: { id: string; name: string; data: string }): Promise<Specialty> // a file to study (PDF, Word, a spreadsheet, text), base64
+  stopSpecialty(p: { id: string }): void
+  setSpecialtyWeekly(p: { id: string; weekly: boolean }): void // out of the sidebar, its replies stopped and routines off; back with archived: false
   deleteAgent(p: { id: string }): void // an archived agent, for good: its messages stay under its name, struck out; the rest goes
   setTopic(p: { id: string; topic: string }): void
   setChannelMembers(p: { id: string; agentIds: string[] }): void
@@ -85,7 +103,7 @@ export interface Api {
   ensureTuca(p: { modelId?: string; fresh?: boolean }): { agentId: string; conversationId: string } // the Tuca, with this person's conversation with him that was last talked in; fresh starts another ("Nova conversa") and keeps the rest
   setConversationTitle(p: { id: string; title: string }): void // names one of my conversations with the Tuca; '': back to what I first asked there
   createFromDraft(p: { messageId: string }): { agentId: string; conversationId: string } // the agent a Tuca card proposed
-  applyProposal(p: { messageId: string; index?: number }): { id: string } // what a Tuca card proposed changing: the agent, routine or channel it touched; index: which of the reply's cards (unset: the first)
+  applyProposal(p: { messageId: string; index?: number; instructions?: string }): { id: string } // what a Tuca card proposed changing: the agent, routine or channel it touched; index: which of the reply's cards (unset: the first); instructions: an agent's proposed ones, as an admin changed them before applying
   dismissProposal(p: { messageId: string; index?: number }): void
   applyProposals(p: { messageId: string; draft?: boolean }): ProposalsResult // every card of the reply still open, in an order that makes agents first; one failing doesn't stop the rest. draft: its new-agent card too
   dismissProposals(p: { messageId: string; draft?: boolean }): void
@@ -130,8 +148,15 @@ export interface Api {
   setConnectorIcon(p: { id: string; icon: string }): Promise<void> // the picture it wears; empty goes back
   setConnectorScope(p: { id: string; scope: ConnectorScope }): Promise<void> // whose its account is: the team's, or each person's (nothing saved is deleted)
   setConnectorTimeout(p: { id: string; timeoutSeconds: number | null }): Promise<void> // custom per-call timeout in seconds; null resets to 120 s
-  connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the pedir_conta card it was clicked on
+  connectMyAccount(p: { id: string; approval?: string }): Promise<{ url?: string }> // my own account on a connector that is each person's; url: on a server, the sign-in page to open; approval: the request_account card it was clicked on
   setMyConnectorToken(p: { id: string; token: string; approval?: string }): Promise<void> // the same, for one that takes a token
+  // Signing in to GitHub by code with Tucano's app: the code to type, then checks until it's allowed, then the
+  // access goes into a new connector, the team's on one that exists, or one's own. `installed`: the app is on some repository.
+  githubSignInStart(): Promise<{ attempt: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }>
+  githubSignInCheck(p: { attempt: string }): Promise<{ done: true } | { wait: number }>
+  addGitHubConnector(p: { attempt: string }): Promise<{ id: string; installed: boolean }>
+  setConnectorGitHub(p: { id: string; attempt: string }): Promise<{ installed: boolean }>
+  setMyConnectorGitHub(p: { id: string; attempt: string; approval?: string }): Promise<{ installed: boolean }>
   disconnectMyAccount(p: { id: string }): Promise<void> // my own account off it, with its credentials
   connectorCatalog(): { categories: { id: CatalogCategory; name: string }[]; entries: CatalogView[]; added: string[] } // the store, as data (the phone); added: the entries already connected
   addCatalogConnector(p: { id: string; values?: Record<string, string> }): Promise<string> // a store entry, with what it asks, filled in by the core
@@ -146,6 +171,9 @@ export interface Api {
   updateTool(p: { connectorId: string; name: string; patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>> }): void
   shareComputer(p: { connectorId: string; agentIds: string[] }): void // a computer lent to this server: exactly these agents may use it (its person or an admin)
   decideApproval(p: { id: string; decision: 'approved' | 'refused'; reason?: string; always?: boolean }): void // always: the agent may use that tool without asking again
+  miniAppCall(p: { appId: string; name: string; args: Record<string, unknown>; confirmed?: boolean }): Promise<MiniAppCallResult> // a mini-app's call; one that writes only once confirmed in the window
+  miniAppData(p: { appId: string; op: MiniAppDataOp }): Promise<MiniAppCallResult> // what a mini-app keeps of its own: its records and its summary line
+  pinMiniApp(p: { id: string; pinned: boolean }): void // in my sidebar, or out of it
   addMemory(p: { scope: MemoryScope; text: string }): void
   editMemory(p: { id: string; text: string }): void
   confirmMemory(p: { id: string }): void // "still valid"
@@ -168,7 +196,7 @@ export interface Api {
   saveVaultLogin(p: { login: VaultLoginInput }): Promise<VaultLogin> // password: the value or an op:// reference; left out keeps the saved one
   removeVaultLogin(p: { id: string }): Promise<void>
   setVaultLoginAgent(p: { id: string; agentId: string; on: boolean }): VaultLogin // one per site per agent: giving this one takes it off the others
-  answerKeyRequest(p: { answer: KeyRequestAnswer }): Promise<void> // pedir_chave's card: the key or login pasted, or one in the Cofre given
+  answerKeyRequest(p: { answer: KeyRequestAnswer }): Promise<void> // request_key's card: the key or login pasted, or one in the Cofre given
   browserAction(p: { agentId: string; action: 'show' | 'hide' | 'clear'; whose?: 'mine' | 'team' }): void // show: I take over the agent's browser; clear: logins and history go. whose (several people): my own profile of it, or the team's (admins; the default)
   browserInput(p: { agentId: string; input: BrowserInput; whose?: 'mine' | 'team' }): Promise<void> // a server's taken-over browser, driven from the panel
   browserSessions(): BrowserSessions // where the agents' browsers are signed in: my own profiles; the team's for an admin, a count for anyone else
@@ -200,6 +228,19 @@ export interface Api {
   checkTrigger(p: { trigger: Trigger }): Promise<string> // what a connector check finds now, for the form
   setTelegramToken(p: { token: string | null }): Promise<void> // checks it with Telegram; throws why it's refused
   unpairTelegram(): void
+  // WhatsApp for agents (src/shared/whatsapp.ts): admins only. Each throws a message for the screen.
+  whatsappState(): Promise<WhatsAppState>
+  whatsappAdd(p: { number: WhatsAppNumberInput }): Promise<WhatsAppNumber> // QR: linking starts at once, its screen shows the code; cloud: keys checked with Meta, webhook subscribed
+  whatsappUpdate(p: { id: string; name?: string; description?: string; settings?: Partial<WhatsAppSettings> }): Promise<WhatsAppNumber>
+  whatsappRemove(p: { id: string }): Promise<{ warning?: string }> // unlinks the phone and forgets its conversations; `warning`: what couldn't be undone at Meta
+  whatsappConnect(p: { id: string; phone?: string }): Promise<void> // starts the link: a QR code, or with `phone` a code to type there
+  whatsappDisconnect(p: { id: string }): Promise<void> // unlinks the phone; the number and its rules stay
+  whatsappChats(p: { id: string; q?: string }): Promise<WhatsAppChat[]> // the number's conversations, latest first
+  whatsappSetAccess(p: { id: string; access: WhatsAppAccess[] }): Promise<WhatsAppNumber> // replaces who may use what
+  whatsappHistory(p: { id: string; chat: string }): Promise<void> // asks the phone for a conversation's earlier messages; they arrive on their own
+  whatsappTemplates(p: { id: string; fresh?: boolean }): Promise<WhatsAppTemplate[]> // a cloud number's approved templates, from Meta
+  whatsappSubscribe(p: { id: string }): Promise<WhatsAppNumber> // tells Meta again where to send a cloud number's webhooks
+  whatsappReplaceKeys(p: { id: string; token?: string; appSecret?: string }): Promise<WhatsAppNumber> // a cloud number's new access token and/or app secret, checked with Meta first
   exportTeam(): string // the team as Markdown
   importTeam(p: { text: string }): string // what was added; throws if it isn't a team file
   reviewFromStore(p: { item: string }): Promise<StoreReview> // what a store item would become here, for its review: nothing is made
@@ -213,9 +254,9 @@ export interface Api {
   // Everything in one .zip, to take this Tucano to a server (desktop): where it went, and what's in it.
   exportBackup(): { path: string } & BackupSummary
   // On a server, the owner: a backup sent up (/upload) checked and set apart; nothing changes yet.
-  restoreCheck(p: { path: string }): BackupSummary
-  restoreApply(): void // the checked backup replaces everything: the server restarts with it
-  restoreCancel(): void
+  restoreCheck(p: { path: string }): RestorePreview
+  restoreApply(p: { restoreId: string }): void // the checked backup replaces everything: the server restarts with it
+  restoreCancel(p: { restoreId: string }): void
   restoreInfo(): { at: number; routines: number } | null // the last restore, for what to redo after it
   openBackups(): void
   report(p: { week?: number }): Report // the calendar week starting at `week` (a Monday); this one by default
@@ -277,6 +318,7 @@ export interface Api {
   docRestoreVersion(p: { id: string; n: number }): Promise<Doc> // an older version's bytes become a new version
   docToWiki(p: { id: string }): Promise<WikiSource> // the curator reads it into the wiki's pages, as a file dropped there; only from a folder everyone sees
   docSearch(p: { q: string; folderId?: string }): DocHit[]
+  searchMessages(p: { q: string; conversationId?: string }): MessageHit[] // ⌘K: the messages this person sees that have these words; throws 'busy' when held back
   docByArtifact(): Record<string, { docId: string; folderId: string }> // artifacts kept as documents, for "Guardado em…" in the chat
   docDecide(p: { id: string; ok: boolean; note?: string; version?: number }): Promise<Doc> // approves what waits, or asks for changes (note required); the agent that made it is told
   docMakeOfficial(p: { id: string }): Doc // a draft (or one waiting) that counts as it is
@@ -306,8 +348,9 @@ export interface Api {
   setMyName(p: { name: string; about?: string }): void // about: what I do, for the agents
   setMyPicture(p: { picture?: string }): void // my own picture, a small square image; none takes it off
   setDelegation(p: { to: string | null; until?: number }): void // someone answers and approves for me until then; null ends it
-  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number }
+  createInvite(p: { role: Exclude<Role, 'owner'>; about?: string; name?: string; restore?: string; access?: PersonAccess }): { code: string; expiresAt: number } // name: whom it is for (the page fills it in)
   revokeInvite(p: { id: string }): void
+  renewInvite(p: { id: string }): { id: string; code: string; expiresAt: number } // a new link for an invite not used yet: the old one stops, the new one says the same
   listInvites(): Invite[]
   removedPeople(): (Person & { removedAt: number })[] // admins: who left in the last 30 days (still restorable)
   myDevices(): Device[] // my own keys: the browsers and phones signed in as me
@@ -320,6 +363,7 @@ export interface Api {
   mcpInfo(): McpInfo // where this Tucano answers MCP
   connectHarness(p: { harness: Connectable; replace?: boolean }): Promise<HarnessConnect> // the desktop: a new key, written into that harness's config
   harnessNoticeSeen(): void // the inbox's "Claude Code criou…" read
+  joinedNoticeSeen(p: { personId: string }): void // the inbox's "<Nome> entrou no time" dismissed
   removePerson(p: { id: string }): void // their access ends at once: keys gone, open connections closed; what they owned goes to the owner
   setRole(p: { id: string; role: Exclude<Role, 'owner'> }): void
   setPersonAccess(p: { id: string; access: PersonAccess }): void // what a member sees; admins and the owner always see everything
@@ -341,6 +385,15 @@ export interface Api {
   survey(p: { lang?: Lang }): Promise<SurveyView | null>
   // A choice (kept the moment it's clicked), the same choice with its comment, or dismiss: "Não quero responder".
   answerSurvey(p: { survey: string; choice?: string; comment?: string; dismiss?: boolean; lang?: Lang }): Promise<void>
+  // What the window saw that only it sees (the introduction's screens), for the usage data: checked against
+  // the events a window may send (shared/usage-telemetry.ts) and dropped unless it's on.
+  trackUsage(p: { events: UsageEventInput[] }): void
+}
+
+// An event as a window hands it to the core (trackUsage): checked there, never trusted as it comes.
+export interface UsageEventInput {
+  name: string
+  props?: Record<string, unknown>
 }
 
 // A survey as the app shows it, already in the person's language (core/feedback.ts).
@@ -376,6 +429,8 @@ export type CoreEvent =
   | { type: 'browser_frame'; agentId: string; lane: string; person?: string; frame: string; conversationId?: string } // the browser's screen as it changes, without the rest of its view (lane: which profile; person: whose, when it is one person's; conversationId: whom it works for, who may see it)
   | { type: 'browser_sessions'; for?: string } // where the browsers are signed in changed: read browserSessions() again (for: the person whose profile it was; unset: the team's)
   | { type: 'artifact'; artifact: Artifact }
+  | { type: 'mini_app'; app: MiniApp; for?: string } // made or changed (its pinned is the reader's own); for: a pin, its person's alone
+  | { type: 'mini_app_data'; appId: string; change: MiniAppDataChange } // one of an app's records set or taken out: open pages get it
   | { type: 'routine'; routine: Routine }
   | { type: 'routine_removed'; id: string; for?: string } // for: a DM's person, the only one who saw it
   | { type: 'conversation_removed'; id: string; for?: string }
@@ -386,10 +441,12 @@ export type CoreEvent =
   | { type: 'people'; people: Person[]; former?: Pick<Person, 'id' | 'name'>[] } // someone joined, left or changed their name
   | { type: 'inbox'; inbox?: Inbox } // what waits on this person changed (each gets their own)
   | { type: 'delegations'; delegations?: Delegation[] } // work handed down the tree changed (each gets what they may see)
+  | { type: 'whatsapp' } // a number's state changed (admins read it again: whatsappState)
   | { type: 'leaves'; leaves?: TucaLeave[] } // what a person let the Tuca do himself changed (each gets their own)
+  | { type: 'invites' } // an invite was made, taken back, renewed or used: admins read listInvites() again
 
 // Every kind of event, so a test can go through them all (people.ts's eventFor decides each one's audience).
-export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves'] as const satisfies readonly CoreEvent['type'][]
+export const CORE_EVENT_TYPES = ['voice', 'node', 'tasks', 'message', 'delta', 'thinking', 'agent', 'agent_removed', 'conversation', 'settings', 'connector', 'connector_removed', 'approval', 'memory', 'memory_removed', 'computer', 'browser', 'browser_frame', 'browser_sessions', 'artifact', 'mini_app', 'mini_app_data', 'routine', 'routine_removed', 'conversation_removed', 'skill', 'skill_removed', 'wiki', 'docs', 'people', 'inbox', 'delegations', 'leaves', 'invites', 'whatsapp'] as const satisfies readonly CoreEvent['type'][]
 // …and none left out: a new kind of event fails to compile here until it's listed.
 type _AllListed = Exclude<CoreEvent['type'], (typeof CORE_EVENT_TYPES)[number]> extends never ? true : never
 export const _allEventsListed: _AllListed = true

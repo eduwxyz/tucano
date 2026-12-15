@@ -25,6 +25,12 @@ vi.mock('../src/renderer/src/store', async (original) => {
     navigate: vi.fn()
   }
 })
+// The wizard drafts the agent from what it will do: the core's answer, here.
+vi.mock('../src/renderer/src/rpc', async (original) => {
+  const real = await original<typeof import('../src/renderer/src/rpc')>()
+  const call = (method: string, params: unknown): unknown => (method === 'draftAgentFromJob' ? Promise.resolve({ name: 'Bia', role: 'Pesquisa', area: 'pesquisa', topics: ['Fontes confiáveis', 'Erros comuns'] }) : (real.call as (m: string, p: unknown) => unknown)(method, params))
+  return { ...real, call }
+})
 const { getState, saveAgent } = await import('../src/renderer/src/store')
 const { createRoot } = await import('react-dom/client')
 const { AgentPage } = await import('../src/renderer/src/components/Pages')
@@ -87,13 +93,15 @@ describe('a refused save', () => {
   it('in the new-agent wizard, says why on its last step, and nothing goes uncaught', async () => {
     await act(async () => root.render(<Onboarding build />))
     await click(/Prefiro montar eu mesmo/)
+    await click(/^Pesquisa$/) // an example fills in what it will do
+    await click(/^Continuar$/) // the agent is drafted from it, and studies before starting
     await click(/^Continuar$/)
-    await click(/^Continuar$/)
-    await click(/^Criar .* e enviar$/)
+    // An agent that studies is made here: its first task waits for the study to end.
+    await click(/^Criar e começar o estudo$/)
     expect(saveAgent).toHaveBeenCalled()
     expect(text()).toContain(REFUSED)
     expect(document.querySelector('.note--error')?.textContent).toContain(REFUSED)
-    expect(button(/^Criar .* e enviar$/)).toBeTruthy() // can try again
+    expect(button(/^Criar e começar o estudo$/)).toBeTruthy() // can try again
     expect(crashes).toEqual([])
   })
 })

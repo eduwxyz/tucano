@@ -14,7 +14,7 @@ const steps: Step[] = [
   { id: 's5', label: 'Pediu aprovação', status: 'done', approvalId: 'ap1', detail: 'usa STRIPE_API_KEY · curl https://api.stripe.com', keys: ['STRIPE_API_KEY'] },
   { id: 's6', label: 'Aprovado', status: 'done', approvalId: 'ap1', detail: 'Executou.' },
   { id: 's7', label: 'Executou (sempre permitido)', tool: 'gmail_send', status: 'done', detail: 'Gmail · send_message', account: 'p2', input: long('{"to":"ana@example.com"}') },
-  { id: 's8', label: 'Abriu a página', tool: 'navegador_abrir', status: 'error', detail: long('https://example.com/a'), error: 'timeout' },
+  { id: 's8', label: 'Abriu a página', tool: 'browser_open', status: 'error', detail: long('https://example.com/a'), error: 'timeout' },
   { id: 's9', label: 'Perguntou a você', status: 'done', card: true },
   { id: 's10', label: 'Respondeu', status: 'done' }
 ]

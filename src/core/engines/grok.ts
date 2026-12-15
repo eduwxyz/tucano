@@ -95,12 +95,12 @@ export function grokParser(sent = 0): Parser {
         }
       } else if (type === 'error') {
         finished = true
-        out.push({ type: 'error', message: typeof ev['message'] === 'string' && ev['message'] ? ev['message'] : L('O Grok terminou com erro.', 'Grok ended with an error.') })
+        out.push({ type: 'error', message: typeof ev['message'] === 'string' && ev['message'] ? ev['message'] : L('core.engines.grok.grokEndedWithAnError') })
       } else if (type === 'end') {
         finished = true
         const stop = String(ev['stopReason'] ?? '')
         if ((stop === 'refusal' || stop === 'cancelled') && !text) {
-          out.push({ type: 'error', message: L(`O Grok parou (${stop}).`, `Grok stopped (${stop}).`) })
+          out.push({ type: 'error', message: L('core.engines.grok.grokStoppedStop', { stop }) })
           return out
         }
         if (typeof ev['text'] === 'string' && ev['text'] && !text) text = ev['text']
@@ -113,7 +113,7 @@ export function grokParser(sent = 0): Parser {
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Grok saiu sem resposta (código ${code ?? '?'}).`, `Grok exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.grok.grokExitedWithoutAReplyCode', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -135,10 +135,7 @@ function searchQuery(ev: Record<string, unknown>): string {
 // Grok reaches MCP tools through search_tool and use_tool, by their full name; a
 // bare name fails and costs the agent a try.
 const gatewayNote = (): string =>
-  L(
-    `As ferramentas do Tucano estão no servidor MCP \`${GATEWAY_NAME}\`. Chame com use_tool pelo nome completo, \`${GATEWAY_NAME}__<nome>\` (por exemplo \`${GATEWAY_NAME}__lembrar\`); search_tool lista as que existem, com os parâmetros de cada uma. Antes de usar uma ferramenta pela primeira vez, veja os parâmetros dela com search_tool: os nomes são em português (busca, pasta, texto…), não chute. Nunca chame uma ferramenta só pra testar o formato: cada chamada faz de verdade o que ela faz.`,
-    `Tucano's tools are on the \`${GATEWAY_NAME}\` MCP server. Call them with use_tool by their full name, \`${GATEWAY_NAME}__<name>\` (for example \`${GATEWAY_NAME}__lembrar\`); search_tool lists the ones there are, with each one's parameters. Before using a tool for the first time, look up its parameters with search_tool: the names are in Portuguese (busca, pasta, texto…), don't guess. Never call a tool just to test its format: every call really does what the tool does.`
-  )
+  L('core.engines.grok.tucanosToolsAreOnTheGatewayname', { gatewayName: GATEWAY_NAME })
 
 // Headless, one shot. The prompt is a file: Grok does not read the prompt from
 // stdin, and a .json file is ACP content blocks, which is how images go along.
@@ -299,7 +296,7 @@ export function grokEngine(bin: () => string | undefined, shellEnv: () => Promis
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Grok não está instalado. Veja em Configurações.', "Grok isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.grok.grokIsntInstalledSeeSettings') }
         return
       }
       const dirs = grokTurnDirs()

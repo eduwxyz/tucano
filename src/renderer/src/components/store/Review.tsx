@@ -47,7 +47,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
       // A computer this machine can't run counts as what it waits for: its routines can't run either.
       const waits = [
         ...agent.needs.filter((need) => here?.missing.includes(need.service)).map((need) => STORE_SERVICES[need.service].name()),
-        ...(agent.computer && here?.computer && !here.computer.runs ? [L('o computador', 'its computer')] : [])
+        ...(agent.computer && here?.computer && !here.computer.runs ? [L('ui.store.review.itsComputer')] : [])
       ]
       return agent.routines.map((routine) => ({ agent, routine, waits }))
     }),
@@ -57,12 +57,12 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
   const several = plan.routines.length !== 1
   const canBeOn = plan.routines.some((r) => !r.waits.length)
   const turnOn = canBeOn && wantOn
-  const onLabel = several ? L('Já ligar as rotinas', 'Turn the routines on right away') : L('Já ligar a rotina', 'Turn the routine on right away')
+  const onLabel = several ? L('ui.store.review.turnTheRoutinesOnRightAway') : L('ui.store.review.turnTheRoutineOnRightAway')
   const n = coming.length
   const one = n === 1 ? coming[0]!.agent : undefined
-  const title = one ? L(`Adicionar ${one.name}`, `Add ${one.name}`) : L(`Montar o time de ${item.title()}`, `Set up the ${item.title()} team`)
-  const go = one ? title : n ? L(`Criar ${agentsCount(n)}`, `Create ${agentsCount(n)}`) : L('Criar agentes', 'Create agents')
-  const where = leve ? L('Serviços ligados', 'Connected services') : L('Conectores', 'Connectors')
+  const title = one ? L('ui.store.review.addName', { name: one.name }) : L('ui.store.review.setUpTheTitleTeam', { title: item.title() })
+  const go = one ? title : n ? L('ui.store.review.createAgentscount', { agentsCount: agentsCount(n) }) : L('ui.store.review.createAgents')
+  const where = leve ? L('ui.store.review.connectedServices') : L('ui.store.review.connectors')
   const connect = (): void => {
     onClose()
     navigate({ kind: 'connectors' })
@@ -96,12 +96,12 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
         </div>
         <div className="lj-review__title">
           <h2>{title}</h2>
-          <span>{L('Confira o que vai ser criado no seu Tucano', 'Check what will be created in your Tucano')}</span>
+          <span>{L('ui.store.review.checkWhatWillBeCreatedIn')}</span>
         </div>
       </header>
 
       <div className="lj-review__body">
-        <h3 className="lj-review__sec">{L('Quem entra', 'Who comes in')}</h3>
+        <h3 className="lj-review__sec">{L('ui.store.review.whoComesIn')}</h3>
         {item.agents.map((a) => {
           const given = coming.find((x) => x.agent === a)?.handle
           const renamed = !!given && given !== a.handle
@@ -112,10 +112,10 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
               <span>
                 <b>{a.name}</b> · {a.role()}
               </span>
-              <small>{refused ?? (renamed ? L(`Já existe @${a.handle} aqui. Entra como @${given}.`, `There's already an @${a.handle} here. This one comes in as @${given}.`) : a.does())}</small>
+              <small>{refused ?? (renamed ? L('ui.store.review.theresAlreadyAnHandleHere', { handle: a.handle, given }) : a.does())}</small>
             </span>
           )
-          const tag = refused ? <span className="tag tag--warn">{L('não entra', "can't come in")}</span> : renamed && <span className="tag tag--warn">{L('o @ muda', 'the @ changes')}</span>
+          const tag = refused ? <span className="tag tag--warn">{L('ui.store.review.cantComeIn')}</span> : renamed && <span className="tag tag--warn">{L('ui.store.review.changes')}</span>
           return team ? (
             <label key={a.handle} className="lj-line">
               <input
@@ -142,7 +142,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
           )
         })}
 
-        {here && (plan.routines.length > 0 || plan.channel) && <h3 className="lj-review__sec">{L('Vem junto', 'Comes along')}</h3>}
+        {here && (plan.routines.length > 0 || plan.channel) && <h3 className="lj-review__sec">{L('ui.store.review.comesAlong')}</h3>}
         {here && canBeOn && (
           <div className="lj-line">
             <span className="lj-line__text">
@@ -150,11 +150,11 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
               <small>
                 {turnOn
                   ? several
-                    ? L('Rodam sozinhas a partir do próximo horário. O que vai pra outra pessoa continua pedindo o seu ok.', 'They run by themselves from their next time. What goes to someone else still asks for your OK.')
-                    : L('Roda sozinha a partir do próximo horário. O que vai pra outra pessoa continua pedindo o seu ok.', 'It runs by itself from its next time. What goes to someone else still asks for your OK.')
+                    ? L('ui.store.review.theyRunByThemselvesFromTheir')
+                    : L('ui.store.review.itRunsByItselfFromItsNext')
                   : several
-                    ? L('Chegam desligadas: você liga uma por vez, em Rotinas.', 'They arrive off: you turn them on one at a time, in Routines.')
-                    : L('Chega desligada: você liga quando quiser, em Rotinas.', 'It arrives off: you turn it on whenever you like, in Routines.')}
+                    ? L('ui.store.review.theyArriveOffYouTurnThem')
+                    : L('ui.store.review.itArrivesOffYouTurnItOnWhenever')}
               </small>
             </span>
             <Toggle on={wantOn} onChange={setWantOn} disabled={busy} label={onLabel} />
@@ -170,10 +170,10 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
                 <small>
                   {team && `${agent.name} · `}
                   {describeSchedule(routine.schedule)}
-                  {waits.length > 0 && L(` · falta ligar ${waits.join(', ')}`, ` · waiting for ${waits.join(', ')}`)}
+                  {waits.length > 0 && L('ui.store.review.waitingForWaits', { waits: waits.join(', ') })}
                 </small>
               </span>
-              <span className={`tag ${waits.length ? '' : 'tag--ok'}`}>{waits.length ? L('chega desligada', 'arrives off') : L('chega ligada', 'arrives on')}</span>
+              <span className={`tag ${waits.length ? '' : 'tag--ok'}`}>{waits.length ? L('ui.store.review.arrivesOff') : L('ui.store.review.arrivesOn')}</span>
             </div>
           ))}
         {here && !turnOn && plan.routines.length > 0 && (
@@ -186,22 +186,22 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
                 </small>
               ))}
             </span>
-            <span className="tag">{several ? L('chegam desligadas', 'arrive off') : L('chega desligada', 'arrives off')}</span>
+            <span className="tag">{several ? L('ui.store.review.arriveOff') : L('ui.store.review.arrivesOff')}</span>
           </div>
         )}
         {plan.channel && (
           <div className="lj-line">
             <span className="lj-line__text">
-              <b>{L(`Canal #${plan.channel}`, `Channel #${plan.channel}`)}</b>
+              <b>{L('ui.store.review.channelChannel', { channel: plan.channel })}</b>
               <small>
-                {L(`Com os ${countWord(n)} dentro.`, `With the ${countWord(n)} in it.`)}
-                {plan.channel !== item.channel?.name && L(` Já existe #${item.channel?.name} aqui: este é outro.`, ` There's already a #${item.channel?.name} here: this is another one.`)}
+                {L('ui.store.review.withTheCountwordInIt', { countWord: countWord(n) })}
+                {plan.channel !== item.channel?.name && L('ui.store.review.theresAlreadyANameHereThis', { name: item.channel?.name })}
               </small>
             </span>
           </div>
         )}
 
-        {here && (plan.needs.length > 0 || plan.computer) && <h3 className="lj-review__sec">{L('Pra funcionar', 'To work')}</h3>}
+        {here && (plan.needs.length > 0 || plan.computer) && <h3 className="lj-review__sec">{L('ui.store.review.toWork')}</h3>}
         {here &&
           plan.needs.map(({ need, missing, brings }) => (
             <div key={need.service} className="lj-svc">
@@ -210,20 +210,20 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
                 <b>{STORE_SERVICES[need.service].name()}</b>
                 <small>
                   {missing
-                    ? L('Falta ligar. Quando você ligar, o acesso entra sozinho.', 'Not connected yet. When you connect it, the access comes in by itself.')
+                    ? L('ui.store.review.notConnectedYetWhenYouConnect')
                     : brings
-                      ? L(`Adiciona o ${brings}: não precisa de login.`, `Adds ${brings}: it needs no sign-in.`)
+                      ? L('ui.store.review.addsBringsItNeedsNoSignIn', { brings })
                       : need.why()}
                 </small>
               </div>
               {missing ? (
                 <button type="button" className="btn" disabled={busy} onClick={connect}>
-                  {L('Ligar agora', 'Connect now')}
+                  {L('ui.store.review.connectNow')}
                 </button>
               ) : brings ? (
-                <span className="tag tag--ok">{L('sem login', 'no sign-in')}</span>
+                <span className="tag tag--ok">{L('ui.store.review.noSignIn')}</span>
               ) : (
-                <span className="tag tag--ok">{L('já ligado aqui', 'connected here')}</span>
+                <span className="tag tag--ok">{L('ui.store.review.connectedHere')}</span>
               )}
             </div>
           ))}
@@ -234,20 +234,20 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
               <Icon name="laptop" size={18} />
             </span>
             <div className="lj-svc__text">
-              <b>{L('Computador', 'Computer')}</b>
+              <b>{L('ui.store.review.computer')}</b>
               <small>
                 {plan.computer.runs
-                  ? L('Liga sozinho. Na primeira vez, baixa o sistema.', 'Turns on by itself. The first time, it downloads the system.')
-                  : `${plan.computer.why ?? ''} ${L('Chega desligado: dá pra ligar depois, na página do agente.', "It arrives off: it can be turned on later, on the agent's page.")}`.trim()}
+                  ? L('ui.store.review.turnsOnByItselfTheFirstTime')
+                  : `${plan.computer.why ?? ''} ${L('ui.store.review.itArrivesOffItCanBeTurned')}`.trim()}
               </small>
             </div>
-            <span className={`tag ${plan.computer.runs ? 'tag--ok' : 'tag--warn'}`}>{plan.computer.runs ? L('liga sozinho', 'turns on') : L('fica desligado', 'stays off')}</span>
+            <span className={`tag ${plan.computer.runs ? 'tag--ok' : 'tag--warn'}`}>{plan.computer.runs ? L('ui.store.review.turnsOn') : L('ui.store.review.staysOff')}</span>
           </div>
         )}
 
         <p className="lj-review__note">
-          {n > 1 ? L(`Os ${countWord(n)} usam o modelo padrão daqui; você troca na página de cada um.`, `The ${countWord(n)} use the default model here; you change it on each one's page.`) : L('Usa o modelo padrão daqui; você troca na página do agente.', "It uses the default model here; you change it on the agent's page.")}{' '}
-          {windowless() ? L('Nada do seu Tucano sai deste servidor.', 'Nothing of your Tucano leaves this server.') : L('Nada do seu Tucano sai deste computador.', 'Nothing of your Tucano leaves this computer.')}
+          {n > 1 ? L('ui.store.review.countwordUseTheDefaultModel', { countWord: countWord(n) }) : L('ui.store.review.itUsesTheDefaultModelHere')}{' '}
+          {windowless() ? L('ui.store.review.nothingOfYourTucanoLeaves') : L('ui.store.review.nothingOfYourTucanoLeaves2')}
         </p>
         {error && (
           <p className="field__error" role="alert">
@@ -258,7 +258,7 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
 
       <footer className="lj-review__foot">
         <button type="button" className="btn btn--ghost" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.store.review.cancel')}
         </button>
         {/* The focus starts on what the review is for, not on its first checkbox. */}
         <button type="button" className="btn btn--primary" autoFocus disabled={!n || busy || !here} onClick={() => void create()}>
@@ -274,9 +274,9 @@ export function StoreReview({ item, picked, onClose }: { item: StoreItem; picked
 function arrived(total: number, on: number, waiting: number): string {
   const off = Math.max(0, total - on - waiting)
   const said = [
-    { n: on, text: L(on === 1 ? 'ligada' : 'ligadas', 'on') },
-    { n: waiting, text: L('esperando', 'waiting') },
-    { n: off, text: L(off === 1 ? 'desligada' : 'desligadas', 'off') }
+    { n: on, text: L('ui.store.review.on', { on }) },
+    { n: waiting, text: L('ui.store.review.waiting') },
+    { n: off, text: L('ui.store.review.off', { off }) }
   ].filter((p) => p.n > 0)
   return said.length === 1 ? said[0]!.text : said.map((p) => `${p.n} ${p.text}`).join(', ')
 }
@@ -288,26 +288,23 @@ function madeText(item: StoreItem, names: string[], made: StoreAdded, waiting: n
   const off = routines ? ` ${routinesCount(routines)} (${arrived(routines, made.on.length, waiting)})` : ''
   const who =
     names.length === 1
-      ? L(`${names[0]} entrou no time${off ? `, com${off}` : ''}.`, `${names[0]} joined the team${off ? `, with${off}` : ''}.`)
-      : L(
-          `Criei ${agentsCount(names.length)}${made.channel ? `, o canal #${made.channel}` : ''}${off ? ` e${off}` : ''}.`,
-          `Created ${agentsCount(names.length)}${made.channel ? `, the #${made.channel} channel` : ''}${off ? ` and${off}` : ''}.`
-        )
+      ? L('ui.store.review.namesJoinedTheTeam', { names: names[0], hasOff: !!off, off })
+      : L('ui.store.review.createdAgentscount', { agentsCount: agentsCount(names.length), hasChannel: !!made.channel, channel: made.channel, hasOff: !!off, off })
   const renamed = Object.entries(made.handles).map(([asked, given]) => {
     const name = item.agents.find((a) => a.handle === asked)?.name ?? asked
-    return L(` ${name} entrou como @${given}.`, ` ${name} came in as @${given}.`)
+    return L('ui.store.review.nameCameInAsGiven', { name, given })
   })
   const missing = made.missing.map((s) => STORE_SERVICES[s].name())
   const left = !missing.length
     ? ''
     : waiting
-      ? L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho, e as rotinas que esperam você liga depois.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself, and you turn the waiting routines on afterwards.`)
-      : L(` Falta ligar ${missing.join(', ')}: aí o acesso entra sozinho.`, ` Still to connect: ${missing.join(', ')}. The access then comes in by itself.`)
-  const brought = made.brought.length ? L(` Adicionei o ${made.brought.join(', ')}: não precisa de login.`, ` Added ${made.brought.join(', ')}: it needs no sign-in.`) : ''
+      ? L('ui.store.review.stillToConnectMissingThe', { missing: missing.join(', ') })
+      : L('ui.store.review.stillToConnectMissingThe2', { missing: missing.join(', ') })
+  const brought = made.brought.length ? L('ui.store.review.addedBroughtItNeedsNoSign', { brought: made.brought.join(', ') }) : ''
   const computer = made.computers.length
-    ? L(' O computador está ligando: na primeira vez, baixa o sistema.', ' Its computer is turning on: the first time, it downloads the system.')
+    ? L('ui.store.review.itsComputerIsTurningOnThe')
     : made.noComputer
-      ? L(` O computador ficou desligado: ${made.noComputer}`, ` Its computer stayed off: ${made.noComputer}`)
+      ? L('ui.store.review.itsComputerStayedOffNocomputer', { noComputer: made.noComputer })
       : ''
   return `${who}${renamed.join('')}${brought}${computer}${left}`
 }

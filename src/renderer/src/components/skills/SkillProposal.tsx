@@ -16,9 +16,9 @@ export function Proposal({ proposal: p }: { proposal: Skill }): ReactNode {
     <section className="proposal">
       <header>
         {agent && <AgentAvatar agent={agent} size={20} />}
-        <strong>{current ? L(`Mudar ${p.name}`, `Change ${p.name}`) : L(`Nova: ${p.name}`, `New: ${p.name}`)}</strong>
+        <strong>{current ? L('ui.skills.skillProposal.changeName', { name: p.name }) : L('ui.skills.skillProposal.newName', { name: p.name })}</strong>
         <span>
-          {L(`${agent?.name ?? 'Um agente'} propôs ${ago(p.createdAt)}`, `${agent?.name ?? 'An agent'} proposed ${ago(p.createdAt)}`)}
+          {L('ui.skills.skillProposal.agentProposedAgo', { name: agent?.name, hasName: agent?.name != null, ago: ago(p.createdAt) })}
         </span>
       </header>
       {p.reason && <p className="proposal__why">“{p.reason}”</p>}
@@ -28,22 +28,22 @@ export function Proposal({ proposal: p }: { proposal: Skill }): ReactNode {
       ) : (
         <>
           <p className="proposal__when">
-            <span>{L('Quando usar:', 'When to use:')}</span> {p.description}
+            <span>{L('ui.skills.skillProposal.whenToUse')}</span> {p.description}
           </p>
           <article className="recipe recipe--box">
             <Markdown urlTransform={safeUrl} remarkPlugins={[remarkGfm]}>{p.body}</Markdown>
           </article>
           <p className="proposal__who">
-            {L('Vale pra', 'For')} <Who ids={p.agents} />. {L('Depois de aprovar, dá pra liberar pra outros agentes.', 'After approval, you can assign it to more agents.')}
+            {L('ui.skills.skillProposal.for')} <Who ids={p.agents} />. {L('ui.skills.skillProposal.afterApprovalYouCanAssign')}
           </p>
         </>
       )}
       <div className="proposal__acts">
         <button className="btn btn--sm btn--primary" onClick={() => decideSkill(p.id, true)}>
-          {L('Aprovar', 'Approve')}
+          {L('ui.skills.skillProposal.approve')}
         </button>
         <button className="btn btn--sm btn--ghost" onClick={() => decideSkill(p.id, false)}>
-          {L('Recusar', 'Refuse')}
+          {L('ui.skills.skillProposal.refuse')}
         </button>
       </div>
     </section>

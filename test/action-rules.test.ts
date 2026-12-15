@@ -81,7 +81,7 @@ const computers = {
 function runner(plan: (turn: Turn, tools: string[]) => Plan): Runner {
   return new Runner({
     db,
-    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan, seen), codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: () => {},
     workDir: join(dir, 'work'),
@@ -94,7 +94,7 @@ function runner(plan: (turn: Turn, tools: string[]) => Plan): Runner {
 // One command per turn, in order (null: a turn that calls nothing, like the one after a decision).
 const turns = (...commands: (string | null)[]) => (): Plan => {
   const command = commands.shift()
-  return command ? { tool: 'bash', args: { command, _motivo: 'pra salvar o trabalho' } } : null
+  return command ? { tool: 'bash', args: { command, _reason: 'pra salvar o trabalho' } } : null
 }
 const runs = (command: string): (() => Plan) => turns(command)
 const agentMessages = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
@@ -113,7 +113,7 @@ beforeEach(async () => {
   db = new Db(join(dir, 'test.db'))
   seen = { turns: [], tools: [], results: [] }
   ran = []
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt', autonomy: 'careful' } // careful: every kind asks unless a rule says otherwise
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt', autonomy: 'careful' } // careful: every kind asks unless a rule says otherwise
   gateway = new Gateway()
   await gateway.start()
   connectors = new ConnectorManager({ db, secrets: new Secrets(db, plainCipher), emit: () => {}, openUrl: () => {}, oauthCallbackUrl: () => gateway.url('/oauth/callback') })
@@ -136,7 +136,7 @@ describe('commands on the computer', () => {
 
     const [ap] = db.approvals()
     expect(ap).toMatchObject({ state: 'pending', connectorId: 'computador', tool: 'bash', args: { command: 'git add -A && git commit -m "primeira versão"' }, why: 'pra salvar o trabalho', highRisk: false })
-    expect(ap!.args).not.toHaveProperty('_motivo')
+    expect(ap!.args).not.toHaveProperty('_reason')
     expect(agentMessages()[0]?.run).toMatchObject({ status: 'waiting_approval', approvalId: ap!.id })
     expect(textOf(seen.results[0])).toContain('NÃO rodou')
     expect(ran).toEqual([])
@@ -171,7 +171,7 @@ describe('commands on the computer', () => {
   })
 
   it('a command that asks keeps the note and the sources out of the command and of its hash', async () => {
-    const r = runner(() => ({ tool: 'bash', args: { command: 'git push', _motivo: 'subir', _conferi: 'Os testes passaram.', _fontes: [{ nome: 'O log dos testes' }] } }))
+    const r = runner(() => ({ tool: 'bash', args: { command: 'git push', _reason: 'subir', _checked: 'Os testes passaram.', _sources: [{ name: 'O log dos testes' }] } }))
     await r.send('d1', 'faça o push')
     await r.idle()
     const [ap] = db.approvals()
@@ -250,7 +250,7 @@ describe('commands on the computer', () => {
     const bash = seen.tools[0]!.find((t) => t.name === 'bash')!
     expect(bash.description).toContain('pedem aprovação de Edu antes de rodar: fazer commit, subir commits (push), abrir pull request, fazer merge, apagar')
     expect(bash.description).toContain('Nunca rodam pra você: publicar ou colocar no ar.')
-    expect(bash.inputSchema.properties).toHaveProperty('_motivo')
+    expect(bash.inputSchema.properties).toHaveProperty('_reason')
   })
 
   it('"Aprovar e sempre permitir" turns that kind to "faz sozinho" on the agent', async () => {
@@ -330,12 +330,12 @@ describe('connector tools', () => {
     expect(db.approvals()[0]).toMatchObject({ state: 'pending', tool: 'delete_task' })
   })
   it('an approval keeps what the agent checked and where it got it from, apart from what runs', async () => {
-    const said = { _motivo: 'já foi feita', _conferi: 'Entregue ontem; nada depende dela.', _fontes: [{ nome: 'A lista de tarefas' }, { nome: 'A página', link: 'https://example.com/t/2' }, { nome: 'Um arquivo', link: 'file:///etc/passwd' }] }
+    const said = { _reason: 'já foi feita', _checked: 'Entregue ontem; nada depende dela.', _sources: [{ name: 'A lista de tarefas' }, { name: 'A página', link: 'https://example.com/t/2' }, { name: 'Um arquivo', link: 'file:///etc/passwd' }] }
     const r = runner((turn) => (turn.prompt.includes('apaga') && !turn.prompt.includes('aprovou') ? { tool: 'tarefas__delete_task', args: { id: 2, ...said } } : null))
     await r.send('d1', 'apaga a tarefa 2')
     await r.idle()
     const schema = seen.tools[0]!.find((t) => t.name === 'tarefas__delete_task')!.inputSchema
-    expect(Object.keys(schema.properties ?? {})).toEqual(expect.arrayContaining(['_motivo', '_conferi', '_fontes']))
+    expect(Object.keys(schema.properties ?? {})).toEqual(expect.arrayContaining(['_reason', '_checked', '_sources']))
     const [ap] = db.approvals()
     expect(ap).toMatchObject({ state: 'pending', tool: 'delete_task', args: { id: 2 }, why: 'já foi feita', checked: 'Entregue ontem; nada depende dela.' })
     // A link that isn't a page or a document's id is dropped; the source stays as a name.

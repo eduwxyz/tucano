@@ -20,11 +20,11 @@ const DAY = 86_400_000
 // Monday for a monthly limit renewing the Monday after, and passed for that same night.
 export function resetsIn(at: number, now = Date.now()): string {
   const left = at - now
-  if (left <= 0) return L('agora', 'now')
+  if (left <= 0) return L('shared.quotaWindow.now')
   const total = Math.round(left / 60_000) // in whole minutes, so it never says "1 h 60 min"
   const h = Math.floor(total / 60)
   const m = total % 60
-  if (h < 24) return L(`em ${h ? `${h} h ` : ''}${m} min`, `in ${h ? `${h} h ` : ''}${m} min`)
+  if (h < 24) return L('shared.quotaWindow.inMMin', { hasH: !!h, h, m })
   const d = new Date(at)
   const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
   const day = left < 6 * DAY ? d.toLocaleDateString(locale(), { weekday: 'short' }).replace('.', '') : d.toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' })

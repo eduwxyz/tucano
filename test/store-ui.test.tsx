@@ -22,6 +22,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+  cancelAnimationFrame: (id: number) => clearTimeout(id),
   ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} },
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
 })
@@ -71,7 +72,7 @@ const { SidebarParts } = await import('../src/renderer/src/components/Workspaces
 const { LeveApp } = await import('../src/renderer/src/components/leve/Leve')
 const { NewColleague } = await import('../src/renderer/src/components/leve/Chat')
 const { AgentPage } = await import('../src/renderer/src/components/Pages')
-const { Dialogs } = await import('../src/renderer/src/components/Dialogs')
+const { Dialogs, PAGES } = await import('../src/renderer/src/components/Dialogs')
 const { composerDraft, setComposerDraft } = await import('../src/renderer/src/components/Conversation')
 
 const SOLO = 'notas-pro-contador' // Duda
@@ -120,6 +121,10 @@ afterEach(async () => {
   await act(async () => root.unmount())
   vi.clearAllMocks()
 })
+
+// ⌘K now opens on recent conversations and quick actions, and a screen far down its list shows once its name
+// is typed: what it can go to is PAGES, the list it searches.
+const pages = (admin = true): string[] => PAGES(admin).map((p) => p.label)
 
 describe("the store's home", () => {
   it('opens on the agents, with each kind counted from the catalog', async () => {
@@ -551,10 +556,8 @@ describe('the ways into the store', () => {
   })
 
   it('is among the places ⌘K goes to, for an admin', async () => {
-    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [] })
-    expect([...document.querySelectorAll('.search__hit .grow')].map((x) => x.textContent)).toContain('Loja')
-    await draw(<Dialogs />, { dialog: { kind: 'search' }, agents: [], conversations: [], people: [ana, bento], you: 'bento' })
-    expect([...document.querySelectorAll('.search__hit .grow')].map((x) => x.textContent)).not.toContain('Loja')
+    expect(pages(true)).toContain('Loja')
+    expect(pages(false)).not.toContain('Loja') // a member's ⌘K: the admins' screens aren't there
   })
 
   it('is not in a member’s sidebar: only who may create agents adds from it', async () => {

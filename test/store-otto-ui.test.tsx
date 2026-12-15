@@ -20,6 +20,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+  cancelAnimationFrame: (id: number) => clearTimeout(id),
   ResizeObserver: class { observe(): void {} unobserve(): void {} disconnect(): void {} },
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }
 })

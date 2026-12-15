@@ -11,6 +11,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { L } from '../shared/lang'
+import { upgradeCall } from '../shared/tool-aliases'
 
 export interface ToolDef {
   name: string
@@ -43,16 +44,16 @@ export function missingArgs(tool: ToolDef, args: Record<string, unknown>): CallT
     const p = (v && typeof v === 'object' ? v : {}) as { type?: unknown; description?: unknown }
     const type = typeof p.type === 'string' ? p.type : 'any'
     const desc = typeof p.description === 'string' ? `: ${p.description.slice(0, 160)}` : ''
-    return `- ${k} (${type}${required.includes(k) ? L(', obrigatório', ', required') : ''})${desc}`
+    return `- ${k} (${type}${required.includes(k) ? L('core.gateway.required') : ''})${desc}`
   })
   const sent = Object.keys(args).filter((k) => !k.startsWith('_'))
   return textResult(
     [
-      L(`Faltou ${missing.map((k) => `"${k}"`).join(', ')} em ${tool.name}. Nada foi feito.`, `Missing ${missing.map((k) => `"${k}"`).join(', ')} in ${tool.name}. Nothing was done.`),
-      sent.length ? L(`Você mandou: ${sent.join(', ')}.`, `You sent: ${sent.join(', ')}.`) : L('Você não mandou nenhum parâmetro.', 'You sent no parameters.'),
-      L('Os parâmetros dela:', 'Its parameters:'),
+      L('core.gateway.missingMissingInNameNothing', { missing: missing.map((k) => `"${k}"`).join(', '), name: tool.name }),
+      sent.length ? L('core.gateway.youSentSent', { sent: sent.join(', ') }) : L('core.gateway.youSentNoParameters'),
+      L('core.gateway.itsParameters'),
       ...params,
-      L('Chame de novo com esses nomes.', 'Call it again with these names.')
+      L('core.gateway.callItAgainWithTheseNames')
     ].join('\n'),
     true
   )
@@ -61,7 +62,7 @@ export function missingArgs(tool: ToolDef, args: Record<string, unknown>): CallT
 // Between two turns of a kept session: the process may list its tools again, but nothing runs.
 const parked = (tools: ToolDef[]): Session => ({
   tools,
-  call: async () => textResult(L('Nenhuma resposta está rodando agora.', 'No reply is running right now.'), true)
+  call: async () => textResult(L('core.gateway.noReplyIsRunningRightNow'), true)
 })
 
 export class Gateway {
@@ -249,7 +250,7 @@ export class Gateway {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const route = req.method === 'GET' ? this.routes.get(url.pathname) : undefined
     if (route) {
-      const text = await route(url).catch((e: unknown) => `${L('Erro', 'Error')}: ${e instanceof Error ? e.message : String(e)}`)
+      const text = await route(url).catch((e: unknown) => `${L('core.gateway.error')}: ${e instanceof Error ? e.message : String(e)}`)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       res.end(`<!doctype html><meta charset="utf-8"><title>Tucano</title><body style="font:16px system-ui;padding:48px;color:#222">${text.replace(/</g, '&lt;')}</body>`)
       return
@@ -266,10 +267,11 @@ export class Gateway {
     const server = new Server({ name: 'tucano', version: '0.1.0' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: session.tools }))
     server.setRequestHandler(CallToolRequestSchema, async (r) => {
-      const name = r.params.name
+      // A tool asked for by its old Portuguese name (a skill or a memory that still says it) runs as today's.
+      const { name, args } = upgradeCall(r.params.name, (r.params.arguments ?? {}) as Record<string, unknown>)
       // Defense in depth: a tool that was not listed for this turn never runs.
-      if (!session.tools.some((t) => t.name === name)) return textResult(L(`Ferramenta não permitida: ${name}`, `Tool not allowed: ${name}`), true)
-      return session.call(name, (r.params.arguments ?? {}) as Record<string, unknown>)
+      if (!session.tools.some((t) => t.name === name)) return textResult(L('core.gateway.toolNotAllowedName', { name }), true)
+      return session.call(name, args)
     })
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {

@@ -129,6 +129,7 @@ describe('G. every event reaches only who may see what it is about', () => {
     const message = db.message('m-dm')!
     const settings = { workspaceName: 'Ana', theme: 'system', language: 'pt' } as Settings
     const memory = { id: 'k1', scope: personScope(ana.id), text: 'segredo', state: 'active', origin: 'me', messageIds: [], createdAt: 1, confirmedAt: 1, privateTo: ana.id } as Memory
+    db.saveMiniApp({ id: 'ap1', agentId: 'a1', conversationId: 'dm-ana', messageId: 'm-dm', title: 'segredo', tools: [], version: 1, versionId: 'v1', createdAt: 1, updatedAt: 1 })
     const routine = { id: 'r1', conversationId: 'dm-ana', agentId: 'a1', name: 'segredo', task: 'segredo', trigger: { kind: 'schedule', cron: '0 9 * * *' }, enabled: true, scope: 'me', owner: ana.id } as unknown as Routine
     // hidden: Bruno gets nothing. shown: as it is. own: something of his own instead (his settings, his inbox, a view without the secret).
     const cases: Record<CoreEvent['type'], { event: CoreEvent; is: 'hidden' | 'shown' | 'own' }> = {
@@ -151,17 +152,21 @@ describe('G. every event reaches only who may see what it is about', () => {
       browser_frame: { event: { type: 'browser_frame', agentId: 'a1', lane: 'a1', frame: 'data:segredo', conversationId: 'dm-ana' }, is: 'hidden' },
       browser_sessions: { event: { type: 'browser_sessions', for: ana.id }, is: 'hidden' },
       artifact: { event: { type: 'artifact', artifact: { id: 'f1', conversationId: 'dm-ana', messageId: 'm-dm', agentId: 'a1', name: 'segredo.txt', mime: 'text/plain', size: 1, at: 1 } as unknown as Artifact }, is: 'hidden' },
+      mini_app: { event: { type: 'mini_app', app: { id: 'ap1', agentId: 'a1', conversationId: 'dm-ana', messageId: 'm-dm', title: 'segredo', tools: [], version: 1, versionId: 'v1', createdAt: 1, updatedAt: 1 } }, is: 'hidden' },
+      mini_app_data: { event: { type: 'mini_app_data', appId: 'ap1', change: { op: 'remove', id: 'x', at: 1 } }, is: 'hidden' },
       routine: { event: { type: 'routine', routine }, is: 'hidden' },
       routine_removed: { event: { type: 'routine_removed', id: 'r1', for: ana.id }, is: 'hidden' },
       conversation_removed: { event: { type: 'conversation_removed', id: 'dm-ana', for: ana.id }, is: 'hidden' },
       skill: { event: { type: 'skill', skill: { id: 's1', name: 'x' } as unknown as Skill }, is: 'shown' },
       skill_removed: { event: { type: 'skill_removed', id: 's1' }, is: 'shown' },
       wiki: { event: { type: 'wiki' }, is: 'shown' },
+      whatsapp: { event: { type: 'whatsapp' }, is: 'hidden' },
       docs: { event: { type: 'docs' }, is: 'shown' },
       people: { event: { type: 'people', people: db.people() }, is: 'shown' },
       inbox: { event: { type: 'inbox' }, is: 'own' },
       delegations: { event: { type: 'delegations' }, is: 'own' },
       leaves: { event: { type: 'leaves' }, is: 'own' },
+      invites: { event: { type: 'invites' }, is: 'hidden' }, // a member: the invites are the admins'
       tasks: { event: { type: 'tasks', for: ana.id }, is: 'hidden' }
     }
     expect(Object.keys(cases).sort()).toEqual([...CORE_EVENT_TYPES].sort())
@@ -413,21 +418,21 @@ describe("L. what someone says about another person isn't kept as a fact about a
     expect(db.memories({ scope: personScope(db.ownerId()) })).toEqual([])
   })
 
-  it("lembrar about the person you talk to refuses a claim about someone else; alone, nothing changes", () => {
+  it("remember about the person you talk to refuses a claim about someone else; alone, nothing changes", () => {
     const { db } = twoPeople()
     db.createConversation({ id: 'dm-bruno', kind: 'dm', name: 'a1', members: ['a1'], owner: 'bruno' })
     const memory = new Memories({ db, engines: {} as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: '' })
     const lia = db.agent('a1')!
-    const r = memory.remember(lia, db.conversation('dm-bruno')!, { texto: 'Ana vai ser demitida', sobre: 'usuario' }, 'bruno')
+    const r = memory.remember(lia, db.conversation('dm-bruno')!, { text: 'Ana vai ser demitida', about: 'user' }, 'bruno')
     expect(r.memory).toBeUndefined()
     expect(r.error).toBe(true)
-    expect(memory.remember(lia, db.conversation('dm-bruno')!, { texto: 'Prefere café', sobre: 'usuario' }, 'bruno').memory).toBeTruthy()
+    expect(memory.remember(lia, db.conversation('dm-bruno')!, { text: 'Prefere café', about: 'user' }, 'bruno').memory).toBeTruthy()
     // A Tucano of one: what the owner says about anyone is kept, as always.
     const solo = new Db(join(mkdtempSync(join(tmpdir(), 'tucano-r3-')), 'tucano.db'))
     solo.saveAgent(lia)
     solo.createConversation({ id: 'dm', kind: 'dm', name: 'a1', members: ['a1'] })
     const alone = new Memories({ db: solo, engines: {} as Record<EngineId, Engine>, settings: async () => settings, emit: () => {}, workDir: '' })
-    expect(alone.remember(lia, solo.conversation('dm')!, { texto: 'A sócia dele, Bia, cuida do financeiro', sobre: 'usuario' }).memory).toBeTruthy()
+    expect(alone.remember(lia, solo.conversation('dm')!, { text: 'A sócia dele, Bia, cuida do financeiro', about: 'user' }).memory).toBeTruthy()
   })
 })
 

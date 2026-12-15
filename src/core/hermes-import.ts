@@ -206,7 +206,7 @@ function entries(text: string): string[] {
 // The entries that fit (40, of up to 300 characters each); the summary counts the rest.
 function memoriesOf(text: string | undefined | null, which: 'agent' | 'user', notes: string[]): string[] {
   if (text === null) {
-    notes.push(which === 'agent' ? L('as memórias (MEMORY.md grande demais ou ilegível)', "the memories (MEMORY.md too big or unreadable)") : L('o que ele sabia sobre você (USER.md grande demais ou ilegível)', "what it knew about you (USER.md too big or unreadable)"))
+    notes.push(which === 'agent' ? L('core.hermesImport.memoriesMemoryMdTooBigOr') : L('core.hermesImport.whatItKnewAboutYouUserMd'))
     return []
   }
   if (!text) return []
@@ -217,11 +217,11 @@ function memoriesOf(text: string | undefined | null, which: 'agent' | 'user', no
   if (long)
     notes.push(
       which === 'agent'
-        ? L(`${long} memória${long > 1 ? 's' : ''} com mais de ${MAX_MEMORY} caracteres (copie à mão, se quiser)`, `${long} memor${long > 1 ? 'ies' : 'y'} longer than ${MAX_MEMORY} characters (copy by hand, if you want)`)
-        : L(`${long} memória${long > 1 ? 's' : ''} sobre você com mais de ${MAX_MEMORY} caracteres (copie à mão, se quiser)`, `${long} memor${long > 1 ? 'ies' : 'y'} about you longer than ${MAX_MEMORY} characters (copy by hand, if you want)`)
+        ? L('core.hermesImport.longMemoriesLongerThanMaxmemory', { long, maxMemory: MAX_MEMORY })
+        : L('core.hermesImport.longMemoriesAboutYouLonger', { long, maxMemory: MAX_MEMORY })
     )
-  const about = which === 'user' ? L(' sobre você', ' about you') : ''
-  if (over) notes.push(L(`${over} memória${over > 1 ? 's' : ''}${about} além de ${IMPORT_CAPS.memories}`, `${over} memor${over > 1 ? 'ies' : 'y'}${about} beyond ${IMPORT_CAPS.memories}`))
+  const about = which === 'user' ? L('core.hermesImport.aboutYou') : ''
+  if (over) notes.push(L('core.hermesImport.overMemoriesAboutBeyondMemories', { over, about, memories: IMPORT_CAPS.memories }))
   return fit.slice(0, IMPORT_CAPS.memories)
 }
 
@@ -349,11 +349,11 @@ function skillsOf(r: Reader, dir: string, notes: string[]): { skills: ForeignSki
     }
     mine.push({ folder, text })
   }
-  if (beyond) notes.push(L(`${beyond} skill${beyond > 1 ? 's' : ''} além de ${IMPORT_CAPS.skills}`, `${beyond} skill${beyond > 1 ? 's' : ''} beyond ${IMPORT_CAPS.skills}`))
+  if (beyond) notes.push(L('core.hermesImport.beyondSkillsBeyondSkills', { beyond, skills: IMPORT_CAPS.skills }))
   const skills = mine.flatMap(({ folder, text }) => {
     const where = basename(folder)
     if (!text) {
-      notes.push(L(`a skill ${where} (grande demais ou ilegível)`, `the ${where} skill (too big or unreadable)`))
+      notes.push(L('core.hermesImport.whereSkillTooBigOrUnreadable', { where }))
       return []
     }
     const fm = frontmatter(text)
@@ -423,7 +423,7 @@ function routinesOf(r: Reader, dir: string, now: number, notes: string[]): { rou
     const j = Array.isArray(data) ? data : obj(data)['jobs']
     jobs = Array.isArray(j) ? j : Object.entries(obj(j)).map(([id, v]) => ({ id, ...obj(v) }))
   } catch {
-    notes.push(L('as tarefas agendadas (cron/jobs.json grande demais ou ilegível)', 'the scheduled jobs (cron/jobs.json too big or unreadable)'))
+    notes.push(L('core.hermesImport.scheduledJobsCronJobsJson'))
     return { routines: [], asNames: [] }
   }
   const routines: ForeignAgent['routines'] = []
@@ -441,9 +441,9 @@ function routinesOf(r: Reader, dir: string, now: number, notes: string[]): { rou
       continue
     }
     const tz = str(j['timezone'], 64)
-    if (tz && tz !== here) notes.push(L(`o fuso da rotina "${name}" (${tz}): o horário ficou como estava, no fuso deste computador`, `the time zone of the routine "${name}" (${tz}): the time stayed as it was, in this computer's zone`))
+    if (tz && tz !== here) notes.push(L('core.hermesImport.timeZoneOfTheRoutineName', { name, tz }))
     const skills = arr(j['skills']).filter((x): x is string => typeof x === 'string')
-    routines.push({ name, prompt: skills.length ? `${prompt}\n\n${L('Use a skill', 'Use the skill')}: ${skills.join(', ')}` : prompt, schedule })
+    routines.push({ name, prompt: skills.length ? `${prompt}\n\n${L('core.hermesImport.useTheSkill')}: ${skills.join(', ')}` : prompt, schedule })
   }
   return { routines, asNames }
 }
@@ -451,8 +451,8 @@ function routinesOf(r: Reader, dir: string, now: number, notes: string[]): { rou
 // The jobs that stay only as names, for the summary after importing (the preview lists them itself).
 function asNamesNote(asNames: string[]): string[] {
   if (!asNames.length) return []
-  const shown = asNames.slice(0, 10).map((n) => `"${n}"`).join(', ') + (asNames.length > 10 ? L(` e mais ${asNames.length - 10}`, ` and ${asNames.length - 10} more`) : '')
-  return [L(`as tarefas agendadas ${shown} (horário sem equivalente aqui, só roda um script, ou além de ${IMPORT_CAPS.routines}: crie de novo, se quiser)`, `the scheduled jobs ${shown} (a schedule with no match here, a script only, or beyond ${IMPORT_CAPS.routines}: make them again, if you want)`)]
+  const shown = asNames.slice(0, 10).map((n) => `"${n}"`).join(', ') + (asNames.length > 10 ? L('core.hermesImport.andAsnamescountMore', { asNamesCount: asNames.length - 10 }) : '')
+  return [L('core.hermesImport.scheduledJobsShownASchedule', { shown, routines: IMPORT_CAPS.routines })]
 }
 
 // ---------- config.yaml: only names ----------
@@ -479,7 +479,7 @@ function configOf(r: Reader, dir: string, notes: string[]): Config {
     if (raw === null) throw new Error()
     c = obj(parseYaml(raw, { maxAliasCount: 100 }))
   } catch {
-    notes.push(L('as configurações (config.yaml grande demais ou ilegível)', 'the settings (config.yaml too big or unreadable)'))
+    notes.push(L('core.hermesImport.settingsConfigYamlTooBig'))
     return { servers: [], gateways: [], off: [] }
   }
   // Names only: nothing of a server's command, URL or env is kept. One turned off in Hermes (hermes
@@ -487,7 +487,7 @@ function configOf(r: Reader, dir: string, notes: string[]): Config {
   const all = Object.entries(obj(c['mcp_servers'])).map(([k, v]) => [k.slice(0, 128), falsy(obj(v)['enabled']) || truthy(obj(v)['disabled'])] as const)
   const servers = all.filter(([, off]) => !off).map(([k]) => k)
   const off = all.filter(([, off]) => off).map(([k]) => k)
-  if (off.length) notes.push(L(`os servidores MCP desligados no Hermes: ${off.slice(0, 10).join(', ')}${off.length > 10 ? ` e mais ${off.length - 10}` : ''}`, `the MCP servers turned off in Hermes: ${off.slice(0, 10).join(', ')}${off.length > 10 ? ` and ${off.length - 10} more` : ''}`))
+  if (off.length) notes.push(L('core.hermesImport.mcpServersTurnedOffInHermes', { off: off.slice(0, 10).join(', '), offCount: off.length > 10, offCount2: (off.length > 10) ? (off.length - 10) : undefined }))
   // Where Hermes reads a platform block (gateway/config_loader.py merge_platform_sections), later
   // winning: gateway.platforms, platforms, then gateway.<platform>. A block at the top, by its name,
   // wins over them all when it has `enabled` (bridge_platform_shared_keys); without it, it is only
@@ -552,20 +552,20 @@ const titled = (key: string): string => {
 function readProfile(r: Reader, dir: string, key: string, now: number, running: string[] = []): HermesProfileRead {
   const notes: string[] = []
   const soulText = allowed(r, dir, 'SOUL.md')
-  if (soulText === null) notes.push(L('o SOUL.md (grande demais ou ilegível)', 'SOUL.md (too big or unreadable)'))
+  if (soulText === null) notes.push(L('core.hermesImport.soulMdTooBigOrUnreadable'))
   const instructions = soulText ? soulOf(soulText) : ''
-  if (!instructions && soulText !== null) notes.push(L('as instruções (não havia um SOUL.md escrito: ficou sem)', 'the instructions (there was no written SOUL.md: it has none)'))
+  if (!instructions && soulText !== null) notes.push(L('core.hermesImport.instructionsThereWasNoWritten'))
   const memories = memoriesOf(allowed(r, dir, 'memories/MEMORY.md'), 'agent', notes)
   const userMemories = memoriesOf(allowed(r, dir, 'memories/USER.md'), 'user', notes)
   const { skills, stock } = skillsOf(r, dir, notes)
-  if (stock) notes.push(L(`${stock} skill${stock > 1 ? 's' : ''} que já ${stock > 1 ? 'vêm' : 'vem'} com o Hermes, sem mudança (não ${stock > 1 ? 'são suas' : 'é sua'})`, `${stock} skill${stock > 1 ? 's' : ''} that come${stock > 1 ? '' : 's'} with Hermes, unchanged (not yours)`))
+  if (stock) notes.push(L('core.hermesImport.stockSkillsThatComeWithHermes', { stock }))
   const { routines, asNames } = routinesOf(r, dir, now, notes)
   const config = configOf(r, dir, notes)
   config.gateways = uniq([...config.gateways, ...running.filter((n) => !config.off.includes(n))])
   // The same model on the Hermes engine here, when its provider is named; else this app's default.
   const m = config.model
   const modelId = m && m.provider && m.provider !== 'auto' ? customModel('hermes', `${m.provider}/${m.model}`) : undefined
-  if (m && !modelId) notes.push(L(`o modelo ${m.model} (o provedor era automático: ficou o modelo padrão)`, `the ${m.model} model (the provider was automatic: it got the default model)`))
+  if (m && !modelId) notes.push(L('core.hermesImport.modelModelTheProviderWas', { model: m.model }))
   const name = key === 'default' ? 'Hermes' : titled(key)
   return {
     meta: { key, name, instructions: !!instructions, memories: memories.length, userMemories: userMemories.length, skills: skills.length, routines: routines.length, routinesAsNames: asNames },
@@ -605,9 +605,9 @@ export function readHermes(path: string, opts: HermesReadOpts = {}): HermesRead 
   try {
     r = reader(root, opts)
   } catch {
-    throw new Error(L(`Não achei a pasta ${root}.`, `I couldn't find the folder ${root}.`))
+    throw new Error(L('core.hermesImport.iCouldntFindTheFolderRoot', { root }))
   }
-  if (!r.isDir(root)) throw new Error(L(`${root} não é uma pasta.`, `${root} isn't a folder.`))
+  if (!r.isDir(root)) throw new Error(L('core.hermesImport.rootIsntAFolder', { root }))
   const now = opts.now ?? Date.now()
   const profiles: HermesProfileRead[] = []
   const notes: string[] = []
@@ -620,10 +620,10 @@ export function readHermes(path: string, opts: HermesReadOpts = {}): HermesRead 
     profiles.push(readProfile(r, dir, n, now, [...statePlatforms(rootState, n), ...statePlatforms(gatewayState(r, dir))]))
   }
   const over = names.length - room
-  if (over > 0) notes.push(L(`${over} perfi${over > 1 ? 's' : 'l'} além de ${IMPORT_CAPS.agents}`, `${over} profile${over > 1 ? 's' : ''} beyond ${IMPORT_CAPS.agents}`))
-  if (!profiles.length) throw new Error(L(`${root} não parece uma pasta do Hermes: não tem SOUL.md, memórias, a lista de skills do Hermes nem um config.yaml do Hermes.`, `${root} doesn't look like a Hermes folder: it has no SOUL.md, memories, Hermes's skills list or a Hermes config.yaml.`))
+  if (over > 0) notes.push(L('core.hermesImport.overProfilesBeyondAgents', { over, agents: IMPORT_CAPS.agents }))
+  if (!profiles.length) throw new Error(L('core.hermesImport.rootDoesntLookLikeAHermes', { root }))
   // What never comes, said once.
-  if (r.isDir(join(root, 'sessions')) || r.exists(join(root, 'state.db'))) notes.push(L('as conversas e o histórico (sessions, state.db)', 'the conversations and history (sessions, state.db)'))
+  if (r.isDir(join(root, 'sessions')) || r.exists(join(root, 'state.db'))) notes.push(L('core.hermesImport.conversationsAndHistorySessions'))
   return { path: r.real, profiles, notes }
 }
 
@@ -643,14 +643,14 @@ export function hermesPreview(read: HermesRead): HermesPreview {
 export function gatewaysNote(gateways: string[]): string {
   const list = gateways.join(', ')
   return gateways.includes('Telegram')
-    ? L(`onde o Hermes conversava (${list}): não vem; aqui, o Telegram se liga em Configurações`, `where Hermes chatted (${list}): it doesn't come; here, Telegram is turned on in Settings`)
-    : L(`onde o Hermes conversava (${list}): não vem`, `where Hermes chatted (${list}): it doesn't come`)
+    ? L('core.hermesImport.whereHermesChattedListIt', { list })
+    : L('core.hermesImport.whereHermesChattedListIt2', { list })
 }
 
 // The chosen profiles (by key; none chosen: all) as a team for applyForeignTeam.
 export function hermesTeam(read: HermesRead, keys: string[]): ForeignTeam {
   const chosen = keys.length ? read.profiles.filter((p) => keys.includes(p.meta.key)) : read.profiles
-  if (!chosen.length) throw new Error(L('Escolha pelo menos um perfil do Hermes.', 'Choose at least one Hermes profile.'))
+  if (!chosen.length) throw new Error(L('core.hermesImport.chooseAtLeastOneHermesProfile'))
   const gateways = uniq(chosen.flatMap((p) => p.config.gateways))
   const notes = [...read.notes]
   if (gateways.length) notes.push(gatewaysNote(gateways))

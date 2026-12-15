@@ -121,16 +121,16 @@ describe('downloads and files in the browser tools', () => {
 
   it('a click that downloads says what landed, after waiting for it; one over the limit is refused', async () => {
     fake.page.download = { name: 'fatura-nov.pdf', bytes: 500 }
-    const r = await browser.call(lia(), 'navegador_clicar', { alvo: '#4' }, ctx)
+    const r = await browser.call(lia(), 'browser_click', { target: '#4' }, ctx)
     expect(text(r.result)).toContain('Baixou: fatura-nov.pdf')
-    expect(text(r.result)).toContain('navegador_anexar')
+    expect(text(r.result)).toContain('browser_attach')
     expect(readFileSync(join(downloadsFolder(dataDir, 'lia-0001'), 'fatura-nov.pdf'))).toHaveLength(500)
 
     fake.page.download = { name: 'gigante.zip', bytes: 5000 }
-    expect(text((await browser.call(lia(), 'navegador_clicar', { alvo: '#4' }, ctx)).result)).toContain('Download recusado: gigante.zip')
+    expect(text((await browser.call(lia(), 'browser_click', { target: '#4' }, ctx)).result)).toContain('Download recusado: gigante.zip')
     expect(existsSync(join(downloadsFolder(dataDir, 'lia-0001'), 'gigante.zip'))).toBe(false)
 
-    const list = text((await browser.call(lia(), 'navegador_baixados', {}, ctx)).result)
+    const list = text((await browser.call(lia(), 'browser_downloads', {}, ctx)).result)
     expect(list).toContain('fatura-nov.pdf')
     expect(list).toContain('https://conta.luz.com.br/fatura.pdf') // where it came from, without its token
     expect(list).not.toContain('token=abc')
@@ -141,7 +141,7 @@ describe('downloads and files in the browser tools', () => {
     const folder = downloadsFolder(dataDir, 'lia-0001')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'fatura-nov.pdf'), '%PDF-1.4 fatura')
-    const r = await browser.call(lia(), 'navegador_anexar', { arquivo: 'fatura-nov.pdf', titulo: 'Fatura de novembro' }, ctx)
+    const r = await browser.call(lia(), 'browser_attach', { file: 'fatura-nov.pdf', title: 'Fatura de novembro' }, ctx)
     expect(r.result.isError).toBeFalsy()
     expect(r.artifact).toMatchObject({ kind: 'pdf', name: 'fatura-nov.pdf', title: 'Fatura de novembro', conversationId: 'c1', messageId: 'm1', agentId: 'lia-0001', size: 15 })
     expect(readFileSync(join(dataDir, 'artifacts', r.artifact!.id, 'fatura-nov.pdf'), 'utf8')).toBe('%PDF-1.4 fatura')
@@ -152,7 +152,7 @@ describe('downloads and files in the browser tools', () => {
     writeFileSync(join(downloadsFolder(dataDir, 'theo-001'), 'dele.pdf'), 'x')
     symlinkSync(join(dataDir, 'test.db'), join(folder, 'banco.pdf'))
     for (const arquivo of ['../theo-001/dele.pdf', '../../test.db', join(dataDir, 'test.db'), 'banco.pdf', '.log', 'nada.pdf']) {
-      const no = await browser.call(lia(), 'navegador_anexar', { arquivo }, ctx)
+      const no = await browser.call(lia(), 'browser_attach', { file: arquivo }, ctx)
       expect(no.result.isError, arquivo).toBe(true)
       expect(no.artifact, arquivo).toBeUndefined()
     }
@@ -167,8 +167,8 @@ describe('downloads and files in the browser tools', () => {
   })
 
   it('is not offered on a computer lent to a server, where there is no chat or saved login to use', () => {
-    expect(browserTools().map((t) => t.name)).toEqual(expect.arrayContaining(['navegador_baixados', 'navegador_anexar', 'navegador_login']))
-    expect([...CHAT_ONLY_BROWSER_TOOLS].sort()).toEqual(['navegador_anexar', 'navegador_baixados', 'navegador_login'])
+    expect(browserTools().map((t) => t.name)).toEqual(expect.arrayContaining(['browser_downloads', 'browser_attach', 'browser_login']))
+    expect([...CHAT_ONLY_BROWSER_TOOLS].sort()).toEqual(['browser_attach', 'browser_downloads', 'browser_login'])
   })
 })
 
@@ -217,15 +217,15 @@ describe('saved logins', () => {
     const conv = { id: 'c1', kind: 'channel' as const, name: 'contas', members: ['lia-0001'], createdAt: 0 }
     const p = systemPrompt({ agent: lia(), settings, conversation: conv, peers: [], browser: true, browserLogins: browser.loginSites('lia-0001') })
     expect(p).toContain('https://conta.luz.com.br')
-    expect(p).toContain('navegador_login')
+    expect(p).toContain('browser_login')
     expect(p).toContain('código de verificação por email')
-    expect(p).toContain('navegador_anexar')
+    expect(p).toContain('browser_attach')
     expect(p).not.toContain(PASSWORD)
     expect(p).not.toContain('edu@exemplo.com')
   })
 
   it('types the saved login into the fields named by number, and the password never comes back', async () => {
-    const r = await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, ctx)
+    const r = await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, ctx)
     expect(r.result.isError).toBeFalsy()
     const fills = fake.calls.filter((c) => c.op === 'fill').map((c) => c.args)
     expect(fills).toEqual([
@@ -241,14 +241,14 @@ describe('saved logins', () => {
     const [l] = logins.logins(owner)
     await logins.saveLogin(owner, { id: l!.id, site: 'https://conta.luz.com.br', password: 'op://Casa/Luz/senha', agents: l!.agents })
     expect(logins.logins(owner)).toMatchObject([{ username: 'edu@exemplo.com' }]) // the username kept
-    await browser.call(lia(), 'navegador_login', { senha: '2' }, ctx)
+    await browser.call(lia(), 'browser_login', { password: '2' }, ctx)
     expect(fake.calls.find((c) => c.op === 'fill')!.args).toMatchObject({ ref: 2, text: PASSWORD, password: true })
   })
 
   it('refuses any origin but the exact one it was saved for', async () => {
     for (const url of ['https://conta.luz.com.br.golpe.com/entrar', 'https://luz.com.br/entrar', 'http://conta.luz.com.br/entrar', 'https://conta.luz.com.br:444/entrar', 'about:blank']) {
       fake.page.url = url
-      const r = await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, ctx)
+      const r = await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, ctx)
       expect(r.result.isError, url).toBe(true)
       expect(text(r.result), url).toContain('https://conta.luz.com.br') // says where it has one
     }
@@ -256,7 +256,7 @@ describe('saved logins', () => {
   })
 
   it('each sign-in goes in the Cofre’s log, for whoever the work was', async () => {
-    await browser.call(lia(), 'navegador_login', { usuario: '#1', senha: '#2' }, { ...ctx, personId: 'owner' })
+    await browser.call(lia(), 'browser_login', { username: '#1', password: '#2' }, { ...ctx, personId: 'owner' })
     expect(db.vaultUses()).toMatchObject([{ name: 'https://conta.luz.com.br', agentId: 'lia-0001', via: 'login', personId: 'owner' }])
   })
 
@@ -279,7 +279,7 @@ describe('the runner with a saved login', () => {
     const fake = fakeHost(dataDir)
     const browser = new Browser({ host: fake.host, db, dataDir, emit: () => {}, me: () => 'Edu', logins })
     const ready = { installed: true, loggedIn: true }
-    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+    const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
     const gateway = new Gateway()
     await gateway.start()
     const turns: Turn[] = []
@@ -288,13 +288,13 @@ describe('the runner with a saved login', () => {
       id: 'claude',
       async *run(turn) {
         turns.push(turn)
-        results.push(await callTool(turn.mcpUrl!, 'navegador_abrir', { url: 'https://conta.luz.com.br/entrar' }))
-        results.push(await callTool(turn.mcpUrl!, 'navegador_login', { usuario: '#1', senha: '#2' }))
-        results.push(await callTool(turn.mcpUrl!, 'navegador_ler', {}))
+        results.push(await callTool(turn.mcpUrl!, 'browser_open', { url: 'https://conta.luz.com.br/entrar' }))
+        results.push(await callTool(turn.mcpUrl!, 'browser_login', { username: '#1', password: '#2' }))
+        results.push(await callTool(turn.mcpUrl!, 'browser_read', {}))
         yield { type: 'done', text: 'Entrei.', usage: { inputTokens: 1000, cacheReadTokens: 0, outputTokens: 10 } }
       }
     }
-    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
+    const r = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'w-')), gateway, browser })
     await r.send('c1', '@lia entra na conta de luz')
     await r.idle()
     await gateway.stop()

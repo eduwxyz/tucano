@@ -13,18 +13,18 @@ export interface Screen {
 }
 
 export const SCREENS: Record<string, Screen> = {
-  connectors: { label: () => L('Conectores', 'Connectors'), view: 'connectors' },
-  routines: { label: () => L('Rotinas', 'Routines'), view: 'routines' },
-  skills: { label: () => L('Skills', 'Skills'), view: 'skills' },
-  memory: { label: () => L('Memória', 'Memory'), view: 'memory' },
-  wiki: { label: () => L('Wiki', 'Wiki'), view: 'wiki' },
-  approvals: { label: () => L('Aprovações', 'Approvals'), view: 'approvals' },
-  usage: { label: () => L('Uso e limites', 'Usage and limits'), view: 'usage' },
-  report: { label: () => L('Boletim', 'Report'), view: 'report' },
-  settings: { label: () => L('Configurações', 'Settings'), view: 'settings', tab: 'geral' },
-  'settings/models': { label: () => L('Configurações › Modelos', 'Settings › Models'), view: 'settings', tab: 'modelos' },
-  'settings/agents': { label: () => L('Configurações › Agentes', 'Settings › Agents'), view: 'settings', tab: 'agentes' },
-  'settings/phone': { label: () => L('Configurações › Celular e GitHub', 'Settings › Phone and GitHub'), view: 'settings', tab: 'integracoes' }
+  connectors: { label: () => L('shared.screens.connectors'), view: 'connectors' },
+  routines: { label: () => L('shared.screens.routines'), view: 'routines' },
+  skills: { label: () => L('shared.screens.skills'), view: 'skills' },
+  memory: { label: () => L('shared.screens.memory'), view: 'memory' },
+  wiki: { label: () => L('shared.screens.wiki'), view: 'wiki' },
+  approvals: { label: () => L('shared.screens.approvals'), view: 'approvals' },
+  usage: { label: () => L('shared.screens.usageAndLimits'), view: 'usage' },
+  report: { label: () => L('shared.screens.report'), view: 'report' },
+  settings: { label: () => L('shared.screens.settings'), view: 'settings', tab: 'geral' },
+  'settings/models': { label: () => L('shared.screens.settingsModels'), view: 'settings', tab: 'modelos' },
+  'settings/agents': { label: () => L('shared.screens.settingsAgents'), view: 'settings', tab: 'agentes' },
+  'settings/phone': { label: () => L('shared.screens.settingsPhoneAndGithub'), view: 'settings', tab: 'integracoes' }
 }
 
 // The ids that came before the English ones, which messages, memories and the guide already carry.

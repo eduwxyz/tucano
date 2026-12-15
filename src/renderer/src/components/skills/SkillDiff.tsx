@@ -7,13 +7,13 @@ export function Diff({ before, after }: { before: string; after: string }): Reac
   const comparison = useMemo(() => compareSkill(before, after), [before, after])
   if (comparison.kind === 'full') return (
     <div className="diff-full">
-      <p className="hint">{L('Mudança grande: as duas versões aparecem por inteiro.', 'Large change: both versions are shown in full.')}</p>
-      <section aria-label={L('Antes', 'Before')}>
-        <h4 className="field__label">{L('Antes', 'Before')}</h4>
+      <p className="hint">{L('ui.skills.skillDiff.largeChangeBothVersionsAre')}</p>
+      <section aria-label={L('ui.skills.skillDiff.before')}>
+        <h4 className="field__label">{L('ui.skills.skillDiff.before')}</h4>
         <pre className="diff">{before}</pre>
       </section>
-      <section aria-label={L('Depois', 'After')}>
-        <h4 className="field__label">{L('Depois', 'After')}</h4>
+      <section aria-label={L('ui.skills.skillDiff.after')}>
+        <h4 className="field__label">{L('ui.skills.skillDiff.after')}</h4>
         <pre className="diff">{after}</pre>
       </section>
     </div>

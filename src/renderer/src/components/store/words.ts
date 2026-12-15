@@ -3,12 +3,12 @@ import { L } from '../../../../shared/lang'
 import { STORE, STORE_SERVICES, type StoreAgent, type StoreItem } from '../../../../shared/store'
 import { storeNeeds } from '../../../../shared/store-plan'
 
-export const agentsCount = (n: number): string => L(`${n} agente${n === 1 ? '' : 's'}`, `${n} agent${n === 1 ? '' : 's'}`)
-export const routinesCount = (n: number): string => L(`${n} rotina${n === 1 ? '' : 's'}`, `${n} routine${n === 1 ? '' : 's'}`)
+export const agentsCount = (n: number): string => L('ui.store.words.nAgents', { n })
+export const routinesCount = (n: number): string => L('ui.store.words.nRoutines', { n })
 export const routinesOf = (agents: readonly StoreAgent[]): number => agents.reduce((n, a) => n + a.routines.length, 0)
 
 // "os quatro", as a person would say it; a number past ten.
-const WORDS = (): string[] => [L('dois', 'two'), L('três', 'three'), L('quatro', 'four'), L('cinco', 'five'), L('seis', 'six'), L('sete', 'seven'), L('oito', 'eight'), L('nove', 'nine'), L('dez', 'ten')]
+const WORDS = (): string[] => [L('ui.store.words.two'), L('ui.store.words.three'), L('ui.store.words.four'), L('ui.store.words.five'), L('ui.store.words.six'), L('ui.store.words.seven'), L('ui.store.words.eight'), L('ui.store.words.nine'), L('ui.store.words.ten')]
 export const countWord = (n: number): string => WORDS()[n - 2] ?? String(n)
 
 export const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)

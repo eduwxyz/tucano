@@ -36,7 +36,7 @@ describe('schedule', () => {
 
 describe('routines', () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   const agent = (id: string, handle: string, extra: Partial<Agent> = {}): Agent => ({
     id, name: handle[0]!.toUpperCase() + handle.slice(1), handle, role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false, ...extra
   })
@@ -60,7 +60,7 @@ describe('routines', () => {
     clock = at(2026, 10, 19, 8, 0) // a Monday
     const base = fakeEngine('claude', { delayMs: 1 })
     const claude: Engine = { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }
-    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude, codex: fakeEngine('codex', { delayMs: 1 }), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     const emit = (_: CoreEvent): void => {}
     gateway = new Gateway()
     await gateway.start()
@@ -233,12 +233,12 @@ describe('routines', () => {
     const lia = db.agent('a1')!
     const theo = db.agent('a2')!
     const dm = db.conversation('d1')!
-    const ask = { nome: 'x', pedido: 'y', horario: '9:00' }
+    const ask = { name: 'x', request: 'y', time: '9:00' }
     const mine = routines.schedule(lia, dm, ask)
     expect(mine.routine?.schedule).toEqual({ days: [0, 1, 2, 3, 4, 5, 6], time: '09:00' })
-    expect(routines.schedule(theo, dm, { ...ask, substitui: mine.routine!.id }).error).toBe(true)
+    expect(routines.schedule(theo, dm, { ...ask, replaces: mine.routine!.id }).error).toBe(true)
     expect(routines.cancel(theo, mine.routine!.id).error).toBe(true)
-    expect(routines.schedule(lia, dm, { ...ask, dias: ['sex', 'sábado'], substitui: mine.routine!.id }).routine?.schedule.days).toEqual([5, 6])
+    expect(routines.schedule(lia, dm, { ...ask, days: ['sex', 'sábado'], replaces: mine.routine!.id }).routine?.schedule.days).toEqual([5, 6])
     for (let i = 1; i < MAX_AGENT_ROUTINES; i++) routines.schedule(lia, dm, ask)
     expect(routines.schedule(lia, dm, ask)).toMatchObject({ error: true, reply: expect.stringContaining('Cancele') as string })
     expect(routines.cancel(lia, mine.routine!.id).reply).toContain('apagada')
@@ -247,14 +247,14 @@ describe('routines', () => {
 
   it("follows the agent's own limit, kept as a whole number of at least 1", () => {
     const dm = db.conversation('d1')!
-    const ask = { nome: 'x', pedido: 'y', horario: '9:00' }
+    const ask = { name: 'x', request: 'y', time: '9:00' }
     db.saveAgent({ ...db.agent('a1')!, maxRoutines: 2 })
     const lia = db.agent('a1')!
     expect(lia.maxRoutines).toBe(2) // survives a save and a load
     const first = routines.schedule(lia, dm, ask)
     routines.schedule(lia, dm, ask)
     expect(routines.schedule(lia, dm, ask)).toMatchObject({ error: true, reply: expect.stringContaining('2 rotinas') as string })
-    expect(routines.schedule(lia, dm, { ...ask, horario: '10:00', substitui: first.routine!.id }).error).toBeFalsy() // replacing at the cap
+    expect(routines.schedule(lia, dm, { ...ask, time: '10:00', replaces: first.routine!.id }).error).toBeFalsy() // replacing at the cap
     expect(db.routines()).toHaveLength(2)
 
     // Above the old fixed 10, with no upper bound.
@@ -288,7 +288,7 @@ describe('quiet hours', () => {
 // A reply that fails is tried again in place, up to twice, and then stays failed.
 describe('routine retries', () => {
   const ready = { installed: true, loggedIn: true }
-  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   const lia: Agent = { id: 'a1', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
 
   let db: Db
@@ -323,7 +323,7 @@ describe('routine retries', () => {
         else yield { type: 'done', text: doneText, usage: { inputTokens: 1, cacheReadTokens: 0, outputTokens: 1 } }
       }
     }
-    const engines: Record<EngineId, Engine> = { claude: flaky, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+    const engines: Record<EngineId, Engine> = { claude: flaky, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
     gateway = new Gateway()
     await gateway.start()
     routines = new Routines({

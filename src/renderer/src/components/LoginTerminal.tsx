@@ -9,8 +9,8 @@ import { Icon } from './ui'
 
 const copy = (text: string): void =>
   void navigator.clipboard.writeText(text).then(
-    () => toast(L('Copiado', 'Copied')),
-    () => toast(L('Não consegui copiar.', "I couldn't copy."))
+    () => toast(L('ui.loginTerminal.copied')),
+    () => toast(L('ui.loginTerminal.iCouldntCopy'))
   )
 
 export function LoginHost(): ReactNode {
@@ -31,7 +31,7 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
       void loginScreen().then((now) => {
         if (!now) return
         // Another sign-in started (one at a time): this one is over.
-        if (now.id !== first.id) return setS((was) => ({ ...was, state: 'cancelled', error: L('Outro login começou no lugar deste.', 'Another sign-in took its place.') }))
+        if (now.id !== first.id) return setS((was) => ({ ...was, state: 'cancelled', error: L('ui.loginTerminal.anotherSignInTookItsPlace') }))
         setS(now)
         if (now.state === 'done') refreshEngines()
       })
@@ -48,33 +48,33 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
   const again = (): void => void loginEngine(s.engine)
 
   return (
-    <Modal title={L(`Entrar no ${label}`, `Sign in to ${label}`)} onClose={close} className="login-term">
+    <Modal title={L('ui.loginTerminal.signInToLabel', { label })} onClose={close} className="login-term">
       {s.state === 'done' ? (
         <p className="note note--ok">
-          <Icon name="check" size={14} /> {L(`Pronto: o ${label} está conectado.`, `Done: ${label} is connected.`)}
+          <Icon name="check" size={14} /> {L('ui.loginTerminal.doneLabelIsConnected', { label })}
         </p>
       ) : (
         <>
           <p className="small modal__lead">
             {s.hint ??
               (s.code
-                ? L('Abra a página, entre na sua conta e digite o código abaixo.', 'Open the page, sign in to your account and type the code below.')
-                : L('Abra a página e entre na sua conta. Se ela mostrar um código no fim, cole aqui embaixo.', 'Open the page and sign in to your account. If it shows a code at the end, paste it below.'))}
+                ? L('ui.loginTerminal.openThePageSignInToYourAccount')
+                : L('ui.loginTerminal.openThePageAndSignInToYour'))}
           </p>
           {(s.url || s.code) && (
             <div className="login-term__go">
               {s.url && (
                 <button className="btn btn--primary btn--sm" onClick={() => openExternal(s.url!)}>
-                  {L('Abrir a página de login', 'Open the sign-in page')}
+                  {L('ui.loginTerminal.openTheSignInPage')}
                 </button>
               )}
               {s.url && (
                 <button className="btn btn--ghost btn--sm" onClick={() => copy(s.url!)}>
-                  <Icon name="copy" size={13} /> {L('Copiar link', 'Copy link')}
+                  <Icon name="copy" size={13} /> {L('ui.loginTerminal.copyLink')}
                 </button>
               )}
               {s.code && (
-                <button className="login-term__code" onClick={() => copy(s.code!)} title={L('Copiar o código', 'Copy the code')}>
+                <button className="login-term__code" onClick={() => copy(s.code!)} title={L('ui.loginTerminal.copyTheCode')}>
                   <span className="mono">{s.code}</span> <Icon name="copy" size={13} />
                 </button>
               )}
@@ -82,8 +82,8 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
           )}
         </>
       )}
-      <pre className="login-term__screen" aria-label={L('A tela do login', 'The sign-in screen')} aria-live="polite">
-        {s.lines.join('\n') || L('Abrindo…', 'Opening…')}
+      <pre className="login-term__screen" aria-label={L('ui.loginTerminal.signInScreen')} aria-live="polite">
+        {s.lines.join('\n') || L('ui.loginTerminal.opening')}
       </pre>
       {running && (
         <>
@@ -95,18 +95,18 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
               setText('')
             }}
           >
-            <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={L('Cole o código ou digite aqui', 'Paste the code or type here')} autoComplete="off" spellCheck={false} />
+            <input className="grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={L('ui.loginTerminal.pasteTheCodeOrTypeHere')} autoComplete="off" spellCheck={false} />
             <button className="btn btn--sm" type="submit">
-              {L('Enviar', 'Send')}
+              {L('ui.loginTerminal.send')}
             </button>
           </form>
-          <div className="login-term__keys" aria-label={L('Teclas', 'Keys')}>
+          <div className="login-term__keys" aria-label={L('ui.loginTerminal.keys')}>
             {(
               [
-                ['up', '↑', L('Para cima', 'Up')],
-                ['down', '↓', L('Para baixo', 'Down')],
-                ['left', '←', L('Para a esquerda', 'Left')],
-                ['right', '→', L('Para a direita', 'Right')],
+                ['up', '↑', L('ui.loginTerminal.up')],
+                ['down', '↓', L('ui.loginTerminal.down')],
+                ['left', '←', L('ui.loginTerminal.left')],
+                ['right', '→', L('ui.loginTerminal.right')],
                 ['tab', 'Tab', 'Tab'],
                 ['enter', 'Enter', 'Enter'],
                 ['esc', 'Esc', 'Esc']
@@ -121,16 +121,16 @@ function LoginWindow({ first }: { first: LoginScreen }): ReactNode {
       )}
       {(s.state === 'failed' || s.state === 'cancelled') && (
         <div className="row">
-          <span className="small grow field__error">{s.error ?? L('O login foi interrompido.', 'The sign-in was stopped.')}</span>
+          <span className="small grow field__error">{s.error ?? L('ui.loginTerminal.signInWasStopped')}</span>
           <button className="btn btn--sm btn--primary" onClick={again}>
-            {L('Tentar de novo', 'Try again')}
+            {L('ui.loginTerminal.tryAgain')}
           </button>
         </div>
       )}
       {!running && (
         <div className="row row--end">
           <button className="btn btn--sm" onClick={close}>
-            {L('Fechar', 'Close')}
+            {L('ui.loginTerminal.close')}
           </button>
         </div>
       )}

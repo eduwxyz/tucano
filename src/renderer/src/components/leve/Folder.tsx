@@ -22,10 +22,10 @@ import { Back } from './Leve'
 import { FolderAccessSheet } from './team/FolderAccess'
 import { FolderCard, FolderWhoChip, useFolderWho, useMayShare } from './team/FolderCard'
 
-const files = (n: number): string => (n === 1 ? L('1 arquivo', '1 file') : L(`${n} arquivos`, `${n} files`))
+const files = (n: number): string => (n === 1 ? L('ui.leve.folder.n1File') : L('ui.leve.folder.nFiles', { n }))
 
 // The way back to the files page, by the name it has: "Meus arquivos" alone, "Arquivos" with a team.
-const useFilesName = (): string => (useStore(teamMode) ? L('Arquivos', 'Files') : L('Meus arquivos', 'My files'))
+const useFilesName = (): string => (useStore(teamMode) ? L('ui.leve.folder.files') : L('ui.leve.folder.myFiles'))
 
 // A folder or a file, from the view; gone or not seen any more: back to Meus arquivos, with a word.
 export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: string }): ReactNode {
@@ -36,12 +36,12 @@ export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: strin
       <div className="lv-page">
         <Back to={{ kind: 'arquivos' }} label={home} />
         {loading ? (
-          <p className="lv-calm">{L('Abrindo…', 'Opening…')}</p>
+          <p className="lv-calm">{L('ui.leve.folder.opening')}</p>
         ) : (
           <p className="lv-calm">
-            {L('Não consegui abrir seus arquivos.', "I couldn't open your files.")} {error}{' '}
+            {L('ui.leve.folder.iCouldntOpenYourFiles')} {error}{' '}
             <button className="lv-link" onClick={retry}>
-              {L('Tentar de novo', 'Try again')}
+              {L('ui.leve.folder.tryAgain')}
             </button>
           </p>
         )}
@@ -55,7 +55,7 @@ export function LeveDocs({ folderId, docId }: { folderId?: string; docId?: strin
   return (
     <div className="lv-page">
       <Back to={{ kind: 'arquivos' }} label={home} />
-      <p className="lv-calm">{L('Esse arquivo ou pasta não está mais aqui, ou você não tem acesso a ele.', "That file or folder isn't here anymore, or you don't have access to it.")}</p>
+      <p className="lv-calm">{L('ui.leve.folder.thatFileOrFolderIsntHere')}</p>
     </div>
   )
 }
@@ -109,18 +109,18 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
           {team && (
             <p className="lvt-fold__who">
               <FolderWhoChip who={seenBy(folder.id)} name={folder.name} />
-              {seenBy(folder.id).approval && <span>{L('Pede aprovação: o que um colega guarda aqui espera um sim.', 'Asks for approval: what a colleague keeps here waits for a yes.')}</span>}
+              {seenBy(folder.id).approval && <span>{L('ui.leve.folder.asksForApprovalWhatAColleague')}</span>}
             </p>
           )}
         </div>
         {team && mayShare(folder.id) && (
           <button className="lv-btn lv-btn--tall" onClick={() => setSharing(folder)}>
-            <Icon name="lock" size={14} /> {L('Quem entra', 'Who gets in')}
+            <Icon name="lock" size={14} /> {L('ui.leve.folder.whoGetsIn')}
           </button>
         )}
         {may && (
           <button className="lv-btn lv-btn--tall" disabled={upload.sending.length > 0} onClick={() => pick.current?.click()}>
-            {upload.sending.length ? L('Enviando…', 'Sending…') : L('Enviar arquivo', 'Send a file')}
+            {upload.sending.length ? L('ui.leve.folder.sending') : L('ui.leve.folder.sendAFile')}
           </button>
         )}
         <input
@@ -140,13 +140,13 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
         <p key={r.key} className="lv-draft__error lv-fold__refused">
           {r.text}{' '}
           <button className="lv-link" onClick={() => upload.dismiss(r.key)}>
-            {L('Ok', 'Ok')}
+            {L('ui.leve.folder.ok')}
           </button>
         </p>
       ))}
       {inside.length > 0 && (
         <section className="lv-sec">
-          <h2 className="lv-h2">{L('Pastas', 'Folders')}</h2>
+          <h2 className="lv-h2">{L('ui.leve.folder.folders')}</h2>
           {team ? (
             <div className="lvt-folders">
               {inside.map((f) => (
@@ -171,11 +171,11 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
         </section>
       )}
       <section className="lv-sec">
-        {inside.length > 0 && <h2 className="lv-h2">{L('Arquivos', 'Files')}</h2>}
+        {inside.length > 0 && <h2 className="lv-h2">{L('ui.leve.folder.files')}</h2>}
         {docs.length === 0 && upload.sending.length === 0 ? (
           <div className="lv-card lv-fold__empty">
-            <p>{inside.length ? L('Nenhum arquivo solto aqui, só nas pastas de dentro.', 'No loose files here, only in the folders inside.') : L('Esta pasta está vazia.', 'This folder is empty.')}</p>
-            {may && <p className="lv-calm">{L('Arraste um arquivo pra cá, ou use Enviar arquivo.', 'Drag a file here, or use Send a file.')}</p>}
+            <p>{inside.length ? L('ui.leve.folder.noLooseFilesHereOnlyInThe') : L('ui.leve.folder.thisFolderIsEmpty')}</p>
+            {may && <p className="lv-calm">{L('ui.leve.folder.dragAFileHereOrUseSendAFile')}</p>}
           </div>
         ) : (
           <div className="lv-list">
@@ -184,7 +184,7 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
                 <span className="dc-spinner" />
                 <span className="lv-file__text">
                   <strong>{s.name}</strong>
-                  <span className="lv-muted">{L('Enviando…', 'Sending…')}</span>
+                  <span className="lv-muted">{L('ui.leve.folder.sending')}</span>
                 </span>
               </div>
             ))}
@@ -193,7 +193,7 @@ function LeveFolder({ tree, folder }: { tree: DocsTree; folder: DocFolder }): Re
                 <FileBadge kind={d.kind} size={32} />
                 <span className="lv-file__text">
                   <strong>{d.name}</strong>
-                  <span className="lv-muted">{d.summary.trim() ? firstSentence(d.summary) : L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}</span>
+                  <span className="lv-muted">{d.summary.trim() ? firstSentence(d.summary) : L('ui.leve.folder.keptByName', { name: who(d.createdBy).name })}</span>
                 </span>
                 <span className="lv-file__when">{ago(d.updatedAt, now)}</span>
               </button>
@@ -236,11 +236,11 @@ function LeveDoc({ tree, doc, folder }: { tree: DocsTree; doc: Doc; folder: DocF
         <div className="grow">
           <h1 className="lv-title lv-doc__title">{title}</h1>
           <p className="lv-lead">
-            {kindWords(doc.kind)} · {L(`${who.name} guardou`, `kept by ${who.name}`)} · {ago(doc.updatedAt, now)}
+            {kindWords(doc.kind)} · {L('ui.leve.folder.keptByName', { name: who.name })} · {ago(doc.updatedAt, now)}
           </p>
         </div>
         <button className="lv-btn lv-btn--tall" onClick={() => downloadDoc(doc)}>
-          {L('Baixar', 'Download')}
+          {L('ui.leve.folder.download')}
         </button>
       </header>
       {doc.status && <DocStatusBanner doc={doc} tree={tree} />}
@@ -253,8 +253,8 @@ function LeveDoc({ tree, doc, folder }: { tree: DocsTree; doc: Doc; folder: DocF
           title={title}
           size={doc.size}
           loadText={() => call('docText', { id: doc.id }).then((r) => r.text)}
-          missing={L('(não consegui ler este arquivo agora. Tente baixar.)', "(I couldn't read this file right now. Try downloading it.)")}
-          note={word && <span>{L('Esta é a leitura do texto do arquivo. Pra ver com a formatação original, baixe.', 'This is a reading of the file’s text. To see it with its original formatting, download it.')}</span>}
+          missing={L('ui.leve.folder.iCouldntReadThisFileRight')}
+          note={word && <span>{L('ui.leve.folder.thisIsAReadingOfTheFiles')}</span>}
         />
       </div>
     </div>
@@ -294,7 +294,7 @@ export function LeveSearch({ tree, q }: { tree: DocsTree; q: string }): ReactNod
       <FileBadge kind={d.kind} size={32} />
       <span className="lv-file__text">
         <strong>{d.name}</strong>
-        <span className="lv-muted">{note || `${pathText(tree, d.folderId)} · ${L(`${who(d.createdBy).name} guardou`, `kept by ${who(d.createdBy).name}`)}`}</span>
+        <span className="lv-muted">{note || `${pathText(tree, d.folderId)} · ${L('ui.leve.folder.keptByName', { name: who(d.createdBy).name })}`}</span>
       </span>
       <span className="lv-file__when">{ago(d.updatedAt, now)}</span>
     </button>
@@ -309,12 +309,12 @@ export function LeveSearch({ tree, q }: { tree: DocsTree; q: string }): ReactNod
         <section className="lv-sec">
           <div className="lv-card lv-answer" role="status">
             {s.status === 'busy' || s.status === 'idle' ? (
-              <p className="lv-calm">{L('Lendo os arquivos…', 'Reading the files…')}</p>
+              <p className="lv-calm">{L('ui.leve.folder.readingTheFiles')}</p>
             ) : s.status === 'error' ? (
               <p className="lv-calm">
                 {s.text}{' '}
                 <button className="lv-link" onClick={asking.retry}>
-                  {L('Tentar de novo', 'Try again')}
+                  {L('ui.leve.folder.tryAgain')}
                 </button>
               </p>
             ) : (
@@ -328,7 +328,7 @@ export function LeveSearch({ tree, q }: { tree: DocsTree; q: string }): ReactNod
           {sources.length > 0 && (
             <>
               <h2 className="lv-h3 lv-answer__from">
-                {sources.length === 1 ? L('Tirei a resposta deste arquivo', 'I took the answer from this file') : L(`Tirei a resposta destes ${sources.length} arquivos`, `I took the answer from these ${sources.length} files`)}
+                {sources.length === 1 ? L('ui.leve.folder.iTookTheAnswerFromThisFile') : L('ui.leve.folder.iTookTheAnswerFromTheseSourcescount', { sourcesCount: sources.length })}
               </h2>
               <div className="lv-list">{sources.map((d) => row(d))}</div>
             </>
@@ -338,13 +338,13 @@ export function LeveSearch({ tree, q }: { tree: DocsTree; q: string }): ReactNod
       {/* A question shows the other files only, and only when there are some; a search, all it found. */}
       {!(question && (!others || others.length === 0)) && (
         <section className="lv-sec">
-          <h2 className="lv-h2">{question ? L('Outros arquivos com essas palavras', 'Other files with these words') : L(`Arquivos com “${q}”`, `Files with “${q}”`)}</h2>
+          <h2 className="lv-h2">{question ? L('ui.leve.folder.otherFilesWithTheseWords') : L('ui.leve.folder.filesWithQ', { q })}</h2>
           {error ? (
             <p className="lv-calm">{error}</p>
           ) : !others ? (
-            <p className="lv-calm">{L('Procurando…', 'Searching…')}</p>
+            <p className="lv-calm">{L('ui.leve.folder.searching')}</p>
           ) : others.length === 0 ? (
-            <p className="lv-calm">{L('Nenhum arquivo com essas palavras. Tente outra, ou uma parte do nome.', 'No file with those words. Try another, or part of the name.')}</p>
+            <p className="lv-calm">{L('ui.leve.folder.noFileWithThoseWordsTryAnother')}</p>
           ) : (
             <div className="lv-list">{others.map((h) => row(h.doc, h.snippet ? `${pathText(tree, h.doc.folderId)} · ${plain(h.snippet)}` : undefined))}</div>
           )}

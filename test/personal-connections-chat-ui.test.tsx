@@ -6,7 +6,7 @@ import { parseHTML } from 'linkedom'
 import { act, type ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LIGAR_CONTA, type Agent, type Approval, type Connector, type Conversation, type Delegation, type DelegationRef, type Message, type Person, type Settings } from '../src/shared/types'
+import { CONNECT_ACCOUNT, type Agent, type Approval, type Connector, type Conversation, type Delegation, type DelegationRef, type Message, type Person, type Settings } from '../src/shared/types'
 import type { State } from '../src/renderer/src/store'
 import { setLang } from '../src/shared/lang'
 
@@ -46,7 +46,7 @@ const approval = (extra: Partial<Approval> = {}): Approval => ({
   args: { to: 'otavio@mercado.example' }, why: 'Você pediu pra enviar.', highRisk: false, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', ...extra
 })
 const request = (extra: Partial<Approval> = {}): Approval =>
-  approval({ connectorId: 'c1', connectorName: 'Agenda', tool: LIGAR_CONTA, args: {}, why: 'Pra remarcar a sua reunião eu preciso da sua agenda.', account: 'julia', ...extra })
+  approval({ connectorId: 'c1', connectorName: 'Agenda', tool: CONNECT_ACCOUNT, args: {}, why: 'Pra remarcar a sua reunião eu preciso da sua agenda.', account: 'julia', ...extra })
 
 let root: Root
 const as = (you: string, s: Partial<State> = {}): void => {

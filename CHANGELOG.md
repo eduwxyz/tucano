@@ -9,9 +9,116 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 - **A store of ready-made agents and teams.** The new Loja (Store) in the sidebar, after Operação, offers agents and teams made by Tucano and bundled with the app: no account, nothing fetched, all free. Agents and Teams show one kind at a time, each with a featured item and a page that says how the work goes, what has to be connected and what stays with you; a team's member can be taken alone. Nothing is created before a review that shows who comes in (an agent whose @ is taken gets another, never touching the one that exists), the routines and the channel, and which services are already connected. Its "Já ligar as rotinas" switch, on by default, turns on the routines of each agent that has everything it works with connected; the others arrive off and say what they wait for. A service that isn't connected yet doesn't hold anything back: the agent remembers what it needs, and the day a connector for it is added here the access comes in by itself, once, at the level the work asks for. A service that needs no sign-in comes in by itself as an ordinary connector, and an agent may arrive with its own Linux computer on (off, with the reason, where this machine can't run one). What comes in is ordinary agents, routines and a channel: no account arrives connected, and what is sent to other people still asks for your OK. In Leve it opens from "Alguém novo". With people in a Tucano, only admins see it, and while it has no items it doesn't show at all. (#NNN)
 - **GitLab in the connector store.** GitLab's own MCP server (free on every tier): the sign-in registers Tucano by itself and asks only for the `mcp` scope, and agents read files, create branches, commit and open merge requests. On gitlab.com a group owner has to allow MCP access in the top-level group's settings once.
 
+## [0.5.0] - 2026-12-14
+
+> **Em português:**
+> - **Novo:** mini-apps. Quando uma resposta fica melhor como algo pra usar do que como texto (muitos itens pra decidir, opções lado a lado, números pra mexer, uma lista que você vai marcando), o agente monta um app embaixo da resposta. Ele abre em tela cheia, pode ficar fixado na barra e busca os dados de novo cada vez que abre, sem gastar IA. O app guarda os próprios dados: uma lista de tarefas continua lá amanhã e, num canal, o time inteiro vê e marca a mesma lista. Um botão "Pedir" escreve o pedido pro agente na conversa pra você enviar. Tudo o que o app manda pra um serviço de fora pede sua confirmação antes. Funciona no modo completo e no Leve.
+> - **Novo:** no computador, ⌘F busca só na conversa aberta, o ⌘K mostra as conversas recentes, ⌘/ lista os atalhos e Ctrl+Tab alterna entre as conversas recentes.
+> - **Novo:** o sino de atividade mostra o que espera por você, o que os agentes estão fazendo e o que entregaram. Arrastar um arquivo pra um canal ou agente na barra anexa no rascunho dele.
+> - **Melhorado:** o app volta de onde você parou de ler, a barra lateral recolhe por inteiro (⌘⇧B), tem modo foco (⌘⇧F) e densidade de leitura em Configurações › Aparência.
+> - **Melhorado:** conversas longas e várias respostas chegando ao mesmo tempo ficaram bem mais leves.
+
+### Added
+
+- **Mini-apps.** When a reply works better as something to use than as text (many items to go through, options side by side, numbers to play with, a list to keep), the agent makes a small app under its reply. It opens full screen, can be pinned to the sidebar, and fetches its data each time it opens, with no model call. It keeps data of its own in Tucano: a to-do list is still there tomorrow, and in a channel the whole team sees and ticks the same list. A button can write a request to the agent in the conversation for the person to send, and the agent can change the app's data from the chat. Anything the app sends to a service is shown in full and confirmed in Tucano's own dialog first, and is recorded as an approval. The page runs isolated, with no network. Apps show in the full view and in Leve, with a **See all** page and shortcuts on Leve's Home. (#868)
+- **Find in a conversation, recent conversations and shortcuts.** ⌘F (Ctrl+F) searches only the open conversation, ⌘K lists recent conversations and quick actions, ⌘/ (Ctrl+/) shows every shortcut, and Ctrl+Tab cycles through recent conversations. (#861, #862)
+- **Activity inbox and file drops.** A bell in the sidebar header shows what waits for you, what the agents are doing and what they delivered. Dropping a file on a channel or agent in the sidebar attaches it to that conversation's draft. Bursts of routine notifications come grouped. (#862)
+
 ### Changed
 
+- **The app reopens where you were reading**, with the thread and window size you left. (#851)
+- **Adaptive sidebar, focus mode and reading density.** The sidebar collapses fully (⌘⇧B), focus mode (⌘⇧F) gives the conversation the whole window, and reading density moved to Settings › Appearance. (#860)
+- **Lighter long chats.** Long histories keep only the rows near the screen mounted, finished replies reuse their rendered Markdown, streaming slows its updates when frames arrive late, and secondary screens load on demand. (#863)
+
+## [0.4.1] - 2026-12-12
+
+> **Em português:**
+> - **Melhorado:** o app abre mais rápido e trocar de canal ficou bem mais leve em workspaces com muita conversa.
+> - **Corrigido:** agentes num Endpoint que repete o uso a cada pedaço da resposta (vLLM) contavam milhões de tokens numa resposta curta e paravam no limite. Agora cada chamada conta uma vez.
+> - **Corrigido:** backup e restauração mais seguros: uma restauração interrompida continua de onde parou e o workspace anterior fica guardado até terminar.
+> - **Corrigido:** rascunhos não se perdem quando o envio ou o upload falha, e documentos movidos de pasta continuam legíveis pelo agente.
+> - **Corrigido:** chamadas de webhook ficam guardadas até serem entregues, e rotinas não começam de novo com um pedido velho.
+
+### Changed
+
+- **Faster startup and channel switching in large workspaces.** History loads with indexed reads per conversation, the message list draws the latest 16 rows first and adds older ones as you scroll, and the production renderer is minified (main bundle 5.86 MB → 3.57 MB). On a Mac with 30,000 messages, switching channels went from about 60 ms to 24 ms. (#850)
+
+### Fixed
+
+- **Endpoint usage counted once per call.** A server that repeats the running usage on every streamed chunk (vLLM with continuous usage stats) had a short answer counted as millions of tokens, which stopped the agent at its limit. Each call now counts the last usage it sent. (#848)
+- **Safer backups and restores.** The swap plan is saved before files move, an interrupted restore resumes, the previous workspace is kept through recovery, daily snapshots are published only after they succeed, and archives are checked for size, length and CRC. (#844)
+- **Documents and drafts survive failures.** Documents stay readable after a folder move, uploads reserve their names and clean up partial writes, and a draft whose send or upload fails stays there to try again. (#845)
+- **Webhook deliveries and routine starts.** Deliveries are kept until handed to the agent and retried on temporary refusals, stale routine starts are cancelled, and outdated connector baselines are ignored. (#846)
+- **Weekly reports, ports and test runs.** Weekly reports read only their own window, MCP ports are reserved next to the Git and webhook ones, and the Helm chart's `appVersion` follows the app's version. (#847)
+
+## [0.4.0] - 2026-12-11
+
+> **Em português:**
+> - **Novo:** agente especialista. Ao criar um agente (ou um colega, no Leve), você diz o que ele vai fazer e ele estuda antes de começar: pesquisa o assunto, lê os links e arquivos que você passar e guarda o que aprendeu como habilidades. Você acompanha numa tela o que ele está lendo e aprendendo, e pode passar mais fontes no meio. Enquanto estuda ele não atende ninguém. No fim, ele escreve como vai trabalhar e você aprova. Um agente que já existe também pode se especializar, e dá pra deixar ele estudando toda semana.
+> - **Novo:** "Ajudar a melhorar o Tucano": números de uso anônimos, nunca o que você escreve, nomes, arquivos ou quem você é. Vem desligado pra quem atualiza (o app pergunta uma vez) e marcado no fim da introdução de quem instala. Dá pra mudar em Configurações.
+> - **Corrigido:** agentes no Antigravity (Gemini) voltaram a ver a imagem anexada.
+
+### Added
+
+- **Specialist agents.** Creating an agent (or a colleague in Leve) starts from what it will do. Tucano drafts the agent and the topics to study, and with **Study before starting** on, the agent researches each topic, reads the links and files you give it (PDF, Word, spreadsheets, CSV, text), and keeps what it learned as skills. "Your case" is always one of the topics. A screen of its own shows what it's reading and what it learned, and takes more sources while it studies. A studying agent answers no one until it's done, or until you stop it. At the end it proposes its own instructions in its DM, which you apply, edit or undo. Existing agents can be specialized from their page, and **Keep studying** re-studies every week. (#840)
+- **Opt-in anonymous usage data.** **Help improve Tucano** sends counts, durations and choices from closed lists to Tucano's own server in Brazil: how many agents and routines there are, how many replies they make and how long they take, which engine and model, which kind of error. It never sends what anyone wrote, a name, a file, an address or who someone is. It's off for installs that update (the owner is asked once), checked on the last screen of a new install's introduction, and can be changed in Settings. `DO_NOT_TRACK=1` or `TUCANO_TELEMETRY=off` force it off. Everything sent is listed in `docs/telemetry.md`. (#839)
+
+### Fixed
+
+- **Antigravity agents see attached images again.** agy 1.5.29 keeps the images it hands the model in a new folder, which Tucano's permissions blocked, so a screenshot never reached a Gemini agent. (#838)
+
+## [0.3.9] - 2026-12-11
+
+> **Em português:**
+> - **Novo:** o ⌘K busca nas mensagens. A partir de 2 letras aparece o grupo "Mensagens", com o trecho achado, quem escreveu e onde; clicar abre a conversa naquela mensagem (ou a thread). Ignora acento e mostra só o que você pode ver.
+> - **Melhorado:** agente novo vem sem limite de tokens no mês. Quem quiser um teto liga "Pôr limite no mês", na página do agente ou nas Configurações.
+> - **Melhorado:** agentes no Endpoint próprio (OpenRouter, Ollama, LM Studio…) não param mais depois de 60 chamadas ao modelo numa resposta.
+> - **Corrigido:** num servidor, entrar de novo no Claude Code (ou em outro programa) com o login antigo ainda lá não fecha mais a tela antes de você colar o código.
+
+### Added
+
+- **⌘K finds messages.** From two letters on, a **Messages** group lists the messages that have the words, with the words around them, who wrote it and where; a click opens the conversation on that message, and a reply in a thread opens the thread. It ignores accents and case, shows only what each person may see (the history's rule in a team), and covers the newest 20,000 messages of the last 180 days, one search at a time, so it never holds the app up for others. (#833)
+
+### Changed
+
+- **New agents come with no monthly token limit.** The default used to be 2 million, and the field read 0 as "no limit". A switch, **Cap the month**, now sits on the agent's page and in Settings › Agents › Limits: off, the agent uses what it needs; on, the figure appears, starting at 2 million. Agents that already exist keep the limit they have. (#831)
+- **Agents on an endpoint have no cap on model calls.** An agent on OpenRouter, Ollama, LM Studio, vLLM or a company proxy stopped after 60 model calls in one reply; it now goes on until it answers, or until you stop it. (#830)
+
+### Fixed
+
+- **Signing in again on a server waits for the code.** With the old login still there (a Claude plan at its weekly limit, say), the sign-in screen counted as done after a few seconds and ended the CLI while the code was being copied, so the next try's code was refused ("That code wasn't accepted"). Now it waits for the CLI to finish, and a refused code shows the CLI's words. (#835)
+
+## [0.3.8] - 2026-12-10
+
+> **Em português:**
+> - **Novo:** agentes no WhatsApp. Ligue um número pelo QR code (o seu ou um só dos agentes) ou pela API oficial da Meta e escolha, na página de cada agente, com quem ele fala lá: manda sozinho, pergunta antes com o texto exato ou só lê. Ele escreve como você, mostra "digitando…" e fica quieto um tempo quando você responde pelo celular. Ligar pelo QR não é o jeito oficial da Meta, e o WhatsApp pode banir o número.
+> - **Novo:** agentes podem rodar no GitHub Copilot CLI, no seu plano do Copilot.
+> - **Novo:** entrar no GitHub com um código, sem colar token.
+> - **Melhorado:** convidar alguém cabe numa janela só, e a pessoa chega com boas-vindas.
+> - **Melhorado:** as ferramentas dos agentes têm nomes em inglês, e os textos do app ficam em catálogos de idioma.
+> - **Melhorado:** as Configurações ficam no meio da janela.
+> - **Corrigido:** agentes no OpenCode mostram o que o modelo está pensando.
+> - **Corrigido:** no Mac, os botões laterais do mouse voltam e avançam.
+> - **Corrigido:** o Pi roda no Windows quando instalado pelo instalador oficial.
+
+### Added
+
+- **Agents on WhatsApp.** Link a WhatsApp number by QR code in Settings › Phone (your own number or one just for the agents), then choose on each agent's page, under Channels and skills, which contacts it answers there: it sends on its own, asks you first with the exact text, or only reads. The agent writes as the number's owner, shows "typing…" and keeps a person's pace; one agent answers each contact; "sends on its own" holds even for someone who never wrote, and the number's page says plainly that linking by QR can get the number banned; when you answer from the phone, the agents stay quiet in that conversation for a while (30 minutes by default). A message that would go alone waits for you when the reply read anything from outside other than that conversation. Each contact's messages wake the agent in a thread of their own in its DM with you. Only admins reach WhatsApp through an agent. A number can also be on Meta's official WhatsApp Cloud API: Tucano checks its keys, keeps them encrypted and subscribes the webhook by itself (through tucano.sh on the desktop), and outside 24 h of the contact's last message agents send only its approved templates. One-to-one conversations only for now; no groups. The link runs in a separate program built on whatsmeow, licensed GPL-3.0 (`native/whatsapp`). (#823, #827)
+- **GitHub Copilot CLI.** Agents can run on [GitHub Copilot CLI](https://github.com/features/copilot/cli), on your Copilot plan, with the same governance as the other harnesses: only Tucano's tools reach the model (plus page reading when the agent has the web), so Copilot's own shell, file tools and skills stay off. Each reply runs with a `COPILOT_HOME` of its own and hooks off, so your settings, MCP servers, plugins and hooks don't load; the login stays in your system's credential store, and git's search stops at the reply's folder, so a repository around Tucano's data folder can't bring its instructions in. The card says the login isn't checked (no command does it without spending a request): a missing login shows on the first reply, as the sign-in error. The model list is the one `copilot help config` gives, and a model that takes no reasoning effort runs without one. Spend comes from the usage file Copilot writes at the end of each reply, so the per-reply budget can't pause a Copilot reply midway (Copilot's own `--max-ai-credits` caps in AI credits, which the budget's tokens don't convert to). Images attached in the chat go along with the message. Thanks [@LittleGuava](https://github.com/LittleGuava)! ([#149](https://github.com/eduwxyz/tucano/pull/149)) (#149)
+- **Sign in to GitHub with a code instead of a token.** Adding GitHub from the connector store, its page and each person's own account have **Sign in with GitHub**: Tucano shows a code, you type it at github.com/login/device and allow **Tucano Agents**, Tucano's own GitHub App. The agents then reach only the repositories you install the app on, with write access to contents, pull requests and issues and read access to actions and checks. The access lasts 8 hours and Tucano renews it by itself, with no app secret on your computer (the device flow takes none); after six months without use, or if the access is taken back on GitHub, the connector says to sign in again. When the app isn't installed anywhere yet, the window says where to install it. A pasted token still works as before. (#820)
+
+### Changed
+
+- **Inviting someone takes one window, and they arrive to a welcome.** In the full view, **+ Invite someone** sits in the sidebar's PEOPLE; in Leve, Home offers it while you're alone on a server. The first invite asks the team's name, so nothing reads "Eduardo's team" any more. An invite takes the person's name, what they do and the role (what they see starts at everything), and comes back as a ready message with WhatsApp, e-mail and copy. It stays in PEOPLE (Leve: Pessoas) until used, with **Make another link** and **Cancel invite**, and whoever invited gets a notice with **Say hi** when the person joins. The person sees one entry page in their browser's language (the team, who invited them, who's already there, the agents, their name filled in) instead of two screens asking their name twice, then lands in a conversation with the Tuca that introduces the team (Leve: a first-day Home). An empty channel or group with more than one person now says the same as its message field: an agent only acts when you @ it. (#825)
 - **Settings sits in the middle of the window.** Its narrow column no longer hugs the left edge. (#815)
+- **Agents' tools and their arguments have English names.** Old names still work for agents and saved rules that use them. (#821)
+- **Interface text lives in versioned locale catalogs** (`locales/en.json`, `locales/pt.json`), so a translation can be added or fixed without touching code. (#819)
+
+### Fixed
+
+- **A mouse's side buttons go back and forward on a Mac when they play the page swipe.** Logi Options+ maps an MX Master's side buttons to macOS's swipe back and forward, which reach the window as a gesture and never as a click, so they did nothing in the app. The window's swipe now takes the same step as ⌘[ / ⌘] and the side buttons that send clicks. A trackpad set to swipe between pages with three fingers moves too. Thanks [@GianCdM](https://github.com/GianCdM)! ([#818](https://github.com/eduwxyz/tucano/pull/818)) (#818)
+- **OpenCode agents show what the model is thinking.** Models on OpenCode sent no reasoning at all, so the block never appeared, even with **What the model is thinking** turned on. The engine now asks the CLI for it (`--thinking`, which the CLI only takes as on or off) and shows each reasoning part apart from the reply, as Pi agents already do. A thought arrives whole once it ends, so the block appears complete instead of growing. Thanks [@amphetamarina](https://github.com/amphetamarina)! ([#824](https://github.com/eduwxyz/tucano/pull/824)) (#824)
+- **Pi runs on Windows when installed with its official installer.** That installer writes `pi.cmd` as `"%node%" "%~dp0pi-launcher.js" %*`, which Tucano didn't read as a shim, so the agent's multi-line instructions went to cmd.exe and every reply failed before it began with "pi.cmd is a script that cmd.exe would run". Tucano now runs `pi-launcher.js` with Node directly, as it does for npm's shims, and with the Node the installer put in `%LOCALAPPDATA%\pi-node` when it installed one. Thanks [@Gujiassh](https://github.com/Gujiassh)! ([#817](https://github.com/eduwxyz/tucano/pull/817)) (#817)
 
 ## [0.3.7] - 2026-12-08
 

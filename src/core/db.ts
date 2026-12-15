@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { ALL_PARTS, GENERAL_SETTINGS, WORKSPACE_PARTS, type WorkspaceParts } from '../shared/workspaces'
 import { dirname, join } from 'node:path'
+import { foldText } from '../shared/fold-text'
 import {
   AVATAR_FINISHES,
   CACHE_READ_WEIGHT,
@@ -36,10 +37,14 @@ import {
   type Effort,
   type Invite,
   type LentFolder,
+  type Specialty,
   type Memory,
   type MemoryMode,
   type MemoryState,
   type Message,
+  type MiniApp,
+  type MiniAppRecord,
+  type MiniAppTool,
   type Person,
   type PersonAccess,
   type Question,
@@ -61,6 +66,7 @@ import {
   MAX_RESERVES
 } from '../shared/types'
 import { stricter } from '../shared/classify'
+import { toolKey, upgradeCall } from '../shared/tool-aliases'
 import type { Job } from './jobs'
 import { isHarnessLevel, type HarnessKey, type HarnessLevel } from '../shared/harness-keys'
 
@@ -742,6 +748,72 @@ export const MIGRATIONS = [
     at INTEGER NOT NULL,
     PRIMARY KEY (routine_id, delivery)
   );
+  `,
+  // Each person's id for the usage data (src/core/usage-telemetry.ts): random, made the first time it's
+  // needed and made again when the data is turned back on. Nothing else reads it, and no call returns it.
+  `
+  CREATE TABLE IF NOT EXISTS telemetry_people (
+    person_id TEXT PRIMARY KEY,
+    telemetry_id TEXT NOT NULL
+  );
+  `,
+  // Accepted webhook events survive a restart until their first reply is recorded.
+  `
+  CREATE TABLE IF NOT EXISTS routine_inbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    routine_id TEXT NOT NULL,
+    ask_id TEXT NOT NULL UNIQUE,
+    at INTEGER NOT NULL,
+    event TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS routine_inbox_order ON routine_inbox (routine_id, seq);
+  CREATE TRIGGER IF NOT EXISTS cancel_disabled_inbox AFTER UPDATE OF enabled ON routines
+    WHEN NEW.enabled = 0 BEGIN DELETE FROM routine_inbox WHERE routine_id = NEW.id; END;
+  `,
+  // Mini-apps an agent made in a conversation (src/core/mini-apps.ts): each version's page is a file
+  // (apps/<version id>/index.html); here, what it is, the tools it may call, and who keeps it in the sidebar.
+  `
+  CREATE TABLE IF NOT EXISTS mini_apps (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    tools TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    version_id TEXT NOT NULL,
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS mini_app_versions (
+    id TEXT PRIMARY KEY,
+    app_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    tools TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS mini_app_versions_by_app ON mini_app_versions (app_id, version);
+  CREATE TABLE IF NOT EXISTS mini_app_pins (
+    person_id TEXT NOT NULL,
+    app_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (person_id, app_id)
+  );
+  `,
+  // What a mini-app keeps of its own (a list's items, a checklist's ticks), one record per id.
+  `
+  CREATE TABLE IF NOT EXISTS mini_app_records (
+    app_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    value TEXT NOT NULL,
+    updated_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (app_id, id)
+  );
   `
 ]
 
@@ -764,13 +836,26 @@ const moreReserves = (v: unknown): Reserve[] => {
     return []
   }
 }
+// A Specialty as kept (JSON); anything that doesn't read as one is none.
+const specialtyOf = (v: unknown): Specialty | undefined => {
+  try {
+    const o = typeof v === 'string' && v ? (JSON.parse(v) as Specialty) : undefined
+    return o && typeof o.area === 'string' && Array.isArray(o.topics) && Array.isArray(o.sources) ? o : undefined
+  } catch {
+    return undefined
+  }
+}
 // The same reserves on the harnesses' usual logins: for a workspace copied to where its accounts aren't.
 const RESERVES_NO_ACCOUNT = "CASE WHEN json_valid(more_reserves) THEN (SELECT json_group_array(json_object('modelId', json_extract(value, '$.modelId'))) FROM json_each(more_reserves)) END"
 
 const COLUMNS: [string, string, string][] = [
+  // The line a mini-app shows of itself on cards and the Home ("4 pra fazer"), set by its page.
+  ['mini_apps', 'summary', 'TEXT'],
   // A person's own picture, beside their initials: a small square image as a data URL (setMyPicture).
   ['people', 'picture', 'TEXT'],
   ['agents', 'action_rules', "TEXT NOT NULL DEFAULT '{}'"],
+  // What the agent studied to be a specialist in (Specialty, as JSON; src/core/specialty.ts).
+  ['agents', 'specialty', 'TEXT'],
   ['agents', 'autonomy', 'TEXT'],
   ['agents', 'outside_guard', 'INTEGER'],
   // A phone's push handle (src/core/push.ts), on its device key: {"handle", "tag"} as JSON.
@@ -789,6 +874,8 @@ const COLUMNS: [string, string, string][] = [
   // What a person sees of the team (PersonAccess, as JSON; empty: everything), and what an invite grants.
   ['people', 'access', 'TEXT'],
   ['invites', 'access', 'TEXT'],
+  // Whom an invite is for, as whoever made it wrote it (its page fills the name in).
+  ['invites', 'name', 'TEXT'],
   // A request that answered as far as it goes before stopping on an approval of mine, and how often
   // the one asked was knocked on after leaving no reply at all (src/core/delegations.ts).
   ['delegations', 'parked_told', 'INTEGER NOT NULL DEFAULT 0'],
@@ -844,7 +931,7 @@ const COLUMNS: [string, string, string][] = [
   ['connectors', 'scope', "TEXT NOT NULL DEFAULT 'team'"],
   // The person whose own account an approval's call runs on: theirs alone to see and decide.
   ['approvals', 'account', 'TEXT'],
-  // A request an agent hands to itself, in its DM with whoever asked (seguir_na_dm): nothing of it goes back (1).
+  // A request an agent hands to itself, in its DM with whoever asked (continue_in_dm): nothing of it goes back (1).
   ['delegations', 'private', 'INTEGER NOT NULL DEFAULT 0'],
   // Custom per-call timeout in seconds (custom connectors only); unset falls back to CALL_TIMEOUT_MS (120 s).
   ['connectors', 'timeout_seconds', 'INTEGER']
@@ -861,6 +948,13 @@ export function freshSchema(): Shape {
   const mem = new DatabaseSync(':memory:')
   try {
     for (const sql of MIGRATIONS) mem.exec(sql)
+    // Additive indexes are installed by the schema reconciliation pass on new and existing files.
+    mem.exec(`
+      CREATE INDEX IF NOT EXISTS messages_recent_threads ON messages (conversation_id, at DESC, thread_id) WHERE thread_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS messages_routine_asks ON messages (author_id) WHERE author_kind = 'routine';
+      CREATE INDEX IF NOT EXISTS approvals_report_time ON approvals (created_at);
+      CREATE INDEX IF NOT EXISTS receipts_report_work ON receipts (at) WHERE work IS NOT NULL;
+    `)
     for (const [table, column, type] of COLUMNS)
       if (!(mem.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) mem.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
     const rows = mem.prepare("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { type: string; name: string; sql: string }[]
@@ -891,6 +985,11 @@ function parseAccess(v: unknown): PersonAccess | undefined {
 const COUNTED = `(CASE WHEN cache_read_tokens > input_tokens THEN input_tokens + cache_read_tokens * ${CACHE_READ_WEIGHT} ELSE input_tokens - cache_read_tokens * ${1 - CACHE_READ_WEIGHT} END) + output_tokens`
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
+// The message search (⌘K) reads only the SEARCH_SCAN_ROWS newest messages of the person's conversations
+// (besides core/message-search.ts's window of days). Older ones don't show, and the screen doesn't say so:
+// the price of not holding the core up (with 100,000 messages, reading them all took seconds, for everyone).
+export const SEARCH_SCAN_ROWS = 20_000
+
 export const monthStart = (now = new Date()): number => new Date(now.getFullYear(), now.getMonth(), 1).getTime()
 
 // The tests write thousands of small transactions to databases they throw away, and waiting for the
@@ -910,6 +1009,8 @@ export class Db {
     this.db = new DatabaseSync(file)
     this.keepStatements()
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+    // The message search compares without accents or case (SQLite's LIKE ignores case in ASCII only).
+    this.db.function('tucano_fold', { deterministic: true }, (t: unknown) => (typeof t === 'string' ? foldText(t) : t) as string | null)
     unsynced(this.db)
     try { this.migrate(file) }
     catch (error) { this.db.close(); throw error }
@@ -963,6 +1064,10 @@ export class Db {
           DELETE FROM receipts;
           DELETE FROM artifacts;
           DELETE FROM services;
+          DELETE FROM mini_apps;
+          DELETE FROM mini_app_versions;
+          DELETE FROM mini_app_pins;
+          DELETE FROM mini_app_records;
           UPDATE conversations SET summary = NULL, summary_until = NULL, summary_at = NULL, title = NULL;
           DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts');
           UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT};
@@ -982,6 +1087,7 @@ export class Db {
           UPDATE routines SET owner = (SELECT id FROM people WHERE role = 'owner');
           UPDATE people SET delegate_to = NULL, delegate_until = NULL;
           DELETE FROM routine_watchers;
+          DELETE FROM routine_inbox;
           DELETE FROM questions;
           DELETE FROM tuca_leaves;
           DELETE FROM delegations;
@@ -989,6 +1095,8 @@ export class Db {
           DELETE FROM tasks;
           DELETE FROM activity;
           DELETE FROM kept_sessions;
+          DELETE FROM telemetry_people;
+          DELETE FROM meta WHERE key LIKE 'telemetry.%';
         `)
         target.keepOnly(parts)
         if (!parts.wiki) target.db.prepare("DELETE FROM settings WHERE key = 'wikiDir'").run() // its own, empty
@@ -1108,28 +1216,30 @@ export class Db {
   // someone turns them on here. What this server had of its own stays, from `previous` (its
   // database before the swap): the owner's devices (so whoever restored stays signed in), the
   // secrets, the harnesses picked and Telegram. Returns how many routines were turned off.
-  adoptRestore(previous?: string): number {
-    const routines = Number((this.db.prepare('SELECT count(*) AS n FROM routines WHERE enabled = 1').get() as Row)['n'] ?? 0)
-    this.tx(() => {
-      this.db.exec(`
-        DELETE FROM secrets;
-        DELETE FROM connector_accounts;
-        DELETE FROM browser_sites;
-        DELETE FROM person_keys;
-        DELETE FROM harness_keys;
-        DELETE FROM mcp_creations;
-        DELETE FROM removed_keys;
-        DELETE FROM invites;
-        DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
-        UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
-        UPDATE routines SET enabled = 0;
-      `)
-    })
+  adoptRestore(id: string, previous?: string): number {
+    // A crash after COMMIT but before retiring finish.json must not repeat adoption.
+    if (this.meta('restoreId') === id) return Number(this.meta('restoredRoutines'))
     this.ownerCache = ''
-    if (previous) {
-      this.db.prepare('ATTACH DATABASE ? AS old').run(previous)
-      try {
-        this.tx(() => {
+    if (previous) this.db.prepare('ATTACH DATABASE ? AS old').run(previous)
+    try {
+      return this.tx(() => {
+        const routines = Number((this.db.prepare('SELECT count(*) AS n FROM routines WHERE enabled = 1').get() as Row)['n'] ?? 0)
+        this.db.exec(`
+          DELETE FROM secrets;
+          DELETE FROM connector_accounts;
+          DELETE FROM browser_sites;
+          DELETE FROM person_keys;
+          DELETE FROM harness_keys;
+          DELETE FROM mcp_creations;
+          DELETE FROM removed_keys;
+          DELETE FROM invites;
+          DELETE FROM settings WHERE key IN ('quota', 'codexQuota', 'opencodeQuota', 'accountQuotas', 'telegram', 'accounts', 'wikiDir', 'harnesses');
+          UPDATE agents SET account = NULL, fallback_account = NULL, more_reserves = ${RESERVES_NO_ACCOUNT}, apps = '[]', folders = '[]', computer = CASE WHEN computer_kind = 'mac' THEN 0 ELSE computer END;
+          UPDATE routines SET enabled = 0;
+          DELETE FROM telemetry_people;
+          DELETE FROM meta WHERE key LIKE 'telemetry.%';
+        `)
+        if (previous) {
           const owner = this.ownerId()
           const was = (sql: string): void => {
             try {
@@ -1149,12 +1259,15 @@ export class Db {
             console.warn('[restore] kept no harness keys:', e instanceof Error ? e.message : e)
           }
           was("INSERT OR REPLACE INTO settings (key, value) SELECT key, value FROM old.settings WHERE key IN ('harnesses', 'telegram')")
-        })
-      } finally {
-        this.db.exec('DETACH DATABASE old')
-      }
+        }
+        this.setMeta('restoreId', id)
+        this.setMeta('restoredAt', String(Date.now()))
+        this.setMeta('restoredRoutines', String(routines))
+        return routines
+      })
+    } finally {
+      if (previous) this.db.exec('DETACH DATABASE old')
     }
-    return routines
   }
 
   // ---------- the core's own notes ----------
@@ -1166,6 +1279,18 @@ export class Db {
 
   setMeta(key: string, value: string): void {
     this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value)
+  }
+
+  // ---------- usage data ----------
+
+  // This person's id for the usage data, made the first time: random, never derived from anything of theirs.
+  telemetryId(personId: string): string {
+    this.db.prepare('INSERT OR IGNORE INTO telemetry_people (person_id, telemetry_id) VALUES (?, ?)').run(personId, randomUUID())
+    return str((this.db.prepare('SELECT telemetry_id FROM telemetry_people WHERE person_id = ?').get(personId) as Row)['telemetry_id'])
+  }
+
+  resetTelemetryIds(): void {
+    this.db.exec('DELETE FROM telemetry_people')
   }
 
   // ---------- settings ----------
@@ -1246,7 +1371,7 @@ export class Db {
       ...(r['avatar'] ? { avatar: JSON.parse(str(r['avatar'])) as Agent['avatar'] } : {}),
       ...(r['avatar'] && AVATAR_FINISHES.includes(str(r['avatar_finish']) as AvatarFinish) ? { avatarFinish: str(r['avatar_finish']) as AvatarFinish } : {}),
       ...(r['wiki'] === 'none' || r['wiki'] === 'read' ? { wiki: r['wiki'] } : {}),
-      autoApprove: JSON.parse(str(r['auto_approve']) || '[]') as string[],
+      autoApprove: (JSON.parse(str(r['auto_approve']) || '[]') as string[]).map(toolKey),
       ...(r['ask_requester'] && cleanAskRequester(JSON.parse(str(r['ask_requester']))).length ? { askRequester: cleanAskRequester(JSON.parse(str(r['ask_requester']))) } : {}),
       ...(str(r['action_rules']) && str(r['action_rules']) !== '{}' ? { actionRules: cleanRules(JSON.parse(str(r['action_rules']))) } : {}),
       ...(isAutonomy(r['autonomy']) ? { autonomy: r['autonomy'] } : {}),
@@ -1263,7 +1388,11 @@ export class Db {
       ...(r['entry'] ? { entry: true as const } : {}),
       ...(r['proactive'] === 0 ? { proactive: false } : {}),
       ...(r['one_at_a_time'] === 1 ? { oneAtATime: true as const } : {}),
-      ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {})
+      ...(awaited[str(r['id'])] ? { awaits: awaited[str(r['id'])] } : {}),
+      ...(() => {
+        const sp = specialtyOf(r['specialty'])
+        return sp ? { specialty: sp } : {}
+      })()
     }
   }
 
@@ -1300,6 +1429,11 @@ export class Db {
   }
 
   // Kept apart from saveAgent: folders change only after the core checks them.
+  // What the agent studied to be a specialist in, on its own: saving the agent never touches it.
+  setSpecialty(agentId: string, specialty: Specialty | undefined): void {
+    this.db.prepare('UPDATE agents SET specialty = ? WHERE id = ?').run(specialty ? JSON.stringify(specialty) : null, agentId)
+  }
+
   setFolders(agentId: string, folders: LentFolder[]): void {
     this.db.prepare('UPDATE agents SET folders = ? WHERE id = ?').run(JSON.stringify(folders), agentId)
   }
@@ -1530,6 +1664,7 @@ export class Db {
   deleteConversation(id: string): void {
     this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM tuca_leaves WHERE conversation_id = ?').run(id) // what was allowed only there
+    this.removeMiniAppsIn(id) // the apps made there (their pages are files: removeMiniAppsIn in mini-apps.ts)
   }
 
   // What a person let the Tuca do himself (src/core/tuca-leave.ts), oldest first.
@@ -1591,7 +1726,7 @@ export class Db {
       this.db
         .prepare(
           `UPDATE agents SET deleted_at = ?, archived = 1, handle = ?, role = '', instructions = '', grants = '{}', computer = 0, browser = 0, apps = '[]',
-             auto_approve = '[]', action_rules = '{}', folders = '[]', reports_to = NULL, sector_name = NULL, sector_does = NULL, entry = NULL WHERE id = ?`
+             auto_approve = '[]', action_rules = '{}', folders = '[]', reports_to = NULL, sector_name = NULL, sector_does = NULL, entry = NULL, specialty = NULL WHERE id = ?`
         )
         .run(Date.now(), `~${id}`, id)
     })
@@ -1720,6 +1855,30 @@ export class Db {
     return (this.db.prepare('SELECT * FROM messages ORDER BY at').all() as Row[]).map((r) => this.toMessage(r))
   }
 
+  reportReplies(since: number, until: number): Message[] {
+    const rows = this.db.prepare(`
+      SELECT id, conversation_id, author_kind, author_id, at, run FROM messages
+      WHERE author_kind = 'agent' AND at >= ? AND at < ? AND run IS NOT NULL ORDER BY at
+    `).all(since, until)
+    return rows.map((r) => this.toMessage(r)).filter((m) => m.run?.status !== 'working')
+  }
+
+  reportApprovals(since: number, until: number): Pick<Approval, 'agentId' | 'conversationId' | 'messageId' | 'createdAt' | 'state' | 'connectorName' | 'tool'>[] {
+    const rows = this.db.prepare(`
+      SELECT agent_id, conversation_id, message_id, created_at, state, connector_name, tool
+      FROM approvals WHERE created_at >= ? AND created_at < ? ORDER BY created_at
+    `).all(since, until)
+    return rows.map((r) => ({
+      agentId: str(r['agent_id']), conversationId: str(r['conversation_id']), messageId: str(r['message_id']),
+      createdAt: Number(r['created_at']), state: r['state'] as Approval['state'], connectorName: str(r['connector_name']), tool: str(r['tool'])
+    }))
+  }
+
+  lastSkillChange(skillId: string): number | undefined {
+    const at = this.db.prepare('SELECT MAX(at) AS at FROM skill_versions WHERE skill_id = ?').get(skillId)?.['at']
+    return at == null ? undefined : Number(at)
+  }
+
   // Agents' replies since a moment, newest first: how each ended and how long it took, without
   // the lines that only say work was handed on (Runner.say), and without parsing their steps (a month of them is read at each look at Execuções).
   agentReplyOutcomes(since: number): (Pick<Message, 'id' | 'conversationId' | 'at'> & Pick<Run, 'status' | 'endedAt' | 'startedAt'> & { agentId: string; ms?: number })[] {
@@ -1797,24 +1956,57 @@ export class Db {
   // still going wherever they started, and every routine's request with its reply (Routines draws what
   // ran), each with all its replies. `since`: per conversation with older ones left, from when it's whole.
   openingMessages(n: number): { messages: Message[]; since: Record<string, number> } {
-    const ranked = 'ranked AS (SELECT id, conversation_id, thread_id, at, ROW_NUMBER() OVER (PARTITION BY conversation_id, thread_id IS NULL ORDER BY at DESC) AS n FROM messages)'
+    // Two bounded index walks per conversation. The extra timeline row tells us whether
+    // to offer another page. Count recent replies before deduplicating their thread ids.
+    const latest = this.db.prepare('SELECT id, at FROM messages WHERE conversation_id = ? AND thread_id IS NULL ORDER BY at DESC LIMIT ?')
+    const threads = this.db.prepare('SELECT thread_id FROM messages WHERE conversation_id = ? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT ?')
+    const roots = new Set<string>()
+    const cut: [string, number][] = []
+    for (const { id } of this.db.prepare('SELECT id FROM conversations').all() as { id: string }[]) {
+      const page = latest.all(id, n + 1) as { id: string; at: number }[]
+      const extra = page.length > n ? page.pop() : undefined
+      for (const m of page) roots.add(m.id)
+      const at = page.at(-1)?.at
+      if (extra && at !== undefined) {
+        // Older pages start strictly before this time. Keep the entire millisecond together.
+        if (extra.at === at) {
+          const tied = this.db.prepare('SELECT id FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at = ?').all(id, at)
+          for (const row of tied) roots.add(str(row['id']))
+        }
+        if (extra.at < at || this.db.prepare('SELECT 1 FROM messages WHERE conversation_id = ? AND thread_id IS NULL AND at < ? LIMIT 1').get(id, at)) cut.push([id, at])
+      }
+      for (const r of threads.all(id, n)) roots.add(str(r['thread_id']))
+    }
     const rows = this.db
       .prepare(
-        `WITH ${ranked},
-         asks AS (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
-         roots AS (
-           SELECT id FROM ranked WHERE thread_id IS NULL AND n <= ?
-           UNION SELECT thread_id FROM ranked WHERE thread_id IS NOT NULL AND n <= ?
-           UNION SELECT id FROM asks
-           UNION SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
+        `WITH asks AS MATERIALIZED (SELECT a.id, a.conversation_id, a.at, x.agent_id FROM messages a LEFT JOIN routines x ON x.id = a.author_id WHERE a.author_kind = 'routine'),
+         roots(id) AS (
+           SELECT value FROM json_each(?)
+           UNION ALL SELECT id FROM asks
+           UNION ALL SELECT (SELECT r.id FROM messages r WHERE r.conversation_id = asks.conversation_id AND r.author_kind = 'agent' AND r.at > asks.at AND (asks.agent_id IS NULL OR r.author_id = asks.agent_id) ORDER BY r.at LIMIT 1) FROM asks
          )
-         SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at`
+         SELECT * FROM messages WHERE id IN (SELECT id FROM roots) OR thread_id IN (SELECT id FROM roots) ORDER BY at, rowid`
       )
-      .all(n, n) as Row[]
-    const cut = this.db
-      .prepare(`WITH ${ranked} SELECT conversation_id, at FROM ranked WHERE thread_id IS NULL AND n = ? AND conversation_id IN (SELECT conversation_id FROM ranked WHERE thread_id IS NULL AND n = ?)`)
-      .all(n, n + 1) as Row[]
-    return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut.map((r) => [str(r['conversation_id']), Number(r['at'])])) }
+      .all(JSON.stringify([...roots])) as Row[]
+    return { messages: rows.map((r) => this.toMessage(r)), since: Object.fromEntries(cut) }
+  }
+
+  // Messages whose text has `q`, without accents or case (%, _ and \ are plain letters), newest first, in these
+  // conversations only and since `since`. Only the `scan` newest of them are read: the index on conversation
+  // and time picks them without touching the text, and the fold runs on those alone. Who may see each one is
+  // checked after (core/message-search.ts).
+  searchMessages(q: string, conversationIds: string[], limit: number, since = 0, scan = SEARCH_SCAN_ROWS): Message[] {
+    if (!q || !conversationIds.length) return []
+    const like = `%${foldText(q).replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    const rows = this.db
+      .prepare(
+        `SELECT m.* FROM (
+           SELECT rowid AS r, at FROM messages WHERE conversation_id IN (SELECT value FROM json_each(?)) AND at > ? ORDER BY at DESC LIMIT ?
+         ) AS recent CROSS JOIN messages m ON m.rowid = recent.r
+         WHERE tucano_fold(m.text) LIKE ? ESCAPE '\\' ORDER BY recent.at DESC LIMIT ?`
+      )
+      .all(JSON.stringify(conversationIds), since, scan, like, limit) as Row[]
+    return rows.map((r) => this.toMessage(r))
   }
 
   // Further back, a page at a time: the `n` messages outside threads before `before` (all of them back
@@ -2208,6 +2400,8 @@ export class Db {
   // ---------- approvals ----------
 
   private toApproval(r: Row): Approval {
+    // One saved under a tool's old Portuguese name reads as today's call (src/shared/tool-aliases.ts).
+    const call = upgradeCall(str(r['tool']), JSON.parse(str(r['args'])) as Record<string, unknown>)
     return {
       id: str(r['id']),
       hash: str(r['hash']),
@@ -2216,8 +2410,8 @@ export class Db {
       messageId: str(r['message_id']),
       connectorId: str(r['connector_id']),
       connectorName: str(r['connector_name']),
-      tool: str(r['tool']),
-      args: JSON.parse(str(r['args'])) as Record<string, unknown>,
+      tool: call.name,
+      args: call.args,
       why: str(r['why']),
       highRisk: r['high_risk'] === 1,
       state: str(r['state']) as ApprovalState,
@@ -2287,6 +2481,123 @@ export class Db {
 
   setApprovalOutcome(id: string, outcome: string): void {
     this.db.prepare('UPDATE approvals SET outcome = ? WHERE id = ?').run(outcome, id)
+  }
+
+  // ---------- mini-apps (src/core/mini-apps.ts) ----------
+
+  miniApps(): MiniApp[] {
+    return (this.db.prepare('SELECT * FROM mini_apps ORDER BY created_at').all() as Row[]).map((r) => this.toMiniApp(r))
+  }
+
+  miniApp(id: string): MiniApp | undefined {
+    const r = this.db.prepare('SELECT * FROM mini_apps WHERE id = ?').get(id) as Row | undefined
+    return r && this.toMiniApp(r)
+  }
+
+  // The app a version belongs to (any version, not only the current one: an open page keeps its own).
+  miniAppOfVersion(versionId: string): MiniApp | undefined {
+    const r = this.db.prepare('SELECT app_id FROM mini_app_versions WHERE id = ?').get(versionId) as Row | undefined
+    return r ? this.miniApp(str(r['app_id'])) : undefined
+  }
+
+  // A new app, or a new version of one: the row says what it is now, and the version is kept, with the
+  // reply that made that version (the app's own message stays the one that made it first).
+  saveMiniApp(a: MiniApp, versionMessageId = a.messageId): void {
+    this.db
+      .prepare(
+        `INSERT INTO mini_apps (id, agent_id, conversation_id, message_id, title, tools, version, version_id, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, tools = excluded.tools, version = excluded.version, version_id = excluded.version_id, updated_at = excluded.updated_at`
+      )
+      .run(a.id, a.agentId, a.conversationId, a.messageId, a.title, JSON.stringify(a.tools), a.version, a.versionId, a.createdBy ?? null, a.createdAt, a.updatedAt)
+    this.db
+      .prepare('INSERT OR IGNORE INTO mini_app_versions (id, app_id, version, title, tools, message_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(a.versionId, a.id, a.version, a.title, JSON.stringify(a.tools), versionMessageId, a.updatedAt)
+  }
+
+  // A conversation's apps, their versions and pins, gone: the versions' ids, for their pages.
+  removeMiniAppsIn(conversationId: string): string[] {
+    const versions = (this.db.prepare('SELECT v.id FROM mini_app_versions v JOIN mini_apps a ON a.id = v.app_id WHERE a.conversation_id = ?').all(conversationId) as Row[]).map((r) => str(r['id']))
+    this.db.prepare('DELETE FROM mini_app_versions WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_app_pins WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_app_records WHERE app_id IN (SELECT id FROM mini_apps WHERE conversation_id = ?)').run(conversationId)
+    this.db.prepare('DELETE FROM mini_apps WHERE conversation_id = ?').run(conversationId)
+    return versions
+  }
+
+  miniAppVersionIds(appId: string): string[] {
+    return (this.db.prepare('SELECT id FROM mini_app_versions WHERE app_id = ? ORDER BY version').all(appId) as Row[]).map((r) => str(r['id']))
+  }
+
+  miniAppPins(personId: string): string[] {
+    return (this.db.prepare('SELECT app_id FROM mini_app_pins WHERE person_id = ? ORDER BY at').all(personId) as Row[]).map((r) => str(r['app_id']))
+  }
+
+  pinMiniApp(personId: string, appId: string, pinned: boolean): void {
+    if (pinned) this.db.prepare('INSERT OR IGNORE INTO mini_app_pins (person_id, app_id, at) VALUES (?, ?, ?)').run(personId, appId, Date.now())
+    else this.db.prepare('DELETE FROM mini_app_pins WHERE person_id = ? AND app_id = ?').run(personId, appId)
+  }
+
+  // An app's own records, oldest first (the order they were added in).
+  miniAppRecords(appId: string): MiniAppRecord[] {
+    return (this.db.prepare('SELECT * FROM mini_app_records WHERE app_id = ? ORDER BY created_at, id').all(appId) as Row[]).map((r) => {
+      let value: unknown = null
+      try {
+        value = JSON.parse(str(r['value']))
+      } catch {}
+      return { id: str(r['id']), value, ...(r['updated_by'] ? { by: str(r['updated_by']) } : {}), at: Number(r['updated_at']) }
+    })
+  }
+
+  // How much an app keeps: its records and their size in characters of JSON.
+  miniAppRecordsSize(appId: string): { count: number; chars: number } {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(value)), 0) AS chars FROM mini_app_records WHERE app_id = ?').get(appId) as Row
+    return { count: Number(r['n']), chars: Number(r['chars']) }
+  }
+
+  miniAppRecordChars(appId: string, id: string): number {
+    const r = this.db.prepare('SELECT LENGTH(value) AS chars FROM mini_app_records WHERE app_id = ? AND id = ?').get(appId, id) as Row | undefined
+    return r ? Number(r['chars']) : 0
+  }
+
+  // A record set (made, or changed in place: it keeps its place in the list).
+  putMiniAppRecord(appId: string, id: string, json: string, by: string | undefined, at: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO mini_app_records (app_id, id, value, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(app_id, id) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
+      )
+      .run(appId, id, json, by ?? null, at, at)
+  }
+
+  removeMiniAppRecord(appId: string, id: string): boolean {
+    return this.db.prepare('DELETE FROM mini_app_records WHERE app_id = ? AND id = ?').run(appId, id).changes > 0
+  }
+
+  setMiniAppSummary(appId: string, summary: string | undefined): void {
+    this.db.prepare('UPDATE mini_apps SET summary = ? WHERE id = ?').run(summary ?? null, appId)
+  }
+
+  private toMiniApp(r: Row): MiniApp {
+    let tools: MiniAppTool[] = []
+    try {
+      const list = JSON.parse(str(r['tools'])) as unknown
+      if (Array.isArray(list)) tools = list.filter((t): t is MiniAppTool => !!t && typeof t === 'object' && typeof (t as MiniAppTool).name === 'string' && typeof (t as MiniAppTool).connectorId === 'string' && typeof (t as MiniAppTool).tool === 'string').map((t) => ({ name: t.name, connectorId: t.connectorId, tool: t.tool, write: t.write !== false }))
+    } catch {}
+    return {
+      id: str(r['id']),
+      agentId: str(r['agent_id']),
+      conversationId: str(r['conversation_id']),
+      messageId: str(r['message_id']),
+      title: str(r['title']),
+      tools,
+      version: Number(r['version']),
+      versionId: str(r['version_id']),
+      ...(r['created_by'] ? { createdBy: str(r['created_by']) } : {}),
+      ...(r['summary'] ? { summary: str(r['summary']) } : {}),
+      createdAt: Number(r['created_at']),
+      updatedAt: Number(r['updated_at'])
+    }
   }
 
   expiredApprovals(now = Date.now()): Approval[] {
@@ -2454,6 +2765,15 @@ export class Db {
   }
 
   saveRoutine(r: Routine): void {
+    // A new trigger or destination must never receive the previous one's backlog.
+    if (this.nextRoutineEvent(r.id)) {
+      const prev = this.routine(r.id)
+      if (prev?.trigger?.kind !== 'webhook' || r.trigger?.kind !== 'webhook' ||
+          prev.trigger.outside?.id !== r.trigger.outside?.id || prev.prompt !== r.prompt ||
+          prev.agentId !== r.agentId || prev.conversationId !== r.conversationId) {
+        this.db.prepare('DELETE FROM routine_inbox WHERE routine_id = ?').run(r.id)
+      }
+    }
     this.db
       .prepare(
         `INSERT INTO routines (id, name, agent_id, conversation_id, prompt, days, time, once, date, month_day, enabled, next_at, last_at, last_message_id, created_by, created_at, trigger, times)
@@ -2493,6 +2813,23 @@ export class Db {
 
   // ---------- a webhook routine's calls from outside (src/core/hooks-outside.ts) ----------
 
+  enqueueRoutineEvent(id: string, event: { source: string; title: string; body: string }, at: number, limit: number): boolean {
+    const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM routine_inbox WHERE routine_id = ?').get(id)?.['n'])
+    if (count >= limit) return false
+    this.db.prepare('INSERT INTO routine_inbox (routine_id, ask_id, at, event) VALUES (?, ?, ?, ?)').run(id, randomUUID(), at, JSON.stringify(event))
+    return true
+  }
+
+  nextRoutineEvent(id: string): { askId: string; scheduledAt: number; event: { source: string; title: string; body: string } } | undefined {
+    const row = this.db.prepare('SELECT * FROM routine_inbox WHERE routine_id = ? ORDER BY seq LIMIT 1').get(id)
+    if (!row) return undefined
+    return { askId: String(row['ask_id']), scheduledAt: Number(row['at']), event: JSON.parse(String(row['event'])) }
+  }
+
+  consumeRoutineEvent(askId: string): void {
+    this.db.prepare('DELETE FROM routine_inbox WHERE ask_id = ?').run(askId)
+  }
+
   addRoutineCall(routineId: string, c: RoutineCall, keep = 50): void {
     this.db.prepare('INSERT INTO routine_calls (routine_id, at, result, source, ip, waited) VALUES (?, ?, ?, ?, ?, ?)').run(routineId, c.at, c.result, c.from ?? null, c.ip ?? null, c.waited ? 1 : 0)
     this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ? AND seq NOT IN (SELECT seq FROM routine_calls WHERE routine_id = ? ORDER BY seq DESC LIMIT ?)').run(routineId, routineId, keep)
@@ -2521,6 +2858,7 @@ export class Db {
   }
 
   forgetRoutineCalls(routineId: string): void {
+    this.db.prepare('DELETE FROM routine_inbox WHERE routine_id = ?').run(routineId)
     this.db.prepare('DELETE FROM routine_calls WHERE routine_id = ?').run(routineId)
     this.db.prepare('DELETE FROM routine_deliveries WHERE routine_id = ?').run(routineId)
   }
@@ -2924,6 +3262,7 @@ export class Db {
       id: str(r['hash']),
       role: str(r['role']) as Invite['role'],
       about: str(r['about']),
+      ...(r['name'] ? { name: str(r['name']) } : {}),
       ...(r['restore'] ? { restore: str(r['restore']) } : {}),
       ...(parseAccess(r['access']) ? { access: parseAccess(r['access']) } : {}),
       createdBy: str(r['created_by']),
@@ -2935,8 +3274,8 @@ export class Db {
 
   saveInvite(i: Omit<Invite, 'usedAt' | 'usedBy'>): void {
     this.db
-      .prepare('INSERT INTO invites (hash, role, about, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(i.id, i.role, i.about, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
+      .prepare('INSERT INTO invites (hash, role, about, name, restore, created_by, created_at, expires_at, access) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(i.id, i.role, i.about, i.name || null, i.restore ?? null, i.createdBy, i.createdAt, i.expiresAt, i.access ? JSON.stringify(i.access) : null)
   }
 
   invites(): Invite[] {
@@ -3042,7 +3381,7 @@ export class Db {
   // services, notes made there) and what's theirs alone (memories, unread, preferences, invites that
   // would bring them back) go for good; their name stays, for what they said in channels and the
   // team's log. Returns the DMs deleted, their routines, and the files (artifacts) to delete from disk.
-  purgePerson(personId: string, now = Date.now()): { dms: string[]; routines: { id: string; conversationId: string }[]; artifacts: { id: string; name: string }[] } {
+  purgePerson(personId: string, now = Date.now()): { dms: string[]; routines: { id: string; conversationId: string }[]; artifacts: { id: string; name: string }[]; appPages: string[] } {
     return this.tx(() => {
       const dms = (this.db.prepare("SELECT id FROM conversations WHERE kind = 'dm' AND owner = ?").all(personId) as Row[]).map((r) => str(r['id']))
       // A closed channel where they are the only person left is theirs alone, as a DM is: it goes too. A pair
@@ -3059,13 +3398,16 @@ export class Db {
       this.db.prepare(`DELETE FROM approvals WHERE conversation_id IN ${inDms}`).run(...dms)
       this.db.prepare(`DELETE FROM services WHERE conversation_id IN ${inDms}`).run(...dms)
       this.db.prepare(`DELETE FROM memories WHERE scope = ? OR private_to = ? OR conversation_id IN ${inDms}`).run(`person:${personId}`, personId, ...dms)
+      const appPages = dms.flatMap((id) => this.removeMiniAppsIn(id)) // their pages go from the disk (core/index.ts purged)
+      this.db.prepare('DELETE FROM mini_app_pins WHERE person_id = ?').run(personId)
       for (const id of dms) this.deleteConversation(id) // messages, members, questions, read state go with it
       this.db.prepare('DELETE FROM read_state WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM unread WHERE person_id = ?').run(personId)
+      this.db.prepare('DELETE FROM telemetry_people WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM routine_watchers WHERE person_id = ?').run(personId)
       this.db.prepare('DELETE FROM invites WHERE restore = ? AND used_at IS NULL').run(personId)
       this.db.prepare("UPDATE people SET purged_at = ?, prefs = '{}', about = '', delegate_to = NULL, delegate_until = NULL WHERE id = ? AND removed_at IS NOT NULL").run(now, personId)
-      return { dms, routines, artifacts }
+      return { dms, routines, artifacts, appPages }
     })
   }
 

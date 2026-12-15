@@ -75,12 +75,12 @@ export function SearchBox({ value, onChange, onAsk, busy, placeholder, label, al
       />
       {value && (
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => (onChange(''), field.current?.focus())}>
-          {L('Limpar', 'Clear')}
+          {L('ui.docs.docAsk.clear')}
         </button>
       )}
       {canAsk && (
         <button type="button" className="btn btn--sm dc-ask-btn" disabled={busy} onClick={onAsk}>
-          <Icon name="spark" size={13} /> {always ? L('Perguntar', 'Ask') : L('Perguntar aos documentos', 'Ask the documents')}
+          <Icon name="spark" size={13} /> {always ? L('ui.docs.docAsk.ask') : L('ui.docs.docAsk.askTheDocuments')}
         </button>
       )}
     </label>
@@ -103,7 +103,7 @@ function AnswerText({ text, known, onChip }: { text: string; known: Set<number>;
               if (n === undefined) return part
               if (!onChip || !known.has(Number(n))) return null
               return (
-                <button key={j} className="dc-cite" title={L(`Ver o arquivo ${n}`, `See file ${n}`)} aria-label={L(`Ver o arquivo ${n}`, `See file ${n}`)} onClick={() => onChip(Number(n))}>
+                <button key={j} className="dc-cite" title={L('ui.docs.docAsk.seeFileN', { n })} aria-label={L('ui.docs.docAsk.seeFileN', { n })} onClick={() => onChip(Number(n))}>
                   {n}
                 </button>
               )
@@ -124,7 +124,7 @@ export function AskAnswer({ asking, tree, withFiles = true }: { asking: Asking; 
     return (
       <div className="dc-reading" role="status">
         <span className="dc-spinner" />
-        <span>{L('Lendo os arquivos…', 'Reading the files…')}</span>
+        <span>{L('ui.docs.docAsk.readingTheFiles')}</span>
       </div>
     )
   if (state.status === 'error')
@@ -134,7 +134,7 @@ export function AskAnswer({ asking, tree, withFiles = true }: { asking: Asking; 
           {state.text}
         </p>
         <button className="btn btn--sm btn--ghost" onClick={asking.retry}>
-          {L('Tentar de novo', 'Try again')}
+          {L('ui.docs.docAsk.tryAgain')}
         </button>
       </>
     )
@@ -157,12 +157,12 @@ export function AskAnswer({ asking, tree, withFiles = true }: { asking: Asking; 
   return (
     <>
       <div className="dc-answer" role="status">
-        <div className="dc-answer__q">{L('Resposta', 'Answer')}</div>
+        <div className="dc-answer__q">{L('ui.docs.docAsk.answer')}</div>
         <AnswerText text={answer.answer} known={new Set(sources.map((s) => s.n))} {...(sources.length ? { onChip: goTo } : {})} />
       </div>
       {sources.length > 0 && (
         <>
-          <h2 className="dc-eyebrow">{files === 1 ? L('Tirei a resposta deste arquivo', 'I took the answer from this file') : L(`Tirei a resposta destes ${files} arquivos`, `I took the answer from these ${files} files`)}</h2>
+          <h2 className="dc-eyebrow">{files === 1 ? L('ui.docs.docAsk.iTookTheAnswerFromThisFile') : L('ui.docs.docAsk.iTookTheAnswerFromTheseFiles', { files })}</h2>
           <div className="dc-list">
             {sources.map((s) => (
               <div key={s.n} id={`dc-src-${s.n}`} className={`dc-src ${lit === s.n ? 'is-lit' : ''}`}>
@@ -184,15 +184,15 @@ export function DocAskPanel({ doc }: { doc: Doc }): ReactNode {
   const asking = useAsk({ docId: doc.id })
   return (
     <section className="dc-askdoc">
-      <h2 className="dc-eyebrow">{L('Pergunte a este documento', 'Ask this document')}</h2>
+      <h2 className="dc-eyebrow">{L('ui.docs.docAsk.askThisDocument')}</h2>
       <AskAnswer asking={asking} withFiles={false} />
       <SearchBox
         value={q}
         onChange={(v) => (setQ(v), asking.clear())}
         onAsk={() => asking.ask(q)}
         busy={asking.state.status === 'busy'}
-        placeholder={L('Ex.: qual é o prazo? quanto custa?', 'E.g. what is the deadline? how much does it cost?')}
-        label={L('Pergunte a este documento', 'Ask this document')}
+        placeholder={L('ui.docs.docAsk.eGWhatIsTheDeadlineHowMuch')}
+        label={L('ui.docs.docAsk.askThisDocument')}
         always
       />
     </section>

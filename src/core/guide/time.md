@@ -4,7 +4,7 @@
 Um time só existe num Tucano num servidor (o seu ou o Cloud), ligado pra todos. O do computador é de uma pessoa só.
 
 ## Convidar
-Em **Configurações › Pessoas**, **Convidar**: escolha o papel e o que a pessoa faz ("financeiro"). O link vale uma vez, por 7 dias. A pessoa abre, diz o nome e entra, pelo navegador ou pelo app (Configurações › Servidores). Convites pendentes têm **Revogar**.
+**+ Convidar alguém** (PESSOAS): nome, o que faz e papel; sai mensagem pronta pra WhatsApp ou e-mail. O link vale uma vez, por 7 dias; até o uso, fica em PESSOAS com **Gerar outro link** e **Cancelar convite**. Quem convidou é avisado.
 
 ## Papéis
 - **Dono**: tudo, inclusive mudar admins.

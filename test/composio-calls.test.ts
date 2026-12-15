@@ -177,7 +177,7 @@ function scripted(plan: (prompt: string, tools: string[]) => Plan): Engine {
 function runner(plan: (prompt: string, tools: string[]) => Plan): Runner {
   return new Runner({
     db,
-    engines: { claude: scripted(plan), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') },
+    engines: { claude: scripted(plan), codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') },
     settings: async () => settings,
     emit: () => {},
     workDir: join(dir, 'work'),
@@ -198,7 +198,7 @@ beforeEach(async () => {
   db = new Db(join(dir, 'test.db'))
   calls = []
   seen = { prompts: [], tools: [], results: [] }
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   gateway = new Gateway()
   await gateway.start()
   db.saveConnector({ id: CID, name: 'Composio', kind: 'remote', url: URL_, auth: 'oauth' })
@@ -251,7 +251,7 @@ describe('a Composio call through the runner', () => {
   it('asking only how the linked accounts are is a read: it runs at once, with no card', async () => {
     db.saveAgent(agent('read'))
     const status = { toolkits: [{ name: 'googlecalendar', action: 'list' }] }
-    const r = runner((prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
+    const r = runner((_prompt, tools) => (calls.length ? null : { tool: tools.find((t) => t.endsWith(`__${MANAGE_CONNECTIONS}`))!, args: status }))
     await r.send('d1', 'a agenda está ligada?')
     await r.idle()
     expect(calls).toEqual([{ name: MANAGE_CONNECTIONS, args: status }])
@@ -288,7 +288,7 @@ describe('a Composio call through the runner', () => {
     expect(calls).toHaveLength(1)
     expect(db.approvals()).toHaveLength(0)
     calls = []
-    const args = { ...batch('GMAIL_FETCH_EMAILS', 'GMAIL_SEND_EMAIL'), _motivo: 'responder o cliente' }
+    const args = { ...batch('GMAIL_FETCH_EMAILS', 'GMAIL_SEND_EMAIL'), _reason: 'responder o cliente' }
     const r = runner(once(args))
     await r.send('d1', 'responde')
     await r.idle()

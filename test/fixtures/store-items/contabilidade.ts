@@ -1,4 +1,4 @@
-import { L } from '../../../src/shared/lang'
+import { L } from './lang'
 import type { StoreAgent, StoreItem } from '../../../src/shared/store'
 
 const email = (pt: string, en: string): StoreAgent['needs'][number] => ({ service: 'email', level: 'read_write', why: () => L(pt, en) })

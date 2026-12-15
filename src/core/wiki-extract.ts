@@ -14,7 +14,7 @@ export const ACCEPTS = ['.pdf', '.docx', '.xlsx', '.csv', ...TEXT]
 
 const clip = (s: string): string => {
   const t = s.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-  return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}\n\n${L('[o resto do texto foi cortado]', '[the rest of the text was cut]')}` : t
+  return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}\n\n${L('core.wikiExtract.restOfTheTextWasCut')}` : t
 }
 
 // A grid as a Markdown table; a long one keeps its first rows.
@@ -25,7 +25,7 @@ function table(rows: string[][], max = 400): string {
   const pad = (r: string[]): string[] => Array.from({ length: width }, (_, k) => cell(r[k] ?? ''))
   const [head, ...body] = rows
   const lines = [`| ${pad(head!).join(' | ')} |`, `| ${Array(width).fill('---').join(' | ')} |`, ...body.slice(0, max).map((r) => `| ${pad(r).join(' | ')} |`)]
-  if (body.length > max) lines.push(L(`\n(${body.length - max} linhas a mais não entraram)`, `\n(${body.length - max} more rows left out)`))
+  if (body.length > max) lines.push(L('core.wikiExtract.bodycountMoreRowsLeftOut', { bodyCount: body.length - max }))
   return lines.join('\n')
 }
 
@@ -57,7 +57,7 @@ export function parseCsv(text: string): string[][] {
 const MAX_UNZIPPED = 200 * 1024 * 1024
 const MAX_ZIP_ENTRIES = 5000
 export function checkZip(data: Buffer): void {
-  const tooBig = (): Error => new Error(L('Esse arquivo é grande demais por dentro para ser lido.', 'This file is too big inside to be read.'))
+  const tooBig = (): Error => new Error(L('core.wikiExtract.thisFileIsTooBigInsideTo'))
   let end = -1
   for (let k = data.length - 22; k >= 0 && k >= data.length - 22 - 65535; k--) if (data.readUInt32LE(k) === 0x06054b50) { end = k; break }
   if (end < 0) return // not a zip we can read the contents of: the parser says what's wrong with it
@@ -76,15 +76,15 @@ export function checkZip(data: Buffer): void {
 }
 
 export async function extractFile(name: string, data: Buffer): Promise<string> {
-  if (data.length > MAX_FILE) throw new Error(L(`O arquivo passa de ${MAX_FILE / 1024 / 1024} MB.`, `The file is over ${MAX_FILE / 1024 / 1024} MB.`))
+  if (data.length > MAX_FILE) throw new Error(L('core.wikiExtract.fileIsOverMaxfileMb', { maxFile: MAX_FILE / 1024 / 1024 }))
   const ext = extname(name).toLowerCase()
   if (ext === '.pdf') {
     const { extractText, getDocumentProxy } = await import('unpdf')
     const pdf = await getDocumentProxy(new Uint8Array(data))
     const { text } = await extractText(pdf, { mergePages: false })
-    const pages = (Array.isArray(text) ? text : [text]).map((t, k) => `${L('Página', 'Page')} ${k + 1}\n\n${t}`)
+    const pages = (Array.isArray(text) ? text : [text]).map((t, k) => `${L('core.wikiExtract.page')} ${k + 1}\n\n${t}`)
     const out = clip(pages.join('\n\n'))
-    if (out.replace(/(Página|Page) \d+/g, '').trim().length < 20) throw new Error(L('Esse PDF não tem texto (deve ser uma imagem escaneada).', 'This PDF has no text (it must be a scanned image).'))
+    if (out.replace(/(Página|Page) \d+/g, '').trim().length < 20) throw new Error(L('core.wikiExtract.thisPdfHasNoTextItMustBe'))
     return out
   }
   if (ext === '.docx') {
@@ -111,7 +111,7 @@ export async function extractFile(name: string, data: Buffer): Promise<string> {
   }
   if (ext === '.csv') return clip(table(parseCsv(data.toString('utf8'))))
   if (TEXT.has(ext) || !ext) return clip(data.toString('utf8'))
-  throw new Error(L(`Ainda não leio arquivos ${ext}. Dá pra usar PDF, Word, planilha (.xlsx, .csv) ou texto.`, `I can't read ${ext} files yet. PDF, Word, spreadsheets (.xlsx, .csv) or text work.`))
+  throw new Error(L('core.wikiExtract.iCantReadExtFilesYetPdfWord', { ext }))
 }
 
 export type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>
@@ -119,12 +119,12 @@ export type Fetcher = (url: string, init: { headers: Record<string, string>; sig
 // A web page's main content, and its title. Fetched through the guard against the inside (see
 // safe-fetch) unless the caller passes the plain fetch: the desktop's own person, on their computer.
 export async function extractLink(url: string, fetcher: Fetcher = safeFetch()): Promise<{ title: string; text: string }> {
-  if (!/^https?:\/\//i.test(url)) throw new Error(L('O link precisa começar com http:// ou https://.', 'The link must start with http:// or https://.'))
+  if (!/^https?:\/\//i.test(url)) throw new Error(L('core.wikiExtract.linkMustStartWithHttpOrHttps'))
   const res = await fetcher(url, { headers: { 'user-agent': 'Mozilla/5.0 (Tucano wiki)', accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8' }, signal: AbortSignal.timeout(30_000) })
-  if (!res.ok) throw new Error(L(`A página respondeu ${res.status}.`, `The page answered ${res.status}.`))
+  if (!res.ok) throw new Error(L('core.wikiExtract.pageAnsweredStatus', { status: res.status }))
   const type = res.headers.get('content-type') ?? ''
   const buf = Buffer.from(await res.arrayBuffer())
-  if (buf.length > MAX_FILE) throw new Error(L('A página passa de 20 MB.', 'The page is over 20 MB.'))
+  if (buf.length > MAX_FILE) throw new Error(L('core.wikiExtract.pageIsOver20Mb'))
   const last = new URL(res.url || url).pathname.split('/').pop() || 'arquivo'
   if (type.includes('pdf')) return { title: decodeURIComponent(last), text: await extractFile(`${last}.pdf`, buf) }
   if (!type.includes('html')) return { title: decodeURIComponent(last), text: clip(buf.toString('utf8')) }
@@ -144,6 +144,6 @@ export async function extractLink(url: string, fetcher: Fetcher = safeFetch()): 
     return t
   })
   const text = clip(blocks.filter(Boolean).join('\n\n') || (article?.textContent ?? ''))
-  if (text.length < 40) throw new Error(L('Não achei texto nessa página (pode precisar de login).', "I found no text on that page (it may need a login)."))
+  if (text.length < 40) throw new Error(L('core.wikiExtract.iFoundNoTextOnThatPageIt'))
   return { title, text }
 }

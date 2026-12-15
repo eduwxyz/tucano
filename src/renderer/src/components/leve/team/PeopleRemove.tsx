@@ -21,7 +21,7 @@ export function RemoveSheet({ person, onClose, onDone }: { person: Person; onClo
     setBusy(true)
     removePerson(person.id)
       .then(() => {
-        toast(L(`${name} não tem mais acesso ao Tucano.`, `${name} no longer has access to Tucano.`))
+        toast(L('ui.leve.team.peopleRemove.nameNoLongerHasAccessToTucano', { name }))
         onDone()
       })
       .catch((e: unknown) => {
@@ -30,7 +30,7 @@ export function RemoveSheet({ person, onClose, onDone }: { person: Person; onClo
       })
   }
   return (
-    <Sheet title={L(`Tirar ${name} do Tucano?`, `Remove ${name} from Tucano?`)} lead={[person.name, person.about.trim(), roleWords(person.role)].filter(Boolean).join(' · ')} onClose={onClose} id="lvt-remove">
+    <Sheet title={L('ui.leve.team.peopleRemove.removeNameFromTucano', { name })} lead={[person.name, person.about.trim(), roleWords(person.role)].filter(Boolean).join(' · ')} onClose={onClose} id="lvt-remove">
       <div className="lvt-points">
         {removalLines(person, { agents, routines, people, you }).map((line) => (
           <div key={line.icon} className="lvt-point">
@@ -47,10 +47,10 @@ export function RemoveSheet({ person, onClose, onDone }: { person: Person; onClo
       {error && <p className="lv-field__bad">{error}</p>}
       <div className="lv-sheet__actions">
         <button type="button" className="lv-btn lv-btn--tall" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.leve.team.peopleRemove.cancel')}
         </button>
         <button type="button" className="lv-btn lv-btn--tall lvt-pbad" disabled={busy} onClick={remove}>
-          {L(`Tirar ${name}`, `Remove ${name}`)}
+          {L('ui.leve.team.peopleRemove.removeName', { name })}
         </button>
       </div>
     </Sheet>

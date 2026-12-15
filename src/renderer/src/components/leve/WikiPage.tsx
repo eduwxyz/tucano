@@ -29,7 +29,7 @@ export function LeveWikiPage({ title }: { title: string }): ReactNode {
   }, [title, rev])
   const back = (
     <button className="lv-back" onClick={() => (editing ? setEditing(false) : navigate({ kind: 'arquivos', tab: 'sabe' }))}>
-      <Icon name="chevronBack" size={15} /> {editing ? title : L('O que o time sabe', 'What the team knows')}
+      <Icon name="chevronBack" size={15} /> {editing ? title : L('ui.leve.wikiPage.whatTheTeamKnows')}
     </button>
   )
   if (editing)
@@ -46,16 +46,16 @@ export function LeveWikiPage({ title }: { title: string }): ReactNode {
     return (
       <div className="lv-page lv-wiki">
         {back}
-        <p className="lv-calm">{L('Essa página não existe mais.', 'This page no longer exists.')}</p>
+        <p className="lv-calm">{L('ui.leve.wikiPage.thisPageNoLongerExists')}</p>
       </div>
     )
-  const who = page.updatedBy === 'me' ? L('Você', 'You') : page.updatedBy === 'outside' ? L('Outro app', 'Another app') : (agents.find((a) => a.id === page.updatedBy)?.name ?? L('O time', 'The team'))
+  const who = page.updatedBy === 'me' ? L('ui.leve.wikiPage.you') : page.updatedBy === 'outside' ? L('ui.leve.wikiPage.anotherApp') : (agents.find((a) => a.id === page.updatedBy)?.name ?? L('ui.leve.wikiPage.team'))
   return (
     <div className="lv-page lv-wiki">
       <div className="lv-wiki__top">
         {back}
         <button className="lv-btn" onClick={() => setEditing(true)}>
-          {L('Editar', 'Edit')}
+          {L('ui.leve.wikiPage.edit')}
         </button>
       </div>
       <header className="lv-wiki__head">
@@ -64,7 +64,7 @@ export function LeveWikiPage({ title }: { title: string }): ReactNode {
         </span>
         <div>
           <h1 className="lv-wiki__title">{page.title}</h1>
-          <p className="lv-wiki__by">{L(`${who} atualizou ${ago(page.updatedAt, now)}.`, `${who} updated it ${ago(page.updatedAt, now)}.`)}</p>
+          <p className="lv-wiki__by">{L('ui.leve.wikiPage.whoUpdatedItAgo', { who, ago: ago(page.updatedAt, now) })}</p>
         </div>
       </header>
       {sectionsOf(page.body).map((s, i) => (

@@ -204,9 +204,9 @@ describe('B. with people', () => {
   })
 
   it('a connect request’s card is answered by its own person connecting: no one else names it, and a yes by hand connects nothing', async () => {
-    // As pedir_conta leaves them (test/personal-connections-flow.test.ts): Carla's, each waiting on her account.
+    // As request_account leaves them (test/personal-connections-flow.test.ts): Carla's, each waiting on her account.
     const raw = new DatabaseSync(join(core.dataDir, 'tucano.db'))
-    const add = raw.prepare("INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, state, created_at, expires_at, requested_by, account) VALUES (?, 'h', 'gone', 'gone', 'gone', ?, 'Contas', 'ligar_conta', '{}', 'pending', ?, ?, ?, ?)")
+    const add = raw.prepare("INSERT INTO approvals (id, hash, agent_id, conversation_id, message_id, connector_id, connector_name, tool, args, state, created_at, expires_at, requested_by, account) VALUES (?, 'h', 'gone', 'gone', 'gone', ?, 'Contas', 'connect_account', '{}', 'pending', ?, ?, ?, ?)")
     add.run('req-token', shared, Date.now(), Date.now() + 3_600_000, carlaId, carlaId)
     add.run('req-sign-in', signIn, Date.now(), Date.now() + 3_600_000, carlaId, carlaId)
     raw.close()

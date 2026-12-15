@@ -3,14 +3,35 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { beforeEach, test } from 'node:test'
-import worker from './worker.js'
+import worker, { StripeAlert } from './worker.js'
 import { describe, signed } from './stripe.js'
 
 const SECRET = 'whsec_test'
 const env = { STRIPE_WEBHOOK_SECRET: SECRET, RESEND_API_KEY: 're_test', LEADS_TO: 'dono@example.com', PHONE_HOOK: 'https://irm.example/hook', ASSETS: { fetch: async () => new Response('page') } }
+function alerts(config) {
+  const boxes = new Map()
+  return {
+    idFromName: (name) => name,
+    get(id) {
+      if (!boxes.has(id)) {
+        const data = new Map()
+        const storage = {
+          get: async (k) => structuredClone(data.get(k)),
+          put: async (k, v) => data.set(k, structuredClone(v)),
+          delete: async (k) => data.delete(k),
+          setAlarm: async (at) => data.set('alarm', at),
+        }
+        const box = new StripeAlert({ storage }, config)
+        boxes.set(id, { data, storage, fetch: (url, init) => box.fetch(new Request(url, init)) })
+      }
+      return boxes.get(id)
+    },
+  }
+}
 let calls
 beforeEach(() => {
   calls = []
+  env.STRIPE_ALERTS = alerts(env)
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: JSON.parse(init.body) })
     return new Response('{}', { status: 200 })
@@ -70,10 +91,45 @@ test('the signature check takes any of several v1 signatures, and needs the secr
   assert.equal(await signed(body, good, ''), false)
 })
 
-test('without the phone hook or the email secrets, nothing is sent and the webhook still answers', async () => {
+test('without the phone hook or the email secrets, the webhook keeps the note pending', async () => {
   const bare = { STRIPE_WEBHOOK_SECRET: SECRET, ASSETS: env.ASSETS }
+  bare.STRIPE_ALERTS = alerts(bare)
   const body = JSON.stringify(paid)
   const r = await worker.fetch(new Request('https://tucano.sh/api/stripe', { method: 'POST', headers: { 'stripe-signature': sign(body) }, body }), bare)
-  assert.equal(r.status, 200)
+  assert.equal(r.status, 503)
   assert.equal(calls.length, 0)
+})
+
+test('only a paid session calls for provisioning, including delayed confirmation', () => {
+  for (const status of ['unpaid', 'no_payment_required', undefined]) {
+    const note = describe({ ...paid, data: { object: { ...paid.data.object, payment_status: status } } })
+    assert.doesNotMatch(note.subject, /Pagamento novo/)
+    assert.doesNotMatch(note.text, /tucano-ctl create/)
+  }
+  assert.match(describe({ ...paid, type: 'checkout.session.async_payment_succeeded' }).text, /tucano-ctl create/)
+  assert.doesNotMatch(describe({ ...paid, type: 'checkout.session.async_payment_failed' }).text, /tucano-ctl create/)
+})
+
+test('two failures, then a partial delivery, then an alarm after restart only retries the missing channel', async () => {
+  let phase = 0
+  globalThis.fetch = async (url) => {
+    calls.push(url)
+    return new Response('', { status: phase === 2 || (phase === 1 && url.includes('resend')) ? 200 : 503 })
+  }
+  assert.equal((await hit(paid)).status, 503)
+  phase++
+  assert.equal((await hit(paid)).status, 503)
+  const { storage, data } = env.STRIPE_ALERTS.get('stripe-evt_1')
+  assert.deepEqual(data.get('delivery').pending, ['phone'])
+  phase++
+  await new StripeAlert({ storage }, env).alarm()
+  assert.equal((await hit(paid)).status, 200)
+  assert.equal(calls.length, 5)
+  assert.equal(calls.at(-1), env.PHONE_HOOK)
+  assert.equal(data.get('delivery').note, undefined)
+})
+
+test('concurrent delivery attempts share a single notification per channel', async () => {
+  await Promise.all([hit(paid), hit(paid)])
+  assert.equal(calls.length, 2)
 })

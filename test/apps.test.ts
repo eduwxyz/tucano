@@ -90,17 +90,17 @@ describe('what an agent may do with an app', () => {
   })
 
   it('gets the tools to change things only when it may change some app', () => {
-    expect(appTools(agent([{ name: 'Notas', level: 'read' }])).map((t) => t.name)).toEqual(['apps_listar', 'app_abrir', 'app_ver', 'app_menu'])
-    expect(appTools(agent([{ name: 'Notas', level: 'read_write' }])).map((t) => t.name)).toContain('app_clicar')
+    expect(appTools(agent([{ name: 'Notas', level: 'read' }])).map((t) => t.name)).toEqual(['app_list', 'app_open', 'app_read', 'app_menu'])
+    expect(appTools(agent([{ name: 'Notas', level: 'read_write' }])).map((t) => t.name)).toContain('app_click')
   })
 
   it('refuses an app it was not given, and changes on an app it may only read', async () => {
     const { cli, calls } = fakeCli()
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const reader = agent([{ name: 'Notas', level: 'read' }])
-    expect((await apps.call(reader, 'app_ver', { app: 'Mail' })).result.isError).toBe(true)
-    await apps.call(reader, 'app_ver', { app: 'Notas' })
-    expect((await apps.call(reader, 'app_clicar', { app: 'Notas', alvo: '#1' })).result.isError).toBe(true)
+    expect((await apps.call(reader, 'app_read', { app: 'Mail' })).result.isError).toBe(true)
+    await apps.call(reader, 'app_read', { app: 'Notas' })
+    expect((await apps.call(reader, 'app_click', { app: 'Notas', target: '#1' })).result.isError).toBe(true)
     expect(calls.filter((c) => c[0] === 'click')).toHaveLength(0)
   })
 
@@ -108,11 +108,11 @@ describe('what an agent may do with an app', () => {
     const { cli, calls } = fakeCli()
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const nina = agent([{ name: 'Notas', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    const click = await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: 'Nova Nota' })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    const click = await apps.call(nina, 'app_click', { app: 'Notas', target: 'Nova Nota' })
     expect(calls.find((c) => c[0] === 'click')).toEqual(['click', '@s1:e1'])
     expect(click.detail).toBe('Nova Nota · Notas')
-    const write = await apps.call(nina, 'app_escrever', { app: 'Notas', alvo: '#3', texto: 'Revisar PRs' })
+    const write = await apps.call(nina, 'app_type', { app: 'Notas', target: '#3', text: 'Revisar PRs' })
     expect(calls.find((c) => c[0] === 'set-value')).toEqual(['set-value', '@s2:e3', 'Revisar PRs'])
     expect(JSON.stringify(write.result)).toContain('Revisar PRs')
   })
@@ -121,24 +121,24 @@ describe('what an agent may do with an app', () => {
     const { cli, calls } = fakeCli()
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const nina = agent([{ name: 'Notas', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    expect((await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: '#5' })).result.isError).toBe(true)
-    const menu = await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: '#5', botao_direito: true })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    expect((await apps.call(nina, 'app_click', { app: 'Notas', target: '#5' })).result.isError).toBe(true)
+    const menu = await apps.call(nina, 'app_click', { app: 'Notas', target: '#5', right_click: true })
     expect(calls.find((c) => c[0] === 'right-click')).toEqual(['right-click', '@s1:e5'])
     expect(JSON.stringify(menu.result)).toContain('Duplicar Nota')
     // Apagar in that menu still asks.
-    expect((await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: 'Apagar' })).approval).toBeDefined()
+    expect((await apps.call(nina, 'app_click', { app: 'Notas', target: 'Apagar' })).approval).toBeDefined()
   })
 
   it('asks before a click that deletes or a key that sends, and does it once approved', async () => {
     const { cli, calls } = fakeCli()
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const nina = agent([{ name: 'Notas', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    const del = await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: '#2', motivo: 'limpar' })
-    expect(del.approval).toMatchObject({ args: { app: 'Notas', alvo: 'Apagar' }, why: 'limpar' })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    const del = await apps.call(nina, 'app_click', { app: 'Notas', target: '#2', reason: 'limpar' })
+    expect(del.approval).toMatchObject({ args: { app: 'Notas', target: 'Apagar' }, why: 'limpar' })
     expect(calls.filter((c) => c[0] === 'click')).toHaveLength(0)
-    expect((await apps.call(nina, 'app_tecla', { app: 'Notas', tecla: 'return' })).approval).toBeDefined()
+    expect((await apps.call(nina, 'app_key', { app: 'Notas', key: 'return' })).approval).toBeDefined()
     expect(riskyKey('cmd+shift+d')).toBe(true)
     expect(riskyKey('shift+cmd+d')).toBe(true)
     expect(riskyKey('Shift + Command + D')).toBe(true)
@@ -161,17 +161,17 @@ describe('what an agent may do with an app', () => {
     // Approved: a one-time permit; the agent comes back and does it, once, without asking.
     expect(apps.approved(nina, del.approval!.args).ok).toBe(true)
     expect(calls.filter((c) => c[0] === 'click')).toHaveLength(0)
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    const again = await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: 'Apagar' })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    const again = await apps.call(nina, 'app_click', { app: 'Notas', target: 'Apagar' })
     expect(again.approval).toBeUndefined()
     expect(calls.filter((c) => c[0] === 'click').at(-1)?.[1]).toMatch(/^@s\d+:e2$/)
     // Once: the next one asks again.
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    expect((await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: 'Apagar' })).approval).toBeDefined()
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    expect((await apps.call(nina, 'app_click', { app: 'Notas', target: 'Apagar' })).approval).toBeDefined()
     // Only the exact element: a longer or shorter name ("Apagar Nota", "Apagar Tudo") asks again.
-    apps.approved(nina, { app: 'Notas', alvo: 'Apagar Nota' })
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    expect((await apps.call(nina, 'app_clicar', { app: 'Notas', alvo: 'Apagar' })).approval).toBeDefined()
+    apps.approved(nina, { app: 'Notas', target: 'Apagar Nota' })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    expect((await apps.call(nina, 'app_click', { app: 'Notas', target: 'Apagar' })).approval).toBeDefined()
     expect(apps.approved(agent([{ name: 'Notas', level: 'read' }]), del.approval!.args).ok).toBe(false)
   })
 
@@ -207,12 +207,12 @@ describe('confirming and typing', () => {
     const { cli, calls } = fakeCli()
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const nina = agent([{ name: 'Notas', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Notas' })
-    await apps.call(nina, 'app_escrever', { app: 'Notas', alvo: '#3', texto: 'Reunião com o cliente amanhã às 15h' })
-    const ask = await apps.call(nina, 'app_tecla', { app: 'Notas', tecla: 'Return' })
-    expect(ask.approval).toMatchObject({ args: { app: 'Notas', tecla: 'return', texto: 'Reunião com o cliente amanhã às 15h' }, detail: 'Confirmar "Reunião com o cliente amanhã às 15h" no Notas' })
+    await apps.call(nina, 'app_read', { app: 'Notas' })
+    await apps.call(nina, 'app_type', { app: 'Notas', target: '#3', text: 'Reunião com o cliente amanhã às 15h' })
+    const ask = await apps.call(nina, 'app_key', { app: 'Notas', key: 'Return' })
+    expect(ask.approval).toMatchObject({ args: { app: 'Notas', key: 'return', text: 'Reunião com o cliente amanhã às 15h' }, detail: 'Confirmar "Reunião com o cliente amanhã às 15h" no Notas' })
     apps.approved(nina, ask.approval!.args)
-    expect((await apps.call(nina, 'app_tecla', { app: 'Notas', tecla: 'return' })).approval).toBeUndefined()
+    expect((await apps.call(nina, 'app_key', { app: 'Notas', key: 'return' })).approval).toBeUndefined()
     expect(calls.filter((c) => c[0] === 'press').at(-1)).toEqual(['press', 'return', '--app', 'Notas'])
   })
 
@@ -243,7 +243,7 @@ describe('an app with several windows', () => {
       return { ok: true, data: { tree: { role: 'window', children: [{ role: 'button', name: 'Adicionar Evento', ref_id: '@s1:e1' }] } } }
     }
     const apps = new DesktopApps(cli, { platform: 'darwin' })
-    const out = await apps.call(agent([{ name: 'Calendário', level: 'read' }]), 'app_ver', { app: 'Calendário' })
+    const out = await apps.call(agent([{ name: 'Calendário', level: 'read' }]), 'app_read', { app: 'Calendário' })
     expect(JSON.stringify(out.result)).toContain('Adicionar Evento')
     expect(calls.at(-1)).toContain('w-main')
   })
@@ -256,16 +256,16 @@ describe('an app with several windows', () => {
     }
     const apps = new DesktopApps(cli, { platform: 'darwin' })
     const nina = agent([{ name: 'Calendário', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Calendário' })
-    await apps.call(nina, 'app_escrever', { app: 'Calendário', alvo: 'Novo Evento', texto: 'Reunião com o cliente amanhã às 15h' })
-    const ask = await apps.call(nina, 'app_clicar', { app: 'Calendário', alvo: 'Adicionar Evento' })
-    expect(ask.approval).toMatchObject({ args: { app: 'Calendário', alvo: 'Adicionar Evento', texto: 'Reunião com o cliente amanhã às 15h' }, detail: 'Confirmar "Reunião com o cliente amanhã às 15h" no Calendário' })
+    await apps.call(nina, 'app_read', { app: 'Calendário' })
+    await apps.call(nina, 'app_type', { app: 'Calendário', target: 'Novo Evento', text: 'Reunião com o cliente amanhã às 15h' })
+    const ask = await apps.call(nina, 'app_click', { app: 'Calendário', target: 'Adicionar Evento' })
+    expect(ask.approval).toMatchObject({ args: { app: 'Calendário', target: 'Adicionar Evento', text: 'Reunião com o cliente amanhã às 15h' }, detail: 'Confirmar "Reunião com o cliente amanhã às 15h" no Calendário' })
     expect(calls.some((c) => c[0] === 'click')).toBe(false)
     apps.approved(nina, ask.approval!.args)
-    expect((await apps.call(nina, 'app_clicar', { app: 'Calendário', alvo: 'Adicionar Evento' })).approval).toBeUndefined()
+    expect((await apps.call(nina, 'app_click', { app: 'Calendário', target: 'Adicionar Evento' })).approval).toBeUndefined()
     expect(calls.filter((c) => c[0] === 'click')).toHaveLength(1)
     // Only that click: the next one is an ordinary click again.
-    expect((await apps.call(nina, 'app_clicar', { app: 'Calendário', alvo: 'Adicionar Evento' })).approval).toBeUndefined()
+    expect((await apps.call(nina, 'app_click', { app: 'Calendário', target: 'Adicionar Evento' })).approval).toBeUndefined()
   })
 })
 
@@ -311,13 +311,13 @@ describe('on Windows and Linux', () => {
     apps.target = async () => 'chrome'
     expect(await apps.foreground()).toEqual([{ name: 'chrome' }])
     const nina = agent([{ name: 'Google Chrome', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Google Chrome' })
+    await apps.call(nina, 'app_read', { app: 'Google Chrome' })
     expect(calls.at(-1)).toEqual(['snapshot', '--app', 'chrome', '-i', '--compact', '--window-id', 'w-person', '--timeout-ms', '15000'])
-    await apps.call(nina, 'app_tecla', { app: 'Google Chrome', tecla: 'cmd+l' })
+    await apps.call(nina, 'app_key', { app: 'Google Chrome', key: 'cmd+l' })
     expect(calls.find((c) => c[0] === 'press')).toEqual(['press', 'ctrl+l', '--app', 'chrome', '--window-id', 'w-person'])
     // Only the agents' Chrome there: says so instead of reading the wrong one.
     windows.splice(1)
-    expect((await apps.call(nina, 'app_ver', { app: 'Google Chrome' })).result.isError).toBe(true)
+    expect((await apps.call(nina, 'app_read', { app: 'Google Chrome' })).result.isError).toBe(true)
   })
 
   it('on Wayland, sends a key only with the window in front, and then to the window in front', async () => {
@@ -327,11 +327,11 @@ describe('on Windows and Linux', () => {
     const apps = new DesktopApps(cli, { platform: 'linux', wayland: true, agentBrowser: () => false })
     apps.target = async () => 'chrome'
     const nina = agent([{ name: 'Google Chrome', level: 'read_write' }])
-    const away = await apps.call(nina, 'app_tecla', { app: 'Google Chrome', tecla: 'cmd+l' })
+    const away = await apps.call(nina, 'app_key', { app: 'Google Chrome', key: 'cmd+l' })
     expect(away.result.isError).toBe(true)
     expect(calls.some((c) => c[0] === 'press')).toBe(false)
     focused = true
-    await apps.call(nina, 'app_tecla', { app: 'Google Chrome', tecla: 'cmd+l' })
+    await apps.call(nina, 'app_key', { app: 'Google Chrome', key: 'cmd+l' })
     expect(calls.find((c) => c[0] === 'press')).toEqual(['press', 'ctrl+l'])
   })
 
@@ -341,12 +341,12 @@ describe('on Windows and Linux', () => {
     const apps = new DesktopApps(cli, { platform: 'linux', agentBrowser: () => false })
     apps.target = async () => 'chrome'
     const nina = agent([{ name: 'Google Chrome', level: 'read' }])
-    await apps.call(nina, 'app_ver', { app: 'Google Chrome' })
-    const area = await apps.call(nina, 'app_ver', { app: 'Google Chrome', area: '1' })
+    await apps.call(nina, 'app_read', { app: 'Google Chrome' })
+    const area = await apps.call(nina, 'app_read', { app: 'Google Chrome', area: '1' })
     expect(area.result.isError).toBeFalsy()
     expect(JSON.stringify(area.result.content)).toContain('Mina de Metal')
     // And a group inside it, the same way.
-    expect((await apps.call(nina, 'app_ver', { app: 'Google Chrome', area: '1' })).result.isError).toBeFalsy()
+    expect((await apps.call(nina, 'app_read', { app: 'Google Chrome', area: '1' })).result.isError).toBeFalsy()
   })
 
   it('pages a big window without changing its numbers, and numbers an area after the list it came from', async () => {
@@ -356,16 +356,16 @@ describe('on Windows and Linux', () => {
     const apps = new DesktopApps(cli, { platform: 'linux', agentBrowser: () => false })
     apps.target = async () => 'chrome'
     const nina = agent([{ name: 'Google Chrome', level: 'read_write' }])
-    const first = JSON.stringify((await apps.call(nina, 'app_ver', { app: 'Google Chrome' })).result.content)
-    expect(first).toContain('pagina=2')
-    expect(first).toContain('os próximos com app_ver pagina=2,')
-    const second = JSON.stringify((await apps.call(nina, 'app_ver', { app: 'Google Chrome', pagina: 2 })).result.content)
+    const first = JSON.stringify((await apps.call(nina, 'app_read', { app: 'Google Chrome' })).result.content)
+    expect(first).toContain('page=2')
+    expect(first).toContain('os próximos com app_read page=2,')
+    const second = JSON.stringify((await apps.call(nina, 'app_read', { app: 'Google Chrome', page: 2 })).result.content)
     expect(second).toContain('#200 link \\"Planeta 200\\"')
     expect(second).not.toContain('#1 link')
-    const area = JSON.stringify((await apps.call(nina, 'app_ver', { app: 'Google Chrome', area: '200' })).result.content)
+    const area = JSON.stringify((await apps.call(nina, 'app_read', { app: 'Google Chrome', area: '200' })).result.content)
     expect(area).toContain('#251')
     // The window's own numbers still work after the area.
-    expect((await apps.call(nina, 'app_ver', { app: 'Google Chrome', area: '127' })).result.isError).toBeFalsy()
+    expect((await apps.call(nina, 'app_read', { app: 'Google Chrome', area: '127' })).result.isError).toBeFalsy()
   })
 
   it('knows a Chromium app already open under its process name, so opening it brings it forward', async () => {
@@ -402,9 +402,9 @@ describe('on Windows and Linux', () => {
     const { cli, calls } = fake([{ name: 'gnome-text-editor', bundle_id: 'org.gnome.TextEditor.desktop' }])
     const apps = new DesktopApps(cli, { platform: 'linux', installed: async () => [{ name: 'Editor de texto', id: 'org.gnome.TextEditor', exec: ['gnome-text-editor'] }] })
     const nina = agent([{ name: 'Editor de texto', level: 'read_write' }])
-    await apps.call(nina, 'app_tecla', { app: 'Editor de texto', tecla: 'cmd+n' })
+    await apps.call(nina, 'app_key', { app: 'Editor de texto', key: 'cmd+n' })
     expect(calls.find((c) => c[0] === 'press')).toEqual(['press', 'ctrl+n', '--app', 'gnome-text-editor'])
-    expect((await apps.call(nina, 'app_tecla', { app: 'Editor de texto', tecla: 'cmd+backspace' })).approval).toBeDefined()
+    expect((await apps.call(nina, 'app_key', { app: 'Editor de texto', key: 'cmd+backspace' })).approval).toBeDefined()
   })
 
   it("doesn't right-click on Windows (it would move the mouse) and says what to do instead", async () => {
@@ -412,8 +412,8 @@ describe('on Windows and Linux', () => {
     const apps = new DesktopApps(cli, { platform: 'win32', installed: async () => [] })
     const nina = agent([{ name: 'Notepad', level: 'read_write' }])
     apps.target = async () => 'notepad'
-    await apps.call(nina, 'app_ver', { app: 'Notepad' })
-    const out = await apps.call(nina, 'app_clicar', { app: 'Notepad', alvo: 'Editor de texto', botao_direito: true })
+    await apps.call(nina, 'app_read', { app: 'Notepad' })
+    const out = await apps.call(nina, 'app_click', { app: 'Notepad', target: 'Editor de texto', right_click: true })
     expect(out.result.isError).toBe(true)
     expect(JSON.stringify(out.result)).toContain('app_menu')
     expect(calls.some((c) => c[0] === 'right-click')).toBe(false)
@@ -424,8 +424,8 @@ describe('on Windows and Linux', () => {
     const apps = new DesktopApps(cli, { platform: 'win32', installed: async () => [] })
     apps.target = async () => 'notepad'
     const nina = agent([{ name: 'Notepad', level: 'read_write' }])
-    await apps.call(nina, 'app_ver', { app: 'Notepad' })
-    await apps.call(nina, 'app_escrever', { app: 'Notepad', alvo: '#1', texto: 'oi', teclando: true })
+    await apps.call(nina, 'app_read', { app: 'Notepad' })
+    await apps.call(nina, 'app_type', { app: 'Notepad', target: '#1', text: 'oi', key_by_key: true })
     expect(calls.some((c) => c[0] === 'focus' || c[0] === 'type' || c[0] === 'press')).toBe(false)
     expect(calls.find((c) => c[0] === 'set-value')).toEqual(['set-value', '@s1:e1', 'oi'])
   })
@@ -434,9 +434,9 @@ describe('on Windows and Linux', () => {
 describe('labels of what happens in an app', () => {
   it('follow the language chosen, not the one at startup', () => {
     setLang('en')
-    expect(appStep('app_ver', {}).label).toBe('Read')
+    expect(appStep('app_read', {}).label).toBe('Read')
     setLang('pt')
-    expect(appStep('app_ver', {}).label).toBe('Leu')
+    expect(appStep('app_read', {}).label).toBe('Leu')
   })
 })
 

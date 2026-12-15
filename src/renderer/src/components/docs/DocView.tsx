@@ -94,13 +94,13 @@ export function DocView({ tree, doc, folder, words }: { tree: DocsTree; doc: Doc
       title={title}
       size={doc.size}
       loadText={() => call('docText', { id: doc.id, ...(older ? { version: older } : {}) }).then((r) => r.text)}
-      missing={L('(não consegui ler este arquivo agora. Tente baixar.)', "(I couldn't read this file right now. Try downloading it.)")}
+      missing={L('ui.docs.docView.iCouldntReadThisFileRight')}
       note={
         word && (
           <>
-            <span>{L('Esta é a leitura do texto do arquivo. Para ver com a formatação original, baixe.', 'This is a reading of the file’s text. To see it with its original formatting, download it.')}</span>
+            <span>{L('ui.docs.docView.thisIsAReadingOfTheFiles')}</span>
             <button className="btn btn--sm" onClick={() => downloadDoc(doc)}>
-              <Icon name="down" size={13} /> {L('Baixar', 'Download')}
+              <Icon name="down" size={13} /> {L('ui.docs.docView.download')}
             </button>
           </>
         )
@@ -127,15 +127,15 @@ export function DocView({ tree, doc, folder, words }: { tree: DocsTree; doc: Doc
           </button>
           <span className="grow" />
           <button className={`btn btn--sm ${details ? 'is-on' : ''}`} aria-pressed={details} onClick={toggleDetails}>
-            <Icon name="panel" size={13} /> {L('Detalhes', 'Details')}
+            <Icon name="panel" size={13} /> {L('ui.docs.docView.details')}
           </button>
           <button ref={fullButton} className="btn btn--sm" onClick={() => setFull(true)}>
-            <Icon name="expand" size={13} /> {L('Tela cheia', 'Full screen')}
+            <Icon name="expand" size={13} /> {L('ui.docs.docView.fullScreen')}
           </button>
           <button className="btn btn--sm" onClick={() => downloadDoc(doc)}>
-            <Icon name="down" size={13} /> {L('Baixar', 'Download')}
+            <Icon name="down" size={13} /> {L('ui.docs.docView.download')}
           </button>
-          <button className="icon-btn" title={L('Mais opções', 'More options')} aria-label={L('Mais opções', 'More options')} onClick={(e) => setMenu(menuAt(e, actions.items(doc, may)))}>
+          <button className="icon-btn" title={L('ui.docs.docView.moreOptions')} aria-label={L('ui.docs.docView.moreOptions')} onClick={(e) => setMenu(menuAt(e, actions.items(doc, may)))}>
             <Icon name="more" size={16} />
           </button>
         </div>
@@ -148,17 +148,17 @@ export function DocView({ tree, doc, folder, words }: { tree: DocsTree; doc: Doc
                 <WhoAvatar who={who} size={18} /> {who.name}
               </span>
               <span>{ago(doc.updatedAt)}</span>
-              <button type="button" className="dc-meta__link" title={L('Ver versões e quem vê', 'See versions and who sees it')} onClick={openDetails}>
-                {L(`versão ${doc.version}`, `version ${doc.version}`)}
+              <button type="button" className="dc-meta__link" title={L('ui.docs.docView.seeVersionsAndWhoSeesIt')} onClick={openDetails}>
+                {L('ui.docs.docView.versionVersion', { version: doc.version })}
               </button>
             </div>
             {doc.summary && <p className="dc-summary">{doc.summary}</p>}
             {older && (
               <div className="dc-older" role="status">
                 <Icon name="clock" size={14} />
-                <span>{L(`Você está vendo a versão ${older}`, `You are looking at version ${older}`)}{shown ? ` · ${ago(shown.at)}` : ''}.</span>
+                <span>{L('ui.docs.docView.youAreLookingAtVersionOlder', { older })}{shown ? ` · ${ago(shown.at)}` : ''}.</span>
                 <button className="btn btn--sm" onClick={() => setViewing(null)}>
-                  {L('Ver a atual', 'See the current one')}
+                  {L('ui.docs.docView.seeTheCurrentOne')}
                 </button>
               </div>
             )}
@@ -177,11 +177,11 @@ export function DocView({ tree, doc, folder, words }: { tree: DocsTree; doc: Doc
             {/* pdf and html are iframes, which keep the keyboard: there Esc is not heard, so the hint would lie */}
             {doc.kind !== 'pdf' && doc.kind !== 'html' && (
               <span className="dc-full__hint">
-                <kbd>Esc</kbd> {L('para sair', 'to leave')}
+                <kbd>Esc</kbd> {L('ui.docs.docView.toLeave')}
               </span>
             )}
             <button className="btn btn--sm" autoFocus onClick={() => setFull(false)}>
-              <Icon name="shrink" size={13} /> {L('Sair da tela cheia', 'Leave full screen')}
+              <Icon name="shrink" size={13} /> {L('ui.docs.docView.leaveFullScreen')}
             </button>
           </div>
           <div className={`dc-full__body ${wide ? '' : 'is-read'}`}>{viewer}</div>

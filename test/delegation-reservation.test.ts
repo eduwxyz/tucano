@@ -36,7 +36,7 @@ it('does not nudge or fail delegated work legitimately waiting behind six active
       if (turn.agentKey === 'boss' && !handed) {
         active++
         await readyToAsk
-        await callTool(turn.mcpUrl!, 'pedir', { para: 'child', pedido: 'Confira o resultado.' })
+        await callTool(turn.mcpUrl!, 'delegate', { to: 'child', request: 'Confira o resultado.' })
         handed = true
         await held
       } else if (turn.agentKey?.startsWith('worker')) {

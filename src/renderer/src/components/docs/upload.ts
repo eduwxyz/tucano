@@ -24,10 +24,10 @@ export interface Refusal {
 
 // Why a file doesn't go in, or null when it does.
 export function refusalFor(f: Pick<File, 'name' | 'size'>): string | null {
-  if (MEDIA.test(f.name)) return L(`${f.name}: vídeo e áudio não são guardados aqui. Entram PDF, Word, planilha, CSV, texto, página e imagem.`, `${f.name}: video and audio are not kept here. PDF, Word, spreadsheet, CSV, text, page and image files are.`)
-  if (!acceptsDoc(f.name)) return L(`${f.name}: esse tipo de arquivo não entra aqui. Entram PDF, Word, planilha, CSV, texto, página e imagem.`, `${f.name}: this kind of file doesn't go in. PDF, Word, spreadsheet, CSV, text, page and image files do.`)
-  if (f.size > MAX_DOC_BYTES) return L(`${f.name}: arquivo maior que ${MAX_MB} MB.`, `${f.name}: the file is larger than ${MAX_MB} MB.`)
-  if (f.size === 0) return L(`${f.name}: o arquivo está vazio.`, `${f.name}: the file is empty.`)
+  if (MEDIA.test(f.name)) return L('ui.docs.upload.nameVideoAndAudioAreNotKept', { name: f.name })
+  if (!acceptsDoc(f.name)) return L('ui.docs.upload.nameThisKindOfFileDoesnt', { name: f.name })
+  if (f.size > MAX_DOC_BYTES) return L('ui.docs.upload.nameTheFileIsLargerThanMaxmb', { name: f.name, maxMb: MAX_MB })
+  if (f.size === 0) return L('ui.docs.upload.nameTheFileIsEmpty', { name: f.name })
   return null
 }
 
@@ -66,8 +66,8 @@ export function useDocUpload(): { sending: Sending[]; refused: Refusal[]; dismis
       setSending((s) => s.filter((x) => x.key !== key))
     }
     // Kept, and one step from the wiki when the folder is everyone's: nobody sends the same file twice.
-    const toWiki = forAll && docs.length ? { label: docs.length === 1 ? L('Mandar para a Wiki', 'Send to the Wiki') : L('Mandar todos para a Wiki', 'Send them all to the Wiki'), run: () => docs.forEach((d) => sendToWiki(d, true)) } : undefined
-    if (kept) toast(kept === 1 ? L(`Guardado em ${folderName}.`, `Kept in ${folderName}.`) : L(`${kept} arquivos guardados em ${folderName}.`, `${kept} files kept in ${folderName}.`), toWiki)
+    const toWiki = forAll && docs.length ? { label: docs.length === 1 ? L('ui.docs.upload.sendToTheWiki') : L('ui.docs.upload.sendThemAllToTheWiki'), run: () => docs.forEach((d) => sendToWiki(d, true)) } : undefined
+    if (kept) toast(kept === 1 ? L('ui.docs.upload.keptInFoldername', { folderName }) : L('ui.docs.upload.keptFilesKeptInFoldername', { kept, folderName }), toWiki)
   }
   return { sending, refused, dismiss: (key) => setRefused((r) => r.filter((x) => x.key !== key)), send }
 }
@@ -98,7 +98,7 @@ export function useInboxUpload(): { sending: Sending[]; refused: Refusal[]; dism
       }
       setSending((s) => s.filter((x) => x.key !== key))
     }
-    if (sent) toast(sent === 1 ? L('Recebido. O Tuca já está lendo.', 'Received. Tuca is already reading it.') : L(`${sent} arquivos recebidos. O Tuca já está lendo.`, `${sent} files received. Tuca is already reading them.`))
+    if (sent) toast(sent === 1 ? L('ui.docs.upload.receivedTucaIsAlreadyReading') : L('ui.docs.upload.sentFilesReceivedTucaIsAlready', { sent }))
   }
   return { sending, refused, dismiss: (key) => setRefused((r) => r.filter((x) => x.key !== key)), send }
 }

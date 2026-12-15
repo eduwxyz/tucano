@@ -13,30 +13,9 @@ export const ROUTER_HISTORY = 10
 export const MAX_ROUTED = 2
 
 export const routerSystem = (): string =>
-  L(
-    [
-      'Você decide quais agentes de um chat de trabalho devem responder à última mensagem humana.',
-      'Responda SOMENTE com JSON, sem texto em volta, no formato {"handles": ["..."], "todos": false, "reason": "..."}:',
-      `- "handles": de 0 a ${MAX_ROUTED} handles, só da lista de agentes; prefira 1.`,
-      '- "todos": true quando a mensagem é pro grupo todo (um cumprimento, "pessoal", uma pergunta pra todos, uma apresentação): aí todos os agentes respondem.',
-      '- "reason": um motivo de até 12 palavras, em português.',
-      'Se a mensagem depende de um sistema externo (ex.: Linear, GitHub), prefira quem tem acesso a ele; se ninguém tem, escolha pelo papel.',
-      'Uma resposta curta a uma pergunta ou pedido de um agente ("pode", "sim", "pode disparar", "manda ver") vai pra esse agente, mesmo quando a pergunta está numa mensagem anterior do canal ou em outra thread: é ele quem está esperando.',
-      'Um cumprimento nunca fica sem resposta. Fora isso, chame só quem tem algo claro a fazer ou a responder: lista vazia (e "todos" falso) quando a mensagem não pede nada a nenhum agente, como um agradecimento, um recado, uma conversa já encerrada.'
-    ].join('\n'),
-    [
-      'You decide which agents in a work chat should answer the last human message.',
-      'Reply ONLY with JSON, no text around it, in the format {"handles": ["..."], "everyone": false, "reason": "..."}:',
-      `- "handles": 0 to ${MAX_ROUTED} handles, only from the list of agents; prefer 1.`,
-      '- "everyone": true when the message is for the whole group (a greeting, "everyone", a question for all, an introduction): then every agent answers.',
-      '- "reason": a reason of up to 12 words, in English.',
-      'If the message depends on an external system (e.g. Linear, GitHub), prefer whoever has access to it; if no one does, choose by role.',
-      'A short answer to an agent\'s question or request ("yes", "go ahead", "you can run it", "do it") goes to that agent, even when the question is in an earlier message of the channel or in another thread: that agent is the one waiting.',
-      "A greeting never goes unanswered. Beyond that, call only who has something clear to do or answer: an empty list (and \"everyone\" false) when the message asks nothing of any agent, like a thank-you, a note, a conversation that's already over."
-    ].join('\n')
-  )
+  L('core.router.youDecideWhichAgentsInAWork', { maxRouted: MAX_ROUTED })
 
-const grantLabel = (g: 'read' | 'read_write'): string => (g === 'read' ? L('só leitura', 'read-only') : L('leitura e escrita', 'read and write'))
+const grantLabel = (g: 'read' | 'read_write'): string => (g === 'read' ? L('core.router.readOnly') : L('core.router.readAndWrite'))
 
 // "Lia, Engenharia: Ajuda com código. · acessa: Linear (só leitura)"
 export function describeAgent(a: Agent, connectors: Connector[] = []): string {
@@ -45,10 +24,10 @@ export function describeAgent(a: Agent, connectors: Connector[] = []): string {
     const g = a.grants[c.id]
     return g === 'read' || g === 'read_write' ? [`${c.name} (${grantLabel(g)})`] : []
   })
-  return `${a.name}${a.role ? `, ${a.role}` : ''}${about ? `: ${about}` : ''} · ${L('acessa', 'uses')}: ${access.join(', ') || L('nenhum sistema externo', 'no external system')}`
+  return `${a.name}${a.role ? `, ${a.role}` : ''}${about ? `: ${about}` : ''} · ${L('core.router.uses')}: ${access.join(', ') || L('core.router.noExternalSystem')}`
 }
 
-export const REPLY_JSON = (): string => L('Responda só com o JSON.', 'Reply with the JSON only.')
+export const REPLY_JSON = (): string => L('core.router.replyWithTheJsonOnly')
 
 const said = (m: Message): boolean => !!m.text.trim() && m.author.kind !== 'system'
 
@@ -70,8 +49,8 @@ const speaker =
     m.author.kind === 'person'
       ? (people?.find((p) => m.author.kind === 'person' && p.id === m.author.id)?.name ?? me)
       : m.author.kind === 'routine'
-        ? L(`rotina de ${me}`, `${me}'s routine`)
-        : (agents.find((a) => m.author.kind === 'agent' && a.id === m.author.id)?.name ?? L('agente', 'agent'))
+        ? L('core.router.meSRoutine', { me })
+        : (agents.find((a) => m.author.kind === 'agent' && a.id === m.author.id)?.name ?? L('core.router.agent'))
 
 // `thread`: the message that started the thread the last message is in; `messages` are then
 // that thread, and `threads` the conversation's other threads, a line each (who took what).
@@ -87,26 +66,23 @@ export function routerPrompt(opts: { messages: Message[]; agents: Agent[]; me: s
   const others = threads
     .filter((t) => t.root && said(t.root))
     .map((t) => {
-      const who = t.agents.map((id) => agents.find((a) => a.id === id)?.name ?? L('agente', 'agent')).join(', ')
-      const last = t.last && t.last.id !== t.root!.id && t.last.author.kind === 'agent' ? ` · ${L('por último', 'last')} [${name(t.last)}] ${opensAndEnds(t.last.text, 300)}` : ''
-      return `- [${name(t.root!)}] ${opensAndEnds(t.root!.text, 300)} → ${who || L('sem resposta', 'no reply')}${last}`
+      const who = t.agents.map((id) => agents.find((a) => a.id === id)?.name ?? L('core.router.agent')).join(', ')
+      const last = t.last && t.last.id !== t.root!.id && t.last.author.kind === 'agent' ? ` · ${L('core.router.last')} [${name(t.last)}] ${opensAndEnds(t.last.text, 300)}` : ''
+      return `- [${name(t.root!)}] ${opensAndEnds(t.root!.text, 300)} → ${who || L('core.router.noReply')}${last}`
     })
   return [
-    L('Agentes no canal:', 'Agents in the channel:'),
+    L('core.router.agentsInTheChannel'),
     ...roster,
     '',
-    ...(others.length ? [L('Antes, no canal (outras threads e mensagens, das mais antigas pras mais novas: quem respondeu cada uma e como terminou):', 'Earlier in the channel (other threads and messages, oldest to newest: who answered each and how it ended):'), ...others, ''] : []),
+    ...(others.length ? [L('core.router.earlierInTheChannelOther'), ...others, ''] : []),
     thread
-      ? L('Thread (a primeira mensagem abriu a thread; a última é a que precisa de resposta):', 'Thread (the first message started it; the last one is the one that needs an answer):')
-      : L('Conversa (a última é a que precisa de resposta):', 'Conversation (the last one is the one that needs an answer):'),
+      ? L('core.router.threadTheFirstMessageStarted')
+      : L('core.router.conversationTheLastOneIs'),
     ...lines,
     '',
     ...(team
       ? [
-          L(
-            'Aqui conversam várias pessoas. Um cumprimento ou recado entre as pessoas, sem pergunta nem pedido pros agentes ("bom dia", "chego às 10", "@Ana valeu"), não precisa de agente: lista vazia e "todos" falso. Isso vale no lugar da regra do cumprimento.',
-            'Several people talk here. A greeting or note between the people, with no question or request for the agents ("good morning", "in at 10", "@Ana thanks"), needs no agent: empty list and "everyone" false. This replaces the greeting rule.'
-          ),
+          L('core.router.severalPeopleTalkHereAGreeting'),
           ''
         ]
       : []),
@@ -115,26 +91,7 @@ export function routerPrompt(opts: { messages: Message[]; agents: Agent[]; me: s
 }
 
 export const handoffSystem = (): string =>
-  L(
-    [
-      'Um agente de um chat de trabalho escreveu uma resposta que menciona outros agentes. Você decide quais deles precisam agir por causa dela.',
-      'Responda SOMENTE com JSON, sem texto em volta, no formato {"handles": ["..."], "reason": "..."}:',
-      '- "handles": só handles da lista de agentes mencionados.',
-      '- "reason": um motivo de até 12 palavras, em português.',
-      'Passe a vez para: um pedido, uma pergunta, uma tarefa, uma revisão, uma decisão que alguém está esperando.',
-      'Não passe a vez para: agradecimento, confirmação ("combinado", "valeu", "ok", 👍), menção que só dá crédito ou informa, recado sem pedido, ficar esperando o aviso ou o resultado de alguém ("Fico esperando o aviso do Léo").',
-      'Na dúvida, passe a vez.'
-    ].join('\n'),
-    [
-      'An agent in a work chat wrote a reply that mentions other agents. You decide which of them need to act because of it.',
-      'Reply ONLY with JSON, no text around it, in the format {"handles": ["..."], "reason": "..."}:',
-      '- "handles": only handles from the list of mentioned agents.',
-      '- "reason": a reason of up to 12 words, in English.',
-      'Hand the turn over for: a request, a question, a task, a review, a decision someone is waiting on.',
-      "Do not hand it over for: thanks, an acknowledgement (\"agreed\", \"thanks\", \"ok\", 👍), a mention that only credits or informs, a note with no ask, waiting for someone's update or result (\"I'll wait for Léo's heads-up\").",
-      'When in doubt, hand the turn over.'
-    ].join('\n')
-  )
+  L('core.router.agentInAWorkChatWroteAReply')
 
 // A long reply goes to the hand-off screen as its opening plus the lines around each mention
 // of a candidate, so an ask written at the end of a long plan ("@rafa, I need two decisions")
@@ -193,26 +150,20 @@ export function handoffPrompt(opts: { reply: string; author: Agent; candidates: 
   const excerpt = replyExcerpt(reply, candidates.map((a) => a.handle))
   const cut = excerpt !== reply.trim()
   return [
-    L('Agentes mencionados:', 'Mentioned agents:'),
+    L('core.router.mentionedAgents'),
     ...candidates.map((a) => `- ${a.handle}: ${describeAgent(a, connectors)}`),
     ...(busy.length
       ? [
-          L(
-            `Já estão respondendo aqui: ${busy.map((a) => a.name).join(', ')}. Só passe a vez para eles se a resposta trouxer algo novo pra eles (decisão, pedido, correção).`,
-            `Already replying here: ${busy.map((a) => a.name).join(', ')}. Only hand them the turn if the reply brings them something new (a decision, a request, a correction).`
-          )
+          L('core.router.alreadyReplyingHereBusyOnly', { busy: busy.map((a) => a.name).join(', ') })
         ]
       : []),
     '',
-    L('Conversa recente:', 'Recent conversation:'),
+    L('core.router.recentConversation'),
     ...messages.filter(said).slice(-ROUTER_HISTORY).map((m) => `[${name(m)}] ${m.text.trim().slice(0, 600)}`),
     '',
     cut
-      ? L(
-          `Resposta de ${author.name} que você avalia (longa: vão o começo e os trechos com as menções; […] marca o que ficou de fora):`,
-          `${author.name}'s reply you are judging (long: its opening and the parts with the mentions; […] marks what was left out):`
-        )
-      : L(`Resposta de ${author.name} que você avalia:`, `${author.name}'s reply you are judging:`),
+      ? L('core.router.nameSReplyYouAreJudgingLong', { name: author.name })
+      : L('core.router.nameSReplyYouAreJudging', { name: author.name }),
     '<reply>',
     excerpt,
     '</reply>',
@@ -277,7 +228,7 @@ export async function route(opts: {
   const ms = Date.now() - started
   if (error) return { error, usage, ms }
   const parsed = parseRoute(text, opts.agents)
-  return parsed ? { ...parsed, usage, ms } : { error: L('resposta do router fora do formato', "the router's answer wasn't in the format"), usage, ms }
+  return parsed ? { ...parsed, usage, ms } : { error: L('core.router.routersAnswerWasntInTheFormat'), usage, ms }
 }
 
 // Which of the agents an agent's reply mentions need to act on it. Same engine loop as route().
@@ -317,7 +268,7 @@ export async function screenHandoff(opts: {
   if (error) return { error, usage, ms }
   // A reply may mention up to three agents, and each one asked needs the turn.
   const parsed = parseRoute(text, opts.candidates, opts.candidates.length)
-  return parsed ? { ...parsed, usage, ms } : { error: L('resposta do router fora do formato', "the router's answer wasn't in the format"), usage, ms }
+  return parsed ? { ...parsed, usage, ms } : { error: L('core.router.routersAnswerWasntInTheFormat'), usage, ms }
 }
 
 // ---------- calling someone in (proactive) ----------
@@ -325,37 +276,20 @@ export async function screenHandoff(opts: {
 // After an agent's reply that passes the turn to no one, in a channel with others: whether one of them has
 // something concrete to do now, in their own area, because of it. Never to comment or agree: to act.
 export const chimeSystem = (): string =>
-  L(
-    [
-      'Num chat de trabalho, um agente acabou de responder sem passar a vez a ninguém. Você decide se UM outro agente do canal tem uma ação concreta a fazer agora, da área dele, por causa dessa resposta.',
-      'Responda SOMENTE com JSON, sem texto em volta, no formato {"handle": "..." ou null, "reason": "..."}:',
-      '- "handle": no máximo um, só da lista de candidatos; null quando ninguém tem uma ação clara.',
-      '- "reason": por que é dele, em até 8 palavras, em português ("revisão de código é da área dele").',
-      'Chame só pra agir: revisar o que foi feito, testar, publicar, corrigir, completar uma parte que é claramente do papel dele e que ninguém pediu ainda.',
-      'Não chame pra comentar, concordar, agradecer, resumir ou repetir o que já foi dito. Não chame quem já foi chamado nesse assunto. Na dúvida, null.'
-    ].join('\n'),
-    [
-      'In a work chat, an agent just replied without passing the turn to anyone. You decide whether ONE other agent in the channel has a concrete action to take now, in their own area, because of that reply.',
-      'Reply ONLY with JSON, no text around it, in the format {"handle": "..." or null, "reason": "..."}:',
-      '- "handle": at most one, only from the list of candidates; null when no one has a clear action.',
-      '- "reason": why it is theirs, in up to 8 words, in English ("code review is their area").',
-      'Call only to act: review what was done, test, publish, fix, complete a part that is clearly their role and that nobody asked for yet.',
-      'Do not call to comment, agree, thank, summarize or repeat what was said. Do not call someone already called on this subject. When in doubt, null.'
-    ].join('\n')
-  )
+  L('core.router.inAWorkChatAnAgentJustReplied')
 
 export function chimePrompt(opts: { reply: string; author: Agent; candidates: Agent[]; messages: Message[]; members: Agent[]; me: string; people?: People; connectors?: Connector[]; asked?: string }): string {
   const { reply, author, candidates, messages, members, me, people, connectors = [], asked } = opts
   const name = speaker(members, me, people)
   return [
-    L('Candidatos:', 'Candidates:'),
+    L('core.router.candidates'),
     ...candidates.map((a) => `- ${a.handle}: ${describeAgent(a, connectors)}`),
     '',
-    ...(asked ? [L(`O que ${me} pediu: ${opensAndEnds(asked, 600)}`, `What ${me} asked: ${opensAndEnds(asked, 600)}`), ''] : []),
-    L('Conversa recente:', 'Recent conversation:'),
+    ...(asked ? [L('core.router.whatMeAskedOpensandends', { me, opensAndEnds: opensAndEnds(asked, 600) }), ''] : []),
+    L('core.router.recentConversation'),
     ...messages.filter(said).slice(-ROUTER_HISTORY).map((m) => `[${name(m)}] ${opensAndEnds(m.text, 500)}`),
     '',
-    L(`Resposta de ${author.name} que acabou de terminar:`, `${author.name}'s reply that just ended:`),
+    L('core.router.nameSReplyThatJustEnded', { name: author.name }),
     '<reply>',
     opensAndEnds(reply, REPLY_MAX),
     '</reply>',
@@ -409,5 +343,5 @@ export async function chimeIn(opts: {
   const ms = Date.now() - started
   if (error) return { error, usage, ms }
   const parsed = parseChime(text, opts.candidates)
-  return parsed ? { ...parsed, usage, ms } : { error: L('resposta do router fora do formato', "the router's answer wasn't in the format"), usage, ms }
+  return parsed ? { ...parsed, usage, ms } : { error: L('core.router.routersAnswerWasntInTheFormat'), usage, ms }
 }

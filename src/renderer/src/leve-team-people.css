@@ -73,7 +73,7 @@
   white-space: nowrap;
 }
 
-/* ---------- the search, the filters, the invites waiting ---------- */
+/* ---------- the search and the filters ---------- */
 .lvt-ppl__tools {
   display: flex;
   flex-wrap: wrap;
@@ -120,55 +120,6 @@
   flex: 1 1 240px;
   max-width: 320px;
 }
-.lvt-pinv {
-  border-radius: 18px;
-  background: var(--lvt-calm-bg);
-  color: var(--lvt-calm-ink);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.lvt-pinv h2 {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.lvt-pinv p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  opacity: 0.86;
-}
-.lvt-pinv__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-}
-.lvt-pinv__row + .lvt-pinv__row {
-  box-shadow: inset 0 1px 0 var(--lvt-blue-bg);
-}
-.lvt-pinv__row > span {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-.lvt-pinv__row strong {
-  font-weight: 600;
-}
-.lvt-pinv__row button {
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--lv-card);
-  color: var(--lvt-calm-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
 /* ---------- the list, and the person picked beside it ---------- */
 .lvt-ppl__cols {
   display: flex;
@@ -514,60 +465,154 @@
 }
 
 /* ---------- the sheets: an invite and its link, before the first invite, removing someone ---------- */
-.lvt-pready {
-  margin: -8px 0 0;
-  color: var(--lv-ink-2);
+/* the invite: name and what they do side by side, the role as two cards, what they see folded */
+.lvt-pfields {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+}
+.lvt-pfields__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.lvt-pfields .lv-field > span:first-child,
+.lvt-psees-fold__text .lvt-group__label {
+  font-weight: 600;
+  color: var(--lv-warm-3);
+}
+.lvt-proles--row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.lvt-pready__check {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--lv-good) 14%, transparent);
-  color: var(--lv-good);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.lvt-proles--row .lvt-prole {
+  min-height: 72px;
+  justify-content: flex-start;
+  padding: 12px 14px;
 }
-.lvt-plink {
+.lvt-proles--row .lvt-prole.is-on {
+  cursor: pointer;
+}
+.lvt-psees-fold {
+  padding-top: 16px;
+  border-top: 1px solid var(--lv-line);
+}
+.lvt-psees-fold--row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 6px 6px 14px;
-  border-radius: 14px;
-  background: var(--lv-chip);
+  gap: 12px;
 }
-.lvt-plink input {
+.lvt-psees-fold__text {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--lv-ink);
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: 13.5px;
-  text-overflow: ellipsis;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.lvt-plink button {
-  flex: none;
-  height: 36px;
-  padding: 0 16px;
+.lvt-psees-fold__change {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* the invite ready to send: its message, then WhatsApp, E-mail, Copiar */
+.lvt-pmsg textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 108px;
+  padding: 14px 16px;
   border: 0;
-  border-radius: 18px;
-  background: var(--lv-card);
-  box-shadow: 0 0 0 1px var(--lv-line);
+  border-radius: 14px;
+  background: var(--lv-fill-2);
+  box-shadow: inset 0 0 0 1px var(--lv-line);
   color: var(--lv-ink);
   font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: 0;
+}
+.lvt-pmsg textarea:focus {
+  box-shadow: inset 0 0 0 1.5px var(--lv-go);
+}
+.lvt-pshare {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.lvt-pshare .lv-btn {
+  justify-content: center;
+  border-radius: 24px;
+  font-weight: 600 !important;
+}
+.lvt-pready__note strong {
   font-weight: 600;
+  color: var(--lv-ink-2);
+}
+.lv-sheet__actions.lvt-pready__foot {
+  align-items: center;
+}
+.lvt-pready__link {
+  margin-right: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
 }
+
+/* ---------- an invite waiting: a row of the list, and its detail ---------- */
+.lvt-face.lvt-face--invite {
+  background: transparent;
+  border: 1.5px dashed var(--lv-dash);
+  box-sizing: border-box;
+  color: var(--lv-ink-3);
+}
+.lvt-prow--invite .lvt-prow__text strong {
+  color: var(--lv-ink-2);
+}
+.lvt-ptag.lvt-ptag--invite {
+  background: var(--lv-card);
+  box-shadow: inset 0 0 0 1px var(--lv-warm-line);
+}
+.lvt-pinvite__what {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--lv-chip);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.4;
+}
+.lvt-pinvite__what span:last-child {
+  font-size: 13.5px;
+  color: var(--lv-ink-3);
+}
+.lvt-pinvite__renew {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lv-btn.lvt-pinvite__go {
+  justify-content: center;
+  border-radius: 24px;
+  background: var(--lv-ink);
+  color: var(--lv-card) !important;
+  font-weight: 600 !important;
+}
+.lvt-pinvite__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--lv-ink-2);
+}
+.lvt-pinvite__ask > span {
+  flex: 1 1 100%;
+}
+
 .lvt-point__icon--good,
 .lvt-point__icon--blue,
 .lvt-point__icon--go {
@@ -593,5 +638,10 @@
 @media (max-width: 760px) {
   .lvt-pyou__row > span:first-child {
     flex-basis: 100%;
+  }
+  .lvt-pfields__row,
+  .lvt-proles--row,
+  .lvt-pshare {
+    grid-template-columns: 1fr;
   }
 }

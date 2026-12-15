@@ -12,17 +12,17 @@ import { isLimited, localUrl, resolveLocal, type LocalReach } from './local-path
 import { basename, join, resolve, sep } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { MessagePortMain } from 'electron'
-import { L, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
+import { L, inLang, isLang, lang, langOf, locale, setLang, type Lang } from '../shared/lang'
 import { isPersonPicture } from '../shared/person-picture'
 import { validateWorkspacePicture } from '../shared/workspace-picture'
-import { errorFor, UserError } from '../shared/errors'
+import { errorFor, errorKind, UserError } from '../shared/errors'
 import type { Api, CoreEvent, Method, Params, Request, Wire } from '../shared/rpc'
 import { limitError, paramsError } from '../shared/rpc-shapes'
-import { ACCOUNT_ENGINES, LIGAR_CONTA, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, WEBHOOK_PORT, type Account, type AccountEngine, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
+import { ACCOUNT_ENGINES, ENGINE_IDS, CONNECT_ACCOUNT, accountsOn, claudeWindows, type CodexQuota, EXECUTION_DAYS, EXECUTION_MAX_DAYS, applyOrder, proposalsOf, type AgentChanges, type AgentDraft, type LentFolder, type Conversation, inChannel, pairName, type Proposal, type ProposalsResult, type UndoInfo, channelName, ENGINES, inQuietHours, modelInfo, personScope, rememberModels, scopePerson, usable, type Account, type Agent, type BrowserReply, type BrowserSession, type BrowserSessions, type Message, type Step, type EngineId, type EngineStatus, type Person, type NodeInfo, type Routine, routineCap, type Settings, type Task, type TracesView, isTeam, skillAgentsFor, lastFollower, lastFollowerError, MAX_TASK_TITLE, MAX_TASK_NOTES, type WikiChange, type WikiSource } from '../shared/types'
 import { agentOwner, channelEditError, shareComputer as shareComputerFor, cleanName, dmOwner, hashSecret, Hub, MAX_NAME, mayEditChannel, nameLongError, nameTakenError, People, personHandles, routineDetail, stripInvisible, type Purged } from './people'
 import { restricted, seesAgent } from '../shared/access'
 import { assertAgentVisible, assertChannelVisible, assertReplyVisible, grantOwnChannel, membersFor, restrictedIds, agentsFor } from './access-policy'
-import { adminError, admit, admitComputer, can, isAdmin, must } from './policy-people'
+import { adminError, admit, admitComputer, can, isAdmin, must, ownerError } from './policy-people'
 import { cleanRules, isAutonomy } from '../shared/actions'
 import { possibleBosses } from '../shared/org'
 import { cleanEndpoint, listModels, quietClaude, quietCodex, withChoice } from './harness'
@@ -38,6 +38,7 @@ import { grokEngine } from './engines/grok'
 import { clineAppDir, clineEngine, clineLoginDir, clineLoginEnv } from './engines/cline'
 import { hermesAppDir, hermesEngine } from './engines/hermes'
 import { endpointEngine, type EndpointTarget } from './engines/endpoint'
+import { copilotAppDir, copilotEngine } from './engines/copilot'
 import { accountDir, accountStatus, adoptLoginShellPath, detectEngines } from './engines/detect'
 import { detectEngine, EngineCheck, type EngineFindings } from './engine-check'
 import { refreshModelLists } from './model-refresh'
@@ -63,6 +64,7 @@ import { report } from './report'
 import { usage } from './usage'
 import { executions, executionSteps, type CanRead } from './executions'
 import { Skills } from './skills'
+import { Specializer } from './specialty'
 import { cleanTitle, pageKey, Wiki, type WikiView } from './wiki'
 import { COPY_SUFFIX, WikiGit } from './wiki-git'
 import { settingsPatchError } from './settings-patch'
@@ -80,6 +82,7 @@ import { applyForeignTeam, readForeignZip } from './agent-import'
 import { hermesPreview, hermesRoot, hermesTeam, readHermes } from './hermes-import'
 import { extractZip, zipFromBuffer, zipFromFile } from './zip'
 import { Telegram } from './telegram'
+import { chatKey, lineOf, WhatsApp, type Inbound } from './whatsapp'
 import { mainCipher, plainCipher, Secrets } from './secrets'
 import { Vault } from './vault'
 import { COFRE, pageOrigin } from '../shared/vault'
@@ -101,7 +104,7 @@ import { OutsideHooks } from './hooks-outside'
 import { cleanHeaders } from './hook-checks'
 import { relayBase } from './hook-relay'
 import { Runner } from './runs'
-import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate } from './tuca'
+import { agentFromDraft, availableModels, freeHandle, tucaAgent, tucaHello, tucaUpToDate, tucaWelcome } from './tuca'
 import { freeChannelName as freeName } from '../shared/free-names'
 import { guideIndex, readGuide } from './guide'
 import { McpDoor, type McpCaller, type McpHttpOut, type RunLine } from './mcp'
@@ -110,6 +113,7 @@ import { connectHarness as writeHarnessConfig } from './harness-connect'
 import { CONNECTABLE_LABEL, HARNESS_KEY, MAX_HARNESS_KEYS, MAX_HARNESS_NAME, mcpEntryName, type HarnessKey, type HarnessLevel, type McpInfo } from '../shared/harness-keys'
 import { accessCard, agentStamp, appliesNow, changedSince, renameMention, routineStamp, sameAgentSet, splitChange, UNDO_MS, undoErrors } from './tuca-apply'
 import { initializeWorkspace } from './seed'
+import { SearchGate, searchMessages as searchMessagesFor } from './message-search'
 import { workspacePorts } from './ports'
 import { isTheme, workspaceLabel, workspaceParts } from '../shared/workspaces'
 import { isNewQuestion } from '../shared/questions'
@@ -117,6 +121,10 @@ import { companyNetwork } from './network'
 import { flushTelemetry, operationEngines, otelConfig, reloadTelemetry, stopTelemetry, takeOtelEnv, testTelemetry, tracedEngines, tracesWanted, tracing, type OtelConfig } from './telemetry'
 import { endpointError, NO_TRACES, parseHeaders, screenConfig, tracesUrl, type StoredTraces } from './traces-settings'
 import { briefSteps } from '../shared/run-brief'
+import { callMiniApp, dataMiniApp, miniAppDir, removeMiniAppPagesIn } from './mini-apps'
+import { readMiniAppDataOp } from '../shared/mini-app-kit'
+import { BUILD_SECRET, consentOf, usageLock, usageTransport, UsageTelemetry } from './usage-telemetry'
+import { attachmentKind, CLIENT_EVENTS, CLIENTS, modelForUsage, type Client, type Surface } from '../shared/usage-telemetry'
 
 // Before any child process: the OTEL_* settings can hold a backend's key, and agents inherit this environment.
 const otelEnv = takeOtelEnv(process.env)
@@ -124,7 +132,7 @@ const otelEnv = takeOtelEnv(process.env)
 // Before any request: the system's certificates and proxy, for networks that inspect HTTPS (src/core/network.ts).
 companyNetwork()
 
-const deletedError = (name: string): string => L(`${name} foi excluído e não volta.`, `${name} was deleted and can’t come back.`)
+const deletedError = (name: string): string => L('core.index.nameWasDeletedAndCantCome', { name })
 const dataDir = process.env['TUCANO_DATA'] ?? join(process.cwd(), '.tucano')
 const fake = process.env['TUCANO_FAKE_ENGINES'] === '1'
 // Run by the server (src/server): no window, and the screens are in a browser elsewhere.
@@ -170,7 +178,7 @@ const DEFAULTS: Omit<Settings, 'engines'> = {
   routerModel: 'haiku',
   memoryModel: 'haiku',
   memoryLearning: 'approve',
-  defaultLimit: 2_000_000,
+  defaultLimit: 0, // agents come with no monthly limit; the person sets one if they want
   approvalTtlHours: 24,
   theme: 'system',
   language: langOf(process.env['TUCANO_LOCALE'])
@@ -181,7 +189,7 @@ const DEFAULTS: Omit<Settings, 'engines'> = {
 const people = new People(db)
 if (!db.owner().name) db.renamePerson(db.ownerId(), db.getSettings(DEFAULTS).workspaceName, false)
 
-const fakeStatus = (v: string): EngineStatus => ({ installed: true, loggedIn: true, path: 'fake', version: v, account: L('Motor de teste', 'Test engine'), route: 'plan' })
+const fakeStatus = (v: string): EngineStatus => ({ installed: true, loggedIn: true, path: 'fake', version: v, account: L('core.index.testEngine'), route: 'plan' })
 // A story can change what the fake harnesses list while the app is open: write this file between
 // presses to see a real before/after diff, a per-harness list error, and a slow refresh state.
 const fakeModelFile = fake ? process.env['TUCANO_FAKE_MODELS_FILE'] : undefined
@@ -212,7 +220,7 @@ const fakeFindings = (): Omit<EngineFindings, 'accounts'> => {
       claude: fakeOne('claude', fakeStatus('0.0.0')), codex: fakeOne('codex', fakeStatus('0.0.0')),
       opencode: fakeOne('opencode', { ...fakeStatus('0.0.0'), route: 'providers', account: 'OpenAI, OpenCode · 3 modelos' }),
       pi: fakeBrokenPi ? { ...fakeStatus('0.0.0'), route: 'providers', account: 'Anthropic · 1 modelo' } : { installed: false, loggedIn: false },
-      antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false }, endpoint: { installed: false, loggedIn: false },
+      antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false }, endpoint: { installed: false, loggedIn: false }, copilot: { installed: false, loggedIn: false },
       ...over.statuses
     },
     listed: { opencode: ['openai/gpt-5.5', 'opencode/big-pickle', 'opencode-go/qwen3.8-max'], ...(fakeBrokenPi ? { pi: ['anthropic/claude-haiku-4-5'] } : {}), ...over.listed },
@@ -231,6 +239,7 @@ const engineCheck = new EngineCheck({
     return { status: fakeFindings().engines[e], listed: fakeFindings().listed[e] }
   },
   after: async (found, engine) => {
+    usageSignedIn(found.engines)
     ;({ engines, listed, codexCatalog } = found)
     await checkAccounts(undefined, engine)
     rememberModels(codexCatalog.map((m) => ({ id: m.slug, engine: 'codex', label: m.label, hint: m.description ?? '' })))
@@ -242,6 +251,21 @@ const engineCheck = new EngineCheck({
 // The models OpenCode and Pi list (what the person has logins for), and Codex's own catalog for
 // this login (names and what each model is for), from the last check.
 let { engines, listed, codexCatalog } = engineCheck.current
+// A harness that is signed in now and wasn't at the last check: connected, by the way it signs in.
+const signedInBefore = new Set(ENGINE_IDS.filter((e) => engines[e]?.loggedIn && !engines[e]?.checking))
+function usageSignedIn(now: Record<EngineId, EngineStatus>): void {
+  for (const e of ENGINE_IDS) {
+    const st = now[e]
+    if (!st?.loggedIn) {
+      signedInBefore.delete(e)
+      continue
+    }
+    if (signedInBefore.has(e)) continue
+    signedInBefore.add(e)
+    const method = st.route === 'plan' ? 'subscription' : st.route === 'apikey' || st.route === 'endpoint' || st.route === 'gateway' ? 'api_key' : st.route === 'providers' ? 'oauth' : 'none'
+    usageData.track('engine_connected', { engine: e, method, result: 'ok' })
+  }
+}
 // Everything checked again; a call while a check runs gets that one.
 const detect = (): Promise<unknown> => engineCheck.detect().catch((e: unknown) => console.error('[engines]', e))
 // The harness's own sign-in, in a terminal, with the variables that say which login it is.
@@ -299,7 +323,11 @@ const engineSetup = new EngineSetup({
   status: (e) => engines[e],
   recheck: async (e) => (await engineCheck.recheck(e)).engines[e],
   env: (e) => (e === 'codex' ? codexEnv(codexHome) : { ...process.env, DISABLE_AUTOUPDATER: '1' }),
-  changed: () => {}
+  // A setup from the introduction that failed or was cancelled (one that worked shows up as signed in).
+  changed: () => {
+    const now = engineSetup.current
+    if (now && (now.state === 'error' || now.state === 'cancelled')) usageData.track('engine_connected', { engine: now.engine, method: 'subscription', result: now.state === 'error' ? 'failed' : 'cancelled' })
+  }
 })
 
 // A harness's sign-in from the page or the phone, on a server: its login command in a terminal of the
@@ -451,8 +479,14 @@ const settings = (): Settings => {
     ...(s.endpoint ? { endpoint: { ...s.endpoint, hasKey: db.getSecret(ENDPOINT_SECRET) !== undefined } } : {}),
     jevKey: classifiers.some((c) => c.provider === 'typesafe' && classifierKeySaved(c)),
     telegram: telegram?.info(),
-    accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) }))
+    accounts: (s.accounts ?? []).map((a) => ({ ...a, ...accountLogins.get(a.id) })),
+    ...telemetryView(s)
   }
+}
+// The usage data's switch as the screens show it: whether it's on now, and what keeps it off if anything.
+function telemetryView(s: Omit<Settings, 'engines'>): Pick<Settings, 'telemetryOn' | 'telemetryLock'> {
+  const lock = usageLock()
+  return { telemetryOn: consentOf(s.telemetry, process.env, s.onboarding?.done) === 'on', ...(lock ? { telemetryLock: lock } : {}) }
 }
 
 // More logins of Claude Code, Codex and Antigravity (Settings › Accounts): each in its own folder, checked with
@@ -466,7 +500,7 @@ async function checkAccounts(only?: string, engine?: EngineId): Promise<void> {
       .filter((a) => (!only || a.id === only) && (!engine || a.engine === engine))
       .map(async (a) => {
         const bin = engines[a.engine].path
-        if (fake) accountLogins.set(a.id, { loggedIn: true, detail: L('Motor de teste', 'Test engine') })
+        if (fake) accountLogins.set(a.id, { loggedIn: true, detail: L('core.index.testEngine') })
         else accountLogins.set(a.id, bin ? await accountStatus(a.engine, bin, accountDir(dataDir, a.id)) : { loggedIn: false })
       })
   )
@@ -529,7 +563,7 @@ function moved(id: EngineId): Parameters<typeof relocating>[1] {
 }
 
 const engineImpls: Record<EngineId, Engine> = tracedEngines<EngineId>(fake
-  ? { claude: fakeEngine('claude'), codex: fakeEngine('codex'), opencode: fakeBrokenOpencode ? { ...fakeEngine('opencode'), async *run() { yield { type: 'error' as const, message: OPENCODE_CRASH } } } : fakeEngine('opencode'), pi: fakeBrokenPi ? { ...fakeEngine('pi'), async *run() { yield { type: 'error' as const, message: PI_EXPIRED } } } : fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  ? { claude: fakeEngine('claude'), codex: fakeEngine('codex'), opencode: fakeBrokenOpencode ? { ...fakeEngine('opencode'), async *run() { yield { type: 'error' as const, message: OPENCODE_CRASH } } } : fakeEngine('opencode'), pi: fakeBrokenPi ? { ...fakeEngine('pi'), async *run() { yield { type: 'error' as const, message: PI_EXPIRED } } } : fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   : {
       claude: relocating(claudeEngine(() => engines.claude.path, async () => quietClaude(userProvider())), moved('claude')),
       codex: relocating(codexEngine(() => engines.codex.path, codexHome, loginEnv, async () => quietCodex(userCodexProvider())), moved('codex')),
@@ -540,7 +574,8 @@ const engineImpls: Record<EngineId, Engine> = tracedEngines<EngineId>(fake
       grok: relocating(grokEngine(() => engines.grok.path, loginEnv), moved('grok')),
       cline: relocating(clineEngine(() => engines.cline.path, clineDir, loginEnv), moved('cline')),
       hermes: relocating(hermesEngine(() => engines.hermes.path, hermesAppDir(), loginEnv), moved('hermes')),
-      endpoint: endpointEngine(endpointTarget)
+      endpoint: endpointEngine(endpointTarget),
+      copilot: relocating(copilotEngine(() => engines.copilot.path, copilotAppDir(dataDir), loginEnv), moved('copilot'))
     })
 
 // A command in the login shell, where SSO tools live; what it prints, trimmed.
@@ -566,7 +601,7 @@ async function foundMcps(): Promise<FoundMcp[]> {
 // reaches the window). Unset until someone saves one in Settings › Models.
 const ENDPOINT_SECRET = 'endpoint:key'
 // An endpoint has no program to install and no login: what a phone from before it asks of it.
-const NOTHING_TO_INSTALL = (): string => L('O endpoint não se instala nem tem login: é um endereço e uma chave, em Configurações › Modelos, no computador ou no navegador.', 'The endpoint has nothing to install and no sign-in: it’s an address and a key, in Settings › Models, on the computer or in the browser.')
+const NOTHING_TO_INSTALL = (): string => L('core.index.endpointHasNothingToInstall')
 async function endpointTarget(): Promise<EndpointTarget | undefined> {
   const e = db.getSettings(DEFAULTS).endpoint
   if (!e?.baseUrl) return undefined
@@ -583,7 +618,7 @@ function endpointStatus(e: Settings['endpoint']): EngineStatus {
     // shown as typed
   }
   const n = e.models.length
-  return { installed: true, loggedIn: n > 0, route: 'endpoint', gateway: host, account: `${host} · ${n === 1 ? L('1 modelo', '1 model') : L(`${n} modelos`, `${n} models`)}` }
+  return { installed: true, loggedIn: n > 0, route: 'endpoint', gateway: host, account: `${host} · ${n === 1 ? L('core.index.n1Model') : L('core.index.nModels', { n })}` }
 }
 // What each harness lists, the endpoint's picked models with them.
 const allListed = (): Partial<Record<EngineId, string[]>> => {
@@ -654,14 +689,14 @@ const sentToPhone = new Set<string>()
 function toPhone(e: CoreEvent): void {
   // The phone is the owner's: only what the owner may see reaches it.
   if (!telegram || (e.type !== 'approval' && e.type !== 'message') || !people.eventFor(e, db.owner())) return
-  const name = (id: string): string => db.agent(id)?.name ?? L('Um agente', 'An agent')
+  const name = (id: string): string => db.agent(id)?.name ?? L('core.index.agent')
   if (e.type === 'approval' && e.approval.state === 'pending' && !sentToPhone.has(e.approval.id)) {
     sentToPhone.add(e.approval.id)
     void telegram.approvalAsked(e.approval, name(e.approval.agentId))
   } else if (e.type === 'message' && e.message.author.kind === 'agent' && isNewQuestion(e.message) && !sentToPhone.has(e.message.id) && forOwner(e.message.id)) {
     sentToPhone.add(e.message.id)
     const conv = db.conversation(e.message.conversationId)
-    void telegram.questionAsked(e.message, name(e.message.author.id), conv?.kind === 'channel' ? `#${conv.name}` : L('na DM', 'in the DM'))
+    void telegram.questionAsked(e.message, name(e.message.author.id), conv?.kind === 'channel' ? `#${conv.name}` : L('core.index.inTheDm'))
   }
 }
 
@@ -718,6 +753,7 @@ type ToMain =
   | { type: 'device-key-result'; id: string; data: { key?: string; person?: Person } }
   | { type: 'mcp-result'; id: string; data: McpHttpOut }
   | { type: 'hook-result'; id: string; data: { status: number; text: string } }
+  | { type: 'whatsapp-webhook-result'; id: string; data: { status: number; body: string } }
   | { type: 'person-removed'; id: string }
   | { type: 'person-changed'; id: string } // a role changed: the server forgets what it remembered of them
   | { type: 'login_item'; open: boolean }
@@ -725,6 +761,8 @@ type ToMain =
   | { type: 'holiday'; on: boolean } // the Christmas decoration's switch: the Dock's icon wears the hat too
   | { type: 'busy'; busy: boolean }
   | { type: 'lang'; lang: Lang }
+  | { type: 'usage-pending'; any: boolean } // usage data waits to leave: the app gives it a second when it quits
+  | { type: 'usage-flushed' }
 const toMain = (msg: ToMain): void =>
   process.parentPort.postMessage(msg)
 // The menu is the main process's: it follows the language picked here.
@@ -733,13 +771,110 @@ if (!serverMode && defaultWorkspace) toMain({ type: 'theme', theme: db.getSettin
 if (!serverMode && defaultWorkspace) toMain({ type: 'dock', hide: !!db.getSettings(DEFAULTS).menuBarOnly })
 if (!serverMode && defaultWorkspace) toMain({ type: 'holiday', on: db.getSettings(DEFAULTS).holidayDecor !== false })
 
+// ---------- usage data (src/core/usage-telemetry.ts, docs/telemetry.md) ----------
+
+// Only when the owner said yes, and only numbers and choices from closed lists. A server Tucano Pro runs
+// says so with TUCANO_TELEMETRY_DEFAULT=on (on unless turned off, as its terms say).
+const usageSurface: Surface = !serverMode ? 'desktop' : process.env['TUCANO_TELEMETRY_DEFAULT']?.trim().toLowerCase() === 'on' ? 'pro' : 'server'
+const usageTransportNow = usageTransport(process.env, { packaged: !fake && (serverMode || process.env['TUCANO_PACKAGED'] === '1'), secret: BUILD_SECRET })
+const usageData = new UsageTelemetry({
+  consent: () => {
+    const s = db.getSettings(DEFAULTS)
+    return consentOf(s.telemetry, process.env, s.onboarding?.done)
+  },
+  store: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
+  personId: (person) => db.telemetryId(person),
+  forgetPeople: () => db.resetTelemetryIds(),
+  about: { surface: usageSurface, version: appVersion, os: osOf() },
+  transport: usageTransportNow,
+  // The desktop waits for what's queued (a second at most) before it closes this process.
+  pending: (any) => void (!serverMode && toMain({ type: 'usage-pending', any }))
+})
+usageData.start()
+// A start after one that didn't end well (the app crashed, the computer lost power): said once, here.
+const RUNNING_MARK = join(dataDir, 'usage-running')
+if (existsSync(RUNNING_MARK)) usageData.track('unclean_exit')
+try {
+  writeFileSync(RUNNING_MARK, String(Date.now()))
+} catch {}
+// The app is closing on purpose: the next start isn't after a crash.
+const cleanQuit = (): void => rmSync(RUNNING_MARK, { force: true })
+// The first start of a new version.
+{
+  const before = db.meta('telemetry.version')
+  if (before && appVersion && before !== appVersion) usageData.track('app_updated', { from_version: before, to_version: appVersion })
+  if (appVersion) db.setMeta('telemetry.version', appVersion)
+}
+// An error a person was shown, by its kind (never its text).
+const usageError = (area: 'turn' | 'action' | 'connector' | 'engine', e: unknown, person?: string): void => usageData.track('error_shown', { area, code: errorKind(e) }, person)
+// The first time today a person opens a window (or the phone) on this Tucano.
+function usageOpened(person: Person, data: unknown): void {
+  if (!usageData.firstToday(`open:${person.id}`)) return
+  const said = (data as { client?: unknown } | null | undefined)?.client
+  const client = CLIENTS.includes(said as Client) ? (said as Client) : serverMode ? 'unknown' : 'desktop'
+  const s = people.settingsFor(person, db.getSettings(DEFAULTS) as Settings)
+  usageData.track('app_opened', { client, mode: s.viewMode ?? 'completo', lang: s.language }, person.id)
+}
+// A person did something here: wrote, decided an approval, answered a question.
+function usageAction(person: string | undefined, kind: 'message' | 'approval' | 'answer', where: 'dm' | 'channel' | 'thread' | 'telegram' | 'other', attachments: { name: string; mime?: string }[] = []): void {
+  usageData.track('person_action', { kind, where, attachment_kinds: attachments.map((a) => attachmentKind(a.name, a.mime)) }, person)
+}
+// An agent made here: on which harness and model, with which computer, and how it came to be.
+function usageAgent(agent: Agent, source: 'tuca' | 'manual' | 'import' | 'template', person?: string): void {
+  usageData.track('agent_created', { engine: modelInfo(agent.modelId)?.engine, model: modelForUsage(agent.modelId), computer: !agent.computer ? 'none' : agent.computerKind === 'mac' ? 'mac' : 'linux', source }, person)
+}
+// Agents an import brought: whatever wasn't here before it.
+function usageImported(before: Set<string>, person: string): void {
+  for (const a of db.agents()) if (!before.has(a.id) && a.kind !== 'tuca') usageAgent(a, 'import', person)
+}
+// A connector added: which one of the catalog's (any other is 'custom', never its name or address), and whether it went.
+function usageConnector<T>(type: string | undefined, ctx: { person: Person }, adding: Promise<T>): Promise<T> {
+  return adding.then(
+    (made) => (usageData.track('connector_added', { type: type ?? 'custom', result: 'ok' }, ctx.person.id), made),
+    (e: unknown) => {
+      usageData.track('connector_added', { type: type ?? 'custom', result: 'failed' }, ctx.person.id)
+      throw e
+    }
+  )
+}
+// Once a day: how big this Tucano is, in counts.
+function usageInventory(): void {
+  try {
+    if (!usageData.firstToday('inventory')) return
+    const owner = db.owner()
+    usageData.track('inventory_daily', {
+      agents: db.agents().filter(isTeam).length,
+      channels: db.conversations(owner.id).filter((c) => c.kind === 'channel' && !c.archived).length,
+      routines_enabled: db.routines().filter((r) => r.enabled).length,
+      connectors: db.connectors().length,
+      skills: db.skills().filter((k) => k.state === 'active').length,
+      people: db.people().length,
+      workspaces: Number(process.env['TUCANO_WORKSPACES']) || 1,
+      mode: db.getSettings(DEFAULTS).viewMode ?? 'completo'
+    })
+  } catch (e) {
+    console.error('[usage] inventory', e instanceof Error ? e.message : e)
+  }
+}
+setInterval(usageInventory, 60 * 60_000).unref()
+const placeOf = (conversationId: string, threadId?: string): 'dm' | 'channel' | 'thread' => (threadId ? 'thread' : db.conversation(conversationId)?.kind === 'channel' ? 'channel' : 'dm')
+const usagePlaceOfMessage = (messageId: string): 'dm' | 'channel' | 'thread' | 'other' => {
+  const m = db.message(messageId)
+  return m ? placeOf(m.conversationId, m.threadId) : 'other'
+}
+
 // Screenshots use Electron's Chromium, which lives in the main process.
 const shots = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 // Agents' browsers too (spec §24).
 const pages = new Map<string, { resolve: (r: BrowserReply) => void; reject: (e: Error) => void }>()
 process.parentPort.on('message', (e) => {
-  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
-  if (r?.type === 'flush-traces') return void flushTelemetry()
+  const r = e.data as { type?: string; id: string; data?: unknown; error?: string; awake?: boolean; agentId?: string; shown?: boolean; conversationId?: string | null; targetDir?: string; name?: string; about?: unknown; lang?: unknown; theme?: unknown; paused?: unknown; parts?: unknown; path?: unknown; person?: unknown; key?: unknown; code?: unknown; label?: unknown; artifact?: unknown; app?: unknown; port?: unknown; doc?: unknown; v?: unknown; on?: unknown } | undefined
+  if (r?.type === 'flush-traces') return void (cleanQuit(), flushTelemetry())
+  // The app is quitting: what usage data is queued gets a second, then the app goes on closing.
+  if (r?.type === 'usage-flush') {
+    cleanQuit()
+    return void usageData.quit().finally(() => toMain({ type: 'usage-flushed' }))
+  }
   if (r?.type === 'workspace-pause') {
     try {
       if (closing || typeof r.paused !== 'boolean') throw new Error('Workspace cannot change pause state right now')
@@ -786,6 +921,7 @@ process.parentPort.on('message', (e) => {
     closing = true
     routines.stop()
     telegram?.stop()
+    void whatsapp?.stop()
     hooks.close()
     outsideHooks.stop()
     runner.stopAll()
@@ -831,6 +967,15 @@ process.parentPort.on('message', (e) => {
       .then((data) => toMain({ type: 'hook-result', id: r.id, data }))
     return
   }
+  // A server's /whatsapp/webhook (src/server/whatsapp-http.ts): Meta's handshake or its signed events.
+  if (r?.type === 'whatsapp-webhook') {
+    const q = e.data as { method?: unknown; query?: unknown; body?: unknown; signature?: unknown }
+    const req = { method: typeof q.method === 'string' ? q.method : 'GET', query: typeof q.query === 'string' ? q.query : '', body: Buffer.from(typeof q.body === 'string' ? q.body : '', 'base64'), ...(typeof q.signature === 'string' ? { signature: q.signature } : {}) }
+    void (whatsapp ? whatsapp.webhook(req) : Promise.resolve({ status: 404, body: '' }))
+      .catch((err: unknown) => (console.error('[whatsapp]', err), { status: 200, body: 'ok' }))
+      .then((data) => toMain({ type: 'whatsapp-webhook-result', id: r.id, data }))
+    return
+  }
   // A server's sign-in: the person a key opens (src/server keeps the answer a few seconds).
   if (r?.type === 'auth') {
     const person = people.authenticate(r.key)
@@ -842,7 +987,8 @@ process.parentPort.on('message', (e) => {
     const who = typeof r.person === 'string' ? db.person(r.person) : undefined
     const a = typeof r.artifact === 'string' ? db.artifacts().find((x) => x.id === r.artifact) : undefined
     const svc = typeof r.port === 'number' ? db.agents().flatMap((x) => computers.info(x).services).find((x) => x.url && Number(new URL(x.url).port) === r.port) : undefined
-    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : false)
+    const app = typeof r.app === 'string' ? db.miniAppOfVersion(r.app) : undefined
+    const ok = !!who && (a ? people.canSeeFrom(who, a.conversationId) : svc ? people.canSeeFrom(who, svc.conversationId) : app ? people.miniAppVisible(who, app) : false)
     return process.parentPort.postMessage({ type: 'access-result', id: r.id, ok })
   }
   // A file of Documentos for a server's page or the desktop's window: where it is, when this person may see it
@@ -852,21 +998,25 @@ process.parentPort.on('message', (e) => {
     const file = who && typeof r.doc === 'string' ? docs.fileOf(who, r.doc, typeof r.v === 'number' ? r.v : undefined) : null
     return process.parentPort.postMessage({ type: 'doc-file-result', id: r.id, data: file })
   }
-  // A server's invite page: the name of whom a restoring invite brings back, to fill in.
+  // A server's invite page: what it shows before anyone comes in (people.inviteInfo), for a code that still lets
+  // someone in; nothing for any other (a made-up one learns nothing).
   if (r?.type === 'invite-info') {
-    const name = people.inviteName(r.code)
-    // The company's name, for the page's badge: only its label, and only for a code that still lets someone in
-    // (a made-up one learns nothing).
-    const team = people.inviteOpen(r.code) ? settings().workspaceLabel?.trim() : undefined
-    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: { ...(name ? { name } : {}), ...(team ? { team } : {}) } })
+    return process.parentPort.postMessage({ type: 'invite-info-result', id: r.id, data: people.inviteInfo(r.code, settings()) })
   }
-  // A server's /join: an invite's code and a name become a person with a key.
+  // A server's /join: an invite's code and a name become a person with a key. What goes wrong is said in the
+  // language the page was read in; someone new finds the Tuca's welcome, and whoever invited them is told.
   if (r?.type === 'join') {
-    const out = people.join(r.code, r.name)
+    const joinLang = isLang(r.lang) ? r.lang : lang()
+    const out = inLang(joinLang, () => people.join(r.code, r.name, Date.now(), { about: r.about, lang: r.lang }))
     if ('person' in out) {
       inherit()
+      if (!out.invite.restore) welcomeGuest(out.person, joinLang)
       emitPeople()
       if (out.routines) routines.resume(out.routines)
+      emit({ type: 'inbox' })
+      emit({ type: 'invites' })
+      const by = db.person(out.invite.createdBy)
+      if (by) notifyAll(L('core.index.nameJoinedTheTeam', { name: out.person.name }), L('core.index.sayHiOrSeeWhatTheySee'), undefined, undefined, { to: [by.id] })
     }
     return toMain({ type: 'join-result', id: r.id, data: 'person' in out ? { person: out.person, key: out.key } : out })
   }
@@ -885,9 +1035,9 @@ process.parentPort.on('message', (e) => {
   if (r?.type === 'oauth-callback') {
     const { state = '', code = '', error = '' } = (r.data ?? {}) as { state?: string; code?: string; error?: string }
     const reply = (ok: boolean, why?: string): void => process.parentPort.postMessage({ type: 'oauth-result', id: r.id, data: { ok, why } })
-    if (!code) return reply(false, error === 'access_denied' ? L('Você recusou o acesso na página do serviço.', 'You declined access on the service’s page.') : L('A autorização não voltou com o código.', 'The authorization came back without a code.'))
+    if (!code) return reply(false, error === 'access_denied' ? L('core.index.youDeclinedAccessOnTheServices') : L('core.index.authorizationCameBackWithout'))
     void connectors.finishOAuth(state, code).then(
-      (ok) => reply(ok, ok ? undefined : L('Esse pedido de autorização venceu. Tente de novo pelo app.', 'That authorization request expired. Try again from the app.')),
+      (ok) => reply(ok, ok ? undefined : L('core.index.thatAuthorizationRequest')),
       (e: unknown) => reply(false, e instanceof Error ? e.message : String(e))
     )
     return
@@ -991,7 +1141,7 @@ const electronHost: BrowserHost = (lane, op, args) =>
     const id = randomUUID()
     pages.set(id, { resolve, reject })
     process.parentPort.postMessage({ type: 'browser', id, agentId: lane, op, args })
-    setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('o navegador não respondeu em 60 s', "the browser didn't answer in 60 s")))), 60_000).unref()
+    setTimeout(() => pages.get(id) && (pages.delete(id), reject(new Error(L('core.index.browserDidntAnswerIn60S')))), 60_000).unref()
   })
 // Google Chrome when the Mac has it (Google refuses logins in embedded browsers); Electron's Chromium otherwise.
 const chrome =
@@ -1034,7 +1184,8 @@ function localReach(messageId: string): LocalReach | undefined {
   return { agentId: agent.id, own: computers.folder(agent.id), dataRoot: dataDir, limited: isLimited(agent) }
 }
 
-const secrets = new Secrets(db, fake ? plainCipher : mainCipher(process.parentPort))
+const cipher = fake ? plainCipher : mainCipher(process.parentPort)
+const secrets = new Secrets(db, cipher)
 // The person's own apps, through agent-desktop (none on a server: no screen there).
 // Off a Mac it needs the installed apps to know each one's program.
 const desktopApps = new DesktopApps(undefined, {
@@ -1097,8 +1248,8 @@ const oauthCallback = async (url: URL): Promise<string> => {
   const state = url.searchParams.get('state') ?? ''
   if (!code) return notAuthorized(url)
   return (await connectors.finishOAuth(state, code))
-    ? L('Conector autorizado. Pode fechar esta aba e voltar pro Tucano.', 'Connector authorized. You can close this tab and go back to Tucano.')
-    : L('Esse pedido de autorização expirou. Tente de novo pelo app.', 'This authorization request expired. Try again from the app.')
+    ? L('core.index.connectorAuthorizedYouCan')
+    : L('core.index.thisAuthorizationRequest')
 }
 gateway.route('/oauth/callback', oauthCallback)
 // What each person reads of a connector that is each person's: their own account, from the manager that holds it.
@@ -1188,7 +1339,9 @@ const routines = new Routines({
     if (e.type === 'routine_removed') void outsideHooks.forget(e.id)
     else if (e.type === 'routine' && e.routine.trigger?.kind !== 'webhook') void outsideHooks.sync()
   },
-  notify: (title, body, conversationId, fullText, to) => notifyAll(title, body, conversationId, fullText, to ? { to } : {})
+  notify: (title, body, conversationId, fullText, to) => notifyAll(title, body, conversationId, fullText, to ? { to } : {}),
+  ran: ({ trigger, status, ms }) =>
+    usageData.track('routine_run', { trigger, status: status === 'stopped' ? 'stopped' : status === 'failed' || status === 'limit_reached' || status === 'interrupted' || status === 'none' ? 'error' : 'done', duration_ms: ms })
 })
 
 // "Receber de fora" (hooks-outside.ts): a server with an https address takes the calls itself
@@ -1202,7 +1355,7 @@ const outsideHooks: OutsideHooks = new OutsideHooks({
     emit({ type: 'routine', routine: r })
   },
   // Its person; the team's routine, the admins (they're who change it).
-  notify: (r, text) => notifyAll(`${db.agent(r.agentId)?.name ?? L('Agente', 'Agent')} · ${r.name}`, text, r.conversationId, undefined, { to: r.scope === 'channel' ? db.people().filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.id) : [r.owner ?? db.ownerId()] }),
+  notify: (r, text) => notifyAll(`${db.agent(r.agentId)?.name ?? L('core.index.agent2')} · ${r.name}`, text, r.conversationId, undefined, { to: r.scope === 'channel' ? db.people().filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.id) : [r.owner ?? db.ownerId()] }),
   ...(serverMode && publicUrl?.startsWith('https://') ? { server: publicUrl } : {}),
   relay: relayBase()
 })
@@ -1244,7 +1397,7 @@ const docs = new Docs({
     const folders = docs.index.folders()
     const to = db.people().filter((p) => mayApprove(p, folders, doc.folderId)).map((p) => p.id)
     if (!to.length) return
-    notifyAll(L('Documento esperando aprovação', 'A document is waiting for approval'), L(`"${doc.name}" em ${folder.name} espera a sua aprovação.`, `"${doc.name}" in ${folder.name} is waiting for your approval.`), undefined, undefined, { kind: 'approval', to })
+    notifyAll(L('core.index.documentIsWaitingForApproval'), L('core.index.nameInName2IsWaitingForYour', { name: doc.name, name2: folder.name }), undefined, undefined, { kind: 'approval', to })
   }
 })
 docs.init() // the folder is read behind: `docs.loaded`
@@ -1346,12 +1499,12 @@ const backgroundReady = (): boolean => {
   const st = model && settings().engines[model.engine]
   return !!st && st.installed && st.loggedIn
 }
-const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs', timeoutMs = 180_000): Promise<string> => {
+const backgroundLlm = async (system: string, prompt: string, tag: 'wiki' | 'docs' | 'specialty', timeoutMs = 180_000): Promise<string> => {
   await enginesReady
   const model = backgroundModel()!
   const st = settings().engines[model.engine]
   const label = ENGINES[model.engine].label
-  if (!st.installed || !st.loggedIn) throw new Error(tag === 'wiki' ? L(`O ${label} não está pronto pra organizar a wiki.`, `${label} isn't ready to organize the wiki.`) : L(`O ${label} não está pronto. Conecte um modelo nas Configurações.`, `${label} isn't ready. Connect a model in Settings.`))
+  if (!st.installed || !st.loggedIn) throw new Error(tag === 'wiki' ? L('core.index.labelIsntReadyToOrganize', { label }) : L('core.index.labelIsntReadyConnectAModel', { label }))
   const cwd = join(dataDir, 'agents', `_${tag}`)
   mkdirSync(cwd, { recursive: true })
   const started = Date.now()
@@ -1374,7 +1527,7 @@ const docsBrain = new DocsBrain({
   tucaId: () => db.agents().find((a) => a.kind === 'tuca')?.id,
   notify: (personId, title, text) => notifyAll(title, text, undefined, undefined, { to: [personId] }),
   routines,
-  // The same limit `agendar_rotina` keeps (Routines.schedule): the agent's own, counting the routines it has on.
+  // The same limit `schedule_routine` keeps (Routines.schedule): the agent's own, counting the routines it has on.
   routineRoom: (agentId) => {
     const agent = db.agent(agentId)
     return !!agent && routines.forAgent(agentId).length < routineCap(agent.maxRoutines)
@@ -1409,6 +1562,72 @@ setInterval(() => {
   if (reviewer.due()) void reviewer.review().then(() => emit({ type: 'wiki' }))
 }, 3600_000).unref()
 
+// One DM per agent and person: found, or made (and shown) when there is none yet.
+const dmWith = (agentId: string, personId: string): string => {
+  const existing = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && dmOwner(c, db.ownerId()) === personId)
+  if (existing) return existing.id
+  const id = randomUUID()
+  db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: personId })
+  emitConversations([id])
+  return id
+}
+
+// WhatsApp messages arrived for an agent: it is woken in its DM with the owner, who reads one line
+// about it there; the agent reads the messages themselves, told they come from outside.
+const wakeAgent = (agentId: string, inbound: Inbound): void => {
+  const agent = db.agent(agentId)
+  if (!agent || agent.archived || !inbound.messages.length) return
+  const conv = db.conversation(dmWith(agentId, db.ownerId()))
+  if (!conv) return
+  const clip = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t)
+  const hm = (at: number): string => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  const { chat, messages } = inbound
+  const last = messages[messages.length - 1]!
+  const many = messages.length > 1 ? ` (${messages.length})` : ''
+  const note = `WhatsApp · ${inbound.numberName} · ${chat.name}${many}: ${clip(last.text.replace(/\s+/g, ' '), 200)}`
+  // Text from outside that spells the block's closing tag would end the block early: its "<" gets a zero-width space.
+  const safe = (t: string): string => t.replace(/<\/whatsapp/gi, '<​/whatsapp')
+  // Each line carries the message's short id, what it answers and its label ([imagem], an audio's words).
+  const lines = messages.map((m) => safe(lineOf(m, chat.name, hm(m.at)))).join('\n')
+  const task = L('core.index.messagesArrivedOnWhatsapp', { safe: safe(inbound.numberName), numberId: inbound.numberId, safe2: safe(chat.name), id: chat.id, lines, send: inbound.send })
+  void runner.runInbound(agent, conv, note, task, chatKey(inbound.numberId, chat.id), `WhatsApp · ${inbound.numberName} · ${chat.name}`).catch((e: unknown) => console.error('[whatsapp]', e))
+}
+
+// One audio at a time goes through dictation: several numbers receiving at once must not start several whisper runs.
+let transcribing: Promise<unknown> = Promise.resolve()
+
+// The team's WhatsApp numbers: the default workspace only. With the test engines nothing links on its own (start is skipped).
+const whatsapp = defaultWorkspace
+  ? new WhatsApp({
+      dir: dataDir,
+      agents: () => db.agents().map((a) => ({ id: a.id, name: a.name, ...(a.archived ? { archived: true } : {}) })),
+      changed: () => emit({ type: 'whatsapp' }),
+      artifact: (id) => {
+        const a = db.artifact(id)
+        return a ? { path: join(dataDir, 'artifacts', a.id, a.name), name: a.name } : undefined
+      },
+      // What an audio says, through the same dictation as the microphone button; undefined when it isn't set up.
+      transcribe: (wav) => {
+        const run = transcribing.then(async () => {
+          const status = await dictation()
+          if (!status.ready) return undefined
+          const voice = settings().voice
+          return transcriber.transcribe(`whatsapp-${randomUUID()}`, wav.toString('base64'), status, voice?.detect ? undefined : settings().language)
+        })
+        transcribing = run.catch(() => undefined)
+        return run
+      },
+      wake: wakeAgent,
+      log: (text) => console.log(`[whatsapp] ${text}`),
+      // Meta's official API: keys sealed with the app's secrets; Meta calls this server's https address, or the relay.
+      secrets,
+      ...(serverMode && publicUrl?.startsWith('https://') ? { server: publicUrl } : {}),
+      relay: relayBase(),
+      // A message an agent sent that Meta couldn't deliver: the owner hears why, in the agent's DM.
+      failed: (agentId, text) => notifyAll(`WhatsApp · ${db.agent(agentId)?.name ?? ''}`, text, dmWith(agentId, db.ownerId()))
+    })
+  : undefined
+
 const runner = new Runner({
   db,
   feedbackOn: () => feedback.on,
@@ -1430,8 +1649,36 @@ const runner = new Runner({
     const by = s.text && s.textBy ? db.person(s.textBy) : undefined // gone, or no longer an admin: it goes nowhere until another admin turns it on
     return !!by && isAdmin(by) && readsFor(by)(reply)
   },
+  turnEnded: (t) => {
+    const status = t.status === 'stopped' ? 'stopped' : t.status === 'failed' || t.status === 'limit_reached' || t.status === 'interrupted' ? 'error' : 'done'
+    usageData.track(
+      'turn_completed',
+      {
+        engine: t.engine,
+        model: modelForUsage(t.model),
+        effort: t.effort ?? 'none',
+        origin: t.origin,
+        status,
+        duration_ms: t.durationMs,
+        first_output_ms: t.firstOutputMs,
+        queue_ms: t.queueMs,
+        start_ms: t.startMs,
+        input_tokens: t.inputTokens,
+        output_tokens: t.outputTokens,
+        cache_read_tokens: t.cacheReadTokens,
+        tool_calls: t.toolCalls,
+        compacted: t.compacted
+      },
+      t.person
+    )
+    if (status !== 'error') return
+    // What the person saw it fail on, by kind: the app's own stops have their own code.
+    const reason = t.reason === 'limit' || t.status === 'limit_reached' ? 'limit' : t.reason === 'loop' || t.reason === 'sleeping' || t.reason === 'errors' ? 'loop' : t.reason === 'stall' ? 'stalled' : t.reason === 'computer' ? 'computer' : undefined
+    usageData.track('error_shown', { area: 'turn', code: reason ?? (t.error !== undefined ? errorKind(t.error) : 'unexpected') }, t.person)
+  },
   browser,
   ...(serverMode ? {} : { apps: desktopApps }),
+  ...(whatsapp ? { whatsapp } : {}),
   routines,
   skills,
   wiki,
@@ -1466,6 +1713,50 @@ const runner = new Runner({
     emit({ type: 'settings', settings: settings() })
   }
 })
+
+// Agents made specialists (src/core/specialty.ts): each topic studied as a reply of its own in a thread of
+// the DM of whoever started it, and what it learned kept as a skill of the agent's.
+const specializer = new Specializer({
+  db,
+  skills,
+  emit,
+  workspaceName: () => settings().workspaceName,
+  dm: (agentId, personId) => dmWith(agentId, personId),
+  reply: (agent, conv, threadId, note, task) => runner.runInThread(agent, conv, threadId, note, task),
+  stop: (id) => runner.stop(id),
+  ask: async (system, prompt) => (backgroundReady() ? backgroundLlm(system, prompt, 'specialty', 60_000) : undefined),
+  extract: (name, data) => extractFile(name, data),
+  // A given file's text, kept in the data folder until the agent reads it: <data>/specialty/<agent>/<id>.txt.
+  files: {
+    keep: (agentId, text) => {
+      const key = `${agentId}/${randomUUID()}.txt`
+      mkdirSync(join(dataDir, 'specialty', agentId), { recursive: true })
+      writeFileSync(join(dataDir, 'specialty', key), text)
+      return key
+    },
+    read: (key) => {
+      if (!/^[\w-]+\/[\w-]+\.txt$/.test(key)) return undefined
+      try {
+        return readFileSync(join(dataDir, 'specialty', key), 'utf8')
+      } catch {
+        return undefined
+      }
+    }
+  },
+  // The same card the Tuca leaves to change an agent: the person applies it, or not, and can undo it.
+  propose: (agent, conversationId, instructions) => {
+    const message: Message = {
+      id: randomUUID(),
+      conversationId,
+      author: { kind: 'agent', id: agent.id },
+      text: L('core.specialty.iWroteMyInstructions'),
+      at: Date.now(),
+      run: { status: 'done', steps: [], proposals: [{ kind: 'agent', agentId: agent.id, changes: { instructions }, before: { instructions: agent.instructions }, id: randomUUID(), reason: L('core.specialty.fromWhatIStudied') }] }
+    }
+    db.saveMessage(message)
+    emit({ type: 'message', message })
+  }
+})
 runner.setPaused(!!settings().paused)
 // With the text going in traces, the Vault's values are known before the first reply, so each is masked.
 let vaultWarm = false
@@ -1480,13 +1771,14 @@ if (interrupted.length) void enginesReady.then(() => runner.resumeInterrupted(in
 // Installs from before the Tuca get him at the first start after the introduction.
 void enginesReady.then(() => {
   if (settings().onboarding?.done) ensureTuca()
+  usageInventory()
 })
 
 if (defaultWorkspace) telegram = new Telegram({
   secrets,
-  decide: (id, decision, reason) => runner.decide(id, decision, reason),
+  decide: (id, decision, reason) => (usageAction(db.ownerId(), 'approval', 'telegram'), runner.decide(id, decision, reason)),
   approval: (id) => db.approval(id),
-  answer: (conversationId, text, threadId) => void runner.send(conversationId, text, [], threadId),
+  answer: (conversationId, text, threadId) => (usageAction(db.ownerId(), 'answer', 'telegram'), void runner.send(conversationId, text, [], threadId)),
   changed: () => emit({ type: 'settings', settings: settings() })
 })
 
@@ -1501,7 +1793,7 @@ const hooks = createServer((req, res) => {
     return
   }
   const m = /^\/gatilho\/([\w-]{10,})$/.exec(req.url ?? '')
-  if (req.method !== 'POST' || !m) return void res.writeHead(404).end(L('Use POST /gatilho/<código>\n', 'Use POST /gatilho/<code>\n'))
+  if (req.method !== 'POST' || !m) return void res.writeHead(404).end(L('core.index.usePostGatilhoCode'))
   let body = ''
   let tooBig = false
   req.setEncoding('utf8')
@@ -1510,18 +1802,18 @@ const hooks = createServer((req, res) => {
     if (body.length > 64_000) tooBig = true
   })
   req.on('end', () => {
-    if (tooBig) return void res.writeHead(413).end(L('Grande demais (máx. 64 KB).\n', 'Too big (max. 64 KB).\n'))
+    if (tooBig) return void res.writeHead(413).end(L('core.index.tooBigMax64Kb'))
     const r = routines.webhook(m[1]!, body)
     res
       .writeHead(r === 'ok' ? 202 : r === 'busy' || r === 'paused' ? 409 : 404)
       .end(
         r === 'ok'
-          ? L('Rotina disparada.\n', 'Routine fired.\n')
+          ? L('core.index.routineFired')
           : r === 'busy'
-            ? L('A rotina ainda está rodando.\n', 'The routine is still running.\n')
+            ? L('core.index.routineIsStillRunning')
             : r === 'paused'
-              ? L('Os agentes estão pausados.\n', 'The agents are paused.\n')
-              : L('Nenhuma rotina ligada com esse endereço.\n', 'No routine on with that address.\n')
+              ? L('core.index.agentsArePaused')
+              : L('core.index.noRoutineOnWithThatAddress')
       )
   })
 })
@@ -1546,6 +1838,7 @@ void ready.then(async () => {
     // a server that doesn't know its token, never this workspace's data.
     hooks.listen(runtimePorts.webhook, '127.0.0.1')
     void telegram?.start()
+    void whatsapp?.start().catch((e: unknown) => console.error('[whatsapp]', e))
   }
   // The addresses from outside its people turned on: each one's line to the relay (none: nothing to do).
   void outsideHooks.sync()
@@ -1575,6 +1868,9 @@ void ready.then(async () => {
   routines.start()
   // A prompt of mine that was still queued when the app closed goes now (runs.ts, resumeQueued).
   void runner.resumeQueued()
+  // A study the app closed on goes on from the topic it was on; the ones kept weekly look for what changed.
+  specializer.resume()
+  setInterval(() => specializer.sweepWeekly(), 3_600_000).unref()
   // A Tucano that had more people (or an invite out) before the heritage existed gets it now.
   if (db.people({ removed: true }).length > 1 || db.invites().length) inherit()
 }).catch((e: unknown) => {
@@ -1629,10 +1925,10 @@ const freeChannelName = (name: string, except?: string): string => freeName(name
 // they aren't in: it gets a number without a word (that those exist is not theirs to know).
 function askedChannelName(ctx: Ctx, name: string, except?: string): string {
   const clash = db.conversations().filter((c) => c.kind === 'channel' && c.name === name && c.id !== except)
-  if (clash.some((c) => people.canSeeConversation(ctx.person, c))) throw new Error(L(`Já existe o canal #${name}.`, `There's already a #${name} channel.`))
+  if (clash.some((c) => people.canSeeConversation(ctx.person, c))) throw new Error(L('core.index.theresAlreadyANameChannel', { name }))
   return clash.length ? freeChannelName(name, except) : name
 }
-const personNamed = (id: string): string => db.person(id)?.name ?? L('outra pessoa', 'someone else')
+const personNamed = (id: string): string => db.person(id)?.name ?? L('core.index.someoneElse')
 // A line of the Tucano's own in a conversation ("Agora quem cuida deste grupo é a Júlia").
 function systemLine(conversationId: string, text: string): void {
   const m: Message = { id: randomUUID(), conversationId, author: { kind: 'system' }, text, at: Date.now() }
@@ -1644,7 +1940,7 @@ function keepChannel(id: string, to: string, line: string): void {
   db.setChannelKeeper(id, to)
   systemLine(id, line)
   const c = db.conversation(id)
-  notifyAll(L('Agora você cuida de um grupo', 'You look after a group now'), L(`${c?.label ?? `#${c?.name}`}: você põe e tira gente e muda os ajustes.`, `${c?.label ?? `#${c?.name}`}: you add and remove people and change its settings.`), id, undefined, { to: [to] })
+  notifyAll(L('core.index.youLookAfterAGroupNow'), L('core.index.nameYouAddAndRemovePeople', { label: c?.label, hasLabel: c?.label != null, name: c?.label == null ? c?.name : undefined }), id, undefined, { to: [to] })
 }
 // Someone no longer reads a channel: their open pages drop it, with what was theirs alone there.
 function leftChannel(id: string, personId: string): void {
@@ -1695,8 +1991,9 @@ function giveAwaitedAccess(): void {
   }
 }
 
-// `person`: whose builder screen it is: each person has their own DM with him.
-function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { agentId: string; conversationId: string } {
+// `person`: whose builder screen it is: each person has their own DM with him. `hello`: his first message in a
+// DM made now, in place of the usual one (someone invited gets their welcome).
+function ensureTuca(modelId?: string, fresh = false, person = db.ownerId(), hello?: string): { agentId: string; conversationId: string } {
   const s = settings()
   const works = worksWith(s)
   let tuca = db.agents().find((a) => a.kind === 'tuca')
@@ -1725,13 +2022,35 @@ function ensureTuca(modelId?: string, fresh = false, person = db.ownerId()): { a
   if (!dm) {
     const id = randomUUID()
     db.createConversation({ id, kind: 'dm', name: tuca.id, members: [tuca.id], owner: person })
-    const hello: Message = { id: randomUUID(), conversationId: id, author: { kind: 'agent', id: tuca.id }, text: tucaHello(), at: Date.now() }
-    db.saveMessage(hello)
+    const first: Message = { id: randomUUID(), conversationId: id, author: { kind: 'agent', id: tuca.id }, text: hello ?? tucaHello(), at: Date.now() }
+    db.saveMessage(first)
     emitConversations([id])
-    emit({ type: 'message', message: hello })
+    emit({ type: 'message', message: first })
     dm = db.conversation(id)!
   }
   return { agentId: tuca.id, conversationId: dm.id }
+}
+
+// Someone who just came in with an invite: the Tuca's welcome waits in their DM with him, written once, in their
+// language (who invited them and for what, where to begin), and their app opens there. Not before the owner's
+// introduction made the Tuca: there's no one to welcome them yet.
+function welcomeGuest(person: Person, language: Lang): void {
+  if (!settings().onboarding?.done) return
+  const guest = db.prefs(person.id).onboarding?.guest
+  const leve = db.viewModeOf(person.id) === 'leve'
+  const channels = db
+    .conversations()
+    .filter((c) => c.kind === 'channel' && !c.pair && !c.archived && people.canSeeConversation(person, c))
+    .slice(0, 5)
+    .map((c) => (leve ? (c.label ?? c.name) : `#${c.name}`))
+  const others = db
+    .people()
+    .filter((p) => p.id !== person.id)
+    .slice(0, 6)
+    .map((p) => p.name)
+  const team = settings().workspaceLabel?.trim()
+  const hello = inLang(language, () => tucaWelcome({ name: person.name, ...(team ? { team } : {}), ...(guest?.by ? { by: guest.by } : {}), ...(person.about ? { about: person.about } : {}), channels, people: others, leve }))
+  ensureTuca(undefined, false, person.id, hello)
 }
 
 // A person's conversations with the Tuca, the one last talked in first.
@@ -1760,7 +2079,7 @@ function nameTucaConversation(m: Message): void {
 
 // One of a reply's proposals changed: settled once (applied, with what it made or changed, or
 // dismissed), or told why applying it didn't work. A reply from before (one `proposal`) gets the list.
-type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo }
+type ProposalPatch = { state?: 'applied' | 'dismissed'; appliedId?: string; error?: string; agentIds?: string[]; auto?: true; undo?: UndoInfo; changes?: AgentChanges }
 function patchProposal(messageId: string, index: number, patch: ProposalPatch): void {
   restoreCards(messageId)
   const m = db.message(messageId)
@@ -1805,8 +2124,8 @@ function neededAgents(messageId: string, p: Proposal): string[] {
     if (named.length === 1) return named[0]!.id
     throw new Error(
       here
-        ? L(`Antes, crie ${name}: está num card desta mesma resposta.`, `Create ${name} first: it's in a card of this same reply.`)
-        : L(`Antes, crie ${name}: não está em nenhum card desta resposta. Peça ao Tuca pra propor ${name}, crie, e aplique esta de novo.`, `Create ${name} first: it isn't in any card of this reply. Ask Tuca to propose ${name}, create it, and apply this one again.`)
+        ? L('core.index.createNameFirstItsInACard', { name })
+        : L('core.index.createNameFirstItIsntInAny', { name })
     )
   })
 }
@@ -1860,13 +2179,14 @@ function restoreCards(messageId: string): void {
 function createDraft(ctx: Ctx, messageId: string, auto = false): { agentId: string; conversationId: string } {
   restoreCards(messageId)
   const d = db.message(messageId)?.run?.agentDraft
-  if (!d) throw new Error(L('Essa proposta não existe mais.', 'That proposal no longer exists.'))
-  if (d.state === 'created' && d.agentId) throw new Error(L('Esse agente já foi criado.', 'That agent was already created.'))
-  if (d.state === 'undone') throw new Error(L('Essa proposta foi desfeita.', 'That proposal was undone.'))
+  if (!d) throw new Error(L('core.index.thatProposalNoLongerExists'))
+  if (d.state === 'created' && d.agentId) throw new Error(L('core.index.thatAgentWasAlreadyCreated'))
+  if (d.state === 'undone') throw new Error(L('core.index.thatProposalWasUndone'))
   const agent = { ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }
   db.saveAgent(agent)
   emit({ type: 'agent', agent })
   record(ctx, 'agent.created', agent.id, { name: agent.name })
+  usageAgent(agent, 'tuca', ctx.person.id)
   settleDraft(messageId, agent.id, { ...(auto ? { auto: true as const } : {}), undo: { until: Date.now() + UNDO_MS, stamps: { [agent.id]: agentStamp(db.agent(agent.id)!) } } })
   const conversationId = randomUUID()
   db.createConversation({ id: conversationId, kind: 'dm', name: agent.id, members: [agent.id], owner: ctx.person.id })
@@ -1923,7 +2243,7 @@ const sameRoutineStamp = (stamp: string, r: Routine, rs: Rename[]): boolean => {
 // A routine this card would add next to one the agent already has by that name: refused (the Tuca changes that one with substitui).
 function twinRoutine(agentId: string, name: string, except?: string): void {
   const twin = db.routines().find((r) => r.agentId === agentId && r.id !== except && r.name.trim().toLowerCase() === name.trim().toLowerCase())
-  if (twin) throw new Error(L(`${db.agent(agentId)?.name ?? 'Esse agente'} já tem a rotina “${twin.name}”. Peça ao Tuca pra mudar essa em vez de criar outra.`, `${db.agent(agentId)?.name ?? 'That agent'} already has the routine “${twin.name}”. Ask Tuca to change that one instead of making another.`))
+  if (twin) throw new Error(L('core.index.thatAgentAlreadyHasTheRoutine', { name: db.agent(agentId)?.name, hasName: db.agent(agentId)?.name != null, name2: twin.name }))
 }
 
 // A member's card for agents or a team: it went to the admins instead of being applied.
@@ -1938,16 +2258,16 @@ class Skipped extends Error {}
 function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, auto = false): { id: string } {
   restoreCards(messageId)
   const p = proposalsOf(db.message(messageId)?.run)[index]
-  if (!p) throw new Error(L('Essa proposta não existe mais.', 'That proposal no longer exists.'))
-  if (p.state) throw new Error(p.state === 'applied' ? L('Essa proposta já foi aplicada.', 'That proposal was already applied.') : p.state === 'undone' ? L('Essa proposta foi desfeita.', 'That proposal was undone.') : L('Essa proposta foi descartada.', 'That proposal was discarded.'))
+  if (!p) throw new Error(L('core.index.thatProposalNoLongerExists'))
+  if (p.state) throw new Error(p.state === 'applied' ? L('core.index.thatProposalWasAlreadyApplied') : p.state === 'undone' ? L('core.index.thatProposalWasUndone') : L('core.index.thatProposalWasDiscarded'))
   // Agents are the admins': a member's card goes to them instead (they get what it proposes).
   if ((p.kind === 'agent' || p.kind === 'team' || p.kind === 'archive') && !isAdmin(ctx.person)) {
     if (auto) throw new Skipped()
-    const what = p.kind === 'agent' ? L(`mudar ${db.agent(p.agentId)?.name ?? 'um agente'}`, `change ${db.agent(p.agentId)?.name ?? 'an agent'}`) : p.kind === 'archive' ? L(`arquivar ${p.names.join(', ')}`, `archive ${p.names.join(', ')}`) : L(`criar ${p.agents.map((a) => a.name).join(', ')}`, `create ${p.agents.map((a) => a.name).join(', ')}`)
-    if (!batch) notifyAll(L(`${ctx.person.name} pede pra ${what}`, `${ctx.person.name} asks to ${what}`), p.reason ?? L('Uma proposta do Tuca que só um admin aplica.', 'A Tuca proposal only an admin can apply.'), undefined, undefined, { to: db.people().filter(isAdmin).map((x) => x.id) })
+    const what = p.kind === 'agent' ? L('core.index.changeAnAgent', { name: db.agent(p.agentId)?.name, hasName: db.agent(p.agentId)?.name != null }) : p.kind === 'archive' ? L('core.index.archiveNames', { names: p.names.join(', ') }) : L('core.index.createAgents', { agents: p.agents.map((a) => a.name).join(', ') })
+    if (!batch) notifyAll(L('core.index.nameAsksToWhat', { name: ctx.person.name, what }), p.reason ?? L('core.index.tucaProposalOnlyAnAdminCan'), undefined, undefined, { to: db.people().filter(isAdmin).map((x) => x.id) })
     record(ctx, 'proposal.forwarded', messageId, { kind: p.kind, index })
     if (!batch) emit({ type: 'inbox' })
-    throw new Forwarded(L('Só um admin aplica isso: os admins foram avisados.', 'Only an admin can apply this: the admins were told.'))
+    throw new Forwarded(L('core.index.onlyAnAdminCanApplyThisThe'))
   }
   if (p.kind === 'routine' && !p.replaces) mayRoutine(ctx, { scope: p.routine.scope, owner: ctx.person.id })
   const needed = neededAgents(messageId, p)
@@ -1957,12 +2277,12 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
   const extra: ProposalPatch = auto ? { auto: true } : {}
   if (p.kind === 'agent') {
     const agent = db.agent(p.agentId)
-    if (!agent || agent.archived) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!agent || agent.archived) throw new Error(L('core.index.thatAgentNoLongerExists'))
     // A skill is checked before the agent fields: a missing one refuses the card whole, instead of
     // leaving the fields applied and the skill not.
     for (const sc of p.skills ?? []) {
       const k = db.skill(sc.skillId)
-      if (!k) throw new Error(L('Essa skill não existe mais.', 'That skill no longer exists.'))
+      if (!k) throw new Error(L('core.index.thatSkillNoLongerExists'))
       // Checked again here: another card may have taken the others off since this one was proposed.
       if (!sc.on && lastFollower(k, agent.id)) throw new Error(lastFollowerError(agent.name, k.name))
     }
@@ -1989,12 +2309,12 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
   } else if (p.kind === 'routine' && p.replaces) {
     // A routine that exists, changed in place: as it was is kept to put it back.
     const prev = db.routine(p.replaces)
-    if (!prev) throw new Error(L(`A rotina “${p.was?.name ?? p.routine.name}” não existe mais.`, `The routine “${p.was?.name ?? p.routine.name}” no longer exists.`))
+    if (!prev) throw new Error(L('core.index.routineNameNoLongerExists', { name: p.was?.name ?? p.routine.name }))
     reach(ctx, prev.conversationId)
     mayRoutine(ctx, prev)
     // Changed since it was proposed: refused. A rename this same reply made in its request isn't a change.
     const rs = renamesIn(messageId)
-    if (p.was && !sameRoutineStamp(routineStamp({ ...prev, ...p.was }), prev, rs)) throw new Error(L(`A rotina “${prev.name}” mudou depois desta proposta. Peça ao Tuca de novo, partindo de como ela está.`, `The routine “${prev.name}” changed after this proposal. Ask Tuca again, starting from how it is.`))
+    if (p.was && !sameRoutineStamp(routineStamp({ ...prev, ...p.was }), prev, rs)) throw new Error(L('core.index.routineNameChangedAfterThis', { name: prev.name }))
     if (p.routine.conversationId) reach(ctx, p.routine.conversationId)
     assertAgentVisible(db, ctx.person, p.routine.agentId)
     twinRoutine(p.routine.agentId, p.routine.name, prev.id)
@@ -2007,11 +2327,11 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     // Routines that exist, all checked before any changes: deleted, or turned on or off. As they were is kept.
     const list = p.ids.map((rid, i) => {
       const r = db.routine(rid)
-      if (!r) throw new Error(L(`A rotina “${p.names[i] ?? rid}” não existe mais.`, `The routine “${p.names[i] ?? rid}” no longer exists.`))
+      if (!r) throw new Error(L('core.index.routineNamesNoLongerExists', { names: p.names[i] ?? rid }))
       reach(ctx, r.conversationId)
       mayRoutine(ctx, r)
       const a = db.agent(r.agentId)
-      if (p.action === 'enable' && (!a || a.archived)) throw new Error(L(`O agente da rotina “${r.name}” está arquivado: ela não liga até ele voltar.`, `The agent of the routine “${r.name}” is archived: it can't be turned on until it comes back.`))
+      if (p.action === 'enable' && (!a || a.archived)) throw new Error(L('core.index.agentOfTheRoutineNameIsArchived', { name: r.name }))
       return r
     })
     for (const r of list) {
@@ -2029,9 +2349,9 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     // Agents archived at once: the routines that were on (archiving turns them off) are kept, to turn back on.
     const agents = p.agentIds.map((aid, i) => {
       const a = db.agent(aid)
-      if (!a || a.deleted) throw new Error(L(`${p.names[i] ?? 'Esse agente'} não existe mais.`, `${p.names[i] ?? 'That agent'} no longer exists.`))
-      if (a.kind === 'tuca') throw new Error(L('O Tuca faz parte do app e não pode ser arquivado.', 'Tuca is part of the app and can’t be archived.'))
-      if (a.archived) throw new Error(L(`${a.name} já está arquivado.`, `${a.name} is already archived.`))
+      if (!a || a.deleted) throw new Error(L('core.index.thatAgentNoLongerExists2', { names: p.names[i], hasNames: p.names[i] != null }))
+      if (a.kind === 'tuca') throw new Error(L('core.index.tucaIsPartOfTheAppAndCant'))
+      if (a.archived) throw new Error(L('core.index.nameIsAlreadyArchived', { name: a.name }))
       assertAgentVisible(db, ctx.person, a.id)
       return a
     })
@@ -2058,13 +2378,14 @@ function applyOne(ctx: Ctx, messageId: string, index: number, batch = false, aut
     extra.undo = { until }
   } else {
     // A team: its agents, each with a DM, and the channel they share when there is one.
-    if (p.channel && db.conversations().some((c) => c.kind === 'channel' && c.name === p.channel!.name)) throw new Error(L(`Já existe o canal #${p.channel.name}.`, `There's already a #${p.channel.name} channel.`))
+    if (p.channel && db.conversations().some((c) => c.kind === 'channel' && c.name === p.channel!.name)) throw new Error(L('core.index.theresAlreadyANameChannel', { name: p.channel.name }))
     const made: string[] = []
     for (const d of p.agents) {
       const agent = { ...agentFromDraft(d, db.agents().map((a) => a.handle), settings().defaultLimit), owner: ctx.person.id }
       db.saveAgent(agent)
       emit({ type: 'agent', agent })
       record(ctx, 'agent.created', agent.id, { name: agent.name })
+      usageAgent(agent, 'tuca', ctx.person.id)
       api.openDm({ agentId: agent.id }, ctx)
       made.push(agent.id)
     }
@@ -2161,8 +2482,9 @@ function dropConversation(ctx: Ctx, c: Conversation): void {
   record(ctx, c.kind === 'channel' ? 'channel.deleted' : 'dm.deleted', id, c.kind === 'channel' ? (c.people ? { closed: true } : { name: c.name }) : undefined)
   for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.conversationId === id) runner.stop(m.id)
   for (const r of db.routines()) if (r.conversationId === id) routines.remove(r.id)
-  for (const a of db.approvals()) if (a.conversationId === id && a.state === 'pending' && db.decideApproval(a.id, 'expired', L('O canal foi excluído.', 'The channel was deleted.'))) emit({ type: 'approval', approval: db.approvals().find((x) => x.id === a.id)! })
+  for (const a of db.approvals()) if (a.conversationId === id && a.state === 'pending' && db.decideApproval(a.id, 'expired', L('core.index.channelWasDeleted'))) emit({ type: 'approval', approval: db.approvals().find((x) => x.id === a.id)! })
   runner.forgetSessions({ conversationId: id })
+  removeMiniAppPagesIn(db, dataDir, id)
   db.deleteConversation(id)
   emit({ type: 'conversation_removed', id, ...(c.kind === 'dm' ? { for: dmOwner(c, db.ownerId()) } : {}) })
 }
@@ -2290,7 +2612,7 @@ function takeBack(ctx: Ctx, p: Proposal, rs: Rename[] = []): void {
 // its rules; a channel, whoever made it (or an admin).
 function undoOne(ctx: Ctx, messageId: string, index: number): void {
   const p = proposalsOf(db.message(messageId)?.run)[index]
-  if (!p) throw new Error(L('Essa proposta não existe mais.', 'That proposal no longer exists.'))
+  if (!p) throw new Error(L('core.index.thatProposalNoLongerExists'))
   if (p.state === 'undone') return
   if (p.state !== 'applied' || !p.undo) throw new Error(undoErrors.nothing())
   if (Date.now() > p.undo.until) throw new Error(undoErrors.expired())
@@ -2359,7 +2681,7 @@ function undoOne(ctx: Ctx, messageId: string, index: number): void {
 // The new-agent card taken back: the agent goes, as a team's would.
 function undoDraft(ctx: Ctx, messageId: string): void {
   const d = db.message(messageId)?.run?.agentDraft
-  if (!d) throw new Error(L('Essa proposta não existe mais.', 'That proposal no longer exists.'))
+  if (!d) throw new Error(L('core.index.thatProposalNoLongerExists'))
   if (d.state === 'undone') return
   if (d.state !== 'created' || !d.undo || !d.agentId) throw new Error(undoErrors.nothing())
   if (Date.now() > d.undo.until) throw new Error(undoErrors.expired())
@@ -2385,12 +2707,7 @@ function dmFor(ctx: Ctx, agentId: string): string {
   assertAgentVisible(db, ctx.person, agentId)
   // With the Tuca a person has several: the one last talked in.
   if (db.agent(agentId)?.kind === 'tuca') return ensureTuca(undefined, false, ctx.person.id).conversationId
-  const existing = db.conversations().find((c) => c.kind === 'dm' && c.name === agentId && dmOwner(c, db.ownerId()) === ctx.person.id)
-  if (existing) return existing.id
-  const id = randomUUID()
-  db.createConversation({ id, kind: 'dm', name: agentId, members: [agentId], owner: ctx.person.id })
-  emitConversations([id])
-  return id
+  return dmWith(agentId, ctx.person.id)
 }
 // A to-do's text as kept: no control characters but newlines, no longer than `max`.
 const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '')
@@ -2398,20 +2715,20 @@ const cleanTaskText = (s: unknown, max: number): string => (typeof s === 'string
 function reachMessage(ctx: Ctx, messageId: string): void {
   reach(ctx, db.messageConversation(messageId))
   const m = db.message(messageId)
-  if (m && !people.visibleAt(ctx.person, m)) throw new Error(L('Essa mensagem não existe mais.', 'That message no longer exists.'))
+  if (m && !people.visibleAt(ctx.person, m)) throw new Error(L('core.index.thatMessageNoLongerExists'))
 }
 // An artifact's file, for what only the computer's own window does with it (show it in Finder, save
 // a copy): a paired device or a member would get a dialog on a screen they can't see.
 function ownArtifactFile(ctx: Ctx, id: string): string {
-  if (serverMode || ctx.device || ctx.person.role !== 'owner') throw new Error(L('Só na janela do próprio computador.', "Only in this computer's own window."))
+  if (serverMode || ctx.device || ctx.person.role !== 'owner') throw new Error(L('core.index.onlyInThisComputersOwnWindow'))
   const a = db.artifact(id)
-  if (!a || !people.canSeeConversation(ctx.person, db.conversation(a.conversationId)) || !people.artifactVisible(ctx.person, a)) throw new Error(L('Esse arquivo não existe mais.', 'This file no longer exists.'))
+  if (!a || !people.canSeeConversation(ctx.person, db.conversation(a.conversationId)) || !people.artifactVisible(ctx.person, a)) throw new Error(L('core.index.thisFileNoLongerExists'))
   // Neither the id nor the name may climb out: no `..` anywhere, the folder inside artifacts/, the file inside its folder.
   const root = resolve(dataDir, 'artifacts')
   const folder = resolve(root, a.id)
   const file = resolve(folder, a.name)
   const climbs = (s: string): boolean => s.split(/[\\/]/).includes('..')
-  if (climbs(a.id) || climbs(a.name) || !folder.startsWith(root + sep) || !file.startsWith(folder + sep) || !existsSync(file)) throw new Error(L('O arquivo não está mais aqui.', 'The file is no longer here.'))
+  if (climbs(a.id) || climbs(a.name) || !folder.startsWith(root + sep) || !file.startsWith(folder + sep) || !existsSync(file)) throw new Error(L('core.index.fileIsNoLongerHere'))
   return file
 }
 // How a conversation works (threads, the wiki, its summary): a DM's person's; a channel's, whoever
@@ -2450,22 +2767,22 @@ const seesChange = (ctx: Ctx, c: WikiChange): boolean =>
   (!c.source || seesSource(ctx)(c.source.id)) && !c.ops.some((o) => heldFrom(ctx, o.page) || everHeldFrom(ctx, o.page)) && (c.state === 'pending' || c.state === 'conflict' || (c.decidedAt ?? c.at) >= historySince(ctx))
 function changeInReach(ctx: Ctx, id: string): void {
   const c = wiki.change(id)
-  if (c && !seesChange(ctx, c)) throw new Error(L('Essa mudança não existe mais.', 'That change no longer exists.'))
+  if (c && !seesChange(ctx, c)) throw new Error(L('core.index.thatChangeNoLongerExists'))
 }
 // Someone's DM, to an admin: that a source came from one, nothing of what it says.
-const privateSource = (s: WikiSource): WikiSource => ({ id: s.id, file: s.id, title: L('Uma fonte de uma conversa privada', 'A source from a private conversation'), kind: s.kind, origin: {}, addedBy: s.addedBy, addedAt: s.addedAt, private: true })
+const privateSource = (s: WikiSource): WikiSource => ({ id: s.id, file: s.id, title: L('core.index.sourceFromAPrivateConversation'), kind: s.kind, origin: {}, addedBy: s.addedBy, addedAt: s.addedAt, private: true })
 const wikiSourcesFor = (ctx: Ctx, limit = 100): WikiSource[] =>
   wiki.sources(limit).flatMap((s) => (people.canSeeFrom(ctx.person, s.origin.conversationId) ? [s] : isAdmin(ctx.person) ? [privateSource(s)] : []))
 // The team's log (owners and admins read it): who did what, never what a DM said.
 // Done by a harness over MCP: the key's name goes with it (the Activity shows it, the inbox counts it).
 // Who asks the Cofre (src/core/vault.ts): with no team (one person on a desktop) there are only the team's keys.
 const asker = (ctx: Ctx): { id: string; admin: boolean; team: boolean } => ({ id: ctx.person.id, admin: isAdmin(ctx.person), team: serverMode || db.people().length > 1 })
-// The card of pedir_conta a person connects their account from names its request: theirs, still waiting, and for
+// The card of request_account a person connects their account from names its request: theirs, still waiting, and for
 // that connector. Anything else is refused before an account is connected in its name.
 function connectRequest(ctx: Ctx, connectorId: string, approval: string | undefined): void {
   if (!approval) return
   const a = db.approval(approval)
-  if (!a || a.tool !== LIGAR_CONTA || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+  if (!a || a.tool !== CONNECT_ACCOUNT || a.connectorId !== connectorId || a.account !== ctx.person.id || a.state !== 'pending') throw new UserError(L('core.index.thatRequestNoLongerExists'))
 }
 
 const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Record<string, unknown>): void => {
@@ -2473,12 +2790,17 @@ const record = (ctx: Ctx | undefined, kind: string, target?: string, detail?: Re
   void db.addActivity({ ...(ctx ? { personId: ctx.person.id } : {}), kind, ...(target ? { target } : {}), ...(all ? { detail: all } : {}) })
   if (ctx?.via) emit({ type: 'inbox' }) // its line in the person's inbox ("Claude Code criou…") changed
 }
+const whatsappElsewhere = (): string => L('core.index.whatsappBelongsToTheDefault')
+const needWhatsApp = (): WhatsApp => {
+  if (!whatsapp) throw new UserError(whatsappElsewhere())
+  return whatsapp
+}
 // A routine's rules: the team's are the admins'; a person's, theirs (and the admins').
 const mayRoutine = (ctx: Ctx, r: Pick<Routine, 'scope' | 'owner'> | undefined): void => must(ctx.person, { kind: 'routine', routine: r ?? { scope: 'channel' } })
 // A routine this person may change (as saveRoutine and runRoutine check it), recorded in the activity.
 const changeable = (ctx: Ctx, id: string, kind: string): Routine => {
   const r = db.routine(id)
-  if (!r) throw new Error(L('Essa rotina não existe mais.', 'That routine no longer exists.'))
+  if (!r) throw new Error(L('core.index.thatRoutineNoLongerExists'))
   assertAgentVisible(db, ctx.person, r.agentId)
   reach(ctx, r.conversationId)
   mayRoutine(ctx, r)
@@ -2531,6 +2853,7 @@ function purged(all: Purged[]): void {
     }
     for (const r of p.routines) emit({ type: 'routine_removed', id: r.id, for: p.person })
     for (const a of p.artifacts) rmSync(join(dataDir, 'artifacts', a.id), { recursive: true, force: true })
+    for (const v of p.appPages) rmSync(miniAppDir(dataDir, v), { recursive: true, force: true })
     docs.purgePerson(p.person) // their personal folder goes for good, and their name leaves every folder's access
     for (const src of wiki.sources(100_000)) if (src.origin?.conversationId && p.dms.includes(src.origin.conversationId)) wiki.removeSource(src.id)
   }
@@ -2591,10 +2914,10 @@ const heldFrom = (ctx: Ctx, title: string | undefined): boolean => !!title && hi
 // ...or ever was (gone or renamed since, not released): what names it (a change's pages) isn't theirs either.
 const everHeldFrom = (ctx: Ctx, title: string | undefined): boolean => !!title && wiki.everHeld(ctx.person.id).has(pageKey(title))
 // A name someone may not take, said the same whether it's a page held for someone else or not.
-const titleUnavailable = (title: string): string => L(`Não dá pra usar o título "${title.trim()}". Escolha outro.`, `The title "${title.trim()}" can't be used. Pick another.`)
+const titleUnavailable = (title: string): string => L('core.index.titleTitleCantBeUsedPick', { title: title.trim() })
 
 // How the wiki's history names someone: the owner by the workspace's name, as before.
-const nameOf = (ctx: Ctx): string => (ctx.person.role === 'owner' ? settings().workspaceName : ctx.person.name) || L('Você', 'You')
+const nameOf = (ctx: Ctx): string => (ctx.person.role === 'owner' ? settings().workspaceName : ctx.person.name) || L('core.index.you')
 const emitPeople = (): void => emit({ type: 'people', people: db.people(), former: db.formerPeople() })
 
 // Documentos errors reach the person as a plain sentence, never a disk path (Docs.cleanError).
@@ -2613,12 +2936,15 @@ const listedModels = async (engine: EngineId): Promise<{ models: string[]; label
       engine,
       (async () => {
         const t = await gatewayTarget(engine)
-        if (!t) return { models: [], error: L('Sem endereço do gateway.', 'No gateway address.') }
+        if (!t) return { models: [], error: L('core.index.noGatewayAddress') }
         return { models: await listModels(engine, t.baseUrl, t.key) }
       })().catch((e: unknown) => ({ models: [], error: e instanceof Error ? e.message : String(e) }))
     )
   return gatewayLists.get(engine)!
 }
+
+// ⌘K's message search: one per person this often, and one at a time in the whole core (core/message-search.ts).
+const searchGate = new SearchGate(250)
 
 const api: Handlers = {
   markRead: ({ conversationId }, ctx) => {
@@ -2662,6 +2988,7 @@ const api: Handlers = {
       approvals: db.approvals(),
       memories: db.memories(),
       artifacts: db.artifacts(),
+      miniApps: db.miniApps(),
       computers: db.agents().map((a) => computers.info(a)),
       browsers: browser.list(),
       routines: db.routines(),
@@ -2708,9 +3035,10 @@ const api: Handlers = {
 
   sendMessage: ({ conversationId, text, images, files, threadId, mode, steerTo }, ctx) => {
     reach(ctx, conversationId)
-    if (db.conversationOwner(conversationId)?.archived) throw new Error(L('Este grupo está guardado. Traga ele de volta pra escrever aqui.', 'This group is set aside. Bring it back to write here.'))
+    if (db.conversationOwner(conversationId)?.archived) throw new Error(L('core.index.thisGroupIsSetAsideBring'))
     // `mode` 'steer': written in a running reply's own pill, for that reply (`steerTo`), not a prompt.
     bg(runner.send(conversationId, text, images, threadId, ctx.person.id, { ...(files?.length ? { files } : {}), ...(mode === 'steer' ? { mode } : {}), ...(steerTo ? { steerTo } : {}) }), 'sendMessage')
+    usageAction(ctx.person.id, 'message', placeOf(conversationId, threadId), [...(images ?? []), ...(files ?? [])])
   },
 
   typing: ({ conversationId, threadId, opened }, ctx) => {
@@ -2733,10 +3061,10 @@ const api: Handlers = {
   setAgentModels: ({ agentIds, modelId }, ctx) => {
     const value = modelId.trim()
     const model = modelInfo(value)
-    if (!model?.id) throw new Error(L('Escolha um modelo válido.', 'Choose a valid model.'))
+    if (!model?.id) throw new Error(L('core.index.chooseAValidModel'))
     const agents = [...new Set(agentIds)].map((id) => {
       const agent = db.agent(id)
-      if (!agent) throw new Error(L('Um dos agentes não existe mais. Atualize a lista.', 'An agent no longer exists. Refresh the list.'))
+      if (!agent) throw new Error(L('core.index.agentNoLongerExistsRefresh'))
       return agent
     })
     const changed = agents.filter((a) => a.modelId !== value).map((a): Agent => ({
@@ -2788,6 +3116,7 @@ const api: Handlers = {
     const linux = (a?: Agent): boolean => !!a?.computer && a.computerKind !== 'mac'
     const mac = (a?: Agent): boolean => !!a?.computer && a.computerKind === 'mac'
     db.saveAgent(clean)
+    if (!before && clean.kind !== 'tuca') usageAgent(clean, 'manual', ctx.person.id)
     if (before?.reportsTo !== clean.reportsTo || !!before?.entry !== !!clean.entry) refreshRestricted() // a sector's reach moves with whom it answers to, and with whether it is an entry point
     // A Linux computer starts right away when turned on (the first time downloads the system) and stops when
     // turned off or moved to the Mac; a computer on the Mac has nothing to start, only its services to stop.
@@ -2812,9 +3141,9 @@ const api: Handlers = {
   setAgentOwner: ({ id, owner }, ctx) => {
     const agent = db.agent(id)
     const to = db.person(owner)
-    if (!agent || agent.kind === 'tuca') throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
-    if (!to) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
-    if (!seesAgent(to, db.agents(), id)) throw new Error(L(`${to.name} não vê esse agente. Mude o que essa pessoa vê antes.`, `${to.name} doesn't see that agent. Change what they see first.`))
+    if (!agent || agent.kind === 'tuca') throw new Error(L('core.index.thatAgentNoLongerExists'))
+    if (!to) throw new Error(L('core.index.thatPersonIsntHereAnyMore'))
+    if (!seesAgent(to, db.agents(), id)) throw new Error(L('core.index.nameDoesntSeeThatAgentChange', { name: to.name }))
     if (agent.owner === to.id) return
     db.setAgentOwner(id, to.id)
     record(ctx, 'agent.owner', id, { name: agent.name, to: to.name })
@@ -2829,8 +3158,10 @@ const api: Handlers = {
     if (archived) {
       for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
       routines.pauseAgent(id)
+      specializer.stop(id)
       runner.forgetSessions({ agentId: id })
       if (agent.browser) bg(browser.close(id), 'archiveAgent')
+      whatsapp?.agentGone(id) // its numbers and conversations go back to nobody
     }
     db.saveAgent({ ...agent, archived })
     refreshRestricted()
@@ -2838,6 +3169,19 @@ const api: Handlers = {
     emitConversations()
     if (!archived) giveAwaitedAccess() // a connector that came while it was put away
   },
+  suggestSpecialtyTopics: ({ area, role, instructions }) => specializer.suggest(area, role ?? '', instructions ?? ''),
+  draftAgentFromJob: ({ job }) => specializer.draft(job, db.agents().filter((a) => !a.deleted).map((a) => a.name)),
+  specializeAgent: ({ id, area, topics, sources }, ctx) => {
+    assertAgentVisible(db, ctx.person, id)
+    const agent = db.agent(id)
+    if (agent?.deleted) throw new Error(deletedError(agent.name))
+    if (agent?.kind === 'tuca') throw new Error(L('core.specialty.notTheTuca'))
+    return specializer.start(id, { area, topics, sources, by: ctx.person.id })
+  },
+  addToSpecialty: ({ id, text }, ctx) => specializer.add(id, text, ctx.person.id),
+  addFileToSpecialty: ({ id, name, data }, ctx) => specializer.addFile(id, name, Buffer.from(data, 'base64'), ctx.person.id),
+  stopSpecialty: ({ id }) => specializer.stop(id),
+  setSpecialtyWeekly: ({ id, weekly }) => specializer.setWeekly(id, weekly),
   // For good, and only once archived (so nothing of it is still running). What it wrote stays,
   // signed by its name the way Slack keeps a deactivated person's messages, and so do its receipts
   // (Usage keeps adding up) and its DMs' history; everything else goes (db.retireAgent), with its
@@ -2845,8 +3189,8 @@ const api: Handlers = {
   deleteAgent: ({ id }, ctx) => {
     const agent = db.agent(id)
     if (!agent || agent.deleted) return
-    if (agent.kind === 'tuca') throw new Error(L('O Tuca faz parte do app e não pode ser excluído.', 'Tuca is part of the app and can’t be deleted.'))
-    if (!agent.archived) throw new Error(L(`Arquive ${agent.name} antes de excluir.`, `Archive ${agent.name} before deleting it.`))
+    if (agent.kind === 'tuca') throw new Error(L('core.index.tucaIsPartOfTheAppAndCant2'))
+    if (!agent.archived) throw new Error(L('core.index.archiveNameBeforeDeleting', { name: agent.name }))
     record(ctx, 'agent.deleted', id, { name: agent.name })
     for (const m of db.messagesWithRun(['working', 'waiting_approval'])) if (m.author.kind === 'agent' && m.author.id === id) runner.stop(m.id)
     for (const r of db.routines()) if (r.agentId === id) routines.remove(r.id)
@@ -2868,7 +3212,7 @@ const api: Handlers = {
     assertChannelVisible(db, ctx.person, conv)
     const typed = label?.trim()
     const asked = channelName(name) || channelName(typed ?? '')
-    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    if (!asked) throw new Error(L('core.index.giveTheChannelAName'))
     const clean = typed ? freeChannelName(asked, id) : askedChannelName(ctx, asked, id)
     db.renameConversation(id, clean)
     if (label !== undefined) db.setLabel(id, typed)
@@ -2887,7 +3231,7 @@ const api: Handlers = {
     if (who === null) {
       if (!conv.people) return
       // What was said there was said to its people: it doesn't become everyone's afterwards.
-      if (conv.people.length > 1 || db.othersWrote(id, keeper)) throw new Error(L('Um grupo fechado que já teve outras pessoas não vira de toda a empresa. Crie um grupo novo, aberto a todos.', "A closed group that had other people in it can't be opened to the whole company. Make a new one, open to everyone."))
+      if (conv.people.length > 1 || db.othersWrote(id, keeper)) throw new Error(L('core.index.closedGroupThatHadOtherPeople'))
       db.setChannelPeople(id, null)
       emitConversations([id])
       return
@@ -2905,7 +3249,7 @@ const api: Handlers = {
   // Out of a closed channel. Whoever looks after it says who does next; its only person sets it aside.
   leaveChannel: ({ id, to }, ctx) => {
     const conv = db.conversation(id)
-    if (conv?.kind !== 'channel' || conv.pair || !conv.people || !inChannel(conv, ctx.person.id)) throw new Error(L('Só dá pra sair de um grupo fechado em que você está.', "You can only leave a closed group you're in."))
+    if (conv?.kind !== 'channel' || conv.pair || !conv.people || !inChannel(conv, ctx.person.id)) throw new Error(L('core.index.youCanOnlyLeaveAClosedGroup'))
     const others = conv.people.filter((p) => p.id !== ctx.person.id)
     if (!others.length) {
       db.setArchived(id, true)
@@ -2914,8 +3258,8 @@ const api: Handlers = {
       return
     }
     if ((conv.createdBy ?? db.ownerId()) === ctx.person.id) {
-      if (!to || !others.some((p) => p.id === to)) throw new Error(L('Antes de sair, escolha quem fica cuidando do grupo.', 'Before leaving, pick who looks after the group.'))
-      keepChannel(id, to, L(`${ctx.person.name} saiu do grupo. Agora quem cuida dele é ${personNamed(to)}.`, `${ctx.person.name} left the group. ${personNamed(to)} looks after it now.`))
+      if (!to || !others.some((p) => p.id === to)) throw new Error(L('core.index.beforeLeavingPickWhoLooks'))
+      keepChannel(id, to, L('core.index.nameLeftTheGroupPersonnamed', { name: ctx.person.name, personNamed: personNamed(to) }))
     }
     db.setChannelPeople(id, others.map((p) => p.id))
     leftChannel(id, ctx.person.id)
@@ -2925,8 +3269,8 @@ const api: Handlers = {
     const conv = db.conversation(id)
     if (conv?.kind !== 'channel' || conv.pair || !conv.people) return
     if (!mayEditChannel(ctx.person, conv, db.ownerId())) throw new Error(channelEditError())
-    if (to === ctx.person.id || !inChannel(conv, to)) throw new Error(L('Escolha uma pessoa que está no grupo.', "Pick someone who's in the group."))
-    keepChannel(id, to, L(`Agora quem cuida deste grupo é ${personNamed(to)}.`, `${personNamed(to)} looks after this group now.`))
+    if (to === ctx.person.id || !inChannel(conv, to)) throw new Error(L('core.index.pickSomeoneWhosInTheGroup'))
+    keepChannel(id, to, L('core.index.personnamedLooksAfterThis', { personNamed: personNamed(to) }))
     emitConversations([id])
   },
   restoreChannel: ({ id }, ctx) => {
@@ -2940,7 +3284,7 @@ const api: Handlers = {
   // admins don't). No agent lives there; either of them calls one in with @.
   openPair: ({ personId }, ctx) => {
     const other = db.person(personId)
-    if (!other || other.id === ctx.person.id) throw new Error(L('Essa pessoa não está mais aqui.', "That person isn't here any more."))
+    if (!other || other.id === ctx.person.id) throw new Error(L('core.index.thatPersonIsntHereAnyMore'))
     const name = pairName(ctx.person.id, other.id)
     const has = db.conversations().find((c) => c.kind === 'channel' && c.pair && c.name === name)
     if (has) return has.id
@@ -2994,7 +3338,7 @@ const api: Handlers = {
     reach(ctx, id)
     // An open channel is the admins' to delete; a closed one, its keeper's (no admin outside it sees it). A
     // conversation between two people is neither's to delete: it is the other's too.
-    if (c.kind === 'channel' && c.pair) throw new Error(L('Uma conversa entre duas pessoas não é apagada: ela também é da outra pessoa.', "A conversation between two people isn't deleted: it is the other person's too."))
+    if (c.kind === 'channel' && c.pair) throw new Error(L('core.index.conversationBetweenTwoPeople'))
     if (c.kind === 'channel' && c.people) {
       if (!mayEditChannel(ctx.person, c, db.ownerId())) throw new Error(channelEditError())
     } else if (c.kind === 'channel') must(ctx.person, { kind: 'admin' })
@@ -3005,7 +3349,7 @@ const api: Handlers = {
     const typed = label?.trim()
     // With a name as it was typed, the #slug is made free without asking: nobody picked it.
     const asked = channelName(name) || channelName(typed ?? '')
-    if (!asked) throw new Error(L('Dê um nome ao canal.', 'Give the channel a name.'))
+    if (!asked) throw new Error(L('core.index.giveTheChannelAName'))
     const clean = typed ? freeChannelName(asked) : askedChannelName(ctx, asked)
     const id = randomUUID()
     const known = new Set(db.people().map((p) => p.id))
@@ -3024,7 +3368,7 @@ const api: Handlers = {
   setConversationTitle: ({ id, title }, ctx) => {
     reach(ctx, id)
     const c = db.conversation(id)
-    if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca' || dmOwner(c, db.ownerId()) !== ctx.person.id) throw new Error(L('Só dá pra dar nome às suas conversas com o Tuca.', 'Only your conversations with Tuca can be named.'))
+    if (!c || c.kind !== 'dm' || db.agent(c.name)?.kind !== 'tuca' || dmOwner(c, db.ownerId()) !== ctx.person.id) throw new Error(L('core.index.onlyYourConversationsWith'))
     const first = db.firstRequest(id)
     db.setConversationTitle(id, cleanTaskText(title, 80) || (first ? first.title || shortTitle(first.text) : ''))
     emitConversations([id])
@@ -3035,8 +3379,13 @@ const api: Handlers = {
   },
   settleDraft: ({ messageId, agentId }, ctx) => (reachMessage(ctx, messageId), settleDraft(messageId, agentId)),
   // What a Tuca's card proposed, done the way the screens do it (and checked the same way).
-  applyProposal: ({ messageId, index = 0 }, ctx) => {
+  applyProposal: ({ messageId, index = 0, instructions }, ctx) => {
     if (!people.forwarded(ctx.person, messageId, index)) reachMessage(ctx, messageId)
+    // Instructions proposed for an agent, changed by an admin before applying them: the card takes the new
+    // words first, so what it applies, shows and takes back on Desfazer is what was applied.
+    const p = proposalsOf(db.message(messageId)?.run)[index]
+    if (instructions !== undefined && p?.kind === 'agent' && p.changes.instructions !== undefined && !p.state && isAdmin(ctx.person) && instructions.trim())
+      patchProposal(messageId, index, { changes: { ...p.changes, instructions: instructions.trim() } })
     try {
       return applyOne(ctx, messageId, index)
     } catch (e) {
@@ -3051,7 +3400,7 @@ const api: Handlers = {
     restoreCards(messageId)
     const m = db.message(messageId)
     const list = proposalsOf(m?.run)
-    if (!m?.run || (!list.length && !m.run.agentDraft)) throw new Error(L('Essas propostas não existem mais.', 'Those proposals no longer exist.'))
+    if (!m?.run || (!list.length && !m.run.agentDraft)) throw new Error(L('core.index.thoseProposalsNoLongerExist'))
     const out: ProposalsResult = { applied: [], failed: [], forwarded: [] }
     const d = m.run.agentDraft
     if (draft && d && !d.state) {
@@ -3078,7 +3427,7 @@ const api: Handlers = {
     }
     if (out.forwarded.length) {
       const n = out.forwarded.length
-      notifyAll(L(`${ctx.person.name} pede pra aplicar ${n === 1 ? 'uma proposta' : `${n} propostas`} do Tuca`, `${ctx.person.name} asks to apply ${n === 1 ? 'a Tuca proposal' : `${n} Tuca proposals`}`), L('Mudanças em agentes que só um admin aplica.', 'Changes to agents only an admin can apply.'), undefined, undefined, { to: db.people().filter(isAdmin).map((x) => x.id) })
+      notifyAll(L('core.index.nameAsksToApplyNTucaProposals', { name: ctx.person.name, n }), L('core.index.changesToAgentsOnlyAnAdmin'), undefined, undefined, { to: db.people().filter(isAdmin).map((x) => x.id) })
       emit({ type: 'inbox' })
     }
     record(ctx, 'proposals.applied', messageId, { applied: out.applied.length, failed: out.failed.length, forwarded: out.forwarded.length })
@@ -3103,7 +3452,7 @@ const api: Handlers = {
     reachMessage(ctx, messageId)
     const m = db.message(messageId)
     const list = proposalsOf(m?.run)
-    if (!m?.run) throw new Error(L('Essas propostas não existem mais.', 'Those proposals no longer exist.'))
+    if (!m?.run) throw new Error(L('core.index.thoseProposalsNoLongerExist'))
     const out: ProposalsResult = { applied: [], failed: [], forwarded: [] }
     for (const index of applyOrder(list).reverse()) {
       const p = proposalsOf(db.message(messageId)?.run)[index]
@@ -3134,22 +3483,22 @@ const api: Handlers = {
   tasks: (_p, ctx) => db.tasks(ctx.person.id),
   saveTask: ({ task }, ctx) => {
     const prev = task.id ? db.task(task.id) : undefined
-    if (task.id && prev?.owner !== ctx.person.id) throw new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
+    if (task.id && prev?.owner !== ctx.person.id) throw new UserError(L('core.index.thatTaskNoLongerExists'))
     const title = cleanTaskText(task.title, MAX_TASK_TITLE).replace(/\s+/g, ' ')
-    if (!title) throw new UserError(L('Escreva o que é pra fazer.', 'Write what is to be done.'))
+    if (!title) throw new UserError(L('core.index.writeWhatIsToBeDone'))
     const notes = task.notes === undefined ? prev?.notes : cleanTaskText(task.notes, MAX_TASK_NOTES) || undefined
     const agentId = task.agentId === undefined ? prev?.agentId : task.agentId || undefined
     if (agentId) {
       assertAgentVisible(db, ctx.person, agentId)
       const a = db.agent(agentId)
-      if (!a || !isTeam(a)) throw new UserError(L('Escolha um agente do time.', 'Pick one of the team’s agents.'))
+      if (!a || !isTeam(a)) throw new UserError(L('core.index.pickOneOfTheTeamsAgents'))
     }
     const conversationId = task.conversationId === undefined ? prev?.conversationId : task.conversationId || undefined
     if (conversationId) {
       reach(ctx, conversationId)
       const conv = db.conversation(conversationId)
-      if (conv?.kind !== 'channel') throw new UserError(L('Escolha um canal, ou deixe na DM do agente.', 'Pick a channel, or leave it in the agent’s DM.'))
-      if (agentId && !conv.members.includes(agentId)) throw new UserError(L('Esse agente não está nesse canal.', 'That agent isn’t in that channel.'))
+      if (conv?.kind !== 'channel') throw new UserError(L('core.index.pickAChannelOrLeaveItInThe'))
+      if (agentId && !conv.members.includes(agentId)) throw new UserError(L('core.index.thatAgentIsntInThatChannel'))
     }
     const mine = db.tasks(ctx.person.id)
     const position = Number.isFinite(task.position) ? Number(task.position) : (prev?.position ?? (mine.length ? Math.min(...mine.map((t) => t.position)) - 1 : 0))
@@ -3167,15 +3516,15 @@ const api: Handlers = {
   // Posted as the person's own message: in the agent's DM, or in the channel set, addressed to it.
   startTask: ({ id }, ctx) => {
     const t = db.task(id)
-    if (t?.owner !== ctx.person.id) throw new UserError(L('Essa tarefa não existe mais.', 'That task no longer exists.'))
-    if (!t.agentId) throw new UserError(L('Escolha quem faz antes de começar.', 'Pick who does it before starting.'))
+    if (t?.owner !== ctx.person.id) throw new UserError(L('core.index.thatTaskNoLongerExists'))
+    if (!t.agentId) throw new UserError(L('core.index.pickWhoDoesItBeforeStarting'))
     assertAgentVisible(db, ctx.person, t.agentId)
     const agent = db.agent(t.agentId)
-    if (!agent || !isTeam(agent)) throw new UserError(L('Esse agente não está mais no time.', 'That agent is no longer on the team.'))
+    if (!agent || !isTeam(agent)) throw new UserError(L('core.index.thatAgentIsNoLongerOnThe'))
     const channel = t.conversationId ? db.conversation(t.conversationId) : undefined
     if (t.conversationId) reach(ctx, t.conversationId)
     const conversationId = channel?.kind === 'channel' && channel.members.includes(agent.id) ? channel.id : dmFor(ctx, agent.id)
-    const body = `${t.title}${t.notes ? `\n\n${t.notes}` : ''}${t.dueAt ? `\n\n${L('Prazo', 'Due')}: ${new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}` : ''}`
+    const body = `${t.title}${t.notes ? `\n\n${t.notes}` : ''}${t.dueAt ? `\n\n${L('core.index.due')}: ${new Date(t.dueAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}` : ''}`
     const text = conversationId === channel?.id ? `@${agent.handle} ${body}` : body
     db.removeTask(id)
     emit({ type: 'tasks', for: ctx.person.id })
@@ -3190,7 +3539,7 @@ const api: Handlers = {
   },
   localSkills: () => findLocalSkills(),
   linkSkill: ({ source, agents }, ctx) => {
-    if (!findLocalSkills().some((k) => k.source === source)) throw new Error(L('Essa skill não está mais no seu Claude Code nem no Codex.', "That skill is no longer in your Claude Code or Codex."))
+    if (!findLocalSkills().some((k) => k.source === source)) throw new Error(L('core.index.thatSkillIsNoLongerInYour'))
     const linked = skills.link(source, agents)
     record(ctx, 'skill.created', linked.id, { name: linked.name, source })
     return linked
@@ -3218,12 +3567,73 @@ const api: Handlers = {
   checkTrigger: ({ trigger }) => routines.preview(trigger),
 
   setTelegramToken: ({ token }) => {
-    if (!telegram) throw new Error(L('O Telegram fica no workspace padrão.', 'Telegram belongs to the default workspace.'))
+    if (!telegram) throw new Error(L('core.index.telegramBelongsToTheDefault'))
     return telegram.setToken(token)
+  },
+  // WhatsApp numbers (admins only). Another workspace or the test engines have none.
+  whatsappState: async (_, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return whatsapp ? whatsapp.state() : { numbers: [] }
+  },
+  whatsappAdd: async ({ number }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const added = await needWhatsApp().add(number)
+    record(ctx, 'whatsapp.created', added.id, { name: added.name })
+    return added
+  },
+  whatsappUpdate: async ({ id, ...patch }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().update(id, patch)
+  },
+  whatsappRemove: async ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const wa = needWhatsApp()
+    const name = (await wa.state()).numbers.find((n) => n.id === id)?.name
+    const out = await wa.remove(id)
+    record(ctx, 'whatsapp.removed', id, { name })
+    return out
+  },
+  whatsappConnect: ({ id, phone }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().connect(id, phone)
+  },
+  whatsappDisconnect: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().disconnect(id)
+  },
+  whatsappChats: ({ id, q }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().chats(id, q)
+  },
+  whatsappSetAccess: async ({ id, access }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = await needWhatsApp().setAccess(id, access)
+    record(ctx, 'whatsapp.updated', id, { name: updated.name, access: true })
+    return updated
+  },
+  whatsappHistory: ({ id, chat }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().history(id, chat)
+  },
+  whatsappTemplates: ({ id, fresh }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().templates(id, fresh === true)
+  },
+  whatsappSubscribe: ({ id }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    return needWhatsApp().subscribe(id)
+  },
+  whatsappReplaceKeys: async ({ id, token, appSecret }, ctx) => {
+    must(ctx.person, { kind: 'admin' })
+    const updated = await needWhatsApp().replaceKeys(id, { token, appSecret })
+    record(ctx, 'whatsapp.updated', id, { name: updated.name, keys: true })
+    return updated
   },
   exportTeam: (_, ctx) => exportTeam(db, ctx.person.id),
   importTeam: ({ text }, ctx) => {
+    const had = new Set(db.agents().map((a) => a.id))
     const r = importTeam(db, text, settings().defaultLimit, ctx.person.id)
+    usageImported(had, ctx.person.id)
     record(ctx, 'team.imported')
     for (const a of db.agents()) emit({ type: 'agent', agent: a })
     emitConversations()
@@ -3269,12 +3679,13 @@ const api: Handlers = {
   },
   importAgents: ({ path, data }, ctx) => {
     record(ctx, 'team.imported')
-    if (!path && !data) throw new Error(L('Escolha um arquivo .zip.', 'Choose a .zip file.'))
+    if (!path && !data) throw new Error(L('core.index.chooseAZipFile'))
     const zip = path ? zipFromFile(path) : zipFromBuffer(Buffer.from(data!, 'base64'))
     try {
       const s = settings()
       const r = applyForeignTeam(db, readForeignZip(zip), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s) })
       for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
+      for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
       emitConversations()
       for (const k of db.skills()) emit({ type: 'skill', skill: k })
       for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
@@ -3292,6 +3703,7 @@ const api: Handlers = {
     const s = settings()
     const r = applyForeignTeam(db, hermesTeam(readHermes(path), profiles), { defaultLimit: s.defaultLimit, defaultModel: readyModel(s) ?? 'sonnet', works: worksWith(s), personId: ctx.person.id })
     for (const id of r.agents) emit({ type: 'agent', agent: db.agent(id)! })
+    for (const id of r.agents) usageAgent(db.agent(id)!, 'import', ctx.person.id)
     emitConversations()
     for (const k of db.skills()) emit({ type: 'skill', skill: k })
     for (const r2 of db.routines()) emit({ type: 'routine', routine: r2 })
@@ -3301,7 +3713,7 @@ const api: Handlers = {
   backupNow: () => backup(db, backups, workspaceLabel(db.getSettings(DEFAULTS))),
   // Everything in one .zip in Downloads, shown in the Finder: to take to a server, which restores it.
   exportBackup: () => {
-    if (serverMode) throw new Error(L('O backup completo sai do app do computador.', 'The full backup comes from the desktop app.'))
+    if (serverMode) throw new Error(L('core.index.fullBackupComesFromTheDesktop'))
     const downloads = join(homedir(), 'Downloads')
     const dir = existsSync(downloads) ? downloads : backups
     const day = new Date().toISOString().slice(0, 10)
@@ -3314,16 +3726,16 @@ const api: Handlers = {
   // On a server: a backup the owner sent up, only from the uploads folder; checked and set apart.
   restoreCheck: ({ path }) => {
     const uploads = join(dataDir, 'uploads')
-    if (!serverMode || typeof path !== 'string' || !resolve(path).startsWith(uploads + sep)) throw new Error(L('Envie o backup pelo navegador, no Tucano do servidor.', 'Send the backup through the browser, on the server’s Tucano.'))
+    if (!serverMode || typeof path !== 'string' || !resolve(path).startsWith(uploads + sep)) throw new Error(L('core.index.sendTheBackupThroughTheBrowser'))
     return stageRestore({ file: path, dataDir, schemaMax: MIGRATIONS.length, app: appVersion })
   },
   // The swap happens at the next start (src/server applies it before the core opens anything).
-  restoreApply: () => {
-    if (!serverMode) throw new Error(L('Só um Tucano num servidor restaura um backup.', 'Only a Tucano on a server restores a backup.'))
-    markRestoreReady(dataDir)
+  restoreApply: ({ restoreId }) => {
+    if (!serverMode) throw new Error(L('core.index.onlyATucanoOnAServerRestores'))
+    markRestoreReady(dataDir, restoreId)
     setTimeout(() => toMain({ type: 'restart' }), 500)
   },
-  restoreCancel: () => cancelRestore(dataDir),
+  restoreCancel: ({ restoreId }) => cancelRestore(dataDir, restoreId),
   restoreInfo: () => {
     const at = Number(db.meta('restoredAt') ?? 0)
     return at ? { at, routines: Number(db.meta('restoredRoutines') ?? 0) } : null
@@ -3338,12 +3750,12 @@ const api: Handlers = {
     return usage(db)
   },
   executions: (q, ctx) => {
-    if (!EXECUTION_DAYS.includes(q.days) && !(Number.isInteger(q.days) && q.days >= 1 && q.days <= EXECUTION_MAX_DAYS)) throw new UserError(L('Esse período não está disponível.', "That period isn't available."))
+    if (!EXECUTION_DAYS.includes(q.days) && !(Number.isInteger(q.days) && q.days >= 1 && q.days <= EXECUTION_MAX_DAYS)) throw new UserError(L('core.index.thatPeriodIsntAvailable'))
     return executions(db, readsReply(ctx), q)
   },
   traces: () => tracesView(),
   setTraces: async ({ on, endpoint, text, headers }, ctx) => {
-    if (envTraces) throw new UserError(L('O ambiente do servidor já configura os traces: mude as variáveis OTEL_ dele.', "The server's environment already configures traces: change its OTEL_ variables."))
+    if (envTraces) throw new UserError(L('core.index.serversEnvironmentAlready'))
     mayTraceTo(endpoint, on)
     const was = storedTraces()
     const next: StoredTraces = { on, endpoint: endpoint.trim(), text: !!text }
@@ -3370,7 +3782,7 @@ const api: Handlers = {
   executionSteps: ({ messageId }, ctx) => {
     reachMessage(ctx, messageId)
     const steps = executionSteps(db, messageId)
-    if (!steps) throw new UserError(L('Essa resposta não está disponível.', "That reply isn't available."))
+    if (!steps) throw new UserError(L('core.index.thatReplyIsntAvailable'))
     return steps
   },
   unpairTelegram: () => void (telegram && bg(telegram.unpair(), 'unpairTelegram')),
@@ -3413,7 +3825,7 @@ const api: Handlers = {
     const base = cleanEndpoint(baseUrl)
     try {
       const models = await listModels('endpoint', base, key?.trim() || (await secrets.get(ENDPOINT_SECRET)))
-      if (!models.length) return { models: [], error: L('O endpoint respondeu, mas não listou nenhum modelo.', 'The endpoint answered, but listed no models.') }
+      if (!models.length) return { models: [], error: L('core.index.endpointAnsweredButListed') }
       return { models }
     } catch (e) {
       return { models: [], error: e instanceof Error ? e.message : String(e) }
@@ -3441,7 +3853,7 @@ const api: Handlers = {
   // classifier keeps its own key, so two accounts of one provider never share one.
   setClassifierKey: async ({ id, key }) => {
     const c = classifierList(classifierSettings()).find((x) => x.id === id)
-    if (!c) throw new Error(L('Esse classificador não existe mais.', 'That classifier no longer exists.'))
+    if (!c) throw new Error(L('core.index.thatClassifierNoLongerExists'))
     const k = key?.trim()
     if (k) await checkClassifierKey(c, k)
     await secrets.set(classifierSecret(c.id), k || undefined)
@@ -3461,22 +3873,22 @@ const api: Handlers = {
   testEngine: async ({ model }) => {
     await enginesReady
     const m = modelInfo(model)
-    if (!m?.id) return { ok: false, message: L('Escolha um modelo pra testar.', 'Pick a model to test.') }
+    if (!m?.id) return { ok: false, message: L('core.index.pickAModelToTest') }
     const st = settings().engines[m.engine]
-    if (!st.installed) return { ok: false, message: L(`O ${ENGINES[m.engine].label} não está instalado.`, `${ENGINES[m.engine].label} isn't installed.`) }
+    if (!st.installed) return { ok: false, message: L('core.index.labelIsntInstalled', { label: ENGINES[m.engine].label }) }
     const cwd = join(dataDir, 'teste')
     mkdirSync(cwd, { recursive: true })
     const started = Date.now()
     let text = ''
     let error: string | undefined
-    for await (const ev of engineImpls[m.engine].run({ model: m.id, effort: 'low', system: L('Responda só com a palavra pronto.', 'Reply only with the word ready.'), prompt: L('Teste de conexão.', 'Connection test.'), cwd, signal: AbortSignal.timeout(90_000) })) {
+    for await (const ev of engineImpls[m.engine].run({ model: m.id, effort: 'low', system: L('core.index.replyOnlyWithTheWordReady'), prompt: L('core.index.connectionTest'), cwd, signal: AbortSignal.timeout(90_000) })) {
       if (ev.type === 'text') text += ev.delta
       else if (ev.type === 'done') text = ev.text || text
       else if (ev.type === 'error') error = ev.message
     }
-    if (error || !text.trim()) return { ok: false, message: error ?? L('O modelo não respondeu.', "The model didn't answer.") }
+    if (error || !text.trim()) return { ok: false, message: error ?? L('core.index.modelDidntAnswer') }
     const secs = ((Date.now() - started) / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-    return { ok: true, seconds: (Date.now() - started) / 1000, message: L(`${m.id} respondeu em ${secs} s: “${text.trim().slice(0, 60)}”`, `${m.id} answered in ${secs} s: “${text.trim().slice(0, 60)}”`) }
+    return { ok: true, seconds: (Date.now() - started) / 1000, message: L('core.index.idAnsweredInSecsSText', { id: m.id, secs, text: text.trim().slice(0, 60) }) }
   },
 
   voiceStatus: () => dictation(),
@@ -3485,7 +3897,7 @@ const api: Handlers = {
     return { text: await transcriber.transcribe(id, audio, await dictation(), voice?.detect ? undefined : settings().language) }
   },
   voiceDownload: ({ model }) => {
-    if (!Object.hasOwn(VOICE_MODELS, model)) throw new Error(L('Esse modelo de voz não existe.', "That voice model doesn't exist."))
+    if (!Object.hasOwn(VOICE_MODELS, model)) throw new Error(L('core.index.thatVoiceModelDoesntExist'))
     bg(modelDownload.start(model), 'voiceDownload')
   },
   voiceCancelDownload: () => modelDownload.cancel(),
@@ -3495,7 +3907,7 @@ const api: Handlers = {
   },
   cancelTranscribe: ({ id }) => transcriber.cancel(id),
 
-  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, ...all } }, ctx) => {
+  updateSettings: ({ patch: { jevKey: _computed, classifierKeys: _computedKeys, telegram: _phone, accounts: _own, endpoint: _endpoint, telemetryOn: _usageOn, telemetryLock: _usageLock, ...all } }, ctx) => {
     // Only the settings there are, each of its kind and size: what's kept goes to everyone, every snapshot.
     const bad = settingsPatchError(all)
     if (bad) throw new Error(bad)
@@ -3504,17 +3916,19 @@ const api: Handlers = {
     // Kept as typed (spaces too: the field saves at each key), less what can't be seen; the person's
     // name is the same, cleaned, under the same rules as setMyName.
     if (all.workspaceName !== undefined) {
-      if (ctx.person.role !== 'owner') throw new Error(L('Só o dono muda o próprio nome.', 'Only the owner changes their own name.'))
+      if (ctx.person.role !== 'owner') throw new Error(L('core.index.onlyTheOwnerChangesTheir'))
       if (typeof all.workspaceName !== 'string') throw new Error('Invalid workspaceName')
       all.workspaceName = stripInvisible(all.workspaceName)
       const clean = cleanName(all.workspaceName)
       if (clean.length > MAX_NAME) throw new Error(nameLongError())
       if (clean && people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     }
+    // Whether this Tucano sends usage data is the owner's to say.
+    if ((all.telemetry !== undefined || all.telemetryAsked !== undefined) && ctx.person.role !== 'owner') throw new Error(ownerError())
     // The workspace's picture, as a desktop's: an inline image or a safe https address, never one into this network.
     if (typeof all.workspacePicture === 'string') validateWorkspacePicture(all.workspacePicture)
     if (all.theme !== undefined && !isTheme(all.theme)) throw new Error('Invalid theme')
-    if (all.language !== undefined && all.language !== 'pt' && all.language !== 'en') throw new Error('Invalid language')
+    if (all.language !== undefined && !isLang(all.language)) throw new Error('Invalid language')
     // Someone else's display preferences are theirs: kept on them, the rest is the Tucano's.
     const patch = people.takePrefs(ctx.person, all)
     if (Object.keys(patch).length === 0) return void emit({ type: 'settings', settings: settings() })
@@ -3539,13 +3953,15 @@ const api: Handlers = {
     if (!serverMode && defaultWorkspace && patch.holidayDecor !== undefined) toMain({ type: 'holiday', on: patch.holidayDecor !== false })
     if (patch.onboarding?.done) bg(enginesReady.then(() => ensureTuca()), 'ensureTuca') // skipping the introduction still gets the Tuca
     if (patch.language) toMain({ type: 'lang', lang: patch.language })
+    // Turned off (one last event says so), on (what the introduction kept goes), or the introduction ended without a yes.
+    if (patch.telemetry !== undefined || patch.onboarding !== undefined) usageData.settle()
     emit({ type: 'settings', settings: settings() })
   },
 
   // Validation errors come back to the form; connecting continues in the background.
   // Alone, every connector is the team's; with people, mail, calendar and documents are each person's (the catalog says which).
   addConnector: async ({ input }, ctx) => {
-    const id = await connectors.add(input, !serverMode, defaultScope(input, db.teamMode())) // a server hands the sign-in page over with Authorize instead
+    const id = await usageConnector(entryOf(input)?.id, ctx, connectors.add(input, !serverMode, defaultScope(input, db.teamMode()))) // a server hands the sign-in page over with Authorize instead
     record(ctx, 'connector.created', id, { name: input.name })
     return id
   },
@@ -3556,7 +3972,7 @@ const api: Handlers = {
     if (c && c.scope !== scope) record(ctx, 'connector.scope', id, { name: c.name, scope })
   },
   // One's own account on a connector that is each person's: anyone's to connect and to take off, and no one else's.
-  // `approval`: the card of pedir_conta it was clicked on, which has to be the caller's own, still waiting, for
+  // `approval`: the card of request_account it was clicked on, which has to be the caller's own, still waiting, for
   // this connector. Named or not, every request of theirs waiting on that account is settled when it connects
   // (runner.accountConnected, told by the connector manager); the call here covers one that was connected already.
   connectMyAccount: async ({ id, approval }, ctx) => {
@@ -3571,10 +3987,25 @@ const api: Handlers = {
     if (approval) await runner.accountConnected(id, ctx.person.id)
   },
   disconnectMyAccount: ({ id }, ctx) => connectors.disconnectAccount(id, ctx.person.id),
+  githubSignInStart: (_, ctx) => connectors.githubSignInStart(ctx.person.id),
+  githubSignInCheck: ({ attempt }, ctx) => connectors.githubSignInCheck(attempt, ctx.person.id),
+  addGitHubConnector: async ({ attempt }, ctx) => {
+    const entry = CATALOG.find((e) => e.id === 'github')!
+    const made = await usageConnector('github', ctx, connectors.addGitHub(attempt, ctx.person.id, defaultScope({ kind: 'remote', url: entry.url }, db.teamMode())))
+    record(ctx, 'connector.created', made.id, { name: entry.name })
+    return made
+  },
+  setConnectorGitHub: ({ id, attempt }, ctx) => connectors.setGitHub(id, attempt, ctx.person.id),
+  setMyConnectorGitHub: async ({ id, attempt, approval }, ctx) => {
+    connectRequest(ctx, id, approval)
+    const done = await connectors.setGitHub(id, attempt, ctx.person.id, ctx.person.id)
+    if (approval) await runner.accountConnected(id, ctx.person.id)
+    return done
+  },
 
   removeConnector: ({ id }, ctx) => (record(ctx, 'connector.removed', id, { name: connectors.list().find((c) => c.id === id)?.name }), bg(connectors.remove(id), 'removeConnector')),
   reconnectConnector: ({ id }) => {
-    if (!connectors.list().some((c) => c.id === id)) throw new Error(L('Esse conector não existe mais.', 'That connector no longer exists.'))
+    if (!connectors.list().some((c) => c.id === id)) throw new Error(L('core.index.thatConnectorNoLongerExists'))
     bg(connectors.connect(id), 'reconnectConnector')
   },
   setConnectorToken: ({ id, token }) => connectors.setToken(id, token),
@@ -3585,9 +4016,9 @@ const api: Handlers = {
   connectorCatalog: () => ({ categories: CATEGORIES(), entries: catalogView(), added: connectors.list().map((c) => entryOf(c)?.id).filter((id): id is string => !!id) }),
   addCatalogConnector: async ({ id, values }, ctx) => {
     const entry = CATALOG.find((c) => c.id === id)
-    if (!entry) throw new Error(L('Esse conector não está mais na loja.', 'That connector is no longer in the store.'))
+    if (!entry) throw new Error(L('core.index.thatConnectorIsNoLongerIn'))
     const input = catalogInput(entry, Object.fromEntries(Object.entries(values ?? {}).filter((v): v is [string, string] => typeof v[1] === 'string')))
-    const added = await connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team')
+    const added = await usageConnector(entry.id, ctx, connectors.add(input, !serverMode, db.teamMode() && entry.scope === 'person' ? 'person' : 'team'))
     record(ctx, 'connector.created', added, { name: input.name })
     return added
   },
@@ -3606,20 +4037,20 @@ const api: Handlers = {
   // Leve's "Ligar o Google": once Composio is signed in, each Google app's own sign-in, asked for all at once.
   linkApps: async ({ id, apps }, ctx) => {
     const c = connectors.list().find((x) => x.id === id)
-    if (!c || !isComposio(c.url)) throw new Error(L('Esse serviço não liga apps assim.', "That service doesn't link apps this way."))
+    if (!c || !isComposio(c.url)) throw new Error(L('core.index.thatServiceDoesntLinkApps'))
     const wanted = [...new Set(apps.map((a) => a.toLowerCase()).filter((a) => /^[a-z0-9]+$/.test(a)))].slice(0, 8)
     // On one that is each person's, the apps linked are the caller's own.
     const r = await connectors.call(id, MANAGE_CONNECTIONS, { toolkits: wanted.map((name) => ({ name })) }, { timeoutMs: 60_000, ...(c.scope === 'person' ? { person: ctx.person.id } : {}) })
     const text = (r.content ?? []).map((x) => (x.type === 'text' ? x.text : '')).join('\n')
-    if (r.isError) throw new Error(text.slice(0, 300) || L('A Composio não respondeu.', "Composio didn't answer."))
+    if (r.isError) throw new Error(text.slice(0, 300) || L('core.index.composioDidntAnswer'))
     return appLinks(text, wanted)
   },
   harnessMcps: async () => (await foundMcps()).map(publicMcp),
   importHarnessMcp: async ({ key }, ctx) => {
     const m = (await foundMcps()).find((x) => x.key === key)
-    if (!m) throw new Error(L('Esse servidor não está mais na configuração do harness.', "That server is no longer in the harness's configuration."))
-    if (m.added) throw new Error(L(`${m.name} já é um conector.`, `${m.name} is already a connector.`))
-    const id = await connectors.add(m.input, false, defaultScope(m.input, db.teamMode()))
+    if (!m) throw new Error(L('core.index.thatServerIsNoLongerInThe'))
+    if (m.added) throw new Error(L('core.index.nameIsAlreadyAConnector', { name: m.name }))
+    const id = await usageConnector(entryOf(m.input)?.id, ctx, connectors.add(m.input, false, defaultScope(m.input, db.teamMode())))
     record(ctx, 'connector.created', id, { name: m.name })
     return id
   },
@@ -3633,24 +4064,42 @@ const api: Handlers = {
   decideApproval: ({ id, decision, reason, always }, ctx) => {
     const a = db.approval(id)
     if (!a) return
-    if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+    if (!people.canSeeApproval(ctx.person, a)) throw new Error(L('core.index.thatRequestNoLongerExists'))
     // Whoever looks after the agent (with the admins and whoever covers for them); or, for a kind of action the
     // agent leaves to whoever asked, the person who asked. "Always allow" stays with the first.
     const keeps = can(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
     if (!people.canDecide(ctx.person, a)) {
       must(ctx.person, { kind: 'approval', agentOwner: agentOwner(db, a.agentId) })
-      throw new UserError(L('Isso roda no computador de outra pessoa: só ela decide.', "That runs on someone else's computer: only they decide."))
+      throw new UserError(L('core.index.thatRunsOnSomeoneElsesComputer'))
     }
-    if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('Cole a chave no card, ou libere uma do Cofre.', 'Paste the key in the card, or give one from the Vault.'))
+    if (a.connectorId === COFRE && decision === 'approved') throw new UserError(L('core.index.pasteTheKeyInTheCardOrGive'))
     // Asked to connect their account: saying yes connects nothing. The card connects it, and that settles the request.
-    if (a.tool === LIGAR_CONTA && decision === 'approved') throw new UserError(L('Ligue a sua conta no card.', 'Connect your account in the card.'))
+    if (a.tool === CONNECT_ACCOUNT && decision === 'approved') throw new UserError(L('core.index.connectYourAccountInTheCard'))
     bg(runner.decide(id, decision, reason?.trim() || undefined, always && keeps, ctx.person.id), 'decideApproval')
+    usageAction(ctx.person.id, 'approval', a.conversationId ? placeOf(a.conversationId) : 'other')
+  },
+
+  // A mini-app's call (src/core/mini-apps.ts): for someone who sees the app; one that writes only once
+  // they confirmed it in the window, and never while they look at an app as someone it isn't theirs to decide for.
+  miniAppCall: ({ appId, name, args, confirmed }, ctx) =>
+    callMiniApp({ db, emit, settings, connectors, sees: (p, a) => people.miniAppVisible(p, a), decides: (p, a) => people.canDecide(p, a) }, ctx.person, String(appId), String(name), args && typeof args === 'object' ? args : {}, confirmed === true),
+  // What a mini-app keeps of its own: for whoever sees it, no confirmation (it goes nowhere else).
+  miniAppData: async ({ appId, op }, ctx) => {
+    const read = readMiniAppDataOp(op)
+    if (!read) throw new UserError(L('core.miniApps.badDataOp'))
+    return dataMiniApp({ db, emit, sees: (p, a) => people.miniAppVisible(p, a) }, ctx.person, String(appId), read)
+  },
+  pinMiniApp: ({ id, pinned }, ctx) => {
+    const app = db.miniApp(String(id))
+    if (!app || !people.miniAppVisible(ctx.person, app)) throw new UserError(L('core.miniApps.appNotFound'))
+    db.pinMiniApp(ctx.person.id, app.id, pinned === true)
+    emit({ type: 'mini_app', app: { ...app, pinned: pinned === true }, for: ctx.person.id })
   },
 
   // "About me" ('me', from screens of before people) is the person's own scope; no one writes in another's.
   addMemory: ({ scope, text }, ctx) => {
     const of = scope === 'me' ? ctx.person.id : scopePerson(scope)
-    if (of && of !== ctx.person.id) throw new Error(L('Só a própria pessoa guarda memórias sobre ela.', 'Only a person keeps memories about themselves.'))
+    if (of && of !== ctx.person.id) throw new Error(L('core.index.onlyAPersonKeepsMemories'))
     const final = of ? personScope(of) : scope
     must(ctx.person, { kind: 'memory', scope: final })
     memory.add(final, text)
@@ -3684,12 +4133,12 @@ const api: Handlers = {
     void run().catch((e: unknown) => console.error('[computer]', e))
   },
   stopService: ({ agentId, name }) => {
-    if (!db.agent(agentId)) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!db.agent(agentId)) throw new Error(L('core.index.thatAgentNoLongerExists'))
     bg(computers.stopService(agentId, name), 'stopService')
   },
   // Driving a taken-over browser from the panel (Tucano as a server: no window to open).
   browserInput: async ({ agentId, input, whose }, ctx) => {
-    if (!serverMode || !chrome) throw new Error(L('Só no Tucano em servidor.', 'Only on Tucano as a server.'))
+    if (!serverMode || !chrome) throw new Error(L('core.index.onlyOnTucanoAsAServer'))
     const profile = mayBrowser(ctx, agentId, whose, 'input')
     await chrome.run(browser.lane(agentId, profile), 'input', input)
   },
@@ -3750,12 +4199,12 @@ const api: Handlers = {
     if (!l.owner) record(ctx, 'vault_login.updated', id, { name: l.origin })
     return l
   },
-  // The card of pedir_chave: anyone in the conversation pastes the key or the login (it goes to their own,
+  // The card of request_key: anyone in the conversation pastes the key or the login (it goes to their own,
   // or the team's when an admin says so), or gives one already in the Cofre (the team's: an admin). Then
   // the agent goes on, as after any approval.
   answerKeyRequest: async ({ answer }, ctx) => {
     const a = db.approval(answer.id)
-    if (!a || a.connectorId !== COFRE || a.state !== 'pending' || !people.canSeeApproval(ctx.person, a)) throw new UserError(L('Esse pedido não existe mais.', 'That request no longer exists.'))
+    if (!a || a.connectorId !== COFRE || a.state !== 'pending' || !people.canSeeApproval(ctx.person, a)) throw new UserError(L('core.index.thatRequestNoLongerExists'))
     const done = await vault.answer(asker(ctx), a.agentId, a.args, answer)
     if (!done.item.owner) record(ctx, `vault_${done.kind}.${done.created ? 'created' : 'updated'}`, done.item.id, { name: 'name' in done.item ? done.item.name : done.item.origin })
     await runner.decide(a.id, 'approved', undefined, false, ctx.person.id)
@@ -3776,16 +4225,16 @@ const api: Handlers = {
     const profile = db.teamMode() && !shared ? ctx.person.id : undefined
     // Left out, or null: what is optional may come either way (rpc-shapes.ts).
     if (agentId == null) {
-      if (site != null) throw new Error(L('Diga de qual agente é esse navegador.', 'Say which agent’s browser that is.'))
+      if (site != null) throw new Error(L('core.index.sayWhichAgentsBrowserThat'))
       // Every profile of mine (or every one of the team's): the agents that are gone were cleared when they went.
       return browser.clearAll(db.agents().filter((a) => !a.deleted).map((a) => a.id), { profile })
     }
     assertAgentVisible(db, ctx.person, agentId)
     const agent = db.agent(agentId)
-    if (!agent || agent.deleted) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!agent || agent.deleted) throw new Error(L('core.index.thatAgentNoLongerExists'))
     if (site == null) return browser.action(agent, 'clear', { profile })
     const clean = site.trim().toLowerCase().replace(/^www\./, '')
-    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(clean)) throw new Error(L('Esse site não é um endereço válido.', 'That site isn’t a valid address.'))
+    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(clean)) throw new Error(L('core.index.thatSiteIsntAValidAddress'))
     await browser.forget(agentId, clean, { profile })
   },
 
@@ -3831,13 +4280,20 @@ const api: Handlers = {
   routineHookSecret: ({ id, check, secret }, ctx) => outsideHooks.setSecret(changeable(ctx, id, 'routine.outside_secret').id, check, secret),
   routineCalls: ({ id }, ctx) => {
     const r = db.routine(id)
-    if (!r) throw new Error(L('Essa rotina não existe mais.', 'That routine no longer exists.'))
+    if (!r) throw new Error(L('core.index.thatRoutineNoLongerExists'))
     assertAgentVisible(db, ctx.person, r.agentId)
     reach(ctx, r.conversationId)
     return outsideHooks.calls(id)
   },
   // "Me avise": told of a channel routine's runs (one's own routine always tells its person).
   sendFeedback: ({ kind, message, image, lang: l }) => feedback.send({ kind, message, ...(image ? { image } : {}), lang: l ?? lang() }),
+  trackUsage: ({ events }, ctx) => {
+    for (const e of events.slice(0, 100)) {
+      const name = (e as { name?: unknown } | null)?.name
+      if (!CLIENT_EVENTS.includes(name as never)) continue
+      usageData.track(name as (typeof CLIENT_EVENTS)[number], (e as { props?: Record<string, unknown> }).props ?? {}, ctx.person.id)
+    }
+  },
   // Off in the settings: no survey, and nothing asked of tucano.sh.
   survey: ({ lang: l }) => (settings().surveys === false ? Promise.resolve(null) : feedback.survey({ lang: l ?? lang() })),
   answerSurvey: ({ survey, choice, comment, dismiss, lang: l }) => feedback.answer({ survey, ...(choice ? { choice } : {}), ...(comment ? { comment } : {}), ...(dismiss ? { dismiss } : {}), lang: l ?? lang() }),
@@ -3870,7 +4326,7 @@ const api: Handlers = {
   wikiSearch: ({ q }, ctx) => wikiFor(ctx).search(q, 20),
   // A page held for someone else is as good as taken: its name isn't free, and it isn't there to change.
   wikiSave: ({ title, body, kind, expectedHash, rename }, ctx) => {
-    if (heldFrom(ctx, rename)) throw new Error(L('Essa página não existe mais.', 'That page no longer exists.'))
+    if (heldFrom(ctx, rename)) throw new Error(L('core.index.thatPageNoLongerExists'))
     if (heldFrom(ctx, title)) throw new Error(titleUnavailable(title))
     return wiki.save({ title, body, by: ctx.person.id, byName: nameOf(ctx), ...(kind !== undefined ? { kind } : {}), ...(expectedHash !== undefined ? { expectedHash } : {}), ...(rename ? { rename } : {}) })
   },
@@ -3881,12 +4337,12 @@ const api: Handlers = {
   wikiRestore: ({ id }, ctx) => {
     const from = wiki.versionSource(id)
     const v = wiki.versionInfo(id)
-    if (!v || (from && !seesSource(ctx)(from)) || hiddenFrom(ctx).has(v.key) || (v.heldFor && v.heldFor !== ctx.person.id) || v.at < historySince(ctx)) throw new Error(L('Essa versão não existe mais.', 'That version no longer exists.'))
+    if (!v || (from && !seesSource(ctx)(from)) || hiddenFrom(ctx).has(v.key) || (v.heldFor && v.heldFor !== ctx.person.id) || v.at < historySince(ctx)) throw new Error(L('core.index.thatVersionNoLongerExists'))
     const { reheld, ...page } = wiki.restore(id, ctx.person.id, nameOf(ctx))
     // Text from a DM put back on a page the team could read: the page is held again (never published
     // in silence), and its owner hears why.
     if (reheld) {
-      notifyAll(L('Página guardada pra você', 'Page held for you'), L(`"${page.title}" tem texto que veio de uma conversa privada: ficou só sua até você liberar pro time.`, `"${page.title}" has text from a private conversation: it's yours alone until you release it to the team.`), undefined, undefined, { to: [db.ownerId()] })
+      notifyAll(L('core.index.pageHeldForYou'), L('core.index.titleHasTextFromAPrivate', { title: page.title }), undefined, undefined, { to: [db.ownerId()] })
       emit({ type: 'wiki' })
     }
     return page
@@ -3894,7 +4350,7 @@ const api: Handlers = {
   // "Liberar pro time": a page held for this person is everyone's from now on.
   wikiRelease: ({ title }, ctx) => {
     const page = wiki.held(ctx.person.id).find((h) => pageKey(h.title) === pageKey(title))
-    if (!page) throw new Error(L('Essa página não está guardada pra você.', "That page isn't held for you."))
+    if (!page) throw new Error(L('core.index.thatPageIsntHeldForYou'))
     wiki.release(page.title)
     record(ctx, 'wiki.released', undefined, { title: page.title })
   },
@@ -3916,7 +4372,7 @@ const api: Handlers = {
   // Undoing puts back what the pages were: from before the heritage, that's the owner's history to restore.
   wikiUndoChange: ({ id }, ctx) => {
     // Said in so many words (before the reach check hides the change as the owner's history).
-    if ((wiki.change(id)?.decidedAt ?? Infinity) < historySince(ctx)) throw new Error(L('Só o dono desfaz uma mudança de antes de o Tucano ter mais gente.', 'Only the owner undoes a change from before the Tucano had more people.'))
+    if ((wiki.change(id)?.decidedAt ?? Infinity) < historySince(ctx)) throw new Error(L('core.index.onlyTheOwnerUndoesAChange'))
     changeInReach(ctx, id)
     wiki.undoChange(id, nameOf(ctx), ctx.person.id)
   },
@@ -3935,7 +4391,7 @@ const api: Handlers = {
     if (!src) return
     const c = src.origin.conversationId ? db.conversationOwner(src.origin.conversationId) : undefined
     const theirs = !!c && dmOwner(c, db.ownerId()) === ctx.person.id
-    if (!isAdmin(ctx.person) && !theirs) throw new Error(L('Só um admin pode fazer isso.', 'Only an admin can do that.'))
+    if (!isAdmin(ctx.person) && !theirs) throw new Error(L('core.index.onlyAnAdminCanDoThat'))
     if (!wiki.removeSource(src.id)) return
     // A DM's source leaves no title in the log (its words are the DM's); any other, its title.
     record(ctx, 'wiki.source_removed', src.id, c?.kind === 'dm' ? { private: true } : { title: src.title })
@@ -3944,7 +4400,7 @@ const api: Handlers = {
   wikiRedoChange: async ({ id }, ctx) => (changeInReach(ctx, id), (await curator.redo(id)).length),
   wikiAddFile: async ({ name: given, data }, ctx) => {
     const name = cleanTitle(given)
-    if (!name || /[\u0000-\u001f]/.test(given)) throw new Error(L('Esse nome de arquivo tem caracteres que não valem.', 'That file name has characters that are not allowed.'))
+    if (!name || /[\u0000-\u001f]/.test(given)) throw new Error(L('core.index.thatFileNameHasCharacters'))
     const buf = Buffer.from(data, 'base64')
     const text = await extractFile(name, buf)
     const src = wiki.addSource({ title: name, text, kind: 'file', file: { name, data: buf }, by: ctx.person.id, status: 'reading' })
@@ -4001,6 +4457,9 @@ const api: Handlers = {
     return src
   },
   docSearch: ({ q, folderId }, ctx) => viaDocs(() => docs.search(ctx.person, q, folderId)),
+  // One search every SEARCH_GAP_MS per person and one at a time for everyone (SearchGate): the screen waits for
+  // typing to stop, and a loop on /rpc doesn't keep the core busy for everyone. Held back, it throws 'busy'.
+  searchMessages: ({ q, conversationId }, ctx) => searchGate.run(ctx.person.id, () => searchMessagesFor(db, people, ctx.person, q, undefined, conversationId)),
   docByArtifact: (_p, ctx) => viaDocs(() => docs.docByArtifact(ctx.person)),
   docDecide: async ({ id, ok, note, version }, ctx) => {
     const r = viaDocs(() => docs.decide(ctx.person, id, ok, note, version))
@@ -4028,9 +4487,9 @@ const api: Handlers = {
     }),
   docAsk: ({ q, folderId, docId }, ctx) => viaDocsAsync(() => docsBrain.ask(ctx.person, q, { ...(folderId ? { folderId } : {}), ...(docId ? { docId } : {}) })),
   wikiAddNote: ({ text, title }, ctx) => {
-    if (title && /\u0000/.test(title)) throw new Error(L('Esse título tem caracteres que não valem.', 'That title has characters that are not allowed.'))
+    if (title && /\u0000/.test(title)) throw new Error(L('core.index.thatTitleHasCharactersThat'))
     const first = cleanTitle(text.trim().split('\n')[0]!.replace(/^#+\s*/, '')).slice(0, 60)
-    const src = wiki.addSource({ title: cleanTitle(title ?? '') || first || L('Anotação', 'Note'), text, kind: 'note', by: ctx.person.id, status: 'reading' })
+    const src = wiki.addSource({ title: cleanTitle(title ?? '') || first || L('core.index.note'), text, kind: 'note', by: ctx.person.id, status: 'reading' })
     bg(curator.ingest(src.id), 'wikiIngest')
     return src
   },
@@ -4059,7 +4518,7 @@ const api: Handlers = {
   // the server writes to; unpacked apart, copied in as any vault, then both go.
   wikiImportZip: ({ path }, ctx) => {
     const uploads = join(dataDir, 'uploads')
-    if (!serverMode || typeof path !== 'string' || !resolve(path).startsWith(uploads + sep) || !path.toLowerCase().endsWith('.zip')) throw new Error(L('Envie o vault como um arquivo .zip.', 'Send the vault as a .zip file.'))
+    if (!serverMode || typeof path !== 'string' || !resolve(path).startsWith(uploads + sep) || !path.toLowerCase().endsWith('.zip')) throw new Error(L('core.index.sendTheVaultAsAZipFile'))
     const unpacked = mkdtempSync(join(uploads, 'vault-'))
     const zip = zipFromFile(path)
     try {
@@ -4089,9 +4548,9 @@ const api: Handlers = {
     if (c) emit({ type: 'conversation', conversation: c })
   },
   setWikiDir: async ({ dir }) => {
-    if (gitSync.connected) throw new Error(L('A pasta da wiki é a do repositório git. Desconecte o git antes de trocar de pasta.', "The wiki's folder is the git repository's. Disconnect git before changing folders."))
+    if (gitSync.connected) throw new Error(L('core.index.wikisFolderIsTheGitRepositorys'))
     const next = dir?.trim() || wikiHome
-    if (!existsSync(next)) throw new Error(L('Essa pasta não existe.', "That folder doesn't exist."))
+    if (!existsSync(next)) throw new Error(L('core.index.thatFolderDoesntExist'))
     db.setSettings({ wikiDir: next === wikiHome ? undefined : next })
     wiki.relocate(next, wikiIndex(next))
     toMain({ type: 'wiki_dir', path: next })
@@ -4104,8 +4563,8 @@ const api: Handlers = {
   wikiGitTest: () => gitSync.test(),
   // The tested clone becomes the wiki's folder; the folder it had stays as it was (the backup).
   wikiGitConnect: async ({ how }, ctx) => {
-    if (process.env['TUCANO_WIKI']) throw new Error(L('A pasta da wiki vem de TUCANO_WIKI: tire a variável pra sincronizar com git.', "The wiki's folder comes from TUCANO_WIKI: unset it to sync with git."))
-    if (how !== 'repo' && how !== 'merge') throw new Error(L('Escolha como conectar.', 'Choose how to connect.'))
+    if (process.env['TUCANO_WIKI']) throw new Error(L('core.index.wikisFolderComesFromTucano'))
+    if (how !== 'repo' && how !== 'merge') throw new Error(L('core.index.chooseHowToConnect'))
     const before = { root: wiki.pagesRoot, dir: wiki.dir, held: wiki.heldKeys(), pages: wiki.count() }
     const dir = await gitSync.adopt()
     if (wiki.dir !== dir) {
@@ -4117,8 +4576,8 @@ const api: Handlers = {
     let message: string | undefined
     if (how === 'merge' && before.pages) {
       const m = mergeWiki(before)
-      if (m.copies.length) wiki.addNotice({ key: `git-merge:${Date.now()}`, pages: m.copies.filter((c) => c.endsWith('.md')).map((c) => c.split('/').pop()!.replace(/\.md$/i, '')), text: L(`Ao juntar, ${m.copies.length === 1 ? 'um arquivo da wiki antiga tinha' : `${m.copies.length} arquivos da wiki antiga tinham`} o mesmo nome de um do repositório, com outro conteúdo. O do repositório ficou; o da wiki antiga entrou como "(versão do Tucano)".`, `While merging, ${m.copies.length === 1 ? 'a file from the old wiki had' : `${m.copies.length} files from the old wiki had`} the name of one in the repository, with something else in it. The repository's stayed; the old wiki's came in as "(Tucano’s version)".`) })
-      message = L(`Tucano: juntou ${m.copied} ${m.copied === 1 ? 'arquivo' : 'arquivos'} da wiki anterior (${nameOf(ctx)})`, `Tucano: merged ${m.copied} ${m.copied === 1 ? 'file' : 'files'} from the previous wiki (${nameOf(ctx)})`)
+      if (m.copies.length) wiki.addNotice({ key: `git-merge:${Date.now()}`, pages: m.copies.filter((c) => c.endsWith('.md')).map((c) => c.split('/').pop()!.replace(/\.md$/i, '')), text: L('core.index.whileMergingCopiescountFiles', { copiesCount: m.copies.length }) })
+      message = L('core.index.tucanoMergedCopiedFilesFrom', { copied: m.copied, nameOf: nameOf(ctx) })
     }
     record(ctx, 'wiki.git_connected', undefined, { how })
     const st = await gitSync.sync(message ? { message, who: nameOf(ctx) } : {})
@@ -4135,7 +4594,7 @@ const api: Handlers = {
   // Each person's own picture, and only theirs: a small square image (the app shrinks it to 128 px).
   setMyPicture: ({ picture }, ctx) => {
     const clean = picture?.trim()
-    if (clean && !isPersonPicture(clean)) throw new Error(L('Essa imagem não serve: use PNG, JPEG ou WebP, de até 30 KB.', "That image won't do: use a PNG, JPEG or WebP of up to 30 KB."))
+    if (clean && !isPersonPicture(clean)) throw new Error(L('core.index.thatImageWontDoUseAPngJpeg'))
     db.setPersonPicture(ctx.person.id, clean || null)
     emitPeople()
   },
@@ -4143,7 +4602,7 @@ const api: Handlers = {
   // The owner's name is also the settings' (what the agents have always called them).
   setMyName: ({ name, about }, ctx) => {
     const clean = cleanName(name)
-    if (!clean) throw new Error(L('Diga seu nome.', 'Tell us your name.'))
+    if (!clean) throw new Error(L('core.index.tellUsYourName'))
     if (clean.length > MAX_NAME) throw new Error(nameLongError())
     if (people.nameTaken(clean, ctx.person.id)) throw new Error(nameTakenError())
     db.renamePerson(ctx.person.id, clean)
@@ -4162,9 +4621,18 @@ const api: Handlers = {
   createInvite: (p, ctx) => {
     const invite = people.createInvite(ctx.person, p)
     inherit()
+    emit({ type: 'invites' })
     return invite
   },
-  revokeInvite: ({ id }, ctx) => people.revokeInvite(ctx.person, id),
+  revokeInvite: ({ id }, ctx) => {
+    people.revokeInvite(ctx.person, id)
+    emit({ type: 'invites' })
+  },
+  renewInvite: ({ id }, ctx) => {
+    const invite = people.renewInvite(ctx.person, id)
+    emit({ type: 'invites' })
+    return invite
+  },
   listInvites: () => db.invites(),
   removedPeople: () => db.removedPeople(),
   myDevices: (_, ctx) => db.personKeys(ctx.person.id).map((k) => ({ id: k.hash, label: k.label, createdAt: k.createdAt, ...(k.seenAt ? { seenAt: k.seenAt } : {}), ...(k.hash === ctx.device ? { current: true } : {}) })),
@@ -4172,12 +4640,12 @@ const api: Handlers = {
   // be going down that very line: this page's own device), and the server asks again for my keys.
   // This phone's push handle (from the relay, src/core/push.ts), or none: kept on its device key.
   setPush: ({ handle, tag }, ctx) => {
-    if (!ctx.device) throw new Error(L('Só um aparelho conectado com a própria chave recebe avisos.', 'Only a device signed in with its own key gets notifications.'))
+    if (!ctx.device) throw new Error(L('core.index.onlyADeviceSignedInWithIts'))
     db.setKeyPush(ctx.person.id, ctx.device, handle ? { handle, ...(tag ? { tag } : {}) } : null)
     return { on: push.on }
   },
   removeDevice: ({ id }, ctx) => {
-    if (!db.removePersonKey(ctx.person.id, id)) throw new Error(L('Esse aparelho já foi desconectado.', 'That device was already disconnected.'))
+    if (!db.removePersonKey(ctx.person.id, id)) throw new Error(L('core.index.thatDeviceWasAlreadyDisconnected'))
     toMain({ type: 'person-changed', id: ctx.person.id })
     emitPeople()
     setTimeout(() => hub.closeDevice(id), 200)
@@ -4186,15 +4654,15 @@ const api: Handlers = {
   harnessKeys: (_, ctx) => db.harnessKeys(ctx.person.id),
   createHarnessKey: ({ name, level }, ctx) => newHarnessKey(ctx, name, level),
   removeHarnessKey: ({ id }, ctx) => {
-    if (!db.removeHarnessKey(ctx.person.id, id)) throw new Error(L('Essa chave já foi tirada.', 'That key was already removed.'))
+    if (!db.removeHarnessKey(ctx.person.id, id)) throw new Error(L('core.index.thatKeyWasAlreadyRemoved'))
     record(ctx, 'harness.removed', id)
   },
   mcpInfo: () => mcpInfo(),
   connectHarness: async ({ harness, replace }, ctx) => {
-    if (serverMode) throw new Error(L('Isso é só no app do computador. Aqui, cole a configuração no seu harness.', 'This is only in the desktop app. Here, paste the configuration into your harness.'))
+    if (serverMode) throw new Error(L('core.index.thisIsOnlyInTheDesktopApp'))
     const url = mcpInfo().url
-    if (!url) throw new Error(mcpInfo().error ?? L('O MCP do Tucano não está no ar.', "Tucano's MCP isn't up."))
-    const name = `${CONNECTABLE_LABEL[harness]} ${L('neste computador', 'on this computer')}`
+    if (!url) throw new Error(mcpInfo().error ?? L('core.index.tucanosMcpIsntUp'))
+    const name = `${CONNECTABLE_LABEL[harness]} ${L('core.index.onThisComputer')}`
     const made = newHarnessKey(ctx, name, 'configure')
     const env = { ...process.env, ...(await loginEnv()) }
     const claudeBin = harness === 'claude' ? settings().engines.claude?.path : undefined
@@ -4208,6 +4676,10 @@ const api: Handlers = {
   },
   harnessNoticeSeen: (_, ctx) => {
     people.harnessNoticeSeen(ctx.person)
+    emit({ type: 'inbox' })
+  },
+  joinedNoticeSeen: ({ personId }, ctx) => {
+    people.joinedNoticeSeen(ctx.person, personId)
     emit({ type: 'inbox' })
   },
   // Access ends now: keys, open connections, the server's remembered sign-ins. Their agents and
@@ -4224,7 +4696,7 @@ const api: Handlers = {
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
     // A closed channel they looked after is its oldest person's now: said there, and told to them.
-    for (const c of channels) keepChannel(c.id, c.to, L(`${gone || 'Quem cuidava deste grupo'} saiu da empresa. Agora quem cuida dele é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${gone || 'Whoever looked after this group'} left the company. ${personNamed(c.to)}, who has been here the longest, looks after it now.`))
+    for (const c of channels) keepChannel(c.id, c.to, L('core.index.whoeverLookedAfterThisGroup', { gone, hasGone: !!gone, personNamed: personNamed(c.to) }))
     emitConversations()
     emitPeople()
     emit({ type: 'inbox' })
@@ -4256,7 +4728,7 @@ const api: Handlers = {
     purged([gone])
     for (const a of agents) emit({ type: 'agent', agent: db.agent(a)! })
     for (const r of given) emit({ type: 'routine', routine: db.routine(r)! })
-    for (const c of channels) keepChannel(c.id, c.to, L(`${ctx.person.name} saiu da empresa. Agora quem cuida deste grupo é ${personNamed(c.to)}, que está aqui há mais tempo.`, `${ctx.person.name} left the company. ${personNamed(c.to)}, who has been here the longest, looks after this group now.`))
+    for (const c of channels) keepChannel(c.id, c.to, L('core.index.nameLeftTheCompanyPersonnamed', { name: ctx.person.name, personNamed: personNamed(c.to) }))
     emitConversations()
     setTimeout(() => {
       hub.closeFor(id)
@@ -4268,18 +4740,26 @@ const api: Handlers = {
   },
   activity: ({ personId, kind, before }) => db.activity({ personId, kind, before }),
   inbox: (_, ctx) => people.inbox(ctx.person),
-  answerQuestion: ({ id, text }, ctx) => runner.answer(id, text, ctx.person),
+  answerQuestion: async ({ id, text }, ctx) => {
+    const r = await runner.answer(id, text, ctx.person)
+    usageAction(ctx.person.id, 'answer', usagePlaceOfMessage(id))
+    return r
+  },
   removeTucaLeave: ({ id }, ctx) => {
     if (db.removeTucaLeave(id, ctx.person.id)) emit({ type: 'leaves' })
   },
   confirmQuestion: ({ id, ok }, ctx) => runner.confirm(id, ok, ctx.person),
   // A question's decisions, answered on the card one at a time and then sent: by whoever may answer it (Runner.decidable).
   answerDecision: ({ messageId, index, answer }, ctx) => runner.answerDecision(messageId, index, answer, ctx.person),
-  submitDecisions: ({ messageId }, ctx) => runner.submitDecisions(messageId, ctx.person),
+  submitDecisions: async ({ messageId }, ctx) => {
+    const r = await runner.submitDecisions(messageId, ctx.person)
+    usageAction(ctx.person.id, 'answer', usagePlaceOfMessage(messageId))
+    return r
+  },
   cancelQuestion: ({ messageId }, ctx) => runner.cancelQuestion(messageId, ctx.person),
   runRoutine: ({ id }, ctx) => {
     const r = db.routine(id)
-    if (!r) throw new Error(L('Essa rotina não existe mais.', 'That routine no longer exists.'))
+    if (!r) throw new Error(L('core.index.thatRoutineNoLongerExists'))
     assertAgentVisible(db, ctx.person, r.agentId)
     reach(ctx, r.conversationId)
     mayRoutine(ctx, r)
@@ -4319,8 +4799,8 @@ const api: Handlers = {
   // The introduction's setup with no terminal: Codex or Claude Code downloaded into the app's folder,
   // then the CLI's own sign-in in the browser. The screen asks how it goes every moment.
   setupEngine: ({ engine }) => {
-    if (!SETUP_ENGINES.includes(engine as SetupEngine)) throw new Error(L('Só dá pra preparar o Codex ou o Claude Code daqui.', 'Only Codex or Claude Code can be set up from here.'))
-    if (serverMode) throw new Error(L('Num servidor, o login é feito no terminal dele.', "On a server, the sign-in happens in its terminal."))
+    if (!SETUP_ENGINES.includes(engine as SetupEngine)) throw new Error(L('core.index.onlyCodexOrClaudeCodeCan'))
+    if (serverMode) throw new Error(L('core.index.onAServerTheSignInHappens'))
     return fake ? fakeSetup(engine as SetupEngine) : engineSetup.start(engine as SetupEngine)
   },
   // The sign-in on the server's terminal (loginEngine with screen): how it looks now, keys to it, its end.
@@ -4335,8 +4815,8 @@ const api: Handlers = {
 
   // Another login of Claude Code, Codex or Antigravity: a folder of its own, signed into in a terminal like the first.
   addAccount: ({ engine, name }) => {
-    if (!ACCOUNT_ENGINES.includes(engine)) throw new Error(L('Só dá pra ter outra conta do Claude Code, do Codex ou do Antigravity.', 'Only Claude Code, Codex or Antigravity can have another account.'))
-    if (!accountsOn(engine, osOf())) throw new Error(L('Outra conta do Antigravity, por enquanto, só no Mac: no Linux e no Windows o login dele fica no cofre do sistema, um só pra todas.', 'Another Antigravity account is Mac-only for now: on Linux and Windows its login lives in the system store, one for all.'))
+    if (!ACCOUNT_ENGINES.includes(engine)) throw new Error(L('core.index.onlyClaudeCodeCodexOrAntigravity'))
+    if (!accountsOn(engine, osOf())) throw new Error(L('core.index.anotherAntigravityAccount'))
     const account: Account = { id: randomUUID().slice(0, 8), engine, name: name.trim() || ENGINES[engine].label }
     mkdirSync(join(accountDir(dataDir, account.id), '.codex'), { recursive: true })
     db.setSettings({ accounts: [...savedAccounts(), account] })
@@ -4429,9 +4909,9 @@ process.on('unhandledRejection', (e) => console.error('[core] unhandled rejectio
 // A new key of this person's, shown once: the hash is all that's kept.
 function newHarnessKey(ctx: Ctx, name: string, level: HarnessLevel): { key: string; harness: HarnessKey } {
   const clean = cleanName(name)
-  if (!clean) throw new Error(L('Dê um nome à chave (o harness e onde ele roda, por exemplo).', 'Name the key (the harness and where it runs, say).'))
-  if (clean.length > MAX_HARNESS_NAME) throw new Error(L(`Use um nome de até ${MAX_HARNESS_NAME} letras.`, `Use a name of up to ${MAX_HARNESS_NAME} characters.`))
-  if (db.harnessKeys(ctx.person.id).length >= MAX_HARNESS_KEYS) throw new Error(L(`Você já tem ${MAX_HARNESS_KEYS} chaves. Tire alguma que não usa mais.`, `You already have ${MAX_HARNESS_KEYS} keys. Remove one you no longer use.`))
+  if (!clean) throw new Error(L('core.index.nameTheKeyTheHarnessAndWhere'))
+  if (clean.length > MAX_HARNESS_NAME) throw new Error(L('core.index.useANameOfUpToMaxharnessname', { maxHarnessName: MAX_HARNESS_NAME }))
+  if (db.harnessKeys(ctx.person.id).length >= MAX_HARNESS_KEYS) throw new Error(L('core.index.youAlreadyHaveMaxharnesskeys', { maxHarnessKeys: MAX_HARNESS_KEYS }))
   const key = `tk_${randomBytes(32).toString('base64url')}`
   const hash = hashSecret(key)
   db.addHarnessKey(hash, ctx.person.id, clean, level)
@@ -4448,7 +4928,7 @@ function mcpInfo(): McpInfo {
 // A harness call as its person: re-read now (removed since: no one), the contract's shape, the policy, the handler.
 const asCtx = (who: McpCaller): Ctx => {
   const person = db.person(who.person.id)
-  if (!person) throw new Error(L('Seu acesso a este Tucano terminou.', 'Your access to this Tucano has ended.'))
+  if (!person) throw new Error(L('core.index.yourAccessToThisTucanoHas'))
   return { person, via: who.key.name }
 }
 
@@ -4471,6 +4951,7 @@ const mcpDoor = new McpDoor({
     reach(ctx, conversationId)
     record(ctx, 'mcp.sent', conversationId)
     await runner.send(conversationId, text, [], threadId, ctx.person.id, { id, via: who.key.name })
+    usageAction(ctx.person.id, 'message', 'other')
   },
   message: (id) => db.message(id),
   messagesAfter: (conversationId, at) => db.messagesAfter(conversationId, at),
@@ -4498,7 +4979,7 @@ const mcpDoor = new McpDoor({
   },
   addPendingMemory: (who, agentId, text) => {
     const ctx = asCtx(who)
-    if (!db.agent(agentId)) throw new Error(L('Esse agente não existe mais.', 'That agent no longer exists.'))
+    if (!db.agent(agentId)) throw new Error(L('core.index.thatAgentNoLongerExists'))
     must(ctx.person, { kind: 'memory', scope: agentId })
     memory.suggest(agentId, text)
     record(ctx, 'memory.proposed', agentId)
@@ -4516,7 +4997,7 @@ const mcpDoor = new McpDoor({
 // The desktop answers MCP on 127.0.0.1 (a server takes /mcp on its own address: src/server).
 if (!serverMode) {
   const mcpServer = startMcpHttp(mcpDoor, runtimePorts.mcp, (err) => {
-    mcpListening = { ok: false, error: L(`A porta ${runtimePorts.mcp} já está em uso por outro programa: o MCP do Tucano não está no ar.`, `Port ${runtimePorts.mcp} is taken by another program: Tucano's MCP isn't up.`) }
+    mcpListening = { ok: false, error: L('core.index.portMcpIsTakenByAnotherProgram', { mcp: runtimePorts.mcp }) }
     console.warn('[mcp]', err.message)
   })
   mcpServer.on('listening', () => (mcpListening = { ok: true }))
@@ -4527,10 +5008,10 @@ function handle(port: MessagePortMain, req: Request): void {
   const reply = (r: Omit<Extract<Wire, { id: number }>, 'id'>): void => port.postMessage({ id: req.id, ...r } satisfies Wire)
   const fn = api[req.method as Method] as ((p: unknown, ctx: Ctx) => unknown) | undefined
   if (!fn) return reply({ error: `unknown method ${req.method}` })
-  if (closing) return reply({ error: L('Este workspace está sendo excluído.', 'This workspace is being deleted.') })
+  if (closing) return reply({ error: L('core.index.thisWorkspaceIsBeingDeleted') })
   // Who asks is read now: a person removed since doesn't act anymore.
   const person = hub.personOf(port)
-  if (!person) return reply({ error: L('Seu acesso a este Tucano terminou.', 'Your access to this Tucano has ended.') })
+  if (!person) return reply({ error: L('core.index.yourAccessToThisTucanoHas') })
   // The params must have the shape the contract says, before any handler reads them.
   const wrong = paramsError(req.method as Method, req.params) ?? limitError(req.method as Method, req.params)
   if (wrong) return reply({ error: wrong })
@@ -4543,6 +5024,7 @@ function handle(port: MessagePortMain, req: Request): void {
         // The page shows it as it comes: in people's words, the raw text stays in the log above
         // (and for anyone but the owner, no path on this machine).
         reply({ error: errorFor(e, person.role === 'owner') })
+        usageError(/connector/i.test(req.method) ? 'connector' : /engine|login|account|endpoint/i.test(req.method) ? 'engine' : 'action', e, person.id)
       }
     )
 }
@@ -4558,7 +5040,9 @@ process.parentPort.on('message', (e) => {
     nodeLinks.attach(port as unknown as LinkPort, { person: typeof link.person === 'string' ? link.person : undefined, device: link.device, name: link.name })
     return
   }
-  if (!hub.add(port, e.data)) return
+  const person = hub.add(port, e.data)
+  if (!person) return
+  usageOpened(person, e.data)
   port.on('message', (m) => handle(port, m.data as Request))
   port.on('close', () => hub.delete(port))
   port.start()
@@ -4566,6 +5050,7 @@ process.parentPort.on('message', (e) => {
 
 process.on('exit', () => {
   for (const e of Object.values(engineImpls)) e.dispose?.() // the Claude Code processes kept open between replies
+  void whatsapp?.stop() // each number's link program is told to shut down (and its input closes with this process anyway)
   db.close()
 })
 // The app stops the core with SIGTERM, which by default skips the 'exit' handlers
@@ -4573,6 +5058,13 @@ process.on('exit', () => {
 // On a server, what's queued gets a moment to leave first (its shutdown caps the wait). A desktop exits
 // at once: the app doesn't wait for this process, and the cleanup above has to run. It flushed on before-quit.
 process.on('SIGTERM', () => {
-  if (!serverMode || !tracing()) process.exit(0)
-  void stopTelemetry().finally(() => process.exit(0))
+  cleanQuit()
+  if (!serverMode) process.exit(0)
+  void Promise.all([usageData.quit(), tracing() ? stopTelemetry() : undefined]).finally(() => process.exit(0))
 })
+// Ctrl+C on a server run by hand stops it as cleanly as SIGTERM does (with the code a shell expects).
+if (serverMode)
+  process.on('SIGINT', () => {
+    cleanQuit()
+    void Promise.all([usageData.quit(), tracing() ? stopTelemetry() : undefined]).finally(() => process.exit(130))
+  })

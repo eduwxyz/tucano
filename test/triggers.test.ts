@@ -11,7 +11,7 @@ import { eventItems, Routines } from '../src/core/routines'
 import { Runner } from '../src/core/runs'
 
 const ready = { installed: true, loggedIn: true }
-const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+const settings: Settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
 const pm: Agent = { id: 'a1', name: 'PM', handle: 'pm', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'read', computer: false, archived: false }
 const issue = (n: number, title: string) => ({ id: `uuid-${n}`, identifier: `SIM-${n}`, title, description: `detalhes ${n}` })
 
@@ -37,7 +37,7 @@ beforeEach(() => {
   issues = [issue(1, 'Lembrete duplicado')]
   failing = undefined
   const base = fakeEngine('claude', { delayMs: 1 })
-  const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude: { id: 'claude', run: (t) => (turns.push(t), base.run(t)) }, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   const connectors = {
     list: () => [{ id: 'lin', name: 'Linear' } as Connector],
     call: async () => (failing ? textResult(failing, true) : textResult(JSON.stringify({ issues }))) // the shape Linear's MCP answers with
@@ -59,6 +59,38 @@ const create = (trigger: Trigger = poll): Routine =>
 const posted = () => db.messages().filter((m) => m.author.kind === 'routine')
 
 describe('a connector trigger', () => {
+  it.each([true, false])('discards stale poll responses after editing a filter (error: %s)', async (error) => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const connectors = {
+      list: () => [{ id: 'lin', name: 'Linear' } as Connector],
+      call: async (_id: string, _tool: string, args: Record<string, unknown>) => {
+        if (args.label === 'agente') {
+          await gate
+          if (error) throw new Error('stale')
+          return textResult(JSON.stringify({ issues: [issue(1, 'A')] }))
+        }
+        return textResult(JSON.stringify({ issues }))
+      }
+    }
+    routines = new Routines({ db, runner, connectors, emit: () => {}, now: () => clock })
+    const r = create()
+    issues = [issue(2, 'B')]
+    if (poll.kind !== 'poll') throw new Error('expected poll')
+    routines.save({ ...r, trigger: { ...poll, args: { label: 'B' } } })
+    await settle()
+    release()
+    await settle()
+    expect(db.routine(r.id)?.trigger).toMatchObject({ seen: ['uuid-2'] })
+    expect(db.routine(r.id)?.trigger).not.toHaveProperty('error')
+    expect(posted()).toHaveLength(0)
+    issues = [...issues, issue(3, 'C')]
+    clock += 300_000
+    routines.tick()
+    await settle()
+    expect(posted().map((m) => m.routine?.event?.title)).toEqual(['SIM-3 · C'])
+  })
+
   it('a list longer than what it remembers runs nothing old, check after check', async () => {
     issues = Array.from({ length: 600 }, (_, i) => issue(i + 1, `Issue ${i + 1}`))
     const r = create()
@@ -182,7 +214,7 @@ describe('trying a failed routine run again by hand', () => {
         } else yield* base.run(t)
       }
     }
-    runner = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
+    runner = new Runner({ db, engines: { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-w-')) })
   }
   const failedReply = () => db.messages().find((m) => m.author.kind === 'agent')!
 

@@ -66,8 +66,8 @@ const banco: BrowserSession = { agentId: 'a2', site: 'banco.example', since: day
 
 // A click that waits in Ana's browser as Júlia has it, as the runner makes it (account: whose browser).
 const click_ = (extra: Partial<Approval> = {}): Approval => ({
-  id: 'ap1', hash: 'h', agentId: 'a1', conversationId: 'dm-julia', messageId: 'm1', connectorId: 'navegador', connectorName: 'Navegador', tool: 'navegador_clicar',
-  args: { alvo: 'Publicar', url: 'https://rotasul.example/minhas-remessas' }, why: 'Você pediu pra confirmar a coleta.', highRisk: false, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', account: 'julia', ...extra
+  id: 'ap1', hash: 'h', agentId: 'a1', conversationId: 'dm-julia', messageId: 'm1', connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click',
+  args: { target: 'Publicar', url: 'https://rotasul.example/minhas-remessas' }, why: 'Você pediu pra confirmar a coleta.', highRisk: false, state: 'pending', createdAt: 1_000, expiresAt: Date.now() + 3_600_000, requestedBy: 'julia', account: 'julia', ...extra
 })
 
 // The words Leve never says.
@@ -347,9 +347,9 @@ describe('a step of the browser, in Leve', () => {
     run: {
       status: 'working', browser: true,
       steps: [
-        { id: 's1', label: 'Abriu', detail: 'rotasul.example', tool: 'navegador_abrir', status: 'done', account },
-        { id: 's2', label: 'Clicou', detail: '"Pedidos"', tool: 'navegador_clicar', status: 'done' },
-        { id: 's3', label: 'Aprovado', detail: 'Executou.', tool: 'navegador_clicar', status: 'done', account }
+        { id: 's1', label: 'Abriu', detail: 'rotasul.example', tool: 'browser_open', status: 'done', account },
+        { id: 's2', label: 'Clicou', detail: '"Pedidos"', tool: 'browser_click', status: 'done' },
+        { id: 's3', label: 'Aprovado', detail: 'Executou.', tool: 'browser_click', status: 'done', account }
       ]
     }
   })

@@ -2,8 +2,7 @@
 // right away (notify.js: email and phone) instead of waiting for someone to open the dashboard.
 // Only events signed with the endpoint's secret count:
 //   npx wrangler secret put STRIPE_WEBHOOK_SECRET   (whsec_…, given once when the endpoint is made)
-// Nothing is saved here; Stripe keeps the events. Any event this doesn't know gets a 200 and nothing else.
-import { tell } from './notify.js'
+// Each known event goes to its own durable outbox. Unknown events need no delivery.
 
 const TOLERANCE = 5 * 60 // seconds between Stripe signing and this checking
 const enc = new TextEncoder()
@@ -35,11 +34,17 @@ export function describe(event) {
   const live = event?.livemode !== false
   const test = live ? '' : '[teste] '
   switch (event?.type) {
+    case 'checkout.session.async_payment_succeeded':
+    case 'checkout.session.async_payment_failed':
     case 'checkout.session.completed': {
+      const failed = event.type === 'checkout.session.async_payment_failed'
+      const paid = !failed && o.payment_status === 'paid'
+      const exempt = !failed && o.payment_status === 'no_payment_required'
+      const label = paid ? 'Pagamento novo' : failed ? 'Pagamento falhou' : exempt ? 'Checkout sem cobrança' : 'Checkout com pagamento pendente'
       const who = o.customer_details ?? {}
       const name = who.name || who.email || 'alguém'
       return {
-        subject: `${test}Pagamento novo: ${money(o.amount_total, o.currency)} de ${name}`,
+        subject: `${test}${label}: ${money(o.amount_total, o.currency)} de ${name}`,
         text: [
           `${who.name || '—'} <${who.email || '—'}>`,
           `Valor: ${money(o.amount_total, o.currency)}${o.mode === 'subscription' ? ' (assinatura)' : ''}`,
@@ -47,7 +52,10 @@ export function describe(event) {
           `Cliente: ${o.customer || '—'}`,
           `No Stripe: ${o.customer ? dashboard('customers', o.customer, live) : dashboard('payments', o.payment_intent || o.id, live)}`,
           '',
-          'Falta: criar o Tucano dele (tucano-ctl create) e mandar as boas-vindas.',
+          paid ? 'Falta: criar o Tucano dele (tucano-ctl create) e mandar as boas-vindas.'
+            : exempt ? 'Confira as condições da isenção no Stripe.'
+            : failed ? 'O pagamento falhou. Confira a sessão no Stripe.'
+            : 'Aguarde a confirmação do pagamento no Stripe.',
         ].join('\n'),
         replyTo: who.email || undefined,
       }
@@ -92,6 +100,10 @@ export async function stripe(request, env) {
     return new Response('json', { status: 400 })
   }
   const note = describe(event)
-  if (note) await tell(env, { ...note, uid: `stripe-${event.id}` })
-  return new Response('ok')
+  if (!note) return new Response('ok')
+  if (typeof event.id !== 'string' || !event.id) return new Response('event id', { status: 400 })
+  if (!env.STRIPE_ALERTS) return new Response('delivery unavailable', { status: 503 })
+  const uid = `stripe-${event.id}`
+  const outbox = env.STRIPE_ALERTS.get(env.STRIPE_ALERTS.idFromName(uid))
+  return outbox.fetch('https://alerts.internal/', { method: 'POST', body: JSON.stringify({ ...note, uid }) })
 }

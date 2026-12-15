@@ -23,7 +23,7 @@ export interface Org<T> {
 }
 
 // An area's name: the one written on whoever leads it, else that colleague's name.
-export const areaName = (head: Pick<Agent, 'name'> & Partial<Pick<Agent, 'sectorName'>>): string => sectorName(head, L('Área de', 'Area of'))
+export const areaName = (head: Pick<Agent, 'name'> & Partial<Pick<Agent, 'sectorName'>>): string => sectorName(head, L('ui.leve.team.orgData.areaOf'))
 
 export function orgOf<T extends Member>(agents: T[]): Org<T> {
   const team = agents.filter(isTeam)
@@ -55,10 +55,10 @@ export function searchOrg<T extends Member>(org: Org<T>, q: string): Org<T> {
 
 // The line under "Todo o time".
 export function orgLead(count: number, areas: number): string {
-  if (!count) return L('Ainda não tem ninguém no time.', 'No one on the team yet.')
-  const who = L(`${count} ${count === 1 ? 'colega' : 'colegas'}`, `${count} ${count === 1 ? 'colleague' : 'colleagues'}`)
+  if (!count) return L('ui.leve.team.orgData.noOneOnTheTeamYet')
+  const who = L('ui.leve.team.orgData.countColleagues', { count })
   if (!areas) return `${who}.`
-  return L(`${who} em ${areas} ${areas === 1 ? 'área' : 'áreas'}.`, `${who} in ${areas} ${areas === 1 ? 'area' : 'areas'}.`)
+  return L('ui.leve.team.orgData.whoInAreasAreas', { who, areas })
 }
 
 // Where a colleague is: their area and whether they lead it. None when they are in no area.
@@ -70,7 +70,7 @@ export function areaOf<T extends Member>(agents: T[], id: string): { name: strin
 // The line under a colleague's name: "Contas e cobranças · Financeiro, lidera a área".
 export function whereLine<T extends Member>(agents: T[], agent: T): string {
   const area = areaOf(agents, agent.id)
-  const where = area ? (area.leads ? L(`${area.name}, lidera a área`, `${area.name}, leads the area`) : area.name) : ''
+  const where = area ? (area.leads ? L('ui.leve.team.orgData.nameLeadsTheArea', { name: area.name }) : area.name) : ''
   return [agent.role.trim(), where].filter(Boolean).join(' · ')
 }
 
@@ -144,52 +144,52 @@ export function okPatch(kind: ActionKind, next: OkState, agent: Pick<Agent, 'act
 
 export const okLabel = (s: OkState): string =>
   ({
-    alone: L('Faz sozinho', 'Does it alone'),
-    requester: L('Pede a quem pediu', 'Asks whoever asked'),
-    keeper: L('Pede a quem cuida', 'Asks who looks after it'),
-    never: L('Nunca', 'Never')
+    alone: L('ui.leve.team.orgData.doesItAlone'),
+    requester: L('ui.leve.team.orgData.asksWhoeverAsked'),
+    keeper: L('ui.leve.team.orgData.asksWhoLooksAfterIt'),
+    never: L('ui.leve.team.orgData.never')
   })[s]
 
 export const kindWords = (k: ActionKind): string =>
   k === 'send'
-    ? L('Mandar e-mail e mensagem', 'Send email and messages')
+    ? L('ui.leve.team.orgData.sendEmailAndMessages')
     : k === 'delete'
-      ? L('Apagar', 'Delete')
+      ? L('ui.leve.team.orgData.delete')
       : k === 'publish'
-        ? L('Publicar ou colocar no ar', 'Publish or put online')
+        ? L('ui.leve.team.orgData.publishOrPutOnline')
         : k === 'browser'
-          ? L('Clique sem volta no navegador', 'A click with no way back in the browser')
-          : L('Pagar ou transferir', 'Pay or transfer')
+          ? L('ui.leve.team.orgData.clickWithNoWayBackInTheBrowser')
+          : L('ui.leve.team.orgData.payOrTransfer')
 
 // What a state means for a kind, in one line. `name`: the colleague's. `guard`: with it on, what goes out
 // after reading something from outside asks first even where the rule says alone.
 export function okMeans(kind: ActionKind, state: OkState, name: string, guard = true): string {
-  const outside = guard ? L(' Depois de ler algo de fora, pede antes.', ' After reading something from outside, it asks first.') : ''
+  const outside = guard ? L('ui.leve.team.orgData.afterReadingSomethingFrom') : ''
   if (kind === 'pay') {
-    if (state === 'alone') return L(`${name} paga sem perguntar a ninguém.`, `${name} pays without asking anyone.`) + outside
-    if (state === 'never') return L(`${name} nunca paga nada.`, `${name} never pays anything.`)
-    return L('Pagar é sempre com quem cuida.', 'Paying is always with whoever looks after it.')
+    if (state === 'alone') return L('ui.leve.team.orgData.namePaysWithoutAskingAnyone', { name }) + outside
+    if (state === 'never') return L('ui.leve.team.orgData.nameNeverPaysAnything', { name })
+    return L('ui.leve.team.orgData.payingIsAlwaysWithWhoever')
   }
   if (kind === 'send') {
-    if (state === 'alone') return L('Manda sem perguntar a ninguém.', 'Sends without asking anyone.') + outside
-    if (state === 'requester') return L('Quem pediu lê antes e diz se pode mandar.', 'Whoever asked reads it first and says whether it can go.')
-    if (state === 'keeper') return L('Espera o ok de quem cuida antes de mandar.', 'Waits for the ok of whoever looks after it before sending.')
-    return L(`${name} não manda nada pra fora.`, `${name} sends nothing out.`)
+    if (state === 'alone') return L('ui.leve.team.orgData.sendsWithoutAskingAnyone') + outside
+    if (state === 'requester') return L('ui.leve.team.orgData.whoeverAskedReadsItFirst')
+    if (state === 'keeper') return L('ui.leve.team.orgData.waitsForTheOkOfWhoeverLooks')
+    return L('ui.leve.team.orgData.nameSendsNothingOut', { name })
   }
   if (kind === 'delete') {
-    if (state === 'alone') return L('Apaga sem perguntar a ninguém.', 'Deletes without asking anyone.') + outside
-    if (state === 'requester') return L('Quem pediu confirma antes de apagar.', 'Whoever asked confirms before it deletes.')
-    if (state === 'keeper') return L('Espera o ok de quem cuida antes de apagar.', 'Waits for the ok of whoever looks after it before deleting.')
-    return L(`${name} nunca apaga nada.`, `${name} never deletes anything.`)
+    if (state === 'alone') return L('ui.leve.team.orgData.deletesWithoutAskingAnyone') + outside
+    if (state === 'requester') return L('ui.leve.team.orgData.whoeverAskedConfirmsBefore')
+    if (state === 'keeper') return L('ui.leve.team.orgData.waitsForTheOkOfWhoeverLooks2')
+    return L('ui.leve.team.orgData.nameNeverDeletesAnything', { name })
   }
   if (kind === 'publish') {
-    if (state === 'alone') return L('Publica sem perguntar a ninguém.', 'Publishes without asking anyone.') + outside
-    if (state === 'requester') return L('Quem pediu confirma antes de publicar.', 'Whoever asked confirms before it publishes.')
-    if (state === 'keeper') return L('Espera o ok de quem cuida antes de publicar.', 'Waits for the ok of whoever looks after it before publishing.')
-    return L(`${name} nunca publica nada.`, `${name} never publishes anything.`)
+    if (state === 'alone') return L('ui.leve.team.orgData.publishesWithoutAskingAnyone') + outside
+    if (state === 'requester') return L('ui.leve.team.orgData.whoeverAskedConfirmsBefore2')
+    if (state === 'keeper') return L('ui.leve.team.orgData.waitsForTheOkOfWhoeverLooks3')
+    return L('ui.leve.team.orgData.nameNeverPublishesAnything', { name })
   }
-  if (state === 'alone') return L('Clica sem perguntar a ninguém.', 'Clicks without asking anyone.') + outside
-  if (state === 'requester') return L('Quem pediu confirma antes do clique.', 'Whoever asked confirms before the click.')
-  if (state === 'keeper') return L('Espera o ok de quem cuida antes do clique.', 'Waits for the ok of whoever looks after it before the click.')
-  return L(`${name} nunca dá esse clique.`, `${name} never makes that click.`)
+  if (state === 'alone') return L('ui.leve.team.orgData.clicksWithoutAskingAnyone') + outside
+  if (state === 'requester') return L('ui.leve.team.orgData.whoeverAskedConfirmsBefore3')
+  if (state === 'keeper') return L('ui.leve.team.orgData.waitsForTheOkOfWhoeverLooks4')
+  return L('ui.leve.team.orgData.nameNeverMakesThatClick', { name })
 }

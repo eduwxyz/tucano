@@ -14,7 +14,7 @@ import { Runner } from '../src/core/runs'
 import { pagePart } from '../src/core/web-tools'
 
 // Antigravity CLI searches the web by itself and hands its model nothing that reads a page, so an agent on it,
-// with Web on, reads one with the app's own ler_pagina. The CLI also keeps a tool's answer over 10 KiB in a file
+// with Web on, reads one with the app's own read_web_page. The CLI also keeps a tool's answer over 10 KiB in a file
 // its model can't open, so a long page goes in parts.
 
 const ready = { installed: true, loggedIn: true }
@@ -85,19 +85,19 @@ describe('an agent on Antigravity, with Web on', () => {
     const r = runner('antigravity', async ({ turn, tools, call }) => {
       seen.turn = turn
       seen.tools = tools
-      seen.page = await call('ler_pagina', { url: 'https://github.com/acme/app/releases' })
+      seen.page = await call('read_web_page', { url: 'https://github.com/acme/app/releases' })
     })
     await r.send('d1', 'qual o release mais recente de github.com/acme/app?')
     await r.idle()
-    expect(seen.tools).toContain('ler_pagina')
-    expect(seen.tools).not.toContain('buscar_na_web') // the search stays the CLI's own search_web
+    expect(seen.tools).toContain('read_web_page')
+    expect(seen.tools).not.toContain('search_web') // the search stays the CLI's own search_web
     expect(seen.turn?.web).toBe(true)
     // The CLI shows its model the gateway's tools by name alone, and denies the read of their descriptions.
-    expect(seen.turn?.system).toMatch(/chame a ferramenta ler_pagina com o endereço em "url"/)
+    expect(seen.turn?.system).toMatch(/chame a ferramenta read_web_page com o endereço em "url"/)
     expect(seen.page).toEqual({ text: '# Releases\nhttps://github.com/acme/app/releases\n\nv1.2.3, de 3 de dezembro.', refused: false })
     expect(fetched).toEqual(['https://github.com/acme/app/releases'])
     expect(reply().run?.status).toBe('done')
-    expect(reply().run?.steps.filter((s) => s.tool === 'ler_pagina')).toMatchObject([{ label: 'Leu a página', detail: 'https://github.com/acme/app/releases', status: 'done' }])
+    expect(reply().run?.steps.filter((s) => s.tool === 'read_web_page')).toMatchObject([{ label: 'Leu a página', detail: 'https://github.com/acme/app/releases', status: 'done' }])
   })
 
   it('has Web on unless it was turned off, like the search', async () => {
@@ -106,7 +106,7 @@ describe('an agent on Antigravity, with Web on', () => {
     const r = runner('antigravity', async (it) => void (tools = it.tools))
     await r.send('d1', 'oi')
     await r.idle()
-    expect(tools).toContain('ler_pagina')
+    expect(tools).toContain('read_web_page')
   })
 
   it("gets a long page in parts under what the CLI hands its model, and goes on from where each was cut", async () => {
@@ -117,9 +117,9 @@ describe('an agent on Antigravity, with Web on', () => {
       'antigravity',
       async ({ call }) => {
         for (let from: number | undefined = 0; from !== undefined && parts.length < 20; ) {
-          const got = await call('ler_pagina', { url: 'https://example.com/longo', ...(from ? { de: from } : {}) })
+          const got = await call('read_web_page', { url: 'https://example.com/longo', ...(from ? { from } : {}) })
           parts.push(got.text)
-          const next = /ler_pagina, a mesma url e de: (\d+)\]$/.exec(got.text)
+          const next = /read_web_page, a mesma url e from: (\d+)\]$/.exec(got.text)
           from = next ? Number(next[1]) : undefined
         }
       },
@@ -133,7 +133,7 @@ describe('an agent on Antigravity, with Web on', () => {
     expect(parts.map((p) => p.replace(/^\[a partir do caractere \d+ de \d+\]\n/, '').replace(/\n\[a página continua: [^\]]*\]$/, '')).join('')).toBe(long)
     expect(parts.at(-1)).toContain('ARARA-AZUL-47')
     expect(fetched).toEqual(['https://example.com/longo']) // read once: the next parts come from what the reply read
-    expect(reply().run?.steps.filter((s) => s.tool === 'ler_pagina').map((s) => s.detail)[1]).toMatch(/^https:\/\/example\.com\/longo · de \d+$/)
+    expect(reply().run?.steps.filter((s) => s.tool === 'read_web_page').map((s) => s.detail)[1]).toMatch(/^https:\/\/example\.com\/longo · de \d+$/)
   })
 
   it('is told when the page could not be read', async () => {
@@ -141,7 +141,7 @@ describe('an agent on Antigravity, with Web on', () => {
     let got: Answer | undefined
     const r = runner(
       'antigravity',
-      async ({ call }) => void (got = await call('ler_pagina', { url: 'http://10.0.0.1/admin' })),
+      async ({ call }) => void (got = await call('read_web_page', { url: 'http://10.0.0.1/admin' })),
       () => {
         throw new Error('endereço da rede interna')
       }
@@ -149,7 +149,7 @@ describe('an agent on Antigravity, with Web on', () => {
     await r.send('d1', 'leia http://10.0.0.1/admin')
     await r.idle()
     expect(got).toEqual({ text: 'Não consegui ler a página: endereço da rede interna', refused: true })
-    expect(reply().run?.steps.filter((s) => s.tool === 'ler_pagina')).toMatchObject([{ status: 'error' }])
+    expect(reply().run?.steps.filter((s) => s.tool === 'read_web_page')).toMatchObject([{ status: 'error' }])
   })
 })
 
@@ -160,14 +160,14 @@ describe('reading a page, elsewhere', () => {
     const r = runner('antigravity', async ({ turn, tools, call }) => {
       seen.turn = turn
       seen.tools = tools
-      seen.page = await call('ler_pagina', { url: 'https://github.com/acme/app/releases' })
+      seen.page = await call('read_web_page', { url: 'https://github.com/acme/app/releases' })
     })
     await r.send('d1', 'leia https://github.com/acme/app/releases')
     await r.idle()
-    expect(seen.tools).not.toContain('ler_pagina')
-    expect(seen.tools).not.toContain('buscar_na_web')
+    expect(seen.tools).not.toContain('read_web_page')
+    expect(seen.tools).not.toContain('search_web')
     expect(seen.turn?.web).toBe(false) // which takes the CLI's own page reads and tells it so
-    expect(seen.turn?.system).not.toContain('ler_pagina')
+    expect(seen.turn?.system).not.toContain('read_web_page')
     expect(seen.page?.refused).toBe(true) // called by name all the same: refused
     expect(fetched).toEqual([])
   })
@@ -182,8 +182,8 @@ describe('reading a page, elsewhere', () => {
     await r.send('d1', 'oi')
     await r.idle()
     expect(seen.tools).toContain('ask_user')
-    expect(seen.tools).not.toContain('ler_pagina')
-    expect(seen.turn?.system).not.toContain('ler_pagina')
+    expect(seen.tools).not.toContain('read_web_page')
+    expect(seen.turn?.system).not.toContain('read_web_page')
   })
 })
 
@@ -202,13 +202,13 @@ describe('a page in parts', () => {
     const body = part.replace(/\n\[a página continua: [^\]]*\]$/, '')
     expect(body).toBe('🙂'.repeat(body.length / 2))
     expect(body.length).toBeGreaterThan(400) // most of the room is used
-    expect(part).toMatch(new RegExp(`de: ${body.length}\\]$`))
+    expect(part).toMatch(new RegExp(`from: ${body.length}\\]$`))
   })
 
   it('cuts at the end of a line when one is near, and says where to go on', () => {
     const part = pagePart(page, 0, 2000)
     expect(Buffer.byteLength(part, 'utf8')).toBeLessThanOrEqual(2000)
-    const [, left, next] = /\n\n\[a página continua: (\d+) caracteres a mais\. Leia com ler_pagina, a mesma url e de: (\d+)\]$/.exec(part)!
+    const [, left, next] = /\n\n\[a página continua: (\d+) caracteres a mais\. Leia com read_web_page, a mesma url e from: (\d+)\]$/.exec(part)!
     expect(page.slice(0, Number(next)).endsWith('🙂\n')).toBe(true)
     expect(Number(left)).toBe(page.length - Number(next))
     expect(pagePart(page, Number(next), 2000).startsWith(`[a partir do caractere ${next} de ${page.length}]\nlinha de texto`)).toBe(true)

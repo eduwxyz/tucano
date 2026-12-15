@@ -162,7 +162,7 @@ export function claudeParser(): Parser {
         const u = (ev['usage'] ?? {}) as Record<string, unknown>
         const text = typeof ev['result'] === 'string' ? ev['result'] : ''
         if (ev['is_error'] === true || ev['subtype'] !== 'success') {
-          out.push({ type: 'error', message: text || L(`O Claude Code terminou com erro (${String(ev['subtype'])}).`, `Claude Code ended with an error (${String(ev['subtype'])}).`) })
+          out.push({ type: 'error', message: text || L('core.engines.claude.claudeCodeEndedWithAnError', { subtype: String(ev['subtype']) }) })
         } else {
           const cacheRead = num(u['cache_read_input_tokens'])
           out.push({
@@ -184,7 +184,7 @@ export function claudeParser(): Parser {
     end(code, stderr) {
       if (finished) return []
       const detail = lastLines(stderr)
-      return [{ type: 'error', message: L(`O Claude Code saiu sem resposta (código ${code ?? '?'}).`, `Claude Code exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '') }]
+      return [{ type: 'error', message: L('core.engines.claude.claudeCodeExitedWithoutA', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '') }]
     }
   }
 }
@@ -299,7 +299,7 @@ export function claudeEngine(bin: () => string | undefined, provider: () => Prom
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Claude Code não está instalado. Veja em Configurações.', "Claude Code isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.claude.claudeCodeIsntInstalledSee') }
         return
       }
       // The gateway's token goes in the environment, never in the arguments (other processes can read those).

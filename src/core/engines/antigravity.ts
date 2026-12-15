@@ -44,7 +44,7 @@ import { L } from '../../shared/lang'
 // Sonnet 5.5, with these rules and with none: asked for its tools, each names `search_web`
 // and no page read, and asked to call `read_url_content` says it isn't declared (the run
 // recorded with 1.5.3, in test/fixtures, has the same tools). So with the web the agent
-// reads a page with the app's own ler_pagina, through the gateway (core/runs.ts). The
+// reads a page with the app's own read_web_page, through the gateway (core/runs.ts). The
 // `read_url` rule and the step for `read_url_content` stay for a CLI that does hand it over.
 //
 // A tool's answer over 10 KiB doesn't reach the model either: the CLI keeps it in a file of
@@ -121,7 +121,7 @@ export function antigravityParser(): Parser {
         const status = String(r['status'] ?? '').toUpperCase()
         if (status !== 'SUCCESS') {
           const why = typeof r['error'] === 'string' && r['error'] ? r['error'] : ''
-          out.push({ type: 'error', message: why || L(`O Antigravity terminou sem resposta (${status || '?'}).`, `Antigravity ended without a reply (${status || '?'}).`) })
+          out.push({ type: 'error', message: why || L('core.engines.antigravity.antigravityEndedWithoutA', { status, hasStatus: !!status }) })
           return out
         }
         if (!text && typeof r['response'] === 'string') text = r['response']
@@ -137,8 +137,8 @@ export function antigravityParser(): Parser {
         {
           type: 'error',
           message: signIn
-            ? L('O Antigravity não está logado. Abra o terminal, rode agy e entre com sua conta Google.', "Antigravity isn't signed in. Open a terminal, run agy and sign in with your Google account.")
-            : L(`O Antigravity saiu sem resposta (código ${code ?? '?'}).`, `Antigravity exited without a reply (code ${code ?? '?'}).`) + (detail ? `\n${detail}` : '')
+            ? L('core.engines.antigravity.antigravityIsntSignedInOpen')
+            : L('core.engines.antigravity.antigravityExitedWithout', { code, hasCode: code != null }) + (detail ? `\n${detail}` : '')
         }
       ]
     }
@@ -166,36 +166,32 @@ export function antigravityPrompt(turn: Pick<Turn, 'system' | 'prompt' | 'images
   return head + turn.prompt + images
 }
 
-// The CLI takes no image in the prompt, but it does pass on an image a tool returns: the gateway's ver_imagem
+// The CLI takes no image in the prompt, but it does pass on an image a tool returns: the gateway's view_image
 // (core/runs.ts) shows the attached one, and the model sees it (checked with gemini-4-argon on agy 1.5.9).
 const imagesByTool = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas chegam a você só pelo nome, como [imagem anexada: nome], porque o Antigravity CLI não recebe imagens junto da mensagem. Pra ver uma, chame a ferramenta ver_imagem com esse nome antes de responder sobre ela.)',
-    "\n\n(Note from Tucano: attached images reach you by name only, as [attached image: name], because Antigravity CLI doesn't take images with the message. To see one, call the ver_imagem tool with that name before answering about it.)"
-  )
+  L('core.engines.antigravity.noteFromTucanoAttachedImages')
 
 // Without the gateway (no tools), there's no way to show it.
 const imagesLeftOut = (): string =>
-  L(
-    '\n\n(Aviso do Tucano: as imagens anexadas nesta conversa não puderam ser mostradas a você, porque o Antigravity CLI não aceita imagens. Se a pessoa perguntar sobre uma imagem, diga que não conseguiu vê-la.)',
-    "\n\n(Note from Tucano: the images attached in this conversation couldn't be shown to you, because Antigravity CLI doesn't take images. If you're asked about an image, say you couldn't see it.)"
-  )
+  L('core.engines.antigravity.noteFromTucanoTheImagesAttached')
 
 // What a turn may do: the gateway's tools, run without asking (the gateway decides), and
 // the CLI's page reads only with the web (where it has them: see above). Deny wins over
 // allow in Antigravity.
 //
-// When `home` is given (every real turn), agy offloads images returned by `ver_imagem` (and
-// large tool outputs) into `<home>/.gemini/antigravity/brain/<id>/.system_generated/...` and
-// tells the model to `read_file` them. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
-// + `allowNonWorkspaceAccess: false` keeps arbitrary outside-workspace `read_file` calls
-// soft-denied in headless mode while allowing only the turn's own `brain` folder (and still
-// denying the turn home's CLI config/OAuth token and Keychains symlink). Checked with agy 1.5.25.
+// When `home` is given (every real turn), agy offloads images returned by `view_image` (and
+// large tool outputs) into the turn's brain folder and tells the model to `read_file` them; the
+// model also reads an MCP tool's schema from the CLI folder before calling it. The brain was
+// `<home>/.gemini/antigravity/brain` up to agy 1.5.25; 1.5.29 keeps it, and the schemas, in
+// `<home>/.gemini/antigravity-cli/{brain,mcp}`. Pinning `agentMode: ''` + `toolPermission: 'request-review'`
+// + `allowNonWorkspaceAccess: false` keeps every other `read_file` soft-denied in headless mode while
+// allowing only those folders. Deny wins over allow, so the CLI folder itself can't be denied: only
+// the login in it is, with the turn home's CLI config and Keychains symlink. Checked with agy 1.5.29.
 const permPath = (p: string): string => p.replace(/\\/g, '/')
 
 export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: string): Record<string, unknown> {
-  const brain = home ? permPath(join(home, '.gemini', 'antigravity', 'brain')) : undefined
   const cli = home ? permPath(join(home, '.gemini', 'antigravity-cli')) : undefined
+  const readable = home ? [join(home, '.gemini', 'antigravity', 'brain'), join(home, '.gemini', 'antigravity-cli', 'brain'), join(home, '.gemini', 'antigravity-cli', 'mcp')].map(permPath) : []
   const config = home ? permPath(join(home, '.gemini', 'config')) : undefined
   const library = home ? permPath(join(home, 'Library')) : undefined
   return {
@@ -206,12 +202,12 @@ export function antigravitySettings(turn: Pick<Turn, 'mcpUrl' | 'web'>, home?: s
       allow: [
         ...(turn.mcpUrl ? [`mcp(${GATEWAY_NAME}/*)`] : []),
         ...(turn.web ? ['read_url(*)'] : []),
-        ...(brain ? [`read_file(${brain})`] : [])
+        ...readable.map((p) => `read_file(${p})`)
       ],
       deny: [
         'command(*)',
         'unsandboxed(*)',
-        ...(brain ? [`read_file(${cli})`, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
+        ...(home ? [`read_file(${cli}/antigravity-oauth-token)`, `read_file(${config})`, `read_file(${library})`] : ['read_file(*)']),
         'write_file(*)',
         'execute_url(*)',
         ...(turn.web ? [] : ['read_url(*)'])
@@ -326,7 +322,7 @@ export function antigravityEngine(bin: () => string | undefined, appDir: string,
     async *run(turn) {
       const path = bin()
       if (!path) {
-        yield { type: 'error', message: L('O Antigravity CLI não está instalado. Veja em Configurações.', "Antigravity CLI isn't installed. See Settings.") }
+        yield { type: 'error', message: L('core.engines.antigravity.antigravityCliIsntInstalled') }
         return
       }
       const dirs = antigravityTurnDirs(appDir, turn)

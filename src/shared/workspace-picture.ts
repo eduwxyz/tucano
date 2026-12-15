@@ -30,5 +30,5 @@ export function isWorkspacePicture(value: unknown): value is string {
 // Empty is the default picture, not a failure: every workspace starts with the neutral thumbnail.
 export function validateWorkspacePicture(value: string): void {
   const clean = value.trim()
-  if (clean && !isWorkspacePicture(clean)) throw new Error(L('Isso não é uma imagem (PNG, JPEG, WebP, GIF ou SVG) nem um endereço https seguro.', 'That is not an image (PNG, JPEG, WebP, GIF or SVG) or a safe https address.'))
+  if (clean && !isWorkspacePicture(clean)) throw new Error(L('shared.workspacePicture.thatIsNotAnImagePngJpegWebp'))
 }

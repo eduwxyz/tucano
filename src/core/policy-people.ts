@@ -9,8 +9,8 @@ import { scopePerson, type Person, type Question, type Role, type Routine, type 
 
 export const isAdmin = (p: Pick<Person, 'role'>): boolean => p.role === 'owner' || p.role === 'admin'
 
-export const adminError = (): string => L('Só um admin pode fazer isso.', 'Only an admin can do that.')
-export const ownerError = (): string => L('Só o dono do Tucano pode fazer isso.', "Only the Tucano's owner can do that.")
+export const adminError = (): string => L('core.policyPeople.onlyAnAdminCanDoThat')
+export const ownerError = (): string => L('core.policyPeople.onlyTheTucanosOwnerCanDo')
 
 // What a person may change of the settings without being an admin: how the app looks to them.
 // Each person's own (kept on them, see People.settingsFor); the owner's are the settings themselves.
@@ -68,12 +68,12 @@ export function must(person: Person, action: Action): void {
   if (can(person, action)) return
   // An admin refused about a person: it's the owner's to do (or no one's), not "only an admin".
   if (action.kind === 'person' && isAdmin(person)) throw new Error(personError(person, action.target))
-  throw new Error(action.kind === 'owner' ? ownerError() : action.kind === 'approval' ? L('Quem decide é a pessoa desse agente, quem a cobre agora ou um admin.', "It's for this agent's person, whoever covers for them now, or an admin to decide.") : action.kind === 'question' || action.kind === 'confirm' ? L('Essa pergunta não é pra você.', "That question isn't for you.") : action.kind === 'memory' && (action.privateTo || scopePerson(action.scope)) ? L('Essa memória não existe mais.', 'That memory no longer exists.') : adminError())
+  throw new Error(action.kind === 'owner' ? ownerError() : action.kind === 'approval' ? L('core.policyPeople.itsForThisAgentsPersonWhoever') : action.kind === 'question' || action.kind === 'confirm' ? L('core.policyPeople.thatQuestionIsntForYou') : action.kind === 'memory' && (action.privateTo || scopePerson(action.scope)) ? L('core.policyPeople.thatMemoryNoLongerExists') : adminError())
 }
 
 function personError(by: Person, target: Pick<Person, 'id' | 'role'>): string {
-  if (target.role === 'owner') return L('O acesso do dono do Tucano não muda.', "The Tucano owner's access doesn't change.")
-  if (target.id === by.id) return L('Seu próprio acesso quem muda é o dono do Tucano.', 'Only the Tucano owner changes your own access.')
+  if (target.role === 'owner') return L('core.policyPeople.tucanoOwnersAccessDoesnt')
+  if (target.id === by.id) return L('core.policyPeople.onlyTheTucanoOwnerChanges')
   return ownerError()
 }
 
@@ -133,6 +133,9 @@ export const NEEDS: Record<Method, Need> = {
   setProactive: 'anyone',
   setThreads: 'anyone',
   decideApproval: 'target',
+  miniAppCall: 'anyone', // the core checks they see the app's conversation
+  miniAppData: 'anyone', // the same: whoever sees the app keeps its data
+  pinMiniApp: 'anyone', // one's own sidebar, for an app they see
   addMemory: 'target',
   editMemory: 'target',
   confirmMemory: 'target',
@@ -150,6 +153,7 @@ export const NEEDS: Record<Method, Need> = {
   sendFeedback: 'anyone', // to the people who make Tucano: what anyone here saw go wrong
   survey: 'owner', // one answer per install: the owner's
   answerSurvey: 'owner',
+  trackUsage: 'anyone', // checked event by event; counted as the one who sent it
   updateSettings: 'target', // personal preferences, anyone; the rest, admins
   // The Cofre: each person has their own keys; the team's are checked inside (src/core/vault.ts: only an admin changes them).
   vaultKeys: 'anyone',
@@ -202,6 +206,7 @@ export const NEEDS: Record<Method, Need> = {
   docRestoreVersion: 'anyone',
   docToWiki: 'anyone',
   docSearch: 'anyone',
+  searchMessages: 'anyone', // only what this person sees: core/message-search.ts
   docByArtifact: 'anyone',
   docDecide: 'anyone',
   docMakeOfficial: 'anyone',
@@ -249,6 +254,13 @@ export const NEEDS: Record<Method, Need> = {
   // agents, skills and the team
   setAgentModels: 'admin',
   saveAgent: 'admin',
+  suggestSpecialtyTopics: 'admin',
+  draftAgentFromJob: 'admin',
+  specializeAgent: 'admin',
+  addToSpecialty: 'admin',
+  addFileToSpecialty: 'admin',
+  stopSpecialty: 'admin',
+  setSpecialtyWeekly: 'admin',
   archiveAgent: 'admin',
   setAgentOwner: 'admin',
   deleteAgent: 'admin',
@@ -290,6 +302,12 @@ export const NEEDS: Record<Method, Need> = {
   // One's own account on a connector that is each person's: the core takes the caller as whose it is.
   connectMyAccount: 'anyone',
   setMyConnectorToken: 'anyone',
+  // Signing in to GitHub by code: an attempt is its starter's own (connectors.ts), what it fills is as above.
+  githubSignInStart: 'anyone',
+  githubSignInCheck: 'anyone',
+  addGitHubConnector: 'admin',
+  setConnectorGitHub: 'admin',
+  setMyConnectorGitHub: 'anyone',
   disconnectMyAccount: 'anyone',
   connectorCatalog: 'admin',
   addCatalogConnector: 'admin',
@@ -349,6 +367,7 @@ export const NEEDS: Record<Method, Need> = {
   // people
   createInvite: 'admin',
   revokeInvite: 'admin',
+  renewInvite: 'admin',
   listInvites: 'admin',
   removedPeople: 'admin',
   myDevices: 'anyone', // one's own
@@ -360,6 +379,7 @@ export const NEEDS: Record<Method, Need> = {
   mcpInfo: 'anyone',
   connectHarness: 'owner', // the desktop's: its config files are the owner's
   harnessNoticeSeen: 'anyone',
+  joinedNoticeSeen: 'anyone',
   removePerson: 'target',
   setRole: 'target',
   setPersonAccess: 'target', // the admins change members' (the owner, admins' too: always everything)
@@ -367,7 +387,20 @@ export const NEEDS: Record<Method, Need> = {
   purgePerson: 'owner',
   leave: 'anyone', // one's own access (the owner is refused in the core)
   setTelegramToken: 'owner', // the phone is the owner's
-  unpairTelegram: 'owner'
+  unpairTelegram: 'owner',
+  // WhatsApp numbers: who links one and which agent reads which conversation is the admins' to say
+  whatsappState: 'admin',
+  whatsappAdd: 'admin',
+  whatsappUpdate: 'admin',
+  whatsappRemove: 'admin',
+  whatsappConnect: 'admin',
+  whatsappDisconnect: 'admin',
+  whatsappChats: 'admin',
+  whatsappSetAccess: 'admin',
+  whatsappHistory: 'admin',
+  whatsappTemplates: 'admin',
+  whatsappSubscribe: 'admin',
+  whatsappReplaceKeys: 'admin'
 }
 
 // An agent's computer: anyone who sees the agent may look at it again (its page does, opening);

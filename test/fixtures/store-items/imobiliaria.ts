@@ -1,4 +1,4 @@
-import { L } from '../../../src/shared/lang'
+import { L } from './lang'
 import type { StoreAgent, StoreItem } from '../../../src/shared/store'
 
 const rafa: StoreAgent = {

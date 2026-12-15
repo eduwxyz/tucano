@@ -9,23 +9,23 @@ import { attachToComposer } from '../composer-attach'
 import { Icon, type IconName } from './ui'
 
 const LABEL = (folder: string): Record<ImageAction, string> => ({
-  'save-here': folder ? L(`Salvar em ${folder}`, `Save to ${folder}`) : L('Salvar', 'Save'),
-  save: L('Salvar como…', 'Save as…'),
-  clipboard: L('Copiar para a área de transferência', 'Copy to clipboard'),
-  prompt: L('Enviar para o campo de mensagem', 'Send to prompt')
+  'save-here': folder ? L('ui.imageMenu.saveToFolder', { folder }) : L('ui.imageMenu.save'),
+  save: L('ui.imageMenu.saveAs'),
+  clipboard: L('ui.imageMenu.copyToClipboard'),
+  prompt: L('ui.imageMenu.sendToPrompt')
 })
 
 const ICON: Record<ImageAction, IconName> = { 'save-here': 'folder', save: 'down', clipboard: 'copy', prompt: 'send' }
 
-const SAVED = (path: string): string => L(`Salvo em ${path}`, `Saved to ${path}`)
-const SAVED_HERE = (folder: string): string => L(`Salvo em ${folder}`, `Saved to ${folder}`)
-const FOLDER_GONE = (folder: string): string => L(`A pasta ${folder} não está mais lá — escolha onde salvar.`, `${folder} isn't there any more — choose where to save it.`)
+const SAVED = (path: string): string => L('ui.imageMenu.savedToPath', { path })
+const SAVED_HERE = (folder: string): string => L('ui.imageMenu.savedToFolder', { folder })
+const FOLDER_GONE = (folder: string): string => L('ui.imageMenu.folderIsntThereAnyMoreChoose', { folder })
 
-const FAILED_SAVE = (): string => L('Não consegui salvar a imagem.', "Couldn't save the image.")
-const COPIED = (): string => L('Imagem copiada.', 'Image copied.')
-const FAILED_COPY = (): string => L('Não consegui copiar a imagem.', "Couldn't copy the image.")
-const ATTACHED = (): string => L('Imagem anexada à sua mensagem.', 'Image attached to your message.')
-const FAILED_ATTACH = (): string => L('Não consegui anexar a imagem.', "Couldn't attach the image.")
+const FAILED_SAVE = (): string => L('ui.imageMenu.couldntSaveTheImage')
+const COPIED = (): string => L('ui.imageMenu.imageCopied')
+const FAILED_COPY = (): string => L('ui.imageMenu.couldntCopyTheImage')
+const ATTACHED = (): string => L('ui.imageMenu.imageAttachedToYourMessage')
+const FAILED_ATTACH = (): string => L('ui.imageMenu.couldntAttachTheImage')
 
 // In a browser (Tucano as a server) there is no main process to hand the bytes to: the page takes the
 // picture for a download, and the clipboard takes it as a blob.
@@ -163,7 +163,7 @@ export function ImageMenu(): ReactNode {
   }
 
   return (
-    <div className="image-menu" role="menu" aria-label={L('Imagem', 'Image')} ref={ref} style={at ? { left: `${at.left}px`, top: `${at.top}px` } : { visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
+    <div className="image-menu" role="menu" aria-label={L('ui.imageMenu.image')} ref={ref} style={at ? { left: `${at.left}px`, top: `${at.top}px` } : { visibility: 'hidden' }} onContextMenu={(e) => e.preventDefault()}>
       {actions.map((action) => (
         <button key={action} role="menuitem" className="image-menu__item" onClick={() => void run(action)}>
           <Icon name={ICON[action]} size={15} />

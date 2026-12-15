@@ -16,12 +16,12 @@ export type StoreTint = 'green' | 'indigo' | 'rose' | 'teal' | 'violet' | 'amber
 export type StoreService = 'email' | 'calendar' | 'files' | 'sheets' | 'code' | 'vulnerabilities'
 
 export const STORE_SERVICES: Record<StoreService, { name: () => string; entries: readonly string[] }> = {
-  email: { name: () => L('E-mail', 'Email'), entries: ['gmail', 'outlook', 'microsoft-365'] },
-  calendar: { name: () => L('Agenda', 'Calendar'), entries: ['google-calendar', 'outlook', 'microsoft-365'] },
-  files: { name: () => L('Arquivos', 'Files'), entries: ['google-drive', 'outlook', 'microsoft-365'] },
-  sheets: { name: () => L('Planilhas', 'Spreadsheets'), entries: ['google-sheets', 'microsoft-365'] },
-  code: { name: () => L('GitHub ou GitLab', 'GitHub or GitLab'), entries: ['github', 'gitlab'] },
-  vulnerabilities: { name: () => L('Falhas de segurança', 'Security vulnerabilities'), entries: ['cve-now'] }
+  email: { name: () => L('shared.store.email'), entries: ['gmail', 'outlook', 'microsoft-365'] },
+  calendar: { name: () => L('shared.store.calendar'), entries: ['google-calendar', 'outlook', 'microsoft-365'] },
+  files: { name: () => L('shared.store.files'), entries: ['google-drive', 'outlook', 'microsoft-365'] },
+  sheets: { name: () => L('shared.store.spreadsheets'), entries: ['google-sheets', 'microsoft-365'] },
+  code: { name: () => L('shared.store.githubOrGitlab'), entries: ['github', 'gitlab'] },
+  vulnerabilities: { name: () => L('shared.store.securityVulnerabilities'), entries: ['cve-now'] }
 }
 
 export interface StoreNeed {

@@ -20,7 +20,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
   // The review, open on these handles (a team's whole, or the one taken alone); null: closed.
   const [review, setReview] = useState<string[] | null>(null)
   const add = (): void => setReview(item.agents.map((a) => a.handle))
-  const cta = team ? L('Montar esse time', 'Set up this team') : L(`Adicionar ${solo.name}`, `Add ${solo.name}`)
+  const cta = team ? L('ui.store.item.setUpThisTeam') : L('ui.store.item.addName', { name: solo.name })
   const byHandle = (h: string): StoreAgent | undefined => item.agents.find((a) => a.handle === h)
   const routines = routinesOf(item.agents)
   const also = teamOf(item)
@@ -28,19 +28,19 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
     <div className="lj-page lj-item">
       <button type="button" className="lj-crumb" onClick={() => navigate({ kind: 'store', ...(team ? { tab: 'teams' as const } : {}) })}>
         <Icon name="chevronBack" size={14} />
-        {L('Loja', 'Store')}
+        {L('ui.store.item.store')}
       </button>
 
       <section className={`lj-cover lj-t-${item.tint} lj-hero`}>
         <div className="lj-hero__text">
-          <span className="lj-cover__eyebrow">{team ? L(`${item.title()} · time oficial do Tucano`, `${item.title()} · official Tucano team`) : L('Agente · feito pelo Tucano', 'Agent · made by Tucano')}</span>
+          <span className="lj-cover__eyebrow">{team ? L('ui.store.item.titleOfficialTucanoTeam', { title: item.title() }) : L('ui.store.item.agentMadeByTucano')}</span>
           <h1 className="lj-cover__title">{item.headline()}</h1>
           <p className="lj-cover__text">{item.about()}</p>
           <div className="lj-hero__act">
             <button type="button" className="lj-cta lj-cta--ink" disabled={!admin} onClick={add}>
               {cta}
             </button>
-            <span>{admin ? (team ? L('Gratuito · você revisa tudo antes de criar', 'Free · you review everything before creating') : L('Gratuito · você revisa antes de criar', 'Free · you review before creating')) : L('Gratuito · só um admin adiciona agentes aqui', 'Free · only an admin adds agents here')}</span>
+            <span>{admin ? (team ? L('ui.store.item.freeYouReviewEverythingBefore') : L('ui.store.item.freeYouReviewBeforeCreating')) : L('ui.store.item.freeOnlyAnAdminAddsAgents')}</span>
           </div>
         </div>
         <Lineup agents={item.agents} size={team ? 92 : 148} />
@@ -50,7 +50,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
         <div className="lj-cols__main">
           {item.steps.length > 0 && (
             <section className="lj-sec">
-              <h2 className="lj-h2">{team ? stepsHeading(item) : L('Como trabalha', 'How it works')}</h2>
+              <h2 className="lj-h2">{team ? stepsHeading(item) : L('ui.store.item.howItWorks')}</h2>
               <div className={`lj-tl ${team ? 'lj-tl--team' : ''}`}>
                 {item.steps.map((s, i) => {
                   const who = byHandle(s.agent)
@@ -73,8 +73,8 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
           {team && (
             <section className="lj-sec">
               <div className="lj-sec__head">
-                <h2 className="lj-h2">{L('Quem é quem', "Who's who")}</h2>
-                <p>{L('Não precisa do time todo? Cada um também vem sozinho.', "Don't need the whole team? Each one also comes alone.")}</p>
+                <h2 className="lj-h2">{L('ui.store.item.whosWho')}</h2>
+                <p>{L('ui.store.item.dontNeedTheWholeTeamEach')}</p>
               </div>
               <div className="lj-whos">
                 {item.agents.map((a) => (
@@ -91,7 +91,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
                       <span className={`tag ${a.asks ? 'tag--warn' : ''}`}>{a.keeps()}</span>
                       {admin && (
                         <button type="button" className="lj-link" onClick={() => setReview([a.handle])}>
-                          {L(`Levar só ${a.name}`, `Take only ${a.name}`)}
+                          {L('ui.store.item.takeOnlyName', { name: a.name })}
                         </button>
                       )}
                     </div>
@@ -107,7 +107,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
 
           {also && (
             <section className="lj-sec lj-sec--tight">
-              <h2 className="lj-h2">{L('Também vem num time', 'Also comes in a team')}</h2>
+              <h2 className="lj-h2">{L('ui.store.item.alsoComesInATeam')}</h2>
               <button type="button" className="lj-solo" onClick={() => navigate({ kind: 'store', item: also.id })}>
                 <span className="lj-solo__faces" aria-hidden="true">
                   {also.agents.map((a) => (
@@ -130,7 +130,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
         <aside className="lj-cols__side">
           <Needs item={item} />
           <div className="lj-box">
-            <h2>{L('Fica com você', 'Stays with you')}</h2>
+            <h2>{L('ui.store.item.staysWithYou')}</h2>
             {keeps(item).map((line) => (
               <div key={line} className="lj-keep">
                 <Icon name="check" size={16} />
@@ -151,7 +151,7 @@ export function StoreItemPage({ item }: { item: StoreItem }): ReactNode {
 
 // Over a team's steps: the stretch of time they fill, as the item says it; none said, no stretch is named.
 const stepsHeading = (item: StoreItem): string =>
-  item.rhythm === 'week' ? L('Uma semana com esse time', 'A week with this team') : item.rhythm === 'month' ? L('Um mês com esse time', 'A month with this team') : L('Como esse time trabalha', 'How this team works')
+  item.rhythm === 'week' ? L('ui.store.item.weekWithThisTeam') : item.rhythm === 'month' ? L('ui.store.item.monthWithThisTeam') : L('ui.store.item.howThisTeamWorks')
 
 // Under the steps: the routines that come, said from the data. Whether they arrive on is the person's
 // to say in the review (and only those whose agent has everything connected can), so nothing here
@@ -159,16 +159,16 @@ const stepsHeading = (item: StoreItem): string =>
 function routinesNote(item: StoreItem): string {
   const all = item.agents.flatMap((a) => a.routines)
   const when = (i: number): string => lowerFirst(describeSchedule(all[i]!.schedule))
-  const one = L('Você escolhe na revisão se ela já chega ligada, e muda o dia quando quiser.', 'You choose in the review whether it arrives on, and change the day whenever you like.')
-  const many = L('Você escolhe na revisão se já chegam ligadas, e muda o dia quando quiser.', 'You choose in the review whether they arrive on, and change the day whenever you like.')
+  const one = L('ui.store.item.youChooseInTheReviewWhether')
+  const many = L('ui.store.item.youChooseInTheReviewWhether2')
   if (item.kind === 'team') {
-    if (all.length === 1) return L(`Vem com 1 rotina. ${one}`, `It comes with 1 routine. ${one}`)
+    if (all.length === 1) return L('ui.store.item.itComesWith1RoutineOne', { one })
     const each = item.agents.every((a) => a.routines.length === 1)
-    return L(`São ${all.length} rotinas${each ? ', uma de cada agente' : ''}. ${many}`, `There are ${all.length} routines${each ? ', one from each agent' : ''}. ${many}`)
+    return L('ui.store.item.thereAreAllcountRoutines', { allCount: all.length, hasEach: !!each, many })
   }
-  if (all.length === 1) return L(`Vem com 1 rotina, “${all[0]!.name()}”, ${when(0)}. ${one}`, `Comes with 1 routine, “${all[0]!.name()}”, ${when(0)}. ${one}`)
+  if (all.length === 1) return L('ui.store.item.comesWith1RoutineNameWhen', { name: all[0]!.name(), when: when(0), one })
   const list = all.map((r, i) => `“${r.name()}” (${when(i)})`).join(', ')
-  return L(`Vem com ${all.length} rotinas: ${list}. ${many}`, `Comes with ${all.length} routines: ${list}. ${many}`)
+  return L('ui.store.item.comesWithAllcountRoutines', { allCount: all.length, list, many })
 }
 
 // What the design promises on every item, said for what this one has.
@@ -176,10 +176,10 @@ function keeps(item: StoreItem): string[] {
   const team = item.kind === 'team'
   const routines = routinesOf(item.agents)
   return [
-    ...(storeNeeds(item.agents).some((n) => n.service === 'email') ? [L('Nenhum e-mail sai sem o seu ok.', 'No email goes out without your OK.')] : []),
-    ...(routines > 1 ? [L('Você escolhe se as rotinas já chegam ligadas.', 'You choose whether the routines arrive on.')] : routines === 1 ? [L('Você escolhe se a rotina já chega ligada.', 'You choose whether the routine arrives on.')] : []),
-    L('Nenhuma conta sua vem ligada.', 'None of your accounts comes connected.'),
-    team ? L('Você troca nome, instruções e modelo de cada um.', 'You change the name, instructions and model of each one.') : L('Você troca nome, instruções e modelo.', 'You change the name, instructions and model.')
+    ...(storeNeeds(item.agents).some((n) => n.service === 'email') ? [L('ui.store.item.noEmailGoesOutWithoutYour')] : []),
+    ...(routines > 1 ? [L('ui.store.item.youChooseWhetherTheRoutines')] : routines === 1 ? [L('ui.store.item.youChooseWhetherTheRoutine')] : []),
+    L('ui.store.item.noneOfYourAccountsComesConnected'),
+    team ? L('ui.store.item.youChangeTheNameInstructions') : L('ui.store.item.youChangeTheNameInstructions2')
   ]
 }
 
@@ -189,8 +189,8 @@ function Instructions({ text }: { text: string }): ReactNode {
   return (
     <section className="lj-sec lj-sec--tight">
       <div className="lj-sec__head">
-        <h2 className="lj-h2">{L('As instruções', 'The instructions')}</h2>
-        <p>{L('É o que chega no seu Tucano. Você muda o que quiser depois.', 'This is what arrives in your Tucano. You change whatever you like afterwards.')}</p>
+        <h2 className="lj-h2">{L('ui.store.item.instructions')}</h2>
+        <p>{L('ui.store.item.thisIsWhatArrivesInYourTucano')}</p>
       </div>
       <div className="lj-instr">
         <RoutinePrompt text={text} className="lj-instr__text" buttonClass="lj-link" lines={4} perLine={110} />
@@ -208,8 +208,8 @@ function Tasks({ item }: { item: StoreItem }): ReactNode {
   return (
     <section className="lj-sec lj-sec--tight">
       <div className="lj-sec__head">
-        <h2 className="lj-h2">{L('Pra testar no primeiro dia', 'To try on the first day')}</h2>
-        <p>{team && item.channel ? L('O primeiro já chega escrito no canal do time, é só enviar.', "The first one arrives written in the team's channel, ready to send.") : L('O primeiro já chega escrito na conversa, é só enviar.', 'The first one arrives written in the conversation, ready to send.')}</p>
+        <h2 className="lj-h2">{L('ui.store.item.toTryOnTheFirstDay')}</h2>
+        <p>{team && item.channel ? L('ui.store.item.firstOneArrivesWrittenIn') : L('ui.store.item.firstOneArrivesWrittenIn2')}</p>
       </div>
       {asks.map(({ a, task }, i) => (
         <div key={i} className="lj-say">
@@ -226,7 +226,7 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
   const needs = storeNeeds(item.agents)
   return (
     <div className="lj-box">
-      <h2>{L('Pra funcionar', 'To work')}</h2>
+      <h2>{L('ui.store.item.toWork')}</h2>
       {needs.map((n) => {
         const here = servedBy(n.service, connectors)
         // Nothing here serves it, but a connector with no sign-in does: the Loja adds it when the agent comes.
@@ -238,7 +238,7 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
               <div className="lj-svc__name">
                 <b>{STORE_SERVICES[n.service].name()}</b>
                 <span className={`tag ${here.length || free ? 'tag--ok' : ''}`} title={here.map((c) => c.name).join(', ') || undefined}>
-                  {here.length ? L('já ligado aqui', 'connected here') : free ? L('sem login', 'no sign-in') : L('falta ligar', 'not connected')}
+                  {here.length ? L('ui.store.item.connectedHere') : free ? L('ui.store.item.noSignIn') : L('ui.store.item.notConnected')}
                 </span>
               </div>
               <small>{n.why()}</small>
@@ -252,17 +252,17 @@ function Needs({ item }: { item: StoreItem }): ReactNode {
             <Icon name="laptop" size={18} />
           </span>
           <div className="lj-svc__text">
-            <b>{L('Computador próprio', 'A computer of its own')}</b>
-            <small>{L('Liga sozinho: um Linux isolado do seu computador. Na primeira vez, baixa o sistema.', 'Turns on by itself: a Linux isolated from your computer. The first time, it downloads the system.')}</small>
+            <b>{L('ui.store.item.computerOfItsOwn')}</b>
+            <small>{L('ui.store.item.turnsOnByItselfALinuxIsolated')}</small>
           </div>
         </div>
       )}
       <p className="lj-box__note">
         {needs.length
-          ? L('Cada serviço entra com o seu login. O que faltar, ligue quando quiser: o acesso entra sozinho.', 'Each service comes in with your sign-in. Connect what is missing whenever you like: the access comes in by itself.')
+          ? L('ui.store.item.eachServiceComesInWithYour')
           : item.agents.some((a) => a.web !== false)
-            ? L('Nada pra ligar: trabalha com a web.', 'Nothing to connect: it works with the web.')
-            : L('Nada pra ligar.', 'Nothing to connect.')}
+            ? L('ui.store.item.nothingToConnectItWorksWith')
+            : L('ui.store.item.nothingToConnect')}
       </p>
     </div>
   )

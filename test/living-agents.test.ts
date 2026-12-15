@@ -1,8 +1,7 @@
 // Agents that work on their own until the work is done (src/core/jobs.ts and its use in src/core/runs.ts):
 // the brakes that stop work that no longer moves, Continuar, someone called in when it's theirs, a failure
 // that passes waiting to try again, where a request lands, and what teammates hear while they work.
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { testDir } from './helpers/temp'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -58,7 +57,7 @@ function team(script: Record<string, (n: number) => Line>): Runner {
   }
   const engines = { claude, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') } as Record<EngineId, Engine>
   const computers = { call: async (_a: Agent, _n: string, args: Record<string, unknown>): Promise<{ result: CallToolResult }> => ({ result: textResult(`ok: ${String(args['command'])}`) }) }
-  return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: mkdtempSync(join(tmpdir(), 'ad-living-')), gateway, computers, notify: (title) => void notes.push(title) })
+  return new Runner({ db, engines, settings: async () => settings, emit: () => {}, workDir: testDir('ad-living-'), gateway, computers, notify: (title) => void notes.push(title) })
 }
 
 const said = (): Message[] => db.messages().filter((m) => m.author.kind === 'agent')
@@ -67,7 +66,7 @@ const whoSaid = (): string[] => said().map((m) => (m.author as { id: string }).i
 const toolText = (r: unknown): string => ((r as CallToolResult).content ?? []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
 
 beforeEach(async () => {
-  db = new Db(join(mkdtempSync(join(tmpdir(), 'ad-db-')), 'test.db'))
+  db = new Db(join(testDir('ad-db-'), 'test.db'))
   turns = []
   chimes = []
   notes = []
@@ -81,6 +80,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await gateway.stop()
+  db.close()
 })
 
 describe('the brakes on a piece of work', () => {
@@ -220,7 +220,7 @@ describe('a failure that passes', () => {
     db.saveAgent(agent('clara', { reportsTo: 'orion' }))
     db.createConversation({ id: 'dm', kind: 'dm', name: 'orion', members: ['orion'] })
   })
-  const asking = (n: number): Line => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'clara', pedido: 'responda o Fulano' }), '') : 'Pronto: a Clara respondeu o Fulano.')
+  const asking = (n: number): Line => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'clara', request: 'responda o Fulano' }), '') : 'Pronto: a Clara respondeu o Fulano.')
 
   it('waits and tries again by itself, with the request still open and no one told, then goes on', async () => {
     let down = true
@@ -295,7 +295,7 @@ describe('where a request lands', () => {
   })
 
   it('stays right here, under my message, when the one asked is in this conversation', async () => {
-    const r = team({ bento: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'nico', pedido: 'veja o build' }), '') : 'Pronto: o Nico viu o build.'), nico: () => 'O build passou.' })
+    const r = team({ bento: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'nico', request: 'veja o build' }), '') : 'Pronto: o Nico viu o build.'), nico: () => 'O build passou.' })
     await r.send('eng', '@bento veja o build')
     await r.idle()
     const mine = db.messages().find((m) => m.author.kind === 'person')!
@@ -307,7 +307,7 @@ describe('where a request lands', () => {
   })
 
   it('goes to their DM with me when they are not in it, wherever they are in the tree', async () => {
-    const r = team({ dev: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'pedir', { para: 'nico', pedido: 'veja o build' }), '') : 'Pronto.'), nico: () => 'O build passou.' })
+    const r = team({ dev: (n) => (n === 1 ? async (t) => (await callTool(t.mcpUrl!, 'delegate', { to: 'nico', request: 'veja o build' }), '') : 'Pronto.'), nico: () => 'O build passou.' })
     await r.send('c', '@dev peça pro nico ver o build')
     await r.idle()
     const dm = db.conversations().find((c) => c.kind === 'dm' && c.name === 'nico')!
@@ -328,8 +328,8 @@ describe('where a request lands', () => {
       orion: (n) =>
         n === 1
           ? async (t) => {
-              await callTool(t.mcpUrl!, 'pedir', { para: 'clara', pedido: 'escreva o texto da landing' })
-              await callTool(t.mcpUrl!, 'pedir', { para: 'bia', pedido: 'monte a página com o texto' })
+              await callTool(t.mcpUrl!, 'delegate', { to: 'clara', request: 'escreva o texto da landing' })
+              await callTool(t.mcpUrl!, 'delegate', { to: 'bia', request: 'monte a página com o texto' })
               return ''
             }
           : 'Pronto: texto e página.',

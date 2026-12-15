@@ -111,6 +111,7 @@ export class DocsIndex {
     for (const [c, t] of [['status', 'TEXT'], ['official_version', 'INTEGER'], ['status_by', 'TEXT'], ['status_at', 'INTEGER'], ['status_note', "TEXT NOT NULL DEFAULT ''"], ['routine_id', 'TEXT'], ['cataloged_at', 'INTEGER'], ['filing', 'TEXT'], ['summary_auto', 'INTEGER NOT NULL DEFAULT 0']] as const) this.ensureColumn('docs', c, t)
     // The time on disk of a file read and found to be the bytes on record (see docs-scan.ts).
     this.ensureColumn('docs', 'disk_at', 'INTEGER')
+    this.ensureColumn('docs', 'disk_signature', 'TEXT')
   }
 
   private ensureColumn(table: string, column: string, type: string): void {
@@ -158,14 +159,12 @@ export class DocsIndex {
       )
       .run(d.id, d.folderId, d.name, d.kind, d.summary, d.size, d.hash, d.version, JSON.stringify(d.origin), d.createdBy, d.createdAt, d.updatedBy, d.updatedAt, d.trashedAt, d.status, d.officialVersion, d.statusBy, d.statusAt, d.statusNote, d.routineId, d.catalogedAt, d.filing ? JSON.stringify(d.filing) : null)
   }
-  // Files whose time on disk is newer than the last change on record, yet hold the same bytes (a restore
-  // or a copy writes every file with the current time): the time they were checked at, so the scan reads
-  // each of them once and not again at every pass.
-  diskTimes(): Map<string, number> {
-    return new Map((this.db.prepare('SELECT id, disk_at FROM docs WHERE disk_at IS NOT NULL').all() as Row[]).map((r) => [String(r['id']), Number(r['disk_at'])]))
+  // Independent of edits to the document's title, summary and other metadata.
+  diskSignatures(): Map<string, string> {
+    return new Map((this.db.prepare('SELECT id, disk_signature FROM docs WHERE disk_signature IS NOT NULL').all() as Row[]).map((r) => [String(r['id']), String(r['disk_signature'])]))
   }
-  setDiskAt(id: string, at: number): void {
-    this.db.prepare('UPDATE docs SET disk_at = ? WHERE id = ?').run(at, id)
+  setDiskSignature(id: string, signature: string): void {
+    this.db.prepare('UPDATE docs SET disk_signature = ? WHERE id = ?').run(signature, id)
   }
   // Whether a document's summary is the automatic first-characters one (the cataloguer may replace it).
   summaryAuto(id: string): boolean {

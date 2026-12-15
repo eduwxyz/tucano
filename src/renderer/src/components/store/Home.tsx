@@ -25,7 +25,7 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
   const featured = featuredOf(items)
   // An item alone is its large cover: the same one again as a card under it would only repeat it.
   const cards = items.length > 1 ? items : []
-  const label = (t: StoreTab): string => (t === 'agents' ? L('Agentes', 'Agents') : L('Times', 'Teams'))
+  const label = (t: StoreTab): string => (t === 'agents' ? L('ui.store.home.agents') : L('ui.store.home.teams'))
   // Arrows walk the two, as in any tab list.
   const keys = (e: KeyboardEvent<HTMLElement>): void => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
@@ -43,13 +43,13 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
         </button>
       )}
       <header className="lj-head">
-        <h1 className="lj-h1">{L('Loja', 'Store')}</h1>
-        <p className="lj-sub">{L('Agentes e times prontos, feitos pelo Tucano. Você revisa antes de criar, e o que eles mandam pra outra pessoa pede o seu ok.', 'Ready-made agents and teams, made by Tucano. You review before creating, and what they send to someone else asks for your OK.')}</p>
+        <h1 className="lj-h1">{L('ui.store.home.store')}</h1>
+        <p className="lj-sub">{L('ui.store.home.readyMadeAgentsAndTeamsMade')}</p>
       </header>
 
       <div className="lj-filter">
         {filter && (
-          <div className="lj-seg" role="tablist" aria-label={L('O que mostrar', 'What to show')} onKeyDown={keys}>
+          <div className="lj-seg" role="tablist" aria-label={L('ui.store.home.whatToShow')} onKeyDown={keys}>
             {TABS.map((t) => (
               <button key={t} type="button" role="tab" id={`lj-tab-${t}`} aria-selected={t === tab} aria-controls="lj-shelf" tabIndex={t === tab ? 0 : -1} className={`lj-seg__b ${t === tab ? 'is-on' : ''}`} onClick={() => navigate({ kind: 'store', tab: t })}>
                 {label(t)}
@@ -60,8 +60,8 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
         )}
         <span className="lj-hint">
           {tab === 'agents'
-            ? L('Cada um chega sabendo fazer um trabalho. Bom pra começar pequeno.', 'Each one arrives knowing how to do one job. Good for starting small.')
-            : L('Vários agentes que já trabalham juntos. Dá pra levar o time inteiro ou só um deles.', 'Several agents that already work together. You can take the whole team or just one of them.')}
+            ? L('ui.store.home.eachOneArrivesKnowingHow')
+            : L('ui.store.home.severalAgentsThatAlready')}
         </span>
       </div>
 
@@ -74,18 +74,18 @@ export function StoreHome({ tab: asked, back }: { tab: StoreTab; back?: { to: Vi
             ))}
           </div>
         ) : (
-          !featured && <p className="lj-quiet">{L('Nada por aqui ainda.', 'Nothing here yet.')}</p>
+          !featured && <p className="lj-quiet">{L('ui.store.home.nothingHereYet')}</p>
         )}
       </div>
 
       <p className="lj-more">
-        {L('Não achou o que precisa? ', "Didn't find what you need? ")}
+        {L('ui.store.home.didntFindWhatYouNeed')}
         <button type="button" className="lj-link" onClick={() => void openFeedback()}>
-          {L('Peça um agente ou um time', 'Ask for an agent or a team')}
+          {L('ui.store.home.askForAnAgentOrATeam')}
         </button>
-        {L(', ou ', ', or ')}
+        {L('ui.store.home.or')}
         <button type="button" className="lj-link" onClick={makeWithTuca}>
-          {L('monte o seu com o Tuca', 'build your own with Tuca')}
+          {L('ui.store.home.buildYourOwnWithTuca')}
         </button>
         .
       </p>
@@ -99,11 +99,11 @@ function Featured({ item }: { item: StoreItem }): ReactNode {
   return (
     <section className="lj-cover lj-t-ink lj-feature">
       <div className="lj-feature__text">
-        <span className="lj-cover__eyebrow">{team ? L(`Time em destaque · ${item.title()}`, `Featured team · ${item.title()}`) : L('Agente em destaque', 'Featured agent')}</span>
+        <span className="lj-cover__eyebrow">{team ? L('ui.store.home.featuredTeamTitle', { title: item.title() }) : L('ui.store.home.featuredAgent')}</span>
         <h2 className="lj-cover__title">{item.headline()}</h2>
         <p className="lj-cover__text">{item.about()}</p>
         <button type="button" className="lj-cta lj-cta--beak lj-stretch" onClick={() => open(item)}>
-          {team ? L('Ver o time', 'See the team') : L(`Ver ${item.agents[0]?.name ?? ''}`, `See ${item.agents[0]?.name ?? ''}`)}
+          {team ? L('ui.store.home.seeTheTeam') : L('ui.store.home.seeName', { name: item.agents[0]?.name ?? '' })}
           <Icon name="forward" size={16} />
         </button>
       </div>
@@ -138,7 +138,7 @@ function Card({ item }: { item: StoreItem }): ReactNode {
               <span key={m}>{m}</span>
             ))}
           </span>
-          <span className="lj-card__free">{L('Gratuito', 'Free')}</span>
+          <span className="lj-card__free">{L('ui.store.home.free')}</span>
         </div>
       </div>
     </article>

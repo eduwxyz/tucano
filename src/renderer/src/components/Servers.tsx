@@ -49,9 +49,9 @@ export function ServersCard(): ReactNode {
   }
   const forget = async (s: Server): Promise<void> => {
     const ok = await confirmDialog({
-      title: L(`Esquecer o Tucano em ${s.name}?`, `Forget the Tucano at ${s.name}?`),
-      body: L('Só este computador esquece o acesso. O Tucano do servidor continua lá, com tudo.', "Remove access from this computer. The server and its data stay unchanged."),
-      confirm: L('Esquecer', 'Forget'),
+      title: L('ui.servers.forgetTheTucanoAtName', { name: s.name }),
+      body: L('ui.servers.removeAccessFromThisComputer'),
+      confirm: L('ui.servers.forget'),
       danger: true
     })
     if (ok) await api.forget(s.id)
@@ -60,17 +60,14 @@ export function ServersCard(): ReactNode {
   return (
     <>
       <Card
-        title={L('Servidores', 'Servers')}
-        lead={L(
-          'Um Tucano que roda num servidor, ligado o tempo todo, aberto aqui mesmo: escolha na lista do topo da barra lateral, e volte pela faixa de cima. Os agentes e as conversas são os de lá; nada deste computador vai pra ele.',
-          "Open a server workspace from the sidebar switcher; return with the bar above it. Its data stays on the server. Your local workspace is not uploaded."
-        )}
+        title={L('ui.servers.servers')}
+        lead={L('ui.servers.openAServerWorkspaceFrom')}
       >
         <div className="key-row">
           <Icon name="laptop" />
           <div className="grow">
-            <strong>{L('Este computador', 'This computer')}</strong>
-            <p className="muted small">{L('O Tucano desta janela: os agentes, as rotinas e os apps deste computador.', 'The Tucano in this window: the agents, routines and apps of this computer.')}</p>
+            <strong>{L('ui.servers.thisComputer')}</strong>
+            <p className="muted small">{L('ui.servers.tucanoInThisWindowTheAgents')}</p>
           </div>
         </div>
         {list.map((s) => (
@@ -79,14 +76,14 @@ export function ServersCard(): ReactNode {
               <Icon name="globe" />
               <div className="grow">
                 <strong>{s.name}</strong>
-                <p className="muted small">{s.open ? L('Aberto numa janela', 'Open in a window') : L('Pareado com este computador', 'Paired with this computer')}</p>
+                <p className="muted small">{s.open ? L('ui.servers.openInAWindow') : L('ui.servers.pairedWithThisComputer')}</p>
               </div>
               <div className="row">
                 <button className="btn btn--sm btn--primary" onClick={() => api.open(s.id)}>
-                  {s.open ? L('Mostrar', 'Show') : L('Abrir', 'Open')}
+                  {s.open ? L('ui.servers.show') : L('ui.servers.open')}
                 </button>
                 <button className="btn btn--sm btn--ghost" onClick={() => void forget(s)}>
-                  {L('Esquecer', 'Forget')}
+                  {L('ui.servers.forget')}
                 </button>
               </div>
             </div>
@@ -95,11 +92,8 @@ export function ServersCard(): ReactNode {
         ))}
       </Card>
       <Card
-        title={L('Conectar a um servidor', 'Connect to a server')}
-        lead={L(
-          'Cole o link de conexão que o servidor deu (tucano://connect…, ou o link de entrada do navegador, com ?code=). Quem tem o link controla os agentes de lá: cole só links seus ou de quem você confia.',
-          "Paste a trusted tucano://connect… or ?code= sign-in link. Anyone with it can control the server’s agents."
-        )}
+        title={L('ui.servers.connectToAServer')}
+        lead={L('ui.servers.pasteATrustedTucanoConnect')}
       >
         <form
           className="row"
@@ -110,7 +104,7 @@ export function ServersCard(): ReactNode {
         >
           <input className="grow" type="password" autoComplete="off" spellCheck={false} placeholder="tucano://connect?url=…" value={link} onChange={(e) => (setLink(e.target.value), setError(''))} />
           <button className="btn btn--sm btn--primary" type="submit" disabled={!link.trim() || busy}>
-            {L('Conectar', 'Connect')}
+            {L('ui.servers.connect')}
           </button>
         </form>
         {error && <p className="note note--error">{error}</p>}
@@ -150,7 +144,7 @@ export function ServerBar(): ReactNode {
     <div className="server-bar">
       <Icon name="globe" size={14} />
       <span className="server-bar__name">
-        {L('Tucano em', 'Tucano at')} <strong>{on.name}</strong>
+        {L('ui.servers.tucanoAt')} <strong>{on.name}</strong>
       </span>
       <span className="grow" />
       {servers
@@ -161,7 +155,7 @@ export function ServerBar(): ReactNode {
           </button>
         ))}
       <button className="btn btn--sm" onClick={() => api.local()}>
-        <Icon name="laptop" size={14} /> {L('Voltar pra este computador', 'Back to this computer')}
+        <Icon name="laptop" size={14} /> {L('ui.servers.backToThisComputer')}
       </button>
     </div>
   )
@@ -177,12 +171,12 @@ function useNodeInfo(): NodeInfo | null {
   return live ?? first
 }
 
-const LINK: Record<UplinkStatus['state'], { pt: string; en: string; tone: string }> = {
-  connected: { pt: 'Conectado: os agentes de lá podem usar este computador quando trabalham pra você.', en: 'Connected: its agents can use this computer when they work for you.', tone: 'is-ok' },
-  connecting: { pt: 'Conectando…', en: 'Connecting…', tone: '' },
-  refused: { pt: '', en: '', tone: 'is-bad' },
-  outdated: { pt: '', en: '', tone: 'is-bad' },
-  error: { pt: '', en: '', tone: 'is-bad' }
+const LINK: Record<UplinkStatus['state'], { text?: string; tone: string }> = {
+  connected: { text: 'ui.servers.link.connected', tone: 'is-ok' },
+  connecting: { text: 'ui.servers.link.connecting', tone: '' },
+  refused: { tone: 'is-bad' },
+  outdated: { tone: 'is-bad' },
+  error: { tone: 'is-bad' }
 }
 
 // Under a server: lend it this computer (its terminal, the folders lent below, its browser and apps), or stop.
@@ -200,12 +194,9 @@ function Lend({ server, status, main, folders }: { server: Server; status?: Upli
   const turn = async (on: boolean): Promise<void> => {
     if (on) {
       const ok = await confirmDialog({
-        title: L(`Deixar o Tucano em ${server.name} usar este computador?`, `Let the Tucano at ${server.name} use this computer?`),
-        body: L(
-          'Os agentes de lá passam a usar o terminal, as pastas que você emprestar, o navegador e os apps deste computador, só quando trabalham pra você, com as aprovações configuradas lá. Funciona enquanto este app estiver aberto. Desligue aqui a qualquer hora.',
-          'Its agents can use this computer’s terminal, shared folders, browser and apps only when working for you, under the server’s approvals. Access lasts while this app is open. Turn it off here at any time.'
-        ),
-        confirm: L('Deixar usar', 'Let it')
+        title: L('ui.servers.letTheTucanoAtNameUseThis', { name: server.name }),
+        body: L('ui.servers.itsAgentsCanUseThisComputers'),
+        confirm: L('ui.servers.letIt')
       })
       if (!ok) return
     }
@@ -217,13 +208,13 @@ function Lend({ server, status, main, folders }: { server: Server; status?: Upli
   const connected = server.node && status?.state === 'connected'
   return (
     <div className="server-lend">
-      <Toggle on={server.node} label={L(`Deixar ${server.name} usar este computador`, `Let ${server.name} use this computer`)} onChange={(on) => void turn(on)} />
+      <Toggle on={server.node} label={L('ui.servers.letNameUseThisComputer', { name: server.name })} onChange={(on) => void turn(on)} />
       <div className="grow">
-        <span className="small">{L('Deixar este servidor usar este computador', 'Let this server use this computer')}</span>
-        {server.node && !main && <p className="muted small">{L('Quem empresta é o workspace principal: as pastas e os apps estão nas Configurações dele.', 'The main workspace shares this computer. Its folders and apps are in Settings.')}</p>}
+        <span className="small">{L('ui.servers.letThisServerUseThisComputer')}</span>
+        {server.node && !main && <p className="muted small">{L('ui.servers.mainWorkspaceSharesThisComputer')}</p>}
         {shown && (
           <p className={`small server-lend__state ${shown.tone}`} role={shown.tone === 'is-bad' ? 'alert' : undefined}>
-            {status!.error ?? L(shown.pt, shown.en)}
+            {status!.error ?? (shown.text ? L(shown.text) : '')}
           </p>
         )}
         {server.node && main && (
@@ -232,21 +223,21 @@ function Lend({ server, status, main, folders }: { server: Server; status?: Upli
               <Icon name={folders.length ? 'check' : 'folder'} size={14} />
               <span className="small grow">
                 {folders.length
-                  ? L(`Pastas: ${folders.map(shortPath).join(', ')}`, `Folders: ${folders.map(shortPath).join(', ')}`)
-                  : L('Nenhuma pasta ainda: empreste a dos seus projetos.', 'No folders yet: lend your projects’ folder.')}
+                  ? L('ui.servers.foldersFolders', { folders: folders.map(shortPath).join(', ') })
+                  : L('ui.servers.noFoldersYetLendYourProjects')}
               </span>
               {pick && (
                 <button className={`btn btn--sm ${folders.length ? 'btn--ghost' : 'btn--primary'}`} onClick={() => void lendFolder()}>
-                  {folders.length ? L('Outra pasta', 'Another folder') : L('Emprestar uma pasta', 'Lend a folder')}
+                  {folders.length ? L('ui.servers.anotherFolder') : L('ui.servers.lendAFolder')}
                 </button>
               )}
             </div>
             <div className="server-lend__step">
               <Icon name="users" size={14} />
-              <span className="small grow">{L('Escolha, no servidor, os agentes que usam este computador.', 'On the server, choose the agents that can use this computer.')}</span>
+              <span className="small grow">{L('ui.servers.onTheServerChooseTheAgents')}</span>
               {api.openAgents && (
-                <button className="btn btn--sm btn--primary" disabled={!connected} title={connected ? undefined : L('Assim que conectar', 'Once it connects')} onClick={() => api.openAgents!(server.id)}>
-                  {L('Escolher os agentes', 'Pick the agents')}
+                <button className="btn btn--sm btn--primary" disabled={!connected} title={connected ? undefined : L('ui.servers.onceItConnects')} onClick={() => api.openAgents!(server.id)}>
+                  {L('ui.servers.pickTheAgents')}
                 </button>
               )}
             </div>
@@ -273,22 +264,19 @@ export function NodeCard(): ReactNode {
   if (!info || !main || !lent.length) return null
   return (
     <Card
-      title={L('O que este computador empresta', 'What this computer lends')}
-      lead={L(
-        `Pra ${lent.map((s) => s.name).join(', ')}: o terminal, o navegador e os conectores deste computador vão junto; as pastas e os apps, só os de baixo. Tudo segue as aprovações configuradas no servidor.`,
-        `Shared with ${lent.map((s) => s.name).join(', ')}: this computer’s terminal, browser and connectors, plus only the folders and apps listed below. All access follows the approvals set on the server.`
-      )}
+      title={L('ui.servers.whatThisComputerLends')}
+      lead={L('ui.servers.sharedWithLentThisComputers', { lent: lent.map((s) => s.name).join(', ') })}
     >
       {!paused && (
         // No duplicates: the agents and routines that moved to the server stop here. The node keeps serving.
         <div className="node-card__twice">
           <span>
             {running
-              ? L(`${running} ${running === 1 ? 'rotina ligada roda' : 'rotinas ligadas rodam'} também aqui. Se os agentes moram no servidor, pause este computador pra nada rodar duas vezes; ele continua emprestando terminal, arquivos e apps.`, `${running} enabled ${running === 1 ? 'routine runs' : 'routines run'} here too. If the agents live on the server, pause this computer so nothing runs twice; it keeps lending its terminal, files and apps.`)
-              : L('Se os agentes moram no servidor, pause este computador pra nada responder duas vezes; ele continua emprestando terminal, arquivos e apps.', 'If the agents live on the server, pause this computer so nothing answers twice; it keeps lending its terminal, files and apps.')}
+              ? L('ui.servers.runningEnabledRoutinesRun', { running })
+              : L('ui.servers.ifTheAgentsLiveOnTheServer')}
           </span>
           <button className="btn btn--sm" onClick={() => updateSettings({ paused: true })}>
-            {L('Pausar este computador', 'Pause this computer')}
+            {L('ui.servers.pauseThisComputer')}
           </button>
         </div>
       )}
@@ -297,7 +285,7 @@ export function NodeCard(): ReactNode {
         {/* The apps the servers' agents may use here (Premiere, Notes…), each to read or to change: the
             same picker as an agent's page. */}
         <div className="node-card__apps">
-          <span className="field__label">{L('Apps que ele empresta', 'Apps it lends')}</span>
+          <span className="field__label">{L('ui.servers.appsItLends')}</span>
           <AppsCard apps={info.apps} onChange={(apps) => void call('setNode', { apps }).then(setInfo, () => {})} />
         </div>
         <NodeLog />
@@ -324,11 +312,11 @@ function NodeFolders({ info, onChange }: { info: NodeInfo; onChange: (info: Node
   const folders = info.folders ?? []
   return (
     <div className="node-card__apps">
-      <span className="field__label">{L('Pastas que ele empresta', 'Folders it lends')}</span>
+      <span className="field__label">{L('ui.servers.foldersItLends')}</span>
       <p className="muted small">
         {folders.length
-          ? L('As ferramentas de arquivo do servidor só alcançam estas pastas. O terminal alcança o que você alcança, com as mesmas aprovações de um agente neste computador.', "The server’s file tools can access only these folders. The terminal can access what you can, under the same approvals as an agent on this computer.")
-          : L('Nenhuma pasta ainda: as ferramentas de arquivo do servidor não leem nem gravam nada aqui. Empreste as pastas dos seus projetos. O terminal alcança o que você alcança, com as mesmas aprovações de um agente neste computador.', "No folders shared. The server’s file tools cannot read or write files here until you share folders. The terminal can access what you can, under the same approvals as an agent on this computer.")}
+          ? L('ui.servers.serversFileToolsCanAccess')
+          : L('ui.servers.noFoldersSharedTheServers')}
       </p>
       {folders.length > 0 && (
         <div className="apps-list">
@@ -338,7 +326,7 @@ function NodeFolders({ info, onChange }: { info: NodeInfo; onChange: (info: Node
               <code className="node-card__path grow" title={f}>
                 {shortPath(f)}
               </code>
-              <button className="icon-btn icon-btn--sm" title={L('Parar de emprestar', 'Stop lending')} aria-label={L(`Parar de emprestar ${shortPath(f)}`, `Stop lending ${shortPath(f)}`)} disabled={busy} onClick={() => run(call('removeNodeFolder', { path: f }))}>
+              <button className="icon-btn icon-btn--sm" title={L('ui.servers.stopLending')} aria-label={L('ui.servers.stopLendingShortpath', { shortPath: shortPath(f) })} disabled={busy} onClick={() => run(call('removeNodeFolder', { path: f }))}>
                 <Icon name="x" size={14} />
               </button>
             </div>
@@ -348,7 +336,7 @@ function NodeFolders({ info, onChange }: { info: NodeInfo; onChange: (info: Node
       {error && <p className="note note--error">{error}</p>}
       {pick && (
         <button className="btn btn--sm apps-add" disabled={busy} onClick={add}>
-          <Icon name="plus" size={14} /> {folders.length ? L('Emprestar outra pasta', 'Lend another folder') : L('Emprestar uma pasta', 'Lend a folder')}
+          <Icon name="plus" size={14} /> {folders.length ? L('ui.servers.lendAnotherFolder') : L('ui.servers.lendAFolder')}
         </button>
       )}
     </div>
@@ -367,21 +355,21 @@ function NodeLog(): ReactNode {
   useEffect(() => {
     if (open && !entries) load()
   }, [open])
-  const time = (at: number): string => new Date(at).toLocaleString(L('pt-BR', 'en-US'), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const time = (at: number): string => new Date(at).toLocaleString(L('ui.servers.enUs'), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
   return (
     <div className="node-card__apps">
       <div className="node-log__head">
         <FoldToggle open={open} onToggle={() => setOpen(!open)}>
-          {L('O que o servidor rodou aqui', 'What the server ran here')}
+          {L('ui.servers.whatTheServerRanHere')}
         </FoldToggle>
         {open && (
           <button className="btn btn--sm btn--ghost" onClick={load}>
-            {L('Atualizar', 'Refresh')}
+            {L('ui.servers.refresh')}
           </button>
         )}
       </div>
       {open && error && <p className="note note--error">{error}</p>}
-      {open && entries && !entries.length && <p className="muted small">{L('Nada ainda: o servidor não rodou nada neste computador.', "Nothing yet: the server hasn't run anything on this computer.")}</p>}
+      {open && entries && !entries.length && <p className="muted small">{L('ui.servers.nothingYetTheServerHasnt')}</p>}
       {open && entries && entries.length > 0 && (
         <div className="node-log">
           {entries.map((e, i) => (
@@ -389,7 +377,7 @@ function NodeLog(): ReactNode {
               <span className="muted small node-log__time">{time(e.at)}</span>
               <code className="node-log__tool">{e.tool}</code>
               <code className="node-log__summary">{e.summary}</code>
-              <span className={`tag ${e.ok ? '' : 'tag--danger'}`}>{e.ok ? 'ok' : L('erro', 'error')}</span>
+              <span className={`tag ${e.ok ? '' : 'tag--danger'}`}>{e.ok ? 'ok' : L('ui.servers.error')}</span>
               {!e.ok && e.error && <span className="small node-log__error">{e.error}</span>}
             </div>
           ))}

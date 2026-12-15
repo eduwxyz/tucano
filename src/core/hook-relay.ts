@@ -55,6 +55,7 @@ export interface RelayLinkOptions {
   base: string
   id: string
   creds: RelayCreds
+  kind?: RelayKind // what the address is for: the relay's limits follow it (a routine's, unless said)
   onCall: (call: RelayCall) => Promise<{ status: number; text: string }>
   onLimited?: (at: number) => void // the relay turned a call away: too many at once
   onStatus?: (online: boolean) => void
@@ -66,9 +67,13 @@ export interface RelayLinkOptions {
 const PING_MS = 30_000
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000]
 
-// Tells the relay this address is this computer's: its public key, and its secret (the relay keeps the hash).
-export async function registerRelay(base: string, id: string, creds: RelayCreds, f: Fetch = fetch): Promise<void> {
-  const r = await f(`${base}/api/gatilho/${id}/registro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: creds.secret, key: creds.pub }), signal: AbortSignal.timeout(15_000) })
+// 'whatsapp': Meta's webhook, which calls far more often and with bigger bodies than a routine's service.
+export type RelayKind = 'routine' | 'whatsapp'
+
+// Tells the relay this address is this computer's: its public key, its secret (the relay keeps the hash)
+// and what it is for.
+export async function registerRelay(base: string, id: string, creds: RelayCreds, f: Fetch = fetch, kind?: RelayKind): Promise<void> {
+  const r = await f(`${base}/api/gatilho/${id}/registro`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: creds.secret, key: creds.pub, ...(kind && kind !== 'routine' ? { kind } : {}) }), signal: AbortSignal.timeout(15_000) })
   if (!r.ok) throw new Error(`relay ${r.status}`)
 }
 
@@ -128,7 +133,7 @@ export class RelayLink {
   private async loop(): Promise<void> {
     while (!this.stopped) {
       try {
-        await registerRelay(this.o.base, this.o.id, this.o.creds, this.o.fetch)
+        await registerRelay(this.o.base, this.o.id, this.o.creds, this.o.fetch, this.o.kind)
         if (this.stopped) return
         await this.connect()
       } catch (e) {
@@ -177,13 +182,15 @@ export class RelayLink {
     if (m.type === 'limited') return this.o.onLimited?.(typeof m.at === 'number' ? m.at : Date.now())
     if (m.type !== 'call' || typeof m.id !== 'string' || !m.k || !m.iv || !m.c) return
     let out: { status: number; text: string }
+    let opened = false
     try {
       const open = openSealed({ k: m.k, iv: m.iv, c: m.c }, this.o.creds.key)
+      opened = true
       out = await this.o.onCall({ id: m.id, at: typeof m.at === 'number' ? m.at : Date.now(), ...(m.late ? { late: true } : {}), ...open })
     } catch (e) {
       // One that doesn't open was sealed with another key (an address made again): nothing to do with it.
-      console.warn('[relay] a call did not open:', e instanceof Error ? e.message : e)
-      out = { status: 400, text: '' }
+      console.warn('[relay] call failed:', e instanceof Error ? e.message : e)
+      out = { status: opened ? 503 : 400, text: '' }
     }
     if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ack', id: m.id, status: out.status, text: out.text }))
   }

@@ -10,19 +10,21 @@
 //   node out/main/server.js pair [minutes]   a one-time link for the owner's phone (or a browser)
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { serveArtifact } from './artifact-http'
+import { serveArtifact, serveMiniApp } from './artifact-http'
 import { Forwarder, isPrivate } from './forward'
+import { saveUpload, UploadTooLarge } from './upload'
 import { ARTIFACT_CSP, attachment, BASE_HEADERS, body, clientIp, decodedPath, Doors, doorOf, PAGE_HEADERS, PERSON_KEY, sameOrigin, signIn } from './guard'
 import { codeMinutes, PairCodes } from './pair-codes'
 import { htmlPage, pairLinkPage, pairPost, type PairDoor } from './pair-http'
 import { NodeLinkHttp } from './node-link-http'
 import { HOOK_PATH, hookRequest } from './hook-http'
+import { WHATSAPP_PATH, whatsappRequest } from './whatsapp-http'
 import { Preview } from './preview'
 import { vault } from './vault'
 import { applyRestore } from '../core/restore'
@@ -30,7 +32,8 @@ import { openSigned, signedFor, verifyLocal } from '../core/local-paths'
 import { pairingLink } from '../shared/servers'
 import { ACCESS_SHIM, INSECURE_CONTEXT_SHIM, RELOAD_SHIM } from './web-shim'
 import { Grants, invitePage, joinFields, NO_ACCESS_PAGE, notifyNote, personNotice, Signins, Streams, UNAUTHORIZED_TEXT, Viewers, type Stream, type Who } from './people'
-import type { Person } from '../shared/types'
+import type { InviteInfo, Person } from '../shared/types'
+import { inLang, isLang, L, lang, langOf, type Lang } from '../shared/lang'
 
 const dataDir = process.env['TUCANO_DATA'] || join(homedir(), '.tucano-server')
 const host = process.env['TUCANO_HOST'] || '127.0.0.1'
@@ -137,7 +140,7 @@ function fromCore(msg: CoreRequest): void {
     return
   }
   if (msg.type === 'auth-result') return waits.get(id ?? '')?.(msg.person ?? (msg.removed ? { removed: true } : undefined))
-  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
+  if (msg.type === 'join-result' || msg.type === 'invite-info-result' || msg.type === 'device-key-result' || msg.type === 'mcp-result' || msg.type === 'hook-result' || msg.type === 'whatsapp-webhook-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'doc-file-result') return waits.get(id ?? '')?.((msg as unknown as { data: unknown }).data)
   if (msg.type === 'access-result') return waits.get(id ?? '')?.((msg as unknown as { ok: boolean }).ok)
   // Removed, or their role changed: what the server remembered of them goes (see personNotice).
@@ -162,6 +165,15 @@ function fromCore(msg: CoreRequest): void {
     // Only when there's no Chrome: the core drives Chrome or Chromium itself when one is installed.
     toCore({ type: 'browser-result', id, error: 'install Google Chrome or Chromium on the server for the agents’ browser' })
   }
+}
+
+// The app a page's connection comes from, by its user agent: only the kind, nothing else of it is kept.
+function clientKind(ua: string | undefined): 'desktop' | 'web' | 'ios' | 'android' | 'unknown' {
+  if (!ua) return 'unknown'
+  if (/\bElectron\//.test(ua)) return 'desktop'
+  if (/iPhone|iPad|iPod/.test(ua)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  return /Mozilla\//.test(ua) ? 'web' : 'unknown'
 }
 
 // The page's connections: each one a port of the core, events down its stream, and someone's.
@@ -334,6 +346,8 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // A routine's address from outside: no sign-in, the address is the key (hookRequest).
   const hook = publicUrl.startsWith('https://') ? HOOK_PATH.exec(url.pathname) : null
   if (hook) return hookRequest(req, res, hook[1]!, ip, (msg, ms) => ask(msg, ms), trustProxy)
+  // Meta's official WhatsApp API (whatsapp-http.ts): no sign-in, the verify token and the app secret's signature are the key.
+  if (url.pathname === WHATSAPP_PATH && publicUrl.startsWith('https://')) return whatsappRequest(req, res, url, (msg, ms) => ask(msg, ms), trustProxy)
   // A one-time code (pair-codes.ts), traded for a key of the device's own: the phone posts it here,
   // and so does the page a browser's /?code= opens (opening it spends nothing: see pair-http.ts).
   // No sign-in: the code is what counts, and a wrong one counts as a guess.
@@ -345,7 +359,7 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
   // guesser of codes waits at that door; the other door stays open (see Doors).
   if (doorOf(url.pathname, req.method, url.searchParams.has('invite')) === 'join' && !sameToken(offered)) {
     if (doors.blocked('join', ip)) return void res.writeHead(429, { ...BASE_HEADERS, 'retry-after': '600' }).end()
-    if (req.method === 'GET') return void invitePageFor(req, res, url.searchParams.get('invite') ?? '')
+    if (req.method === 'GET') return void invitePageFor(req, res, url, ip)
     return void joinPage(req, res, ip)
   }
   // The link with ?token= signs this browser in, then drops it from the address bar. Lax, not
@@ -371,46 +385,57 @@ function handle(req: IncomingMessage, res: ServerResponse): void {
     })
 }
 
-// An invite that brings someone back comes with their name filled in (they can still change it).
-// An app asks for JSON (accept: application/json): whose Tucano it is, and that name.
-async function invitePageFor(req: IncomingMessage, res: ServerResponse, code: string): Promise<void> {
-  const info = code ? await ask<{ name?: string; team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
-  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...(info?.name ? { name: info.name } : {}) })
-  htmlPage(res, invitePage({ owner: ownerName, code, ...(info?.name ? { name: info.name } : {}), ...(info?.team ? { team: info.team } : {}) }))
+// The invite's page, in the language asked (?lang=, the page's own switch) or the browser's, and nothing about
+// the team for a code that lets no one in now (counted as a guess: opening the page never spends a code).
+// An app asks for JSON (accept: application/json): whose Tucano it is, whom the invite is for, and what the page shows.
+async function invitePageFor(req: IncomingMessage, res: ServerResponse, url: URL, ip: string): Promise<void> {
+  const code = (url.searchParams.get('invite') ?? '').slice(0, 200)
+  const info = await inviteInfo(code)
+  if (!info.role) doors.fail('join', ip)
+  if (wantsJson(req)) return json(res, 200, { owner: ownerName, ...info })
+  const pick = pageLang(req, url.searchParams.get('lang'))
+  htmlPage(res, inLang(pick, () => invitePage({ code, lang: pick, info, owner: ownerName })), info.role ? 200 : 410)
 }
 
-// The company's name for the invite page shown again with an error: only a code that still stands gets one.
-const teamOf = async (code: string): Promise<{ team?: string }> => {
-  const info = code ? await ask<{ team?: string }>({ type: 'invite-info', code: code.slice(0, 200) }, 5_000) : undefined
-  return info?.team ? { team: info.team } : {}
+const inviteInfo = async (code: string): Promise<InviteInfo> => (code ? ((await ask<InviteInfo>({ type: 'invite-info', code }, 5_000)) ?? {}) : {})
+
+// The language of a page no one is signed in on: the one picked on it, else the browser's first, else the Tucano's.
+function pageLang(req: IncomingMessage, picked: unknown): Lang {
+  if (isLang(picked)) return picked
+  const first = String(req.headers['accept-language'] ?? '').split(',')[0]?.split(';')[0]?.trim()
+  return first ? langOf(first) : lang()
 }
 
 const wantsJson = (req: IncomingMessage): boolean => /application\/json/.test(String(req.headers['accept'] ?? ''))
 const json = (res: ServerResponse, status: number, value: unknown): void =>
   void res.writeHead(status, { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(value))
 
-// The invite's form: a code and a name become a person with a key, kept in this browser's cookie.
-// A code that's wrong, used or expired counts as a guess.
+// The invite's form: a code, a name and what they do become a person with a key, kept in this browser's cookie.
+// A code that's wrong, used or expired counts as a guess. What goes wrong is said in the page's language.
 async function joinPage(req: IncomingMessage, res: ServerResponse, ip: string): Promise<void> {
   if (!sameOrigin(req)) return void res.writeHead(403, BASE_HEADERS).end()
   // An app (the phone) sends JSON and reads JSON: the key itself, never a cookie.
   const app = /application\/json/.test(String(req.headers['content-type'] ?? ''))
-  let fields: { code: string; name: string }
+  let fields: ReturnType<typeof joinFields>
   try {
     fields = joinFields(await body(req, 16 * 1024), req.headers['content-type'])
   } catch {
     return void res.writeHead(413, BASE_HEADERS).end()
   }
-  if (!fields.name.trim()) {
-    if (app) return json(res, 400, { error: 'Diga seu nome. · Tell us your name.' })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, error: 'Diga seu nome. · Tell us your name.', ...(await teamOf(fields.code)) }), 400)
+  const pick = pageLang(req, fields.lang)
+  const again = async (error: string): Promise<void> => {
+    const info = await inviteInfo(fields.code)
+    htmlPage(res, inLang(pick, () => invitePage({ code: fields.code, lang: pick, info, owner: ownerName, error, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}) })), 400)
   }
-  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name })
+  if (!fields.name.trim()) {
+    const error = inLang(pick, () => L('core.people.tellUsYourName'))
+    return app ? json(res, 400, { error }) : again(error)
+  }
+  const out = await ask<{ key?: string; error?: string }>({ type: 'join', code: fields.code, name: fields.name, ...(fields.about !== undefined ? { about: fields.about } : {}), lang: pick })
   if (!out?.key) {
     doors.fail('join', ip)
-    const error = out?.error ?? 'O Tucano não respondeu. Tente de novo. · Tucano didn’t answer. Try again.'
-    if (app) return json(res, 400, { error })
-    return htmlPage(res, invitePage({ owner: ownerName, code: fields.code, name: fields.name, error, ...(await teamOf(fields.code)) }), 400)
+    const error = out?.error ?? inLang(pick, () => L('server.index.tucanoDidntAnswerTryAgain'))
+    return app ? json(res, 400, { error }) : again(error)
   }
   if (app) return json(res, 200, { key: out.key })
   const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
@@ -449,25 +474,19 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // folder of their own under Enviados: no name of theirs lands beside the owner's files.
     if (!forMessage && who.role === 'member') return void res.writeHead(403, BASE_HEADERS).end()
     const dir = forMessage ? (who.person && who.role !== 'owner' ? join(homedir(), 'Enviados', who.person) : join(homedir(), 'Enviados')) : join(dataDir, 'uploads')
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    let path = forMessage ? join(dir, name) : join(dir, `${randomUUID()}-${name}`)
-    for (let n = 2; forMessage && existsSync(path); n++) path = join(dir, name.replace(/(\.[^.]*)?$/, ` (${n})$1`))
-    const out = createWriteStream(path, { mode: 0o600 })
-    let size = 0
-    const fail = (code: number): void => {
-      out.destroy()
-      rmSync(path, { force: true })
-      if (!res.headersSent) res.writeHead(code, BASE_HEADERS).end()
-    }
-    req.on('data', (c: Buffer) => {
-      size += c.length
-      if (size > MAX_UPLOAD) {
-        req.destroy()
-        fail(413)
+    // The client can disconnect while mkdir/open is pending, before the iterator takes over.
+    req.on('error', () => {})
+    void saveUpload(req, dir, forMessage ? name : `${randomUUID()}-${name}`, MAX_UPLOAD).then(
+      (path) => json(res, 200, { path }),
+      (err) => {
+        // Past the limit, the rest isn't read: the 413 goes out and the connection closes.
+        const tooLarge = err instanceof UploadTooLarge
+        if (tooLarge) res.once('finish', () => req.destroy())
+        else req.resume()
+        if (!res.destroyed) res.writeHead(tooLarge ? 413 : req.aborted ? 400 : 500, { ...BASE_HEADERS, ...(tooLarge ? { connection: 'close' } : {}) }).end()
+        else if (tooLarge) req.destroy()
       }
-    })
-    req.on('error', () => fail(400))
-    req.pipe(out).on('finish', () => !res.headersSent && res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'application/json' }).end(JSON.stringify({ path })))
+    )
     return
   }
 
@@ -492,7 +511,9 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
     // The core learns whose port this is: nothing named is the owner, as on a desktop. A person's
     // page also says which of their keys (by its hash): the one Settings › Pessoas marks as this device.
     const cookie = cookieToken(req)
-    toCore(who.owner ? null : { person: who.person, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
+    // What kind of app opened it (the desktop app's server window, the phone, a browser), for the usage data's count of who opened Tucano.
+    const client = clientKind(req.headers['user-agent'])
+    toCore(who.owner ? { client } : { person: who.person, client, ...(cookie && PERSON_KEY.test(cookie) ? { device: createHash('sha256').update(cookie).digest('base64url') } : {}) }, [port])
     req.on('close', () => {
       clearInterval(beat)
       streams.delete(id)
@@ -606,6 +627,8 @@ function signedIn(req: IncomingMessage, res: ServerResponse, url: URL, who: Who)
   // What the agents showed in the chat, sandboxed as on the desktop, or saved (?download).
   // Only who sees the conversation it was shown in (someone else's DM: not found).
   if (serveArtifact(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { artifact: id }), type: (path) => TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream' })) return
+  // A mini-app's page, for who sees the conversation it was made in (src/core/mini-apps.ts).
+  if (serveMiniApp(res, url, { dataDir, may: (id) => grants.may(who.person ?? ownerId, { app: id }) })) return
 
   // A document (Documentos): the core says where its file is when this person may see it (`v`: an older version).
   // A refusal and a missing file answer the same, so nothing says a document is there.
@@ -690,10 +713,15 @@ const WEB = `${INSECURE_CONTEXT_SHIM}(() => {
     }
     ch.port2.onmessage = (m) => {
       if (firstAsk === null && m.data && m.data.method === 'snapshot') firstAsk = m.data.id
-      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m.data) }).then((r) => {
+      const { id } = m.data
+      const fail = (status) => ch.port2.postMessage({ id, transport: status })
+      const body = JSON.stringify(m.data)
+      if (body.length > 64 * 1024 * 1024 || new Blob([body]).size > 64 * 1024 * 1024) return fail(413)
+      fetch('./rpc?c=' + encodeURIComponent(client), { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(120000) }).then((r) => {
+        if (!r.ok) fail(r.status)
         if (access.answer(r.status)) return es.close()
         if (r.status === 410) restart()
-      })
+      }, () => fail(0))
     }
   }
   // A notification of the system, as the desktop app shows, unless the person is reading that

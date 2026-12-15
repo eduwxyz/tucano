@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deflateRawSync } from 'node:zlib'
+import { crc32, deflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { Db } from '../src/core/db'
 import { applyForeignTeam, hueColor, IMPORT_CAPS, openBotSchedule, readForeignZip, tucanoSchedule } from '../src/core/agent-import'
@@ -29,6 +29,7 @@ function zip(files: Record<string, string | Buffer>, opts: { deflate?: boolean; 
     c.writeUInt32LE(0x02014b50, 0)
     c.writeUInt16LE(0x808, 8)
     c.writeUInt16LE(opts.deflate ? 8 : 0, 10)
+    c.writeUInt32LE(crc32(data), 16)
     c.writeUInt32LE(body.length, 20)
     c.writeUInt32LE(opts.claim?.[name] ?? data.length, 24)
     c.writeUInt16LE(n.length, 28)

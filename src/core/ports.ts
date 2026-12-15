@@ -1,5 +1,5 @@
 // mcp: where the desktop answers MCP for the person's harnesses (src/core/mcp-http.ts), on 127.0.0.1 only.
-// The app gives each workspace its webhook port + 100 (src/main/index.ts).
+// The desktop registry reserves all three. Standalone processes default to webhook + 100.
 export function workspacePorts(env: NodeJS.ProcessEnv = process.env): { webhook: number; git: number; mcp: number } {
   const read = (key: string, fallback: number): number => {
     const port = env[key] === undefined ? fallback : Number(env[key])

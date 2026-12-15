@@ -52,6 +52,9 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: true
           provenance: false
+          # The usage data's write-only key (docs/telemetry.md): without it the image sends none.
+          build-args: |
+            TUCANO_TELEMETRY_SECRET=${{ secrets.TUCANO_TELEMETRY_SECRET }}
           tags: ${{ env.IMAGE }}:${{ env.TAG }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

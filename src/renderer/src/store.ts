@@ -7,7 +7,7 @@ import type { Connectable, HarnessConnect, HarnessKey, HarnessLevel, McpInfo } f
 import { L, setLang } from '../../shared/lang'
 import type { Answer } from '../../shared/questions'
 import type { HermesPreview } from '../../shared/hermes-import'
-import type { CoreEvent, Method, ModelRefreshResult, Params } from '../../shared/rpc'
+import type { CoreEvent, Method, MiniAppCallResult, MiniAppDataChange, MiniAppDataOp, ModelRefreshResult, Params, Snapshot } from '../../shared/rpc'
 import type { AppProvider } from '../../shared/connector-catalog'
 import {
   artifactUrl,
@@ -67,6 +67,7 @@ import {
   type VoiceStatus,
   type ProposalsResult,
   type BackupSummary,
+  type RestorePreview,
   type NodeInfo,
   type FeedbackDraft
 } from '../../shared/types'
@@ -75,14 +76,16 @@ import type { StoreAdded, StoreReview } from '../../shared/store-plan'
 import { laneSuffix, TEAM_LANE } from '../../shared/lane'
 import { requesterDecides } from '../../shared/actions'
 import { call, connect, disconnect } from './rpc'
+import { restoredIds, scopeSession, readSession, writeSession } from './session'
 import { hashToView, viewToHash } from './address'
 
+import type { MiniApp } from '../../shared/types'
 import type { ExecutionPage, ExecutionQuery, ExecutionStep, HookCheck, HookService, Routine as RoutineRow, RoutineCalls, TracesTest, TracesView } from '../../shared/types'
 export * from '../../shared/types'
 
 export type View =
   | { kind: 'conversation'; id: string; message?: string } // `message`: scroll to it and flash it
-  | { kind: 'agent'; id: string; from?: string } // from: the conversation it was opened from (Leve's way back)
+  | { kind: 'agent'; id: string; from?: string; study?: boolean } // from: the conversation it was opened from (Leve's way back); study: in Leve, its study's page
   | { kind: 'new-agent'; draft?: Agent; fromMessage?: string } // a draft from a Tuca card, to edit before creating
   | { kind: 'tuca'; from?: View; making?: boolean; byHand?: boolean } // the Tuca's screen; closing goes back to `from`. making: opened to make an agent, so the proposal is beside the chat. byHand: opened on the templates form ("Quem vai trabalhar com você?")
   | { kind: 'approvals' }
@@ -100,6 +103,8 @@ export type View =
   | { kind: 'settings' }
   | { kind: 'missions' } // what to try next, each bringing a part of the sidebar on a new install
   | { kind: 'store'; item?: string; tab?: 'agents' | 'teams' } // the Loja (components/store): its home on one kind (agents when unset), or an item's page
+  | { kind: 'app'; id: string } // a mini-app on its own (components/MiniApp.tsx)
+  | { kind: 'apps' } // every mini-app this person sees
   // Leve (settings.viewMode 'leve'), the simple face over the same data (components/leve):
   | { kind: 'home' } // Início: what needs me, what was done, the team now
   | { kind: 'pedidos' } // Pedidos ao Tuca: every request to the Tuca; one opens as a conversation
@@ -122,6 +127,7 @@ export interface State {
   threadSeen: Record<string, number> // thread root id → when I last had it open (what came after is new)
   navOpen: boolean // on a phone, the sidebar slid in over the view
   view: View | null
+  recents: string[]
   navBack: View[] // the screens behind this one, newest last: the ← button walks back through them
   navForward: View[] // the screens ahead after going back, newest last: the → button walks forward
   me: { name: string; initials: string }
@@ -144,12 +150,15 @@ export interface State {
   approvals: Approval[]
   memories: Memory[]
   artifacts: Artifact[]
+  miniApps: MiniApp[] // the mini-apps I see, with my own pins (src/core/mini-apps.ts)
   computers: ComputerInfo[]
   browsers: BrowserView[]
   routines: Routine[]
   skills: Skill[]
   wikiRev: number // goes up when a wiki page changes: the wiki screens read again
+  whatsappRev: number // goes up when a WhatsApp number changes: its screen reads again
   docsRev: number // goes up when a folder or a document changes: Documentos reads again
+  invitesRev: number // goes up when an invite is made, taken back, renewed or used: useInvites reads again (admins)
   browserSessionsRev: number // goes up when where the agents' browsers are signed in changes: whoever lists it reads again
   voiceRev: number // goes up when dictation's model changes (downloading, done, removed)
   platform: Os
@@ -172,10 +181,13 @@ export interface Toast {
   leaving?: boolean // fading out
 }
 
-export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'search' } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
+// 'invite': a new invite (its form, and first the team's name when it has none); 'invite-ready': an invite's
+// link to send, shown once (`summary`: its role, what they do and what they see); 'person-access': what a
+// member sees, by their id.
+export type Dialog = { kind: 'members' | 'settings' | 'channel-people'; id: string } | { kind: 'archived' | 'new-channel' | 'shortcuts' | 'invite' } | { kind: 'search'; conversationId?: string } | { kind: 'invite-ready'; link: string; name?: string; summary: string } | { kind: 'person-access'; personId: string } | { kind: 'workspaces'; create?: boolean } | { kind: 'oauth'; id: string; url: string } | { kind: 'feedback'; image?: { type: 'image/png' | 'image/jpeg'; data: string }; draft?: FeedbackDraft; from?: string } // image: the window, taken before it opened; draft: what the Tuca wrote, from his message `from`
 
 // `thread`: the replies to a message (its id), next to the conversation.
-export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string }
+export type Panel = { kind: 'artifact'; id: string } | { kind: 'service'; agentId: string; name: string } | { kind: 'browser'; agentId: string } | { kind: 'thread'; id: string; focus?: string; token?: number }
 
 export const initials = (name: string): string =>
   name
@@ -202,11 +214,14 @@ let state: State = {
   ready: false,
   threadSeen: loadSeen(),
   wikiRev: 0,
+  whatsappRev: 0,
   docsRev: 0,
+  invitesRev: 0,
   browserSessionsRev: 0,
   voiceRev: 0,
   navOpen: false,
   view: null,
+  recents: [],
   navBack: [],
   navForward: [],
   me: { name: 'Eu', initials: 'EU' },
@@ -221,11 +236,11 @@ let state: State = {
   settings: {
     workspaceName: '',
     context: '',
-    engines: { claude: { installed: false, loggedIn: false }, codex: { installed: false, loggedIn: false }, opencode: { installed: false, loggedIn: false }, pi: { installed: false, loggedIn: false }, antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false }, endpoint: { installed: false, loggedIn: false } },
+    engines: { claude: { installed: false, loggedIn: false }, codex: { installed: false, loggedIn: false }, opencode: { installed: false, loggedIn: false }, pi: { installed: false, loggedIn: false }, antigravity: { installed: false, loggedIn: false }, cursor: { installed: false, loggedIn: false }, grok: { installed: false, loggedIn: false }, cline: { installed: false, loggedIn: false }, hermes: { installed: false, loggedIn: false }, endpoint: { installed: false, loggedIn: false }, copilot: { installed: false, loggedIn: false } },
     routerModel: 'haiku',
     memoryModel: 'haiku',
     memoryLearning: 'approve',
-    defaultLimit: 2_000_000,
+    defaultLimit: 0,
     approvalTtlHours: 24,
     theme: 'system',
     language: 'pt'
@@ -240,6 +255,7 @@ let state: State = {
   approvals: [],
   memories: [],
   artifacts: [],
+  miniApps: [],
   computers: [],
   browsers: [],
   routines: [],
@@ -261,7 +277,16 @@ let state: State = {
 const listeners = new Set<() => void>()
 
 function set(update: (s: State) => State): void {
+  const previous = state
   state = update(state)
+  if (previous.view !== state.view && state.view?.kind === 'conversation' && state.ready) {
+    const id = state.view.id
+    if (state.recents[0] !== id) {
+      const recents = [id, ...state.recents.filter((c) => c !== id)].slice(0, 12)
+      state = { ...state, recents }
+      writeSession('recent', JSON.stringify(recents))
+    }
+  }
   listeners.forEach((l) => l())
 }
 
@@ -630,20 +655,36 @@ export function useLiveText(m: Message, every = 0): string {
     (l: () => void) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       let last = 0
+      let cadence = every
+      let frame: number | undefined
+      const resume = (): void => { if (!document.hidden) l() }
+      if (every && typeof document !== 'undefined') document.addEventListener('visibilitychange', resume)
       const off = listen(liveListeners, m.id, () => {
         if (!every) return l()
+        if (typeof document !== 'undefined' && document.hidden) return
         if (timer) return
         timer = setTimeout(
           () => {
             timer = undefined
             last = Date.now()
             l()
+            // Leave breathing room for input when the last batch took several frames.
+            // Recover gradually, and only sample while words are arriving.
+            if (frame === undefined && typeof requestAnimationFrame === 'function') {
+              const sent = last
+              frame = requestAnimationFrame(() => {
+                frame = undefined
+                cadence = Date.now() - sent > 32 ? Math.min(160, cadence + 40) : Math.max(every, cadence - 8)
+              })
+            }
           },
-          Math.max(0, last + every - Date.now())
+          Math.max(0, last + cadence - Date.now())
         )
       })
       return () => {
         clearTimeout(timer)
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        if (every && typeof document !== 'undefined') document.removeEventListener('visibilitychange', resume)
         off()
       }
     },
@@ -676,7 +717,7 @@ export function useFrame(lane: string): string | undefined {
 // My name: the owner's is the settings' (what the agents have always called them); anyone else's, theirs.
 function withMe(s: State): State {
   const person = s.people.find((p) => p.id === s.you)
-  const name = (person && person.role !== 'owner' ? person.name : s.settings.workspaceName) || L('Eu', 'Me')
+  const name = (person && person.role !== 'owner' ? person.name : s.settings.workspaceName) || L('ui.store.me')
   return s.me.name === name ? s : { ...s, me: { name, initials: initials(name) } }
 }
 
@@ -694,6 +735,8 @@ function apply(e: CoreEvent): void {
   if (e.type === 'thinking') return state.settings.showThinking === true ? streamThought(e.id, e.text) : undefined
   if (e.type === 'browser_frame') return showFrame(e.lane, e.frame)
   if (e.type === 'tasks') return void (state.tasks && loadTasks())
+  // A change to an app's own data goes to its open pages, not into the state.
+  if (e.type === 'mini_app_data') return void miniAppDataListeners.forEach((fn) => fn(e.appId, e.change))
   set((s) => {
     switch (e.type) {
       case 'node':
@@ -740,6 +783,11 @@ function apply(e: CoreEvent): void {
         return { ...s, memories: s.memories.filter((m) => m.id !== e.id) }
       case 'artifact':
         return { ...s, artifacts: upsert(s.artifacts, e.artifact) }
+      case 'mini_app': {
+        // A change that says nothing of my pin (the app made again) keeps the one I have.
+        const was = s.miniApps.find((a) => a.id === e.app.id)
+        return { ...s, miniApps: upsert(s.miniApps, { ...e.app, pinned: e.app.pinned ?? was?.pinned }) }
+      }
       case 'computer': {
         const others = s.computers.filter((c) => c.agentId !== e.computer.agentId)
         return { ...s, computers: [...others, e.computer] }
@@ -764,6 +812,7 @@ function apply(e: CoreEvent): void {
         return {
           ...s,
           conversations: left,
+          miniApps: s.miniApps.filter((a) => a.conversationId !== e.id),
           messages,
           history,
           navBack: s.navBack.filter(notGone),
@@ -781,8 +830,12 @@ function apply(e: CoreEvent): void {
         return { ...s, skills: s.skills.filter((k) => k.id !== e.id) }
       case 'wiki':
         return { ...s, wikiRev: s.wikiRev + 1 }
+      case 'whatsapp':
+        return { ...s, whatsappRev: s.whatsappRev + 1 }
       case 'docs':
         return { ...s, docsRev: s.docsRev + 1 }
+      case 'invites':
+        return { ...s, invitesRev: s.invitesRev + 1 }
       case 'voice':
         return { ...s, voiceRev: s.voiceRev + 1 }
       case 'people':
@@ -826,7 +879,7 @@ export async function start(): Promise<void> {
     }
   })
   // In a browser the screen rides in the address, so a reload (a phone bringing the tab back)
-  // opens where it was. The desktop keeps it in memory, as before.
+  // opens where it was. Desktop sessions are scoped below.
   const web = windowless()
   if (web) {
     const write = (): void => {
@@ -843,21 +896,37 @@ export async function start(): Promise<void> {
       else write()
     })
   }
+  const workspace = !web && window.tucano.workspaces?.list().then((w) => w.selected, () => undefined)
   await connect(apply)
   const snap = await call('snapshot')
+  scopeSession(workspace ? await workspace : undefined, snap.you)
+  const resume = !web && !state.view && stillThere(hashToView(readSession('route')), snap)
+  let route = ''
+  let thread = readSession('thread')
+  if (!web) subscribe(() => {
+    const next = state.view && viewToHash(state.view)
+    if (!next) return
+    const root = state.panel?.kind === 'thread' ? state.panel.id : ''
+    if (next !== route) writeSession('route', route = next)
+    if (root !== thread) writeSession('thread', thread = root)
+  })
   thoughts.clear() // A replacement snapshot may no longer grant access to previously shown replies.
   for (const b of snap.browsers) showFrame(b.lane, b.frame)
+  // Someone who just came in with an invite opens once on their welcome (see arrivalView).
+  const arrival = state.view ? undefined : arrivalView(snap)
   set((s) => {
     const first = snap.conversations.find((c) => c.kind === 'channel') ?? snap.conversations[0]
-    const there = web ? stillThere(hashToView(location.hash), snap) : undefined
-    const view: View = s.view ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
+    const there = web ? stillThere(hashToView(location.hash), snap) : resume || undefined
+    const view: View = s.view ?? arrival ?? there ?? (snap.settings.viewMode === 'leve' ? { kind: 'home' } : first ? { kind: 'conversation', id: first.id } : { kind: 'new-agent' })
     return {
       ...withSettings({ ...s, you: snap.you, people: snap.people }, snap.settings),
       ready: true,
+      recents: restoredIds('recent', snap.conversations),
       needsName: !!snap.needsName,
       webhookPort: snap.webhookPort ?? 47717,
       defaultWorkspace: snap.defaultWorkspace ?? true,
       view,
+      ...(view === resume && view.kind === 'conversation' && thread ? { panel: { kind: 'thread' as const, id: thread } } : {}),
       agents: snap.agents,
       conversations: snap.conversations,
       messages: byConversation(snap.messages),
@@ -866,6 +935,7 @@ export async function start(): Promise<void> {
       approvals: snap.approvals,
       memories: snap.memories,
       artifacts: snap.artifacts,
+      miniApps: snap.miniApps ?? [],
       computers: snap.computers,
       browsers: snap.browsers,
       routines: snap.routines,
@@ -882,6 +952,21 @@ export async function start(): Promise<void> {
       former: snap.former ?? []
     }
   })
+  // Once: the next time the app opens, it opens where it always does.
+  const guest = snap.settings.onboarding?.guest
+  if (arrival && guest) updateSettings({ onboarding: { ...snap.settings.onboarding!, guest: { ...guest, landed: true } } })
+}
+
+// Where someone who just came in with an invite opens, the first time: in Completo, their DM with the Tuca,
+// where his welcome waits (who invited them and for what, where to begin); in the Leve, Início. Nothing once
+// they landed, and never for the owner.
+export function arrivalView(snap: Pick<Snapshot, 'settings' | 'conversations' | 'agents' | 'people' | 'you'>): View | undefined {
+  const guest = snap.settings.onboarding?.guest
+  if (!guest || guest.landed || snap.people.find((p) => p.id === snap.you)?.role === 'owner') return undefined
+  if (snap.settings.viewMode === 'leve') return { kind: 'home' }
+  const tuca = snap.agents.find((a) => a.kind === 'tuca')
+  const dm = tuca && snap.conversations.find((c) => c.kind === 'dm' && c.name === tuca.id && c.owner === snap.you)
+  return dm ? { kind: 'conversation', id: dm.id } : undefined
 }
 
 // ---------- selectors ----------
@@ -950,7 +1035,7 @@ export const personName = (s: Pick<State, 'you' | 'people' | 'me'> & { former?: 
   const here = s.people.find((p) => p.id === id)?.name
   if (here) return here
   const gone = s.former?.find((p) => p.id === id)?.name
-  return gone ? L(`${gone} (saiu)`, `${gone} (left)`) : L('Alguém', 'Someone')
+  return gone ? L('ui.store.goneLeft', { gone }) : L('ui.store.someone')
 }
 export const personById = (s: Pick<State, 'people'>, id: string | undefined): Person | undefined => (id ? s.people.find((p) => p.id === id) : undefined)
 // Who this window is. Before the snapshot (or on an old core) there's no one: the owner, as always.
@@ -977,13 +1062,15 @@ export const teamMode = (s: Pick<State, 'people'>): boolean => s.people.length >
 // With more than one person here, a group's agents act only when someone calls them with @, and answer in
 // the thread of that message (src/core/runs.ts, send). Alone, on a computer or a server, as always.
 export const mentionsOnly = (s: Pick<State, 'people'>): boolean => s.people.length > 1
-export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('Dono', 'Owner') : r === 'admin' ? 'Admin' : L('Membro', 'Member'))
+export const roleLabel = (r: Person['role']): string => (r === 'owner' ? L('ui.store.owner') : r === 'admin' ? 'Admin' : L('ui.store.member'))
 // Who decides an agent's approvals: admins, the agent's person, and whoever covers for them now.
 // A kind of action the agent leaves to whoever asked is theirs to allow too (src/shared/actions.ts).
 // A call on someone's own account (a connector each person connects) is theirs alone, even over an admin.
 export const canDecide = (s: Pick<State, 'people' | 'you' | 'agents'>, a: Pick<Approval, 'agentId'> & Partial<Pick<Approval, 'connectorId' | 'tool' | 'args' | 'requestedBy' | 'account'>>): boolean => {
   if (a.account) return a.account === s.you
   if (amAdmin(s)) return true
+  // A WhatsApp message goes out as the number's owner: admins alone decide it.
+  if (a.connectorId === 'whatsapp') return false
   const agent = s.agents.find((x) => x.id === a.agentId)
   if (a.requestedBy === s.you && a.connectorId && a.tool && requesterDecides(agent, { connectorId: a.connectorId, tool: a.tool, args: a.args ?? {} })) return true
   const owner = personById(s, agent?.owner)
@@ -998,7 +1085,7 @@ export function conversationTitle(s: State, c: Conversation): string {
   // Between two people, it is called by the other one's name.
   if (c.pair) return personName(s, pairOther(s, c) ?? '')
   if (c.kind === 'channel') return c.name
-  return agentById(s, c.name)?.name ?? L('Agente', 'Agent')
+  return agentById(s, c.name)?.name ?? L('ui.store.agent')
 }
 
 // ---------- toasts ----------
@@ -1039,7 +1126,7 @@ function fire<M extends Method>(failed: string, method: M, ...params: Params<M> 
   return call(method, ...params).then(
     () => {},
     (e: unknown) => {
-      if (!state.coreDown) toast(`${failed} ${e instanceof Error && e.message ? e.message : L('Tente de novo.', 'Try again.')}`)
+      if (!state.coreDown) toast(`${failed} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
     }
   )
 }
@@ -1127,7 +1214,7 @@ export const goForward = (): void =>
 export function updateSettings(patch: Partial<Omit<Settings, 'engines'>>): void {
   // optimistic, so typing stays instant; the owner's name given here (the introduction) is the name asked once
   set((s) => ({ ...withSettings(s, { ...s.settings, ...patch }), needsName: patch.workspaceName?.trim() ? false : s.needsName }))
-  void fire(L('Não consegui salvar a configuração.', "I couldn't save the setting."), 'updateSettings', { patch })
+  void fire(L('ui.store.iCouldntSaveTheSetting'), 'updateSettings', { patch })
 }
 
 // Leve or Completo, for this person (settings.viewMode). The screens of one don't exist in the
@@ -1143,7 +1230,7 @@ export function setViewMode(mode: 'leve' | 'completo'): void {
   navigate(mode === 'leve' ? { kind: 'home' } : completoStart(state))
 }
 
-export const refreshEngines = (): void => void fire(L('Não consegui conferir os modelos.', "I couldn't check the models."), 'refreshEngines')
+export const refreshEngines = (): void => void fire(L('ui.store.iCouldntCheckTheModels'), 'refreshEngines')
 export const refreshModels = (): Promise<ModelRefreshResult> => call('refreshModels')
 export const voiceStatus = (): Promise<VoiceStatus> => call('voiceStatus')
 export const voiceDownload = (model: VoiceModelId): Promise<void> => call('voiceDownload', { model })
@@ -1192,7 +1279,7 @@ export type InstalledApp = { name: string; bundleId?: string; path?: string; run
 export const installedApps = (): Promise<InstalledApp[]> => call('installedApps')
 export const openApps = (): Promise<{ name: string; bundleId?: string }[]> => call('openApps')
 export const installDesktop = (): Promise<{ opened: boolean; command: string; needsNode?: boolean }> => call('installDesktop')
-export const desktopPermissions = (): void => void fire(L('Não consegui abrir as permissões.', "I couldn't open the permissions."), 'desktopPermissions')
+export const desktopPermissions = (): void => void fire(L('ui.store.iCouldntOpenThePermissions'), 'desktopPermissions')
 
 export const setAgentModels = (agentIds: string[], modelId: string): Promise<number> => call('setAgentModels', { agentIds, modelId })
 
@@ -1243,13 +1330,13 @@ export const makeWithTuca = (): void => navigate({ kind: 'tuca', making: true, f
 // The same screen, opened straight on the templates form (the + by Agentes): the Tuca is one link away from it.
 export const makeAgent = (): void => navigate({ kind: 'tuca', making: true, byHand: true, from: state.view?.kind === 'tuca' ? state.view.from : (state.view ?? undefined) })
 // One card of a reply (index: which), or every one still open (draft: its new-agent card too).
-export const applyProposal = (messageId: string, index = 0): Promise<{ id: string }> => call('applyProposal', { messageId, index })
+export const applyProposal = (messageId: string, index = 0, instructions?: string): Promise<{ id: string }> => call('applyProposal', { messageId, index, ...(instructions !== undefined ? { instructions } : {}) })
 export const dismissProposal = (messageId: string, index = 0): void => void call('dismissProposal', { messageId, index }).catch(() => {})
 export const applyProposals = (messageId: string, draft: boolean): Promise<ProposalsResult> => call('applyProposals', { messageId, draft })
 export const dismissProposals = (messageId: string, draft: boolean): void => void call('dismissProposals', { messageId, draft }).catch(() => {})
 export const undoProposal = (messageId: string, index?: number, draft?: boolean): Promise<void> => call('undoProposal', { messageId, ...(index !== undefined ? { index } : {}), ...(draft ? { draft } : {}) })
 export const undoProposals = (messageId: string): Promise<ProposalsResult> => call('undoProposals', { messageId })
-export const settleDraft = (messageId: string, agentId?: string): void => void fire(L('Não consegui salvar o cartão.', "I couldn't save the card."), 'settleDraft', { messageId, agentId })
+export const settleDraft = (messageId: string, agentId?: string): void => void fire(L('ui.store.iCouldntSaveTheCard'), 'settleDraft', { messageId, agentId })
 
 export async function openDm(agentId: string): Promise<void> {
   const id = await call('openDm', { agentId })
@@ -1258,12 +1345,12 @@ export async function openDm(agentId: string): Promise<void> {
 
 // A click on a colleague in the Leve: their conversation, not their page. Says so when it can't open.
 export const chatWith = (agentId: string): void =>
-  void openDm(agentId).catch((e: unknown) => toast(`${L('Não consegui abrir a conversa.', "I couldn't open the conversation.")} ${e instanceof Error ? e.message : ''}`.trim()))
+  void openDm(agentId).catch((e: unknown) => toast(`${L('ui.store.iCouldntOpenTheConversation')} ${e instanceof Error ? e.message : ''}`.trim()))
 
 // Asks an agent something from somewhere else (the organogram): it goes to its DM, and I stay where I am.
 export async function askAgent(agentId: string, text: string, images: ImageUpload[] = [], files: FileUpload[] = []): Promise<string> {
   const id = await call('openDm', { agentId })
-  sendMessage(id, text, images, undefined, files)
+  if (!(await sendMessage(id, text, images, undefined, files))) throw new Error(L('ui.store.iCouldntSendTheMessage'))
   return id
 }
 
@@ -1273,16 +1360,16 @@ export function setGrant(agentId: string, connectorId: string, level: GrantLevel
 }
 
 export const updateTool = (connectorId: string, name: string, patch: Partial<Pick<ConnectorTool, 'cls' | 'enabled' | 'highRisk'>>): void =>
-  void fire(L('Não consegui salvar a ferramenta.', "I couldn't save the tool."), 'updateTool', { connectorId, name, patch })
+  void fire(L('ui.store.iCouldntSaveTheTool'), 'updateTool', { connectorId, name, patch })
 
 export const addConnector = (input: ConnectorInput): Promise<string> => call('addConnector', { input })
 // On Composio: each app's sign-in link (Gmail, the calendar…), or that it's linked already.
 export const linkApps = (id: string, apps: string[]): Promise<{ app: string; url?: string; linked?: boolean }[]> => call('linkApps', { id, apps })
 // A computer lent to this server: exactly these agents use it (its person decides, even without being an admin).
 export const shareComputer = (connectorId: string, agentIds: string[]): void =>
-  void fire(L('Não consegui mudar quem usa o computador.', "I couldn't change who uses the computer."), 'shareComputer', { connectorId, agentIds })
-export const removeConnector = (id: string): void => void fire(L('Não consegui remover o conector.', "I couldn't remove the connector."), 'removeConnector', { id })
-export const reconnectConnector = (id: string): void => void fire(L('Não consegui reconectar.', "I couldn't reconnect."), 'reconnectConnector', { id })
+  void fire(L('ui.store.iCouldntChangeWhoUsesThe'), 'shareComputer', { connectorId, agentIds })
+export const removeConnector = (id: string): void => void fire(L('ui.store.iCouldntRemoveTheConnector'), 'removeConnector', { id })
+export const reconnectConnector = (id: string): void => void fire(L('ui.store.iCouldntReconnect'), 'reconnectConnector', { id })
 export const setConnectorToken = (id: string, token: string): Promise<void> => call('setConnectorToken', { id, token })
 export const setConnectorIcon = (id: string, icon: string): Promise<void> => call('setConnectorIcon', { id, icon })
 export const setConnectorTimeout = (id: string, timeoutSeconds: number | null): Promise<void> => call('setConnectorTimeout', { id, timeoutSeconds })
@@ -1292,7 +1379,7 @@ export const setOwnApp = (provider: AppProvider, clientId: string, clientSecret:
 export const authorizeConnector = (id: string): void =>
   void call('authorizeConnector', { id }).then(
     (r) => r.url && openDialog({ kind: 'oauth', id, url: r.url }),
-    (e: unknown) => state.coreDown || toast(`${L('Não consegui abrir a autorização.', "I couldn't open the authorization.")} ${e instanceof Error ? e.message : ''}`.trim())
+    (e: unknown) => state.coreDown || toast(`${L('ui.store.iCouldntOpenTheAuthorization')} ${e instanceof Error ? e.message : ''}`.trim())
   )
 export const finishConnectorAuth = (url: string): Promise<boolean> => call('finishConnectorAuth', { url })
 // Whose a connector's account is: the team's, or each person's (an admin's choice; the core says why it can't be).
@@ -1304,6 +1391,12 @@ export const connectMyAccount = (id: string, approval?: string): Promise<void> =
     if (r.url) openDialog({ kind: 'oauth', id, url: r.url })
   })
 export const setMyConnectorToken = (id: string, token: string, approval?: string): Promise<void> => call('setMyConnectorToken', { id, token, ...(approval ? { approval } : {}) })
+// Signing in to GitHub by code (GitHubSignIn): start, check until allowed, then fill a connector with it.
+export const githubSignInStart = (): Promise<{ attempt: string; userCode: string; verificationUri: string; expiresIn: number; interval: number }> => call('githubSignInStart')
+export const githubSignInCheck = (attempt: string): Promise<{ done: true } | { wait: number }> => call('githubSignInCheck', { attempt })
+export const addGitHubConnector = (attempt: string): Promise<{ id: string; installed: boolean }> => call('addGitHubConnector', { attempt })
+export const setConnectorGitHub = (id: string, attempt: string): Promise<{ installed: boolean }> => call('setConnectorGitHub', { id, attempt })
+export const setMyConnectorGitHub = (id: string, attempt: string, approval?: string): Promise<{ installed: boolean }> => call('setMyConnectorGitHub', { id, attempt, ...(approval ? { approval } : {}) })
 export const disconnectMyAccount = (id: string): Promise<void> => call('disconnectMyAccount', { id })
 // A connector each person connects for themselves, and whether the reader's own account on it is connected.
 // A server that runs here (stdio) only starts when the account is used: at rest it is connected all the same.
@@ -1341,17 +1434,25 @@ export const markRead = (id: string): void => { void call('markRead', { conversa
 // comes back from the core (a while at most, so one that never does doesn't open a later one).
 let openNext: { conversationId: string; until: number } | null = null
 // `threadId`: a reply in the thread that message started. `mode` 'steer': from a running reply's own pill, for it (`steerTo`).
-export const sendMessage = (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): void => {
-  if (!(text.trim() || images.length || files.length)) return
+export const sendMessage = async (conversationId: string, text: string, images: ImageUpload[] = [], threadId?: string, files: FileUpload[] = [], mode?: 'steer', steerTo?: string): Promise<boolean> => {
+  if (!(text.trim() || images.length || files.length)) return false
   const threads = !threadId && state.conversations.find((c) => c.id === conversationId)?.threads
   openNext = threads ? { conversationId, until: Date.now() + 15_000 } : null
-  void fire(L('Não consegui enviar a mensagem.', "I couldn't send the message."), 'sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+  const opening = openNext
+  try {
+    await call('sendMessage', { conversationId, text, ...(images.length ? { images } : {}), ...(files.length ? { files } : {}), ...(threadId ? { threadId } : {}), ...(mode ? { mode } : {}), ...(steerTo ? { steerTo } : {}) })
+    return true
+  } catch (e) {
+    if (openNext === opening) openNext = null
+    if (!state.coreDown) toast(`${L('ui.store.iCouldntSendTheMessage')} ${e instanceof Error ? e.message : L('ui.store.tryAgain')}`)
+    return false
+  }
 }
 
 export const answerDecision = (messageId: string, index: number, answer: Answer | null): void =>
-  void fire(L('Não consegui guardar a resposta.', "I couldn't save the answer."), 'answerDecision', { messageId, index, answer })
-export const cancelQuestion = (messageId: string): Promise<void> => fire(L('Não consegui cancelar a pergunta.', "I couldn't cancel the question."), 'cancelQuestion', { messageId })
-export const submitDecisions = (messageId: string): Promise<void> => fire(L('Não consegui enviar as respostas.', "I couldn't send the answers."), 'submitDecisions', { messageId })
+  void fire(L('ui.store.iCouldntSaveTheAnswer'), 'answerDecision', { messageId, index, answer })
+export const cancelQuestion = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntCancelTheQuestion'), 'cancelQuestion', { messageId })
+export const submitDecisions = (messageId: string): Promise<void> => fire(L('ui.store.iCouldntSendTheAnswers'), 'submitDecisions', { messageId })
 
 // The person is writing: the core gets what will answer ready. Once in a while per place, and
 // nobody needs to hear if it didn't work. `opened`: they only opened it (the agent's kept session
@@ -1364,12 +1465,45 @@ export const typing = (conversationId: string, threadId?: string, opened = false
   void call('typing', { conversationId, ...(threadId ? { threadId } : {}), ...(opened ? { opened } : {}) }).catch(() => {})
 }
 
-export const stopRun = (messageId: string): void => void fire(L('Não consegui parar a resposta.', "I couldn't stop the reply."), 'stopRun', { messageId })
+export const stopRun = (messageId: string): void => void fire(L('ui.store.iCouldntStopTheReply'), 'stopRun', { messageId })
 export const retryRun = (messageId: string, note?: string): void =>
-  void fire(L('Não consegui tentar de novo.', "I couldn't try again."), 'retryRun', { messageId, ...(note ? { note } : {}) })
-export const continueRun = (messageId: string): void => void fire(L('Não consegui continuar a resposta.', "I couldn't continue the reply."), 'continueRun', { messageId })
+  void fire(L('ui.store.iCouldntTryAgain'), 'retryRun', { messageId, ...(note ? { note } : {}) })
+export const continueRun = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheReply'), 'continueRun', { messageId })
 // The note where a piece of work stopped on its brakes (message.stop): the work goes on from there.
-export const continueJob = (messageId: string): void => void fire(L('Não consegui continuar o trabalho.', "I couldn't continue the work."), 'continueJob', { messageId })
+export const continueJob = (messageId: string): void => void fire(L('ui.store.iCouldntContinueTheWork'), 'continueJob', { messageId })
+
+// A mini-app's call (components/MiniApp.tsx): what the tool returned, or why not, in words.
+export const miniAppCall = async (appId: string, name: string, args: Record<string, unknown>, confirmed = false): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppCall', { appId, name, args, confirmed })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : L('ui.store.tryAgain') }
+  }
+}
+
+// In my sidebar, or out of it.
+// What a mini-app keeps of its own (core/mini-apps.ts dataMiniApp), and the pages that hear its changes.
+export const miniAppData = async (appId: string, op: MiniAppDataOp): Promise<MiniAppCallResult> => {
+  try {
+    return await call('miniAppData', { appId, op })
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+const miniAppDataListeners = new Set<(appId: string, change: MiniAppDataChange) => void>()
+export const onMiniAppData = (fn: (appId: string, change: MiniAppDataChange) => void): (() => void) => {
+  miniAppDataListeners.add(fn)
+  return () => void miniAppDataListeners.delete(fn)
+}
+
+export const pinMiniApp = (id: string, pinned: boolean): void => {
+  const mark = (on: boolean): void => set((s) => ({ ...s, miniApps: s.miniApps.map((a) => (a.id === id ? { ...a, pinned: on } : a)) }))
+  mark(pinned)
+  call('pinMiniApp', { id, pinned }).catch((e: unknown) => {
+    mark(!pinned)
+    if (!state.coreDown) toast(`${L('ui.miniApp.couldntPin')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
+  })
+}
 
 // Returns whether the core acknowledged the decision: the card keeps its controls disabled until it
 // hears one, and when it doesn't hear one it says so instead of pretending the call went through.
@@ -1378,40 +1512,40 @@ export const decideApproval = async (id: string, decision: 'approved' | 'refused
     await call('decideApproval', { id, decision, reason, always })
     return true
   } catch (e) {
-    if (!state.coreDown) toast(`${decision === 'approved' ? L('Não consegui aprovar.', "I couldn't approve it.") : L('Não consegui recusar.', "I couldn't refuse it.")} ${e instanceof Error && e.message ? e.message : L('Tente de novo.', 'Try again.')}`)
+    if (!state.coreDown) toast(`${decision === 'approved' ? L('ui.store.iCouldntApproveIt') : L('ui.store.iCouldntRefuseIt')} ${e instanceof Error && e.message ? e.message : L('ui.store.tryAgain')}`)
     return false
   }
 }
 
-const memoryFailed = (): string => L('Não consegui salvar a memória.', "I couldn't save the memory.")
+const memoryFailed = (): string => L('ui.store.iCouldntSaveTheMemory')
 export const addMemory = (scope: MemoryScope, text: string): void => void fire(memoryFailed(), 'addMemory', { scope, text })
 export const editMemory = (id: string, text: string): void => void fire(memoryFailed(), 'editMemory', { id, text })
 export const confirmMemory = (id: string): void => void fire(memoryFailed(), 'confirmMemory', { id })
 export const decideMemory = (id: string, accept: boolean): void => void fire(memoryFailed(), 'decideMemory', { id, accept })
-export const forgetMemory = (id: string, reason?: string): void => void fire(L('Não consegui esquecer a memória.', "I couldn't forget the memory."), 'forgetMemory', { id, reason })
-export const purgeMemory = (id: string): void => void fire(L('Não consegui apagar a memória.', "I couldn't delete the memory."), 'purgeMemory', { id })
-export const editSummary = (conversationId: string, text: string): void => void fire(L('Não consegui salvar o resumo.', "I couldn't save the summary."), 'editSummary', { conversationId, text })
-export const summarizeNow = (conversationId: string): void => void fire(L('Não consegui resumir a conversa.', "I couldn't summarize the conversation."), 'summarizeNow', { conversationId })
-export const editThreadSummary = (rootId: string, text: string): void => void fire(L('Não consegui salvar o resumo.', "I couldn't save the summary."), 'editThreadSummary', { rootId, text })
-export const summarizeThreadNow = (rootId: string): void => void fire(L('Não consegui resumir a thread.', "I couldn't summarize the thread."), 'summarizeThreadNow', { rootId })
+export const forgetMemory = (id: string, reason?: string): void => void fire(L('ui.store.iCouldntForgetTheMemory'), 'forgetMemory', { id, reason })
+export const purgeMemory = (id: string): void => void fire(L('ui.store.iCouldntDeleteTheMemory'), 'purgeMemory', { id })
+export const editSummary = (conversationId: string, text: string): void => void fire(L('ui.store.iCouldntSaveTheSummary'), 'editSummary', { conversationId, text })
+export const summarizeNow = (conversationId: string): void => void fire(L('ui.store.iCouldntSummarizeTheConversation'), 'summarizeNow', { conversationId })
+export const editThreadSummary = (rootId: string, text: string): void => void fire(L('ui.store.iCouldntSaveTheSummary'), 'editThreadSummary', { rootId, text })
+export const summarizeThreadNow = (rootId: string): void => void fire(L('ui.store.iCouldntSummarizeTheThread'), 'summarizeThreadNow', { rootId })
 
 // Saves one field of a stored agent without touching the rest of its page.
 export function patchAgent(agentId: string, patch: Partial<Agent>): void {
   const agent = agentById(state, agentId)
   if (!agent) return
   const channelIds = state.conversations.filter((c) => c.kind === 'channel' && c.members.includes(agentId)).map((c) => c.id)
-  void fire(L('Não consegui salvar o agente.', "I couldn't save the agent."), 'saveAgent', { agent: { ...agent, ...patch }, channelIds })
+  void fire(L('ui.store.iCouldntSaveTheAgent'), 'saveAgent', { agent: { ...agent, ...patch }, channelIds })
 }
 
 export const localPath = (messageId: string, path: string): Promise<LocalInfo | null> => call('localPath', { messageId, path })
-export const revealArtifact = (id: string): void => void fire(L('Não consegui mostrar o arquivo.', "I couldn't show the file."), 'revealArtifact', { id })
+export const revealArtifact = (id: string): void => void fire(L('ui.store.iCouldntShowTheFile'), 'revealArtifact', { id })
 // A copy of what an agent sent, on this computer. In a browser (Tucano as a server) the file is on
 // the server: it comes down under its own name (src/server/artifact-http.ts). On the desktop the
 // app asks where to put it; that's the owner's, at the computer's own window, like revealArtifact.
 export const canSaveArtifact = (s: Pick<State, 'people' | 'you'>): boolean => windowless() || amOwner(s)
-export const saveLabel = (): string => (windowless() ? L('Baixar', 'Download') : L('Salvar…', 'Save…'))
+export const saveLabel = (): string => (windowless() ? L('ui.store.download') : L('ui.store.save'))
 export const saveArtifact = (a: Pick<Artifact, 'id' | 'name'>): void => {
-  if (!windowless()) return void fire(L('Não consegui salvar o arquivo.', "I couldn't save the file."), 'saveArtifact', { id: a.id })
+  if (!windowless()) return void fire(L('ui.store.iCouldntSaveTheFile'), 'saveArtifact', { id: a.id })
   const link = document.createElement('a')
   link.href = `${artifactUrl(a)}?download=1`
   link.download = a.name
@@ -1435,7 +1569,7 @@ export const closePanel = (): void => {
 }
 // The panel over the whole page, or back beside the conversation. Closing it always brings the conversation back.
 export const widenPanel = (wide: boolean): void => set((s) => ({ ...s, panelWide: wide && !!s.panel }))
-export const openThread = (messageId: string): void => openPanel({ kind: 'thread', id: messageId })
+export const openThread = (messageId: string, focus?: string): void => openPanel({ kind: 'thread', id: messageId, ...(focus && { focus, token: Date.now() }) })
 // I've seen this thread up to now (it's open, or was just closed).
 export const seeThread = (rootId: string): void =>
   set((s) => {
@@ -1454,11 +1588,11 @@ export const moveLightbox = (by: number): void =>
 export const openDialog = (dialog: Dialog | null): void => set((s) => ({ ...s, dialog, navOpen: dialog ? false : s.navOpen }))
 export const setTab = (page: string, tab: string): void => set((s) => ({ ...s, tabs: { ...s.tabs, [page]: tab } }))
 export const computerAction = (agentId: string, action: 'start' | 'restart' | 'erase' | 'open_folder' | 'refresh'): void =>
-  void fire(L('Não consegui mexer no computador do agente.', "I couldn't act on the agent's computer."), 'computerAction', { agentId, action })
-export const stopService = (agentId: string, name: string): void => void fire(L('Não consegui parar o serviço.', "I couldn't stop the service."), 'stopService', { agentId, name })
+  void fire(L('ui.store.iCouldntActOnTheAgentsComputer'), 'computerAction', { agentId, action })
+export const stopService = (agentId: string, name: string): void => void fire(L('ui.store.iCouldntStopTheService'), 'stopService', { agentId, name })
 // `whose`: my own profile of the agent's browser, or the team's (browserWhose says which a view is). Left out: the team's.
 export const browserAction = (agentId: string, action: 'show' | 'hide' | 'clear', whose: 'mine' | 'team' = 'team'): void =>
-  void fire(L('Não consegui mexer no navegador do agente.', "I couldn't act on the agent's browser."), 'browserAction', { agentId, action, whose })
+  void fire(L('ui.store.iCouldntActOnTheAgentsBrowser'), 'browserAction', { agentId, action, whose })
 // Where the agents' browsers are signed in, as I may read it; and signing out: one site, one agent's profile, or all of mine.
 export const browserSessions = (): Promise<BrowserSessions> => call('browserSessions')
 export const browserSignOut = (p: { agentId?: string; site?: string; team?: boolean } = {}): Promise<void> => call('browserSignOut', p)
@@ -1474,7 +1608,7 @@ export const vaultLogins = (): Promise<VaultLogin[]> => call('vaultLogins')
 export const saveVaultLogin = (login: VaultLoginInput): Promise<VaultLogin> => call('saveVaultLogin', { login })
 export const removeVaultLogin = (id: string): Promise<void> => call('removeVaultLogin', { id })
 export const setVaultLoginAgent = (id: string, agentId: string, on: boolean): Promise<VaultLogin> => call('setVaultLoginAgent', { id, agentId, on })
-// pedir_chave's card in the chat: the key or the login pasted, or one in the Cofre given to the agent.
+// request_key's card in the chat: the key or the login pasted, or one in the Cofre given to the agent.
 export const answerKeyRequest = (answer: KeyRequestAnswer): Promise<void> => call('answerKeyRequest', { answer })
 // Tucano as a server: the page is in a browser and the agent's has no window, so I
 // drive it from its picture in the panel.
@@ -1492,7 +1626,7 @@ export const reachable = (url: string): string => {
 export const browserInput = (agentId: string, input: BrowserInput, whose: 'mine' | 'team' = 'team'): void => void call('browserInput', { agentId, input, whose }).catch(() => {})
 // In a browser (Tucano as a server) the page opens it itself: the server has no screen.
 export const openExternal = (url: string): void =>
-  (window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? void window.open(url, '_blank', 'noopener') : void fire(L('Não consegui abrir o link.', "I couldn't open the link."), 'openExternal', { url })
+  (window as { __TUCANO_WEB__?: boolean }).__TUCANO_WEB__ ? void window.open(url, '_blank', 'noopener') : void fire(L('ui.store.iCouldntOpenTheLink'), 'openExternal', { url })
 
 export const saveRoutine = (routine: RoutineInput): Promise<Routine> => call('saveRoutine', { routine })
 export const setJevKey = (key: string | null): Promise<void> => call('setJevKey', { key })
@@ -1507,15 +1641,15 @@ export const localSkills = (): Promise<LocalSkill[]> => call('localSkills')
 export const importSkill = (name: string, data: string): Promise<Skill> => call('importSkill', { name, data })
 export const linkSkill = (source: string, agents: string[] = []): Promise<Skill> => call('linkSkill', { source, agents })
 export const decideSkill = (id: string, approve: boolean): void =>
-  void fire(approve ? L('Não consegui aprovar a skill.', "I couldn't approve the skill.") : L('Não consegui recusar a skill.', "I couldn't refuse the skill."), 'decideSkill', { id, approve })
-export const restoreSkill = (skillId: string, versionId: number): void => void fire(L('Não consegui restaurar a versão.', "I couldn't restore the version."), 'restoreSkill', { skillId, versionId })
+  void fire(approve ? L('ui.store.iCouldntApproveTheSkill') : L('ui.store.iCouldntRefuseTheSkill'), 'decideSkill', { id, approve })
+export const restoreSkill = (skillId: string, versionId: number): void => void fire(L('ui.store.iCouldntRestoreTheVersion'), 'restoreSkill', { skillId, versionId })
 export const archiveSkill = (id: string, archived: boolean): void =>
-  void fire(archived ? L('Não consegui arquivar a skill.', "I couldn't archive the skill.") : L('Não consegui reativar a skill.', "I couldn't bring the skill back."), 'archiveSkill', { id, archived })
-export const removeSkill = (id: string): void => void fire(L('Não consegui remover a skill.', "I couldn't remove the skill."), 'removeSkill', { id })
+  void fire(archived ? L('ui.store.iCouldntArchiveTheSkill') : L('ui.store.iCouldntBringTheSkillBack'), 'archiveSkill', { id, archived })
+export const removeSkill = (id: string): void => void fire(L('ui.store.iCouldntRemoveTheSkill'), 'removeSkill', { id })
 export const skillVersions = (skillId: string): Promise<SkillVersion[]> => call('skillVersions', { skillId })
 export const checkTrigger = (trigger: Trigger): Promise<string> => call('checkTrigger', { trigger })
 export const setTelegramToken = (token: string | null): Promise<void> => call('setTelegramToken', { token })
-export const unpairTelegram = (): void => void fire(L('Não consegui desconectar o Telegram.', "I couldn't disconnect Telegram."), 'unpairTelegram')
+export const unpairTelegram = (): void => void fire(L('ui.store.iCouldntDisconnectTelegram'), 'unpairTelegram')
 export const exportTeam = (): Promise<string> => call('exportTeam')
 export const importTeam = (text: string): Promise<string> => call('importTeam', { text })
 // What a store item would become here, as the core works it out: its review shows that, and nothing is made.
@@ -1523,15 +1657,15 @@ export const reviewFromStore = (item: string): Promise<StoreReview> => call('rev
 // A store item, made here after its review (handles: a team's, the agents to bring; routinesOn: its switch).
 export const addFromStore = (item: string, handles?: string[], routinesOn = false): Promise<StoreAdded> => call('addFromStore', { item, ...(handles ? { handles } : {}), ...(routinesOn ? { routinesOn } : {}) })
 export const exportBackup = (): Promise<{ path: string } & BackupSummary> => call('exportBackup')
-export const restoreCheck = (path: string): Promise<BackupSummary> => call('restoreCheck', { path })
-export const restoreApply = (): Promise<void> => call('restoreApply')
-export const restoreCancel = (): Promise<void> => call('restoreCancel')
+export const restoreCheck = (path: string): Promise<RestorePreview> => call('restoreCheck', { path })
+export const restoreApply = (restoreId: string): Promise<void> => call('restoreApply', { restoreId })
+export const restoreCancel = (restoreId: string): Promise<void> => call('restoreCancel', { restoreId })
 export const restoreInfo = (): Promise<{ at: number; routines: number } | null> => call('restoreInfo')
 export const importAgents = (p: { path?: string; data?: string }): Promise<string> => call('importAgents', p)
 export const hermesPreview = (path?: string): Promise<HermesPreview> => call('hermesPreview', { path })
 export const importHermes = (path: string, profiles: string[]): Promise<string> => call('importHermes', { path, profiles })
 export const backupNow = (): Promise<string> => call('backupNow')
-export const openBackups = (): void => void fire(L('Não consegui abrir a pasta de backups.', "I couldn't open the backups folder."), 'openBackups')
+export const openBackups = (): void => void fire(L('ui.store.iCouldntOpenTheBackupsFolder'), 'openBackups')
 export const loadReport = (week?: number): Promise<Report> => call('report', { week })
 export const loadUsage = (): Promise<UsageReport> => call('usage')
 export const loadExecutions = (q: ExecutionQuery): Promise<ExecutionPage> => call('executions', q)
@@ -1540,17 +1674,49 @@ export const loadExecutionSteps = (messageId: string): Promise<ExecutionStep[]> 
 export const loadTraces = (): Promise<TracesView> => call('traces')
 export const saveTraces = (p: { on: boolean; endpoint: string; text?: boolean; headers?: string | null }): Promise<TracesView> => call('setTraces', p)
 export const testTraces = (p: { endpoint: string; headers?: string }): Promise<TracesTest> => call('testTraces', p)
-export const removeRoutine = (id: string): void => void fire(L('Não consegui remover a rotina.', "I couldn't remove the routine."), 'removeRoutine', { id })
+export const removeRoutine = (id: string): void => void fire(L('ui.store.iCouldntRemoveTheRoutine'), 'removeRoutine', { id })
 // People: who I am, who comes in (admins), who covers for me.
 export const setMyName = (name: string, about?: string): Promise<void> => call('setMyName', { name, ...(about !== undefined ? { about } : {}) })
 // My own picture, beside my name wherever I show; none takes it off (the initials come back).
 export const setMyPicture = (picture?: string): Promise<void> => call('setMyPicture', picture ? { picture } : {})
 export const doneNaming = (): void => set((s) => ({ ...s, needsName: false }))
 export const setDelegation = (to: string | null, until?: number): Promise<void> => call('setDelegation', { to, ...(until ? { until } : {}) })
-export const createInvite = (role: 'admin' | 'member', about: string, restore?: string, access?: PersonAccess): Promise<{ code: string; expiresAt: number }> => call('createInvite', { role, about, ...(restore ? { restore } : {}), ...(access ? { access } : {}) })
+// An invite: its role, what the person does, their name (the invite's page fills it in), whom it brings back,
+// and what they will see. The link carries the code; the engine keeps only what proves it.
+export const createInvite = (p: { role: 'admin' | 'member'; about?: string; name?: string; restore?: string; access?: PersonAccess }): Promise<{ code: string; expiresAt: number }> =>
+  call('createInvite', { role: p.role, about: p.about ?? '', ...(p.name?.trim() ? { name: p.name.trim() } : {}), ...(p.restore ? { restore: p.restore } : {}), ...(p.access ? { access: p.access } : {}) })
 export const setPersonAccess = (id: string, access: PersonAccess): Promise<void> => call('setPersonAccess', { id, access })
 export const revokeInvite = (id: string): Promise<void> => call('revokeInvite', { id })
+// Another link for an invite not used yet: the old one stops working. Its id changes (the new code's).
+export const renewInvite = (id: string): Promise<{ id: string; code: string; expiresAt: number }> => call('renewInvite', { id })
 export const listInvites = (): Promise<Invite[]> => call('listInvites')
+// "<Nome> entrou no time" dismissed (inbox.joined).
+export const joinedNoticeSeen = (personId: string): Promise<void> => call('joinedNoticeSeen', { personId })
+// Who may invite here: an admin, on a server (a desktop alone has no one to invite in).
+export const canInvite = (s: Pick<State, 'people' | 'you'>): boolean => windowless() && amAdmin(s)
+// The invites, for an admin, read again whenever one is made, taken back, renewed or used ('invites'
+// events). Null until read; always empty for anyone else, and while `on` is false (nothing asked).
+export function useInvites(on = true): Invite[] | null {
+  const admin = useStore(amAdmin) && on
+  const rev = useStore((s) => s.invitesRev)
+  const [invites, setInvites] = useState<Invite[] | null>(null)
+  useEffect(() => {
+    if (!admin) return void setInvites([])
+    let live = true
+    void listInvites().then(
+      (list) => live && setInvites(list),
+      () => live && setInvites([])
+    )
+    return () => {
+      live = false
+    }
+  }, [admin, rev])
+  return invites
+}
+// The invites still waiting for someone: not used, not past their week; the oldest first.
+export const pendingInvites = (list: Invite[] | null, now = Date.now()): Invite[] => (list ?? []).filter((i) => !i.usedAt && i.expiresAt > now).sort((a, b) => a.createdAt - b.createdAt)
+// Whom an invite is for, in a word: the name written on it, else what they do.
+export const inviteFor = (i: Pick<Invite, 'name' | 'about'>): string => i.name?.trim() || i.about.trim()
 export const removedPeople = (): Promise<(Person & { removedAt: number })[]> => call('removedPeople')
 export const removePerson = (id: string): Promise<void> => call('removePerson', { id })
 export const myDevices = (): Promise<Device[]> => call('myDevices')
@@ -1566,11 +1732,11 @@ export const setRole = (id: string, role: 'admin' | 'member'): Promise<void> => 
 export const purgePerson = (id: string): Promise<void> => call('purgePerson', { id })
 export const loadActivity = (f: { personId?: string; kind?: string; before?: number }): Promise<ActivityEntry[]> => call('activity', f)
 export const answerQuestion = (id: string, text: string): Promise<void> => call('answerQuestion', { id, text })
-export const confirmQuestion = (id: string, ok: boolean): void => void fire(L('Não consegui responder.', "I couldn't answer."), 'confirmQuestion', { id, ok })
-export const watchRoutine = (id: string, on: boolean): void => void fire(L('Não consegui mudar o aviso.', "I couldn't change the notice."), 'watchRoutine', { id, on })
+export const confirmQuestion = (id: string, ok: boolean): void => void fire(L('ui.store.iCouldntAnswer'), 'confirmQuestion', { id, ok })
+export const watchRoutine = (id: string, on: boolean): void => void fire(L('ui.store.iCouldntChangeTheNotice'), 'watchRoutine', { id, on })
 // The link an invite's code makes: this page's address (a server's) with ?invite=.
 export const inviteLink = (code: string): string => `${window.location.origin}/?invite=${encodeURIComponent(code)}`
-export const runRoutine = (id: string): void => void fire(L('Não consegui rodar a rotina.', "I couldn't run the routine."), 'runRoutine', { id })
+export const runRoutine = (id: string): void => void fire(L('ui.store.iCouldntRunTheRoutine'), 'runRoutine', { id })
 // "Receber de fora" on a routine started by a call: its address on the internet (src/core/hooks-outside.ts).
 export const routineOutside = (id: string, on: boolean, service?: HookService): Promise<RoutineRow> => call('routineOutside', { id, on, ...(service ? { service } : {}) })
 export const routineNewAddress = (id: string): Promise<RoutineRow> => call('routineNewAddress', { id })
@@ -1601,4 +1767,4 @@ export async function lendFolder(agentId: string): Promise<string | null> {
 }
 
 export const folderAction = (agentId: string, name: string, action: 'read_only' | 'read_write' | 'return'): void =>
-  void fire(L('Não consegui mudar o acesso à pasta.', "I couldn't change the folder's access."), 'folderAction', { agentId, name, action })
+  void fire(L('ui.store.iCouldntChangeTheFolders'), 'folderAction', { agentId, name, action })

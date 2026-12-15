@@ -15,9 +15,9 @@ export type Shot = { type: 'image/png' | 'image/jpeg'; data: string }
 type Kind = 'bug' | 'idea' | 'other'
 
 const KINDS: { kind: Kind; label: () => string; ask: () => string }[] = [
-  { kind: 'bug', label: () => L('Algo deu errado', 'Something went wrong'), ask: () => L('O que aconteceu?', 'What happened?') },
-  { kind: 'idea', label: () => L('Uma ideia', 'An idea'), ask: () => L('Qual é a ideia?', "What's the idea?") },
-  { kind: 'other', label: () => L('Outra coisa', 'Something else'), ask: () => L('O que você quer contar?', 'What would you like to tell us?') }
+  { kind: 'bug', label: () => L('ui.feedback.somethingWentWrong'), ask: () => L('ui.feedback.whatHappened') },
+  { kind: 'idea', label: () => L('ui.feedback.idea'), ask: () => L('ui.feedback.whatsTheIdea') },
+  { kind: 'other', label: () => L('ui.feedback.somethingElse'), ask: () => L('ui.feedback.whatWouldYouLikeToTellUs') }
 ]
 
 const SYSTEMS = { mac: 'macOS', windows: 'Windows', linux: 'Linux' } as const
@@ -25,7 +25,7 @@ const SYSTEMS = { mac: 'macOS', windows: 'Windows', linux: 'Linux' } as const
 // The picture first (the window as the person sees it), then the dialog over it. In a browser there's
 // no picture to take: the dialog opens without the option. The picture waits two frames, so a menu or
 // a popover the click just closed is off the screen and out of it.
-// draft: what the Tuca wrote (propor_feedback), from his message `from`: the window opens with it, to review.
+// draft: what the Tuca wrote (propose_feedback), from his message `from`: the window opens with it, to review.
 export async function openFeedback(draft?: FeedbackDraft, from?: string): Promise<void> {
   if (typeof requestAnimationFrame === 'function') await new Promise<void>((y) => requestAnimationFrame(() => requestAnimationFrame(() => y())))
   const shot = windowless() || !window.tucano?.capture ? null : await window.tucano.capture().catch(() => null)
@@ -70,19 +70,19 @@ export function FeedbackDraftCard({ message }: { message: Message }): ReactNode 
           <Icon name="ask" size={18} />
         </span>
         <div className="grow">
-          <strong>{L('Feedback pra quem faz o Tucano', 'Feedback for the people who make Tucano')}</strong>
+          <strong>{L('ui.feedback.feedbackForThePeopleWhoMake')}</strong>
           <span className="muted small">{kind.label()}</span>
         </div>
       </div>
-      <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('Ver tudo', 'Show all')}>
+      <p className={`draft-card__instructions ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} title={open ? undefined : L('ui.feedback.showAll')}>
         {draft.message}
       </p>
       <div className="draft-card__actions">
         {sent ? (
-          <span className="tag tag--ok">{L('enviado', 'sent')}</span>
+          <span className="tag tag--ok">{L('ui.feedback.sent')}</span>
         ) : (
           <button className="btn btn--primary btn--sm" onClick={() => void openFeedback(draft, message.id)}>
-            {L('Revisar e enviar', 'Review and send')}
+            {L('ui.feedback.reviewAndSend')}
           </button>
         )}
       </div>
@@ -100,10 +100,7 @@ export function FeedbackDialog({ image, draft, from, onClose }: { image?: Shot; 
   const platform = useStore((s) => s.platform)
   const version = useUpdate()?.version
   const ask = KINDS.find((k) => k.kind === kind)!.ask()
-  const what = L(
-    `Além do seu texto, vão só a versão do Tucano${version ? ` (${version})` : ''}, o sistema (${SYSTEMS[platform]}) e o idioma.${image ? ' E a imagem da tela, se estiver marcada.' : ''}`,
-    `Along with your text, Tucano sends only its version${version ? ` (${version})` : ''}, the system (${SYSTEMS[platform]}) and the language.${image ? ' The screen image is also sent if selected.' : ''}`
-  )
+  const what = L('ui.feedback.alongWithYourTextTucanoSends', { hasVersion: !!version, version, systems: SYSTEMS[platform], hasImage: !!image })
   const send = async (): Promise<void> => {
     if (!text.trim() || sending) return
     setSending(true)
@@ -112,16 +109,16 @@ export function FeedbackDialog({ image, draft, from, onClose }: { image?: Shot; 
       await call('sendFeedback', { kind, message: text, ...(attach && image ? { image: image.data } : {}), lang: lang() })
       if (from) markSent(from)
       onClose()
-      toast(L('Recebido. Obrigado!', 'Received. Thank you!'))
+      toast(L('ui.feedback.receivedThankYou'))
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : L('Não consegui enviar agora. Tente de novo.', "Couldn't send feedback. Try again."))
+      setError(e instanceof Error && e.message ? e.message : L('ui.feedback.couldntSendFeedbackTryAgain'))
       setSending(false)
     }
   }
   return (
-    <Modal title={L('Enviar feedback', 'Send feedback')} onClose={onClose} className="feedback">
-      <p className="small muted modal__lead">{L('Vai direto pra quem faz o Tucano. Eu leio tudo.', 'It goes straight to the people who make Tucano. I read everything.')}</p>
-      <div className="feedback__kinds" role="radiogroup" aria-label={L('Tipo', 'Type')}>
+    <Modal title={L('ui.feedback.sendFeedback')} onClose={onClose} className="feedback">
+      <p className="small muted modal__lead">{L('ui.feedback.itGoesStraightToThePeople')}</p>
+      <div className="feedback__kinds" role="radiogroup" aria-label={L('ui.feedback.type')}>
         {KINDS.map((k) => (
           <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={`chip ${kind === k.kind ? 'is-on' : ''}`} onClick={() => setKind(k.kind)}>
             {k.label()}
@@ -136,12 +133,12 @@ export function FeedbackDialog({ image, draft, from, onClose }: { image?: Shot; 
         <div className="feedback__shot">
           <label className="feedback__attach">
             <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-            <span>{L('Anexar uma imagem da tela do Tucano', 'Attach a picture of the Tucano screen')}</span>
+            <span>{L('ui.feedback.attachAPictureOfTheTucano')}</span>
           </label>
           <button type="button" className="text-btn small" aria-expanded={peek} onClick={() => setPeek((v) => !v)}>
-            {peek ? L('esconder a imagem', 'hide the picture') : L('ver a imagem', 'see the picture')}
+            {peek ? L('ui.feedback.hideThePicture') : L('ui.feedback.seeThePicture')}
           </button>
-          {peek && <img className="feedback__preview" src={`data:${image.type};base64,${image.data}`} alt={L('A imagem da tela que vai junto', 'Screen image to be sent')} />}
+          {peek && <img className="feedback__preview" src={`data:${image.type};base64,${image.data}`} alt={L('ui.feedback.screenImageToBeSent')} />}
         </div>
       )}
       <p className="feedback__what small">{what}</p>
@@ -149,10 +146,10 @@ export function FeedbackDialog({ image, draft, from, onClose }: { image?: Shot; 
       <footer className="modal__foot">
         <span className="grow" />
         <button className="btn btn--ghost btn--sm" onClick={onClose}>
-          {L('Cancelar', 'Cancel')}
+          {L('ui.feedback.cancel')}
         </button>
         <button className="btn btn--primary btn--sm" disabled={!text.trim() || sending} onClick={() => void send()}>
-          {sending ? L('Enviando…', 'Sending…') : L('Enviar', 'Send')}
+          {sending ? L('ui.feedback.sending') : L('ui.feedback.send')}
         </button>
       </footer>
     </Modal>
@@ -222,7 +219,7 @@ export function SurveyLine(): ReactNode {
       await call('answerSurvey', { survey: survey.id, ...p, lang: lang() })
       return true
     } catch (e) {
-      toast(e instanceof Error && e.message ? e.message : L('Não consegui enviar a resposta. Tente de novo.', "Couldn't send the answer. Try again."))
+      toast(e instanceof Error && e.message ? e.message : L('ui.feedback.couldntSendTheAnswerTryAgain'))
       return false
     } finally {
       setBusy(false)
@@ -238,7 +235,7 @@ export function SurveyLine(): ReactNode {
     return (
       <div className="survey survey--thanks" role="status">
         <Icon name="check" size={13} />
-        <span>{L('Valeu! Isso ajuda.', 'Thanks! That helps.')}</span>
+        <span>{L('ui.feedback.thanksThatHelps')}</span>
       </div>
     )
   if (step.at === 'line')
@@ -246,14 +243,14 @@ export function SurveyLine(): ReactNode {
       <div className="survey">
         <button className="survey__line" onClick={() => setStep({ at: 'open' })}>
           <span className="survey__dot" aria-hidden />
-          <span className="survey__label">{L('Uma pergunta rápida pra você', 'A quick question for you')}</span>
+          <span className="survey__label">{L('ui.feedback.quickQuestionForYou')}</span>
           <span className="survey__time">10 s</span>
         </button>
       </div>
     )
   return (
     <div className="survey" ref={box}>
-      <section className="survey__card" aria-label={L('Pesquisa', 'Survey')}>
+      <section className="survey__card" aria-label={L('ui.feedback.survey')}>
         {step.at === 'open' ? (
           <>
             <strong className="survey__question">{survey.question}</strong>
@@ -265,7 +262,7 @@ export function SurveyLine(): ReactNode {
               ))}
             </div>
             <button className="text-btn survey__skip" disabled={busy} onClick={() => void answer({ dismiss: true }).then((ok) => ok && setSurvey(null))}>
-              {L('Não quero responder', "I'd rather not answer")}
+              {L('ui.feedback.idRatherNotAnswer')}
             </button>
           </>
         ) : (
@@ -276,10 +273,10 @@ export function SurveyLine(): ReactNode {
             </label>
             <div className="survey__options">
               <button className="btn btn--primary btn--sm" disabled={busy || !comment.trim()} onClick={() => void answer({ choice: step.choice, comment }).then((ok) => ok && setStep({ at: 'thanks' }))}>
-                {L('Enviar', 'Send')}
+                {L('ui.feedback.send')}
               </button>
               <button className="text-btn survey__skip" disabled={busy} onClick={() => setStep({ at: 'thanks' })}>
-                {L('Pular', 'Skip')}
+                {L('ui.feedback.skip')}
               </button>
             </div>
           </>

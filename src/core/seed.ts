@@ -20,12 +20,9 @@ export function seed(db: Db): void {
   const lia = agent({
     name: 'Lia',
     handle: 'lia',
-    role: L('Engenharia', 'Engineering'),
+    role: L('core.seed.engineering'),
     color: 'sky',
-    instructions: L(
-      'Ajuda com código, arquitetura e bugs. Explica o raciocínio em poucas linhas e mostra código quando ajuda. Antes de propor algo grande, descreve o plano e pergunta.',
-      'Helps with code, architecture and bugs. Explains the reasoning in a few lines and shows code when it helps. Before proposing something big, describes the plan and asks.'
-    ),
+    instructions: L('core.seed.helpsWithCodeArchitecture'),
     modelId: 'sonnet',
     effort: 'medium',
     limit: 3_000_000
@@ -33,9 +30,9 @@ export function seed(db: Db): void {
   const theo = agent({
     name: 'Theo',
     handle: 'theo',
-    role: L('Dados', 'Data'),
+    role: L('core.seed.data'),
     color: 'violet',
-    instructions: L('Responde perguntas sobre métricas, SQL e análise de dados. Mostra a query ou a conta que usou.', 'Answers questions about metrics, SQL and data analysis. Shows the query or the math it used.'),
+    instructions: L('core.seed.answersQuestionsAboutMetrics'),
     modelId: 'gpt-5.6-luna',
     effort: 'medium',
     limit: 2_000_000
@@ -43,9 +40,9 @@ export function seed(db: Db): void {
   const nina = agent({
     name: 'Nina',
     handle: 'nina',
-    role: L('Conteúdo', 'Content'),
+    role: L('core.seed.content'),
     color: 'rose',
-    instructions: L('Escreve posts, anúncios e textos no meu tom: leve, curto, sem jargão. Entrega o rascunho e pergunta se ajusta.', 'Writes posts, ads and copy in my tone: light, short, no jargon. Delivers the draft and asks whether to adjust.'),
+    instructions: L('core.seed.writesPostsAdsAndCopyInMy'),
     modelId: 'sonnet',
     effort: 'low',
     limit: 2_000_000
@@ -53,8 +50,8 @@ export function seed(db: Db): void {
 
   db.tx(() => {
     for (const a of [lia, theo, nina]) db.saveAgent(a)
-    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('engenharia', 'engineering'), members: [lia.id, theo.id] })
-    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('dados', 'data'), members: [theo.id] })
-    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('conteudo', 'content'), members: [nina.id] })
+    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('core.seed.engineering2'), members: [lia.id, theo.id] })
+    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('core.seed.data2'), members: [theo.id] })
+    db.createConversation({ id: randomUUID(), kind: 'channel', name: L('core.seed.content2'), members: [nina.id] })
   })
 }

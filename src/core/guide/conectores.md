@@ -1,7 +1,7 @@
 # Conectores
 > Ligar o Tucano às suas ferramentas (Linear, GitHub, Notion…) por MCP: a loja, os personalizados, login, de quem é a conta, classes e erros.
 
-Um conector é um servidor MCP: dá aos agentes ferramentas de um serviço (ler issues, mandar mensagem). Os agentes só usam o que você liberou na página de cada um, no nível que você escolheu.
+Um conector é um servidor MCP: dá aos agentes ferramentas de um serviço (ler issues, mandar mensagem). Os agentes só usam o que você liberou na página de cada um.
 
 ## Adicionar pela loja
 1. Abra **Conectores** (Connectors) na barra lateral.
@@ -9,8 +9,8 @@ Um conector é um servidor MCP: dá aos agentes ferramentas de um serviço (ler 
 3. **Conectar**: o login abre no navegador. O acesso fica neste computador. Alguns pedem antes um endereço ou um token; alguns rodam no seu computador (precisam do Node.js ou do uv).
 4. Dê acesso aos agentes: na página de cada um, **Ferramentas** › **Ferramentas e acesso**.
 
-## Google, Slack, Microsoft e Composio
-Google e Slack pedem um app seu, criado uma vez: veja **google** e **slack**. Outlook e Teams entram com um código do agente: veja **microsoft**. A Composio liga centenas de apps sem configurar nada, mas seus dados passam por ela: veja **composio**.
+## GitHub, Google, Slack, Microsoft e Composio
+O GitHub entra com um código (**Entrar com GitHub**) e vale nos repositórios onde você instalar o app Tucano Agents. Google e Slack pedem um app seu: veja **google** e **slack**. Outlook e Teams entram com um código do agente: veja **microsoft**. A Composio liga centenas de apps sem configurar nada, mas seus dados passam por ela: veja **composio**.
 
 ## Do time ou de cada pessoa
 Com mais pessoas (veja **time**), um admin escolhe no conector **De quem é a conta**:
@@ -24,9 +24,9 @@ No primeiro convite, e-mail, agenda e documentos viram de cada pessoa, e o dono 
 - **Remoto (URL)**: o **URL do servidor MCP** e a **Autenticação**: **OAuth** (abre o navegador), **Token** (no cabeçalho Authorization: Bearer) ou **Nenhuma**.
 - **Local (comando)**: **Comando**, **Argumentos** e **Variáveis de ambiente** (uma por linha, NOME=valor). Roda no seu computador com o seu usuário: só adicione comandos em que você confia.
 
-Os servidores MCP já configurados nos seus harnesses aparecem numa lista própria, com **Adicionar**.
+Servidores MCP dos seus harnesses aparecem numa lista própria, com **Adicionar**.
 
-Credenciais ficam cifradas no cofre do sistema e nunca aparecem de novo. Um token ou uma variável pode ser uma referência do 1Password (`op://Cofre/Item/campo`), lida a cada conexão. Pra trocar um token, **Token (substitui o atual)**.
+Credenciais ficam cifradas no cofre do sistema. Um token ou uma variável pode ser uma referência do 1Password (`op://Cofre/Item/campo`), lida a cada conexão. Pra trocar um token, **Token (substitui o atual)**.
 
 ## As ferramentas de um conector
 Na página do conector, cada ferramenta tem uma **Classe**: **leitura**, **escrita** ou **sensível** (enviar a outras pessoas e apagar, por padrão), e pode ser marcada **Alto risco** ou desligada. Ferramentas novas entram desligadas até você revisar. Sensíveis sempre pedem aprovação (veja **aprovacoes**).
@@ -38,6 +38,6 @@ Nos agentes, o nível por conector é **Sem acesso**, **Ler** (só as de leitura
 
 ## Quando dá errado
 - **precisa autorizar**: **Autorizar no navegador** e entre de novo (um OAuth renova sozinho, até o servidor recusar).
-- **não conectou**: **Conectar de novo**. Se continuar, confira o endereço e o login. Rede de empresa, proxy ou antivírus: veja **rede**.
-- Ferramenta que não aparece: confira se está ligada no conector e o nível do agente; **Atualizar ferramentas**.
+- **não conectou**: **Conectar de novo**. Se continuar, confira endereço e login. Rede de empresa, proxy ou antivírus: veja **rede**.
+- Ferramenta sumida: confira se está ligada no conector e o nível do agente; **Atualizar ferramentas**.
 - **Remover** tira o acesso de todos os agentes.

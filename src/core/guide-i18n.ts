@@ -119,6 +119,10 @@ export const GUIDE_EN: Record<string, { title: string; summary: string }> = {
     title: 'Team (several people in one Tucano)',
     summary: 'Using the same Tucano with other people: inviting, roles, what belongs to whom, For you, calling a person, who covers for me, routines, Activity, removing someone and the first invite.'
   },
+  whatsapp: {
+    title: 'WhatsApp',
+    summary: "The team's WhatsApp numbers: linking by QR code or Meta's official API, choosing what each agent reads and answers in conversations with contacts, approving sends, the limits and what happens when a message arrives."
+  },
   'leve-time': {
     title: 'Simple mode with a team',
     summary: 'Simple mode when more people share a Tucano: Conversations (people and groups), Replies, who looks after a group, Home, The whole team, People, Your accounts, Where you signed in, who did what, folders.'

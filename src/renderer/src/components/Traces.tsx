@@ -12,17 +12,17 @@ import { Icon } from './ui'
 const examples = (): { label: string; url: string }[] => [
   { label: 'Langfuse', url: 'https://cloud.langfuse.com/api/public/otel' },
   { label: 'Grafana Cloud', url: 'https://otlp-gateway-prod-us-east-0.grafana.net/otlp' },
-  { label: L('Collector local', 'Local Collector'), url: 'http://localhost:4318' }
+  { label: L('ui.traces.localCollector'), url: 'http://localhost:4318' }
 ]
 
 type Said = { ok: boolean; text: string }
 
 const tested = (r: TracesTest): Said =>
   r.ok
-    ? { ok: true, text: L('O backend recebeu o trace de teste.', 'The backend took the test trace.') }
+    ? { ok: true, text: L('ui.traces.backendTookTheTestTrace') }
     : r.status
-      ? { ok: false, text: r.status === 401 || r.status === 403 ? L(`O backend recusou (HTTP ${r.status}): confira a chave nos cabeçalhos.`, `The backend refused it (HTTP ${r.status}): check the key in the headers.`) : L(`O backend respondeu HTTP ${r.status}.`, `The backend answered HTTP ${r.status}.`) }
-      : { ok: false, text: L('Não deu pra alcançar esse endereço.', "Couldn't reach that address.") }
+      ? { ok: false, text: r.status === 401 || r.status === 403 ? L('ui.traces.backendRefusedItHttpStatus', { status: r.status }) : L('ui.traces.backendAnsweredHttpStatus', { status: r.status }) }
+      : { ok: false, text: L('ui.traces.couldntReachThatAddress') }
 
 export function TracesPane(): ReactNode {
   const [view, setView] = useState<TracesView | null>(null)
@@ -36,19 +36,16 @@ export function TracesPane(): ReactNode {
     return () => void (live = false)
   }, [])
 
-  const lead = L(
-    'Mande os traces do trabalho dos agentes para qualquer backend OpenTelemetry (OTLP por HTTP): Langfuse, Grafana, Honeycomb, Datadog, um Collector seu.',
-    "Send traces of the agents' work to any OpenTelemetry backend (OTLP over HTTP): Langfuse, Grafana, Honeycomb, Datadog, your own Collector."
-  )
-  if (!view) return <Card title="Traces" lead={lead}>{failed ? <p className="hint hint--warn">{failed}</p> : <p className="hint">{L('Abrindo…', 'Opening…')}</p>}</Card>
+  const lead = L('ui.traces.sendTracesOfTheAgentsWork')
+  if (!view) return <Card title="Traces" lead={lead}>{failed ? <p className="hint hint--warn">{failed}</p> : <p className="hint">{L('ui.traces.opening')}</p>}</Card>
   if (view.fromEnv)
     return (
       <Card title="Traces" lead={lead}>
         <div className="traces">
           <p>
-            <strong>{L('Configurado pelo ambiente do servidor', "Configured by the server's environment")}</strong>: {view.fromEnv}
+            <strong>{L('ui.traces.configuredByTheServersEnvironment')}</strong>: {view.fromEnv}
           </p>
-          <p className="hint">{L('As variáveis OTEL_ do servidor decidem para onde os traces vão. Para mudar, mude as variáveis.', "The server's OTEL_ variables decide where traces go. To change it, change them.")}</p>
+          <p className="hint">{L('ui.traces.serversOtelVariablesDecide')}</p>
         </div>
       </Card>
     )
@@ -87,7 +84,7 @@ function TracesForm({ view, onSaved, lead }: { view: TracesView; onSaved: (v: Tr
       setText(saved.text)
       setHeaders('')
       onSaved(saved)
-      return text && !saved.text ? { ok: false, text: L('O texto ficou desligado porque o endereço ou os cabeçalhos mudaram. Ligue de novo se quiser mandar o texto para eles.', 'The text stayed off because the address or headers changed. Turn it on again to send the text there.') } : null
+      return text && !saved.text ? { ok: false, text: L('ui.traces.textStayedOffBecauseTheAddress') } : null
     })
   const test = (): Promise<void> => run('test', async () => tested(await testTraces({ endpoint: endpoint.trim(), ...(headers.trim() ? { headers } : {}) })))
 
@@ -96,10 +93,10 @@ function TracesForm({ view, onSaved, lead }: { view: TracesView; onSaved: (v: Tr
       <div className="traces">
         <div className="traces__row">
           <span className="grow">
-            <strong>{L('Enviar traces', 'Send traces')}</strong>
-            <span className="hint">{L('Um trace por resposta de agente, com as ferramentas, o tempo, os tokens e o custo.', 'One trace per agent reply, with its tools, time, tokens and cost.')}</span>
+            <strong>{L('ui.traces.sendTraces')}</strong>
+            <span className="hint">{L('ui.traces.oneTracePerAgentReplyWith')}</span>
           </span>
-          <Toggle on={on} onChange={changed(setOn)} label={L('Enviar traces', 'Send traces')} />
+          <Toggle on={on} onChange={changed(setOn)} label={L('ui.traces.sendTraces')} />
         </div>
         <div className="endpoint__presets">
           {examples().map((x) => (
@@ -109,36 +106,33 @@ function TracesForm({ view, onSaved, lead }: { view: TracesView; onSaved: (v: Tr
           ))}
         </div>
         <label className="field">
-          <span className="field__label">{L('Endereço', 'Address')}</span>
+          <span className="field__label">{L('ui.traces.address')}</span>
           <input value={endpoint} spellCheck={false} placeholder="https://otel.example.com" onChange={(e) => changed(setEndpoint)(e.target.value)} />
-          <span className="hint">{L('O endereço base que o backend informa. O Tucano acrescenta /v1/traces.', 'The base address your backend gives. Tucano adds /v1/traces.')}</span>
+          <span className="hint">{L('ui.traces.baseAddressYourBackendGives')}</span>
         </label>
         <label className="field">
-          <span className="field__label">{L('Cabeçalhos', 'Headers')}</span>
-          <textarea rows={2} value={headers} autoComplete="off" spellCheck={false} placeholder={view.headers ? L('Salvos. Escreva para trocar.', 'Saved. Type to replace them.') : 'Authorization: Basic …'} onChange={(e) => changed(setHeaders)(e.target.value)} />
-          <span className="hint">{L('Um por linha, como o backend mostra. Onde vai a chave: guardada criptografada, e não aparece de novo aqui.', 'One per line, as your backend shows them. This is where the key goes: stored encrypted, and never shown here again.')}</span>
+          <span className="field__label">{L('ui.traces.headers')}</span>
+          <textarea rows={2} value={headers} autoComplete="off" spellCheck={false} placeholder={view.headers ? L('ui.traces.savedTypeToReplaceThem') : 'Authorization: Basic …'} onChange={(e) => changed(setHeaders)(e.target.value)} />
+          <span className="hint">{L('ui.traces.onePerLineAsYourBackendShows')}</span>
         </label>
         {view.headers && (
           <button type="button" className="text-btn traces__remove" disabled={busy !== null} onClick={() => void save(true)}>
-            {L('Remover os cabeçalhos salvos', 'Remove the saved headers')}
+            {L('ui.traces.removeTheSavedHeaders')}
           </button>
         )}
         <div className="traces__row">
           <span className="grow">
-            <strong>{L('Enviar o texto das conversas', 'Send the conversation text')}</strong>
+            <strong>{L('ui.traces.sendTheConversationText')}</strong>
             <span className="hint">
-              {L(
-                'O pedido e a resposta final de cada agente, com as chaves do Cofre e tokens conhecidos mascarados. Só das conversas que você pode ler. Ferramentas, anexos, memória e wiki nunca vão.',
-                "Each agent's request and final reply, with the Vault's keys and known tokens masked. Only from conversations you can read. Tools, attachments, memory and wiki never go."
-              )}
+              {L('ui.traces.eachAgentsRequestAndFinal')}
             </span>
           </span>
-          <Toggle on={text} onChange={changed(setText)} label={L('Enviar o texto das conversas', 'Send the conversation text')} />
+          <Toggle on={text} onChange={changed(setText)} label={L('ui.traces.sendTheConversationText')} />
         </div>
         <p className="hint traces__what">
           {text
-            ? L('Vai: agente, tempo, ferramentas, tokens, custo, status, e o texto do pedido e da resposta.', 'Goes: agent, time, tools, tokens, cost, status, and the text of the request and reply.')
-            : L('Vai: agente, tempo, ferramentas, tokens, custo e status. Nenhum texto das conversas.', 'Goes: agent, time, tools, tokens, cost and status. No conversation text.')}
+            ? L('ui.traces.goesAgentTimeToolsTokens')
+            : L('ui.traces.goesAgentTimeToolsTokens2')}
         </p>
         {said &&
           (said.ok ? (
@@ -150,10 +144,10 @@ function TracesForm({ view, onSaved, lead }: { view: TracesView; onSaved: (v: Tr
           ))}
         <div className="endpoint__actions">
           <button type="button" className="btn btn--primary btn--sm" disabled={busy !== null} onClick={() => void save()}>
-            {busy === 'save' ? L('Salvando…', 'Saving…') : L('Salvar', 'Save')}
+            {busy === 'save' ? L('ui.traces.saving') : L('ui.traces.save')}
           </button>
           <button type="button" className="btn btn--sm" disabled={!endpoint.trim() || busy !== null} onClick={() => void test()}>
-            {busy === 'test' ? L('Testando…', 'Testing…') : L('Testar conexão', 'Test connection')}
+            {busy === 'test' ? L('ui.traces.testing') : L('ui.traces.testConnection')}
           </button>
         </div>
       </div>

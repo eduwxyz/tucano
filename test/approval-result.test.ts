@@ -25,7 +25,7 @@ let clickWorks: boolean
 
 function runner(): Runner {
   const fake = fakeEngine('claude', { delayMs: 1 })
-  const engines: Record<EngineId, Engine> = { claude: fake, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint') }
+  const engines: Record<EngineId, Engine> = { claude: fake, codex: fakeEngine('codex'), opencode: fakeEngine('opencode'), pi: fakeEngine('pi'), antigravity: fakeEngine('antigravity'), cursor: fakeEngine('cursor'), grok: fakeEngine('grok'), cline: fakeEngine('cline'), hermes: fakeEngine('hermes'), endpoint: fakeEngine('endpoint'), copilot: fakeEngine('copilot') }
   return new Runner({
     db,
     engines,
@@ -57,7 +57,7 @@ beforeEach(async () => {
   commandFails = false
   clickWorks = true
   db = new Db(join(mkdtempSync(join(tmpdir(), 'ar-db-')), 'test.db'))
-  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
+  settings = { workspaceName: 'Edu', context: '', engines: { claude: ready, codex: ready, opencode: ready, pi: ready, antigravity: ready, cursor: ready, grok: ready, cline: ready, hermes: ready, endpoint: ready, copilot: ready }, routerModel: 'haiku', memoryModel: 'haiku', memoryLearning: 'approve', defaultLimit: 1000, approvalTtlHours: 24, theme: 'system', language: 'pt' }
   db.saveAgent({ id: 'lia', name: 'Lia', handle: 'lia', role: '', color: 'sky', instructions: '', modelId: 'sonnet', effort: 'low', limit: 1_000_000, used: 0, grants: {}, memory: 'auto', computer: true, browser: true, apps: [{ name: 'Mail', level: 'read_write' }], archived: false } as Agent)
   db.createConversation({ id: 'dm', kind: 'dm', name: 'lia', members: ['lia'] })
   gateway = new Gateway()
@@ -83,13 +83,13 @@ describe('what became of an approved call', () => {
 
   it('a browser click that did not land is not done', async () => {
     clickWorks = false
-    const a = await decided(ask({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'navegador_clicar', args: { alvo: 'Pagar', url: 'https://x.test' } }))
+    const a = await decided(ask({ connectorId: 'navegador', connectorName: 'Navegador', tool: 'browser_click', args: { alvo: 'Pagar', url: 'https://x.test' } }))
     expect(a.result).toBe('error')
     expect(a.outcome).toContain('A página mudou')
   })
 
   it("an app's action is only let through: the agent still has to make it", async () => {
-    const a = await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_clicar', args: { app: 'Mail', alvo: 'Enviar' } }))
+    const a = await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_click', args: { app: 'Mail', alvo: 'Enviar' } }))
     expect(a.result).toBeUndefined()
     expect(a.outcome).toContain('Liberado')
   })
@@ -105,7 +105,7 @@ describe('what became of an approved call', () => {
 
     expect(tools(await decided(ask({})))).toEqual(['bash'])
     expect(tools(await decided(ask({}), 'refused'))).toEqual([])
-    expect(tools(await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_clicar', args: { app: 'Mail', alvo: 'Enviar' } })))).toEqual([])
+    expect(tools(await decided(ask({ connectorId: 'apps', connectorName: 'Apps', tool: 'app_click', args: { app: 'Mail', alvo: 'Enviar' } })))).toEqual([])
   })
 
   it('a refusal is never done', async () => {

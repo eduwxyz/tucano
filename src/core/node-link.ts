@@ -83,9 +83,9 @@ export class NodeLinks {
       port.close()
       return undefined
     }
-    const machine = cleanMachine(o.name) || L('Computador', 'Computer')
+    const machine = cleanMachine(o.name) || L('core.nodeLink.computer')
     // The Tucano's owner's computer goes by its name; anyone else's says it's a computer, and whose.
-    const name = owner === db.ownerId() ? machine : L(`${machine} · computador de ${who.name}`, `${machine} · ${who.name}'s computer`)
+    const name = owner === db.ownerId() ? machine : L('core.nodeLink.machineNameSComputer', { machine, name: who.name })
     const url = nodeUrl(device, owner === db.ownerId() ? undefined : owner)
     const theirs = db.connectors().filter((c) => {
       const n = nodeOf(c.url)
@@ -205,22 +205,22 @@ export class NodeUplink {
       res = await f(url, { headers: this.headers({ accept: 'text/event-stream' }), signal: abort.signal, redirect: 'error' }) // never on to another address, key and all
     } catch (e) {
       if (this.stopped) return
-      this.set('error', L(`Não alcancei o servidor (${(e as Error).message}). Tento de novo sozinho.`, `Couldn't reach the server (${(e as Error).message}). Retrying automatically.`))
+      this.set('error', L('core.nodeLink.couldntReachTheServerMessage', { message: (e as Error).message }))
       return this.again()
     }
     if (res.status === 401 || res.status === 403) {
       void res.body?.cancel()
-      this.set('refused', L('O servidor não aceitou este computador: a chave dele saiu de lá. Conecte o servidor de novo com um link novo.', "The server didn't accept this computer: its key was removed there. Connect the server again with a new link."))
+      this.set('refused', L('core.nodeLink.serverDidntAcceptThisComputer'))
       return this.again(true)
     }
     if (res.status === 404) {
       void res.body?.cancel()
-      this.set('outdated', L('Esse servidor ainda não sabe usar este computador: atualize o Tucano dele.', "That server doesn't know how to use this computer yet: update its Tucano."))
+      this.set('outdated', L('core.nodeLink.thatServerDoesntKnowHowTo'))
       return this.again(true)
     }
     if (!res.ok || !res.body) {
       void res.body?.cancel()
-      this.set('error', L(`O servidor respondeu ${res.status}. Tento de novo sozinho.`, `The server returned ${res.status}. Retrying automatically.`))
+      this.set('error', L('core.nodeLink.serverReturnedStatusRetrying', { status: res.status }))
       return this.again()
     }
     await this.serve(res.body, abort)

@@ -41,7 +41,7 @@ type Here = ReturnType<Db['connectors']>[number]
 
 const found = (id: string): StoreItem => {
   const item = storeItem(id)
-  if (!item) throw new Error(L('Esse item não está mais na Loja.', "That item isn't in the Store any more."))
+  if (!item) throw new Error(L('core.store.thatItemIsntInTheStoreAny'))
   return item
 }
 
@@ -96,11 +96,11 @@ export function addFromStore(db: Db, o: StoreAdd): StoreAdded & { ready: string[
   const by = o.by ?? db.ownerId()
   const plan = planFor(db, item, o.handles, o)
   const connectors = db.connectors()
-  if (!plan.agents.length) throw new Error(L('Escolha pelo menos um agente.', 'Pick at least one agent.'))
+  if (!plan.agents.length) throw new Error(L('core.store.pickAtLeastOneAgent'))
   // Refused before anything is made: a name that reads as a person's here stops the whole add.
   for (const { agent, handle } of plan.agents) {
     const why = o.refuse?.({ name: agent.name, handle })
-    if (why) throw new Error(plan.agents.length > 1 ? L(`${why} Desmarque ${agent.name} pra criar os outros.`, `${why} Untick ${agent.name} to create the others.`) : why)
+    if (why) throw new Error(plan.agents.length > 1 ? L('core.store.whyUntickNameToCreateThe', { why, name: agent.name }) : why)
   }
 
   return db.tx(() => {

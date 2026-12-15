@@ -20,7 +20,9 @@ describe('a file attached from a browser', () => {
     expect(withMessage([pdf(5 * MB)], MAX_BROWSER_FILES - 4 * MB)).toEqual([false])
   })
 
-  it('always attaches an image: it is made small before it goes', () => {
-    expect(withMessage([{ size: 30 * MB, type: 'image/png' }, { size: 30 * MB, type: 'image/heic' }], MAX_BROWSER_FILES)).toEqual([true, true])
+  it('counts images after conversion together with files', () => {
+    const image = { size: 3_000_000, type: 'image/jpeg' }
+    expect(withMessage([image, image, image, image, pdf(20_000_000), pdf(20_000_000)])).toEqual([true, true, true, true, true, false])
+    expect(withMessage([image], MAX_BROWSER_FILES)).toEqual([false])
   })
 })

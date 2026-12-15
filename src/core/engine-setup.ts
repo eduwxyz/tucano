@@ -143,7 +143,7 @@ export class EngineSetup {
       await this.login(engine, bin)
       const st = await this.deps.recheck(engine)
       if (this.current?.state !== 'running') return
-      this.set(st.loggedIn ? { engine, step: 'login', state: 'done' } : { engine, step: 'login', state: 'error', error: L('O login não terminou. Tente de novo.', "The sign-in didn't finish. Try again.") })
+      this.set(st.loggedIn ? { engine, step: 'login', state: 'done' } : { engine, step: 'login', state: 'error', error: L('core.engineSetup.signInDidntFinishTryAgain') })
     } catch (e) {
       if (this.current?.state !== 'running') return
       this.set({ ...this.current, state: 'error', error: e instanceof Error ? e.message : String(e) })
@@ -152,14 +152,14 @@ export class EngineSetup {
 
   private async json(url: string): Promise<unknown> {
     const r = await this.deps.fetch(url, { signal: this.abort?.signal, headers: { accept: 'application/json', 'user-agent': 'Tucano' } })
-    if (!r.ok) throw new Error(L(`Não consegui falar com ${new URL(url).host} (${r.status}).`, `Couldn't reach ${new URL(url).host} (${r.status}).`))
+    if (!r.ok) throw new Error(L('core.engineSetup.couldntReachHostStatus', { host: new URL(url).host, status: r.status }))
     return r.json()
   }
 
   // Downloads to a temporary file, checking the sha256 as it comes; only a match is kept.
   private async download(d: Download, to: string): Promise<void> {
     const r = await this.deps.fetch(d.url, { signal: this.abort?.signal, headers: { 'user-agent': 'Tucano' } })
-    if (!r.ok || !r.body) throw new Error(L(`O download falhou (${r.status}).`, `The download failed (${r.status}).`))
+    if (!r.ok || !r.body) throw new Error(L('core.engineSetup.downloadFailedStatus', { status: r.status }))
     const total = Number(r.headers.get('content-length')) || 0
     const hash = createHash('sha256')
     const part = `${to}.part`
@@ -183,7 +183,7 @@ export class EngineSetup {
     }
     if (hash.digest('hex') !== d.sha256) {
       rmSync(part, { force: true })
-      throw new Error(L('O arquivo baixado não bate com o publicado. Nada foi instalado.', "The downloaded file doesn't match the published one. Nothing was installed."))
+      throw new Error(L('core.engineSetup.downloadedFileDoesntMatch'))
     }
     renameSync(part, to)
   }
@@ -201,9 +201,9 @@ export class EngineSetup {
 
   private async installCodex(): Promise<string> {
     const target = codexTarget(this.deps.os, this.deps.arch)
-    if (!target) throw new Error(L('O Codex não tem uma versão pra este computador.', "Codex has no build for this computer."))
+    if (!target) throw new Error(L('core.engineSetup.codexHasNoBuildForThisComputer'))
     const asset = codexAsset(await this.json(CODEX_RELEASE), target)
-    if (!asset) throw new Error(L('Não achei o Codex pra este computador na última versão.', "Couldn't find Codex for this computer in the latest release."))
+    if (!asset) throw new Error(L('core.engineSetup.couldntFindCodexForThisComputer'))
     const root = join(this.deps.dir, 'codex', asset.version)
     const archive = join(this.deps.dir, 'codex', `${asset.version}.tar.gz`)
     await this.download(asset, archive)
@@ -221,18 +221,18 @@ export class EngineSetup {
     }
     let bin = join(root, entry)
     if (this.deps.os === 'windows' && !bin.toLowerCase().endsWith('.exe')) bin += '.exe'
-    if (!existsSync(bin)) throw new Error(L('O pacote do Codex veio sem o programa.', 'The Codex package came without the program.'))
+    if (!existsSync(bin)) throw new Error(L('core.engineSetup.codexPackageCameWithoutThe'))
     this.remember('codex', dirname(bin))
     return bin
   }
 
   private async installClaude(): Promise<string> {
     const platform = claudePlatform(this.deps.os, this.deps.arch, this.deps.os === 'linux' && this.deps.musl())
-    if (!platform) throw new Error(L('O Claude Code não tem uma versão pra este computador.', 'Claude Code has no build for this computer.'))
+    if (!platform) throw new Error(L('core.engineSetup.claudeCodeHasNoBuildForThis'))
     const r = await this.deps.fetch(`${CLAUDE_RELEASES}/latest`, { signal: this.abort?.signal })
     const version = r.ok ? (await r.text()).trim() : ''
     const binary = claudeBinary(await this.json(`${CLAUDE_RELEASES}/${version}/manifest.json`), version, platform)
-    if (!binary) throw new Error(L('Não achei o Claude Code pra este computador na última versão.', "Couldn't find Claude Code for this computer in the latest release."))
+    if (!binary) throw new Error(L('core.engineSetup.couldntFindClaudeCodeFor'))
     const binDir = join(this.deps.dir, 'claude', binary.version)
     const bin = join(binDir, this.deps.os === 'windows' ? 'claude.exe' : 'claude')
     await this.download(binary, bin)
@@ -258,7 +258,7 @@ export class EngineSetup {
       const code = await p.exit
       if (code !== 0 && this.current?.state === 'running') {
         const last = text.trim().split('\n').slice(-2).join(' ').trim()
-        throw new Error(last ? L(`O login não deu certo: ${last}`, `The sign-in didn't work: ${last}`) : L('O login não deu certo.', "The sign-in didn't work."))
+        throw new Error(last ? L('core.engineSetup.signInDidntWorkLast', { last }) : L('core.engineSetup.signInDidntWork'))
       }
     } finally {
       clearTimeout(late)
