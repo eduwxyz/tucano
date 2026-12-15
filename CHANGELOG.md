@@ -9,10 +9,13 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 > - **Melhorado:** o agente não perde mais o fio quando você aperta **Parar**, quando manda o primeiro print ou arquivo da conversa, ou quando volta depois de uma hora. Antes, a resposta seguinte só via o que tinha sido escrito na conversa: o que ele tinha lido e feito se perdia, e ele lia tudo de novo. Parar guarda o fio no Claude Code e no Codex; depois de uma hora, uma conversa muito longa ainda recomeça do resumo.
 > - **Corrigido:** na página do agente, a janela de adicionar contato do WhatsApp abria dentro do bloco, cortada, e o menu de como ele responde sumia perto do fim da tela.
 > - **Corrigido:** um agente que editava um arquivo com mais de 200 mil caracteres apagava o que vinha depois disso e dizia que tinha editado. Agora ele edita o arquivo inteiro. O que ele não consegue mudar sem estragar (mais de 10 MB, ou um texto que não é UTF-8) ele recusa, e diz por quê.
+> - **Novo:** seis extensões no navegador dos agentes, em Configurações › Agentes › **Extensões do navegador**, cada uma com a sua chave, desligadas por padrão: uBlock Origin Lite, I still don't care about cookies, Consent-O-Matic, PopUpOFF, Unclutter e Defuddle Clip. O navegador é o Chrome for Testing fixado, baixado uma vez; o Chrome comum não aceita extensões de fora da loja desde a versão 158. Um aviso de consentimento deixa de parecer uma mudança do site para o agente.
+> - **Corrigido:** uma extensão ligada com o navegador já aberto passa a valer no próximo uso, e a primeira página de um navegador recém-aberto é a página, não uma em branco.
 
 ### Added
 
 - **Agents in WhatsApp groups.** On a number linked by QR code, give an agent a group the way you give it a contact, on the agent's page or in Settings › Phone. By default it answers only when called: someone mentions the number with @, replies to a message the agent sent, or writes the agent's name (you can do that from your own phone too). It then gets the group's latest messages, each with who wrote it, and answers quoting the message it is answering. Each group can also be set to answer at every message. "Every conversation" still leaves groups out, and of a group no agent was given only the name and the time of its last message are kept.
+- **Browser Extensions for the agents' browser.** Settings › Agents › **Browser Extensions** has six switches, off by default: uBlock Origin Lite (Complete filtering), I still don't care about cookies, Consent-O-Matic (pinned rules), PopUpOFF (armed for every site), Unclutter (telemetry off, reader mode) and Defuddle Clip (clean article text). They run in a pinned Chrome for Testing, downloaded once; branded Chrome has refused folders of extensions since version 158. A consent wall no longer reads to the agent as the site having changed. Extensions never share a page with a Vault login, and a server shows no card. Thanks to Apostol Apostolov. (#624)
 
 ### Changed
 
@@ -22,6 +25,8 @@ What changed in each version of Tucano. The format follows [Keep a Changelog](ht
 
 - **The window to add a WhatsApp contact opens over the whole page again.** On an agent's page it opened inside the block it came from, cut by the end of the screen. The menu to choose how an agent answers also opened off the screen when it was near the bottom.
 - **Editing a long file no longer cuts it.** `edit_file` wrote back what `read_file` shows the model, which stops at 200,000 characters: the rest of the file was lost, and the agent was told the edit went fine. It now edits the file as it is on disk, on this computer, on a connected one and in the Linux computer. A file it would spoil (over 10 MB, or text that isn't UTF-8) is refused and left as it was.
+- **A switch turned on under an open browser takes effect on its next call.** The lane records what it started with and reopens with the current switches, keeping cookies and the page; a window a person took over is left alone.
+- **The first page a freshly opened browser is given is the page, not a blank one.** Chrome for Testing can cancel that first navigation in its own startup; a page now retries once while the browser is still on about:blank.
 
 ## [0.9.0] - 2026-12-24
 
