@@ -1,8 +1,5 @@
-// The store ("Loja"): agents and teams made by Tucano, ready to add. Each item ships with the app
-// (no account, nothing fetched): a page shows who comes and what each one does, and adding one goes
-// through a review first. What comes in is an ordinary agent, routine and channel, the person's to
-// change. No account comes connected; routines come in off unless the review asks for them on, and then
-// only those of an agent that has everything it works with connected (src/core/store.ts).
+// The Loja: approved agents and teams, with bundled items available even on the first offline start.
+// Adding always goes through a review. The agents, routines and channels become ordinary local ones.
 import { L } from './lang'
 import type { AgentColor, GrantLevel, Schedule } from './types'
 import { otto } from './store-items/otto'
@@ -73,13 +70,22 @@ export interface StoreItem {
   rhythm?: 'week' | 'month' // a team's: the shortest stretch that holds all its steps, for their heading ("Uma semana com esse time"); unset: no stretch is named
   channel?: { name: string; topic: () => string } // a team's channel, with everyone in it
   team?: string // an agent's: the id of a team it also comes in
+  author?: string
+  official?: boolean // bundled items are official
+  verified?: boolean
+  installs?: number
+  lang?: 'pt' | 'en'
+  version?: number // present for remote items only
   featured?: boolean // the one shown large above its kind's grid (the first, when several say so)
 }
 
-// In the order they show. A team's member that is also sold alone is the same StoreAgent object.
-// Chosen one at a time. While it is empty, the app shows no way into the Loja, and its address leads
-// back home. The tests run the Loja over a catalog of their own (test/fixtures/store.ts).
-export const STORE: readonly StoreItem[] = [otto]
+// The core and each window replace their own copy together. A remote slug wins over its bundle.
+const bundled: readonly StoreItem[] = [otto]
+export let STORE: readonly StoreItem[] = bundled
+export function setStore(items: StoreItem[]): void {
+  const remote = new Set(items.map((i) => i.id))
+  STORE = [...items, ...bundled.filter((i) => !remote.has(i.id))]
+}
 
 export const storeItem = (id: string): StoreItem | undefined => STORE.find((i) => i.id === id)
 export const storeItems = (kind: StoreItem['kind']): StoreItem[] => STORE.filter((i) => i.kind === kind)

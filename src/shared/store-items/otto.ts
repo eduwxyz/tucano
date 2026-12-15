@@ -39,6 +39,8 @@ const ottoAgent: StoreAgent = {
 export const otto: StoreItem = {
   id: 'seguranca-das-dependencias',
   kind: 'agent',
+  official: true,
+  author: 'Tucano',
   tint: 'graphite',
   title: () => L('shared.storeItems.otto.dependencySecurity'),
   headline: () => L('shared.storeItems.otto.seriousFlawInYourDependencies'),
